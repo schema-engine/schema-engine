@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, globSync, realpathSync } from 'node:fs';
+import { copyFileSync, existsSync, globSync, realpathSync, watch as watchFs, type FSWatcher } from 'node:fs';
 import path from 'node:path';
 import { build, context, type BuildContext, type BuildOptions, type Plugin } from 'esbuild';
 
@@ -97,7 +97,10 @@ function copySkillRouter(cwd: string): void {
 	copyFileSync(router, path.join(skillRoot, 'SKILL.md'));
 }
 
-/** What a watch build returns: `stop` ends it. */
+/** How long the source folder must be quiet before a watch build looks for added or removed modules. */
+const WATCH_DEBOUNCE_MS = 50;
+
+/** What a watch build returns: `stop` ends it, and no build is running when it resolves. */
 export interface BuildLibWatcher {
 	stop(): Promise<void>;
 }
@@ -107,8 +110,10 @@ export interface BuildLibWatcher {
  *
  * @remarks
  * With `preserveModules`, esbuild learns its entry points when the build starts, and an import that stays external is not
- * followed. A watch build therefore compares the source modules after each build and, when the set changed, starts the
- * build again with the new entry points, so a helper that an existing module begins to import is emitted without a restart.
+ * followed. A watch build therefore compares the source modules after each build and whenever the source folder changes
+ * (esbuild watches only the files it read, so it never sees a new file) and, when the set changed, starts the build again
+ * with the new entry points. A helper that an existing module begins to import, and a module nothing imports yet, are
+ * emitted without a restart. Replacing the build is serialized, and `stop` ends the watchers and any replacement under way.
  */
 export async function buildLib(options: BuildLibOptions): Promise<BuildLibWatcher | undefined> {
 	const cwd = options.cwd ?? process.cwd();
@@ -174,27 +179,39 @@ export async function buildLib(options: BuildLibOptions): Promise<BuildLibWatche
 	}
 
 	let watched = entryPoints;
-	let restarting: Promise<void> | undefined;
+	let stopped = false;
 	let running: BuildContext | undefined;
-	const restartOnNewModules = async (): Promise<void> => {
+	let queue: Promise<void> = Promise.resolve();
+	const refresh = async (): Promise<void> => {
+		if (stopped) return;
 		const next = findEntryPoints();
 		if (next.length === watched.length && next.every((file) => watched.includes(file))) return;
 		watched = next;
+		const replacement = await context({ ...esbuildOptions, entryPoints: watched });
+		if (stopped) {
+			await replacement.dispose();
+			return;
+		}
 		const previous = running;
-		running = await context({ ...esbuildOptions, entryPoints: watched });
+		running = replacement;
 		await previous?.dispose();
-		await running.watch();
+		await replacement.watch();
 	};
+	const scheduleRefresh = (): void => {
+		queue = queue.then(refresh);
+	};
+	let sourceWatcher: FSWatcher | undefined;
+	let debounce: ReturnType<typeof setTimeout> | undefined;
 	if (options.preserveModules) {
 		plugins.push({
 			name: 'restart-on-new-modules',
 			setup(buildApi) {
-				buildApi.onEnd(() => {
-					restarting ??= restartOnNewModules().finally(() => {
-						restarting = undefined;
-					});
-				});
+				buildApi.onEnd(scheduleRefresh);
 			},
+		});
+		sourceWatcher = watchFs(outbase, { recursive: true }, () => {
+			clearTimeout(debounce);
+			debounce = setTimeout(scheduleRefresh, WATCH_DEBOUNCE_MS);
 		});
 	}
 	running = await context({ ...esbuildOptions, entryPoints: watched });
@@ -202,7 +219,10 @@ export async function buildLib(options: BuildLibOptions): Promise<BuildLibWatche
 	console.log('Watching for changes...');
 	return {
 		async stop() {
-			await restarting;
+			stopped = true;
+			clearTimeout(debounce);
+			sourceWatcher?.close();
+			await queue;
 			await running?.dispose();
 		},
 	};

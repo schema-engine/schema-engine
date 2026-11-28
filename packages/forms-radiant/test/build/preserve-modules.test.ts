@@ -2,7 +2,31 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { buildLib } from '@schema-engine/scripts/esbuild-lib';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
+
+const contexts = vi.hoisted(() => ({ live: 0 }));
+
+vi.mock('esbuild', async (importOriginal) => {
+	const esbuild = await importOriginal<typeof import('esbuild')>();
+	return {
+		...esbuild,
+		context: async (...args: Parameters<typeof esbuild.context>) => {
+			const created = await esbuild.context(...args);
+			contexts.live += 1;
+			const dispose = created.dispose.bind(created);
+			let disposed = false;
+			created.dispose = async () => {
+				if (!disposed) contexts.live -= 1;
+				disposed = true;
+				await dispose();
+			};
+			return created;
+		},
+	};
+});
+
+/** Long enough for a replacement build that survived `stop` to be created, which takes a few milliseconds. */
+const SETTLE_MS = 300;
 
 const folders: string[] = [];
 const stops: Array<() => Promise<void>> = [];
@@ -66,4 +90,57 @@ test('a watch build emits a helper that an existing module starts to import', as
 	await emitted;
 
 	expect(readFileSync(path.join(cwd, 'dist/entry.js'), 'utf8')).toContain(`from "./added.js"`);
+});
+
+test('a watch build emits a new module that nothing imports yet', async () => {
+	const cwd = project({
+		'src/entry.ts': `export const value = 1;\n`,
+	});
+	let onBuild: () => void = () => {};
+	const handle = await buildLib({
+		cwd,
+		entryGlobs: ['src/entry.ts'],
+		preserveModules: true,
+		watch: true,
+		onEnd: () => onBuild(),
+	});
+	stops.push(async () => handle?.stop());
+	const emitted = new Promise<void>((resolve) => {
+		onBuild = () => {
+			if (existsSync(path.join(cwd, 'dist/lonely.js'))) resolve();
+		};
+	});
+
+	writeFileSync(path.join(cwd, 'src/lonely.ts'), `export const lonely = 3;\n`);
+	await emitted;
+
+	expect(readFileSync(path.join(cwd, 'dist/lonely.js'), 'utf8')).toContain('lonely');
+});
+
+test('stop when a rebuild ends with a new module leaves no build running', async () => {
+	const cwd = project({
+		'src/entry.ts': `export const value = 1;\n`,
+	});
+	let armed = false;
+	let stopping: Promise<void> | undefined;
+	const handle = await buildLib({
+		cwd,
+		entryGlobs: ['src/entry.ts'],
+		preserveModules: true,
+		watch: true,
+		onEnd: () => {
+			if (!armed || stopping) return;
+			writeFileSync(path.join(cwd, 'src/late.ts'), `export const late = 3;\n`);
+			stopping = handle?.stop();
+		},
+	});
+	stops.push(async () => handle?.stop());
+
+	armed = true;
+	writeFileSync(path.join(cwd, 'src/entry.ts'), `export const value = 2;\n`);
+	await vi.waitUntil(() => stopping !== undefined);
+	await stopping;
+	await new Promise((settle) => setTimeout(settle, SETTLE_MS));
+
+	expect(contexts.live).toBe(0);
 });
