@@ -3,8 +3,6 @@ import { customElement, onUpdated, prop, RadiantElement, state, ref } from '@eco
 import { announceControlConnect } from '@ecopages/radiant-ui/form';
 import { registerHostControl } from '../../lib/control-host.js';
 import type { JSX_PROPS, JsxRenderable } from '@ecopages/jsx';
-import { isFieldRequired } from '@schema-engine/forms';
-import { isRenderedRequired } from '../../lib/field-rules.js';
 import { emitControlChange } from '../../lib/field-control.js';
 import { FieldGroup } from '../field-group.js';
 import type { DropZoneFieldProps } from './form-drop-zone.types.js';
@@ -207,21 +205,7 @@ registerHostControl('se-drop-zone', { mode: 'owns', held: 'files' });
 
 export function FormDropZone(config: DropZoneFieldProps) {
 	return (
-		<FieldGroup
-			name={config.name}
-			label={config.label || config.name}
-			htmlFor={config.id}
-			hiddenLabel={!config.label}
-			required={isFieldRequired(config.rules) || isRenderedRequired(config)}
-			authoredRequired={isFieldRequired(config.rules)}
-			description={config.description}
-			grid={config.grid}
-			appearance={config.appearance}
-			class={config.className}
-			style={config.style}
-			defaultValue={config.defaultValue ?? []}
-			disabled={config.disabled}
-		>
+		<FieldGroup config={config} defaultValue={config.defaultValue ?? []}>
 			<SeDropZone
 				name={config.name}
 				maxFiles={config.maxFiles ?? 1}

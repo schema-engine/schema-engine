@@ -58,6 +58,9 @@ describe('the renderer entry layout', () => {
 		expect(entryExportNames(packageDir, './primitives')).toEqual(
 			[
 				...RENDERER_AUTHOR_CONTRACT,
+				'FieldGroup',
+				'FieldGroupConfig',
+				'FieldGroupProps',
 				'FormField',
 				'FormFieldElement',
 				'FormMeta',

@@ -7,6 +7,8 @@ export type { FormElementsProps } from './components/internals/form-elements.js'
 export { ChildGrid } from './components/internals/child-grid.js';
 export type { ChildGridProps } from './components/internals/child-grid.js';
 export { FormField, FormFieldElement } from './elements/form-field.js';
+export { FieldGroup } from './elements/field-group.js';
+export type { FieldGroupConfig, FieldGroupProps } from './elements/field-group.js';
 export { defineRecipe } from './recipes/define-recipe.js';
 export type {
 	FormShellComponent,
