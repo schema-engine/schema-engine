@@ -3,8 +3,6 @@ import { contextSelector } from '@ecopages/radiant/context';
 import { fieldAriaBindings, fieldContext, type FieldContextValue } from '@ecopages/radiant-ui/field';
 import type { JSX_PROPS, JsxRenderable } from '@ecopages/jsx';
 import { RuiCheckboxGroup } from '@ecopages/radiant-ui/checkbox-group';
-import { isFieldRequired } from '@schema-engine/forms';
-import { isRenderedRequired } from '../../lib/field-rules.js';
 import { ChoiceHost, type ChoiceValue } from '../../lib/choice-host.js';
 import { choiceControlOptions, choiceKeys, serializeChoiceValue } from '../../lib/choice-value.js';
 import { registerHostControl } from '../../lib/control-host.js';
@@ -68,21 +66,7 @@ registerHostControl('se-checkbox-group', { mode: 'wraps' });
 
 export function FormCheckboxGroup(config: CheckboxGroupFieldProps) {
 	return (
-		<FieldGroup
-			name={config.name}
-			label={config.label || config.name}
-			htmlFor={config.id}
-			hiddenLabel={!config.label}
-			required={isFieldRequired(config.rules) || isRenderedRequired(config)}
-			authoredRequired={isFieldRequired(config.rules)}
-			description={config.description}
-			grid={config.grid}
-			appearance={config.appearance}
-			class={config.className}
-			style={config.style}
-			defaultValue={serializeChoiceValue(config.defaultValue)}
-			disabled={config.disabled}
-		>
+		<FieldGroup config={config} defaultValue={serializeChoiceValue(config.defaultValue)}>
 			<SeCheckboxGroup
 				name={config.name}
 				disabled={config.disabled}
