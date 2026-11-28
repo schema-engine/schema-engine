@@ -4,7 +4,7 @@ import { userEvent } from 'vitest/browser';
 import { describe, expect, test } from 'vitest';
 import { MaskedInput } from '@/components/ui/schema-engine/components/masked-input';
 
-function MaskedInputHarness({ mask = '0000', unmask = false }: { mask?: string; unmask?: boolean | 'typed' }) {
+function MaskedInputHarness({ mask = '0000', unmask = false }: { mask?: string; unmask?: boolean }) {
 	const [value, setValue] = useState('');
 
 	return (

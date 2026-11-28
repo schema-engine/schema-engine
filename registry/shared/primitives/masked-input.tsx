@@ -7,20 +7,13 @@ import { cn } from '@/lib/utils';
 type MaskedInputProps = Omit<React.ComponentProps<'input'>, 'onChange' | 'value' | 'defaultValue'> & {
 	mask: string;
 	defaultMaskValue?: string;
-	unmask?: boolean | 'typed';
-	lazy?: boolean;
-	overwrite?: boolean;
-	placeholderChar?: string;
+	unmask?: boolean;
 	definitions?: Record<string, string | RegExp>;
 	onAccept?: (value: string) => void;
 	onChange?: (value: string) => void;
 };
 
-function readMaskValue(mask: InputMask, unmask: boolean | 'typed') {
-	if (unmask === 'typed') {
-		const typed = mask.typedValue;
-		return typed == null ? '' : String(typed);
-	}
+function readMaskValue(mask: InputMask, unmask: boolean) {
 	if (unmask) return mask.unmaskedValue ?? '';
 	return mask.value ?? '';
 }
@@ -30,9 +23,6 @@ function MaskedInput({
 	mask,
 	defaultMaskValue = '',
 	unmask,
-	lazy,
-	overwrite,
-	placeholderChar,
 	definitions,
 	onAccept,
 	onChange,
@@ -62,21 +52,12 @@ function MaskedInput({
 	}, [definitions]);
 
 	const maskOptions = React.useMemo(() => {
-		const options: {
-			mask: string;
-			lazy?: boolean;
-			overwrite?: boolean;
-			placeholderChar?: string;
-			definitions?: Record<string, RegExp>;
-		} = { mask };
+		const options: { mask: string; definitions?: Record<string, RegExp> } = { mask };
 
-		if (lazy !== undefined) options.lazy = lazy;
-		if (overwrite !== undefined) options.overwrite = overwrite;
-		if (placeholderChar !== undefined) options.placeholderChar = placeholderChar;
 		if (resolvedDefinitions) options.definitions = resolvedDefinitions;
 
 		return options;
-	}, [mask, lazy, overwrite, placeholderChar, resolvedDefinitions]);
+	}, [mask, resolvedDefinitions]);
 
 	const setInputRef = React.useCallback(
 		(node: HTMLInputElement | null) => {
