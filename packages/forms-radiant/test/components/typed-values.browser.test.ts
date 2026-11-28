@@ -118,9 +118,7 @@ const inputCases: Case[] = [
 		name: 'a masked input',
 		element: { $type: 'masked-input', id: 'zip', name: 'zip', label: 'Zip', mask: '000-00' },
 		drive: async (host) => {
-			await expect
-				.poll(() => host.querySelector('se-field[name="zip"] se-masked-input[data-ready]'))
-				.toBeTruthy();
+			await expect.poll(() => host.querySelector('se-field[name="zip"] se-masked-input input')).toBeTruthy();
 			await typeInto('se-field[name="zip"] input', '12345')(host);
 		},
 		submits: { zip: '123-45' },
@@ -129,9 +127,7 @@ const inputCases: Case[] = [
 		name: 'a masked input with an unmasked value',
 		element: { $type: 'masked-input', id: 'amount', name: 'amount', label: 'Amount', mask: '000', unmask: true },
 		drive: async (host) => {
-			await expect
-				.poll(() => host.querySelector('se-field[name="amount"] se-masked-input[data-ready]'))
-				.toBeTruthy();
+			await expect.poll(() => host.querySelector('se-field[name="amount"] se-masked-input input')).toBeTruthy();
 			await typeInto('se-field[name="amount"] input', '123')(host);
 		},
 		submits: { amount: '123' },

@@ -34,7 +34,7 @@ export const Default: Story = {
 		if (isStaticSsrPreview(canvasElement)) return;
 		await step('Field is visible and formats the IBAN', async () => {
 			await waitFor(async () => {
-				await expect(queryDeep(canvasElement, 'se-masked-input[data-ready]')).toBeTruthy();
+				await expect(queryDeep(canvasElement, 'se-masked-input [data-ref="input"]')).toBeTruthy();
 			});
 			const input = queryDeep(canvasElement, '[data-ref="input"]') as HTMLInputElement | null;
 			await expect(input).toBeTruthy();

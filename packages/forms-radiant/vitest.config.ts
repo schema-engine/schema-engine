@@ -50,6 +50,7 @@ const browserOptimizedDeps = [
 	'@ecopages/radiant-ui/field',
 	'@ecopages/radiant-ui/form',
 	'@ecopages/radiant-ui/heading',
+	'@ecopages/radiant-ui/helpers',
 	'@ecopages/radiant-ui/input',
 	'@ecopages/radiant-ui/label',
 	'@ecopages/radiant-ui/listbox',
@@ -60,7 +61,6 @@ const browserOptimizedDeps = [
 	'@ecopages/radiant-ui/switch',
 	'@ecopages/radiant-ui/tag-group',
 	'@ecopages/radiant-ui/textarea',
-	'imask',
 ];
 
 export default defineConfig({
