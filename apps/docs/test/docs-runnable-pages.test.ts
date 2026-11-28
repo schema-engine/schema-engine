@@ -293,7 +293,7 @@ describe('forms-radiant/overview', () => {
 			[...row[1]!.matchAll(/`([^`]+)`/g)].map((token) => token[1]!),
 		);
 		const registered = radiantPackage.schemaFormRegistrations.map((registration) => registration.$type);
-		expect(registered).toHaveLength(18);
+		expect(registered).toHaveLength(17);
 		expect(listed.filter((type) => type !== '$type').toSorted()).toEqual(registered.toSorted());
 	});
 });

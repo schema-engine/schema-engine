@@ -251,6 +251,9 @@ importers:
       ecopages:
         specifier: ^0.10.3
         version: 0.10.3(@ecopages/dev-toolbar@0.10.3(@ecopages/signals@0.12.0))(typescript@5.9.3)
+      libphonenumber-js:
+        specifier: ^1.13.12
+        version: 1.13.14
       playwright:
         specifier: ^1.63.0
         version: 1.63.0
@@ -367,15 +370,9 @@ importers:
       '@standard-schema/spec':
         specifier: ^1.1.0
         version: 1.1.0
-      country-flag-icons:
-        specifier: ^1.6.20
-        version: 1.6.20
       imask:
         specifier: ^7.6.1
         version: 7.6.1
-      libphonenumber-js:
-        specifier: ^1.13.12
-        version: 1.13.14
     devDependencies:
       '@babel/core':
         specifier: ^7.28.0

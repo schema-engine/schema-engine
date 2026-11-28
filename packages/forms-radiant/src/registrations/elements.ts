@@ -18,7 +18,6 @@ export { ComboboxElementRegistration } from '../elements/inputs/form-combobox.re
 export { DropZoneElementRegistration } from '../elements/inputs/form-drop-zone.registration.js';
 export { FieldSetRegistration } from '../elements/inputs/form-fieldset.registration.js';
 export { InputOTPElementRegistration } from '../elements/inputs/form-input-otp.registration.js';
-export { PhoneInputElementRegistration } from '../elements/inputs/form-phone-input.registration.js';
 export { MaskedInputElementRegistration } from '../elements/inputs/form-masked-input.registration.js';
 export { ArrayElementRegistration } from '../elements/inputs/form-array-elements.registration.js';
 export { SubmitButtonElementRegistration } from '../elements/actions/submit-button.registration.js';

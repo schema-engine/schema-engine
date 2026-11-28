@@ -16,7 +16,7 @@ await Promise.all([
 	import('@/elements/inputs/form-checkbox'),
 	import('@/elements/inputs/form-slider'),
 	import('@/elements/inputs/form-input'),
-	import('@/elements/inputs/form-phone-input'),
+	import('@/elements/inputs/form-masked-input'),
 ]);
 
 function mount({

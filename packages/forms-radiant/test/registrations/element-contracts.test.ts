@@ -7,14 +7,20 @@ const valueOf = (registration: object | undefined): unknown =>
 	registration !== undefined && 'value' in registration ? registration.value : undefined;
 
 describe('the Radiant elements', () => {
-	test('bind every element contract, in the order of the contracts', () => {
+	test('bind every element contract but the phone input, in the order of the contracts', () => {
+		expect(schemaFormRegistrations).toHaveLength(17);
 		expect(schemaFormRegistrations.map((registration) => registration.$type)).toEqual(
-			defaultElementContracts.keys(),
+			defaultElementContracts.keys().filter((type) => type !== 'phone-input'),
 		);
 	});
 
+	test('keep the phone input contract with the contracts, and leave its registration to the app', () => {
+		expect(defaultElementContracts.keys()).toContain('phone-input');
+		expect(schemaFormRegistrations.map((registration) => registration.$type)).not.toContain('phone-input');
+	});
+
 	test('share the schema, the value declaration and the metadata of each contract', () => {
-		for (const contract of defaultElementContracts.all()) {
+		for (const contract of defaultElementContracts.all().filter(({ $type }) => $type !== 'phone-input')) {
 			const registration = schemaFormRegistrations.find(({ $type }) => $type === contract.$type);
 
 			expect(registration?.schema, contract.$type).toBe(contract.schema);
@@ -25,11 +31,7 @@ describe('the Radiant elements', () => {
 		}
 	});
 
-	test('add the phone validation to the phone input alone', () => {
-		const withValidations = schemaFormRegistrations
-			.filter((registration) => 'validations' in registration)
-			.map((registration) => registration.$type);
-
-		expect(withValidations).toEqual(['phone-input']);
+	test('carry no validation rule, so the phone rule stays the core one until an app registers its own', () => {
+		expect(schemaFormRegistrations.filter((registration) => 'validations' in registration)).toEqual([]);
 	});
 });

@@ -55,7 +55,6 @@ const browserOptimizedDeps = [
 	'@ecopages/radiant-ui/switch',
 	'@ecopages/radiant-ui/tag-group',
 	'@ecopages/radiant-ui/textarea',
-	'country-flag-icons/string/3x2',
 	'imask',
 	'libphonenumber-js',
 	'react',

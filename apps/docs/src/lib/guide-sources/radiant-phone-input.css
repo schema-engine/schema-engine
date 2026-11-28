@@ -68,24 +68,15 @@ se-phone-input {
 	color: inherit;
 }
 
-.se-phone__flag,
-.se-phone__option-flag {
-	display: inline-flex;
-	width: 1.5rem;
-	height: 1rem;
-	flex-shrink: 0;
-	align-items: center;
-	justify-content: center;
-	overflow: hidden;
-	border-radius: 0.125rem;
-	line-height: 1;
+.se-phone__country,
+.se-phone__option-iso {
+	font-variant-numeric: tabular-nums;
+	font-weight: 600;
+	letter-spacing: 0.02em;
 }
 
-.se-phone__flag svg,
-.se-phone__option-flag svg {
-	display: block;
-	width: 100%;
-	height: 100%;
+.se-phone__option-iso {
+	flex: 0 0 1.75rem;
 }
 
 .se-phone__option-name {
