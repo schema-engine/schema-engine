@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
@@ -18,6 +18,32 @@ import {
  */
 const packageDir = path.resolve(import.meta.dirname, '../..');
 const SERVER_BOOT = '@ecopages/radiant/server/install-ssr-runtime';
+
+const manifest = JSON.parse(readFileSync(path.join(packageDir, 'package.json'), 'utf8')) as {
+	dependencies: Record<string, string>;
+};
+
+/** The libraries a Radiant app must not have to install for this package: a phone, a mask and a flag library. */
+const FORBIDDEN_LIBRARIES = /(^|[/@])(libphonenumber-js|imask|country-flag-icons)([/@\s:]|$)/;
+
+const forbiddenLibraries = (names: readonly string[]): string[] =>
+	names.filter((name) => FORBIDDEN_LIBRARIES.test(name));
+
+/**
+ * The packages the lockfile resolves for the package's own importer: its `dependencies`, and what they pull in.
+ *
+ * @remarks
+ * Read from the package's section of the workspace lockfile, so a library that comes back through a dependency
+ * shows here as it would in an app's install.
+ */
+function lockedPackages(): string[] {
+	const lock = readFileSync(path.resolve(packageDir, '../../pnpm-lock.yaml'), 'utf8');
+	const start = lock.indexOf('\n  packages/forms-radiant:');
+	const end = lock.indexOf('\n  packages/', start + 1);
+	const importer = lock.slice(start, end < 0 ? undefined : end);
+	const runtime = importer.slice(0, importer.indexOf('devDependencies:'));
+	return [...runtime.matchAll(/^\s{6}(\S+):$/gm)].map((match) => match[1]!.replaceAll("'", ''));
+}
 
 /** The custom elements of the built-in shells and blocks, which only the built-in recipes load. */
 const BUILT_IN_RECIPE_TAGS = [
@@ -136,23 +162,24 @@ describe('a bundle of the published package', () => {
 		}
 	});
 
-	test('an app bundle of the few-elements engine, dependencies bundled and split, emits no phone, mask or flag library', async () => {
-		const bundle = await bundlePublishedEntry(
-			packageDir,
-			`import { createRadiantFormEngine } from '@schema-engine/forms-radiant'; import { InputElementRegistration, SelectElementRegistration } from '@schema-engine/forms-radiant/registrations'; console.log(createRadiantFormEngine({ elements: [InputElementRegistration, SelectElementRegistration] }));`,
-			{ bundleDependencies: true },
-		);
-		expect(bundle.inputs.filter((file) => /libphonenumber-js|imask|country-flag-icons/.test(file))).toEqual([]);
-	});
-
-	test('the same app bundle of every registration emits no phone or flag library, and emits imask, so the check above can fail', async () => {
+	test('a clean consumer of every element installs and bundles no phone, mask or flag library', async () => {
 		const bundle = await bundlePublishedEntry(
 			packageDir,
 			`import { createRadiantFormEngine, schemaFormRegistrations } from '@schema-engine/forms-radiant'; console.log(createRadiantFormEngine({ elements: schemaFormRegistrations }));`,
 			{ bundleDependencies: true },
 		);
-		expect(bundle.inputs.filter((file) => /libphonenumber-js|country-flag-icons/.test(file))).toEqual([]);
-		expect(bundle.inputs.filter((file) => file.includes('imask'))).not.toEqual([]);
+
+		expect(bundle.inputs.length).toBeGreaterThan(0);
+		expect(forbiddenLibraries(bundle.inputs)).toEqual([]);
+		expect(forbiddenLibraries(lockedPackages())).toEqual([]);
+		expect(forbiddenLibraries(Object.keys(manifest.dependencies))).toEqual([]);
+	});
+
+	test('the same check finds a library in a bundle that holds one, so it can fail', () => {
+		const inputs = ['dist/index.js', 'node_modules/imask/esm/index.js', 'node_modules/libphonenumber-js/index.js'];
+
+		expect(forbiddenLibraries(inputs)).toEqual([inputs[1], inputs[2]]);
+		expect(forbiddenLibraries(['country-flag-icons'])).toEqual(['country-flag-icons']);
 	});
 
 	test('importing the root for its effect alone still registers the form hosts', async () => {

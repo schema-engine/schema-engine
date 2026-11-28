@@ -38,7 +38,7 @@ test('a masked-input keeps the same input when its field becomes invalid', async
 test('a reset clears the visible masked input', async () => {
 	const { host, field } = await mount(masked);
 	const input = host.querySelector<HTMLInputElement>('se-masked-input input')!;
-	await expect.poll(() => host.querySelector('se-masked-input[data-ready]')).toBeTruthy();
+	await expect.poll(() => host.querySelector('se-masked-input input')).toBeTruthy();
 
 	await userEvent.type(input, '12345');
 	await expect.poll(() => input.value).toBe('123-45');
@@ -81,7 +81,7 @@ test.each([
 ] as const)('a %s takes part in native form data', async (_name, element, selector, typed, name) => {
 	const { host } = await mount(element);
 	const form = host.querySelector('form')!;
-	await expect.poll(() => host.querySelector('se-masked-input[data-ready], se-input-otp')).toBeTruthy();
+	await expect.poll(() => host.querySelector('se-masked-input input, se-input-otp')).toBeTruthy();
 	await userEvent.type(host.querySelector<HTMLInputElement>(selector)!, typed);
 
 	await expect.poll(() => new FormData(form).get(name)).toBe(typed);
@@ -89,7 +89,7 @@ test.each([
 
 test('a programmatic write reaches the visible masked input and the OTP slots', async () => {
 	const masked_ = await mount(masked);
-	await expect.poll(() => masked_.host.querySelector('se-masked-input[data-ready]')).toBeTruthy();
+	await expect.poll(() => masked_.host.querySelector('se-masked-input input')).toBeTruthy();
 	containerOf(masked_.field).setValue('zip', '12345');
 	await expect
 		.poll(() => masked_.host.querySelector<HTMLInputElement>('se-masked-input input')!.value)
@@ -109,7 +109,7 @@ test('a programmatic write reaches the visible masked input and the OTP slots', 
 
 test('the default masked value is submitted masked', async () => {
 	const { host } = await mount(masked);
-	await expect.poll(() => host.querySelector('se-masked-input[data-ready]')).toBeTruthy();
+	await expect.poll(() => host.querySelector('se-masked-input input')).toBeTruthy();
 	await userEvent.type(host.querySelector<HTMLInputElement>('se-masked-input input')!, '12345');
 
 	await expect.poll(() => new FormData(host.querySelector('form')!).get('zip')).toBe('123-45');
@@ -172,7 +172,7 @@ function watchEvents(host: Element) {
 
 test('a masked input fires input per typed character, change once on commit and nothing for a programmatic write', async () => {
 	const { host, field } = await mount(masked);
-	await expect.poll(() => host.querySelector('se-masked-input[data-ready]')).toBeTruthy();
+	await expect.poll(() => host.querySelector('se-masked-input input')).toBeTruthy();
 	const control = host.querySelector('se-masked-input')!;
 	const seen = watchEvents(control);
 

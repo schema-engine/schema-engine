@@ -1,26 +1,28 @@
 import { announceControlConnect } from '@ecopages/radiant-ui/form';
 import './form-masked-input.css';
-import { customElement, bindTo, onUpdated, prop, state, ref } from '@ecopages/radiant';
+import { customElement, onUpdated, prop, ref, state } from '@ecopages/radiant';
 import { FormAssociatedElement, type FormValue } from '@ecopages/radiant/form-associated-element';
 import type { JSX_PROPS, JsxRenderable } from '@ecopages/jsx';
-import { emitControlChange, emitControlCommit } from '../../lib/field-control.js';
-import { registerHostControl } from '../../lib/control-host.js';
 import { contextSelector } from '@ecopages/radiant/context';
 import { fieldAria, fieldContext, type FieldContextValue } from '@ecopages/radiant-ui/field';
-import { FieldGroup } from '../field-group.js';
 import {
-	createPatternMaskOptions,
-	getMaskedInputPlaceholder,
-	loadIMask,
-	parseUnmaskMode,
-	readMaskValue,
-} from '../../lib/mask-options.js';
+	applyInputMask,
+	extractUnmaskedValue,
+	formatUnmaskedValue,
+	parseMaskPattern,
+} from '@ecopages/radiant-ui/helpers';
+import { RuiInput } from '@ecopages/radiant-ui/input';
+import { emitControlChange, emitControlCommit } from '../../lib/field-control.js';
+import { registerHostControl } from '../../lib/control-host.js';
+import { toMaskDefinitions } from '../../lib/mask-options.js';
+import { FieldGroup } from '../field-group.js';
 import type { MaskedInputFieldProps } from './form-masked-input.types.js';
 
 /**
  * @remarks
- * `value` is what the field submits: the masked text, or the unmasked text with `unmask`. IMask owns the visible text, so a write to
- * `value` is pushed into the mask instance instead of rendered.
+ * `value` is what the field submits: the masked text, or with `unmask` the unmasked text. Radiant UI's `RuiInput`
+ * owns the visible text and its caret, so a write to `value` from code is formatted into the input and the user's
+ * typing is read back from it. The host works from the first keystroke: nothing loads on demand.
  */
 @customElement('se-masked-input', {
 	hostAttributes: { 'data-rui-control': '', 'data-rui-aria-target': '[data-ref="input"]' },
@@ -46,24 +48,21 @@ export class SeMaskedInput extends FormAssociatedElement {
 	@prop({ type: String }) value = '';
 	@prop({ type: String }) inputId = '';
 	@prop({ type: String }) mask = '';
-	@prop({ type: String }) unmask = '';
+	@prop({ type: Boolean, defaultValue: false }) unmask = false;
 	@prop({ type: String }) placeholder = '';
 	@prop({ type: String }) autoComplete = '';
 	@prop({ type: String }) inputMode = '';
 	@prop({ type: Boolean, defaultValue: false }) autoFocus = false;
 	@prop({ type: Object }) definitions?: Record<string, string>;
 
-	@state @bindTo({ bool: 'data-ready' }) protected ready = false;
 	@contextSelector({ context: fieldContext })
 	@state
 	protected field?: FieldContextValue = undefined;
 
 	@ref() input!: HTMLInputElement | null;
 
-	private maskInstance: import('imask').InputMask<import('../../lib/mask-options.js').PatternMaskOptions> | null =
-		null;
-	private attachGeneration = 0;
-	private applyingValue = false;
+	/** What the user's own typing last wrote into `value`, so the write is not formatted back into the input. */
+	private fromInput?: string;
 
 	protected override formValue(): FormValue {
 		return this.value;
@@ -75,78 +74,39 @@ export class SeMaskedInput extends FormAssociatedElement {
 
 	protected override onConnected(): void {
 		super.onConnected();
-		void this.attachMask();
-		this.registerCleanupCallback(() => {
-			this.attachGeneration += 1;
-			this.destroyMask();
-		});
+		this.showValue();
 		announceControlConnect(this);
 	}
 
-	@onUpdated(['mask', 'unmask', 'definitions'])
-	onMaskConfigUpdated(): void {
-		void this.attachMask();
-	}
-
-	@onUpdated(['value'])
+	@onUpdated(['value', 'mask', 'unmask', 'definitions'])
 	onValueUpdated(): void {
-		this.applyValue();
+		if (this.fromInput !== this.value) this.showValue();
+		this.fromInput = undefined;
 	}
 
-	private maskConfig() {
-		return createPatternMaskOptions({
-			mask: this.mask,
-			definitions: this.definitions,
-		});
+	private tokens() {
+		return parseMaskPattern(this.mask, toMaskDefinitions(this.definitions));
 	}
 
-	/**
-	 * Attaches the mask once its library has loaded, and takes what the user typed meanwhile as a user change.
-	 *
-	 * @remarks
-	 * The input is editable before the mask attaches (`ready`), since the library loads on demand. Text typed in that
-	 * window is in the input and nowhere else: the mask reads it when it attaches, and it is reported as the user's
-	 * change before `applyValue` writes the field's value, which would otherwise replace it.
-	 */
-	private async attachMask() {
-		if (!this.mask) {
-			return;
-		}
-
-		const generation = ++this.attachGeneration;
-		const IMask = await loadIMask();
-		if (generation !== this.attachGeneration || !this.isConnected || !this.input) {
-			return;
-		}
-
-		if (this.maskInstance) {
-			this.maskInstance.updateOptions(this.maskConfig());
-		} else {
-			const typedBeforeMask = this.input.value !== '';
-			this.maskInstance = IMask(this.input, this.maskConfig());
-			this.maskInstance.on('accept', this.onAccept);
-			if (typedBeforeMask) this.onAccept();
-		}
-		this.applyValue();
-		this.ready = true;
+	/** The text the input shows for `value`: an unmasked value is formatted, a masked one is read through the mask. */
+	private display(value: string): string {
+		if (!this.mask) return value;
+		return this.unmask
+			? formatUnmaskedValue(value, this.tokens())
+			: applyInputMask(value, this.mask, toMaskDefinitions(this.definitions));
 	}
 
-	private destroyMask() {
-		this.maskInstance?.destroy();
-		this.maskInstance = null;
-		this.ready = false;
+	private showValue(): void {
+		const { input } = this;
+		const shown = this.display(this.value);
+		if (input && input.value !== shown) input.value = shown;
 	}
 
-	private readonly onAccept = () => {
-		if (!this.maskInstance || this.applyingValue) {
-			return;
-		}
-
-		const next = readMaskValue(this.maskInstance, parseUnmaskMode(this.unmask));
-		if (next === this.value) {
-			return;
-		}
-
+	private readonly onNumberInput = (event: Event) => {
+		const shown = (event.target as HTMLInputElement).value;
+		const next = this.unmask ? extractUnmaskedValue(shown, this.tokens()) : shown;
+		if (next === this.value) return;
+		this.fromInput = next;
 		this.value = next;
 		emitControlChange(this);
 	};
@@ -156,36 +116,21 @@ export class SeMaskedInput extends FormAssociatedElement {
 		emitControlCommit(this);
 	};
 
-	private applyValue() {
-		const instance = this.maskInstance;
-		const mode = parseUnmaskMode(this.unmask);
-		if (!instance || readMaskValue(instance, mode) === this.value) {
-			return;
-		}
-
-		this.applyingValue = true;
-		try {
-			if (mode) {
-				instance.unmaskedValue = this.value;
-			} else {
-				instance.value = this.value;
-			}
-		} finally {
-			this.applyingValue = false;
-		}
-	}
-
 	override render(): JsxRenderable {
 		return (
 			<div class="se-masked">
-				<input
+				<RuiInput
 					id={this.inputId || undefined}
 					{...fieldAria(this.field)}
 					data-ref="input"
-					on:change={this.onCommit}
-					class="rui-input se-masked__input"
+					class="se-masked__input"
 					type="text"
-					placeholder={getMaskedInputPlaceholder(this.mask, this.placeholder)}
+					mask={this.mask || undefined}
+					definitions={toMaskDefinitions(this.definitions)}
+					value={this.display(this.value)}
+					on:input={this.onNumberInput}
+					on:change={this.onCommit}
+					placeholder={this.placeholder.trim() ? this.placeholder : undefined}
 					autocomplete={this.autoComplete || undefined}
 					inputmode={this.inputMode || undefined}
 					autofocus={this.autoFocus}
@@ -208,7 +153,7 @@ export function FormMaskedInput(config: MaskedInputFieldProps) {
 				disabled={config.disabled}
 				inputId={config.id ?? ''}
 				mask={config.mask}
-				unmask={config.unmask ? 'true' : ''}
+				unmask={Boolean(config.unmask)}
 				definitions={config.definitions}
 				autoComplete={config.autoComplete ?? ''}
 				inputMode={config.inputMode ?? ''}
