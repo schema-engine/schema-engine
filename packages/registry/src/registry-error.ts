@@ -8,10 +8,10 @@
  *
  * - `'invalid-schema'`: a registration's `schema` has no `~standard.validate` function.
  * - `'invalid-child-paths'`: a registration's `childPaths` is not a list, or holds an entry that is not an object
- *   `{ keys, accepts? }` with a non-empty list of non-empty string `keys`, no other property, and an `accepts` that is
- *   absent or a non-empty list of non-empty strings without repeats. `replaceChildSlot` throws it too for a path with
- *   no keys. A domain package throws it too for a `childPaths` its own rule refuses (forms: more than one path, a key
- *   other than `elements`, no `list: true`, `childPaths` on a static element, `containerKind` without `childPaths`).
+ *   `{ keys, accepts?, list? }` with a non-empty list of non-empty string `keys`, no other property, an `accepts` that
+ *   is absent or a non-empty list of non-empty strings without repeats, and a `list` that is absent or `true`.
+ *   `replaceChildSlot` throws it too for a path with no keys. A domain package throws it too for a `childPaths` its own
+ *   rules refuse.
  * - `'duplicate-child-path'`: a registration declares the same child path (`childPath`) twice, key by key.
  * - `'nested-child-path'`: a child path (`childPath`) runs through another child path (`outerChildPath`) of the same
  *   registration.
