@@ -109,7 +109,7 @@ export const engine = createRadiantFormEngine({
 });
 ```
 
-A form config that names a `$type` the engine does not register fails validation, so list every element the configs use. This engine leaves out the phone, masked and drop-zone inputs and the `libphonenumber-js` and `imask` libraries behind them.
+A form config that names a `$type` the engine does not register fails validation, so list every element the configs use. This engine leaves out the phone, masked and drop-zone inputs and the `libphonenumber-js` and `imask` libraries behind them. esbuild with `splitting` on may still write chunks for those libraries to the output folder, because it emits a chunk for every lazy `import()` it scans; nothing the page loads refers to them, so the browser never downloads them. Vite does not write them.
 
 ## Override a registration
 
