@@ -37,7 +37,7 @@ A child path says which `$type`s it accepts and whether its slot is a list, and 
     const same = tree.data.engine.controls;
     ```
 
-- The parent schema declares every child key, and a tree schema keeps `$type` in its output and the slot as the document has it. A schema that restricts the children, or drops, renames or resizes the slot, is a bug of the registration: `safeParseTree` throws a `RegistryError` with the code `'schema-changes-type'` or `'schema-breaks-child-path'` (`childPath`). Restrict a slot with `accepts` instead.
+- The parent schema declares every child key, and a tree schema keeps `$type` in its output and the slot as the document has it. A schema whose output drops, renames or resizes the slot, or changes the node's `$type`, is a bug of the registration: `safeParseTree` throws a `RegistryError` with the code `'schema-changes-type'` or `'schema-breaks-child-path'` (`childPath`). A parent schema that rejects a child (a `$type` literal in the slot, say) is a schema issue of the document, not a `RegistryError`. Restrict a slot with `accepts` instead.
 
     ```ts
     // before: the slot passed through a loose schema, or its $type was restricted there
