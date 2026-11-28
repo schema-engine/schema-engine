@@ -1,6 +1,6 @@
 import * as z from 'zod/mini';
 import type { BuilderActionRuntimeContext, BuilderActionRegistration, BuilderActionConfig } from '../../types/index.js';
-import { logger } from '../../lib/logger.js';
+import { loggableError, logger } from '../../lib/logger.js';
 
 /**
  * Form Submit Plugin Configuration
@@ -89,7 +89,7 @@ export function formSubmitPlugin(
 							errorMessage = message;
 						}
 					} catch (parseError) {
-						logger.warn('Failed to parse JSON error response', { error: parseError });
+						logger.warn('Failed to parse JSON error response', { error: loggableError(parseError) });
 					}
 				}
 				throw new Error(errorMessage);

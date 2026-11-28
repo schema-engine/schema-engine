@@ -8,7 +8,7 @@ import {
 import type { JSONSchemaTarget } from '@schema-engine/registry';
 import type { JSONSchemaObject } from './standard-json-schema.js';
 import { isZodType } from './is-zod-type.js';
-import { logger } from './logger.js';
+import { loggableError, logger } from './logger.js';
 
 /**
  * How the JSON Schema export reads one registration's schema.
@@ -115,7 +115,7 @@ export function createExportConversion(options: {
 		} catch (error) {
 			logger.warn(
 				`A '${source.vendor}' schema could not write JSON Schema for target '${target}' (${io}), so the export lists it by its shape.`,
-				{ error },
+				{ error: loggableError(error) },
 			);
 			return z.toJSONSchema(source.open(), {
 				target,

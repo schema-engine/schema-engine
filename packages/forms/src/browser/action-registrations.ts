@@ -28,9 +28,6 @@ export function createBrowserActionRegistrations({
 		autoSavePlugin({
 			storage,
 			shouldSave: () => consent.hasConsent(),
-			onSave: (data, context) => {
-				logger.info('Form data saved', { data, formId: context.formId });
-			},
 			onError: (error, context) => {
 				logger.error('Failed to save form data', { formId: context.formId, error });
 			},
@@ -49,7 +46,7 @@ export function createBrowserActionRegistrations({
 			push: (eventName, eventData) => GTMTracker.push(eventName, eventData),
 		},
 		onPush: (eventName, eventData, context) => {
-			logger.info('Pushed GTM event', { eventName, formId: context.formId, eventData });
+			logger.info('Pushed GTM event', { eventName, formId: context.formId });
 		},
 		onError: (error, context) => {
 			logger.error('Failed to push GTM event', { formId: context.formId, error });

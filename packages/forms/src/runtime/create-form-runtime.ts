@@ -16,7 +16,7 @@ import {
 import { runSubmissionLifecycle, type FormActionConfig, type SubmissionActionResult } from './submission-lifecycle.js';
 import { collectStepFieldPaths } from '../engine/value-validation.js';
 import { collectInitialValues, flattenStepElements } from '../lib/field-scope.js';
-import { logger } from '../lib/logger.js';
+import { loggableError, logger } from '../lib/logger.js';
 import { DEFAULT_NOT_CHECKED, issuePath, type SubmissionSchema } from '../engine/submission-schema.js';
 import { omitPaths } from '../lib/omit-paths.js';
 import { getNormalizedFormValues } from '../lib/normalized-form-config.js';
@@ -382,7 +382,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			try {
 				await onActionResults?.(results, input.trigger);
 			} catch (error) {
-				logger.error('Action results callback failed:', error);
+				logger.error('Action results callback failed:', loggableError(error));
 			}
 		}
 		return results;
@@ -401,7 +401,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			if (!dispatcher.hasMatching(actions, trigger)) return;
 			await dispatchActions({ actions, trigger, context: buildContext() }, signal);
 		} catch (error) {
-			logger.error(`Form action trigger ${trigger} failed`, error);
+			logger.error(`Form action trigger ${trigger} failed`, loggableError(error));
 		}
 	}
 
@@ -435,7 +435,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		const op = begin('navigation');
 		if (!op) return;
 		move(op, target)
-			.catch((error: unknown) => logger.error('Moving off a skipped step failed', error))
+			.catch((error: unknown) => logger.error('Moving off a skipped step failed', loggableError(error)))
 			.finally(() => end(op));
 	}
 
@@ -445,7 +445,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		try {
 			return (await container.validate(paths)).outcome;
 		} catch (error) {
-			logger.error('Step validation could not run', error);
+			logger.error('Step validation could not run', loggableError(error));
 			return 'failed';
 		}
 	}
@@ -562,7 +562,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			result = await container.submit();
 		} catch (error) {
 			if (!live(op)) return 'cancelled';
-			logger.error('Form validation failed:', error);
+			logger.error('Form validation failed:', loggableError(error));
 			setSubmission({
 				status: 'error',
 				failures: [submissionIssue('validationFailed', { message: errorMessage(error) })],
@@ -614,7 +614,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		try {
 			if (results.length && !signal.aborted) await onActionResults?.(results, 'form_submit');
 		} catch (error) {
-			logger.error('Action results callback failed:', error);
+			logger.error('Action results callback failed:', loggableError(error));
 		}
 		if (succeeded && live(op)) {
 			const redirectUrl = results.findLast((result) => result.success && result.redirectUrl)?.redirectUrl;
@@ -624,10 +624,11 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 
 		const count = submission.submitCount + 1;
 		if (succeeded) {
-			if (failure) logger.error('Form submission completed with a failing trigger:', failure.error);
+			if (failure)
+				logger.error('Form submission completed with a failing trigger:', loggableError(failure.error));
 			setSubmission({ status: 'success', failures: NO_FAILURES, submitCount: count });
 		} else if (failure) {
-			logger.error('Form submission failed:', failure.error);
+			logger.error('Form submission failed:', loggableError(failure.error));
 			setSubmission({
 				status: 'error',
 				failures: [

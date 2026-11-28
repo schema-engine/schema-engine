@@ -111,7 +111,6 @@
 		"zod": "^4.5.0"
 	},
 	"dependencies": {
-		"@ecopages/logger": "^0.2.3",
 		"@schema-engine/registry": "workspace:^",
 		"@standard-schema/spec": "^1.1.0",
 		"country-flag-icons": "^1.6.20",

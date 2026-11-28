@@ -166,7 +166,6 @@ export async function buildLib(options: BuildLibOptions): Promise<BuildLibWatche
 		packages: 'external',
 		external: options.external ?? [],
 		define: {
-			'import.meta.env.ECOPAGES_LOGGER_DEBUG': '"false"',
 			'process.env.NODE_ENV': watch ? '"development"' : '"production"',
 		},
 		logLevel: 'info',
