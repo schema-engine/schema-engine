@@ -126,8 +126,8 @@ const inputCases: Case[] = [
 		submits: { zip: '123-45' },
 	},
 	{
-		name: 'a masked input with a typed value',
-		element: { $type: 'masked-input', id: 'amount', name: 'amount', label: 'Amount', mask: '000', unmask: 'typed' },
+		name: 'a masked input with an unmasked value',
+		element: { $type: 'masked-input', id: 'amount', name: 'amount', label: 'Amount', mask: '000', unmask: true },
 		drive: async (host) => {
 			await expect
 				.poll(() => host.querySelector('se-field[name="amount"] se-masked-input[data-ready]'))

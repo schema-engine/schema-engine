@@ -19,8 +19,7 @@ import type { MaskedInputFieldProps } from './form-masked-input.types.js';
 
 /**
  * @remarks
- * `value` is what the field submits: the masked text, the unmasked text or the
- * typed value, as `unmask` selects. IMask owns the visible text, so a write to
+ * `value` is what the field submits: the masked text, or the unmasked text with `unmask`. IMask owns the visible text, so a write to
  * `value` is pushed into the mask instance instead of rendered.
  */
 @customElement('se-masked-input', {
@@ -39,9 +38,6 @@ export class SeMaskedInput extends FormAssociatedElement {
 			| 'placeholder'
 			| 'autoComplete'
 			| 'inputMode'
-			| 'placeholderChar'
-			| 'lazy'
-			| 'overwrite'
 			| 'autoFocus'
 			| 'definitions'
 		>
@@ -54,9 +50,6 @@ export class SeMaskedInput extends FormAssociatedElement {
 	@prop({ type: String }) placeholder = '';
 	@prop({ type: String }) autoComplete = '';
 	@prop({ type: String }) inputMode = '';
-	@prop({ type: String }) placeholderChar = '';
-	@prop({ type: Boolean, defaultValue: true }) lazy = true;
-	@prop({ type: Boolean, defaultValue: false }) overwrite = false;
 	@prop({ type: Boolean, defaultValue: false }) autoFocus = false;
 	@prop({ type: Object }) definitions?: Record<string, string>;
 
@@ -90,7 +83,7 @@ export class SeMaskedInput extends FormAssociatedElement {
 		announceControlConnect(this);
 	}
 
-	@onUpdated(['mask', 'unmask', 'lazy', 'overwrite', 'placeholderChar', 'definitions'])
+	@onUpdated(['mask', 'unmask', 'definitions'])
 	onMaskConfigUpdated(): void {
 		void this.attachMask();
 	}
@@ -103,9 +96,6 @@ export class SeMaskedInput extends FormAssociatedElement {
 	private maskConfig() {
 		return createPatternMaskOptions({
 			mask: this.mask,
-			lazy: this.lazy,
-			overwrite: this.overwrite,
-			placeholderChar: this.placeholderChar || undefined,
 			definitions: this.definitions,
 		});
 	}
@@ -175,9 +165,7 @@ export class SeMaskedInput extends FormAssociatedElement {
 
 		this.applyingValue = true;
 		try {
-			if (mode === 'typed') {
-				instance.typedValue = this.value;
-			} else if (mode) {
+			if (mode) {
 				instance.unmaskedValue = this.value;
 			} else {
 				instance.value = this.value;
@@ -220,10 +208,7 @@ export function FormMaskedInput(config: MaskedInputFieldProps) {
 				disabled={config.disabled}
 				inputId={config.id ?? ''}
 				mask={config.mask}
-				unmask={config.unmask === 'typed' ? 'typed' : config.unmask ? 'true' : ''}
-				lazy={config.lazy ?? true}
-				overwrite={Boolean(config.overwrite)}
-				placeholderChar={config.placeholderChar ?? ''}
+				unmask={config.unmask ? 'true' : ''}
 				definitions={config.definitions}
 				autoComplete={config.autoComplete ?? ''}
 				inputMode={config.inputMode ?? ''}

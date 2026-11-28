@@ -123,6 +123,21 @@ export const engine = createFormEngine({ elements: [checkbox] });
 
 A renderer binds one contract per element, so each element loads alone: the registry items of Forms React spread one contract into `defineInput` beside their component, and `@schema-engine/forms-radiant` spreads one with its `render`, checked with `satisfies ElementBinding<typeof Contract>`. Forms Radiant binds every contract but `phone-input`, whose widget is [copy-in source](/docs/forms-radiant/phone-input) because it needs `libphonenumber-js`. A renderer that draws every element in one place can bind the whole registry with `bindRegistry` from `@schema-engine/registry` instead: a contract without a binding fails to compile, and `ElementBindings<typeof defaultElementContracts>` with `satisfies` checks each `render` against its own schema. See [One contract, a binding per renderer](/docs/registry/registries#one-contract-a-binding-per-renderer).
 
+### Masked input pattern
+
+The `masked-input` contract keeps one pattern grammar that every renderer implements the same way, a subset of [IMask's pattern syntax](https://imask.js.org/guide.html#masked-pattern). A `mask` outside it fails validation with an issue on `mask` that names the construct.
+
+| Syntax                 | Meaning                                                                                                                                                    |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`, `a`, `*`          | A digit, a letter, any character                                                                                                                           |
+| a key of `definitions` | A slot of its own, mapped to a regular-expression source: `{ "X": "[A-F]" }`                                                                               |
+| `\x`                   | The literal character `x`                                                                                                                                  |
+| `{text}`               | Fixed text that is part of the unmasked value. It holds literal characters only: `+{7}` and `+{38}0` are valid, `+{380}` is rejected because `0` is a slot |
+| `[...]`                | An optional section, not nested, holding no braces                                                                                                         |
+| any other character    | A literal. A backtick is rejected                                                                                                                          |
+
+The value is always text: the masked display, or with `unmask: true` the unmasked text, which holds the slot characters and the `{text}`. `unmask: 'typed'` is rejected: use `unmask: true`. A document that still sets `lazy`, `overwrite` or `placeholderChar` parses, and the key is ignored.
+
 ## FormEngine
 
 `FormEngine` retrieves registered elements, recipes, and actions; validates
