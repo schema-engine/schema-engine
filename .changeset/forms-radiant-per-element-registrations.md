@@ -8,13 +8,6 @@ The named exports keep the precise types of their widgets (`render` is the compo
 
 `radiantElements` is removed from `@schema-engine/forms-radiant/registrations`. Use `schemaFormRegistrations` from the package root for every element, or the named registrations for some.
 
-```diff
-- import { radiantElements } from '@schema-engine/forms-radiant/registrations';
-- const engine = createRadiantFormEngine({ elements: radiantElements.all() });
-+ import { createRadiantFormEngine, schemaFormRegistrations } from '@schema-engine/forms-radiant';
-+ const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
-```
-
 ```ts
 import { createRadiantFormEngine } from '@schema-engine/forms-radiant';
 import { InputElementRegistration, SelectElementRegistration } from '@schema-engine/forms-radiant/registrations';
