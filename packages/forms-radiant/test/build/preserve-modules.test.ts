@@ -5,6 +5,7 @@ import { buildLib } from '@schema-engine/scripts/esbuild-lib';
 import { afterEach, expect, test, vi } from 'vitest';
 
 const contexts = vi.hoisted(() => ({ live: 0 }));
+const watchers = vi.hoisted(() => ({ open: 0 }));
 
 vi.mock('esbuild', async (importOriginal) => {
 	const esbuild = await importOriginal<typeof import('esbuild')>();
@@ -21,6 +22,25 @@ vi.mock('esbuild', async (importOriginal) => {
 				await dispose();
 			};
 			return created;
+		},
+	};
+});
+
+vi.mock('node:fs', async (importOriginal) => {
+	const fs = await importOriginal<typeof import('node:fs')>();
+	return {
+		...fs,
+		watch: (...args: Parameters<typeof fs.watch>) => {
+			const watcher = fs.watch(...args);
+			watchers.open += 1;
+			const close = watcher.close.bind(watcher);
+			let closed = false;
+			watcher.close = () => {
+				if (!closed) watchers.open -= 1;
+				closed = true;
+				close();
+			};
+			return watcher;
 		},
 	};
 });
@@ -143,4 +163,51 @@ test('stop when a rebuild ends with a new module leaves no build running', async
 	await new Promise((settle) => setTimeout(settle, SETTLE_MS));
 
 	expect(contexts.live).toBe(0);
+});
+
+test('a watch build whose first setup fails closes its directory watcher and leaves no build running', async () => {
+	const cwd = project({ 'src/entry.ts': `export const value = 1;\n` });
+	const failing = {
+		name: 'fails-on-setup',
+		setup() {
+			throw new Error('setup failed');
+		},
+	};
+
+	await expect(
+		buildLib({ cwd, entryGlobs: ['src/entry.ts'], preserveModules: true, watch: true, plugins: [failing] }),
+	).rejects.toThrow('setup failed');
+
+	expect(watchers.open).toBe(0);
+	expect(contexts.live).toBe(0);
+});
+
+test('a replacement build that fails to set up leaves the running build to stop cleanly', async () => {
+	const cwd = project({ 'src/entry.ts': `export const value = 1;\n` });
+	let setups = 0;
+	const failsAfterFirst = {
+		name: 'fails-after-first-setup',
+		setup() {
+			setups += 1;
+			if (setups > 1) throw new Error('replacement setup failed');
+		},
+	};
+	const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+	const handle = await buildLib({
+		cwd,
+		entryGlobs: ['src/entry.ts'],
+		preserveModules: true,
+		watch: true,
+		plugins: [failsAfterFirst],
+	});
+
+	writeFileSync(path.join(cwd, 'src/added.ts'), `export const added = 2;\n`);
+	await vi.waitFor(() => expect(setups).toBeGreaterThan(1));
+	await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+
+	await expect(handle?.stop()).resolves.toBeUndefined();
+	expect(contexts.live).toBe(0);
+	expect(watchers.open).toBe(0);
+	expect(errors).toHaveBeenCalled();
+	errors.mockRestore();
 });
