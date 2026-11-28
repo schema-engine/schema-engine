@@ -186,8 +186,8 @@ export async function buildLib(options: BuildLibOptions): Promise<BuildLibWatche
 		if (stopped) return;
 		const next = findEntryPoints();
 		if (next.length === watched.length && next.every((file) => watched.includes(file))) return;
+		const replacement = await context({ ...esbuildOptions, entryPoints: next });
 		watched = next;
-		const replacement = await context({ ...esbuildOptions, entryPoints: watched });
 		if (stopped) {
 			await replacement.dispose();
 			return;
@@ -198,7 +198,12 @@ export async function buildLib(options: BuildLibOptions): Promise<BuildLibWatche
 		await replacement.watch();
 	};
 	const scheduleRefresh = (): void => {
-		queue = queue.then(refresh);
+		queue = queue.then(refresh).catch((error: unknown) => {
+			console.error(
+				'The rebuild after a change of source modules failed; the running build keeps watching.',
+				error,
+			);
+		});
 	};
 	let sourceWatcher: FSWatcher | undefined;
 	let debounce: ReturnType<typeof setTimeout> | undefined;
@@ -213,17 +218,26 @@ export async function buildLib(options: BuildLibOptions): Promise<BuildLibWatche
 			clearTimeout(debounce);
 			debounce = setTimeout(scheduleRefresh, WATCH_DEBOUNCE_MS);
 		});
+		sourceWatcher.on('error', (error) => {
+			console.error('Watching the source folder failed; the watch build stops.', error);
+			void stop();
+		});
 	}
-	running = await context({ ...esbuildOptions, entryPoints: watched });
-	await running.watch();
-	console.log('Watching for changes...');
-	return {
-		async stop() {
-			stopped = true;
-			clearTimeout(debounce);
-			sourceWatcher?.close();
-			await queue;
-			await running?.dispose();
-		},
+	const stop = async (): Promise<void> => {
+		stopped = true;
+		clearTimeout(debounce);
+		sourceWatcher?.close();
+		await queue;
+		await running?.dispose();
+		running = undefined;
 	};
+	try {
+		running = await context({ ...esbuildOptions, entryPoints: watched });
+		await running.watch();
+	} catch (error) {
+		await stop();
+		throw error;
+	}
+	console.log('Watching for changes...');
+	return { stop };
 }
