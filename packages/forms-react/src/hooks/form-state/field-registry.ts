@@ -1,5 +1,5 @@
 import { selectValue, type FormStateContainer, type FormStateSnapshot } from '@schema-engine/forms/state-container';
-import { logger } from '../../lib/logger.js';
+import { loggableError, logger } from '../../lib/logger.js';
 import {
 	controlMatches,
 	isNativeControl,
@@ -79,7 +79,7 @@ function readFactSafely(control: NativeControl, path: string) {
 	try {
 		return readNativeFact(control);
 	} catch (error) {
-		logger.error(`Could not read the validity of "${path}":`, error);
+		logger.error(`Could not read the validity of "${path}":`, loggableError(error));
 		return null;
 	}
 }

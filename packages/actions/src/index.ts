@@ -7,18 +7,16 @@
  * @example
  * ```typescript
  * import * as z from 'zod/mini';
- * import { Logger } from '@ecopages/logger';
  * import { createRegistry } from '@schema-engine/registry';
  * import { ActionDispatcher, defineAction, parseActions } from '@schema-engine/actions';
  *
- * const logger = new Logger('[my-app]');
  * const defineLogAction = defineAction<{ formId: string }, 'submit' | 'change'>();
  * const log = defineLogAction({
  *   $type: 'log',
  *   schema: z.object({ message: z.string() }),
  *   metadata: { name: 'Log', defaultTriggers: ['change'] },
  *   execute: async (ctx) => {
- *     logger.info(ctx.config.message, ctx);
+ *     console.info(ctx.config.message, ctx);
  *     return { success: true };
  *   },
  * });
