@@ -140,7 +140,6 @@ Building or binding a registry from registrations that break a rule throws a `Re
 - [Read-only and mutable registries](https://schema-engine.com/docs/registry/registries): `createRegistry` and `createMutableRegistry`.
 - [Resolve a document](https://schema-engine.com/docs/registry/resolve-a-document): validate a whole tree of nodes with `safeParseTree`, render it and write its JSON Schema with `exportTreeSchema`.
 - [API reference](https://schema-engine.com/docs/registry/api-reference): every export.
-- [Upgrade from 0.5 to 0.6](https://schema-engine.com/docs/schema-engine/migrate-0-5-to-0-6): the breaking changes, with the code before and after.
 - [For AI agents](https://schema-engine.com/docs/schema-engine/agent-skill): the package ships its part of the agent skill.
 
 ## License
