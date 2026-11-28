@@ -1,15 +1,13 @@
 import { describe, expect, test } from 'vitest';
 import {
-	countryFlagSvg,
 	detectCountryFromInput,
 	formatPhoneInputValue,
 	hydratePhoneValue,
 	listPhoneCountries,
-	loadCountryFlags,
 	loadLibphonenumber,
 	phoneInputToE164,
 	resolvePhoneCountry,
-} from '@/lib/phone-number';
+} from './radiant-phone-number';
 
 describe('phone number helpers', () => {
 	test('loads libphonenumber-js on demand', async () => {
@@ -57,14 +55,10 @@ describe('phone number helpers', () => {
 		expect(hydrated.display).toContain('20');
 	});
 
-	test('lists countries with SVG flags and calling codes', async () => {
+	test('lists countries with their ISO code, name and calling code', async () => {
 		const lib = await loadLibphonenumber();
-		await loadCountryFlags();
 		const us = listPhoneCountries(lib).find((country) => country.code === 'US');
-		expect(us?.callingCode).toBe('1');
-		expect(us?.flag).toContain('<svg');
-		expect(us?.flag).toBe(countryFlagSvg('US'));
-		expect(us?.name).toMatch(/united states/i);
+		expect(us).toEqual({ code: 'US', name: expect.stringMatching(/united states/i), callingCode: '1' });
 	});
 
 	test('falls back to US for unsupported country codes', async () => {

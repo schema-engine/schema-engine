@@ -85,7 +85,7 @@ test('the derivation finds the custom elements, so the list above cannot be empt
 	const effectful = sourceModules(sourceDir).filter(isEffectful);
 	expect(effectful.length).toBeGreaterThan(20);
 	expect(effectful.map((file) => path.relative(sourceDir, file))).toEqual(
-		expect.arrayContaining([path.join('elements', 'inputs', 'form-phone-input.tsx'), 'index.ts']),
+		expect.arrayContaining([path.join('elements', 'inputs', 'form-masked-input.tsx'), 'index.ts']),
 	);
 });
 

@@ -12,9 +12,9 @@ import { CheckboxFieldConfigSchema } from '@/elements/inputs/form-checkbox.types
 import { SliderFieldConfigSchema } from '@/elements/inputs/form-slider.types';
 import { ConfiguredRuiForm } from '@/adapters/radiant/rui-form-shell';
 import { FormInput } from '@/elements/inputs/form-input';
-import { FormPhoneInput } from '@/elements/inputs/form-phone-input';
+import { FormMaskedInput } from '@/elements/inputs/form-masked-input';
 import { InputFieldSchema } from '@/elements/inputs/form-input.types';
-import { PhoneInputFieldSchema } from '@/elements/inputs/form-phone-input.types';
+import { MaskedInputFieldSchema } from '@/elements/inputs/form-masked-input.types';
 import { renderWithOwningFormEngine } from '@/contexts/form-engine-owner';
 import { FormElement } from '@/components/internals/field-renderer';
 import { createHydrationEngine } from './hydration-engine';
@@ -38,7 +38,7 @@ export function renderHydrationHtml(): string {
 						{ $type: 'checkbox', id: 'accepted', name: 'accepted', rules },
 						{ $type: 'slider', id: 'amount', name: 'amount', rules },
 						{ $type: 'input', id: 'contact', name: 'contact' },
-						{ $type: 'phone-input', id: 'phone', name: 'phone' },
+						{ $type: 'masked-input', id: 'phone', name: 'phone', mask: '+00000000000' },
 						{
 							$type: 'input',
 							id: 'vat',
@@ -76,7 +76,14 @@ export function renderHydrationHtml(): string {
 			jsx(FormSlider, SliderFieldConfigSchema.parse({ $type: 'slider', id: 'amount', name: 'amount', rules })),
 			...renderWithOwningFormEngine(engine, () => [
 				FormInput(InputFieldSchema.parse({ $type: 'input', id: 'contact', name: 'contact' })),
-				FormPhoneInput(PhoneInputFieldSchema.parse({ $type: 'phone-input', id: 'phone', name: 'phone' })),
+				FormMaskedInput(
+					MaskedInputFieldSchema.parse({
+						$type: 'masked-input',
+						id: 'phone',
+						name: 'phone',
+						mask: '+00000000000',
+					}),
+				),
 				FormElement({
 					config: engine.validateElement({
 						$type: 'input',

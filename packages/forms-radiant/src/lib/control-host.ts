@@ -137,7 +137,7 @@ export abstract class ControlHost<TValue, THeld = unknown> extends RadiantElemen
  * - `wraps`: the host wraps a Radiant UI control ({@link ControlHost}): `select`, `combobox`, `radio`, `checkbox
  *   group` and `slider`. The host is not form-associated, so `rui-form` posts the submission's values (`submission:
  *   'none'`), and the field reads the host's validity from the control inside.
- * - `owns`: the host renders its own control (`se-phone-input`, `se-input-otp`, `se-masked-input`, `se-drop-zone`). A
+ * - `owns`: the host renders its own control (`se-input-otp`, `se-masked-input`, `se-drop-zone`). A
  *   form-associated host submits itself (`submission: 'host'`) and holds text, which the field writes as text. A host
  *   with `held: 'files'` holds a list of files in `files` and leaves the name to the file input inside it
  *   (`submission: 'native'`).

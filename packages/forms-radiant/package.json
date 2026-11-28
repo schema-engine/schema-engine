@@ -43,7 +43,6 @@
 		"./dist/elements/inputs/form-drop-zone.js",
 		"./dist/elements/inputs/form-input-otp.js",
 		"./dist/elements/inputs/form-masked-input.js",
-		"./dist/elements/inputs/form-phone-input.js",
 		"./dist/elements/inputs/form-radio.js",
 		"./dist/elements/inputs/form-select.js",
 		"./dist/elements/inputs/form-slider.js",
@@ -114,9 +113,7 @@
 		"@ecopages/logger": "^0.2.3",
 		"@schema-engine/registry": "workspace:^",
 		"@standard-schema/spec": "^1.1.0",
-		"country-flag-icons": "^1.6.20",
-		"imask": "^7.6.1",
-		"libphonenumber-js": "^1.13.12"
+		"imask": "^7.6.1"
 	},
 	"exports": {
 		"./package.json": {

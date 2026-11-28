@@ -38,7 +38,6 @@ describe('the renderer entry layout', () => {
 				'FormSubmitContext',
 				'FormAction',
 				'schemaFormRegistrations',
-				'createRadiantPhoneValidationRegistration',
 				'CardRecipe',
 				'SplitScreenRecipe',
 				'HeroBackgroundRecipe',

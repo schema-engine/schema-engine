@@ -143,15 +143,6 @@ const inputCases: Case[] = [
 		submits: { code: '1234' },
 	},
 	{
-		name: 'a phone input',
-		element: { $type: 'phone-input', id: 'phone', name: 'phone', label: 'Phone' },
-		drive: async (host) => {
-			await expect.poll(() => host.querySelector('se-phone-input[data-ready]')).toBeTruthy();
-			await typeInto('se-phone-input [data-ref="number"]', '4155550123')(host);
-		},
-		submits: { phone: '+14155550123' },
-	},
-	{
 		name: 'a drop zone',
 		element: { $type: 'drop-zone', id: 'upload', name: 'upload', label: 'Upload' },
 		drive: (host) =>

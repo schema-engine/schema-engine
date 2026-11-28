@@ -1,6 +1,6 @@
 # @schema-engine/forms-radiant
 
-The Radiant renderer for [`@schema-engine/forms`](https://www.npmjs.com/package/@schema-engine/forms), for Ecopages apps that use `@ecopages/radiant-ui`. The 18 elements and the view recipes ship in the package, so there is no copy step.
+The Radiant renderer for [`@schema-engine/forms`](https://www.npmjs.com/package/@schema-engine/forms), for Ecopages apps that use `@ecopages/radiant-ui`. The 17 elements and the view recipes ship in the package, so there is no copy step.
 
 ## Install
 

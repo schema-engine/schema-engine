@@ -98,7 +98,7 @@ export function ContactForm({ onSubmit }: { onSubmit: (values: FormValues) => vo
 
 ## Register only some elements
 
-`schemaFormRegistrations` loads all 18 elements. An app that uses a few imports them by name from `@schema-engine/forms-radiant/registrations`, and only those widgets reach its bundle:
+`schemaFormRegistrations` loads all 17 elements. An app that uses a few imports them by name from `@schema-engine/forms-radiant/registrations`, and only those widgets reach its bundle:
 
 ```tsx
 import { createRadiantFormEngine } from '@schema-engine/forms-radiant';
@@ -109,7 +109,7 @@ export const engine = createRadiantFormEngine({
 });
 ```
 
-A form config that names a `$type` the engine does not register fails validation, so list every element the configs use. This engine leaves out the phone, masked and drop-zone inputs and the `libphonenumber-js` and `imask` libraries behind them. esbuild with `splitting` on may still write chunks for those libraries to the output folder, because it emits a chunk for every lazy `import()` it scans; nothing the page loads refers to them, so the browser never downloads them. Vite does not write them.
+A form config that names a `$type` the engine does not register fails validation, so list every element the configs use. This engine leaves out the masked and drop-zone inputs. For a phone input, [copy it in](/docs/forms-radiant/phone-input) and add its registration to the list.
 
 ## Override a registration
 
