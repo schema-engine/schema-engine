@@ -2,15 +2,15 @@
 '@schema-engine/registry': minor
 ---
 
-A child path says which `$type`s it accepts, and `safeParseTree` returns the parsed document. This breaks the `childPaths`, `safeParseNode` and `safeParseTree` APIs of 0.5:
+A child path says which `$type`s it accepts and whether its slot is a list, and `safeParseTree` returns the parsed document. This breaks the `childPaths`, `safeParseNode` and `safeParseTree` APIs of 0.5:
 
-- A child path is an object, `{ keys, accepts? }`, not a list of keys. `accepts` is a closed, non-empty list of `$type`s; without it, any `$type` the lookup answers is accepted.
+- A child path is an object, `{ keys, accepts?, list? }`, not a list of keys. `accepts` is a closed, non-empty list of `$type`s; without it, any `$type` the lookup answers is accepted. `list: true` says the slot holds a list: a value at the path that is not an array is the issue `registry/not-a-list` (message `Expected a list of nodes.`, at the path), where 0.5 read one object as one child. `ChildPath`, `ParseOptions`, `NodeData` and `TreeRegistration` are exported as types.
 
     ```ts
     // before
     childPaths: [['sections'], ['engine', 'controls']];
     // after
-    childPaths: [{ keys: ['sections'], accepts: ['section'] }, { keys: ['engine', 'controls'] }];
+    childPaths: [{ keys: ['sections'], accepts: ['section'], list: true }, { keys: ['engine', 'controls'] }];
     ```
 
 - `path` moved into an options object, and `accepts` joined it. `{ accepts }` restricts the node, or the root of a tree; an empty list throws.
@@ -24,7 +24,7 @@ A child path says which `$type`s it accepts, and `safeParseTree` returns the par
     safeParseTree(registry, root, { path: ['doc'], accepts: ['page'] });
     ```
 
-- `ParsedNode.data` holds the data of its children at each child path, and `tree.data` is the parsed document, typed per path (the root narrows from a literal `accepts`). `ParsedNode.children` is a list of `{ keys, nodes }`, one per declared path in declaration order, not a record keyed by the dotted path.
+- `ParsedNode.data` holds the data of its children at each child path, and `tree.data` is the parsed document, typed per path (the root narrows from a literal `accepts`). `ParsedNode.children` is a list of `{ keys, nodes }`, one per declared path in declaration order, not a record keyed by the dotted path. Every `nodes` is a list: in 0.5 a slot that held one object gave a single `ParsedNode`, so read `nodes[0]`, or the typed `data`.
 
     ```ts
     // before
@@ -37,7 +37,7 @@ A child path says which `$type`s it accepts, and `safeParseTree` returns the par
     const same = tree.data.engine.controls;
     ```
 
-- The parent schema declares every child key, and a tree schema keeps `$type` in its output and the slot as the document has it. `createRegistry` reports a key its schema does not declare as a type error (`childPathNotInSchema`), and `safeParseTree` throws a `RegistryError` with the new codes `'schema-changes-type'` and `'schema-breaks-child-path'` (`childPath`) when a schema contradicts its registration. `safeParseTree` also reports a registration whose output declares no `$type` (`schemaOutputWithoutType`) and an `accepts` name the lookup lacks (`acceptsUnknownType`) as type errors.
+- The parent schema declares every child key, and a tree schema keeps `$type` in its output and the slot as the document has it. A schema that restricts the children, or drops, renames or resizes the slot, is a bug of the registration: `safeParseTree` throws a `RegistryError` with the code `'schema-changes-type'` or `'schema-breaks-child-path'` (`childPath`). Restrict a slot with `accepts` instead.
 
     ```ts
     // before: the slot passed through a loose schema, or its $type was restricted there
@@ -45,8 +45,10 @@ A child path says which `$type`s it accepts, and `safeParseTree` returns the par
     childPaths: [['sections']],
     // after: the slot declared and opaque, restricted by accepts
     schema: z.object({ $type: z.literal('page'), sections: z.array(z.unknown()) }),
-    childPaths: [{ keys: ['sections'], accepts: ['section'] }],
+    childPaths: [{ keys: ['sections'], accepts: ['section'], list: true }],
     ```
 
-- The issues the engine creates carry a namespaced `code`: `registry/not-an-object`, `registry/missing-type`, `registry/unregistered-type` (`received`), `registry/not-accepted` (`expected`, `received`), `registry/not-a-node` and `registry/contains-itself`, typed as the new `RegistryIssue`. Messages are unchanged, and an issue from a schema is untouched.
-- A child path is compared key by key. In 0.5 `['a.b']` and `['a', 'b']` counted as one path declared twice; now they are two different paths. `createRegistry` also throws `'invalid-child-paths'` for an entry with a property other than `keys` and `accepts` (a type error too, `childPathUnknownProperty`, for an inline list), and for an empty or repeating `accepts`.
+- The compiler checks the declarations. `createRegistry` and `createMutableRegistry` report a key the schema does not declare as `childPathNotInSchema`, a property other than `keys`, `accepts` and `list` as `childPathUnknownProperty` (for an inline list), and `list: true` over a slot the schema types as no array as `listPathNotAnArray`. `safeParseTree` reports a registration whose output declares no `$type` (`schemaOutputWithoutType`) and an `accepts` name the lookup lacks (`acceptsUnknownType`). `CheckChildPaths` is exported, the type a domain package applies to its own registrations.
+- `createRegistry` and `createMutableRegistry` throw `RegistryError` `'invalid-child-paths'` for an entry with another property, a `list` other than `true`, and an empty or repeating `accepts`.
+- A child path is compared key by key. In 0.5 `['a.b']` and `['a', 'b']` counted as one path declared twice; now they are two different paths.
+- The issues the registry creates carry a namespaced `code`, typed as the new `RegistryIssue`: `registry/not-an-object`, `registry/missing-type`, `registry/unregistered-type` (`received`), `registry/not-accepted` (`expected`, `received`), `registry/not-a-node`, `registry/not-a-list` and `registry/contains-itself`. Messages of the issues 0.5 already created are unchanged, and an issue from a schema is untouched.

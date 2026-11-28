@@ -9,7 +9,7 @@ import { safeParseTree } from '@schema-engine/registry';
 
 const parsed = safeParseTree(registry, document, { accepts: ['page'] });
 if (!parsed.success) {
-	parsed.issues; // every issue, as before
+	parsed.issues; // every issue
 	parsed.tree?.output; // the root's own schema output, when the root parsed
 	parsed.tree?.children; // [{ keys: ['sections'], nodes: [/* children that parsed */] }]
 }
