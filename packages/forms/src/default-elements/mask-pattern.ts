@@ -10,10 +10,14 @@ const BUILT_IN_SLOTS = ['0', 'a', '*'];
  * separators: any other character, never part of the unmasked value. `{` `}` `[` `]` are rejected unless escaped,
  * so a pattern written for another mask library (`+{7}` fixed text, `[...]` optional sections) fails instead of
  * meaning something else in a renderer. It checks the pattern and masks nothing.
+ *
+ * A mask whose only would-be slots are `definitions` keys that `maskDefinitionProblem` rejects (an astral key) is
+ * not reported as slotless: the rejected key is the root cause and is reported on its own entry.
  */
 export function maskPatternProblem(mask: string, definitions: Record<string, string>): string | undefined {
 	const characters = Array.from(mask);
 	let hasSlot = false;
+	let hasRejectedSlot = false;
 	for (let index = 0; index < characters.length; index += 1) {
 		const char = characters[index]!;
 
@@ -26,9 +30,10 @@ export function maskPatternProblem(mask: string, definitions: Record<string, str
 			return `has "${char}", which a fixed-width mask does not use: fixed text and optional sections are not supported, so escape it with "\\${char}" to show it as a separator`;
 		}
 		hasSlot ||= BUILT_IN_SLOTS.includes(char) || (char.length === 1 && Object.hasOwn(definitions, char));
+		hasRejectedSlot ||= char.length !== 1 && Object.hasOwn(definitions, char);
 	}
 
-	return hasSlot ? undefined : 'must contain at least one slot';
+	return hasSlot || hasRejectedSlot ? undefined : 'must contain at least one slot';
 }
 
 /** What is wrong with one `definitions` entry of a `masked-input`, or `undefined`. */
