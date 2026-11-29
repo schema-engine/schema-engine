@@ -94,7 +94,7 @@ describe('the masked input on Radiant UI masking', () => {
 	});
 });
 
-describeMaskedInputBehaviour('Forms Radiant', async ({ mask, definitions, unmask }) => {
-	const { input, field } = await mount(masked(mask, { unmask, definitions }));
+describeMaskedInputBehaviour('Forms Radiant', async ({ mask, definitions, unmask, defaultValue }) => {
+	const { input, field } = await mount(masked(mask, { unmask, definitions, defaultValue }));
 	return { input, value: () => (containerOf(field).getValue('m') as string | undefined) ?? '' };
 });

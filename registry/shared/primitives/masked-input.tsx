@@ -2,7 +2,14 @@
 
 import * as React from 'react';
 import { cn } from '@/lib/utils';
-import { applyMaskEdit, parseMaskPattern, type MaskDefinitions } from './mask-format';
+import {
+	applyMaskEdit,
+	formatUnmaskedValue,
+	parseMaskPattern,
+	type MaskDefinitions,
+	type MaskResult,
+	type MaskSelection,
+} from './mask-format';
 
 type MaskedInputProps = Omit<React.ComponentProps<'input'>, 'onChange' | 'value' | 'defaultValue'> & {
 	mask: string;
@@ -12,6 +19,16 @@ type MaskedInputProps = Omit<React.ComponentProps<'input'>, 'onChange' | 'value'
 	onAccept?: (value: string) => void;
 	onChange?: (value: string) => void;
 };
+
+function definitionKey(definitions: MaskDefinitions | undefined): string {
+	const keys = Object.keys(definitions ?? {}).sort();
+	return JSON.stringify(
+		keys.map((key) => {
+			const expression = definitions?.[key];
+			return [key, typeof expression === 'string' ? [expression] : [expression?.source, expression?.flags]];
+		}),
+	);
+}
 
 /**
  * A text input that formats what is typed, pasted or deleted by a fixed-width pattern.
@@ -35,49 +52,89 @@ function MaskedInput({
 	ref,
 	...props
 }: MaskedInputProps) {
-	const tokens = React.useMemo(() => parseMaskPattern(mask, definitions), [mask, definitions]);
+	const key = definitionKey(definitions);
+	const [pattern, setPattern] = React.useState(() => ({ mask, key, tokens: parseMaskPattern(mask, definitions) }));
+	if (pattern.mask !== mask || pattern.key !== key) {
+		setPattern({ mask, key, tokens: parseMaskPattern(mask, definitions) });
+	}
+	const { tokens } = pattern;
 	const inputRef = React.useRef<HTMLInputElement>(null);
+	/** @remarks Native `beforeinput` captures the selection for paste and deletion as well as typing. */
+	const beforeEdit = React.useRef<MaskSelection | undefined>(undefined);
 	const [initial] = React.useState(() =>
-		applyMaskEdit({ raw: defaultMaskValue, caret: defaultMaskValue.length }, tokens),
+		unmask
+			? formatUnmaskedValue(defaultMaskValue, tokens)
+			: applyMaskEdit({ raw: defaultMaskValue, caret: defaultMaskValue.length }, tokens),
 	);
-	const shown = React.useRef(initial.value);
+	const shown = React.useRef(initial);
 	const reported = React.useRef(unmask ? initial.unmasked : initial.value);
+	const appliedTokens = React.useRef(tokens);
 	React.useImperativeHandle(ref, () => inputRef.current!);
 
 	React.useLayoutEffect(() => {
 		const input = inputRef.current;
-		if (!input) return;
-		const { value } = applyMaskEdit({ raw: input.value, caret: input.value.length }, tokens);
-		if (input.value !== value) input.value = value;
-		shown.current = value;
-	}, [tokens]);
+		if (!input) return undefined;
 
-	const commit = (input: HTMLInputElement, direction?: 'backward' | 'forward') => {
+		const capture = () => {
+			const { value, selectionStart, selectionEnd } = input;
+			beforeEdit.current =
+				selectionStart === null || selectionEnd === null
+					? undefined
+					: { value, start: selectionStart, end: selectionEnd };
+		};
+		input.addEventListener('beforeinput', capture);
+		return () => input.removeEventListener('beforeinput', capture);
+	}, []);
+
+	const report = React.useCallback(
+		(result: MaskResult) => {
+			shown.current = result;
+			const next = unmask ? result.unmasked : result.value;
+			if (next === reported.current) return;
+			reported.current = next;
+			onAccept?.(next);
+			onChange?.(next);
+		},
+		[unmask, onAccept, onChange],
+	);
+
+	React.useLayoutEffect(() => {
+		const input = inputRef.current;
+		if (!input || appliedTokens.current === tokens) return;
+		appliedTokens.current = tokens;
+		beforeEdit.current = undefined;
+		const result = formatUnmaskedValue(shown.current.unmasked, tokens);
+		if (input.value !== result.value) input.value = result.value;
+		report(result);
+	}, [tokens, report]);
+
+	const commit = (input: HTMLInputElement, before?: MaskSelection, direction?: 'backward' | 'forward') => {
+		const { selectionStart } = input;
 		const result = applyMaskEdit(
 			{
 				raw: input.value,
-				caret: input.selectionStart ?? input.value.length,
-				deletion: direction ? { direction, previous: shown.current } : undefined,
+				caret: selectionStart ?? input.value.length,
+				before,
+				deletion: direction ? { direction, previous: before?.value ?? shown.current.value } : undefined,
 			},
 			tokens,
 		);
 
 		if (input.value !== result.value) input.value = result.value;
-		if (input.selectionStart !== result.caret) input.setSelectionRange(result.caret, result.caret);
-		shown.current = result.value;
-
-		const next = unmask ? result.unmasked : result.value;
-		if (next === reported.current) return;
-		reported.current = next;
-		onAccept?.(next);
-		onChange?.(next);
+		if (selectionStart !== null && (input.selectionStart !== result.caret || input.selectionEnd !== result.caret)) {
+			input.setSelectionRange(result.caret, result.caret);
+		}
+		report(result);
 	};
 
 	const handleInput = (event: React.InputEvent<HTMLInputElement>) => {
 		const { inputType, isComposing } = event.nativeEvent;
+		const before = beforeEdit.current;
+		beforeEdit.current = undefined;
 		if (!isComposing) {
 			commit(
 				event.currentTarget,
+				inputType?.startsWith('insert') || inputType?.startsWith('delete') ? before : undefined,
 				inputType === 'deleteContentBackward'
 					? 'backward'
 					: inputType === 'deleteContentForward'
@@ -89,6 +146,7 @@ function MaskedInput({
 	};
 
 	const handleCompositionEnd = (event: React.CompositionEvent<HTMLInputElement>) => {
+		beforeEdit.current = undefined;
 		commit(event.currentTarget);
 		onCompositionEnd?.(event);
 	};

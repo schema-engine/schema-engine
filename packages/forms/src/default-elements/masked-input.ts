@@ -35,7 +35,7 @@ export const MaskedInputFieldSchema = z
 	.check(
 		z.superRefine((config, ctx) => {
 			const definitions = config.definitions ?? {};
-			const problem = maskPatternProblem(config.mask);
+			const problem = maskPatternProblem(config.mask, definitions);
 			if (problem) {
 				ctx.addIssue({ code: 'custom', input: config.mask, path: ['mask'], message: `mask ${problem}` });
 			}

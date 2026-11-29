@@ -26,9 +26,32 @@ export type MountMaskedInput = (options: {
 	mask: string;
 	definitions?: Record<string, string>;
 	unmask: boolean;
+	defaultValue?: string;
 }) => Promise<MountedMaskedInput>;
 
-async function perform(input: HTMLInputElement, action: MaskedInputBehaviourCase['action']): Promise<void> {
+async function perform(
+	{ input, value }: MountedMaskedInput,
+	action: MaskedInputBehaviourCase['action'],
+): Promise<void> {
+	if (action.kind === 'compose') {
+		const held = value();
+		input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+		const start = input.selectionStart ?? input.value.length;
+		input.setRangeText(action.text, start, input.selectionEnd ?? start, 'end');
+		const provisional = input.value;
+		input.dispatchEvent(
+			new InputEvent('input', {
+				bubbles: true,
+				isComposing: true,
+				inputType: 'insertCompositionText',
+				data: action.text,
+			}),
+		);
+		expect(input.value, 'the provisional composition').toBe(provisional);
+		expect(value(), 'the value during composition').toBe(held);
+		input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: action.text }));
+		return;
+	}
 	if (action.kind === 'type') {
 		if (action.text) await userEvent.keyboard(action.text);
 		return;
@@ -42,7 +65,13 @@ async function perform(input: HTMLInputElement, action: MaskedInputBehaviourCase
 }
 
 async function run(mount: MountMaskedInput, behaviour: MaskedInputBehaviourCase, unmask: boolean): Promise<void> {
-	const { input, value } = await mount({ mask: behaviour.mask, definitions: behaviour.definitions, unmask });
+	const mounted = await mount({
+		mask: behaviour.mask,
+		definitions: behaviour.definitions,
+		unmask,
+		defaultValue: unmask ? behaviour.defaultValue?.unmasked : behaviour.defaultValue?.masked,
+	});
+	const { input, value } = mounted;
 
 	input.focus();
 	if (behaviour.typed) await userEvent.keyboard(behaviour.typed);
@@ -51,7 +80,7 @@ async function run(mount: MountMaskedInput, behaviour: MaskedInputBehaviourCase,
 	const selection = behaviour.selection ?? input.value.length;
 	const [start, end] = typeof selection === 'number' ? [selection, selection] : selection;
 	input.setSelectionRange(start, end);
-	await perform(input, behaviour.action);
+	await perform(mounted, behaviour.action);
 
 	await expect.poll(() => input.value).toBe(behaviour.shown);
 	expect(input.selectionStart, 'the caret').toBe(behaviour.caret);

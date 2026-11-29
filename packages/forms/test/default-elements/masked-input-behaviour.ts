@@ -13,8 +13,8 @@
  *   regular expression) and drops one that does not. Characters beyond the last slot are dropped.
  * - A separator is any other character of the pattern. It is never part of the unmasked value. It is shown as soon
  *   as the slot before it is filled, so a value can end in a separator (`12-`), and a separator that opens the
- *   pattern is shown once its first slot is filled (`(5`). An empty field shows nothing, and typing a separator
- *   itself adds nothing: `12-34` typed in full reads like `1234`.
+ *   pattern is shown once its first slot is filled (`(5`). A typed separator at its generated position adds
+ *   nothing: `12/34` typed in full reads like `1234`.
  * - Typed text, a paste and a drop are read the same way, character by character, so a character inserted in the
  *   middle shifts the rest to the next slots instead of ending the read, and a pasted `(555) 123-4567` reads like
  *   `5551234567`.
@@ -30,13 +30,14 @@
  * pattern (`(|5`), the display stays and the caret goes to the first slot. A selection removes the slot characters
  * it covers and leaves the separators.
  *
- * Not specified: typing a separator into an empty field. Radiant UI shows a leading separator typed first as a
- * prefix; nothing here depends on it.
+ * Typing a separator into an empty field leaves it empty.
  */
 export interface MaskedInputBehaviourCase {
 	name: string;
 	mask: string;
 	definitions?: Record<string, string>;
+	/** The initial form value, if supplied. */
+	defaultValue?: { masked: string; unmasked: string };
 	/** What is typed into the empty field to reach the state the action starts from. */
 	typed?: string;
 	/** The display after `typed`, before the action. */
@@ -45,9 +46,9 @@ export interface MaskedInputBehaviourCase {
 	selection?: number | readonly [number, number];
 	/**
 	 * `type` and `paste` insert `text` over the selection. `backspace` and `delete` press the key, and do nothing
-	 * to an empty selection at the start or the end of the text.
+	 * to an empty selection at the start or the end of the text. `compose` inserts provisional text and commits it.
 	 */
-	action: { kind: 'type' | 'paste'; text: string } | { kind: 'backspace' | 'delete' };
+	action: { kind: 'type' | 'paste' | 'compose'; text: string } | { kind: 'backspace' | 'delete' };
 	/** The display after the action. */
 	shown: string;
 	/** The caret after the action. */
@@ -63,6 +64,76 @@ const US_PHONE = '(000) 000-0000';
 
 /** The behaviour of the masked input, as cases every renderer runs. */
 export const maskedInputBehaviour: readonly MaskedInputBehaviourCase[] = [
+	{
+		name: 'keeps generated separators out of the slots after an insertion',
+		mask: '**-**',
+		typed: 'ABCD',
+		from: 'AB-CD',
+		selection: 1,
+		action: { kind: 'type', text: 'X' },
+		shown: 'AX-BC',
+		caret: 2,
+		unmasked: 'AXBC',
+	},
+	{
+		name: 'keeps all slot characters when Delete selects only a separator',
+		mask: EXPIRY,
+		typed: '1234',
+		from: '12/34',
+		selection: [2, 3],
+		action: { kind: 'delete' },
+		shown: '12/34',
+		caret: 2,
+		unmasked: '1234',
+	},
+	{
+		name: 'formats and publishes composition only when it ends',
+		mask: 'aa-aa',
+		from: '',
+		action: { kind: 'compose', text: 'ni' },
+		shown: 'ni-',
+		caret: 3,
+		unmasked: 'ni',
+	},
+	{
+		name: 'deletes the next slot after an astral separator',
+		mask: '0🟢00',
+		typed: '123',
+		from: '1🟢23',
+		selection: 3,
+		action: { kind: 'delete' },
+		shown: '1🟢3',
+		caret: 1,
+		unmasked: '13',
+	},
+	{
+		name: 'keeps the field empty when a leading separator is typed alone',
+		mask: US_PHONE,
+		from: '',
+		action: { kind: 'type', text: '(' },
+		shown: '',
+		caret: 0,
+		unmasked: '',
+	},
+	{
+		name: 'shows a typed leading separator with the first slot character',
+		mask: US_PHONE,
+		from: '',
+		action: { kind: 'type', text: '(5' },
+		shown: '(5',
+		caret: 2,
+		unmasked: '5',
+	},
+	{
+		name: 'shows a stored slot character equal to the separator',
+		mask: '*/*',
+		defaultValue: { masked: 'A//', unmasked: 'A/' },
+		from: 'A//',
+		action: { kind: 'type', text: '' },
+		shown: 'A//',
+		caret: 3,
+		unmasked: 'A/',
+	},
 	{
 		name: 'types a card number and groups it',
 		mask: CARD,

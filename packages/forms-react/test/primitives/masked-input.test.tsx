@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import { userEvent } from 'vitest/browser';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { describeMaskedInputBehaviour } from '../../../../test-utils/masked-input-acceptance';
 import { MaskedInput } from '@/components/ui/schema-engine/components/masked-input';
 
@@ -23,6 +23,55 @@ function MaskedInputHarness({ mask = '0000', unmask = false }: { mask?: string; 
 }
 
 describe('MaskedInput primitive', () => {
+	test('formats and reports edits on an input without selection APIs', async () => {
+		const accept = vi.fn();
+		render(<MaskedInput mask="00" type="number" onAccept={accept} aria-label="Code" />);
+		const input = screen.getByRole('spinbutton', { name: 'Code' });
+
+		await userEvent.fill(input, '123');
+
+		expect(input).toHaveValue(12);
+		expect(accept).toHaveBeenLastCalledWith('12');
+	});
+
+	test('reports the display when the mask changes', () => {
+		const change = vi.fn();
+		const { rerender } = render(<MaskedInput mask="00-00" defaultMaskValue="12-34" onChange={change} />);
+
+		expect(change).not.toHaveBeenCalled();
+		rerender(<MaskedInput mask="0000" defaultMaskValue="12-34" onChange={change} />);
+
+		expect(screen.getByRole('textbox')).toHaveValue('1234');
+		expect(change.mock.calls).toEqual([['1234']]);
+	});
+
+	test('reports the unmasked value when its slot definition changes', () => {
+		const change = vi.fn();
+		const { rerender } = render(
+			<MaskedInput mask="XX" definitions={{ X: /[AB]/ }} unmask defaultMaskValue="AB" onChange={change} />,
+		);
+
+		expect(change).not.toHaveBeenCalled();
+		rerender(<MaskedInput mask="XX" definitions={{ X: /B/ }} unmask defaultMaskValue="AB" onChange={change} />);
+
+		expect(screen.getByRole('textbox')).toHaveValue('B');
+		expect(change.mock.calls).toEqual([['B']]);
+	});
+
+	test('preserves provisional text on rerender with equivalent inline definitions', () => {
+		const change = vi.fn();
+		const { rerender } = render(<MaskedInput mask="XX-X" definitions={{ X: /[a-z]/ }} onChange={change} />);
+		const input = screen.getByRole<HTMLInputElement>('textbox');
+		input.focus();
+		input.value = 'ni';
+		input.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }));
+
+		rerender(<MaskedInput mask="XX-X" definitions={{ X: /[a-z]/ }} onChange={change} />);
+
+		expect(input).toHaveValue('ni');
+		expect(change).not.toHaveBeenCalled();
+	});
+
 	test('renders with schema-engine slot marker', () => {
 		render(<MaskedInputHarness />);
 		expect(screen.getByTestId('masked-input')).toHaveAttribute('data-slot', 'masked-input');
@@ -89,12 +138,13 @@ describe('MaskedInput primitive', () => {
 	});
 });
 
-describeMaskedInputBehaviour('Forms React', async ({ mask, definitions, unmask }) => {
-	let value = '';
+describeMaskedInputBehaviour('Forms React', async ({ mask, definitions, unmask, defaultValue }) => {
+	let value = defaultValue ?? '';
 	render(
 		<MaskedInput
 			mask={mask}
 			definitions={definitions}
+			defaultMaskValue={defaultValue}
 			unmask={unmask}
 			onChange={(next) => {
 				value = next;
