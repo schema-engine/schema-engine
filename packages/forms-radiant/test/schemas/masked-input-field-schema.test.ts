@@ -9,12 +9,12 @@ describe('Masked input field schema', () => {
 	test('validates a complete configuration', () => {
 		const config: MaskedInputFieldConfig = {
 			$type: 'masked-input',
-			id: 'iban',
-			name: 'iban',
-			label: 'IBAN',
-			mask: 'aa00 0000 0000 0000 0000 00',
+			id: 'code',
+			name: 'code',
+			label: 'Code',
+			mask: 'XX-00 0000',
 			unmask: true,
-			definitions: { x: '[0-9]' },
+			definitions: { X: '[A-F]' },
 			inputMode: 'text',
 			autoComplete: 'off',
 		};
