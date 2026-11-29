@@ -57,6 +57,36 @@ describe('MaskedInput primitive', () => {
 			expect(screen.getByTestId('value').textContent).toBe('1234');
 		});
 	});
+
+	test('leaves the text alone while an IME composes and formats it when the composition ends', async () => {
+		render(<MaskedInputHarness mask="aa-00" />);
+		const input = screen.getByTestId<HTMLInputElement>('masked-input');
+		input.focus();
+
+		input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+		input.value = 'ab';
+		input.setSelectionRange(2, 2);
+		input.dispatchEvent(
+			new InputEvent('input', {
+				bubbles: true,
+				isComposing: true,
+				inputType: 'insertCompositionText',
+				data: 'ab',
+			}),
+		);
+
+		expect(input.value).toBe('ab');
+		expect(input.selectionStart).toBe(2);
+		expect(screen.getByTestId('value').textContent).toBe('');
+
+		input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: 'ab' }));
+
+		expect(input.value).toBe('ab-');
+		expect(input.selectionStart).toBe(3);
+		await waitFor(() => {
+			expect(screen.getByTestId('value').textContent).toBe('ab-');
+		});
+	});
 });
 
 describeMaskedInputBehaviour('Forms React', async ({ mask, definitions, unmask }) => {
