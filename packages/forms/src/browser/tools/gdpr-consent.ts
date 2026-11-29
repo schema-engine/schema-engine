@@ -1,4 +1,4 @@
-import { logger } from '../../lib/logger.js';
+import { loggableError, logger } from '../../lib/logger.js';
 import { getAutoSaveDraftStorageKey } from '../../actions/plugins/auto-save.plugin.js';
 import { clearTrackedAutoSaveDrafts, createLocalStorageAutoSaveStorage } from './auto-save-storage.js';
 
@@ -104,9 +104,8 @@ export function createGDPRConsent(storage: BrowserStorage | undefined = browserL
 				consentKey,
 				JSON.stringify({ granted: true, version: consentVersion, timestamp: new Date().toISOString() }),
 			);
-			logger.info('Consent granted for auto-save');
 		} catch (error) {
-			logger.error('Failed to store consent', { error });
+			logger.error('Failed to store consent', { error: loggableError(error) });
 		}
 	};
 
@@ -116,26 +115,22 @@ export function createGDPRConsent(storage: BrowserStorage | undefined = browserL
 		try {
 			storage.removeItem(consentKey);
 			clearTrackedAutoSaveDrafts(storage);
-			logger.info('Consent revoked and auto-saved data cleared');
 		} catch (error) {
-			logger.error('Failed to revoke consent', { error });
+			logger.error('Failed to revoke consent', { error: loggableError(error) });
 		}
 	};
 
 	const needsConsentUpdate = (): boolean => getConsent()?.version !== consentVersion;
 
 	const saveDraft = (formId: string, data: Record<string, unknown>): boolean => {
-		if (!hasConsent()) {
-			logger.debug('Skipping draft save because consent was not granted', { formId });
-			return false;
-		}
+		if (!hasConsent()) return false;
 		if (!isLocalStorageAvailable()) return false;
 
 		try {
 			drafts?.save(getAutoSaveDraftStorageKey(formId), data);
 			return true;
 		} catch (error) {
-			logger.error('Failed to save form draft', { formId, error });
+			logger.error('Failed to save form draft', { formId, error: loggableError(error) });
 			return false;
 		}
 	};
@@ -147,7 +142,7 @@ export function createGDPRConsent(storage: BrowserStorage | undefined = browserL
 			const draft = drafts.load(getAutoSaveDraftStorageKey(formId));
 			return isRecord(draft) ? draft : null;
 		} catch (error) {
-			logger.error('Failed to load form draft', { formId, error });
+			logger.error('Failed to load form draft', { formId, error: loggableError(error) });
 			return null;
 		}
 	};
@@ -156,7 +151,7 @@ export function createGDPRConsent(storage: BrowserStorage | undefined = browserL
 		try {
 			drafts?.remove(getAutoSaveDraftStorageKey(formId));
 		} catch (error) {
-			logger.error('Failed to clear form draft', { formId, error });
+			logger.error('Failed to clear form draft', { formId, error: loggableError(error) });
 		}
 	};
 

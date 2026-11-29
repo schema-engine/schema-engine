@@ -2,7 +2,6 @@ import { describe, test, expect, beforeEach, vi } from 'vitest';
 import * as z from 'zod/mini';
 import { parsed } from './parsed';
 import { ActionDispatcher } from '../src/dispatcher';
-import { Logger } from '@ecopages/logger';
 import { createMutableRegistry } from '@schema-engine/registry';
 import type { ActionRegistration, ActionConfigBase, AnyActionRegistration } from '../src/types';
 
@@ -232,7 +231,7 @@ test('a mutable registry that gains an action after the dispatcher is built runs
 });
 
 test('an action with no registration is reported with its id and the kind of the registry', async () => {
-	const error = vi.spyOn(Logger.prototype, 'error').mockReturnThis();
+	const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 	const registry = createMutableRegistry<ActionRegistration>('Action');
 	const results = await new ActionDispatcher(registry).dispatch({
 		actions: parsed([{ id: 'ghost', $type: 'missing' }]),
@@ -243,11 +242,85 @@ test('an action with no registration is reported with its id and the kind of the
 	expect(results).toMatchObject([
 		{ actionId: 'ghost', success: false, error: 'No handler registered for action type: missing' },
 	]);
-	expect(error).toHaveBeenCalledWith('No handler registered for action type: missing', {
+	expect(error).toHaveBeenCalledWith('[schema-engine/actions]', 'No handler registered for action type: missing', {
 		actionId: 'ghost',
 		registry: 'Action',
 	});
 	error.mockRestore();
+});
+
+describe('Scenario: Diagnostics never carry the values an action passes through', () => {
+	const SENTINEL_RETURNED = 'SENTINEL-RETURNED';
+	const SENTINEL_THROWN = 'SENTINEL-THROWN';
+
+	test('a failed action result with data, and a thrown plain object, are not logged', async () => {
+		const logged: unknown[][] = [];
+		const spies = (['info', 'warn', 'error'] as const).map((level) =>
+			vi.spyOn(console, level).mockImplementation((...args: unknown[]) => {
+				logged.push(args);
+			}),
+		);
+		const registry = createMutableRegistry<AnyActionRegistration<TestContext, TestTrigger>>('Action');
+		registry.register({
+			$type: 'returns',
+			schema: z.unknown(),
+			metadata: { name: 'Returns', defaultTriggers: ['submit'] },
+			execute: () => ({ success: false, error: 'nope', data: { secret: SENTINEL_RETURNED } }),
+		});
+		registry.register({
+			$type: 'throws',
+			schema: z.unknown(),
+			metadata: { name: 'Throws', defaultTriggers: ['submit'] },
+			execute: () => {
+				throw { secret: SENTINEL_THROWN };
+			},
+		});
+
+		await new ActionDispatcher(registry).dispatch({
+			actions: parsed([
+				{ id: 'returns', $type: 'returns' },
+				{ id: 'throws', $type: 'throws' },
+			]),
+			trigger: 'submit',
+			context: { id: 'form' },
+		});
+
+		expect(logged.length).toBeGreaterThan(0);
+		for (const args of logged) {
+			const serialized = JSON.stringify(args);
+			expect(serialized).not.toContain(SENTINEL_RETURNED);
+			expect(serialized).not.toContain(SENTINEL_THROWN);
+		}
+		for (const spy of spies) spy.mockRestore();
+	});
+
+	test('a handler that throws an Error has that Error logged', async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+		const failure = new Error('boom');
+		const registry = createMutableRegistry<AnyActionRegistration<TestContext, TestTrigger>>('Action');
+		registry.register({
+			$type: 'fails',
+			schema: z.unknown(),
+			metadata: { name: 'Fails', defaultTriggers: ['submit'] },
+			execute: () => {
+				throw failure;
+			},
+		});
+
+		await new ActionDispatcher(registry).dispatch({
+			actions: parsed([{ id: 'fails', $type: 'fails' }]),
+			trigger: 'submit',
+			context: { id: 'form' },
+		});
+
+		expect(warn).toHaveBeenCalledWith('[schema-engine/actions]', 'Action fails failed', {
+			actionId: 'fails',
+			$type: 'fails',
+			error: 'boom',
+			cause: failure,
+		});
+		warn.mockRestore();
+	});
 });
 
 test('one mutable registry holds actions of different configs and the dispatcher runs both', async () => {

@@ -10,7 +10,7 @@ import {
 } from '../engine/value-validation.js';
 import { createDebounceScope } from '../lib/debounce.js';
 import { resolveFieldRef } from '../lib/field-ref.js';
-import { logger } from '../lib/logger.js';
+import { loggableError, logger } from '../lib/logger.js';
 import { frozenCopy } from '../lib/frozen-copy.js';
 import { getValueAtPath } from '../lib/path-values.js';
 import { isReservedPathKey } from '../lib/reserved-path-keys.js';
@@ -683,7 +683,9 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 	/** Runs a check nobody awaits: an automatic one, which logs a rule that could not run and never rejects for it. */
 	function validateQuietly(names: readonly string[], mode: ValidationMode): void {
 		runValidation(names, mode).catch((error: unknown) => {
-			logger.error('A validation the form state container started on its own failed.', { error });
+			logger.error('A validation the form state container started on its own failed.', {
+				error: loggableError(error),
+			});
 		});
 	}
 
@@ -778,7 +780,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		if (!mode.reject) {
 			for (const unrun of failures) {
 				logger.error(`A rule could not run during an automatic validation of '${unrun.path}'.`, {
-					error: unrun,
+					error: loggableError(unrun),
 				});
 			}
 		}

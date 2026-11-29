@@ -284,9 +284,6 @@ importers:
 
   packages/actions:
     dependencies:
-      '@ecopages/logger':
-        specifier: ^0.2.3
-        version: 0.2.3(typescript@5.9.3)
       '@schema-engine/registry':
         specifier: workspace:^
         version: link:../registry
@@ -309,9 +306,6 @@ importers:
 
   packages/forms:
     dependencies:
-      '@ecopages/logger':
-        specifier: ^0.2.3
-        version: 0.2.3(typescript@5.9.3)
       '@schema-engine/actions':
         specifier: workspace:^
         version: link:../actions
@@ -358,9 +352,6 @@ importers:
 
   packages/forms-radiant:
     dependencies:
-      '@ecopages/logger':
-        specifier: ^0.2.3
-        version: 0.2.3(typescript@5.9.3)
       '@schema-engine/registry':
         specifier: workspace:^
         version: link:../registry
@@ -470,9 +461,6 @@ importers:
 
   packages/forms-react:
     dependencies:
-      '@ecopages/logger':
-        specifier: ^0.2.3
-        version: 0.2.3(typescript@5.9.3)
       '@standard-schema/spec':
         specifier: ^1.1.0
         version: 1.1.0

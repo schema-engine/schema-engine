@@ -25,7 +25,7 @@ import type { BuilderActionRegistration } from '../../types/index.js';
 export const SubmitActionRegistration: BuilderActionRegistration<'submit', typeof FormSubmitActionSchema> =
 	formSubmitPlugin({
 		onSuccess: (data, context) => {
-			logger.info('[Submit] Form submitted successfully:', { formId: context.formId, data });
+			logger.info('[Submit] Form submitted successfully:', { formId: context.formId });
 		},
 		onError: (error, context) => {
 			logger.error('[Submit] Form submission failed:', {
