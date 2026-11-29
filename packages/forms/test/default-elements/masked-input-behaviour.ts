@@ -96,6 +96,17 @@ export const maskedInputBehaviour: readonly MaskedInputBehaviourCase[] = [
 		unmasked: 'ni',
 	},
 	{
+		name: 'keeps generated separators out of the slots when a composition ends mid-value',
+		mask: '**-**',
+		typed: 'ABCD',
+		from: 'AB-CD',
+		selection: 1,
+		action: { kind: 'compose', text: 'X' },
+		shown: 'AX-BC',
+		caret: 2,
+		unmasked: 'AXBC',
+	},
+	{
 		name: 'deletes the next slot after an astral separator',
 		mask: '0🟢00',
 		typed: '123',

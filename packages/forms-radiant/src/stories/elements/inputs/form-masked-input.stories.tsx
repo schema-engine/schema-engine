@@ -5,8 +5,8 @@ import { queryDeep } from '@/stories/shared/dom-utils.js';
 
 import { isStaticSsrPreview } from '@/stories/shared/storybook-ssr.js';
 
-const postcodeMask = '00000-0000';
-const postcodePlaceholder = '90210-1234';
+const postcodeMask = '00000';
+const postcodePlaceholder = '90210';
 
 const meta = {
 	...formRendererMeta,
@@ -42,7 +42,7 @@ export const Default: Story = {
 			await expect(input).toHaveAttribute('placeholder', postcodePlaceholder);
 			await userEvent.click(input);
 			await userEvent.clear(input);
-			await userEvent.type(input, '902101234');
+			await userEvent.type(input, '90210');
 			await expect(input).toHaveValue(postcodePlaceholder);
 		});
 	},
