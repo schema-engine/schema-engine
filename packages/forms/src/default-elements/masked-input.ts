@@ -8,7 +8,7 @@ export const MaskedInputFieldExtensionSchema = z.object({
 		.string()
 		.check(
 			z.describe(
-				'Pattern: 0 is a digit, a a letter, * any character, a key of definitions its own slot; {text} is fixed text that is part of the unmasked value, [...] an optional section, \\ escapes the next character, e.g. "aa00 0000 0000 000000"',
+				'Fixed-width pattern: 0 is a digit, a a letter, * any character, a key of definitions its own slot; any other character is a separator that is not part of the unmasked value, and \\ escapes the next character, e.g. "0000 0000 0000 0000"',
 			),
 		),
 	unmask: z.optional(z.boolean()),
@@ -22,9 +22,10 @@ export const MaskedInputFieldExtensionSchema = z.object({
  * The masked-input config.
  *
  * @remarks
- * `mask` is accepted only inside the shared pattern grammar (see `maskPatternProblem`), so a renderer built on IMask
- * and one built on Radiant UI's masking read every accepted pattern alike. The schema is not strict: a document that
- * still sets the removed `lazy`, `overwrite` or `placeholderChar` parses, and the key is ignored.
+ * `mask` is a fixed-width pattern (see `maskPatternProblem`): slots and plain separators only, so every renderer
+ * reads an accepted pattern alike. For a phone number use `phone-input`; for a value of varying length, such as an
+ * IBAN, use `input` with validation. The schema is not strict: a document that still sets the removed `lazy`,
+ * `overwrite` or `placeholderChar` parses, and the key is ignored.
  */
 export const MaskedInputFieldSchema = z
 	.extend(BaseFieldSchema, {
@@ -34,7 +35,7 @@ export const MaskedInputFieldSchema = z
 	.check(
 		z.superRefine((config, ctx) => {
 			const definitions = config.definitions ?? {};
-			const problem = maskPatternProblem(config.mask, Object.keys(definitions));
+			const problem = maskPatternProblem(config.mask);
 			if (problem) {
 				ctx.addIssue({ code: 'custom', input: config.mask, path: ['mask'], message: `mask ${problem}` });
 			}
@@ -56,16 +57,17 @@ export type MaskedInputFieldConfig = z.infer<typeof MaskedInputFieldSchema>;
 
 export const maskedInputFieldExample: MaskedInputFieldConfig = {
 	$type: 'masked-input',
-	name: 'iban',
-	label: 'Bank account (IBAN)',
-	description: 'International bank account number',
-	mask: 'aa00 0000 0000 000000',
-	placeholder: 'ES12 4311 2144 214423',
-	inputMode: 'text',
+	name: 'cardNumber',
+	label: 'Card number',
+	description: 'The 16 digits on the front of the card',
+	mask: '0000 0000 0000 0000',
+	placeholder: '4242 4242 4242 4242',
+	inputMode: 'numeric',
 };
 
 /**
- * The value a masked field writes: text, the masked display or, with `unmask`, the unmasked text.
+ * The value a masked field writes: text, the masked display or, with `unmask`, the slot characters without the
+ * separators.
  */
 export const maskedInputFieldValue = (_config?: Pick<MaskedInputFieldConfig, 'unmask'>): z.ZodMiniType<string> =>
 	z.string();
@@ -78,7 +80,8 @@ export const MaskedInputElementContract = defineInputContract({
 	value: maskedInputFieldValue,
 	metadata: {
 		name: 'Masked Input',
-		description: 'Text input formatted by a pattern, for values like IBAN, cards and dates',
+		description:
+			'Text input formatted by a fixed-width pattern, for codes such as card numbers, card expiry and postcodes',
 		category: 'input',
 	},
 });

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { MaskedInputFieldSchema, maskedInputFieldExample } from '../../src/default-elements';
+import { maskedInputBehaviour } from './masked-input-behaviour';
 
 const field = (extra: Record<string, unknown>) => ({ $type: 'masked-input', id: 'm', name: 'm', ...extra });
 
@@ -12,56 +13,57 @@ describe('the masked-input contract', () => {
 	test('accepts the documented example and a mask over the grammar', () => {
 		expect(MaskedInputFieldSchema.safeParse(maskedInputFieldExample).success).toBe(true);
 		for (const mask of [
-			'(000) 000-0000',
+			'0000 0000 0000 0000',
+			'00/00',
+			'000-00',
 			'aa00 0000',
-			'+{7} 000',
-			'+{38}0 000',
-			'{AB}-00',
-			'0{5}0',
-			'000[-00]',
-			'\\0\\{00',
-			'\\`00',
+			'(000) 000-0000',
+			'+00000000000',
 			'***',
+			'0000`0000',
+			'\\0\\{00',
+			'\\[00\\]',
 		]) {
 			expect(MaskedInputFieldSchema.safeParse(field({ mask })).success, mask).toBe(true);
 		}
 	});
 
-	test('accepts a slot character a definition adds, outside braces', () => {
-		const config = field({ mask: 'XX-00', definitions: { X: '[A-F]' } });
-
-		expect(MaskedInputFieldSchema.safeParse(config).success).toBe(true);
-		expect(issuePaths(field({ mask: '{X}-00', definitions: { X: '[A-F]' } }))).toEqual(['mask']);
+	test('accepts a slot character a definition adds', () => {
+		expect(MaskedInputFieldSchema.safeParse(field({ mask: 'XX-00', definitions: { X: '[A-F]' } })).success).toBe(
+			true,
+		);
 	});
 
 	test.each([
-		['+{380}', 'a slot character in braces'],
-		['{a}0', 'a letter slot in braces'],
-		['{*}0', 'an any-character slot in braces'],
-		['00[0[0]]', 'a nested optional section'],
-		['00`00', 'a backtick'],
-		['{AB', 'an unclosed brace'],
-		['00[0', 'an unclosed bracket'],
-		['00]', 'a stray closing bracket'],
-		['00}', 'a stray closing brace'],
-		['0[{7}]0', 'braces in an optional section'],
-		['{[}0', 'a bracket in braces'],
-		['00\\', 'a trailing escape'],
-	])('rejects %s (%s) with an issue on mask that names the construct', (mask) => {
-		const result = MaskedInputFieldSchema.safeParse(field({ mask }));
+		['+{7} 000', 'fixed text', '"{"'],
+		['+{380}', 'fixed text', '"{"'],
+		['000[-00]', 'an optional section', '"["'],
+		['00[0[0]]', 'a nested optional section', '"["'],
+		['{AB', 'an unclosed brace', '"{"'],
+		['00[0', 'an unclosed bracket', '"["'],
+		['00]', 'a stray closing bracket', '"]"'],
+		['00}', 'a stray closing brace', '"}"'],
+		['{X}-00', 'braces around a slot character', '"{"'],
+	])('rejects %s (%s) with an issue on mask that names the character', (mask, _what, named) => {
+		const result = MaskedInputFieldSchema.safeParse(field({ mask, definitions: { X: '[A-F]' } }));
 
 		expect(result.success).toBe(false);
 		if (!result.success) {
 			const [issue] = result.error.issues;
 			expect(issue?.path).toEqual(['mask']);
 			expect(issue?.message).toContain('mask');
+			expect(issue?.message).toContain(named);
 		}
 	});
 
-	test('names the construct in the message', () => {
-		const result = MaskedInputFieldSchema.safeParse(field({ mask: '+{380}' }));
+	test('rejects a trailing escape', () => {
+		expect(issuePaths(field({ mask: '00\\' }))).toEqual(['mask']);
+	});
 
-		expect(result.success ? '' : result.error.issues[0]?.message).toContain('slot character "0" inside braces');
+	test('tells a pattern author how to write a separator', () => {
+		const result = MaskedInputFieldSchema.safeParse(field({ mask: '+{7} 000' }));
+
+		expect(result.success ? '' : result.error.issues[0]?.message).toContain('escape it with "\\{"');
 	});
 
 	test('has no other keys than the shared grammar needs', () => {
@@ -88,5 +90,14 @@ describe('the masked-input contract', () => {
 		expect(issuePaths(field({ mask: '00', definitions: { XY: '[A-F]' } }))).toEqual(['definitions.XY']);
 		expect(issuePaths(field({ mask: '00', definitions: { X: '[' } }))).toEqual(['definitions.X']);
 		expect(issuePaths(field({ mask: '00', definitions: { '{': '[A-F]' } }))).toEqual(['definitions.{']);
+		expect(issuePaths(field({ mask: '00', definitions: { '[': '[A-F]' } }))).toEqual(['definitions.[']);
+	});
+
+	test('the behaviour table runs only patterns the contract accepts, under distinct names', () => {
+		for (const { mask, definitions } of maskedInputBehaviour) {
+			expect(MaskedInputFieldSchema.safeParse(field({ mask, definitions })).success, mask).toBe(true);
+		}
+		const names = maskedInputBehaviour.map((behaviour) => behaviour.name);
+		expect(new Set(names).size).toBe(names.length);
 	});
 });

@@ -125,18 +125,20 @@ A renderer binds one contract per element, so each element loads alone: the regi
 
 ### Masked input pattern
 
-The `masked-input` contract keeps one pattern grammar that every renderer implements the same way, a subset of [IMask's pattern syntax](https://imask.js.org/guide.html#masked-pattern). A `mask` outside it fails validation with an issue on `mask` that names the construct.
+The `masked-input` element is for fixed-width codes such as card numbers, card expiry and postcodes. Its `mask` is a pattern of slots and plain separators that every renderer reads the same way. A `mask` outside it fails validation with an issue on `mask` that names the character.
 
-| Syntax                 | Meaning                                                                                                                                                    |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `0`, `a`, `*`          | A digit, a letter, any character                                                                                                                           |
-| a key of `definitions` | A slot of its own, mapped to a regular-expression source: `{ "X": "[A-F]" }`                                                                               |
-| `\x`                   | The literal character `x`                                                                                                                                  |
-| `{text}`               | Fixed text that is part of the unmasked value. It holds literal characters only: `+{7}` and `+{38}0` are valid, `+{380}` is rejected because `0` is a slot |
-| `[...]`                | An optional section, not nested, holding no braces                                                                                                         |
-| any other character    | A literal. A backtick is rejected                                                                                                                          |
+| Syntax                 | Meaning                                                                                                                                   |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`, `a`, `*`          | A digit, a letter, any character                                                                                                          |
+| a key of `definitions` | A slot of its own, mapped to a regular-expression source: `{ "X": "[A-F]" }`. The key is one character, and not `\`, `{`, `}`, `[` or `]` |
+| `\x`                   | The literal character `x`, shown as a separator                                                                                           |
+| any other character    | A separator, such as the space of `0000 0000 0000 0000` or the slash of `00/00`                                                           |
 
-The value is always text: the masked display, or with `unmask: true` the unmasked text, which holds the slot characters and the `{text}`. `unmask: 'typed'` is rejected: use `unmask: true`. A document that still sets `lazy`, `overwrite` or `placeholderChar` parses, and the key is ignored.
+`{` `}` `[` `]` are rejected unless escaped (`\{`): fixed text (`{text}`) and optional sections (`[...]`) are not part of the grammar, because a value of varying length or with a fixed prefix does not stay stable as it is typed. For a phone number use [`phone-input`](/docs/forms-react/components); for an IBAN or another value whose length varies, use `input` with a [validation rule](/docs/forms/validation-custom#check-with-an-algorithm). A leading code such as `+7` belongs in the label or in a field of its own.
+
+A separator is never part of the unmasked value. It is shown as soon as the slot before it is filled, and the one that opens the pattern once its first slot is filled, so an empty field shows nothing. The value is always text: the masked display, or with `unmask: true` the slot characters without the separators. `unmask: 'typed'` is rejected: use `unmask: true`. A document that still sets `lazy`, `overwrite` or `placeholderChar` parses, and the key is ignored.
+
+Backspace and Delete remove slot characters only. Backspace over a separator removes the slot character before it, and Delete before a separator removes the next one.
 
 ## FormEngine
 
