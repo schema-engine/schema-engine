@@ -1,5 +1,6 @@
 import { defaultElementContracts } from '@schema-engine/forms/default-elements';
 import { describe, expect, test } from 'vitest';
+import { createRadiantFormEngine } from '@/registries';
 import { schemaFormRegistrations } from '@/registrations';
 
 /** The value declaration of a registration or a contract; a container or a static element has none. */
@@ -33,5 +34,18 @@ describe('the Radiant elements', () => {
 
 	test('carry no validation rule, so the phone rule stays the core one until an app registers its own', () => {
 		expect(schemaFormRegistrations.filter((registration) => 'validations' in registration)).toEqual([]);
+	});
+
+	test('reject a form with a phone input until the app registers the copy', () => {
+		const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+		const formWith = ($type: string) => ({
+			id: 'contact',
+			steps: [{ id: 'main', title: 'Main', elements: [{ $type, id: 'phone', name: 'phone', label: 'Phone' }] }],
+		});
+
+		expect(engine.safeValidateForm(formWith('input')).success).toBe(true);
+		const result = engine.safeValidateForm(formWith('phone-input'));
+		expect(result.success).toBe(false);
+		expect(JSON.stringify(result)).toContain('phone-input');
 	});
 });

@@ -102,7 +102,7 @@ export class SeMaskedInput extends FormAssociatedElement {
 		if (input && input.value !== shown) input.value = shown;
 	}
 
-	private readonly onNumberInput = (event: Event) => {
+	private readonly onTextInput = (event: Event) => {
 		const shown = (event.target as HTMLInputElement).value;
 		const next = this.unmask ? extractUnmaskedValue(shown, this.tokens()) : shown;
 		if (next === this.value) return;
@@ -128,7 +128,7 @@ export class SeMaskedInput extends FormAssociatedElement {
 					mask={this.mask || undefined}
 					definitions={toMaskDefinitions(this.definitions)}
 					value={this.display(this.value)}
-					on:input={this.onNumberInput}
+					on:input={this.onTextInput}
 					on:change={this.onCommit}
 					placeholder={this.placeholder.trim() ? this.placeholder : undefined}
 					autocomplete={this.autoComplete || undefined}

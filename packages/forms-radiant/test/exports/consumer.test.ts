@@ -30,11 +30,11 @@ const forbiddenLibraries = (names: readonly string[]): string[] =>
 	names.filter((name) => FORBIDDEN_LIBRARIES.test(name));
 
 /**
- * The packages the lockfile resolves for the package's own importer: its `dependencies`, and what they pull in.
+ * The packages the lockfile resolves as the package's own runtime `dependencies`.
  *
  * @remarks
- * Read from the package's section of the workspace lockfile, so a library that comes back through a dependency
- * shows here as it would in an app's install.
+ * Read from the package's importer section of the workspace lockfile, which lists direct dependencies only, not
+ * what they pull in.
  */
 function lockedPackages(): string[] {
 	const lock = readFileSync(path.resolve(packageDir, '../../pnpm-lock.yaml'), 'utf8');
@@ -169,7 +169,7 @@ describe('a bundle of the published package', () => {
 			{ bundleDependencies: true },
 		);
 
-		expect(bundle.inputs.length).toBeGreaterThan(0);
+		expect(bundle.inputs.some((file) => file.includes('radiant-ui/dist/'))).toBe(true);
 		expect(forbiddenLibraries(bundle.inputs)).toEqual([]);
 		expect(forbiddenLibraries(lockedPackages())).toEqual([]);
 		expect(forbiddenLibraries(Object.keys(manifest.dependencies))).toEqual([]);

@@ -48,7 +48,7 @@ export interface FieldGroupProps {
  * (the checkbox) cannot drift. A constraint can add a requirement through the overlay but never lift an authored
  * rule, which is what `se-field` applies live.
  */
-export function fieldRequired(config: Pick<FieldGroupConfig, 'rules'>): boolean {
+export function fieldRequired(config: Pick<FieldGroupConfig, 'rules' | 'required'>): boolean {
 	return isFieldRequired(config.rules) || isRenderedRequired(config);
 }
 
