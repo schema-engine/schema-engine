@@ -61,6 +61,8 @@ function MaskedInput({
 	const inputRef = React.useRef<HTMLInputElement>(null);
 	/** @remarks Native `beforeinput` captures the selection for paste and deletion as well as typing. */
 	const beforeEdit = React.useRef<MaskSelection | undefined>(undefined);
+	/** @remarks The selection when an IME composition starts, so its commit is read as one insertion. */
+	const beforeComposition = React.useRef<MaskSelection | undefined>(undefined);
 	const [initial] = React.useState(() =>
 		unmask
 			? formatUnmaskedValue(defaultMaskValue, tokens)
@@ -75,15 +77,24 @@ function MaskedInput({
 		const input = inputRef.current;
 		if (!input) return undefined;
 
-		const capture = () => {
+		const selection = (): MaskSelection | undefined => {
 			const { value, selectionStart, selectionEnd } = input;
-			beforeEdit.current =
-				selectionStart === null || selectionEnd === null
-					? undefined
-					: { value, start: selectionStart, end: selectionEnd };
+			return selectionStart === null || selectionEnd === null
+				? undefined
+				: { value, start: selectionStart, end: selectionEnd };
+		};
+		const capture = () => {
+			beforeEdit.current = selection();
+		};
+		const captureComposition = () => {
+			beforeComposition.current = selection();
 		};
 		input.addEventListener('beforeinput', capture);
-		return () => input.removeEventListener('beforeinput', capture);
+		input.addEventListener('compositionstart', captureComposition);
+		return () => {
+			input.removeEventListener('beforeinput', capture);
+			input.removeEventListener('compositionstart', captureComposition);
+		};
 	}, []);
 
 	const report = React.useCallback(
@@ -103,6 +114,7 @@ function MaskedInput({
 		if (!input || appliedTokens.current === tokens) return;
 		appliedTokens.current = tokens;
 		beforeEdit.current = undefined;
+		beforeComposition.current = undefined;
 		const result = formatUnmaskedValue(shown.current.unmasked, tokens);
 		if (input.value !== result.value) input.value = result.value;
 		report(result);
@@ -146,8 +158,10 @@ function MaskedInput({
 	};
 
 	const handleCompositionEnd = (event: React.CompositionEvent<HTMLInputElement>) => {
+		const before = beforeComposition.current;
 		beforeEdit.current = undefined;
-		commit(event.currentTarget);
+		beforeComposition.current = undefined;
+		commit(event.currentTarget, before);
 		onCompositionEnd?.(event);
 	};
 
