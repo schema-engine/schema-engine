@@ -56,6 +56,23 @@ describe('the masked-input contract', () => {
 		}
 	});
 
+	test.each(['', '---', '\\0'])('rejects the slotless mask "%s" on mask', (mask) => {
+		const result = MaskedInputFieldSchema.safeParse(field({ mask }));
+		expect(result.success ? [] : result.error.issues).toEqual([
+			expect.objectContaining({ path: ['mask'], message: expect.stringContaining('at least one slot') }),
+		]);
+	});
+
+	test('rejects an astral definition key on that key', () => {
+		const result = MaskedInputFieldSchema.safeParse(field({ mask: '🟢0', definitions: { '🟢': '[A-Z]' } }));
+		expect(result.success ? [] : result.error.issues).toEqual([
+			expect.objectContaining({
+				path: ['definitions', '🟢'],
+				message: expect.stringContaining('Basic Multilingual Plane'),
+			}),
+		]);
+	});
+
 	test('rejects a trailing escape', () => {
 		expect(issuePaths(field({ mask: '00\\' }))).toEqual(['mask']);
 	});

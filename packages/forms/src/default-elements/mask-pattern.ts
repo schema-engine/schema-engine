@@ -1,4 +1,5 @@
 const RESERVED = ['\\', '[', ']', '{', '}'];
+const BUILT_IN_SLOTS = ['0', 'a', '*'];
 
 /**
  * What is wrong with a `masked-input` pattern, in words that name the character, or `undefined` when the pattern
@@ -10,26 +11,30 @@ const RESERVED = ['\\', '[', ']', '{', '}'];
  * so a pattern written for another mask library (`+{7}` fixed text, `[...]` optional sections) fails instead of
  * meaning something else in a renderer. It checks the pattern and masks nothing.
  */
-export function maskPatternProblem(mask: string): string | undefined {
-	for (let index = 0; index < mask.length; index += 1) {
-		const char = mask[index]!;
+export function maskPatternProblem(mask: string, definitions: Record<string, string>): string | undefined {
+	const characters = Array.from(mask);
+	let hasSlot = false;
+	for (let index = 0; index < characters.length; index += 1) {
+		const char = characters[index]!;
 
 		if (char === '\\') {
-			if (index === mask.length - 1) return 'ends with "\\", which escapes nothing';
+			if (index === characters.length - 1) return 'ends with "\\", which escapes nothing';
 			index += 1;
 			continue;
 		}
 		if (RESERVED.includes(char)) {
 			return `has "${char}", which a fixed-width mask does not use: fixed text and optional sections are not supported, so escape it with "\\${char}" to show it as a separator`;
 		}
+		hasSlot ||= BUILT_IN_SLOTS.includes(char) || (char.length === 1 && Object.hasOwn(definitions, char));
 	}
 
-	return undefined;
+	return hasSlot ? undefined : 'must contain at least one slot';
 }
 
 /** What is wrong with one `definitions` entry of a `masked-input`, or `undefined`. */
 export function maskDefinitionProblem(key: string, source: string): string | undefined {
 	if (Array.from(key).length !== 1) return `definition "${key}" is not a single character`;
+	if (key.length !== 1) return `definition "${key}" must be a character in the Basic Multilingual Plane`;
 	if (RESERVED.includes(key)) return `definition "${key}" is a character the pattern grammar reserves`;
 	try {
 		new RegExp(source);
