@@ -73,6 +73,16 @@ describe('the masked-input contract', () => {
 		]);
 	});
 
+	test('reports only the astral definition key when it is the only would-be slot of the mask', () => {
+		const result = MaskedInputFieldSchema.safeParse(field({ mask: '🟢', definitions: { '🟢': '[A-Z]' } }));
+		expect(result.success ? [] : result.error.issues).toEqual([
+			expect.objectContaining({
+				path: ['definitions', '🟢'],
+				message: expect.stringContaining('Basic Multilingual Plane'),
+			}),
+		]);
+	});
+
 	test('rejects a trailing escape', () => {
 		expect(issuePaths(field({ mask: '00\\' }))).toEqual(['mask']);
 	});
