@@ -15,7 +15,7 @@ const meta = {
 		docs: {
 			description: {
 				component:
-					'Masked text input powered by imask. Use for formatted values such as IBAN, card numbers, and dates.',
+					'Masked text input for fixed-width codes such as card numbers, card expiry and postcodes. Use phone-input for phone numbers and input with validation for values of varying length, such as an IBAN.',
 			},
 		},
 	},
@@ -38,26 +38,26 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const BankAccount: Story = {
+export const Postcode: Story = {
 	args: {
 		config: defineStoryForm({
-			id: 'masked-input-iban',
-			title: 'Bank transfer',
+			id: 'masked-input-postcode',
+			title: 'Delivery address',
 			steps: [
 				{
 					id: 'step-1',
-					title: 'Account details',
+					title: 'Address',
 					elements: [
 						{
 							$type: 'masked-input',
-							id: 'iban',
-							name: 'iban',
-							label: 'Bank account (IBAN)',
-							mask: 'aa00 0000 0000 000000',
-							placeholder: 'ES12 4311 2144 214423',
-							description: 'Enter the international bank account number',
-							inputMode: 'text',
-							autoComplete: 'off',
+							id: 'postcode',
+							name: 'postcode',
+							label: 'ZIP code',
+							mask: '00000-0000',
+							placeholder: '90210-1234',
+							description: 'Enter the ZIP+4 code',
+							inputMode: 'numeric',
+							autoComplete: 'postal-code',
 						},
 					],
 				},
@@ -124,26 +124,26 @@ export const WithValidation: Story = {
 	args: {
 		config: defineStoryForm({
 			id: 'masked-input-validation',
-			title: 'Bank account with validation',
+			title: 'Delivery address with validation',
 			steps: [
 				{
 					id: 'step-1',
-					title: 'Payout details',
+					title: 'Address',
 					elements: [
 						{
 							$type: 'masked-input',
-							id: 'iban',
-							name: 'iban',
-							label: 'Bank account (IBAN)',
-							mask: 'aa00 0000 0000 000000',
-							placeholder: 'ES12 4311 2144 214423',
-							description: 'Required for payouts',
+							id: 'postcode',
+							name: 'postcode',
+							label: 'ZIP code',
+							mask: '00000-0000',
+							placeholder: '90210-1234',
+							description: 'Required for delivery',
 							rules: [
-								ValidationPresets.string.required('IBAN is required'),
-								ValidationPresets.string.minLength(15, 'Enter a complete IBAN'),
+								ValidationPresets.string.required('ZIP code is required'),
+								ValidationPresets.string.minLength(10, 'Enter a complete ZIP+4 code'),
 							],
 						},
-						{ $type: 'submit', id: 'submit', label: 'Save account', name: 'submit' },
+						{ $type: 'submit', id: 'submit', label: 'Save address', name: 'submit' },
 					],
 				},
 			],

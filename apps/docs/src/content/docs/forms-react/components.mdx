@@ -45,7 +45,7 @@ The aggregate `schema-form` item installs these elements, and `schemaFormRegistr
 | `arrayElements`               | Repeated element groups                                |
 | `submit`, `submission-alert`  | Action and submission feedback                         |
 
-The masked input copies in with its own `imask` dependency, which your app installs. It reads the same keys as every renderer, in the [pattern grammar](/docs/forms/api-reference#masked-input-pattern) the contract enforces.
+The masked input copies in with a small formatter of its own, `mask-format.ts`, and needs no package. It reads the same keys as every renderer, in the [pattern grammar](/docs/forms/api-reference#masked-input-pattern) the contract enforces, and is for fixed-width codes such as card numbers, card expiry and postcodes: use `phone-input` for phone numbers.
 
 ## Own them
 
