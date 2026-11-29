@@ -20,6 +20,17 @@ type MaskedInputProps = Omit<React.ComponentProps<'input'>, 'onChange' | 'value'
 	onChange?: (value: string) => void;
 };
 
+/**
+ * The direction an `input` event deletes in, or `undefined` for an insertion.
+ *
+ * @remarks Every deletion is read as one: a cut, a drag and a word delete remove a range, and only a collapsed
+ * deletion that the browser aimed at a separator uses the direction to pick the slot character it falls through to.
+ */
+function deletionDirection(inputType: string | undefined): 'backward' | 'forward' | undefined {
+	if (!inputType?.startsWith('delete')) return undefined;
+	return inputType.includes('Backward') ? 'backward' : 'forward';
+}
+
 function definitionKey(definitions: MaskDefinitions | undefined): string {
 	const keys = Object.keys(definitions ?? {}).sort();
 	return JSON.stringify(
@@ -147,11 +158,7 @@ function MaskedInput({
 			commit(
 				event.currentTarget,
 				inputType?.startsWith('insert') || inputType?.startsWith('delete') ? before : undefined,
-				inputType === 'deleteContentBackward'
-					? 'backward'
-					: inputType === 'deleteContentForward'
-						? 'forward'
-						: undefined,
+				deletionDirection(inputType),
 			);
 		}
 		onInput?.(event);

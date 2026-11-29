@@ -138,7 +138,7 @@ The `masked-input` element is for fixed-width codes such as card numbers, card e
 
 A separator is never part of the unmasked value. It is shown as soon as the slot before it is filled, and the one that opens the pattern once its first slot is filled, so typing a separator alone into an empty field leaves it empty. The value is always text: the masked display, or with `unmask: true` the slot characters without the separators. `unmask: 'typed'` is rejected: use `unmask: true`. A document that still sets `lazy`, `overwrite` or `placeholderChar` parses, and the key is ignored.
 
-A range selection deletes only the slot characters it covers. At a collapsed caret, Backspace over a separator removes the preceding slot character and Delete before a separator removes the next one. Inserted characters shift the existing slot characters and the pattern redraws the separators.
+A range selection, whether deleted, cut or dragged out, removes only the slot characters it covers: cutting `B` from `AB-CD` with `**-**` gives `AC-D`. At a collapsed caret, Backspace over a separator removes the preceding slot character and Delete before a separator removes the next one. Inserted characters shift the existing slot characters and the pattern redraws the separators.
 
 ## FormEngine
 
