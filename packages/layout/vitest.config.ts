@@ -12,7 +12,7 @@ const alias = { '@': path.resolve(dirname, 'src') };
  *
  * @remarks
  * On a cold Vite cache a dependency first reached by a test is optimized mid-run, and Vite then reloads
- * the page ("Vite unexpectedly reloaded a test"). The specs import the package entry, which reaches both.
+ * the page ("Vite unexpectedly reloaded a test"). The specs import the package entry, which reaches it.
  */
 const browserOptimizedDeps = ['zod/mini'];
 
