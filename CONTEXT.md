@@ -49,12 +49,9 @@ Form authors supply schema **input** (defaults stay optional). After `defineForm
 
 `packages/forms/test/lib/standard-schema-engine.test.ts` registers a native Standard Schema element, builds a FormEngine, and runs `defineForm`. Renderer packages exercise the same registration through `FormRenderer`.
 
-## Forms logging
+## Logging
 
-`@schema-engine/forms` and the renderer packages use `@ecopages/logger` through
-each package’s shared `logger` instance. Tags identify
-the package (`[schema-engine/forms]`, `[schema-engine/forms-react]`, and so on).
-Debug output stays off unless the host enables Ecopages log levels.
+`@schema-engine/actions`, `@schema-engine/forms`, `@schema-engine/forms-react` and `@schema-engine/forms-radiant` each log through an internal `logger`: plain `console` calls at `info`, `warn` and `error`, prefixed with the package tag (`[schema-engine/forms]`, and so on). There is no debug level. A diagnostic never carries the values a package passes through (field values, submissions, saved drafts, analytics event data or an action's returned data), and a thrown value that is not an `Error` is never logged.
 
 ## Radiant form state
 

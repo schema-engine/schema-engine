@@ -9,9 +9,7 @@ import type {
 	ParsedActionSequence,
 } from './types.js';
 import type { NodeLookup } from '@schema-engine/registry';
-import { Logger } from '@ecopages/logger';
-
-const logger = new Logger('[@schema-engine/actions]');
+import { loggableError, logger } from './logger.js';
 
 type MetadataContext = { metadata?: Record<string, unknown> };
 
@@ -82,9 +80,9 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 						shouldContinue: true,
 					};
 				}
-				logger.debug(`Executing action: ${action.id} (${action.$type})`);
 				let result: ActionExecutionResult;
 				let cancelled = false;
+				let threwNonError = false;
 				try {
 					result = await registration.execute({
 						...enhancedContext,
@@ -95,6 +93,7 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 					});
 				} catch (error) {
 					cancelled = isCancellation(error, controller.signal);
+					threwNonError = !(error instanceof Error);
 					result = {
 						success: false,
 						error: error instanceof Error ? error.message : String(error),
@@ -104,7 +103,14 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 				}
 				const cancellationRequested = controller.signal.aborted;
 				if (!result.success && result.shouldContinue === false) controller.abort();
-				if (!result.success) logger.warn(`Action ${action.id} failed`, result);
+				if (!result.success) {
+					logger.warn(`Action ${action.id} failed`, {
+						actionId: action.id,
+						$type: action.$type,
+						error: threwNonError ? 'The action threw a non-Error value' : result.error,
+						...(result.cause instanceof Error ? { cause: result.cause } : {}),
+					});
+				}
 				return {
 					...result,
 					actionId: action.id,
@@ -160,7 +166,7 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 
 	/** @remarks Best-effort dispatch never rejects to its caller. */
 	dispatchSync<TConfig extends ActionConfigBase>(input: ActionDispatchInput<TConfig, TBaseContext, TTrigger>): void {
-		void this.dispatch(input).catch((error) => logger.error('dispatchSync failed:', error));
+		void this.dispatch(input).catch((error: unknown) => logger.error('dispatchSync failed:', loggableError(error)));
 	}
 
 	private mergeMetadata(context: TBaseContext, metadata: Record<string, unknown>): TBaseContext {
