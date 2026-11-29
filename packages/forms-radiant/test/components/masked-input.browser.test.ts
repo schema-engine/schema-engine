@@ -95,6 +95,12 @@ describe('the masked input on Radiant UI masking', () => {
 });
 
 describeMaskedInputBehaviour('Forms Radiant', async ({ mask, definitions, unmask, defaultValue }) => {
-	const { input, field } = await mount(masked(mask, { unmask, definitions, defaultValue }));
-	return { input, value: () => (containerOf(field).getValue('m') as string | undefined) ?? '' };
+	const { input, field, host } = await mount(masked(mask, { unmask, definitions, defaultValue }));
+	const value = () => (containerOf(field).getValue('m') as string | undefined) ?? '';
+	const reported: string[] = [];
+	const element = host.querySelector<HTMLElement & { value: string }>('se-masked-input')!;
+	element.addEventListener('input', (event) => {
+		if (event.target === element) reported.push(element.value);
+	});
+	return { input, value, reports: () => reported };
 });

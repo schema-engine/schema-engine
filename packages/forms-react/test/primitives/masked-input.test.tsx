@@ -140,6 +140,7 @@ describe('MaskedInput primitive', () => {
 
 describeMaskedInputBehaviour('Forms React', async ({ mask, definitions, unmask, defaultValue }) => {
 	let value = defaultValue ?? '';
+	const reported: string[] = [];
 	render(
 		<MaskedInput
 			mask={mask}
@@ -148,9 +149,14 @@ describeMaskedInputBehaviour('Forms React', async ({ mask, definitions, unmask, 
 			unmask={unmask}
 			onChange={(next) => {
 				value = next;
+				reported.push(next);
 			}}
 			aria-label="Masked value"
 		/>,
 	);
-	return { input: screen.getByLabelText<HTMLInputElement>('Masked value'), value: () => value };
+	return {
+		input: screen.getByLabelText<HTMLInputElement>('Masked value'),
+		value: () => value,
+		reports: () => reported,
+	};
 });
