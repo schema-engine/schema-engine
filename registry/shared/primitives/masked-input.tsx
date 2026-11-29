@@ -1,23 +1,25 @@
 'use client';
 
 import * as React from 'react';
-import IMask, { type InputMask } from 'imask';
 import { cn } from '@/lib/utils';
+import { applyMaskEdit, parseMaskPattern, type MaskDefinitions } from './mask-format';
 
 type MaskedInputProps = Omit<React.ComponentProps<'input'>, 'onChange' | 'value' | 'defaultValue'> & {
 	mask: string;
 	defaultMaskValue?: string;
 	unmask?: boolean;
-	definitions?: Record<string, string | RegExp>;
+	definitions?: MaskDefinitions;
 	onAccept?: (value: string) => void;
 	onChange?: (value: string) => void;
 };
 
-function readMaskValue(mask: InputMask, unmask: boolean) {
-	if (unmask) return mask.unmaskedValue ?? '';
-	return mask.value ?? '';
-}
-
+/**
+ * A text input that formats what is typed, pasted or deleted by a fixed-width pattern.
+ *
+ * @remarks
+ * `onAccept` and `onChange` receive the masked text, or with `unmask` the slot characters without the separators,
+ * each time it changes. The input keeps its own text and caret, so a `defaultMaskValue` is formatted once.
+ */
 function MaskedInput({
 	className,
 	mask,
@@ -26,71 +28,64 @@ function MaskedInput({
 	definitions,
 	onAccept,
 	onChange,
+	onInput,
 	ref,
 	...props
 }: MaskedInputProps) {
-	const maskRef = React.useRef<InputMask | null>(null);
-	const onAcceptRef = React.useRef(onAccept);
-	const onChangeRef = React.useRef(onChange);
-	const externalRef = React.useRef(ref);
-	const unmaskRef = React.useRef(unmask ?? false);
-	const defaultMaskValueRef = React.useRef(defaultMaskValue);
-	onAcceptRef.current = onAccept;
-	onChangeRef.current = onChange;
-	externalRef.current = ref;
-	unmaskRef.current = unmask ?? false;
-	defaultMaskValueRef.current = defaultMaskValue;
-
-	const resolvedDefinitions = React.useMemo(() => {
-		if (!definitions) return undefined;
-		return Object.fromEntries(
-			Object.entries(definitions).map(([key, definition]) => [
-				key,
-				typeof definition === 'string' ? new RegExp(definition) : definition,
-			]),
-		);
-	}, [definitions]);
-
-	const maskOptions = React.useMemo(() => {
-		const options: { mask: string; definitions?: Record<string, RegExp> } = { mask };
-
-		if (resolvedDefinitions) options.definitions = resolvedDefinitions;
-
-		return options;
-	}, [mask, resolvedDefinitions]);
-
-	const setInputRef = React.useCallback(
-		(node: HTMLInputElement | null) => {
-			if (maskRef.current) {
-				maskRef.current.destroy();
-				maskRef.current = null;
-			}
-
-			const currentRef = externalRef.current;
-			if (typeof currentRef === 'function') currentRef(node);
-			else if (currentRef) currentRef.current = node;
-
-			if (!node) return;
-
-			const instance = IMask(node, maskOptions);
-			maskRef.current = instance;
-
-			if (defaultMaskValueRef.current) instance.value = defaultMaskValueRef.current;
-
-			instance.on('accept', () => {
-				const next = readMaskValue(instance, unmaskRef.current);
-				onAcceptRef.current?.(next);
-				onChangeRef.current?.(next);
-			});
-		},
-		[maskOptions],
+	const tokens = React.useMemo(() => parseMaskPattern(mask, definitions), [mask, definitions]);
+	const inputRef = React.useRef<HTMLInputElement>(null);
+	const [initial] = React.useState(() =>
+		applyMaskEdit({ raw: defaultMaskValue, caret: defaultMaskValue.length }, tokens),
 	);
+	const shown = React.useRef(initial.value);
+	const reported = React.useRef(unmask ? initial.unmasked : initial.value);
+	React.useImperativeHandle(ref, () => inputRef.current!);
+
+	React.useLayoutEffect(() => {
+		const input = inputRef.current;
+		if (!input) return;
+		const { value } = applyMaskEdit({ raw: input.value, caret: input.value.length }, tokens);
+		if (input.value !== value) input.value = value;
+		shown.current = value;
+	}, [tokens]);
+
+	const handleInput = (event: React.InputEvent<HTMLInputElement>) => {
+		const input = event.currentTarget;
+		const { inputType } = event.nativeEvent;
+		const direction =
+			inputType === 'deleteContentBackward'
+				? 'backward'
+				: inputType === 'deleteContentForward'
+					? 'forward'
+					: undefined;
+		const result = applyMaskEdit(
+			{
+				raw: input.value,
+				caret: input.selectionStart ?? input.value.length,
+				deletion: direction ? { direction, previous: shown.current } : undefined,
+			},
+			tokens,
+		);
+
+		if (input.value !== result.value) input.value = result.value;
+		if (input.selectionStart !== result.caret) input.setSelectionRange(result.caret, result.caret);
+		shown.current = result.value;
+		onInput?.(event);
+
+		const next = unmask ? result.unmasked : result.value;
+		if (next === reported.current) return;
+		reported.current = next;
+		onAccept?.(next);
+		onChange?.(next);
+	};
 
 	return (
 		<input
 			data-se-control
 			{...props}
-			ref={setInputRef}
+			ref={inputRef}
+			defaultValue={initial.value}
+			onInput={handleInput}
 			data-slot="masked-input"
 			className={cn(
 				'h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-base transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30 dark:disabled:bg-input/80 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40',

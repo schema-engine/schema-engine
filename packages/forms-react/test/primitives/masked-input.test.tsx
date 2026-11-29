@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import { userEvent } from 'vitest/browser';
 import { describe, expect, test } from 'vitest';
+import { describeMaskedInputBehaviour } from '../../../../test-utils/masked-input-acceptance';
 import { MaskedInput } from '@/components/ui/schema-engine/components/masked-input';
 
 function MaskedInputHarness({ mask = '0000', unmask = false }: { mask?: string; unmask?: boolean }) {
@@ -56,4 +57,20 @@ describe('MaskedInput primitive', () => {
 			expect(screen.getByTestId('value').textContent).toBe('1234');
 		});
 	});
+});
+
+describeMaskedInputBehaviour('Forms React', async ({ mask, definitions, unmask }) => {
+	let value = '';
+	render(
+		<MaskedInput
+			mask={mask}
+			definitions={definitions}
+			unmask={unmask}
+			onChange={(next) => {
+				value = next;
+			}}
+			aria-label="Masked value"
+		/>,
+	);
+	return { input: screen.getByLabelText<HTMLInputElement>('Masked value'), value: () => value };
 });

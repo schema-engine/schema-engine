@@ -99,9 +99,10 @@ const PRIMITIVES: Record<PrimitiveName, PrimitiveSpec> = {
 	},
 	'masked-input': {
 		title: 'Schema Engine masked input',
-		description: 'Schema Engine masked input primitive powered by imask.',
+		description:
+			'Schema Engine masked input primitive for fixed-width codes such as card numbers, card expiry and postcodes.',
 		registryDependencies: [],
-		dependencies: ['imask'],
+		dependencies: [],
 	},
 	'number-field': {
 		title: 'Schema Engine number field',
@@ -272,7 +273,8 @@ const ELEMENTS: ElementSpec[] = [
 	{
 		stem: 'inputs/form-masked-input',
 		title: 'Masked input',
-		description: 'Schema Engine masked-input form element for IBAN, cards, and other patterned values.',
+		description:
+			'Schema Engine masked-input form element for fixed-width codes such as card numbers, card expiry and postcodes.',
 		ident: 'MaskedInputElementRegistration',
 		registryDependencies: [PRIMITIVE_ITEM['masked-input'], PRIMITIVE_ITEM.field],
 	},
@@ -416,6 +418,13 @@ function primitiveFiles(base: Base, name: PrimitiveName): CatalogFile[] {
 			path: `${SHARED_PRIMITIVES_ROOT}/phone-country.ts`,
 			type: 'registry:lib',
 			target: '@ui/schema-engine/components/phone-country.ts',
+		});
+	}
+	if (name === 'masked-input') {
+		files.push({
+			path: `${SHARED_PRIMITIVES_ROOT}/mask-format.ts`,
+			type: 'registry:lib',
+			target: '@ui/schema-engine/components/mask-format.ts',
 		});
 	}
 	if (name === 'date-picker') {
@@ -624,7 +633,6 @@ const TRACKED_NPM_DEPENDENCIES = [
 	'react-aria-components',
 	'react-phone-number-input',
 	'react-dropzone',
-	'imask',
 ];
 
 /**
