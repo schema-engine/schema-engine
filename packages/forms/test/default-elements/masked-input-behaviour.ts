@@ -31,6 +31,9 @@
  * it covers and leaves the separators.
  *
  * Typing a separator into an empty field leaves it empty.
+ *
+ * A character outside the Basic Multilingual Plane (an emoji) is one slot character. The cases that need one paste it
+ * or start from `defaultValue`, because the keyboard driver types a UTF-16 unit at a time.
  */
 export interface MaskedInputBehaviourCase {
 	name: string;
@@ -116,6 +119,48 @@ export const maskedInputBehaviour: readonly MaskedInputBehaviourCase[] = [
 		shown: '1🟢3',
 		caret: 1,
 		unmasked: '13',
+	},
+	{
+		name: 'reads an astral character pasted into a slot as one slot character',
+		mask: '**-**',
+		from: '',
+		action: { kind: 'paste', text: '😀bc' },
+		shown: '😀b-c',
+		caret: 5,
+		unmasked: '😀bc',
+	},
+	{
+		name: 'shifts the rest by whole characters when an astral character is pasted mid-value',
+		mask: '**-**',
+		typed: 'ABCD',
+		from: 'AB-CD',
+		selection: 1,
+		action: { kind: 'paste', text: '😀' },
+		shown: 'A😀-BC',
+		caret: 3,
+		unmasked: 'A😀BC',
+	},
+	{
+		name: 'removes a whole astral slot character with Backspace',
+		mask: '**-**',
+		defaultValue: { masked: 'a😀-bc', unmasked: 'a😀bc' },
+		from: 'a😀-bc',
+		selection: 3,
+		action: { kind: 'backspace' },
+		shown: 'ab-c',
+		caret: 1,
+		unmasked: 'abc',
+	},
+	{
+		name: 'removes a whole astral slot character with Delete',
+		mask: '**-**',
+		defaultValue: { masked: 'a😀-bc', unmasked: 'a😀bc' },
+		from: 'a😀-bc',
+		selection: 1,
+		action: { kind: 'delete' },
+		shown: 'ab-c',
+		caret: 1,
+		unmasked: 'abc',
 	},
 	{
 		name: 'keeps the field empty when a leading separator is typed alone',

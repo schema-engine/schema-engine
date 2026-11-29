@@ -19,7 +19,15 @@ export interface MountedMaskedInput {
 	input: HTMLInputElement;
 	/** What the form holds for the field right now. */
 	value: () => string;
+	/** Every value the renderer reported to the form (`onChange` or `on:input`) since it was mounted, in order. */
+	reports: () => readonly string[];
 }
+
+/**
+ * The order a browser fires the events that end an IME composition: Chrome and Firefox stop at `compositionend`,
+ * Safari then fires one more `input` that is no longer composing.
+ */
+type CompositionOrder = 'compositionend-last' | 'trailing-input';
 
 /** How a renderer mounts its masked input for one case, in the given `unmask` mode. */
 export type MountMaskedInput = (options: {
@@ -30,11 +38,13 @@ export type MountMaskedInput = (options: {
 }) => Promise<MountedMaskedInput>;
 
 async function perform(
-	{ input, value }: MountedMaskedInput,
+	{ input, value, reports }: MountedMaskedInput,
 	action: MaskedInputBehaviourCase['action'],
+	order: CompositionOrder,
 ): Promise<void> {
 	if (action.kind === 'compose') {
 		const held = value();
+		const reportedBefore = reports().length;
 		input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
 		const start = input.selectionStart ?? input.value.length;
 		input.setRangeText(action.text, start, input.selectionEnd ?? start, 'end');
@@ -49,7 +59,18 @@ async function perform(
 		);
 		expect(input.value, 'the provisional composition').toBe(provisional);
 		expect(value(), 'the value during composition').toBe(held);
+		expect(reports().slice(reportedBefore), 'the reports during composition').toEqual([]);
 		input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: action.text }));
+		if (order === 'trailing-input') {
+			input.dispatchEvent(
+				new InputEvent('input', {
+					bubbles: true,
+					isComposing: false,
+					inputType: 'insertCompositionText',
+					data: action.text,
+				}),
+			);
+		}
 		return;
 	}
 	if (action.kind === 'type') {
@@ -64,14 +85,19 @@ async function perform(
 	await userEvent.keyboard(action.kind === 'backspace' ? '{Backspace}' : '{Delete}');
 }
 
-async function run(mount: MountMaskedInput, behaviour: MaskedInputBehaviourCase, unmask: boolean): Promise<void> {
+async function run(
+	mount: MountMaskedInput,
+	behaviour: MaskedInputBehaviourCase,
+	unmask: boolean,
+	order: CompositionOrder,
+): Promise<void> {
 	const mounted = await mount({
 		mask: behaviour.mask,
 		definitions: behaviour.definitions,
 		unmask,
 		defaultValue: unmask ? behaviour.defaultValue?.unmasked : behaviour.defaultValue?.masked,
 	});
-	const { input, value } = mounted;
+	const { input, value, reports } = mounted;
 
 	input.focus();
 	if (behaviour.typed) await userEvent.keyboard(behaviour.typed);
@@ -80,12 +106,17 @@ async function run(mount: MountMaskedInput, behaviour: MaskedInputBehaviourCase,
 	const selection = behaviour.selection ?? input.value.length;
 	const [start, end] = typeof selection === 'number' ? [selection, selection] : selection;
 	input.setSelectionRange(start, end);
-	await perform(mounted, behaviour.action);
+	const reportedBefore = reports().length;
+	await perform(mounted, behaviour.action, order);
 
 	await expect.poll(() => input.value).toBe(behaviour.shown);
 	expect(input.selectionStart, 'the caret').toBe(behaviour.caret);
 	expect(input.selectionEnd, 'the end of the selection').toBe(behaviour.caret);
-	expect(value()).toBe(unmask ? behaviour.unmasked : behaviour.shown);
+	const held = unmask ? behaviour.unmasked : behaviour.shown;
+	expect(value()).toBe(held);
+	if (behaviour.action.kind === 'compose') {
+		expect(reports().slice(reportedBefore), 'the final text, reported once').toEqual([held]);
+	}
 }
 
 /**
@@ -99,13 +130,19 @@ export function describeMaskedInputBehaviour(label: string, mount: MountMaskedIn
 	afterEach(() => document.body.replaceChildren());
 
 	describe(`${label}: the masked input behaviour`, () => {
-		test.each(maskedInputBehaviour.map((behaviour) => [behaviour.name, behaviour] as const))(
-			'%s',
-			async (_name, behaviour) => {
-				await run(mount, behaviour, false);
-				document.body.replaceChildren();
-				await run(mount, behaviour, true);
-			},
+		const runs = maskedInputBehaviour.flatMap((behaviour) =>
+			behaviour.action.kind === 'compose'
+				? ([
+						[behaviour.name, behaviour, 'compositionend-last'],
+						[`${behaviour.name} (Safari event order)`, behaviour, 'trailing-input'],
+					] as const)
+				: ([[behaviour.name, behaviour, 'compositionend-last']] as const),
 		);
+
+		test.each(runs)('%s', async (_name, behaviour, order) => {
+			await run(mount, behaviour, false, order);
+			document.body.replaceChildren();
+			await run(mount, behaviour, true, order);
+		});
 	});
 }
