@@ -18,7 +18,9 @@ type MaskedInputProps = Omit<React.ComponentProps<'input'>, 'onChange' | 'value'
  *
  * @remarks
  * `onAccept` and `onChange` receive the masked text, or with `unmask` the slot characters without the separators,
- * each time it changes. The input keeps its own text and caret, so a `defaultMaskValue` is formatted once.
+ * each time it changes. The input keeps its own text and caret, so a `defaultMaskValue` is formatted once. While an
+ * IME composes, the text is left alone, since rewriting it would cancel the composition; it is formatted when the
+ * composition ends.
  */
 function MaskedInput({
 	className,
@@ -29,6 +31,7 @@ function MaskedInput({
 	onAccept,
 	onChange,
 	onInput,
+	onCompositionEnd,
 	ref,
 	...props
 }: MaskedInputProps) {
@@ -49,15 +52,7 @@ function MaskedInput({
 		shown.current = value;
 	}, [tokens]);
 
-	const handleInput = (event: React.InputEvent<HTMLInputElement>) => {
-		const input = event.currentTarget;
-		const { inputType } = event.nativeEvent;
-		const direction =
-			inputType === 'deleteContentBackward'
-				? 'backward'
-				: inputType === 'deleteContentForward'
-					? 'forward'
-					: undefined;
+	const commit = (input: HTMLInputElement, direction?: 'backward' | 'forward') => {
 		const result = applyMaskEdit(
 			{
 				raw: input.value,
@@ -70,13 +65,32 @@ function MaskedInput({
 		if (input.value !== result.value) input.value = result.value;
 		if (input.selectionStart !== result.caret) input.setSelectionRange(result.caret, result.caret);
 		shown.current = result.value;
-		onInput?.(event);
 
 		const next = unmask ? result.unmasked : result.value;
 		if (next === reported.current) return;
 		reported.current = next;
 		onAccept?.(next);
 		onChange?.(next);
+	};
+
+	const handleInput = (event: React.InputEvent<HTMLInputElement>) => {
+		const { inputType, isComposing } = event.nativeEvent;
+		if (!isComposing) {
+			commit(
+				event.currentTarget,
+				inputType === 'deleteContentBackward'
+					? 'backward'
+					: inputType === 'deleteContentForward'
+						? 'forward'
+						: undefined,
+			);
+		}
+		onInput?.(event);
+	};
+
+	const handleCompositionEnd = (event: React.CompositionEvent<HTMLInputElement>) => {
+		commit(event.currentTarget);
+		onCompositionEnd?.(event);
 	};
 
 	return (
@@ -86,6 +100,7 @@ function MaskedInput({
 			ref={inputRef}
 			defaultValue={initial.value}
 			onInput={handleInput}
+			onCompositionEnd={handleCompositionEnd}
 			data-slot="masked-input"
 			className={cn(
 				'h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-base transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30 dark:disabled:bg-input/80 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40',
