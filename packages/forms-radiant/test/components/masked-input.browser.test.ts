@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from 'vitest';
 import { userEvent } from 'vitest/browser';
+import { describeMaskedInputBehaviour } from '../../../../test-utils/masked-input-acceptance';
 import { containerOf, mountField } from './mount-field';
 
 afterEach(() => document.body.replaceChildren());
@@ -35,7 +36,7 @@ describe('the masked input on Radiant UI masking', () => {
 			shown: '(555) 123-4567',
 			value: '(555) 123-4567',
 		},
-		{ mask: '+{7} 000', unmask: true, typed: '123', shown: '+7 123', value: '7123' },
+		{ mask: '000-00', unmask: true, typed: '12345', shown: '123-45', value: '12345' },
 	])(
 		'shows "$shown" and holds "$value" for mask $mask with unmask $unmask',
 		async ({ mask, unmask, typed, shown, value }) => {
@@ -61,9 +62,9 @@ describe('the masked input on Radiant UI masking', () => {
 	});
 
 	test('shows a value written from code through the mask, in both modes', async () => {
-		const unmasked = await mount(masked('+{7} 000', { unmask: true }));
-		containerOf(unmasked.field).setValue('m', '7123');
-		await expect.poll(() => unmasked.input.value).toBe('+7 123');
+		const unmasked = await mount(masked('000-00', { unmask: true }));
+		containerOf(unmasked.field).setValue('m', '12345');
+		await expect.poll(() => unmasked.input.value).toBe('123-45');
 		document.body.replaceChildren();
 
 		const plain = await mount(masked('00-00'));
@@ -91,4 +92,9 @@ describe('the masked input on Radiant UI masking', () => {
 		expect(input.getAttribute('inputmode')).toBe('text');
 		expect(containerOf(field).getValue('m')).toBe('AB-34');
 	});
+});
+
+describeMaskedInputBehaviour('Forms Radiant', async ({ mask, definitions, unmask }) => {
+	const { input, field } = await mount(masked(mask, { unmask, definitions }));
+	return { input, value: () => (containerOf(field).getValue('m') as string | undefined) ?? '' };
 });
