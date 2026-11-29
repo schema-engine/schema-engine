@@ -21,7 +21,7 @@ Radiant UI's form controls dispatch the platform's events on the element whose v
 | `input`  | The user changed the value. It bubbles and is composed.                              |
 | `change` | The user committed the value: a paste, a pick, a drop, or focus leaving the control. |
 
-There is no `detail`: read `host.value` or `host.checked`. A value set from code (a property, a reset, a store write) dispatches nothing. Act only when `event.target` is the control host, or a member input of a wrapper or group, because the events of nested parts also reach ancestors. The forms-radiant widgets (`masked-input`, `phone-input`, `input-otp`, `drop-zone`) follow the same rule, and their views take no element-level `onChange`, `onBlur` or `onFocus`.
+There is no `detail`: read `host.value` or `host.checked`. A value set from code (a property, a reset, a store write) dispatches nothing. Act only when `event.target` is the control host, or a member input of a wrapper or group, because the events of nested parts also reach ancestors. The forms-radiant widgets (`masked-input`, `input-otp`, `drop-zone`) and the copied `phone-input` follow the same rule, and their views take no element-level `onChange`, `onBlur` or `onFocus`.
 
 `rui-change` is only for Radiant UI components that are not form controls, such as tabs, trees, menus, tables and the calendar. Observe a form's values with `FormController.select` or the native `input` and `change` events.
 
