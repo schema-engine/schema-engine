@@ -4,9 +4,8 @@ Form actions connect form lifecycle events to side effects. The forms package
 provides typed registrations for common actions and uses the generic execution
 engine from [@schema-engine/actions](../../../actions).
 
-Examples that log messages use `logger` imported from `@schema-engine/forms`,
-which adds the `[schema-engine/forms]` package tag. Runtime diagnostics use this
-same logger; debug output is disabled by default.
+Runtime diagnostics are plain `console` messages tagged `[schema-engine/forms]`. They never carry
+field values, submissions, saved drafts or analytics event data. See "Logging" in [CONTEXT.md](../../../../CONTEXT.md).
 
 ## Built-in registrations
 
