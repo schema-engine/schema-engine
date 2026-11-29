@@ -30,6 +30,9 @@
  * pattern (`(|5`), the display stays and the caret goes to the first slot. A selection removes the slot characters
  * it covers and leaves the separators.
  *
+ * A cut removes the slot characters of the selection like Backspace does, and never a separator: selecting `B` in
+ * `AB-CD` and cutting it gives `AC-D`.
+ *
  * Typing a separator into an empty field leaves it empty.
  *
  * A character outside the Basic Multilingual Plane (an emoji) is one slot character. The cases that need one paste it
@@ -49,9 +52,10 @@ export interface MaskedInputBehaviourCase {
 	selection?: number | readonly [number, number];
 	/**
 	 * `type` and `paste` insert `text` over the selection. `backspace` and `delete` press the key, and do nothing
-	 * to an empty selection at the start or the end of the text. `compose` inserts provisional text and commits it.
+	 * to an empty selection at the start or the end of the text. `cut` removes the selection like a deletion.
+	 * `compose` inserts provisional text and commits it.
 	 */
-	action: { kind: 'type' | 'paste' | 'compose'; text: string } | { kind: 'backspace' | 'delete' };
+	action: { kind: 'type' | 'paste' | 'compose'; text: string } | { kind: 'backspace' | 'delete' | 'cut' };
 	/** The display after the action. */
 	shown: string;
 	/** The caret after the action. */
@@ -158,6 +162,17 @@ export const maskedInputBehaviour: readonly MaskedInputBehaviourCase[] = [
 		from: 'a😀-bc',
 		selection: 1,
 		action: { kind: 'delete' },
+		shown: 'ab-c',
+		caret: 1,
+		unmasked: 'abc',
+	},
+	{
+		name: 'removes a whole astral slot character when a deletion covers half of it',
+		mask: '**-**',
+		defaultValue: { masked: 'a😀-bc', unmasked: 'a😀bc' },
+		from: 'a😀-bc',
+		selection: [2, 3],
+		action: { kind: 'backspace' },
 		shown: 'ab-c',
 		caret: 1,
 		unmasked: 'abc',
@@ -484,6 +499,28 @@ export const maskedInputBehaviour: readonly MaskedInputBehaviourCase[] = [
 		shown: '15',
 		caret: 1,
 		unmasked: '15',
+	},
+	{
+		name: 'Cut removes the slot characters a selection covers and shifts the rest',
+		mask: '**-**',
+		typed: 'ABCD',
+		from: 'AB-CD',
+		selection: [1, 2],
+		action: { kind: 'cut' },
+		shown: 'AC-D',
+		caret: 1,
+		unmasked: 'ACD',
+	},
+	{
+		name: 'Cut of only a separator keeps every slot character',
+		mask: POSTCODE,
+		typed: '12345',
+		from: '123-45',
+		selection: [3, 4],
+		action: { kind: 'cut' },
+		shown: '123-45',
+		caret: 3,
+		unmasked: '12345',
 	},
 	{
 		name: 'Backspace on a selection of everything empties the field',

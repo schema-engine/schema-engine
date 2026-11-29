@@ -82,6 +82,10 @@ async function perform(
 		await userEvent.paste();
 		return;
 	}
+	if (action.kind === 'cut') {
+		await userEvent.cut();
+		return;
+	}
 	await userEvent.keyboard(action.kind === 'backspace' ? '{Backspace}' : '{Delete}');
 }
 
