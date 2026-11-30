@@ -94,20 +94,36 @@ export class FormFieldElement extends RuiFieldElement {
 	 * Validating a field whose requirement changed is the state container's.
 	 *
 	 * RuiField watches the `name` attribute of its control and moves the registration, and the form publishes when it
-	 * does, which applies the state of the new path. What the field disabled is kept per control, so a control that
-	 * replaces another keeps its own authored `disabled`.
+	 * does, which applies the state of the new path. What the field disabled is kept per control, and only a `disabled`
+	 * it added is its own, so a control that replaces another keeps its authored `disabled`. A control that loses its
+	 * name is released from what the field applied to its old path.
 	 */
 	private applyConstraint(): void {
 		const { container } = this;
 		if (!container) return;
 		const control = findFieldControl(this);
+		if (!control) return;
 		const name = readControlName(control);
-		if (!control || !name) return;
+		if (!name) {
+			this.release(control);
+			return;
+		}
 		const { disabled, required } = selectFieldState(container.getSnapshot(), name);
-		if (disabled || this.constrainedDisabled.has(control)) control.toggleAttribute('disabled', disabled);
-		if (disabled) this.constrainedDisabled.add(control);
-		else this.constrainedDisabled.delete(control);
+		if (disabled) this.disable(control);
+		else this.release(control);
 		this.showRequired(required || this.authoredRequired);
+	}
+
+	/** Disables a control the field finds enabled, and remembers it did; a `disabled` already there is the control's. */
+	private disable(control: HTMLElement): void {
+		if (control.hasAttribute('disabled')) return;
+		control.setAttribute('disabled', '');
+		this.constrainedDisabled.add(control);
+	}
+
+	/** Enables a control only when the field disabled it, which is also what a control that lost its name gets. */
+	private release(control: HTMLElement): void {
+		if (this.constrainedDisabled.delete(control)) control.removeAttribute('disabled');
 	}
 
 	/** What the field announces (`aria-required`) and the label marker shows; neither validates anything. */
