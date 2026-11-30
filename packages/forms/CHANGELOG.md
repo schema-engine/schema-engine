@@ -1,5 +1,179 @@
 # @schema-engine/forms
 
+## 0.6.0
+
+### Minor Changes
+
+- [#449](https://github.com/schema-engine/schema-engine/pull/449) [`1f80c6b`](https://github.com/schema-engine/schema-engine/commit/1f80c6b001fcdbf0b6b038e799bea6aceba62844) Thanks [@andeeplus](https://github.com/andeeplus)! - Containers declare their children with `childPaths`, and forms checks an element tree with the registry's `safeParseTree`. In 0.5 an input was a container because its schema declared `elements`. Now an element that holds `elements` adds `childPaths: [{ keys: ['elements'], list: true }]` to its registration, and `accepts: ['tab']` limits which elements it takes: an element outside the list is a `registry/not-accepted` issue at its `$type`. The schema still declares `elements`.
+
+    ```ts
+    // before
+    defineInput({ $type: 'group', schema: GroupSchema /* declares elements */, metadata, render: Group });
+    defineInput({ $type: 'v-group', schema: valibotGroup, containerKind: 'object', metadata, render });
+
+    // after
+    defineInput({
+    	$type: 'group',
+    	schema: GroupSchema,
+    	childPaths: [{ keys: ['elements'], list: true }],
+    	metadata,
+    	render: Group,
+    });
+    defineInput({
+    	$type: 'tabs',
+    	schema: TabsSchema,
+    	childPaths: [{ keys: ['elements'], list: true, accepts: ['tab'] }],
+    	metadata,
+    	render: Tabs,
+    });
+    defineInput({
+    	$type: 'v-group',
+    	schema: valibotGroup,
+    	childPaths: [{ keys: ['elements'], list: true }],
+    	metadata,
+    	render,
+    });
+    ```
+
+    - Write `childPaths` inline in `defineInput`: a `const` that holds the list widens its type and is refused.
+    - `containerKind` only says how the children make the value (`'object'` or `'array'`), so a container written with a Valibot or a hand-written schema declares `childPaths` as well. `value` is required exactly when there is no `childPaths`, for a schema of any Standard Schema library: a container that declares one is refused.
+    - Only an input can be a container, and only under `elements`, with `list: true`. A static layout element that holds `elements` becomes `defineInput` with `childPaths`.
+    - The compiler and `createFormEngine` check the declaration. `defineInput` reports a schema that declares `elements` without `childPaths` as `elementsWithoutChildPaths` (naming the `$type`), a key the schema does not declare as `childPathNotInSchema`, and `list: true` over a slot the schema types as no array as `listPathNotAnArray`; `defineStatic` with a schema that declares `elements` does not compile either. `createFormEngine` throws `RegistryError` `'invalid-child-paths'` for `childPaths` on a static element, more than one path, a key other than `elements`, a path without `list: true`, and `containerKind` without `childPaths`, and `'invalid-declaration'` for an element that states no `kind`, an input that declares neither `value` nor `childPaths`, a container that declares a `value`, and an element that declares an appearance axis the layout theme lacks. The errors that 0.5 already threw for a registration (no `kind`, no `value`, an unknown axis) were plain `Error`s; their messages are unchanged, except that an input without a `value` is now told to declare `childPaths` for children.
+    - Because a container declares `list: true`, a value at `elements` that is not an array is `registry/not-a-list` when its schema lets one object through, where forms dropped it silently. A schema that restricts `elements` to an array reports its own issue, as before.
+    - In a form, an element without `childPaths` that holds `elements` (also when its schema adds them, with a default say) is an issue at its `elements` key (`Element 'note' declares no child path, so it cannot hold elements.`). Its children are not checked, and its other checks (rules, name, grid, appearance) still run.
+    - Children are checked as the author wrote them, with the registry's rules. A container schema that drops, renames or resizes `elements`, or defaults it to a list that holds elements, throws `RegistryError` `'schema-breaks-child-path'`, and a transform that reorders the children is ignored: issues and the normalized form keep the authored order. An element whose schema drops or changes its `$type`, or returns something that is not an object, throws `'schema-changes-type'` instead of being a document issue.
+    - The default `fieldSet` and `arrayElements` contracts, and the elements of Forms React and Forms Radiant that spread them, declare `childPaths` already. A copied shadcn fieldset or array item spreads its contract and needs no change. A custom widget built on `ArrayElementConfigSchema` or `FieldSetConfigSchema` adds `childPaths`. `ElementChildPaths` is exported as a type.
+
+    A form's issues are reported in one pass, with the registry's codes. Forms' checks (names, rules, grid, appearance) run on every element whose own schema passed, even when another element in the same container failed, and a node whose own check fails still has its children checked. Within each top-level element, the registry's issues come first, then forms', parent before children, in document order. An element with an issue still counts for grid placement, payload key collisions and the fields a later step's constraint may read.
+
+    - A top-level element that is not an object, or has no `$type`, is an issue of that element (`registry/not-an-object` at the element, `registry/missing-type` at its `$type`) beside the issues of every other element, instead of an issue of the whole form that stopped the rest. A cycle is reported at its first repeat.
+    - An entry of `actions` (the form's or a step's) with no registered `$type`, an empty one included, is that entry's issue, and no longer an issue of the whole form.
+    - A form issue from the registry has `code` and `params` (`{ received }` for an unregistered `$type`, `{ expected, received }` for `registry/not-accepted`), so an editor can localize it like a schema issue. An issue the forms engine finds itself still has neither.
+
+- [#446](https://github.com/schema-engine/schema-engine/pull/446) [`7d5319a`](https://github.com/schema-engine/schema-engine/commit/7d5319a367314501965b5813ec37b12ecb9cad11) Thanks [@andeeplus](https://github.com/andeeplus)! - `FormEngine` exposes its registries as readonly properties, and the 13 methods that read them are removed. `engine.elements`, `engine.recipes`, `engine.actions` and `engine.validations` are the read-only registries the engine already held (`ElementRegistry`, `RecipeRegistry`, `ActionRegistry` and `ValidationRegistry`), so each has `get`, `has`, `all`, `keys`, `size` and `kind`. `ActionRegistrationRegistry` is renamed `ActionRegistry`, beside the other two, and is the type of `engine.actions`.
+
+    | Before                                                   | After                                                    |
+    | -------------------------------------------------------- | -------------------------------------------------------- |
+    | `getElement(id)`, `getRecipe(id)`, `getAction(id)`       | `elements.get(id)`, `recipes.get(id)`, `actions.get(id)` |
+    | `hasElement(id)`, `hasRecipe(id)`, `hasAction(id)`       | `elements.has(id)`, `recipes.has(id)`, `actions.has(id)` |
+    | `getAllElements()`, `getAllRecipes()`, `getAllActions()` | `elements.all()`, `recipes.all()`, `actions.all()`       |
+    | `getElementIds()`, `getRecipeIds()`, `getActionTypes()`  | `elements.keys()`, `recipes.keys()`, `actions.keys()`    |
+    | `getValidationRegistry()`                                | `validations`                                            |
+
+    `getAll*()` and `get*Ids()` returned mutable copies. `all()` and `keys()` return frozen arrays, so copy one (`[...engine.elements.all()]`) before sorting or changing it.
+
+    `engine.actions` is a lookup the actions package takes as it is: `ActionDispatcher` and `parseActions` no longer take the engine itself, but `engine.actions`. The three registries carry the hint of an unregistered `$type` (`Register it with createFormEngine({ actions: [...] }).`), so `parseActions(engine.actions, input)` reports it.
+
+    `getViewRecipe(engine, config)` from `@schema-engine/forms/recipes` takes `{ readonly recipes: RecipeRegistry }` instead of `{ getRecipe(id) }`: a `FormEngine` still works, and a hand-written `{ getRecipe }` adapter breaks.
+
+    ```ts
+    // before
+    const types = engine.getAllElements().map(({ $type }) => $type);
+    const registry = engine.getValidationRegistry();
+    const dispatcher = new ActionDispatcher(engine);
+    // after
+    const types = engine.elements.all().map(({ $type }) => $type);
+    const registry = engine.validations;
+    const dispatcher = new ActionDispatcher(engine.actions);
+    ```
+
+    A test that replaced a method with `vi.spyOn(engine, 'getAction')` registers the action it needs with `createFormEngine({ actions: [...] })` instead: the registries are frozen.
+
+    **`FormEngine` is a type, and the schema internals are gone.** `createFormEngine` is the one way to make an engine: the `FormEngine` class and its constructor are no longer exported, so import `FormEngine` as a type. `engine.getSchemaArtifacts()`, `engine.getSchemaRegistry()` and `engine.getFormConfigSchema()` are removed, since they returned Zod objects. Validate a form config with `engine.validateForm` or `engine.safeValidateForm`, export JSON Schema with `generateFormConfigSchema`, `generateJSONSchemaCollection` or `generateActionConfigSchema`, hand `getFormConfigStandardSchema()` to a tool that takes Standard JSON Schema, and read titles and descriptions with `getSchemaCatalog()`.
+
+    ```ts
+    // before
+    import { FormEngine } from '@schema-engine/forms';
+    const engine = new FormEngine(registries);
+    engine.getFormConfigSchema().safeParse(config).success;
+    // after
+    import { createFormEngine, type FormEngine } from '@schema-engine/forms';
+    const engine: FormEngine = createFormEngine({ elements, recipes, actions });
+    engine.safeValidateForm(config).success;
+    ```
+
+- [#447](https://github.com/schema-engine/schema-engine/pull/447) [`b75f9bb`](https://github.com/schema-engine/schema-engine/commit/b75f9bb5b6e158a846773c394660450e00fa26ca) Thanks [@andeeplus](https://github.com/andeeplus)! - **JSON Schema targets use the Standard JSON Schema names, and an unsupported target throws.** Write `'draft-07'` and `'draft-04'` instead of `'draft-7'` and `'draft-4'` in `generateFormConfigSchema`, `generateJSONSchemaCollection` and `generateActionConfigSchema`. Their `target` is now `JSONSchemaTarget` from `@schema-engine/registry`: `'draft-2020-12'` (the default), `'draft-07'`, `'draft-04'` or `'openapi-3.0'`. Any other target, a misspelling included, throws before a schema is converted. The Standard converters of `getFormConfigStandardSchema()` and `getActionConfigStandardSchema()` throw the same way, where they used to hand the string to Zod. `submissionSchema` writes `'draft-2020-12'`, `'draft-07'` and `'openapi-3.0'` only and now checks the target before any field: a `'draft-04'` submission export throws, where 0.5 passed it to a non-Zod field's own converter.
+
+    ```ts
+    // before
+    engine.generateFormConfigSchema({ target: 'draft-7' });
+    engine.generateJSONSchemaCollection({ target: 'draft-4' });
+    // after
+    engine.generateFormConfigSchema({ target: 'draft-07' });
+    engine.generateJSONSchemaCollection({ target: 'draft-04' });
+    ```
+
+    A `'draft-04'` export addresses its collection entries and its form config document by `id`, the identifier a draft-04 validator reads, where it wrote `$id`.
+
+    **The export types the children of every container.** The `elements` of every container are typed by what the container accepts, whichever library wrote its schema. In 0.5 only a Zod schema whose `elements` was a plain array, a pipe or a prefault was typed, so a Valibot or hand-written container, a Standard JSON Schema one, and a Zod container whose `elements` was `optional`, `default`, `nullable` or `readonly` listed children that accepted any object, and `accepts` was not in the export.
+
+    - Each child is `{ anyOf: [{ $ref }, ...] }` over the `accepts` of the container's `childPaths` (every element of the engine without `accepts`), in `generateFormConfigSchema()`, `generateJSONSchemaCollection()` and the Standard JSON Schema getters. The items of the list change, and its `required`, `minItems` and `maxItems` stay.
+    - Each child refers to the definition of an element (`#/$defs/element:tab`, or its URI in a collection), not to the shared `__schema0` definition that held the element union in 0.5.
+    - An element, an action or a recipe whose schema the export cannot read (a Valibot schema, a hand-written one) is a definition of the form config and an entry of `generateJSONSchemaCollection()`, as one that exports itself is. A container of that kind is an object that holds its `$type`, its appearance axes and an optional `elements` list, typed the same way. `generateActionConfigSchema(type)` and `getActionConfigStandardSchema(type)` answer for such an action with an object that holds its `$type` and the `id`, `enabled` and `triggers` every action carries, where they returned `undefined`.
+    - Two mistakes throw a `RegistryError` when you export, not when the engine is built: `'unknown-accepted-type'` when `accepts` names a `$type` that no element registers, and `'unreachable-child-path'` when the container's `elements` is nullable or behind `allOf`, a union or a reference, or when the container's Standard JSON Schema is a resource of its own: a non-fragment `$id` (`id` for draft-04). Remove that identifier; a fragment such as `$id: '#panel'` is fine.
+    - An open slot is a list: a container written as a Standard JSON Schema with an open `elements` (`{}`) exports `{ type: 'array', items: ... }`, since forms reads `elements` only as a list (a container declares `list: true`).
+
+- [#460](https://github.com/schema-engine/schema-engine/pull/460) [`42aa01a`](https://github.com/schema-engine/schema-engine/commit/42aa01a3e0703b75144f871cbe3e0c113612ee6d) Thanks [@andeeplus](https://github.com/andeeplus)! - The `masked-input` contract is for fixed-width codes such as card numbers, card expiry and postcodes. Its `mask` is slots `0`, `a`, `*` and your `definitions`, `\` escapes and plain separators, which are never part of the unmasked value. The value is always text.
+
+    - `{...}` fixed text and `[...]` optional sections are no longer accepted: an unescaped `{`, `}`, `[` or `]` is rejected with an issue on `mask`. A backtick is now a plain separator. To migrate, use plain separators; move a leading code such as `+7` into the label or a separate field; use `phone-input` for phone numbers, and `input` plus validation for an IBAN or any value whose length varies.
+    - A mask with a line feed or carriage return, escaped or not, produces an issue on `mask`: a single-line input cannot hold it, so a renderer would have shown less than the pattern says.
+    - A mask without slots produces an issue on `mask`. Each definition key must be one Basic Multilingual Plane character. Use a different key, such as `X`, for a slot whose key was a supplementary Unicode character. Supplementary characters can still be plain separators.
+    - `unmask: 'typed'` is removed: on a pattern mask it gave the unmasked text, so use `unmask: true`. With `unmask: true` the value holds the slot characters and no separators.
+    - `lazy`, `overwrite` and `placeholderChar` are removed and ignored if a document still sets them. `lazy: false` showed the template while typing, and with `unmask: false` it could put placeholder characters such as `_` in the submitted value; that no longer happens. `overwrite: true` replaced characters instead of inserting them; typing now always inserts.
+    - The example config and the element description are a card number, not an IBAN.
+
+    If you installed the shadcn masked input, update its source with `shadcn add` again: the installed wrapper still reads the removed keys, and the new one no longer needs the `imask` package.
+
+    Editing preserves generated separators, and a selection, deleted or cut, removes only the slot characters it covers. Unmasked defaults fill slots directly. Changing the pattern or its definitions in the copied React input reports the new value when it changes.
+
+- [#448](https://github.com/schema-engine/schema-engine/pull/448) [`d19f372`](https://github.com/schema-engine/schema-engine/commit/d19f372888cbde7ea812583a2d51c9d78762ec85) Thanks [@andeeplus](https://github.com/andeeplus)! - Each export has one import path, and the root entry exports less. `@schema-engine/forms` and `@schema-engine/forms/recipes` no longer re-export what another package declares. Import `formatIssuePath` from `@schema-engine/registry`, and the three recipe types from `@schema-engine/layout`.
+
+    | Before                                                                   | After                                                             |
+    | ------------------------------------------------------------------------ | ----------------------------------------------------------------- |
+    | `import { formatIssuePath } from '@schema-engine/forms'`                 | `import { formatIssuePath } from '@schema-engine/registry'`       |
+    | `import type { RecipeMetadata } from '@schema-engine/forms/recipes'`     | `import type { RecipeMetadata } from '@schema-engine/layout'`     |
+    | `import type { RecipeSlotDefaults } from '@schema-engine/forms/recipes'` | `import type { RecipeSlotDefaults } from '@schema-engine/layout'` |
+    | `import type { RecipeViewSchema } from '@schema-engine/forms/recipes'`   | `import type { RecipeViewSchema } from '@schema-engine/layout'`   |
+
+    `defineRecipeSpec` stays on `@schema-engine/forms/recipes` and `DEFAULT_WIZARD_RECIPE` on `@schema-engine/forms`: they are what `@schema-engine/forms-radiant` re-exported, and it no longer does. `@schema-engine/layout` and `@schema-engine/registry` are dependencies of `@schema-engine/forms`, so a project that imports them directly lists them in its own `package.json`.
+
+    Removed from the root entry:
+
+    | Removed                                                   | Instead                                                                                                                                         |
+    | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+    | `ValidateFormOptions`                                     | Nothing: it typed the options of `validateFormConfig`, which is not exported. Validate with `engine.validateForm` or `engine.safeValidateForm`. |
+    | `markNormalizedFormConfig`, `markNormalizedElementConfig` | `engine.defineForm`, `engine.validateForm` and `engine.validateElement`. Only an engine brands a config, after it validated it.                 |
+    | `validateRegistrationConfig(schema, config)`              | `safeParseStandardSchema(schema, config)` of `@schema-engine/registry`, which returns `{ success, data }` or `{ success, error }`.              |
+    | `ValidationElementTree`                                   | `readonly ValidationElement[]`, which the root now exports as a type.                                                                           |
+
+    `ValidationRuleError`, which `ValidationRegistry.createSchema` throws for an unregistered rule `$type` or a handler that throws, is exported, so `instanceof` works.
+
+- [#447](https://github.com/schema-engine/schema-engine/pull/447) [`5714552`](https://github.com/schema-engine/schema-engine/commit/5714552399a90f1f31ec74df5cbb30c2e83a0892) Thanks [@andeeplus](https://github.com/andeeplus)! - **Zod `^4.5.0` is required.** The peer range of `zod` was `^4.0.17`, which promised more than the packages work with: Zod before 4.2.0 has no Standard JSON Schema target names and no `~standard.jsonSchema`, and the JSON Schema export of the forms engine needs Zod 4.5.0, where the catalog ids of a schema are written as `$defs` entries. Update `zod` to 4.5.0 or later.
+
+    ```json
+    // before
+    { "peerDependencies": { "zod": "^4.0.17" } }
+    // after
+    { "peerDependencies": { "zod": "^4.5.0" } }
+    ```
+
+### Patch Changes
+
+- [#459](https://github.com/schema-engine/schema-engine/pull/459) [`736ca5c`](https://github.com/schema-engine/schema-engine/commit/736ca5c807abc57d1dc362fa0997dbd306bb49f2) Thanks [@andeeplus](https://github.com/andeeplus)! - Diagnostics are plain tagged `console` messages, and `@ecopages/logger` is no longer a dependency. They no longer include submitted values, saved drafts, analytics event data, an action's returned data or a thrown value that is not an `Error`. The debug messages, which nothing could turn on, are removed.
+
+- [#455](https://github.com/schema-engine/schema-engine/pull/455) [`b3302bf`](https://github.com/schema-engine/schema-engine/commit/b3302bff07ae32a812aae17b1ffa4a67a81ed077) Thanks [@andeeplus](https://github.com/andeeplus)! - The published packages resolve under `node16` and `nodenext` module resolution, and declare what they are.
+
+    - The declaration files write their relative imports with an extension (`./types.js`), so a consumer on `node16` or `nodenext` finds the exports of `@schema-engine/actions`, `forms`, `forms-react`, `layout` and `forms-radiant`, where the entry resolved to no exports. `@schema-engine/forms-radiant` no longer writes `export * from './recipes/index.d.ts'`, which was an error (TS2846) for a project with `skipLibCheck: false`.
+    - Upgrade every Schema Engine package you use to 0.6 together: the six share one version, and a 0.6 package does not work with a 0.5 one.
+    - `@schema-engine/actions` has an `exports` map (`.` and `./package.json`) with only the `import` condition, as the other packages had in 0.5, so `require('@schema-engine/actions')` throws `ERR_PACKAGE_PATH_NOT_EXPORTED`. The packages are ESM: from CommonJS, load them with `import()`. `@schema-engine/registry` exports `./package.json`.
+    - No package declares an `engines` field. 0.5 declared `node: ^24.22.0 || >=26.0.0`.
+    - `@schema-engine/forms-radiant` no longer lists `@schema-engine/actions` as a dependency, which nothing imported.
+
+- Updated dependencies [[`80e9cab`](https://github.com/schema-engine/schema-engine/commit/80e9cab742178fddd421b754a4f368b5ce4b7f26), [`736ca5c`](https://github.com/schema-engine/schema-engine/commit/736ca5c807abc57d1dc362fa0997dbd306bb49f2), [`bacef31`](https://github.com/schema-engine/schema-engine/commit/bacef3173f05807b5fed658655d401558450d04c), [`b3302bf`](https://github.com/schema-engine/schema-engine/commit/b3302bff07ae32a812aae17b1ffa4a67a81ed077), [`5addcce`](https://github.com/schema-engine/schema-engine/commit/5addcceecabfc0d94580435217ce13fc566a3410), [`612d332`](https://github.com/schema-engine/schema-engine/commit/612d33213af7d9a1d2a71ebf7ccddf8279c492c7), [`80e9cab`](https://github.com/schema-engine/schema-engine/commit/80e9cab742178fddd421b754a4f368b5ce4b7f26), [`7e86306`](https://github.com/schema-engine/schema-engine/commit/7e86306754c0e1689205c33cafba9fdc07d37aff), [`56381d9`](https://github.com/schema-engine/schema-engine/commit/56381d9d82a9b50a6ac5d9723354a82984de8609), [`5714552`](https://github.com/schema-engine/schema-engine/commit/5714552399a90f1f31ec74df5cbb30c2e83a0892)]:
+    - @schema-engine/actions@0.6.0
+    - @schema-engine/layout@0.6.0
+    - @schema-engine/registry@0.6.0
+
 ## 0.5.3
 
 ### Patch Changes

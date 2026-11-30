@@ -1,5 +1,178 @@
 # @schema-engine/registry
 
+## 0.6.0
+
+### Minor Changes
+
+- [#439](https://github.com/schema-engine/schema-engine/pull/439) [`5addcce`](https://github.com/schema-engine/schema-engine/commit/5addcceecabfc0d94580435217ce13fc566a3410) Thanks [@andeeplus](https://github.com/andeeplus)! - Errors thrown while a registry is built or bound are `RegistryError`s with a stable `code`, where 0.5 threw plain `Error`s. A `RegistryError` is still an `Error`, so `instanceof Error` keeps working. It carries `code` (`RegistryErrorCode`), `kind` (absent when the lookup is not a registry, as a function is), `$type` and, where the code needs them, `key`, `childPath` and `outerChildPath`. Branch on `code`, not on the message.
+
+    | Code                                                                     | Thrown when                                                       |
+    | ------------------------------------------------------------------------ | ----------------------------------------------------------------- |
+    | `'invalid-schema'`                                                       | a registration's `schema` is not a Standard Schema                |
+    | `'invalid-child-paths'`, `'duplicate-child-path'`, `'nested-child-path'` | a registration's `childPaths` breaks a rule                       |
+    | `'duplicate-type'`                                                       | a `$type` repeats while `duplicates` is `'error'`                 |
+    | `'unknown-binding'`, `'missing-binding'`, `'binding-overrides-contract'` | `bindRegistry` gets bindings that do not match its contracts      |
+    | `'invalid-declaration'`                                                  | a domain package refuses a declaration other than the child paths |
+
+    The messages of the 0.5 errors are unchanged, except those about the shape of `childPaths`, which describe the object form of a child path. `assertStandardSchema` on its own still throws a plain `Error`. The parse and export codes (`'schema-changes-type'`, `'schema-breaks-child-path'`, `'unreachable-child-path'`, `'unknown-accepted-type'`, `'definition-name-clash'`) are new with the APIs that throw them.
+
+    `isStandardSchema(schema)` is exported, the check `createRegistry` runs on a registration's schema, so a domain package can test a schema of its own and throw a `RegistryError`.
+
+    ```ts
+    // before
+    try {
+    	createRegistry('Widget', widgets, { duplicates: 'error' });
+    } catch (error) {
+    	if (error instanceof Error && error.message.includes('is registered twice')) report(error);
+    }
+    // after
+    try {
+    	createRegistry('Widget', widgets, { duplicates: 'error' });
+    } catch (error) {
+    	if (error instanceof RegistryError && error.code === 'duplicate-type') report(error);
+    }
+    ```
+
+- [#443](https://github.com/schema-engine/schema-engine/pull/443) [`612d332`](https://github.com/schema-engine/schema-engine/commit/612d33213af7d9a1d2a71ebf7ccddf8279c492c7) Thanks [@andeeplus](https://github.com/andeeplus)! - New: the JSON Schema of a whole tree of registrations, and the helpers a domain package uses to write JSON Schema itself.
+
+    `exportTreeSchema(lookup, options)` composes the document at the JSON Schema level, so it does not depend on the validator. `lookup` is a registry or a list of registries.
+
+    ```ts
+    import { exportTreeSchema } from '@schema-engine/registry';
+
+    const schema = exportTreeSchema(nodes, { accepts: ['page'] });
+    // { $schema, $defs: { page, section, ... }, anyOf: [{ $ref: '#/$defs/page' }] }
+    ```
+
+    - One definition per `$type` under `$defs`. Each child path replaces only its slot, by the union of its `accepts` (every `$type` of the lookup without one): an array slot gets `items`, an object slot becomes the union, and an open slot becomes `{ anyOf: [child, array of children] }`, or an array of children for a `list` path. `required`, `minItems`, `maxItems` and the sibling keys stay.
+    - Each schema is read by `options.resolve`, by default its `~standard.jsonSchema`; a schema it cannot read is listed by an open object that holds its `$type` and child paths. Options: `accepts` (the root), `io` (`'input'` by default), `target` and `resolve`.
+    - A slot the export cannot reach (behind `allOf`, a `$ref` or a union, nullable, or inside a schema with an `$id` of its own), a `$type` a child path accepts that the lookup lacks, and a definition a schema brings along that takes the name of a `$type` throw a `RegistryError` with the codes `'unreachable-child-path'`, `'unknown-accepted-type'` and `'definition-name-clash'`.
+    - A schema written as a document of its own is moved into the document, and its `$defs` and anchors are renamed per owner, so two owners never write the same name. A lifted definition is `<owner>.<name>`, with each `.` and `_` of the owner escaped as `_2e_` and `_5f_`. An anchor is `o<owner>.<name>`, with every character of the owner outside `[A-Za-z0-9-]` escaped the same way (`ui/button` becomes `oui_2f_button`). A name that is still taken throws `'definition-name-clash'` and nothing is overwritten.
+
+    `JSONSchemaTarget` is exported: `'draft-2020-12' | 'draft-07' | 'draft-04' | 'openapi-3.0'`, the Standard JSON Schema names, as a closed set. Each API throws for a target it does not write before it converts a schema: `exportTreeSchema` writes `'draft-2020-12'` (the default) and `'draft-07'`, and any other value, a misspelling or `'openapi-3.0'` included, throws an `Error` instead of writing a document without `$schema`.
+
+    The new subpath `@schema-engine/registry/json-schema` exports:
+
+    - `assertJSONSchemaTarget(target)`: throws unless a string is a `JSONSchemaTarget`, and narrows it to one. Use it for the `target` of a Standard JSON Schema converter's options, which the Standard type leaves open.
+    - `replaceChildSlot(definition, { $type, keys, list? }, union, { target })`: replaces the slot a child path names in a registration's JSON Schema, and only the slot, as `exportTreeSchema` does. An unreachable slot throws `RegistryError` `'unreachable-child-path'`, and a path without keys throws `'invalid-child-paths'`.
+    - `createJSONSchemaEmbedder(target, placement)`, with `embed`, `embedDefinition(own, name)` and `finish(written)`: moves schemas written as documents of their own into one document or collection. It throws for a target that is not a `JSONSchemaTarget`.
+    - `definitionRef(target, name)` and `definitionsKeyword(target)`: the `$ref` to the definition of a name (`#/$defs/<name>` for `'draft-2020-12'`, `#/definitions/<name>` for any other target) and the keyword it sits under. A name such as `element:tab` or `user@host` stays as written in the reference.
+    - `idKeyword(target)` (`'id'` for `'draft-04'`, `'$id'` otherwise) and `startsResource(schema, target)`: whether a schema sets its identifier to something other than a fragment, which makes it a resource of its own.
+    - `readStandardJSONSchema(schema)`: the Standard JSON Schema converter of a schema, for a `resolve` that falls back to it.
+
+    ```ts
+    import { assertJSONSchemaTarget, definitionRef, replaceChildSlot } from '@schema-engine/registry/json-schema';
+
+    assertJSONSchemaTarget(options.target); // throws for 'draft-7'; narrows to JSONSchemaTarget
+    replaceChildSlot(
+    	definition,
+    	{ $type: 'group', keys: ['elements'], list: true },
+    	{ anyOf: [{ $ref: definitionRef('draft-2020-12', 'input') }] },
+    	{ target: 'draft-2020-12' },
+    );
+    ```
+
+- [#446](https://github.com/schema-engine/schema-engine/pull/446) [`80e9cab`](https://github.com/schema-engine/schema-engine/commit/80e9cab742178fddd421b754a4f368b5ce4b7f26) Thanks [@andeeplus](https://github.com/andeeplus)! - `BaseRegistry` is replaced by `createMutableRegistry`. Build a registry that takes registrations at runtime with `createMutableRegistry<PluginRegistration>('Plugin')` instead of a `BaseRegistry` subclass. It returns a `MutableRegistry`: the read side of a `createRegistry` result (`get`, `has`, `all`, `keys`, `size`, `kind`) plus `register` and `clear`, so it goes wherever a registry is read: `safeParseNode`, `safeParseTree` and `exportTreeSchema` take either kind.
+
+    - `getAll()` is `all()` and `getAllKeys()` is `keys()`. Both return frozen arrays in first-registration order, the same array until the next `register` or `clear`, so copy one before sorting it.
+    - `registryName` is the `kind` argument, and `get` and `has` take a `string`. The `TKey` type parameter is gone: a registration's `$type` is its key.
+    - `register` checks a registration as `createRegistry` does and throws a `RegistryError` (`'invalid-schema'`, `'invalid-child-paths'`, `'duplicate-child-path'`, `'nested-child-path'`); the registry is unchanged when it throws. In the types, a child path the schema does not declare is a `childPathNotInSchema` error, as for `createRegistry`.
+    - A repeated `$type` replaces the earlier registration and keeps its position, or throws `'duplicate-type'` with `createMutableRegistry('Plugin', { duplicates: 'error' })`. The registry logs nothing, where `BaseRegistry` warned about an override: call `has` before `register` to warn. `@ecopages/logger` is no longer a dependency of the package.
+    - `get` returns a frozen copy of the registration.
+    - The key is always `$type`. A subclass that overrode `getItemKey` or `getItemName`, or read the protected `items`, has no replacement, and one that added methods wraps the registry instead.
+
+    ```ts
+    // before
+    class Plugins extends BaseRegistry<string, PluginRegistration> {
+    	get registryName() {
+    		return 'Plugin';
+    	}
+    }
+    const plugins = new Plugins();
+    plugins.getAll();
+    plugins.getAllKeys();
+    // after
+    const plugins = createMutableRegistry<PluginRegistration>('Plugin');
+    plugins.all();
+    plugins.keys();
+    ```
+
+    `createRegistry` and `createMutableRegistry` take a `hint` option, exposed as the optional `hint` of a registry: the sentence that ends the message of an unregistered `$type`, such as where to register it. A registry of either kind is a `NodeLookup` (what `safeParseNode` and `safeParseTree` take, which gains the optional `kind` beside `hint`) and an `ExportLookup` (what `exportTreeSchema` takes).
+
+- [#450](https://github.com/schema-engine/schema-engine/pull/450) [`7e86306`](https://github.com/schema-engine/schema-engine/commit/7e86306754c0e1689205c33cafba9fdc07d37aff) Thanks [@andeeplus](https://github.com/andeeplus)! - `safeParseTree` returns the nodes that parsed when a document has issues. The failure result has `tree`, a `PartialNode`, when the root's own schema passed. It holds every node whose own schema passed, with `output`, its schema output, and `children`, the children that parsed, in document order. A partial node has no `data`: the parsed document exists only when there are no issues. Read a node's children from `children`, never from a slot of `output`, which holds what the document had there. Use it to run your own checks on what parsed, so one call reports every issue.
+
+    ```ts
+    import { safeParseTree } from '@schema-engine/registry';
+
+    const parsed = safeParseTree(registry, document, { accepts: ['page'] });
+    if (!parsed.success) {
+    	parsed.issues; // every issue
+    	parsed.tree?.output; // the root's own schema output, when the root parsed
+    	parsed.tree?.children; // [{ keys: ['sections'], nodes: [/* children that parsed */] }]
+    }
+    ```
+
+- [#442](https://github.com/schema-engine/schema-engine/pull/442) [`56381d9`](https://github.com/schema-engine/schema-engine/commit/56381d9d82a9b50a6ac5d9723354a82984de8609) Thanks [@andeeplus](https://github.com/andeeplus)! - A child path says which `$type`s it accepts and whether its slot is a list, and `safeParseTree` returns the parsed document. This breaks the `childPaths`, `safeParseNode` and `safeParseTree` APIs of 0.5:
+
+    - A child path is an object, `{ keys, accepts?, list? }`, not a list of keys. `accepts` is a closed, non-empty list of `$type`s; without it, any `$type` the lookup answers is accepted. `list: true` says the slot holds a list: a value at the path that is not an array is the issue `registry/not-a-list` (message `Expected a list of nodes.`, at the path), where 0.5 read one object as one child. `ChildPath`, `ParseOptions`, `NodeData` and `TreeRegistration` are exported as types.
+
+        ```ts
+        // before
+        childPaths: [['sections'], ['engine', 'controls']];
+        // after
+        childPaths: [{ keys: ['sections'], accepts: ['section'], list: true }, { keys: ['engine', 'controls'] }];
+        ```
+
+    - `path` moved into an options object, and `accepts` joined it. `{ accepts }` restricts the node, or the root of a tree; an empty list throws.
+
+        ```ts
+        // before
+        safeParseNode(registry, node, ['children', index]);
+        safeParseTree(registry, root, ['doc']);
+        // after
+        safeParseNode(registry, node, { path: ['children', index] });
+        safeParseTree(registry, root, { path: ['doc'], accepts: ['page'] });
+        ```
+
+    - `ParsedNode.data` holds the data of its children at each child path, and `tree.data` is the parsed document, typed per path (the root narrows from a literal `accepts`). `ParsedNode.children` is a list of `{ keys, nodes }`, one per declared path in declaration order, not a record keyed by the dotted path. Every `nodes` is a list: in 0.5 a slot that held one object gave a single `ParsedNode`, so read `nodes[0]`, or the typed `data`.
+
+        ```ts
+        // before
+        const controls = tree.children['engine.controls'];
+        // after
+        const controls = tree.children.find(
+        	({ keys }) => keys.length === 2 && keys[0] === 'engine' && keys[1] === 'controls',
+        )?.nodes;
+        // or read the typed data
+        const same = tree.data.engine.controls;
+        ```
+
+    - The parent schema declares every child key, and a tree schema keeps `$type` in its output and the slot as the document has it. A schema whose output drops, renames or resizes the slot, or changes the node's `$type`, is a bug of the registration: `safeParseTree` throws a `RegistryError` with the code `'schema-changes-type'` or `'schema-breaks-child-path'` (`childPath`). A parent schema that rejects a child (a `$type` literal in the slot, say) is a schema issue of the document, not a `RegistryError`. Restrict a slot with `accepts` instead.
+
+        ```ts
+        // before: the slot passed through a loose schema, or its $type was restricted there
+        schema: z.looseObject({ $type: z.literal('page') }),
+        childPaths: [['sections']],
+        // after: the slot declared and opaque, restricted by accepts
+        schema: z.object({ $type: z.literal('page'), sections: z.array(z.unknown()) }),
+        childPaths: [{ keys: ['sections'], accepts: ['section'], list: true }],
+        ```
+
+    - The compiler checks the declarations. `createRegistry` and `createMutableRegistry` report a key the schema does not declare as `childPathNotInSchema`, a property other than `keys`, `accepts` and `list` as `childPathUnknownProperty` (for an inline list), and `list: true` over a slot the schema types as no array as `listPathNotAnArray`. `safeParseTree` reports a registration whose output declares no `$type` (`schemaOutputWithoutType`) and an `accepts` name the lookup lacks (`acceptsUnknownType`). `CheckChildPaths` is exported, the type a domain package applies to its own registrations.
+    - `createRegistry` and `createMutableRegistry` throw `RegistryError` `'invalid-child-paths'` for an entry with another property, a `list` other than `true`, and an empty or repeating `accepts`.
+    - A child path is compared key by key. In 0.5 `['a.b']` and `['a', 'b']` counted as one path declared twice; now they are two different paths.
+    - The issues the registry creates carry a namespaced `code`, typed as the new `RegistryIssue`: `registry/not-an-object`, `registry/missing-type`, `registry/unregistered-type` (`received`), `registry/not-accepted` (`expected`, `received`), `registry/not-a-node`, `registry/not-a-list` and `registry/contains-itself`. Messages of the issues 0.5 already created are unchanged, and an issue from a schema is untouched.
+
+### Patch Changes
+
+- [#455](https://github.com/schema-engine/schema-engine/pull/455) [`b3302bf`](https://github.com/schema-engine/schema-engine/commit/b3302bff07ae32a812aae17b1ffa4a67a81ed077) Thanks [@andeeplus](https://github.com/andeeplus)! - The published packages resolve under `node16` and `nodenext` module resolution, and declare what they are.
+
+    - The declaration files write their relative imports with an extension (`./types.js`), so a consumer on `node16` or `nodenext` finds the exports of `@schema-engine/actions`, `forms`, `forms-react`, `layout` and `forms-radiant`, where the entry resolved to no exports. `@schema-engine/forms-radiant` no longer writes `export * from './recipes/index.d.ts'`, which was an error (TS2846) for a project with `skipLibCheck: false`.
+    - Upgrade every Schema Engine package you use to 0.6 together: the six share one version, and a 0.6 package does not work with a 0.5 one.
+    - `@schema-engine/actions` has an `exports` map (`.` and `./package.json`) with only the `import` condition, as the other packages had in 0.5, so `require('@schema-engine/actions')` throws `ERR_PACKAGE_PATH_NOT_EXPORTED`. The packages are ESM: from CommonJS, load them with `import()`. `@schema-engine/registry` exports `./package.json`.
+    - No package declares an `engines` field. 0.5 declared `node: ^24.22.0 || >=26.0.0`.
+    - `@schema-engine/forms-radiant` no longer lists `@schema-engine/actions` as a dependency, which nothing imported.
+
 ## 0.5.2
 
 ### Patch Changes

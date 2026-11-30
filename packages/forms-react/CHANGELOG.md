@@ -1,5 +1,67 @@
 # @schema-engine/forms-react
 
+## 0.6.0
+
+### Minor Changes
+
+- [#456](https://github.com/schema-engine/schema-engine/pull/456) [`2aae56a`](https://github.com/schema-engine/schema-engine/commit/2aae56a0b700e6ce6b24b0e7b289f7ec42385dfb) Thanks [@andeeplus](https://github.com/andeeplus)! - The entries follow the renderer layout shared with forms-radiant: `.`, `/primitives`, `/debugger` and `/debugger.css` mean the same in both, and forms-react adds `/hooks`. Each export has one import path.
+
+    - `FormDebugger` moves from `@schema-engine/forms-react/components/form-debugger` to `@schema-engine/forms-react/debugger`, and its styles from `@schema-engine/forms-react/global.css` to `@schema-engine/forms-react/debugger.css`. `global.css` held only the debugger's styles, so nothing else needs loading. The `style` field of the package is removed with it.
+    - `ViewProvider` moves from `@schema-engine/forms-react/contexts`, which is removed, to `@schema-engine/forms-react/primitives`.
+    - `FormEngineContext`, `FormEngineContextValue` and `createFormEngineContextValue` are no longer exported: read the engine with `useFormEngine` or `useOptionalFormEngine` from `@schema-engine/forms-react/hooks`.
+    - `@schema-engine/forms-react/hooks` no longer re-exports what `@schema-engine/forms` declares, the names `@schema-engine/forms-react/contexts` re-exported come from `@schema-engine/forms/recipes`, and `SubmissionState` and `ViewContextValue`, which renamed two of those, are gone:
+
+    | Before (from `@schema-engine/forms-react/hooks`)                                                                                   | After                                                      |
+    | ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+    | `FORM_ROOT`                                                                                                                        | `FORM_ROOT` from `@schema-engine/forms/state-container`    |
+    | `FieldArrayValue`, `FormIssueFormatter`, `FormStateError`, `FormStateErrorsInput`, `FormStateIssue`, `FormSubmissionIssue` (types) | the same names from `@schema-engine/forms/state-container` |
+    | `FormValues`, `FormSubmitHelpers`, `SubmissionStatus` (types)                                                                      | the same names from `@schema-engine/forms`                 |
+    | `SubmissionState` (type)                                                                                                           | `FormSubmissionState` from `@schema-engine/forms`          |
+
+    | Before (from `@schema-engine/forms-react/contexts`) | After                                              |
+    | --------------------------------------------------- | -------------------------------------------------- |
+    | `ViewContextValue` (type)                           | `ViewModel` from `@schema-engine/forms/recipes`    |
+    | `ViewNavigation`, `ViewStep` (types)                | the same names from `@schema-engine/forms/recipes` |
+
+    A copied shadcn `form-submission-alert.tsx` imports `FORM_ROOT` from `@schema-engine/forms/state-container`: run `shadcn add` for the item again, or change the import by hand.
+
+    ```diff
+    - import { FormDebugger } from '@schema-engine/forms-react/components/form-debugger';
+    - import '@schema-engine/forms-react/global.css';
+    + import { FormDebugger } from '@schema-engine/forms-react/debugger';
+    + import '@schema-engine/forms-react/debugger.css';
+    - import { ViewProvider } from '@schema-engine/forms-react/contexts';
+    + import { ViewProvider } from '@schema-engine/forms-react/primitives';
+    - import { FORM_ROOT, type FieldArrayValue, type SubmissionState } from '@schema-engine/forms-react/hooks';
+    + import { FORM_ROOT, type FieldArrayValue } from '@schema-engine/forms/state-container';
+    + import type { FormSubmissionState } from '@schema-engine/forms';
+    ```
+
+- [#447](https://github.com/schema-engine/schema-engine/pull/447) [`5714552`](https://github.com/schema-engine/schema-engine/commit/5714552399a90f1f31ec74df5cbb30c2e83a0892) Thanks [@andeeplus](https://github.com/andeeplus)! - **Zod `^4.5.0` is required.** The peer range of `zod` was `^4.0.17`, which promised more than the packages work with: Zod before 4.2.0 has no Standard JSON Schema target names and no `~standard.jsonSchema`, and the JSON Schema export of the forms engine needs Zod 4.5.0, where the catalog ids of a schema are written as `$defs` entries. Update `zod` to 4.5.0 or later.
+
+    ```json
+    // before
+    { "peerDependencies": { "zod": "^4.0.17" } }
+    // after
+    { "peerDependencies": { "zod": "^4.5.0" } }
+    ```
+
+### Patch Changes
+
+- [#459](https://github.com/schema-engine/schema-engine/pull/459) [`736ca5c`](https://github.com/schema-engine/schema-engine/commit/736ca5c807abc57d1dc362fa0997dbd306bb49f2) Thanks [@andeeplus](https://github.com/andeeplus)! - Diagnostics are plain tagged `console` messages, and `@ecopages/logger` is no longer a dependency. They no longer include submitted values, saved drafts, analytics event data, an action's returned data or a thrown value that is not an `Error`. The debug messages, which nothing could turn on, are removed.
+
+- [#455](https://github.com/schema-engine/schema-engine/pull/455) [`b3302bf`](https://github.com/schema-engine/schema-engine/commit/b3302bff07ae32a812aae17b1ffa4a67a81ed077) Thanks [@andeeplus](https://github.com/andeeplus)! - The published packages resolve under `node16` and `nodenext` module resolution, and declare what they are.
+
+    - The declaration files write their relative imports with an extension (`./types.js`), so a consumer on `node16` or `nodenext` finds the exports of `@schema-engine/actions`, `forms`, `forms-react`, `layout` and `forms-radiant`, where the entry resolved to no exports. `@schema-engine/forms-radiant` no longer writes `export * from './recipes/index.d.ts'`, which was an error (TS2846) for a project with `skipLibCheck: false`.
+    - Upgrade every Schema Engine package you use to 0.6 together: the six share one version, and a 0.6 package does not work with a 0.5 one.
+    - `@schema-engine/actions` has an `exports` map (`.` and `./package.json`) with only the `import` condition, as the other packages had in 0.5, so `require('@schema-engine/actions')` throws `ERR_PACKAGE_PATH_NOT_EXPORTED`. The packages are ESM: from CommonJS, load them with `import()`. `@schema-engine/registry` exports `./package.json`.
+    - No package declares an `engines` field. 0.5 declared `node: ^24.22.0 || >=26.0.0`.
+    - `@schema-engine/forms-radiant` no longer lists `@schema-engine/actions` as a dependency, which nothing imported.
+
+- Updated dependencies [[`736ca5c`](https://github.com/schema-engine/schema-engine/commit/736ca5c807abc57d1dc362fa0997dbd306bb49f2), [`1f80c6b`](https://github.com/schema-engine/schema-engine/commit/1f80c6b001fcdbf0b6b038e799bea6aceba62844), [`7d5319a`](https://github.com/schema-engine/schema-engine/commit/7d5319a367314501965b5813ec37b12ecb9cad11), [`b75f9bb`](https://github.com/schema-engine/schema-engine/commit/b75f9bb5b6e158a846773c394660450e00fa26ca), [`42aa01a`](https://github.com/schema-engine/schema-engine/commit/42aa01a3e0703b75144f871cbe3e0c113612ee6d), [`d19f372`](https://github.com/schema-engine/schema-engine/commit/d19f372888cbde7ea812583a2d51c9d78762ec85), [`bacef31`](https://github.com/schema-engine/schema-engine/commit/bacef3173f05807b5fed658655d401558450d04c), [`b3302bf`](https://github.com/schema-engine/schema-engine/commit/b3302bff07ae32a812aae17b1ffa4a67a81ed077), [`5714552`](https://github.com/schema-engine/schema-engine/commit/5714552399a90f1f31ec74df5cbb30c2e83a0892)]:
+    - @schema-engine/forms@0.6.0
+    - @schema-engine/layout@0.6.0
+
 ## 0.5.3
 
 ### Patch Changes
