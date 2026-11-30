@@ -15,6 +15,7 @@ import { RuiInput } from '@ecopages/radiant-ui/input';
 import { emitControlChange, emitControlCommit } from '../../lib/field-control.js';
 import { registerHostControl } from '../../lib/control-host.js';
 import { toMaskDefinitions } from '../../lib/mask-options.js';
+import { FormController } from '../../adapters/radiant/controller/index.js';
 import { FieldGroup } from '../field-group.js';
 import type { MaskedInputFieldProps } from './form-masked-input.types.js';
 
@@ -66,12 +67,19 @@ export class SeMaskedInput extends FormAssociatedElement {
 
 	private shownFirst = false;
 
+	private releaseRestored?: () => void;
+
 	protected override formValue(): FormValue {
 		return this.value;
 	}
 
 	protected override restoreFormState(state: FormValue): void {
 		this.value = typeof state === 'string' ? state : '';
+	}
+
+	override disconnectedCallback(): void {
+		this.releaseRestored?.();
+		super.disconnectedCallback();
 	}
 
 	protected override onConnected(): void {
@@ -112,8 +120,8 @@ export class SeMaskedInput extends FormAssociatedElement {
 	 * The host is form-associated, so Radiant UI does not read the input inside it to tell whether the visitor
 	 * edited it: it reads the `restored` state, which marks a host holding a value the form did not write. The
 	 * host takes that state for the text it kept, so the field publishes it as the visitor's change when it
-	 * registers, whichever of the upgrade and the engine comes first, and a reset clears it. A browser without
-	 * custom states seeds the host from the form instead.
+	 * registers, whichever of the upgrade and the engine comes first. A browser without custom states seeds the
+	 * host from the form instead.
 	 */
 	private showFirst(): void {
 		this.shownFirst = true;
@@ -127,8 +135,46 @@ export class SeMaskedInput extends FormAssociatedElement {
 			: input.value;
 		this.value = this.unmask ? extractUnmaskedValue(shown, this.tokens()) : shown;
 		this.fromInput = this.value;
-		if (CSS.supports('selector(:state(restored))')) this.internals?.states.add('restored');
+		this.markRestored();
 		this.showValue();
+	}
+
+	/**
+	 * Marks the text the host kept as `restored` until a form's container holds it.
+	 *
+	 * @remarks
+	 * Radiant UI keeps a written control from reading as edited, but a field that adopts the edit publishes it
+	 * without writing the host, so the state would stay and a later engine would adopt the same text over its own
+	 * default. The container is the form that took the value, so the state ends when one holds it (a reset
+	 * ends it too).
+	 */
+	private markRestored(): void {
+		const { internals } = this;
+		if (!internals || !CSS.supports('selector(:state(restored))')) return;
+		internals.states.add('restored');
+		let unsubscribe: (() => void) | undefined;
+		let settled = false;
+		let stop: (() => void) | undefined;
+		const release = () => {
+			settled = true;
+			unsubscribe?.();
+			stop?.();
+			this.releaseRestored = undefined;
+		};
+		stop = new FormController(this).watchRuntime((runtime) => {
+			unsubscribe?.();
+			const container = runtime?.container;
+			if (!container || settled) return;
+			const settle = () => {
+				if (container.getValue(this.name) !== this.value) return;
+				internals.states.delete('restored');
+				release();
+			};
+			unsubscribe = container.subscribe(settle);
+			settle();
+		});
+		if (settled) stop();
+		else this.releaseRestored = release;
 	}
 
 	private showValue(): void {

@@ -651,6 +651,45 @@ test('a control that loses its name is released from the constraint the field ap
 	await expect.poll(() => control.disabled).toBe(false);
 });
 
+test('a disable constraint active when the form renders is released with the constraint', async () => {
+	const { form, host } = await mountForm(
+		[
+			{ $type: 'input', id: 'mode', name: 'mode' },
+			{ $type: 'input', id: 'first', name: 'first', constraints: lockWhen('mode', 'lock') },
+		],
+		{ mode: 'lock' },
+	);
+	const control = findFieldControl(fieldOf(host, 'first')) as HTMLInputElement;
+	expect(control.disabled).toBe(true);
+
+	containerOf(form.host).setValue('mode', 'open');
+
+	await expect.poll(() => control.disabled).toBe(false);
+});
+
+test('a control that loses its name is released from the requirement of its old path', async () => {
+	const { form, host } = await mountForm([
+		{ $type: 'input', id: 'mode', name: 'mode' },
+		{
+			$type: 'input',
+			id: 'first',
+			name: 'first',
+			constraints: [{ field: 'mode', operator: 'equals', value: 'need', $type: 'require' }],
+		},
+	]);
+	const field = fieldOf(host, 'first');
+	const control = findFieldControl(field) as HTMLInputElement;
+	containerOf(form.host).setValue('mode', 'need');
+	await expect.poll(() => field.required).toBe(true);
+	expect(field.querySelector('[data-se-required-marker]')!.hasAttribute('hidden')).toBe(false);
+
+	control.removeAttribute('name');
+
+	await expect.poll(() => field.required).toBeFalsy();
+	expect(field.querySelector('[data-se-required-marker]')!.hasAttribute('hidden')).toBe(true);
+	expect(control.getAttribute('aria-required')).not.toBe('true');
+});
+
 test('a server-hidden wrapper stays hidden through hydration until values say otherwise', async () => {
 	const hiddenStates: { target: Node; hidden: boolean }[] = [];
 	const observer = new MutationObserver((records) => {

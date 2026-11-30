@@ -240,3 +240,22 @@ test.each(typedControls.flatMap((control) => (['before', 'after'] as const).map(
 		expect(input).toBe(serverInput);
 	},
 );
+
+test('a masked input whose typed text a form adopted does not hand it to the next engine', async () => {
+	const { root, renderer } = mount({
+		bindAfterUpgrade: true,
+		beforeUpgrade: (inert) => {
+			inert.querySelector<HTMLInputElement>('se-masked-input input')!.value = '1234';
+		},
+	});
+	const field = fieldOf(root, 'phone');
+	renderer.engine = createHydrationEngine();
+	const first = await containerOf(field);
+	await expect.poll(() => first.getValue('phone')).toBe('+1234');
+
+	renderer.engine = createHydrationEngine();
+	await expect.poll(() => new FormController(field).container).not.toBe(first);
+
+	await expect.poll(() => (readContainer(field).getValue('phone') ?? '') === '').toBe(true);
+	expect(field.querySelector<HTMLInputElement>('input')!.value).toBe('');
+});
