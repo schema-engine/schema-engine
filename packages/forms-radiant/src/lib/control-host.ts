@@ -138,18 +138,11 @@ export abstract class ControlHost<TValue, THeld = unknown> extends RadiantElemen
  *   group` and `slider`. The host is not form-associated, and the field reads its validity from the control inside.
  * - `owns`: the host renders its own control (`se-input-otp`, `se-masked-input`, `se-drop-zone`). A
  *   form-associated host holds text, which the field writes as text. A host with `held: 'files'` holds a list of
- *   files in `files`. A text host may take the form's value with its own `seed`, as the masked input does to keep
- *   text typed before it upgraded; it replaces the plain write of `value`.
+ *   files in `files`.
  *
  * Every host carries its own `name`, which the field registers it under.
  */
-export type HostControl =
-	| { readonly mode: 'wraps' }
-	| {
-			readonly mode: 'owns';
-			readonly held?: 'text' | 'files';
-			readonly seed?: (host: HTMLElement, text: string) => void;
-	  };
+export type HostControl = { readonly mode: 'wraps' } | { readonly mode: 'owns'; readonly held?: 'text' | 'files' };
 
 /**
  * Coerces a store value to the string a text control holds.
@@ -193,11 +186,10 @@ export function registerHostControl(tagName: string, control: HostControl): void
 		});
 		return;
 	}
-	const seed = control.seed ?? ((host: HTMLElement, text: string) => Reflect.set(host, 'value', text));
 	registerFieldControl(tagName, {
 		read: (host) => Reflect.get(host, 'value'),
 		write: (host, value) => {
-			seed(host, toControlString(value));
+			Reflect.set(host, 'value', toControlString(value));
 		},
 	});
 }
