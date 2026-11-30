@@ -172,6 +172,47 @@ describe('layout themes page', () => {
 		);
 	});
 
+	test('the custom property tables list the ones the helpers write, and the two a host reads or sets', () => {
+		const section =
+			readPage(page).split('### Custom properties of a container and an item')[1]?.split('\n## ')[0] ?? '';
+		const documented = new Set(
+			section
+				.split('\n')
+				.filter((line) => line.startsWith('|'))
+				.flatMap((line) => line.match(/`--se-[a-z-]+`/g) ?? [])
+				.map((name) => name.slice(1, -1)),
+		);
+		const theme = layout.createLayoutTheme();
+		const entry = {
+			columns: 4,
+			minColumnWidth: '10rem',
+			gap: 'loose',
+			gapX: 'compact',
+			gapY: 'wide',
+			placeItems: 'center',
+			placeContent: 'center',
+			autoFlow: 'dense',
+		} as const;
+		const container = layout.getGridVariables({ ...entry, areas: ['a b'], responsive: { md: entry } }, theme.grid, [
+			{ grid: { width: 'half' } },
+		]);
+		const item = layout.getGridItemVariables({
+			width: 'half',
+			row: 2,
+			placeSelf: 'center',
+			marginBlockStart: 'loose',
+			marginBlockEnd: 'compact',
+			responsive: { md: { hidden: true } },
+		});
+		const written = new Set(
+			Object.keys({ ...container, ...item }).map((name) => name.replace(/-(sm|md|lg|xl|2xl)$/, '')),
+		);
+		expect([...written].filter((name) => !documented.has(name))).toEqual([]);
+		const read = ['--se-grid-track-count', '--se-item-display-mode'];
+		expect([...documented].filter((name) => !written.has(name) && !read.includes(name))).toEqual([]);
+		expect(theme.css).toContain('--se-grid-track-count');
+	});
+
 	test('the item custom properties named on the page are the ones the compiler writes', () => {
 		const variables = layout.getGridItemVariables({
 			width: 'half',
