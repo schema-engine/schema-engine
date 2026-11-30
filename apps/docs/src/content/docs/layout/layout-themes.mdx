@@ -9,7 +9,7 @@ order: 3
 `@schema-engine/layout` compiles the styling vocabulary of a document into one **layout theme**: the grid (breakpoint thresholds, gap tokens, the default minimum column width) and the [appearance axes](/docs/layout/appearance-axes) together. It knows nothing about forms, so any container of items can use it. `@schema-engine/forms` and both renderers build on it.
 
 ```bash
-pnpm add @schema-engine/layout zod
+pnpm add @schema-engine/layout @schema-engine/registry zod
 ```
 
 `zod` is a peer dependency because the grid and axis schemas use `zod/mini`. A recipe's slot schemas take any Standard Schema.

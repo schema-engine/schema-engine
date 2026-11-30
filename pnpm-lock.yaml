@@ -286,11 +286,10 @@ importers:
         version: 4.6.5
 
   packages/actions:
-    dependencies:
+    devDependencies:
       '@schema-engine/registry':
         specifier: workspace:^
         version: link:../registry
-    devDependencies:
       '@schema-engine/scripts':
         specifier: workspace:^
         version: link:../../scripts
@@ -309,6 +308,13 @@ importers:
 
   packages/forms:
     dependencies:
+      '@standard-schema/spec':
+        specifier: ^1.1.0
+        version: 1.1.0
+      zod:
+        specifier: ^4.5.0
+        version: 4.6.5
+    devDependencies:
       '@schema-engine/actions':
         specifier: workspace:^
         version: link:../actions
@@ -318,13 +324,6 @@ importers:
       '@schema-engine/registry':
         specifier: workspace:^
         version: link:../registry
-      '@standard-schema/spec':
-        specifier: ^1.1.0
-        version: 1.1.0
-      zod:
-        specifier: ^4.5.0
-        version: 4.6.5
-    devDependencies:
       '@schema-engine/scripts':
         specifier: workspace:*
         version: link:../../scripts
@@ -355,9 +354,6 @@ importers:
 
   packages/forms-radiant:
     dependencies:
-      '@schema-engine/registry':
-        specifier: workspace:^
-        version: link:../registry
       '@standard-schema/spec':
         specifier: ^1.1.0
         version: 1.1.0
@@ -395,12 +391,18 @@ importers:
       '@rolldown/plugin-babel':
         specifier: ^0.2.1
         version: 0.2.4(@babel/core@7.29.7)(@babel/runtime@7.29.7)(rolldown@1.3.2)(vite@8.3.1(@types/node@24.13.6)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      '@schema-engine/actions':
+        specifier: workspace:^
+        version: link:../actions
       '@schema-engine/forms':
         specifier: workspace:^
         version: link:../forms
       '@schema-engine/layout':
         specifier: workspace:^
         version: link:../layout
+      '@schema-engine/registry':
+        specifier: workspace:^
+        version: link:../registry
       '@schema-engine/scripts':
         specifier: workspace:^
         version: link:../../scripts
@@ -471,6 +473,9 @@ importers:
       '@schema-engine/layout':
         specifier: workspace:*
         version: link:../layout
+      '@schema-engine/registry':
+        specifier: workspace:^
+        version: link:../registry
       '@schema-engine/scripts':
         specifier: workspace:*
         version: link:../../scripts
@@ -606,13 +611,13 @@ importers:
 
   packages/layout:
     dependencies:
-      '@schema-engine/registry':
-        specifier: workspace:^
-        version: link:../registry
       '@standard-schema/spec':
         specifier: ^1.1.0
         version: 1.1.0
     devDependencies:
+      '@schema-engine/registry':
+        specifier: workspace:^
+        version: link:../registry
       '@schema-engine/scripts':
         specifier: workspace:*
         version: link:../../scripts

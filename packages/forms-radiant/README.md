@@ -5,7 +5,7 @@ The Radiant renderer for [`@schema-engine/forms`](https://www.npmjs.com/package/
 ## Install
 
 ```bash
-pnpm add @schema-engine/forms @schema-engine/forms-radiant @schema-engine/layout @ecopages/radiant-ui @ecopages/radiant @ecopages/jsx @ecopages/signals zod
+pnpm add @schema-engine/forms @schema-engine/forms-radiant @schema-engine/layout @schema-engine/actions @schema-engine/registry @ecopages/radiant-ui @ecopages/radiant @ecopages/jsx @ecopages/signals zod
 ```
 
 Use `@ecopages/radiant`, `@ecopages/jsx` and `@ecopages/signals` 0.15.1 or later and `@ecopages/radiant-ui` 0.8.2 or later.
