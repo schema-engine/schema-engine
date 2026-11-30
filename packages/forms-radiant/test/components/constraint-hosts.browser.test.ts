@@ -616,6 +616,41 @@ test('a replacement control keeps its own authored disabled when the previous co
 	expect(replacement.disabled).toBe(true);
 });
 
+test('a replacement control that is already disabled stays disabled when the constraint on its path is released', async () => {
+	const { form, host } = await mountForm([
+		{ $type: 'input', id: 'mode', name: 'mode' },
+		{ $type: 'input', id: 'first', name: 'first', constraints: lockWhen('mode', 'lock') },
+	]);
+	const field = fieldOf(host, 'first');
+	const previous = findFieldControl(field) as HTMLInputElement;
+	containerOf(form.host).setValue('mode', 'lock');
+	await expect.poll(() => previous.disabled).toBe(true);
+
+	const replacement = document.createElement('se-masked-input') as SeMaskedInput;
+	replacement.setAttribute('name', 'first');
+	replacement.setAttribute('disabled', '');
+	previous.replaceWith(replacement);
+	await expect.poll(() => findFieldControl(field)).toBe(replacement);
+
+	containerOf(form.host).setValue('mode', 'open');
+	await new Promise((resolve) => setTimeout(resolve, 100));
+	expect(replacement.hasAttribute('disabled')).toBe(true);
+});
+
+test('a control that loses its name is released from the constraint the field applied to its old path', async () => {
+	const { form, host } = await mountForm([
+		{ $type: 'input', id: 'mode', name: 'mode' },
+		{ $type: 'input', id: 'first', name: 'first', constraints: lockWhen('mode', 'lock') },
+	]);
+	const control = findFieldControl(fieldOf(host, 'first')) as HTMLInputElement;
+	containerOf(form.host).setValue('mode', 'lock');
+	await expect.poll(() => control.disabled).toBe(true);
+
+	control.removeAttribute('name');
+
+	await expect.poll(() => control.disabled).toBe(false);
+});
+
 test('a server-hidden wrapper stays hidden through hydration until values say otherwise', async () => {
 	const hiddenStates: { target: Node; hidden: boolean }[] = [];
 	const observer = new MutationObserver((records) => {
