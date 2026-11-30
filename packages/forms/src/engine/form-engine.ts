@@ -140,12 +140,6 @@ export class FormEngine<
 		this.recipes = registries.recipes;
 		this.actions = registries.actions;
 		this.validations = registries.validationRegistry;
-
-		logger.debug('FormEngine initialized', {
-			elements: this.registries.elements.size,
-			recipes: this.registries.recipes.size,
-			actions: this.registries.actions.size,
-		});
 	}
 
 	/**
@@ -374,7 +368,7 @@ export class FormEngine<
 		} catch (error) {
 			logger.warn('Could not generate recipe view schema', {
 				recipe: recipe.$type,
-				error: error instanceof Error ? error.message : String(error),
+				error: error instanceof Error ? error.message : 'A non-Error value was thrown',
 			});
 			return {};
 		}

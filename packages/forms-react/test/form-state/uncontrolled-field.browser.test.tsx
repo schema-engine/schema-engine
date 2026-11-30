@@ -391,7 +391,7 @@ describe('native facts', () => {
 
 describe('the development warning', () => {
 	test('names the controlled option when an uncontrolled field is bound to a control that is not native', () => {
-		const warn = vi.spyOn(logger, 'warn').mockReturnValue(logger);
+		const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 		function Custom() {
 			const { fieldProps } = useFormField(config('when'));
 			return <button type="button" {...fieldProps} />;
@@ -403,7 +403,7 @@ describe('the development warning', () => {
 	});
 
 	test('stays quiet for a native control and for a field that binds no control', () => {
-		const warn = vi.spyOn(logger, 'warn').mockReturnValue(logger);
+		const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 		function Chrome() {
 			useFormField(config('shell'));
 			return null;

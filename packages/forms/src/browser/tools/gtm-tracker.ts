@@ -1,4 +1,4 @@
-import { logger } from '../../lib/logger.js';
+import { loggableError, logger } from '../../lib/logger.js';
 
 interface GTMEvent extends Record<string, unknown> {
 	event: string;
@@ -21,19 +21,15 @@ export class GTMTracker {
 
 	static push(event: string, data: Record<string, unknown> = {}): void {
 		const browserWindow = getWindow();
-		if (!browserWindow) {
-			logger.debug('Skipped GTM event because no browser window is available', { event, data });
-			return;
-		}
+		if (!browserWindow) return;
 
 		browserWindow.dataLayer ??= [];
 		const eventData: GTMEvent = { event, ...data, timestamp: new Date().toISOString() };
 
 		try {
 			browserWindow.dataLayer.push(eventData);
-			logger.debug('Pushed GTM event', { eventData });
 		} catch (error) {
-			logger.error('Failed to push GTM event', { error, eventData });
+			logger.error('Failed to push GTM event', { event, error: loggableError(error) });
 		}
 	}
 
@@ -60,21 +56,15 @@ export class GTMTracker {
 
 	static initialize(containerId: string): void {
 		const browserWindow = getWindow();
-		if (!browserWindow) {
-			logger.debug('Skipped GTM initialization because no browser window is available');
-			return;
-		}
+		if (!browserWindow) return;
 
-		if (GTMTracker.isAvailable()) {
-			logger.debug('GTM is already initialized');
-			return;
-		}
+		if (GTMTracker.isAvailable()) return;
 
 		try {
 			browserWindow.dataLayer ??= [];
 			GTMTracker.push('gtm.js', { 'gtm.start': Date.now(), containerId });
 		} catch (error) {
-			logger.error('Failed to initialize GTM', { error, containerId });
+			logger.error('Failed to initialize GTM', { error: loggableError(error), containerId });
 		}
 	}
 }
