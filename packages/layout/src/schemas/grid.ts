@@ -75,8 +75,16 @@ const GridAreaNameSchema = z
 		z.describe('Name of a cell group in the grid template: a CSS identifier such as "header" or "side-2".'),
 	);
 
-/** A value per cascade slot (`default`, `sm` ... `2xl`), each optional. */
-function perBreakpoint<T extends z.ZodMiniType>(schema: T) {
+/**
+ * A strict object with an optional entry per cascade slot (`default`, `sm` ... `2xl`), for a
+ * schema that says what an item or grid may set at each breakpoint.
+ *
+ * @remarks
+ * The parameter is typed as the core schema so a classic Zod schema, or a Zod Mini one, is accepted.
+ * The slots are written out rather than built from the ordered list, because an object made from a
+ * tuple loses its literal keys and would need a cast.
+ */
+export function perBreakpoint<T extends z.core.$ZodType>(schema: T) {
 	return z.strictObject({
 		default: z.optional(schema),
 		sm: z.optional(schema),
@@ -87,7 +95,7 @@ function perBreakpoint<T extends z.ZodMiniType>(schema: T) {
 	});
 }
 
-function responsiveSchema<T extends z.ZodMiniType>(schema: T) {
+function responsiveSchema<T extends z.core.$ZodType>(schema: T) {
 	return z.optional(perBreakpoint(schema));
 }
 

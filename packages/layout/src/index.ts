@@ -28,6 +28,7 @@ export {
 	GridOffsetNames,
 	GridWidthNames,
 	ItemGridBreakpointSchema,
+	perBreakpoint,
 } from './schemas/grid.js';
 export type {
 	ElementGridConfig,

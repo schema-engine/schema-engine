@@ -50,6 +50,7 @@ const SUPPORTED_VALUE_EXPORTS = [
 	'mergeAppearance',
 	'mergeSlotDefaults',
 	'namedPlacementOverflow',
+	'perBreakpoint',
 	'pickSupportedAppearance',
 	'readSlotConfig',
 	'resolveRecipeView',
