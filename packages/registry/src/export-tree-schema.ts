@@ -58,8 +58,14 @@ export interface ExportTreeSchemaOptions {
 	 *
 	 * @remarks
 	 * The default reads `~standard.jsonSchema`, so any schema library that implements Standard JSON Schema exports
-	 * without a function here. Pass one for a library that does not, or to prefer another converter, Zod's own say:
-	 * `(schema, { io, target }) => z.toJSONSchema(schema, { io, target })`. The registry takes no validator dependency.
+	 * without a function here. Pass one for a library that does not, or to prefer another converter. The registry takes
+	 * no validator dependency.
+	 *
+	 * Classic Zod provides `~standard.jsonSchema`, `zod/mini` does not, and a classic schema that embeds a `zod/mini`
+	 * one (every schema of `@schema-engine/layout`) throws in Zod's converter. Zod's `toJSONSchema` reads all three:
+	 * `(schema, { io, target }) => z.toJSONSchema(schema as z.core.$ZodType, { io, target })`, the cast being needed
+	 * only until Zod's own export handles an embedded mini schema.
+	 *
 	 * A schema that resolves to `undefined` is listed by an open object, as {@link exportTreeSchema} explains. The
 	 * result is not changed.
 	 */

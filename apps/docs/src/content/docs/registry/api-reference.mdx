@@ -251,7 +251,7 @@ export function describeNode(node: unknown): string {
 
 `accepts` is checked before the lookup, so a `$type` outside the list is not accepted whether or not it is registered, and the issue names what would fit; an accepted `$type` nothing registers stays `registry/unregistered-type`.
 
-`hint` is optional: a sentence that follows the message of a `$type` `get` does not answer, such as where to register it. With `hint: 'Register it with defineBadge.'`, an unregistered `chip` is `No registration for $type 'chip'. Register it with defineBadge.`. `kind` is the registry's label, the one used in errors, which a registry of either kind has; `safeParseTree` names it in the `RegistryError` it throws.
+`hint` is optional: a sentence that follows the message of a `$type` `get` does not answer, such as where to register it. It reaches only `registry/unregistered-type`, so it shows for an unregistered `$type` in a slot with no `accepts`, or for an accepted `$type` nobody registered, and never for a `$type` a closed `accepts` list refuses, whose issue names the list instead. With `hint: 'Register it with defineBadge.'`, an unregistered `chip` is `No registration for $type 'chip'. Register it with defineBadge.`. `kind` is the registry's label, the one used in errors, which a registry of either kind has; `safeParseTree` names it in the `RegistryError` it throws.
 
 `unregisteredTypeMessage(type, hint?)` writes that message, for a caller that has to throw for the same case instead of returning an issue.
 
@@ -377,7 +377,17 @@ type JSONSchemaTarget = 'draft-2020-12' | 'draft-07' | 'draft-04' | 'openapi-3.0
 
 Writes the JSON Schema of a whole tree of registrations, composed at the JSON Schema level, independent of the validator. `lookup` is a registry of either kind or a list of registries; when two list a `$type`, the first wins. The result is `{ $schema, $defs, anyOf }`: one definition per `$type` under `$defs` (`definitions` for a `'draft-07'` target), and the root as the union of `accepts`, or of every `$type`. A `$ref` writes the `$type` as a JSON Pointer token: `~` as `~0`, `/` as `~1`, and the rest percent-encoded.
 
-Each registration's schema is written by `resolve`, by default `readStandardJSONSchema(schema)?.[io]({ target })`, so a schema library that implements Standard JSON Schema needs nothing here, and the registry depends on no validator. A schema `resolve` returns `undefined` for (Zod Mini, by default) is the open fallback: an object with its `$type` and the `properties` chain of each child path, ending in the open form of a slot.
+Each registration's schema is written by `resolve`, by default `readStandardJSONSchema(schema)?.[io]({ target })`, so a schema library that implements Standard JSON Schema needs nothing here, and the registry depends on no validator. A schema `resolve` returns `undefined` for is the open fallback: an object with its `$type` and the `properties` chain of each child path, ending in the open form of a slot.
+
+What the default reads, for Zod:
+
+| Schema                                                                        | `~standard.jsonSchema`                                 | Default export               |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------ | ---------------------------- |
+| Classic `zod`                                                                 | Provided                                               | Written in full              |
+| `zod/mini`                                                                    | None                                                   | The open fallback            |
+| A classic schema that embeds a `zod/mini` one (every schema of layout is one) | Provided, but Zod's converter throws for the mini part | Throws, from Zod's converter |
+
+Zod's `toJSONSchema` converts all three, so for Zod pass it as `resolve`, as [the example](/docs/registry/resolve-a-document#the-json-schema-of-the-document) does. The cast to `z.core.$ZodType` is temporary: `resolve` receives any Standard Schema, and the cast goes when Zod's default export handles an embedded mini schema (tracked in schema-engine/schema-engine#476). Zod writes a union of primitives as a `type` list (`type: ['string', 'number', 'boolean']`), which is valid JSON Schema, but strict Ajv refuses it unless it is created with `allowUnionTypes: true`.
 
 Then each child path is replaced, and only its slot, so `required`, `minItems`, `maxItems` and the sibling keys stay as the schema wrote them:
 

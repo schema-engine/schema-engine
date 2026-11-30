@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import * as classic from 'zod';
 import * as z from 'zod/mini';
+import { Ajv2020 } from 'ajv/dist/2020.js';
 import {
 	createMutableRegistry,
 	RegistryError,
@@ -1155,6 +1157,59 @@ describe('exportTreeSchema', () => {
 			expect(validate({ $type: 'frame', content: { $type: 'text', value: 'One' } })).toBe(true);
 			expect(validate({ $type: 'frame', content: [{ $type: 'text', value: 'One' }, page] })).toBe(true);
 			expect(validate({ $type: 'frame', content: { $type: 'nope' } })).toBe(false);
+		});
+	});
+	describe('Scenario: Zod exports through its own converter', () => {
+		const resolve: Resolve = (schema, { io, target }) =>
+			classic.toJSONSchema(schema as classic.core.$ZodType, { io, target });
+		const nodes = createRegistry('Node', [
+			{
+				$type: 'panel',
+				schema: classic.object({
+					$type: classic.literal('panel'),
+					grid: z.optional(z.object({ columns: z.number() })),
+					items: classic.array(classic.unknown()),
+				}),
+				metadata,
+				childPaths: [{ keys: ['items'], accepts: ['label'] }],
+			},
+			{
+				$type: 'label',
+				schema: z.object({ $type: typed('label'), text: z.union([z.string(), z.number(), z.boolean()]) }),
+				metadata,
+			},
+		]);
+
+		it('has no Standard JSON Schema on a mini schema, so the default lists it as an open object', () => {
+			expect('jsonSchema' in nodes.get('label')!.schema['~standard']).toBe(false);
+			expect(exportTreeSchema(nodes, { resolve: () => undefined }).$defs).toHaveProperty('label', {
+				type: 'object',
+				properties: { $type: { const: 'label' } },
+				required: ['$type'],
+			});
+		});
+
+		it('writes a classic schema that embeds a mini schema, and a mini schema, in full', () => {
+			const document = exportTreeSchema(nodes, { resolve });
+			const definitions = document.$defs as Record<string, JSONSchemaObject>;
+
+			expect(properties(document, 'panel').grid).toEqual({
+				type: 'object',
+				properties: { columns: { type: 'number' } },
+				required: ['columns'],
+			});
+			expect(properties(document, 'panel').items).toEqual({ type: 'array', items: union('label') });
+			expect(definitions.label).toHaveProperty('required', ['$type', 'text']);
+		});
+
+		it('writes a union of primitives as a type list, which strict Ajv refuses unless it allows union types', () => {
+			const document = exportTreeSchema(nodes, { resolve });
+
+			expect(properties(document, 'label').text).toEqual({ type: ['string', 'number', 'boolean'] });
+			expect(() => new Ajv2020({ strict: true, strictTypes: true }).compile(document)).toThrow(/allowUnionTypes/);
+			expect(() =>
+				new Ajv2020({ strict: true, strictTypes: true, allowUnionTypes: true }).compile(document),
+			).not.toThrow();
 		});
 	});
 });

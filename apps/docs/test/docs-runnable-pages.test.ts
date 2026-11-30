@@ -8,6 +8,7 @@ import * as reactJsxRuntime from 'react/jsx-runtime';
 import * as reactServer from 'react-dom/server';
 import * as v from 'valibot';
 import * as z from 'zod/mini';
+import * as zod from 'zod';
 import * as jsxRuntime from '@ecopages/jsx/jsx-runtime';
 import * as jsxServer from '@ecopages/jsx/server';
 import { readFileSync } from 'node:fs';
@@ -30,6 +31,7 @@ const packages = {
 	'@schema-engine/forms-radiant': radiantPackage,
 	'@schema-engine/layout': layoutPackage,
 	'zod/mini': z,
+	zod,
 	valibot: v,
 	'@ecopages/jsx/jsx-runtime': jsxRuntime,
 	'@ecopages/jsx/server': jsxServer,
@@ -100,6 +102,29 @@ describe('registry pages', () => {
 	test('a document resolves to HTML, and a broken one reports its paths', async () => {
 		const lines = await runTitledFiles('registry/resolve-a-document', packages, 'check.ts');
 		expect(await outputBlocks(lines)).toEqual(shownOutput('registry/resolve-a-document', 'Use it'));
+	});
+});
+
+describe('the JSON Schema export of a Zod registry', () => {
+	const propertiesOf = (document: Record<string, unknown>, type: string) =>
+		(document.$defs as Record<string, { properties: Record<string, unknown> }>)[type]!.properties;
+
+	test('registry/resolve-a-document writes the mini schemas of its blocks in full', () => {
+		const { documentSchema } = titledRunner('registry/resolve-a-document', packages).load('document-schema.ts') as {
+			documentSchema: Record<string, unknown>;
+		};
+		expect(propertiesOf(documentSchema, 'badge').tone).toEqual({ type: 'string', enum: ['info', 'success'] });
+		expect(propertiesOf(documentSchema, 'stack').children).toMatchObject({ type: 'array' });
+	});
+
+	test('layout/overview writes a classic schema that embeds a layout schema', () => {
+		const { panelSchema } = titledRunner('layout/overview', packages).load('panel.ts') as {
+			panelSchema: Record<string, unknown>;
+		};
+		expect(propertiesOf(panelSchema, 'panel').grid).toMatchObject({
+			type: 'object',
+			properties: { columns: expect.anything(), areas: expect.anything() },
+		});
 	});
 });
 

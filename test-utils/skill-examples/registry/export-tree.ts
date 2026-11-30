@@ -17,6 +17,5 @@ const nodes = createRegistry('Node', [
 
 export const documentSchema = exportTreeSchema(nodes, {
 	accepts: ['page'],
-	resolve: (schema, { io, target }) =>
-		schema instanceof z.core.$ZodType ? z.toJSONSchema(schema, { io, target }) : undefined,
+	resolve: (schema, { io, target }) => z.toJSONSchema(schema as z.core.$ZodType, { io, target }),
 });
