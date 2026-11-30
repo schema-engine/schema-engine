@@ -31,7 +31,7 @@ import { isRenderedRequired, withContainerState } from '../../lib/field-rules.js
 import { RequiredMarker } from '../field-group.js';
 import { mergeFieldGridHost } from '../../hooks/grid-styles.js';
 import { ChildGrid } from '../../components/internals/child-grid.js';
-import { GRID_ITEM_CLASS, getAppearanceAttributes } from '@schema-engine/layout';
+import { getAppearanceAttributes } from '@schema-engine/layout';
 
 function TrashIcon() {
 	return (
@@ -441,7 +441,7 @@ export function FormArrayElements(config: ArrayElementsProps) {
 
 	return (
 		<fieldset
-			classes={['se-form-field', GRID_ITEM_CLASS, 'se-form-array-field', fieldConfig.className]}
+			classes={['se-form-field', fieldHost.className, 'se-form-array-field', fieldConfig.className]}
 			aria-label={fieldConfig.label ? undefined : fieldConfig.name}
 			data-se-theme={fieldHost.themeId}
 			style={fieldHost.style}
