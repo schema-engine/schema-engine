@@ -1,6 +1,6 @@
 import type React from 'react';
-import { GRID_CONTAINER_CLASS, getDefaultLayoutTheme } from '@schema-engine/layout';
-import { useOptionalFormEngine } from '../../hooks/use-form-context.js';
+import { gridElement } from '@schema-engine/layout';
+import { useLayoutTheme } from '../../hooks/use-form-context.js';
 
 /**
  * Wraps one grid in the element a `query: 'container'` layout theme measures its breakpoints against.
@@ -12,10 +12,11 @@ import { useOptionalFormEngine } from '../../hooks/use-form-context.js';
  * `FormEngineProvider`.
  */
 export function GridContainer({ children }: { children: React.ReactNode }) {
-	const layout = useOptionalFormEngine()?.engine.getLayout() ?? getDefaultLayoutTheme();
+	const layout = useLayoutTheme();
 	if (layout.grid.query !== 'container') return <>{children}</>;
+	const container = gridElement(layout, 'container');
 	return (
-		<div className={GRID_CONTAINER_CLASS} data-se-theme={layout.id}>
+		<div className={container.className} {...container.attributes}>
 			{children}
 		</div>
 	);

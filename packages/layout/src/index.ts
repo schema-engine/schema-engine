@@ -90,6 +90,9 @@ export type {
 	GridBreakpointToken,
 } from './lib/grid-placement.js';
 
+export { cssVariablesToText, gridElement } from './lib/grid-element.js';
+export type { GridElement, GridRoleConfig, ItemRoleConfig, SubgridRoleConfig } from './lib/grid-element.js';
+
 export {
 	GRID_CLASS,
 	GRID_CONTAINER_CLASS,
@@ -103,6 +106,7 @@ export type {
 	GridGapScale,
 	GridQueryMode,
 	GridThemeOptions,
+	GridTracksOptions,
 	NormalizedGridTheme,
 } from './lib/grid-styles.js';
 

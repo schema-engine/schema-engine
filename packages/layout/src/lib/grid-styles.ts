@@ -824,7 +824,7 @@ function emitGapEntry(variables: CssVariables, slot: CascadeSlot, entry: GridEnt
  * single template — so they are the only values carried across slots. Axis
  * properties win over the matching `placeItems`/`placeContent` shorthand.
  *
- * When `elements` (the items this grid places) use named widths, the grid
+ * When `elements` (the items this grid places, which only named widths need) use named widths, the grid
  * gets 12 tracks and a `1 / -1` default placement for items that set no width. Validation keeps that from meeting `columns`.
  * The items include the children of every subgrid element, however deep, because a subgrid places
  * them on this grid's tracks; a domain walks its children and passes them in. The grid of a subgrid
@@ -841,7 +841,7 @@ function emitGapEntry(variables: CssVariables, slot: CascadeSlot, entry: GridEnt
 export function getGridVariables(
 	grid: DeepReadonly<GridLayoutConfig> | undefined,
 	theme: NormalizedGridTheme,
-	elements: readonly unknown[],
+	elements: readonly unknown[] = [],
 ): CssVariables {
 	const variables: CssVariables = {};
 

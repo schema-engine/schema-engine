@@ -14,7 +14,7 @@ import {
 	createLayoutTheme,
 	defineAxis,
 	getAppearanceAttributes,
-	getGridVariables,
+	gridElement,
 	mergeAppearance,
 } from '@schema-engine/layout';
 
@@ -32,7 +32,7 @@ export const theme = createLayoutTheme({
 
 export const attributes = getAppearanceAttributes(mergeAppearance({ size: 'compact' }, { tone: 'brand' }));
 
-export const containerStyle = getGridVariables({ columns: 2 }, theme.grid, []);
+export const container = gridElement(theme, 'grid', { grid: { columns: 2 } });
 ```
 
 ## Appearance axes
@@ -47,7 +47,7 @@ The pure helpers: `checkAppearance(authored, options)` validates a pick, `mergeA
 
 ## Grid
 
-A grid container takes `columns`, `gap`, `gapX`, `gapY`, `areas`, alignment and a `responsive` map by breakpoint; a container also takes `autoFlow` (`'row'` or `'dense'`, top level only); an item takes `width`, `offset`, `span`, `area`, `column`, `row`, self-alignment and block margins, and a `responsive` map by breakpoint that can also set `hidden`. `getGridVariables(grid, theme.grid, items)` and `getGridItemVariables(item.grid)` return records of `--se-grid-*` and `--se-item-*` custom properties that fit a React `style` and a plain `style` object. A renderer puts `GRID_CLASS` on every container, `GRID_ITEM_CLASS` on every item and `data-se-theme="<id>"` on both; the stylesheet selects only those hooks.
+A grid container takes `columns`, `gap`, `gapX`, `gapY`, `areas`, alignment and a `responsive` map by breakpoint; a container also takes `autoFlow` (`'row'` or `'dense'`, top level only); an item takes `width`, `offset`, `span`, `area`, `column`, `row`, self-alignment and block margins, and a `responsive` map by breakpoint that can also set `hidden`. `getGridVariables(grid, theme.grid, items)` and `getGridItemVariables(item.grid)` return records of `--se-grid-*` and `--se-item-*` custom properties that fit a React `style` and a plain `style` object. A renderer puts `GRID_CLASS` on every container, `GRID_ITEM_CLASS` on every item and `data-se-theme="<id>"` on both; the stylesheet selects only those hooks. `gridElement(theme, role, config)` writes all three for one element and is the one way to do it: `role` is `'container'` (the wrapper of a `query: 'container'` theme), `'grid'` (`{ grid?, elements? }`, or `{ subgrid: true }` for a grid on the parent's tracks), `'item'` (`{ grid? }`; an item that sets `grid.subgrid` also gets `GRID_SUBGRID_CLASS`) or `'item-container'` (an item that is also the container its own grid is measured against, with `GRID_ITEM_CLASS` and `GRID_CONTAINER_CLASS` on one element; the grid inside is another element). It returns `{ className, attributes, style, styleText }`: the neutral classes (add your own beside them), `{ 'data-se-theme': id }`, the custom properties as a record for a `style` prop, and the same as text for a `style` attribute (`cssVariablesToText(variables)` writes that text for any record and does not escape it for HTML). `elements` of `getGridVariables` is optional; only named widths need it.
 
 Breakpoints measure the window by default (`@media`). `createLayoutTheme({ grid: { query: 'container' } })` makes the same breakpoints, gap ramps and cascade measure the grid's own wrapper (`@container se-grid`), for a grid in a card, sidebar or panel; the document does not change, only the theme. The wrapper is an element with `GRID_CONTAINER_CLASS` and `data-se-theme="<id>"` around each grid, nested grids included, because a grid and its items must query one box and an element cannot query its own size. The forms renderers add it only in container mode. A grid with no wrapper keeps its narrowest layout. The wrapper has inline-size containment: it collapses in a shrink-to-fit parent, contains `position: fixed` descendants, and an `em` breakpoint resolves against its font size. The two modes are different themes with different ids.
 

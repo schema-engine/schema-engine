@@ -225,18 +225,10 @@ export const cardTheme = createLayoutTheme({
 
 ### Give each grid a wrapper
 
-A grid's template and the placement of its items must measure the same box, and an element cannot query its own size. So the box is an ancestor of the grid: an element with `GRID_CONTAINER_CLASS` and the theme's `data-se-theme`, around the grid. The theme names its container (`se-grid`), so a container of your own between the wrapper and the grid never captures the query.
+A grid's template and the placement of its items must measure the same box, and an element cannot query its own size. So the box is an ancestor of the grid: an element with `GRID_CONTAINER_CLASS` and the theme's `data-se-theme` (`gridElement(theme, 'container')` writes both), around the grid. The theme names its container (`se-grid`), so a container of your own between the wrapper and the grid never captures the query.
 
 ```tsx title="card.react.tsx"
-import {
-	GRID_CLASS,
-	GRID_CONTAINER_CLASS,
-	GRID_ITEM_CLASS,
-	getGridItemVariables,
-	getGridVariables,
-	type ElementGridConfig,
-	type GridLayoutConfig,
-} from '@schema-engine/layout';
+import { gridElement, type ElementGridConfig, type GridLayoutConfig } from '@schema-engine/layout';
 import { cardTheme } from './card-theme';
 
 const grid: GridLayoutConfig = { columns: 1, responsive: { md: { columns: 2 } } };
@@ -248,24 +240,20 @@ const fields: { label: string; grid?: ElementGridConfig }[] = [
 ];
 
 export function Card() {
+	const wrapper = gridElement(cardTheme, 'container');
+	const inner = gridElement(cardTheme, 'grid', { grid, elements: fields });
 	return (
 		<aside className="card">
-			<div className={GRID_CONTAINER_CLASS} data-se-theme={cardTheme.id}>
-				<div
-					className={GRID_CLASS}
-					data-se-theme={cardTheme.id}
-					style={getGridVariables(grid, cardTheme.grid, fields)}
-				>
-					{fields.map((field) => (
-						<div
-							key={field.label}
-							className={GRID_ITEM_CLASS}
-							data-se-theme={cardTheme.id}
-							style={getGridItemVariables(field.grid)}
-						>
-							{field.label}
-						</div>
-					))}
+			<div className={wrapper.className} {...wrapper.attributes}>
+				<div className={inner.className} {...inner.attributes} style={inner.style}>
+					{fields.map((field) => {
+						const item = gridElement(cardTheme, 'item', { grid: field.grid });
+						return (
+							<div key={field.label} className={item.className} {...item.attributes} style={item.style}>
+								{field.label}
+							</div>
+						);
+					})}
 				</div>
 			</div>
 		</aside>
@@ -279,6 +267,31 @@ In a 20rem card the grid has one column and the name field spans one; in a 40rem
 - **A subgrid has no wrapper.** A container with `grid: { subgrid: true }` lays its children on the tracks of the grid it sits in, so its inner grid takes `<ChildGrid subgrid>`, which renders the grid with the `se-subgrid` class and no wrapper, and its breakpoints follow the container of the grid around it. Hand-written markup puts `GRID_SUBGRID_CLASS` (`se-subgrid`) and `data-se-theme` on the item, on every box between the item and the inner grid, and on the inner `se-grid`, and never `container-type` on any of them: containment makes a box an independent formatting context, and a subgrid in one silently falls back to a single column. Keep a `<fieldset>` out of the chain, since Chromium does not make one a subgrid: use a `div` with `role="group"` and `aria-labelledby` its heading, as the renderers do. A renderer's test calls `findSubgridChainBreaks(container)` from `@schema-engine/layout/testing` to list each break in the chain, such as a box without the class; see [Write a renderer](/docs/renderer-authors/write-a-renderer#test-the-subgrid-chain).
 - **Your own markup wraps each grid**, as above, including a grid inside a grid.
 - **A grid with no wrapper is not an error.** No container matches the query, so it keeps its narrowest layout at every width.
+
+### An item that is its own container
+
+A card that the page grid places is an item, and the grid inside it should follow the card's width, not the page's. So one element is both: `gridElement(theme, 'item-container')` writes `GRID_ITEM_CLASS` and `GRID_CONTAINER_CLASS` together, with the item's custom properties, and the card holds its own `grid` element. The card is placed by the page grid and measures the grid inside it, with no wrapper of its own to add:
+
+```tsx title="panel.react.tsx"
+import type { ReactNode } from 'react';
+import { gridElement, type ElementGridConfig } from '@schema-engine/layout';
+import { cardTheme } from './card-theme';
+
+/** A panel the page grid places, and the box its own grid is measured against. */
+export function Panel({ grid, children }: { grid?: ElementGridConfig; children: ReactNode }) {
+	const panel = gridElement(cardTheme, 'item-container', { grid });
+	const inner = gridElement(cardTheme, 'grid', { grid: { columns: 1, responsive: { md: { columns: 2 } } } });
+	return (
+		<section className={`panel ${panel.className}`} {...panel.attributes} style={panel.style}>
+			<div className={inner.className} {...inner.attributes} style={inner.style}>
+				{children}
+			</div>
+		</section>
+	);
+}
+```
+
+Place a `Panel` in a page grid with `grid: { span: 'all' }` and it fills its row; the fields inside it have one column in a panel narrower than `md` and two from `md`, whatever the window is. The item and the grid it contains must be different elements, which is why the panel holds an inner `div` for the grid. A panel is shrink-to-fit in a flex or `auto` parent only if you let it be: see [What containment costs](#what-containment-costs).
 
 ### What containment costs
 
@@ -301,9 +314,18 @@ The token rules (the tokens an axis value sets) stay at zero specificity, so a c
 
 ## A hand-built host
 
-Any code that places items in a container can use the theme: a marketing page, a dashboard, a document type. A renderer does three things: it emits the stylesheet, puts the hooks on the container and its items, and writes the custom properties. The [quick start](/docs/layout/overview#quick-start) builds one in a single file.
+Any code that places items in a container can use the theme: a marketing page, a dashboard, a document type. A renderer does three things: it emits the stylesheet, puts the classes and `data-se-theme` on the container and its items, and writes the custom properties. `gridElement(theme, role, config)` does the last two, so every renderer writes the same markup. The [quick start](/docs/layout/overview#quick-start) builds one in a single file.
 
-`getGridVariables(grid, theme.grid, items)` takes the container's `GridLayoutConfig` (`undefined` for none), the theme's grid and the items it places. It gives the container 12 tracks and a `1 / -1` default placement when the items use named widths, and the template of its `areas` when it draws a layout. `getGridItemVariables(item.grid)` takes an item's `ElementGridConfig`. Both return a record of `--*` custom properties that is assignable to React `CSSProperties` and to a plain `style` object.
+| Role             | For                                                                                                                                           | Reads                                                                |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `container`      | The wrapper a `query: 'container'` theme measures its grid against.                                                                           | Nothing: the class and the theme id.                                 |
+| `grid`           | A grid. With `subgrid: true`, a grid on the tracks of the grid around it, which has no style.                                                 | `grid` (the `GridLayoutConfig`) and `elements`, the items it places. |
+| `item`           | An element a grid places. An element that sets `grid.subgrid` also takes `GRID_SUBGRID_CLASS`.                                                | `grid` (the item's `ElementGridConfig`).                             |
+| `item-container` | An item that is also the container its own grid is measured against: [an item that is its own container](#an-item-that-is-its-own-container). | `grid` (the item's `ElementGridConfig`).                             |
+
+It returns `{ className, attributes, style, styleText }`: the neutral classes (add your own beside them), `{ 'data-se-theme': theme.id }`, the custom properties as a record that fits React's `style` and a plain `style` object, and the same as text for a `style` attribute. `cssVariablesToText(style)` is that text for a record you built; it does not escape for HTML, so set it with `style.cssText` or `setAttribute`.
+
+`elements` matters only when the items use named widths: the container then gets 12 tracks and a `1 / -1` default placement, and a grid that places none of them leaves it out. A grid that draws `areas` gets the template of its rows. `getGridVariables(grid, theme.grid, elements?)` and `getGridItemVariables(item.grid)` are what `gridElement` calls, for a host that writes its own classes. Both return a record of `--se-*` custom properties; [Custom properties of a container and an item](#custom-properties-of-a-container-and-an-item) lists them.
 
 ## A theme for a new domain
 

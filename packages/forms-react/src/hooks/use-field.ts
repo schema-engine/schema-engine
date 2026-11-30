@@ -1,13 +1,8 @@
 import type React from 'react';
 import { useContext } from 'react';
-import {
-	GRID_ITEM_CLASS,
-	getAppearanceAttributes,
-	getGridItemVariables,
-	type ElementGridConfig,
-} from '@schema-engine/layout';
+import { getAppearanceAttributes, gridElement, type ElementGridConfig } from '@schema-engine/layout';
 import { FieldHostContext } from '../contexts/field-constraint-context.js';
-import { useLayoutThemeId } from './use-form-context.js';
+import { useLayoutTheme } from './use-form-context.js';
 
 export interface FieldHostProps {
 	className: string;
@@ -54,14 +49,14 @@ export function useFieldClassName(): string | undefined {
  * matches on `.se-grid-item` scoped by the owning engine's theme id.
  */
 export function useFieldHost(grid?: ElementGridConfig, style?: React.CSSProperties): FieldHostProps {
-	const themeId = useLayoutThemeId();
+	const item = gridElement(useLayoutTheme(), 'item', { grid });
 	const appearance = useFieldAppearanceAttributes();
 	const className = useFieldClassName();
 
 	return {
-		className: ['se-form-field', GRID_ITEM_CLASS, className].filter(Boolean).join(' '),
-		'data-se-theme': themeId,
-		style: { ...getGridItemVariables(grid), ...style },
+		className: ['se-form-field', item.className, className].filter(Boolean).join(' '),
+		...item.attributes,
+		style: { ...item.style, ...style },
 		...appearance,
 	};
 }

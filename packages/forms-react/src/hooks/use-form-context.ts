@@ -1,7 +1,7 @@
 import { useContext, useMemo, useSyncExternalStore } from 'react';
 import type { EngineOutputMaps, FormRuntime, FormWizard } from '@schema-engine/forms';
 import { useFormStateContext } from './form-state/context.js';
-import { getDefaultLayoutTheme } from '@schema-engine/layout';
+import { getDefaultLayoutTheme, type LayoutTheme } from '@schema-engine/layout';
 import { FormEngineContext } from '../components/provider.js';
 import type { FormEngineContextValue } from '../components/provider.js';
 
@@ -61,14 +61,24 @@ export function useOptionalFormEngine<
 }
 
 /**
+ * The layout theme that owns the field being rendered.
+ *
+ * @remarks
+ * Single resolver for the React renderer — the engine context is the only source, with the library
+ * default for hosts rendered outside a `FormEngineProvider`. Pass it to `gridElement` of
+ * `@schema-engine/layout` to write the classes, `data-se-theme` and style of an element on the grid.
+ */
+export function useLayoutTheme(): LayoutTheme {
+	return useOptionalFormEngine()?.engine.getLayout() ?? getDefaultLayoutTheme();
+}
+
+/**
  * Id of the layout theme that owns the field being rendered.
  *
  * @remarks
  * Field hosts set `data-se-theme` to this value so the engine's generated
- * stylesheet matches them and nested grids stay isolated. Single resolver for
- * the React renderer — the engine context is the only source, with the library
- * default for hosts rendered outside a `FormEngineProvider`.
+ * stylesheet matches them and nested grids stay isolated.
  */
 export function useLayoutThemeId(): string {
-	return (useOptionalFormEngine()?.engine.getLayout() ?? getDefaultLayoutTheme()).id;
+	return useLayoutTheme().id;
 }
