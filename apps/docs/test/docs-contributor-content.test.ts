@@ -15,7 +15,7 @@ const CONTRIBUTOR = [
 	/\bpnpm (?:--filter|turbo|dev:|build:)/,
 ];
 
-/** A sentence about an API that no longer exists. Nothing is released, so there is nothing to migrate from. */
+/** A sentence about an API that no longer exists. The pages describe the current release; the changesets carry the migration. */
 const REMOVED_API = [
 	/\b(?:has|have) been removed\b/i,
 	/\bno longer (?:exists?|takes?|supported|used|part)\b/i,

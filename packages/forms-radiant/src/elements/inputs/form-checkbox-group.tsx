@@ -3,13 +3,11 @@ import { contextSelector } from '@ecopages/radiant/context';
 import { fieldAriaBindings, fieldContext, type FieldContextValue } from '@ecopages/radiant-ui/field';
 import type { JSX_PROPS, JsxRenderable } from '@ecopages/jsx';
 import { RuiCheckboxGroup } from '@ecopages/radiant-ui/checkbox-group';
-import { isFieldRequired } from '@schema-engine/forms';
-import { isRenderedRequired } from '@/lib/field-rules';
-import { ChoiceHost, type ChoiceValue } from '@/lib/choice-host';
-import { choiceControlOptions, choiceKeys, serializeChoiceValue } from '@/lib/choice-value';
-import { registerHostControl } from '@/lib/control-host';
-import { FieldGroup } from '../field-group';
-import type { CheckboxGroupFieldProps } from './form-checkbox-group.types';
+import { ChoiceHost, type ChoiceValue } from '../../lib/choice-host.js';
+import { choiceControlOptions, choiceKeys, serializeChoiceValue } from '../../lib/choice-value.js';
+import { registerHostControl } from '../../lib/control-host.js';
+import { FieldGroup } from '../field-group.js';
+import type { CheckboxGroupFieldProps } from './form-checkbox-group.types.js';
 
 /** The selector of the control's own ARIA target: where the field paints its label, description and state. */
 const ARIA_TARGET = '[data-checkbox-group-root]';
@@ -68,21 +66,7 @@ registerHostControl('se-checkbox-group', { mode: 'wraps' });
 
 export function FormCheckboxGroup(config: CheckboxGroupFieldProps) {
 	return (
-		<FieldGroup
-			name={config.name}
-			label={config.label || config.name}
-			htmlFor={config.id}
-			hiddenLabel={!config.label}
-			required={isFieldRequired(config.rules) || isRenderedRequired(config)}
-			authoredRequired={isFieldRequired(config.rules)}
-			description={config.description}
-			grid={config.grid}
-			appearance={config.appearance}
-			class={config.className}
-			style={config.style}
-			defaultValue={serializeChoiceValue(config.defaultValue)}
-			disabled={config.disabled}
-		>
+		<FieldGroup config={config} defaultValue={serializeChoiceValue(config.defaultValue)}>
 			<SeCheckboxGroup
 				name={config.name}
 				disabled={config.disabled}

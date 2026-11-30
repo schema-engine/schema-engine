@@ -1,3 +1,4 @@
+import '@ecopages/radiant/client/install-hydrator';
 import { userEvent } from 'vitest/browser';
 import { afterEach, beforeEach, expect, inject, test, vi } from 'vitest';
 import { RuiFormElement } from '@ecopages/radiant-ui/form';
@@ -7,7 +8,7 @@ import { FormRendererElement } from '@/components/internals/form-renderer.script
 import { createHydrationEngine } from './hydration-engine';
 import { testAction } from '../adapters/test-actions';
 
-import { containerOf as readContainer } from '../components/mount-field';
+import { containerOf as readContainer, fieldOf } from '../components/mount-field';
 import { FormController } from '@/adapters/radiant/controller';
 
 await Promise.all([
@@ -16,16 +17,27 @@ await Promise.all([
 	import('@/elements/inputs/form-checkbox'),
 	import('@/elements/inputs/form-slider'),
 	import('@/elements/inputs/form-input'),
-	import('@/elements/inputs/form-phone-input'),
+	import('@/elements/inputs/form-masked-input'),
 ]);
 
-function mount({ bindBeforeUpgrade = false } = {}) {
-	const engine = createHydrationEngine();
+function mount({
+	bindBeforeUpgrade = false,
+	bindAfterUpgrade = false,
+	submit,
+	beforeUpgrade,
+}: {
+	bindBeforeUpgrade?: boolean;
+	bindAfterUpgrade?: boolean;
+	submit?: Parameters<typeof createHydrationEngine>[0];
+	beforeUpgrade?: (root: HTMLElement) => void;
+} = {}) {
+	const engine = createHydrationEngine(submit);
 	const owner = bindBeforeUpgrade ? document.implementation.createHTMLDocument() : document;
 	const renderer = owner.createElement('se-form-renderer') as FormRendererElement;
-	renderer.engine = engine;
+	if (!bindAfterUpgrade) renderer.engine = engine;
 	const root = owner.createElement('div');
 	root.innerHTML = atob(inject('ssrHydrationHtml'));
+	beforeUpgrade?.(root);
 	renderer.append(root);
 	document.body.append(renderer);
 	return {
@@ -61,7 +73,7 @@ test.each(['confirm', 'choice', 'accepted', 'amount'])(
 	'a cross-field rule on hydrated %s reports its message',
 	async (name) => {
 		const { root } = mount();
-		const field = root.querySelector(`se-field[name="${name}"]`) as FormFieldElement;
+		const field = fieldOf(root, name);
 		const container = await containerOf(field);
 		const mismatch = name === 'amount' ? 7 : 'different';
 		container.setValue('password', 'secret');
@@ -85,7 +97,7 @@ test.each(['confirm', 'choice', 'accepted', 'amount'])(
 
 test('a hydrated form validates with the engine bound before upgrade', async () => {
 	const { root } = mount({ bindBeforeUpgrade: true });
-	const field = root.querySelector('se-field[name="confirm"]') as FormFieldElement;
+	const field = fieldOf(root, 'confirm');
 	const container = await containerOf(field);
 	container.setValue('password', 'secret');
 	container.setValue('confirm', 'different');
@@ -95,9 +107,9 @@ test('a hydrated form validates with the engine bound before upgrade', async () 
 
 test('hydrated submit delivers the nested value tree', async () => {
 	const { form } = mount();
-	const field = form.querySelector('se-field[name="address.street"]') as FormFieldElement;
+	const field = fieldOf(form, 'address.street');
 	const container = await containerOf(field);
-	await userEvent.fill(field.querySelector('input')!, 'x');
+	await userEvent.fill(field.querySelector('textarea')!, 'x');
 
 	const result = await container.submit();
 
@@ -117,9 +129,10 @@ test('a hydrated form without onSubmit submits natively', async () => {
 });
 
 test.each([false, true])('native submission waits for successful actions (%s)', async (succeeded) => {
-	const { engine, instance, form } = mount();
 	const execute = vi.fn(async () => (succeeded ? { success: true } : { success: false, shouldContinue: false }));
-	vi.spyOn(engine, 'getAction').mockReturnValue(testAction('submit', ['form_mount', 'form_submit'], execute));
+	const { engine, instance, form } = mount({
+		submit: testAction('submit', ['form_mount', 'form_submit'], execute),
+	});
 	form.action = '/native';
 	const nativeForm = form.querySelector<HTMLFormElement>('form[data-ref="form"]')!;
 	const nativeSubmit = vi.spyOn(nativeForm, 'submit').mockImplementation(() => {});
@@ -140,21 +153,20 @@ test.each([false, true])('native submission waits for successful actions (%s)', 
 });
 
 test('form_change runs for a nested value tree, and a reconnect adds no duplicate watcher', async () => {
-	const { engine, instance, root } = mount();
 	const seen: Array<Record<string, unknown>> = [];
 	const execute = vi.fn(async (context: { formData: Record<string, unknown> }) => {
 		seen.push(context.formData);
 		return { success: true };
 	});
-	vi.spyOn(engine, 'getAction').mockReturnValue(testAction('submit', ['form_change'], execute));
+	const { engine, instance, root } = mount({ submit: testAction('submit', ['form_change'], execute) });
 	instance.config = engine.defineForm({
 		id: 'changes',
 		steps: [{ id: 'main', title: 'Main', elements: [{ $type: 'textarea', id: 'street', name: 'address.street' }] }],
 		actions: [{ id: 'save', $type: 'submit', endpoint: '/save' }],
 	});
-	const field = root.querySelector('se-field[name="address.street"]') as FormFieldElement;
+	const field = fieldOf(root, 'address.street');
 	await expect.poll(() => new FormController(field).container).toBeTruthy();
-	await userEvent.fill(field.querySelector('input')!, 'changed');
+	await userEvent.fill(field.querySelector('textarea')!, 'changed');
 	await expect.poll(() => seen.at(-1)?.address).toEqual({ street: 'changed' });
 	root.remove();
 	document.body.append(root);
@@ -170,7 +182,7 @@ test.each([
 	['phone', '+1555', 'phone'],
 ])('hydrated %s reports the rule its registration attaches by default', async (name, value, type) => {
 	const { root } = mount();
-	const field = root.querySelector(`se-field[name="${name}"]`) as FormFieldElement;
+	const field = fieldOf(root, name);
 	const container = await containerOf(field);
 	container.setValue(name, value);
 	await container.validate([name]);
@@ -180,7 +192,7 @@ test.each([
 test('a hydrated constraint host keeps its server node and follows the form values', async () => {
 	const { root } = mount();
 	const wrapper = root.querySelector<HTMLElement>('se-constraint[data-se-constraint-field="vat"]')!;
-	const field = wrapper.querySelector('se-field[name="vat"]') as FormFieldElement;
+	const field = fieldOf(wrapper, 'vat');
 	expect(wrapper.hidden).toBe(true);
 	await expect.poll(() => new FormController(field).container).toBeTruthy();
 	expect(wrapper.hidden).toBe(true);
@@ -190,4 +202,60 @@ test('a hydrated constraint host keeps its server node and follows the form valu
 	await expect.poll(() => wrapper.hidden).toBe(false);
 	readContainer(field).setValue('contact', 'other');
 	await expect.poll(() => wrapper.hidden).toBe(true);
+});
+
+const typedControls = [
+	{ label: 'a masked input', name: 'phone', selector: 'se-masked-input input', typed: '1234', expected: '+1234' },
+	{
+		label: 'a plain input',
+		name: 'contact',
+		selector: 'se-field input[name="contact"]',
+		typed: 'typed@example.com',
+		expected: 'typed@example.com',
+	},
+];
+
+test.each(typedControls.flatMap((control) => (['before', 'after'] as const).map((order) => ({ ...control, order }))))(
+	'text typed into the server-rendered $label before its script loads reaches the form when the engine is bound $order the upgrade',
+	async ({ name, selector, typed, expected, order }) => {
+		let serverInput: HTMLInputElement | undefined;
+		const { root, engine, renderer } = mount({
+			bindBeforeUpgrade: order === 'before',
+			bindAfterUpgrade: order === 'after',
+			beforeUpgrade: (inert) => {
+				serverInput = inert.querySelector<HTMLInputElement>(selector)!;
+				serverInput.value = typed;
+			},
+		});
+		const field = fieldOf(root, name);
+		const input = field.querySelector<HTMLInputElement>('input')!;
+		if (order === 'after') {
+			await expect.poll(() => input.value).toBe(expected);
+			renderer.engine = engine;
+		}
+		const container = await containerOf(field);
+
+		await expect.poll(() => container.getValue(name)).toBe(expected);
+		expect(input.value).toBe(expected);
+		expect(input).toBe(serverInput);
+	},
+);
+
+test('a masked input whose typed text a form adopted does not hand it to the next engine', async () => {
+	const { root, renderer } = mount({
+		bindAfterUpgrade: true,
+		beforeUpgrade: (inert) => {
+			inert.querySelector<HTMLInputElement>('se-masked-input input')!.value = '1234';
+		},
+	});
+	const field = fieldOf(root, 'phone');
+	renderer.engine = createHydrationEngine();
+	const first = await containerOf(field);
+	await expect.poll(() => first.getValue('phone')).toBe('+1234');
+
+	renderer.engine = createHydrationEngine();
+	await expect.poll(() => new FormController(field).container).not.toBe(first);
+
+	await expect.poll(() => (readContainer(field).getValue('phone') ?? '') === '').toBe(true);
+	expect(field.querySelector<HTMLInputElement>('input')!.value).toBe('');
 });

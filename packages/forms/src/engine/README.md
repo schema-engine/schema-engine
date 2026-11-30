@@ -1,52 +1,28 @@
 # Form engine validation utilities
 
-The engine exports reusable helpers for paths, effective rules, and validation.
-`validateFormValues` takes `ValidationElementTree`, and
-`collectStepFieldPaths` and `resolveParticipation` take `ValidationStep` (`id`, `elements` and `constraints`), all accepting structural read-only views or normalized snapshots.
+Import `validateFormValues`, `resolveParticipation`, `foldFieldParticipation`, `ValidationStep`
+and `ValidationElement` from `@schema-engine/forms`. A `ValidationStep` holds elements and can
+declare an id and constraints. A `ValidationElement` holds the fields the engine reads for
+validation and may contain child elements. The helpers accept these read-only shapes and
+normalized form snapshots.
 
-- `collectStepFieldPaths(step, values)` keeps container paths whole and expands
-  field templates for live array rows.
-- `effectiveRulesFor` merges authored rules with default rules registered for a
-  field type and adds a synthetic `required` rule when a conditional `require`
-  constraint holds. For example, `accountType` on `contacts.0.taxId` resolves to
-  `contacts.0.accountType`, so conditional rules use the current array row.
-- `validateFieldValue` validates one field against the full nested values tree
-  and its rendered path. It returns `{ issues, failures }`: `issues` has one entry for each rule the value
-  fails, in rule order, with the rule's `$type` as `type`, its `id` as `ruleId`, its options as `params`, a fallback
-  `message` and its `severity` (`'error'`, or `'warning'` for advice that never blocks); `superseded` is set when a rule's check was replaced by a later one before it ran (no result, not an issue); `failures` lists the
-  rules that could not run (a `FormValidationFailure` naming the path and rule), which say nothing of the value.
-- `validateFormValues` validates named fields, filters to `names` when supplied (an empty
-  list validates nothing), and returns `{ issues, failures }` by dotted path, each path with every rule it
-  fails. A field inside a fieldset or array whose `require` constraint holds is required, at any
-  depth; `effectiveRulesFor` and `validateFieldValue` take that as
-  `inheritedRequired`. A container's own `required` rule does not pass down. It skips the paths
-  that take no part (`resolveParticipation`, below). `planFormValidation` and `runValidationPlan` are its two
-  halves, for a caller that needs to know the planned paths before it runs.
-- `resolveParticipation(steps, values)` is the one rule for "does this field count": it returns
-  `{ excluded, skippedSteps, fields }`. A step its `show`/`hide` constraints hide is skipped and excludes the
-  fields it holds; a field hidden by a `show` or `hide` constraint, a disabled field (authored or by a
-  constraint) and everything inside them are excluded. Steps and fields resolve in order, in one pass that reads
-  show, disable and require against the values with whatever was excluded before absent, so a skipped step that
-  still holds `'yes'` cannot keep a later field shown or required. `fields` has the resulting `hidden`, `disabled` and
-  `required` of each path that has a constraint (`foldFieldParticipation` folds the ancestors in). It is the only
-  place constraints are evaluated for a form; the container keeps the result in its snapshot's `participation`.
-  `validateFormValues` and `planFormValidation` take the form's `steps`.
+- `validateFormValues({ steps, values, registry, debounceScope, names?, exactNames? })` returns issues
+  and failures by dotted path. Pass a debounce scope owned by the form. Omit `names` to validate
+  every named field that takes part, or pass paths to include them and their descendants. With
+  `exactNames`, only matching paths are validated. An empty list validates nothing. Each issue includes
+  the rule's type, severity and any authored id and message. A failure is a `FormValidationFailure`
+  that names the path and rule when a check could not run.
+- `resolveParticipation(steps, values)` returns `{ excluded, skippedSteps, fields }`. It excludes a
+  skipped step's fields, hidden or disabled fields and their descendants. It reads constraints in
+  order against the values that still take part. A `require` constraint on a container also applies
+  to the fields inside it.
+- `foldFieldParticipation(fields, path)` combines the field's state with its ancestors. Pass the
+  `fields` returned by `resolveParticipation`.
 
-For `validateFormValues`, omitted `names` validates every named field. A list validates only the
-requested paths and their descendants, or only those paths with `exactNames`; an empty list validates nothing.
+React and Radiant use these helpers through [the form runtime](../runtime/README.md), which owns
+wizard navigation, submission and action dispatch.
 
-React and Radiant delegate to these helpers through [`createFormRuntime`](../runtime/README.md), which owns the
-wizard's lock, the `step_leave` / `step_change` / `step_enter` order, the submission sequence and every action
-dispatch; none of them is a renderer's to call. `step-machine.ts` holds its pure part: step state by id
-(`startProgress`, `moveProgress`, `deriveStepStates`, `stepAfter`, `stepBefore`, `stepsWithErrors`), where only
-`visited` and `complete` are stored and `skipped` and `invalid` are derived.
-`collectStepActions(config, stepId)` gives the actions a trigger dispatches on the current step: the
-form's, then that step's (see [CONTEXT.md](../../../../CONTEXT.md#wizard-navigation)).
-`buildFormActionContext` takes `errors` and `touched` by dotted path, and the current step as its id, its
-position among the active steps and their number; the context carries `stepId`, `currentStep` and `totalSteps`. `validateFieldValue` and `validateFormValues`
-require a `debounceScope` owned by the form.
-
-The public usage examples are in the [forms package README](../../README.md#engine-validation).
+See [Engine and registrations](https://schema-engine.com/docs/forms/engine) for usage examples.
 
 ## Form configuration validation
 
@@ -56,11 +32,10 @@ runs live next to it in `lib/validate-form/`: `step-checks.ts` (unique step ids;
 closest-union-branch choice), `grid-checks.ts` (named placement, areas and template checks), `parse-elements.ts`
 (elements and actions) and `parse-view.ts` (the view recipe).
 `validateForm` throws a `FormValidationError`; `safeValidateForm` returns `{ success: true, data }` or
-`{ success: false, issues }` with the same issues. Each issue is `{ message, path }`, the path in config keys
+`{ success: false, issues }` with the same issues. Each issue is `{ message, path }`, plus `code` and `params` when a schema or the registry reported it, the path in config keys
 and indexes (`['steps', 0, 'elements', 2, 'grid', 'width']`, `[]` for the whole form). See
-[Validation errors](../../README.md#validation-errors) for the paths each check reports. Registration
-checks made at build time (`buildFormEngine`) throw a plain `Error` naming the registration; they are not
-form issues.
+[Form configuration errors](https://schema-engine.com/docs/forms/engine#form-configuration-errors) for the paths each check reports. Registration
+checks made at build time (`buildFormEngine`) are not form issues. Forms' own checks of an element (`assertElementDeclarations`) throw a `RegistryError` as well: `'invalid-child-paths'` for a `childPaths` forms does not read (on a static element, more than one path, a key other than `elements`, no `list: true`) and for `containerKind` without `childPaths`, and `'invalid-declaration'` for an element that states no `kind`, an input with neither `value` nor `childPaths`, a container with a `value`, and an appearance axis the layout theme lacks. A recipe throws `RegistryError` with `kind: 'Recipe'` and its `$type`. The code is `'invalid-declaration'` for a protocol rule or a slot declaration the engine refuses, including a mismatch with `slotSchemas` or an unknown appearance axis. A slot schema that does not implement Standard Schema uses `'invalid-schema'`. The registries the build creates with `createRegistry` throw a `RegistryError` too (`'invalid-schema'`, `'invalid-child-paths'`, `'duplicate-child-path'`, `'nested-child-path'` and `'duplicate-type'`).
 
 ## Requests
 
@@ -105,13 +80,32 @@ id wholesale, schema, title and description included, and the supplied catalog i
 mutated. `extend` rebuilds the catalog the same way from the source engine's catalog,
 or from an explicit `catalog` passed to `extend`, so custom entries carry over and
 added or overridden registrations replace theirs without touching the source engine.
-The JSON Schema export reads the schema of every registration kind (element, action, rule, recipe slot) by one rule, `resolveExportSchema` in `lib/export-schema.ts`: a Zod schema through the Zod converter, any other schema that sets `~standard.jsonSchema` as what it returns, and anything else as an open object. Zod comes first because the export composes Zod schemas (closed appearance, typed children and rules, the action envelope) before converting them, which classic Zod's own `~standard.jsonSchema` output cannot take part in. `createExportConversion` writes each other schema into the Zod conversion through its `override`, and `createJSONSchemaEmbedder` drops its `$schema`, moves a schema whose `$ref`s point into itself to where they resolve (the document's definitions, or a collection entry of its own) and keeps the catalog annotations a document lists where the schema does not set them. A converter that throws for the target lists the schema by its open object and logs a warning. `submissionSchema` reads value schemas by the same rule and embedder.
+The JSON Schema export reads the schema of every registration kind (element, action, rule, recipe slot) by one rule, `resolveExportSchema` in `lib/export-schema.ts`: a Zod schema through the Zod converter, any other schema that sets `~standard.jsonSchema` as what it returns, and anything else as an open object. Zod comes first because the export composes Zod schemas (closed appearance, rules, the action envelope) before converting them, which classic Zod's own `~standard.jsonSchema` output cannot take part in. `createExportConversion` writes each other schema into the Zod conversion through its `override`, and `createJSONSchemaEmbedder` (from `@schema-engine/registry/json-schema`, which `exportTreeSchema` shares) drops its `$schema`, moves a schema whose `$ref`s point into itself to where they resolve (the document's definitions, or a collection entry of its own) and keeps the catalog annotations a document lists where the schema does not set them. A converter that throws for the target lists the schema by its open object and logs a warning. `submissionSchema` reads value schemas by the same rule and embedder.
+
+The children of a container are typed after the conversion, for every source: `child-slots.ts` finds each container's definition by its catalog id (`element:<$type>`, in the document's definitions or a collection's entries) and calls the registry's `replaceChildSlot` with the union of its `childPaths[0].accepts`, or of every element without one, as `$ref`s the way that output refers to an entry. An element the export cannot read is listed by an open envelope that holds its `elements` as an optional list, so the same step types it, and it is an entry of its own like any other element. A name in `accepts` that no element registers throws `RegistryError` `'unknown-accepted-type'` before any reference is written, and a slot that is nullable or behind a union throws `'unreachable-child-path'`. The engine exposes no Zod object: validation is `validateForm` and `safeValidateForm`, and export is `generateFormConfigSchema`, `generateJSONSchemaCollection`, `generateActionConfigSchema` and the two Standard JSON Schema getters.
+
+`FormEngine` is exported as a type only, so `createFormEngine` is the one way to make an engine and no constructor reaches `EngineRegistries`, which holds the schema artifacts. Every registration kind that the export cannot read (element, action, recipe) is listed by an open envelope that is a definition of the document and an entry of the collection, and `generateActionConfigSchema` writes the envelope for an open action. A container declares `list: true` on its child path, so `safeParseTree` reports `registry/not-a-list` for a value that is not an array and `child-slots.ts` types the slot as an array for every source.
+
+A target is a `JSONSchemaTarget` from `@schema-engine/registry`, the Standard JSON Schema names (`'draft-2020-12'`, `'draft-07'`, `'draft-04'`, `'openapi-3.0'`), in every public API. Zod takes the same names, so they reach the Zod converter as they are; the export needs Zod 4.5.0, the floor of the peer range: the document tests fail on 4.4.3, which does not write the catalog ids as `$defs` entries. A target outside the set throws before any schema is converted: `generateActionConfigSchema` checks it with `assertJSONSchemaTarget` first (so it throws for an action the engine lacks too), the Standard converters narrow with it before they call a generator, and `generateFormConfigSchema` and `generateJSONSchemaCollection` throw from `createJSONSchemaEmbedder`, which every conversion creates first. A submission supports three of the four and says so. A `'draft-04'` export names each collection entry and the form config document by `id`, since Zod writes `$id` for every target and a draft-04 validator ignores it (`generateZodJSONSchemaCollection` moves it, `generateZodJSONSchemaDocument` writes `id`); `startsResource` and `idKeyword` from `@schema-engine/registry/json-schema` read a resource by the target's keyword.
 The layout theme (`getLayout()`: grid vocabulary, appearance axes held in a registry, one id and one stylesheet; the catalog and JSON Schema export list each axis and its values, and an element's or recipe slot's `appearance` in the export lists only the axes it declares) is inherited, and is taken as given when the engine was created with a compiled theme. JSON Schema generation uses `StandardJSONSchemaV1`
-from `@standard-schema/spec` and keeps the existing forms vendor, schema ids, targets
+from `@standard-schema/spec` and keeps the existing forms vendor, schema ids
 and input/output documents.
 
-Container registrations declare `containerKind: 'array'` (or `'object'`).
-Normalization stores that metadata on the frozen element without adding JSON
+Container registrations declare `childPaths: [{ keys: ['elements'], list: true }]` (forms fixes the key; `createFormEngine` throws for any other
+child path, for more than one and for one on a `static` element) and, for rows, `containerKind: 'array'` (`'object'` is the default).
+`value` is required exactly when there is no `childPaths`. The element walk of `validateForm` is the registry's `safeParseTree`,
+one call per top-level element over an internal lookup that runs each schema without the element's `appearance`, so children are read
+as authored with the registry's slot rules (a parent schema that drops, renames, resizes or defaults `elements` to a non-empty list is a
+`RegistryError` `'schema-breaks-child-path'`, a reorder is ignored, and `accepts` gives `registry/not-accepted`). A pass over the returned tree
+then runs the checks forms adds: reserved names, rules, grid and appearance, which it reads from the authored node at `ParsedNode.path`.
+The pass runs on the tree from either branch of the result (`data` on success, the partial tree's `output` on failure), so one call reports every
+issue: the registry's first, then forms' (rules, name, grid, appearance), parent before children, document order, and a node's children are
+checked whether or not it had an issue. Placement, step constraints and the payload check read a retained tree built from the registry's `children`
+only (`RetainedElement`), which keeps an element with an issue of its own and cannot hold a cycle or a rejected node; `items` is the clean trees, for
+normalization only. The envelope leaves a step's elements and the form's and steps' actions as they arrived (`z.unknown()`), so a top-level element without a `$type` is that
+element's `registry/missing-type` issue and a cycle is reported at its first repeat. An
+element without `childPaths` that holds `elements` is an issue at its `elements` key; its children are not checked, its other checks still run and its retained config has no `elements`.
+Normalization stores the container kind on the frozen element without adding JSON
 keys. `collectFieldDefaults`, `collectInitialValues`, `createArrayRowDefault`
 and `walkNamedElements` detect arrays by the metadata rather than a widget `$type`. A new row
 starts from `createArrayRowDefault`: child `defaultValue`s with the container's
@@ -133,9 +127,9 @@ Standard Schema`). Later duplicates replace earlier registrations without a
 warning. A registration overridden later in the list is skipped by every build
 check (schema, recipe slots, declared axes). The registries and the copies they
 store are frozen and the registration objects you pass stay untouched, so
-`FormEngine` shares its registries with engines built by `extend` without copying, and its lookup
-methods serve renderers and action dispatch. The `getAll*` and `get*Ids` methods
-return fresh arrays.
+`FormEngine` shares its registries with engines built by `extend` without copying. It exposes them as the
+readonly properties `elements`, `recipes`, `actions` and `validations`, which serve renderers and action
+dispatch (`new ActionDispatcher(engine.actions)`). Their `all()` and `keys()` return frozen arrays.
 
 The validation registry is built from the built-in rules, then the `validations` of each winning
 element in the element registry's order (a replaced `$type` keeps its first position, so for

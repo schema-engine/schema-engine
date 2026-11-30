@@ -1,7 +1,8 @@
 import type { StandardSchemaIssue } from '@schema-engine/registry';
-import { issueAt, type FormValidationIssue, type Path } from './issues';
+import { issueAt, type FormValidationIssue, type Path } from './issues.js';
 
-function schemaIssuePath(path: StandardSchemaIssue['path']): PropertyKey[] {
+/** A schema issue's path as plain keys, with each path segment flattened to its key. */
+export function schemaIssuePath(path: StandardSchemaIssue['path']): PropertyKey[] {
 	return (path ?? []).map((segment) =>
 		typeof segment === 'object' && segment !== null && 'key' in segment ? segment.key : segment,
 	);
@@ -15,6 +16,7 @@ interface SchemaIssueDetails {
 	errors?: unknown;
 	values?: unknown;
 	expected?: unknown;
+	received?: unknown;
 	origin?: unknown;
 	minimum?: unknown;
 	maximum?: unknown;
@@ -88,6 +90,7 @@ function describeSchemaIssue(issue: StandardSchemaIssue, details: SchemaIssueDet
 const PARAM_NAMES = [
 	'values',
 	'expected',
+	'received',
 	'origin',
 	'minimum',
 	'maximum',

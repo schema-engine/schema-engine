@@ -309,6 +309,8 @@ describe('ValidationRegistry', () => {
 						message: expect.stringMatching(
 							/No registration for \$type 'nonexistent'.*Registered rules: faulty, fine\./,
 						),
+						code: 'registry/unregistered-type',
+						params: { received: 'nonexistent' },
 					},
 				],
 			});
@@ -341,7 +343,7 @@ describe('ValidationRegistry', () => {
 		});
 
 		it('lets the later registration of a type win without logging', () => {
-			const spies = (['debug', 'info', 'warn', 'error'] as const).map((level) => vi.spyOn(logger, level));
+			const spies = (['info', 'warn', 'error'] as const).map((level) => vi.spyOn(logger, level));
 			const registry = createValidationRegistry([
 				registration('test', { handler: () => z.string() }),
 				registration('test', { handler: () => z.number() }),

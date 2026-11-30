@@ -1,15 +1,25 @@
 import type { StandardJSONSchemaV1, StandardSchemaV1 } from '@standard-schema/spec';
 import * as z from 'zod/mini';
-import { frozenCopy } from '@/lib/frozen-copy';
-import { isPlainObject } from '@/lib/is-plain-object';
-import { buildSubmissionShape, type ShapeElement, type ShapeStep, type SubmissionShape } from '@/lib/submission-shape';
-import { isZodType } from '@/lib/is-zod-type';
-import { createJSONSchemaEmbedder, readStandardJSONSchema, type JSONSchemaEmbedder } from '@/lib/export-schema';
-import type { JSONSchemaObject } from '@/lib/standard-json-schema';
-import type { ValidationRegistry } from '@/schemas/validation/validation-registry';
-import { getValidationRulesForElement, isFieldRequired } from '@/schemas/validation/utils';
-import type { BaseValidationRule } from '@/schemas/validation/types';
-import type { AnyElementRegistration } from '@/types/registration';
+import { frozenCopy } from '../lib/frozen-copy.js';
+import { isPlainObject } from '../lib/is-plain-object.js';
+import {
+	buildSubmissionShape,
+	type ShapeElement,
+	type ShapeStep,
+	type SubmissionShape,
+} from '../lib/submission-shape.js';
+import { isZodType } from '../lib/is-zod-type.js';
+import type { JSONSchemaTarget } from '@schema-engine/registry';
+import {
+	createJSONSchemaEmbedder,
+	readStandardJSONSchema,
+	type JSONSchemaEmbedder,
+} from '@schema-engine/registry/json-schema';
+import type { JSONSchemaObject } from '../lib/standard-json-schema.js';
+import type { ValidationRegistry } from '../schemas/validation/validation-registry.js';
+import { getValidationRulesForElement, isFieldRequired } from '../schemas/validation/utils.js';
+import type { BaseValidationRule } from '../schemas/validation/types.js';
+import type { ElementRegistry } from '../registries/index.js';
 
 /**
  * The submitted values of a form, as a Standard Schema, and as a Standard JSON Schema where its value schemas can say so.
@@ -39,8 +49,8 @@ export interface SubmissionSchema<TValues = Readonly<Record<string, unknown>>>
 
 /** What the composer needs of an engine: the element registrations and the validation rules. */
 export interface SubmissionSchemaSource {
-	getElement(id: string): AnyElementRegistration | undefined;
-	readonly validationRegistry: ValidationRegistry;
+	readonly elements: ElementRegistry;
+	readonly validations: ValidationRegistry;
 }
 
 /** What it reads of the form config: its steps and its payload. */
@@ -88,7 +98,7 @@ function requiredOf(shape: SubmissionShape, source: SubmissionSchemaSource, insi
 		isFieldRequired(
 			getValidationRulesForElement(
 				element as { $type?: string; rules?: readonly BaseValidationRule[] },
-				source.validationRegistry,
+				source.validations,
 			),
 		);
 	return ruled || inside;
@@ -103,7 +113,7 @@ function describeElement(element: ShapeElement | undefined): { description?: str
 
 function leafOf(shape: Extract<SubmissionShape, { kind: 'field' }>, source: SubmissionSchemaSource): Node {
 	const { element } = shape;
-	const registration = element.$type ? source.getElement(element.$type) : undefined;
+	const registration = element.$type ? source.elements.get(element.$type) : undefined;
 	const schema = registration && 'value' in registration ? registration.value?.(element as never) : undefined;
 	if (schema === undefined) return { kind: 'any' };
 	return {
@@ -208,24 +218,29 @@ export function issuePath(issue: StandardSchemaV1.Issue): string {
 	return (issue.path ?? []).map((segment) => String(typeof segment === 'object' ? segment.key : segment)).join('.');
 }
 
-function standardOptions(options: StandardJSONSchemaV1.Options): {
-	target: 'draft-2020-12' | 'draft-7' | 'openapi-3.0';
-} {
-	switch (options.target) {
-		case 'draft-2020-12':
-			return { target: 'draft-2020-12' };
-		case 'draft-07':
-			return { target: 'draft-7' };
-		case 'openapi-3.0':
-			return { target: 'openapi-3.0' };
-		default:
-			throw new Error(`The JSON Schema target '${options.target}' is not supported for a submission.`);
+const SUBMISSION_TARGETS = ['draft-2020-12', 'draft-07', 'openapi-3.0'] as const satisfies readonly JSONSchemaTarget[];
+
+type SubmissionTarget = (typeof SUBMISSION_TARGETS)[number];
+
+/**
+ * The target a submission's JSON Schema is written for.
+ *
+ * @remarks
+ * A submission supports `'draft-2020-12'`, `'draft-07'` and `'openapi-3.0'`, and refuses any other target before a
+ * schema is converted.
+ */
+function submissionTarget(options: StandardJSONSchemaV1.Options): SubmissionTarget {
+	const supported = SUBMISSION_TARGETS.find((name) => name === options.target);
+	if (supported === undefined) {
+		throw new Error(`The JSON Schema target '${options.target}' is not supported for a submission.`);
 	}
+	return supported;
 }
 
 /** What writing the JSON Schema of a submission reads at every node. */
 interface JsonContext {
 	readonly io: 'input' | 'output';
+	readonly target: SubmissionTarget;
 	readonly options: StandardJSONSchemaV1.Options;
 	readonly embedder: JSONSchemaEmbedder;
 }
@@ -239,11 +254,9 @@ interface JsonContext {
  * date) as `{}` rather than an error. Each result is embedded by the export's {@link JSONSchemaEmbedder}.
  */
 function leafJsonSchema(name: string, schema: StandardSchemaV1, context: JsonContext): JSONSchemaObject {
-	const { io, options, embedder } = context;
+	const { io, target, options, embedder } = context;
 	if (isZodType(schema)) {
-		return embedder.embed(
-			z.toJSONSchema(schema, { ...standardOptions(options), io, unrepresentable: 'any' }) as JSONSchemaObject,
-		);
+		return embedder.embed(z.toJSONSchema(schema, { target, io, unrepresentable: 'any' }) as JSONSchemaObject);
 	}
 	const converter = readStandardJSONSchema(schema);
 	if (converter) return embedder.embed(converter[io](options));
@@ -279,8 +292,9 @@ function nodeJsonSchema(node: Node, context: JsonContext): JSONSchemaObject {
 
 /** The JSON Schema of a submission tree, with the definitions its leaves hoisted at its root. */
 function treeJsonSchema(tree: Node, io: 'input' | 'output', options: StandardJSONSchemaV1.Options): JSONSchemaObject {
-	const embedder = createJSONSchemaEmbedder(options.target, { kind: 'document' });
-	return embedder.finish({ ...toJsonSchema(tree, { io, options, embedder }) });
+	const target = submissionTarget(options);
+	const embedder = createJSONSchemaEmbedder(target, { kind: 'document' });
+	return embedder.finish({ ...toJsonSchema(tree, { io, target, options, embedder }) });
 }
 
 /**

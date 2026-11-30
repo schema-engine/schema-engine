@@ -146,8 +146,8 @@ describe('a schema that provides Standard JSON Schema is exported as exactly wha
 		targets.length = 0;
 		expect(entry(collection({ io: 'output' }).schemas, 'element:widget')).toEqual(widgetOutput);
 		expect(actionDefinition({ io: 'output' })).toMatchObject(pingOutput);
-		collection({ target: 'draft-7' });
-		collection({ target: 'draft-4' });
+		collection({ target: 'draft-07' });
+		collection({ target: 'draft-04' });
 		expect(targets).toEqual(['draft-2020-12', 'draft-07', 'draft-04']);
 	});
 
@@ -235,7 +235,39 @@ describe('a schema the export cannot read is listed as an open object', () => {
 		expect(config).toContain('"const":"ping"');
 		const rules = open.generateJSONSchemaCollection().schemas as unknown as Record<string, unknown>;
 		expect(JSON.stringify(rules['validation-rule'])).toContain('"const":"even"');
-		expect(open.generateActionConfigSchema('ping')).toBeUndefined();
+	});
+
+	test('an element and an action are a definition of the document and an entry of the collection', () => {
+		const document = open.generateFormConfigSchema() as unknown as { $defs: Record<string, JSONSchema> };
+		const entries = open.generateJSONSchemaCollection().schemas as unknown as Record<string, JSONSchema>;
+
+		for (const id of ['element:widget', 'element:note', 'action:ping']) {
+			expect(document.$defs[id]).toBeDefined();
+			expect(entries[id]).toBeDefined();
+		}
+		expect(document.$defs['action:ping']).toMatchObject({ properties: { $type: { const: 'ping' } } });
+	});
+
+	test('an action is referred to by its definition in the form config, not listed inline', () => {
+		const document = open.generateFormConfigSchema() as unknown as { properties: { actions: unknown } };
+		const actions = JSON.stringify(document.properties.actions);
+
+		expect(actions).toContain('#/$defs/action:ping');
+		expect(actions).not.toContain('"const"');
+	});
+
+	test('an open action requires an id and allows enabled and triggers, like every Zod action', () => {
+		const document = open.generateActionConfigSchema('ping') as unknown as { $defs: Record<string, JSONSchema> };
+		const ping = document.$defs['action:ping']!;
+
+		expect(ping.required).toEqual(expect.arrayContaining(['id', '$type']));
+		expect(Object.keys(ping.properties as object)).toEqual(expect.arrayContaining(['id', 'enabled', 'triggers']));
+	});
+
+	test('an open action has an action config schema by its $type, as one that exports itself has', () => {
+		const document = open.generateActionConfigSchema('ping') as unknown as { $defs: Record<string, JSONSchema> };
+
+		expect(document.$defs['action:ping']).toMatchObject({ properties: { $type: { const: 'ping' } } });
 	});
 });
 
@@ -458,9 +490,10 @@ describe('a schema that exports itself keeps its references inside the resource 
 		const document = actionOf({ $ref: '#/$defs/child', $defs: { child } }).generateActionConfigSchema(
 			'nested',
 		) as unknown as { $defs: Record<string, JSONSchema> };
-		const hoisted = resolve(document, document.$defs['action:nested']!.$ref as string);
-		const nested = (hoisted.$defs as Record<string, JSONSchema>).child!;
-		expect(hoisted.$ref).toBe('#/$defs/embedded-1/$defs/child');
+		const definition = document.$defs['action:nested']!;
+		const nested = document.$defs['action:nested.child']!;
+		expect(definition.$ref).toBe('#/$defs/action:nested.child');
+		expect(definition).not.toHaveProperty('$defs');
 		expect((nested.properties as Record<string, JSONSchema>).name).toEqual({ $ref: '#/$defs/value' });
 		expect(brokenLinks(document)).toEqual([]);
 	});
@@ -475,8 +508,7 @@ describe('a schema that exports itself keeps its references inside the resource 
 		const document = actionOf({ $ref: '#/$defs/child', $defs: { child } }).generateActionConfigSchema(
 			'nested',
 		) as unknown as { $defs: Record<string, JSONSchema> };
-		const hoisted = resolve(document, document.$defs['action:nested']!.$ref as string);
-		const nested = (hoisted.$defs as Record<string, JSONSchema>).child!;
+		const nested = document.$defs['action:nested.child']!;
 		expect(nested.$anchor).toBe('node');
 		expect((nested.properties as Record<string, JSONSchema>).next).toEqual({ $ref: '#node' });
 		expect(brokenLinks(document)).toEqual([]);
@@ -491,7 +523,7 @@ describe('a schema that exports itself keeps its references inside the resource 
 				type: 'object',
 				properties: { ...tag(name), next: { $ref: '#node' } },
 			}),
-			bodyOf: (root: JSONSchema) => root,
+			bodyOf: (written: JSONSchema) => written,
 		},
 		'hoisted, in draft-2020-12': {
 			target: 'draft-2020-12' as const,
@@ -500,16 +532,16 @@ describe('a schema that exports itself keeps its references inside the resource 
 				$ref: '#/$defs/body',
 				$defs: { body: { type: 'object', properties: { ...tag(name), next: { $ref: '#node' } } } },
 			}),
-			bodyOf: (root: JSONSchema) => (root.$defs as Record<string, JSONSchema>).body!,
+			bodyOf: (written: JSONSchema, document: JSONSchema) => resolve(document, written.$ref as string),
 		},
 		'hoisted, as a draft-07 fragment $id': {
-			target: 'draft-7' as const,
+			target: 'draft-07' as const,
 			schema: (name: string) => ({
 				$id: '#node',
 				$ref: '#/definitions/body',
 				definitions: { body: { type: 'object', properties: { ...tag(name), next: { $ref: '#node' } } } },
 			}),
-			bodyOf: (root: JSONSchema) => (root.definitions as Record<string, JSONSchema>).body!,
+			bodyOf: (written: JSONSchema, document: JSONSchema) => resolve(document, written.$ref as string),
 		},
 	};
 
@@ -527,10 +559,56 @@ describe('a schema that exports itself keeps its references inside the resource 
 		const definitions = (document.$defs ?? document.definitions) as Record<string, JSONSchema>;
 		for (const $type of ['first', 'second']) {
 			const written = definitions[`action:${$type}`]!;
-			const root = typeof written.$ref === 'string' ? resolve(document, written.$ref) : written;
-			const next = (kind.bodyOf(root).properties as Record<string, JSONSchema>).next!;
-			expect(kind.bodyOf(root).properties).toMatchObject(tag($type));
-			expect(resolveLocal(document, next.$ref as string)).toBe(root);
+			const body = kind.bodyOf(written, document);
+			const next = (body.properties as Record<string, JSONSchema>).next!;
+			expect(body.properties).toMatchObject(tag($type));
+			expect(resolveLocal(document, next.$ref as string)).toBe(written);
+		}
+	});
+});
+
+describe('two elements whose ids joined with their anchors would match', () => {
+	const anchored = (anchor: string, kind: string) => ({
+		type: 'object',
+		properties: { $type: { const: kind }, here: { $anchor: anchor, type: 'string' }, next: { $ref: `#${anchor}` } },
+	});
+	const twins = createFormEngine({
+		elements: [
+			['a', 'b-c'],
+			['a-b', 'c'],
+		].map(([$type, anchor]) => ({
+			$type: $type!,
+			kind: 'input' as const,
+			value: anyValue,
+			schema: exporting(anchored(anchor!, $type!)),
+			metadata: { name: $type!, category: 'input' },
+			render: () => null,
+		})),
+	});
+
+	test('the document writes one anchor each, and every reference resolves to its own', () => {
+		const document = twins.generateFormConfigSchema() as unknown as { $defs: Record<string, JSONSchema> };
+
+		expect(brokenLinks(document)).toEqual([]);
+		const declared = ['a', 'a-b'].map((id) => {
+			const { here, next } = (document.$defs[`element:${id}`]!.properties ?? {}) as Record<string, JSONSchema>;
+			const anchor = here!.$anchor as string;
+			expect(next!.$ref).toBe(`#${anchor}`);
+			return anchor;
+		});
+		expect(new Set(declared).size).toBe(2);
+	});
+
+	test('the collection keeps each anchor in the entry that declares it', () => {
+		const { schemas } = twins.generateJSONSchemaCollection() as unknown as Collection;
+
+		for (const [id, anchor] of [
+			['a', 'b-c'],
+			['a-b', 'c'],
+		] as const) {
+			const written = schemas[`element:${id}`]!;
+			expect(brokenLinks(written)).toEqual([]);
+			expect(written.properties).toMatchObject({ here: { $anchor: anchor }, next: { $ref: `#${anchor}` } });
 		}
 	});
 });
@@ -556,7 +634,7 @@ describe('a draft-07 schema whose root $id is a fragment, hoisted into a collect
 		),
 	});
 	const { schemas } = twins.generateJSONSchemaCollection({
-		target: 'draft-7',
+		target: 'draft-07',
 		uri: (id) => `https://example.test/${id}`,
 	}) as unknown as Collection;
 	const references = (schemas['validation-rule']!.anyOf as JSONSchema[]).flatMap((member) =>

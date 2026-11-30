@@ -1,6 +1,6 @@
-import type { AnyRecipeRegistration } from '@/types/registration';
-import { DEFAULT_WIZARD_RECIPE } from '@/lib/form-view';
-import type { RecipeDescriptor, ViewCatalog } from '@/recipes/types';
+import type { AnyRecipeRegistration } from '../types/registration.js';
+import { DEFAULT_WIZARD_RECIPE } from './form-view.js';
+import type { RecipeDescriptor, ViewCatalog } from '../recipes/types.js';
 
 function recipeToDescriptor(recipe: AnyRecipeRegistration, viewSchema?: Record<string, unknown>): RecipeDescriptor {
 	return {
@@ -20,7 +20,7 @@ export function describeRecipeFromRegistration(
 }
 
 export function describeViewCatalogFromRecipes(
-	recipes: AnyRecipeRegistration[],
+	recipes: readonly AnyRecipeRegistration[],
 	generateViewSchema?: (recipe: AnyRecipeRegistration) => Record<string, unknown>,
 ): ViewCatalog {
 	return {

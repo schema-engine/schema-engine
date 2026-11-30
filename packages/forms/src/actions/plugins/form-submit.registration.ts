@@ -14,9 +14,9 @@
  * ```
  */
 
-import { formSubmitPlugin, FormSubmitActionSchema } from './form-submit.plugin';
-import { logger } from '@/lib/logger';
-import type { BuilderActionRegistration } from '@/types';
+import { formSubmitPlugin, FormSubmitActionSchema } from './form-submit.plugin.js';
+import { logger } from '../../lib/logger.js';
+import type { BuilderActionRegistration } from '../../types/index.js';
 
 /**
  * Default Submit Action Registration
@@ -25,7 +25,7 @@ import type { BuilderActionRegistration } from '@/types';
 export const SubmitActionRegistration: BuilderActionRegistration<'submit', typeof FormSubmitActionSchema> =
 	formSubmitPlugin({
 		onSuccess: (data, context) => {
-			logger.info('[Submit] Form submitted successfully:', { formId: context.formId, data });
+			logger.info('[Submit] Form submitted successfully:', { formId: context.formId });
 		},
 		onError: (error, context) => {
 			logger.error('[Submit] Form submission failed:', {

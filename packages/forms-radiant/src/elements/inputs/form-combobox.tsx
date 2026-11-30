@@ -14,13 +14,11 @@ import {
 	RuiListbox,
 } from '@ecopages/radiant-ui/combobox';
 import { RuiTagGroup } from '@ecopages/radiant-ui/tag-group';
-import { isFieldRequired } from '@schema-engine/forms';
-import { isRenderedRequired } from '@/lib/field-rules';
-import { ChoiceHost, type ChoiceValue } from '@/lib/choice-host';
-import { choiceControlOptions, choiceKeys, serializeChoiceValue } from '@/lib/choice-value';
-import { registerHostControl } from '@/lib/control-host';
-import { FieldGroup } from '../field-group';
-import type { ComboboxFieldProps } from './form-combobox.types';
+import { ChoiceHost, type ChoiceValue } from '../../lib/choice-host.js';
+import { choiceControlOptions, choiceKeys, serializeChoiceValue } from '../../lib/choice-value.js';
+import { registerHostControl } from '../../lib/control-host.js';
+import { FieldGroup } from '../field-group.js';
+import type { ComboboxFieldProps } from './form-combobox.types.js';
 
 /** The selector of the control's own ARIA target: where the field paints its label, description and state. */
 const ARIA_TARGET = '[data-combobox-input]';
@@ -100,21 +98,7 @@ registerHostControl('se-combobox', { mode: 'wraps' });
 
 export function FormCombobox(config: ComboboxFieldProps) {
 	return (
-		<FieldGroup
-			name={config.name}
-			label={config.label || config.name}
-			htmlFor={config.id}
-			hiddenLabel={!config.label}
-			required={isFieldRequired(config.rules) || isRenderedRequired(config)}
-			authoredRequired={isFieldRequired(config.rules)}
-			description={config.description}
-			grid={config.grid}
-			appearance={config.appearance}
-			class={config.className}
-			style={config.style}
-			defaultValue={serializeChoiceValue(config.defaultValue)}
-			disabled={config.disabled}
-		>
+		<FieldGroup config={config} defaultValue={serializeChoiceValue(config.defaultValue)}>
 			<SeCombobox
 				name={config.name}
 				disabled={config.disabled}

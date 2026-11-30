@@ -55,7 +55,6 @@ registerFieldControl('example-stars', {
 	write: (host, value) => {
 		(host as ExampleStars).value = Number(value) || 0;
 	},
-	submission: 'none',
 });
 
 const StarsFieldSchema = z.extend(BaseFieldSchema, {
@@ -65,7 +64,7 @@ const StarsFieldSchema = z.extend(BaseFieldSchema, {
 
 function StarsField(config: z.output<typeof StarsFieldSchema>) {
 	return (
-		<FormField name={config.name}>
+		<FormField>
 			<RuiLabel htmlFor={config.id}>{config.label}</RuiLabel>
 			<ExampleStars name={config.name} max={config.max} />
 			<RuiFieldError />

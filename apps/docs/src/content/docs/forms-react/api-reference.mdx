@@ -56,7 +56,7 @@ See [Submitted values](/docs/forms/form-state#submitted-values).
 
 `FormRenderer` validates the config once at the form boundary and renders the
 resulting `NormalizedFormConfig`. Field renderers do not re-parse registration
-schemas. The selected recipe receives a `ViewContext` containing form metadata,
+schemas. The selected recipe's blocks read a `ViewModel` (through `useViewContext()`) containing form metadata,
 active-step state, navigation, and the current slot configuration.
 
 ## View hooks
@@ -81,8 +81,8 @@ as omitting `FormRenderer`, which still lives in this package.
 
 ## Form hooks
 
-`@schema-engine/forms-react/hooks` exports `useFormContext`, `useFormField`, `useWatch` and `useFieldArray`. They work inside recipe blocks as well as ordinary form elements. [Hooks](/docs/forms-react/hooks) describes each, and [Writing a widget](/docs/forms-react/widgets) shows `useFormField` in both modes.
+`@schema-engine/forms-react/hooks` exports `useFormContext`, `useFormField`, `useWatch` and `useFieldArray`. They work inside recipe blocks as well as ordinary form elements. [Hooks](/docs/forms-react/hooks) describes each, and [Writing a widget](/docs/forms-react/widgets) shows `useFormField` in both modes. `FORM_ROOT` and the issue types come from `@schema-engine/forms/state-container`, and `FormValues`, `FormSubmitHelpers` and `FormSubmissionState` from `@schema-engine/forms`: a package exports only what it declares.
 
 ## Debugging
 
-`FormDebugger` from `@schema-engine/forms-react/components/form-debugger` renders a panel with the form's steps, values and errors, for development. Render it inside a `FormRenderer`. It takes `defaultOpen` (open on mount), `showStepDetails` (each step's description in the timeline) and `showFormState` (the state, values and errors section).
+`FormDebugger` from `@schema-engine/forms-react/debugger` renders a panel with the form's steps, values and errors, for development. Render it inside a `FormRenderer`, and load its styles from `@schema-engine/forms-react/debugger.css`; an app that does not debug loads neither. It takes `defaultOpen` (open on mount), `showStepDetails` (each step's description in the timeline) and `showFormState` (the state, values and errors section).

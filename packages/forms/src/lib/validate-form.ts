@@ -1,42 +1,46 @@
-import type { FormConfig, FormConfigEnvelope, FormTaggedConfig } from '@/schemas/form-config';
-import { formConfigEnvelopeSchema } from '@/schemas/form-config';
+import type { FormConfig, FormConfigEnvelope, FormTaggedConfig } from '../schemas/form-config.js';
+import { formConfigEnvelopeSchema } from '../schemas/form-config.js';
 import { safeParseStandardSchema } from '@schema-engine/registry';
 import {
 	markNormalizedFormConfig,
 	getNormalizedFormOwner,
 	type NormalizedElementConfig,
 	type NormalizedFormConfig,
-} from '@/lib/normalized-form-config';
-import { stepGrid } from '@/lib/form-view';
-import { walkNamedElements } from '@/lib/field-scope';
-import { ENGINE_KEY_PREFIX, isReservedPathKey } from '@/lib/reserved-path-keys';
+} from './normalized-form-config.js';
+import { stepGrid } from './form-view.js';
+import { walkNamedElements } from './field-scope.js';
+import { ENGINE_KEY_PREFIX, isReservedPathKey } from './reserved-path-keys.js';
 import { getDefaultLayoutTheme } from '@schema-engine/layout';
-import { resolveAppearance, withAppearance, type AppearanceScope } from '@/lib/resolve-appearance';
-import { fieldPlacementIssues, templateIssues, type PlacedElement } from './validate-form/grid-checks';
+import { resolveAppearance, withAppearance, type AppearanceScope } from './resolve-appearance.js';
+import { fieldPlacementIssues, templateIssues, type PlacedElement } from './validate-form/grid-checks.js';
 import {
-	childPath,
 	issueAt,
 	type FormValidationIssue,
 	type FormValidationResult,
 	type ParseResult,
 	type Path,
-} from './validate-form/issues';
-import type { ValidateFormOptions } from './validate-form/options';
-import { brandElementTree, parseElementList, parseElementNode } from './validate-form/parse-elements';
-import { parseOwnerActions } from './validate-form/parse-owner-actions';
-import { parseView } from './validate-form/parse-view';
-import { stepStructureIssues } from './validate-form/step-checks';
-import { fromSchemaIssues } from './validate-form/schema-issues';
-import { FormValidationError } from './validate-form/validation-error';
+} from './validate-form/issues.js';
+import type { ValidateFormOptions } from './validate-form/options.js';
+import {
+	brandElementTree,
+	parseElementList,
+	parseElementNode,
+	placedFromRetained,
+} from './validate-form/parse-elements.js';
+import { parseOwnerActions } from './validate-form/parse-owner-actions.js';
+import { parseView } from './validate-form/parse-view.js';
+import { stepStructureIssues } from './validate-form/step-checks.js';
+import { fromSchemaIssues } from './validate-form/schema-issues.js';
+import { FormValidationError } from './validate-form/validation-error.js';
 
-export type { FormConfigView, NormalizedElementConfig, NormalizedFormConfig } from '@/lib/normalized-form-config';
-export { DEFAULT_WIZARD_RECIPE, assertFormEngine, getRenderableSteps, stepGrid } from '@/lib/form-view';
-export type { FormValidationIssue, FormValidationResult } from './validate-form/issues';
-export type { ValidateFormOptions } from './validate-form/options';
-export { FormValidationError } from './validate-form/validation-error';
+export type { FormConfigView, NormalizedElementConfig, NormalizedFormConfig } from './normalized-form-config.js';
+export { DEFAULT_WIZARD_RECIPE, assertFormEngine, getRenderableSteps, stepGrid } from './form-view.js';
+export type { FormValidationIssue, FormValidationResult } from './validate-form/issues.js';
+export type { ValidateFormOptions } from './validate-form/options.js';
+export { FormValidationError } from './validate-form/validation-error.js';
 
 /**
- * Validate a single element against its registration schema, including nested child elements.
+ * Validate a single element against its registration schema, including nested child elements of a container.
  * Use this before rendering a field that is not already part of a {@link NormalizedFormConfig}.
  * The normalized marker is applied only after this element and its children succeed.
  *
@@ -45,14 +49,14 @@ export { FormValidationError } from './validate-form/validation-error';
  */
 export function validateElementConfig(
 	config: unknown,
-	options: Pick<ValidateFormOptions, 'getElement' | 'checkRule' | 'axes'>,
+	options: Pick<ValidateFormOptions, 'elements' | 'checkRule' | 'axes'>,
 ): NormalizedElementConfig {
-	const parsed = parseElementNode(config, options.getElement, options.checkRule, [], {
+	const parsed = parseElementNode(config, options.elements, options.checkRule, [], {
 		axes: options.axes ?? getDefaultLayoutTheme().axes,
 		inherited: {},
 	});
 	if (!parsed.item) throw new FormValidationError(parsed.issues, config);
-	return brandElementTree(parsed.item, options.getElement);
+	return brandElementTree(parsed.item, options.elements);
 }
 
 /**
@@ -73,7 +77,10 @@ export function validateFormConfig(config: unknown, options: ValidateFormOptions
  *
  * @remarks
  * A malformed envelope (the form's own shape) stops the deeper checks, so it comes back on its own;
- * once the envelope parses, the issues of every element, action, grid and view are reported together.
+ * once the envelope parses, the issues of every element, action, grid and view are reported together. For one
+ * top-level element the order is the registry's issues (its schemas), then forms' own (rules, reserved name, grid,
+ * appearance), parent before children, in document order: every node whose own schema passed is checked, and its
+ * children are checked whether or not it had an issue.
  * Still throws for a misuse of the API, such as a registration whose Standard Schema is async.
  */
 export function safeValidateFormConfig(
@@ -111,6 +118,7 @@ export function safeValidateFormConfig(
 	issues.push(...formAppearance.issues);
 
 	const placed: PlacedElement[][] = [];
+	const retainedSteps: Array<{ id: string; elements: object[]; constraints?: ReadonlyArray<{ field: string }> }> = [];
 	const steps = envelope.steps.map((step, stepIndex) => {
 		const stepPath: Path = ['steps', stepIndex];
 		const stepAppearance = resolveAppearance(step.appearance, formAppearance.childScope, {
@@ -120,30 +128,31 @@ export function safeValidateFormConfig(
 		issues.push(...stepAppearance.issues);
 		const elements = parseElementList(
 			step.elements,
-			options.getElement,
+			options.elements,
 			options.checkRule,
 			stepPath,
 			stepAppearance.childScope,
 		);
 		const actions = parseOwnerActions(step.actions, options, stepPath);
 		issues.push(...elements.issues, ...actions.issues);
-		placed.push(
-			elements.byIndex.flatMap((element, index) =>
-				element ? [{ element, path: childPath(stepPath, index) }] : [],
-			),
-		);
+		placed.push(elements.retained.map(placedFromRetained));
+		retainedSteps.push({
+			id: step.id,
+			elements: elements.retained.map(({ config }) => config),
+			constraints: step.constraints,
+		});
 		return {
 			...withAppearance(step, stepAppearance.selection),
-			elements: elements.items ?? step.elements,
+			elements: elements.items,
 			actions: actions.items ?? step.actions,
 		};
 	});
 
-	issues.push(...stepStructureIssues(steps, options.getElement));
+	issues.push(...stepStructureIssues(retainedSteps, options.elements));
 	issues.push(
 		...payloadIssues(
 			envelope.payload,
-			steps.flatMap((step) => step.elements),
+			retainedSteps.flatMap((step) => step.elements),
 		),
 	);
 
@@ -180,7 +189,7 @@ export function safeValidateFormConfig(
 				steps: steps.map((step) => ({
 					...step,
 					elements: step.elements.map((element) =>
-						brandElementTree(element as FormTaggedConfig, options.getElement),
+						brandElementTree(element as FormTaggedConfig, options.elements),
 					),
 				})),
 				view: view.view ?? envelope.view,
@@ -232,5 +241,5 @@ function payloadIssues(
 function parseEnvelope(config: unknown): ParseResult<FormConfigEnvelope> {
 	const result = safeParseStandardSchema(formConfigEnvelopeSchema, config);
 	if (!result.success) return { ok: false, issues: fromSchemaIssues(result.error.issues, []) };
-	return { ok: true, data: result.data as FormConfigEnvelope };
+	return { ok: true, data: result.data };
 }

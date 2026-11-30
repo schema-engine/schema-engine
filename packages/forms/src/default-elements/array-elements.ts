@@ -3,9 +3,9 @@
  */
 
 import * as z from 'zod/mini';
-import { BaseFieldSchema } from '@/schemas/base-field';
-import { elementChildrenSchema } from '@/lib/element-children';
-import { defineInputContract } from './define-contract';
+import { BaseFieldSchema } from '../schemas/base-field.js';
+import { elementChildrenSchema } from '../lib/element-children.js';
+import { defineInputContract } from './define-contract.js';
 
 export const ArrayElementConfigSchema = z.extend(BaseFieldSchema, {
 	$type: z.literal('arrayElements'),
@@ -26,6 +26,7 @@ export type ArrayElementsInput = z.input<typeof ArrayElementConfigSchema>;
 /** The contract of the `array-elements` element: what every renderer of it agrees on. */
 export const ArrayElementContract = defineInputContract({
 	$type: 'arrayElements',
+	childPaths: [{ keys: ['elements'], list: true }],
 	appearanceAxes: ['size'],
 	containerKind: 'array',
 	schema: ArrayElementConfigSchema,

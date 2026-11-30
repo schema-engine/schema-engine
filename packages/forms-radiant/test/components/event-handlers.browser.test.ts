@@ -150,7 +150,7 @@ test('a failed Next shows the error and focuses the field, outside a submit', as
 
 	expect(await instance.next()).toBe('invalid');
 
-	await expect.poll(() => document.activeElement?.closest('se-field')?.getAttribute('name')).toBe('second');
+	await expect.poll(() => document.activeElement?.getAttribute('name')).toBe('second');
 	expect(instance.getContextValue().current).toBe('one');
 });
 

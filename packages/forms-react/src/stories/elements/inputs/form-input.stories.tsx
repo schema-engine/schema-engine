@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { FormRenderer } from '@/components/internals/form-renderer';
-import { StoryWrapper } from '@/stories/shared/story-wrapper';
-import { defineStoryForm, getEngine, ValidationPresets } from '@/stories/shared/form-builder.ui';
+import { FormRenderer } from '@/components/internals/form-renderer.js';
+import { StoryWrapper } from '@/stories/shared/story-wrapper.js';
+import { defineStoryForm, getEngine, ValidationPresets } from '@/stories/shared/form-builder.ui.js';
 
 const baseUIEngine = getEngine();
 
@@ -248,14 +248,19 @@ export const MultipleInputs: Story = {
 							inputType: 'url',
 						},
 						{
-							$type: 'masked-input',
+							$type: 'input',
 							id: 'iban',
 							name: 'iban',
 							label: 'Bank account (IBAN)',
-							mask: 'aa00 0000 0000 0000 0000 00',
 							placeholder: 'DE89 3704 0044 0532 0130 00',
 							description: 'Used for invoice payouts',
-							inputMode: 'text',
+							inputType: 'text',
+							rules: [
+								ValidationPresets.string.pattern(
+									'^[A-Za-z]{2}[0-9]{2}[A-Za-z0-9 ]{11,30}$',
+									'Enter a valid IBAN',
+								),
+							],
 						},
 						{ $type: 'submit', id: 'submit', label: 'Submit', name: 'submit' },
 					],

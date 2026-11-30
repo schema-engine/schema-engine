@@ -1,24 +1,11 @@
 import '@ecopages/radiant-ui/checkbox-group';
 import { RuiCheckbox } from '@ecopages/radiant-ui/checkbox';
-import { isFieldRequired } from '@schema-engine/forms';
-import { isRenderedRequired } from '@/lib/field-rules';
-import { FieldGroup, RequiredMarker } from '../field-group';
-import type { CheckboxFieldProps } from './form-checkbox.types';
+import { FieldGroup, RequiredMarker, fieldRequired } from '../field-group.js';
+import type { CheckboxFieldProps } from './form-checkbox.types.js';
 
 export function FormCheckbox(config: CheckboxFieldProps) {
 	return (
-		<FieldGroup
-			name={config.name}
-			required={isFieldRequired(config.rules) || isRenderedRequired(config)}
-			authoredRequired={isFieldRequired(config.rules)}
-			description={config.description}
-			grid={config.grid}
-			appearance={config.appearance}
-			class={config.className}
-			style={config.style}
-			defaultValue={config.defaultValue}
-			disabled={config.disabled}
-		>
+		<FieldGroup config={config} labelPlacement="none">
 			<RuiCheckbox
 				id={config.id}
 				name={config.name}
@@ -26,7 +13,7 @@ export function FormCheckbox(config: CheckboxFieldProps) {
 				disabled={config.disabled}
 			>
 				<span class={config.label ? undefined : 'se-visually-hidden'}>{config.label || config.name}</span>
-				<RequiredMarker required={isFieldRequired(config.rules) || isRenderedRequired(config)} />
+				<RequiredMarker required={fieldRequired(config)} />
 			</RuiCheckbox>
 		</FieldGroup>
 	);

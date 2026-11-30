@@ -1,7 +1,7 @@
 {
 	"name": "@schema-engine/registry",
 	"type": "module",
-	"version": "0.5.2",
+	"version": "0.6.0",
 	"description": "The registration contract and registries of Schema Engine: documents name registrations by $type, and each registration validates its own configuration",
 	"keywords": [
 		"schema-engine",
@@ -17,9 +17,6 @@
 		"url": "git+https://github.com/schema-engine/schema-engine.git",
 		"directory": "packages/registry"
 	},
-	"engines": {
-		"node": "^24.22.0 || >=26.0.0"
-	},
 	"homepage": "https://schema-engine.com/docs/registry/overview",
 	"publishConfig": {
 		"access": "public"
@@ -33,9 +30,16 @@
 			"types": "./dist/index.d.ts",
 			"import": "./dist/index.js"
 		},
+		"./json-schema": {
+			"types": "./dist/json-schema/index.d.ts",
+			"import": "./dist/json-schema/index.js"
+		},
 		"./yaml": {
 			"types": "./dist/yaml/index.d.ts",
 			"import": "./dist/yaml/index.js"
+		},
+		"./package.json": {
+			"import": "./package.json"
 		}
 	},
 	"files": [
@@ -45,24 +49,24 @@
 	"scripts": {
 		"build:lib": "pnpm clean && pnpm build:files && pnpm build:types",
 		"build:files": "node ./build.ts",
-		"build:types": "tsc -p tsconfig.build.json && tsc-alias -p tsconfig.build.json",
+		"build:types": "tsc -p tsconfig.build.json",
 		"watch:lib": "node ./build.ts --watch",
 		"clean": "rm -rf ./dist",
 		"test:all": "vitest run",
-		"check-types": "tsc --noEmit"
+		"check-types": "tsc --noEmit && node test/type-cost/check.ts"
 	},
 	"dependencies": {
-		"@ecopages/logger": "^0.2.3",
 		"@standard-schema/spec": "^1.1.0"
 	},
 	"devDependencies": {
 		"@schema-engine/scripts": "workspace:*",
+		"ajv": "^8.20.0",
+		"ajv-draft-04": "^1.0.0",
 		"esbuild": "^0.27.0",
-		"tsc-alias": "^1.8.16",
 		"typescript": "catalog:",
 		"vitest": "catalog:",
 		"yaml": "2.9.1",
-		"zod": "^4.0.17"
+		"zod": "^4.5.0"
 	},
 	"peerDependencies": {
 		"yaml": "^2.8.0"

@@ -53,13 +53,13 @@ export const engine = createFormEngine({
 
 A form that names a `$type` the engine has not registered fails validation, and a form that names the `submit` action fails the same way until `SubmitActionRegistration` is registered.
 
-Registration IDs are the `$type` values used in serialized configuration. Each list is stored in a read-only registry from `@schema-engine/registry`. A registration whose schema is not a Standard Schema throws when the engine is built, naming its `$type`. Only the winning registration of each `$type` is checked. The engine stores a frozen shallow copy of each winner, taken when it is built. Your objects are left untouched, but changing or spying on them afterwards does not reach the engine: spy or patch before building, or build a new engine.
+Registration IDs are the `$type` values used in serialized configuration. Each list is stored in a read-only registry from `@schema-engine/registry`. A registration whose schema is not a Standard Schema throws when the engine is built, naming its `$type`. So does an element that breaks the declaration rules, as a [`RegistryError`](/docs/registry/api-reference#registryerror) you branch on by `code`: `'invalid-child-paths'` for a `childPaths` that is not `[{ keys: ['elements'], list: true }]` (more than one path, another key, no `list: true`), for `childPaths` on a static element and for `containerKind` without `childPaths`, and `'invalid-declaration'` for an element that states no `kind`, an input that declares neither `value` nor `childPaths`, a container that declares a `value`, and an element that declares an appearance axis the layout theme lacks. Recipe declarations that break the recipe protocol, mismatch the declared slots and slot schemas, or name an unknown appearance axis use `'invalid-declaration'`. A recipe slot schema without Standard Schema uses `'invalid-schema'`. Only the winning registration of each `$type`, element or recipe, is checked. The engine stores a frozen shallow copy of each winner, taken when it is built. Your objects are left untouched, but changing or spying on them afterwards does not reach the engine: spy or patch before building, or build a new engine.
 
 Duplicate `$type` values follow last-wins semantics, with no warning, so `[...defaults, mine]` is how you override a default. Use `engine.extend({ actions: [extraAction] })` to derive a new engine without re-spreading the full lists. It builds a new engine from the old lists plus yours, inherits the layout theme and the default wizard recipe, and registers nothing into the engine you extended.
 
 ### What the engine registers
 
-`createFormEngine` builds one read-only registry per kind, from the lists you pass:
+`createFormEngine` builds one read-only registry per kind, from the lists you pass, and the engine exposes them as `engine.elements`, `engine.recipes`, `engine.actions` and `engine.validations`. Each has `get($type)`, `has($type)`, `all()`, `keys()`, `size` and `kind`, and `all()` and `keys()` return frozen arrays. `engine.actions` goes straight to `new ActionDispatcher(engine.actions)` and `parseActions(engine.actions, input)`:
 
 | You pass                        | Registry label | Registration                               | Metadata entry id |
 | ------------------------------- | -------------- | ------------------------------------------ | ----------------- |
@@ -134,7 +134,7 @@ engine.defineForm({
 
 ## Register a container
 
-A container declares children with `elementChildrenSchema`. Nested authoring uses the same engine registrations as top-level fields, and nested children are typed from them.
+A container is an input that declares `childPaths: [{ keys: ['elements'], list: true }]`, the [registry's own syntax](/docs/registry/api-reference#childpath) for where a node holds child nodes. Its schema still declares `elements`, with `elementChildrenSchema`. Nested authoring uses the same engine registrations as top-level fields, and nested children are typed from them.
 
 ```ts
 import { defineInput, elementChildrenSchema, BaseFieldSchema } from '@schema-engine/forms';
@@ -148,12 +148,23 @@ const GroupSchema = z.extend(BaseFieldSchema, {
 export const GroupRegistration = defineInput({
 	$type: 'group',
 	schema: GroupSchema,
+	childPaths: [{ keys: ['elements'], list: true }],
 	metadata: { name: 'Group', category: 'input' },
 	render: () => null,
 });
 ```
 
-A container declares no `value`: its value is its children's, which the engine composes by the same path rules. `defineInput` requires `value` exactly when the schema has no `elements`, and rejects one on a schema that has (`containerKind` may sit beside `elements`; `'object'` is the default). `createFormEngine` rejects an input without one, whatever its `metadata.category`: the helpers set `kind: 'input'` or `kind: 'static'`, which is what the engine reads, and a registration written by hand states its `kind`.
+The children of a container are a list, which `list: true` says: a container declares `childPaths: [{ keys: ['elements'], list: true }]` and `createFormEngine` throws without it. A form that writes one object where the list goes is the issue `registry/not-a-list` at the `elements` key, even when the container's schema lets the object through, and the JSON Schema export types the slot as an array whatever library wrote the schema.
+
+Add `accepts` to limit what the container takes: `childPaths: [{ keys: ['elements'], list: true, accepts: ['tab'] }]` makes an element of any other `$type` a `registry/not-accepted` issue at its `$type`. Without it the container takes every element of the engine.
+
+Forms fixes the key. Value paths, field scopes, grids and the submission shape all read `elements`, so a container declares one child path, `['elements']`, and `createFormEngine` throws for any other. Only an input can be a container: an element made with `defineStatic` declares no `childPaths`, and an element without them that holds `elements` in a form is an issue at its `elements` key. A container works the same whichever library wrote its schema, Zod or any other Standard Schema, since the child path is data.
+
+A container declares no `value`: its value is its children's, which the engine composes by the same path rules. `defineInput` requires `value` exactly when there is no `childPaths`, and rejects one on a container. `containerKind` only says how the children make that value, `'object'` (the default) or `'array'` for rows, so it needs `childPaths` beside it. A schema that declares `elements` without `childPaths` does not compile: the error names `elementsWithoutChildPaths` and the `$type`. `createFormEngine` rejects an input without `value` or `childPaths`, whatever its `metadata.category`: the helpers set `kind: 'input'` or `kind: 'static'`, which is what the engine reads, and a registration written by hand states its `kind`.
+
+Children are checked as the author wrote them, by the registry's [`safeParseTree`](/docs/registry/resolve-a-document). A container schema that drops, renames or resizes `elements`, or defaults it to a list that holds elements, throws a `RegistryError` with the code `'schema-breaks-child-path'`, since that is a bug of the registration and no issue of the form. A transform that reorders the children is ignored: issues and the normalized form keep the authored order. An element whose schema drops or changes its `$type`, or returns something that is not an object, throws `RegistryError` with the code `'schema-changes-type'` for the same reason. A schema never sees an element's `appearance`, which the engine resolves and writes back, so a strict schema still supports axes.
+
+The issues of a form come in one pass. The registry's come first (every schema that failed), then the checks forms adds (rules, reserved names, grid, appearance) on every element whose own schema passed, parent before children, in document order, and the children of an element with an issue are checked too. An element with an issue still counts for grid placement, payload key collisions and the fields a later step's constraint may read.
 
 Field paths are a render-time scope, not a copy of each child's config. A renderer that draws a container gives each child its scope: `objectFieldScope(name, config)` for an object, and `arrayItemScope(name, index, instanceId)` for an array, where `instanceId` is a stable item id, not the current index, so ids survive item removal. Scalar array items set `{ scalar: true }` so the child binds to the item path itself. [`FormElements`](/docs/forms-react/api-reference#formelements) of Forms React is the React way to draw the children.
 
@@ -229,7 +240,7 @@ steps[0] (info).elements[2] (email).grid.width: Expected one of full, three-quar
 view.$type: No registration for $type 'nope'. Register it with createFormEngine({ recipes: [...] }).
 ```
 
-An issue a schema reported also has a `code` and `params` (for example `too_small` with `{ minimum: 3 }`), so an editor can localize the diagnostic instead of showing the English `message`. An issue the engine finds itself has neither. A union that fails is reported at the key that failed in the branch the value was closest to, or at the union when no branch is.
+An issue a schema reported also has a `code` and `params` (for example `too_small` with `{ minimum: 3 }`), so an editor can localize the diagnostic instead of showing the English `message`. An issue the registry finds (a `$type` nothing registers, a node that is not an object) has a namespaced `code`, such as `registry/unregistered-type`, with `params` that hold what it `received`; an issue the engine finds itself has neither. A union that fails is reported at the key that failed in the branch the value was closest to, or at the union when no branch is.
 
 A malformed form envelope (its own shape, such as `steps` not being an array) stops the deeper checks and is reported alone. An unrecognized key is reported at the key itself, for example `['view', 'shell', 'bogus']`.
 
@@ -255,7 +266,7 @@ The `{ message, path }` shape is a Standard Schema issue, so a YAML loader or an
 
 ## The catalog
 
-The engine records a metadata entry for every element, recipe, action and axis it builds. An entry is `{ id, title, description, componentType, category }`, and its `id` is `<componentType>:<$type>`. `engine.getSchemaCatalog()` returns these entries: they are the metadata the JSON Schema export and the authoring catalog read, so an editor completes a registration you added. They are not the registrations. To list what the engine has registered, use `engine.getAllElements()`, `getAllRecipes()` and `getAllActions()`, and `engine.getValidationRegistry()` for the rules.
+The engine records a metadata entry for every element, recipe, action and axis it builds. An entry is `{ id, title, description, componentType, category }`, and its `id` is `<componentType>:<$type>`. `engine.getSchemaCatalog()` returns these entries: they are the metadata the JSON Schema export and the authoring catalog read, so an editor completes a registration you added. They are not the registrations. To list what the engine has registered, use `engine.elements.all()`, `engine.recipes.all()` and `engine.actions.all()`, and `engine.validations` for the rules.
 
 ```ts
 import { engine } from './engine';
@@ -263,12 +274,12 @@ import { engine } from './engine';
 const catalog = engine.getSchemaCatalog();
 
 export const title = catalog.get('axis:tone')?.title; // 'Tone'
-export const registeredRecipes = engine.getAllRecipes().map((recipe) => recipe.$type);
+export const registeredRecipes = engine.recipes.all().map((recipe) => recipe.$type);
 
 export const jsonSchema = engine.generateFormConfigSchema({ io: 'input' }); // lists the registered $types
 ```
 
-The registration's `metadata.name` is the title, and `metadata.description` and `metadata.category` follow. Validation rules are held in their own registry (`engine.getValidationRegistry()`) and are not catalog entries.
+The registration's `metadata.name` is the title, and `metadata.description` and `metadata.category` follow. Validation rules are held in their own registry (`engine.validations`) and are not catalog entries.
 
 ## Where to go next
 

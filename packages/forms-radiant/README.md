@@ -1,12 +1,14 @@
 # @schema-engine/forms-radiant
 
-The Radiant renderer for [`@schema-engine/forms`](https://www.npmjs.com/package/@schema-engine/forms), for Ecopages apps that use `@ecopages/radiant-ui`. The 18 elements and the view recipes ship in the package, so there is no copy step.
+The Radiant renderer for [`@schema-engine/forms`](https://www.npmjs.com/package/@schema-engine/forms), for Ecopages apps that use `@ecopages/radiant-ui`. The 17 elements and the view recipes ship in the package, so there is no copy step.
 
 ## Install
 
 ```bash
 pnpm add @schema-engine/forms @schema-engine/forms-radiant @schema-engine/layout @ecopages/radiant-ui @ecopages/radiant @ecopages/jsx @ecopages/signals zod
 ```
+
+Use `@ecopages/radiant`, `@ecopages/jsx` and `@ecopages/signals` 0.15.1 or later and `@ecopages/radiant-ui` 0.8.2 or later.
 
 Set `"jsx": "react-jsx"` and `"jsxImportSource": "@ecopages/jsx"` in `tsconfig.json`, and load the stylesheets once:
 
@@ -51,20 +53,25 @@ export function ContactForm({ onSubmit }: { onSubmit: (values: FormValues) => vo
 
 ## Entry points
 
-| Import                                       | Holds                                                                                                           |
-| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `@schema-engine/forms-radiant`               | `createRadiantFormEngine`, `FormRenderer`, `schemaFormRegistrations`, the recipes and the controllers           |
-| `@schema-engine/forms-radiant/index.css`     | The renderer's stylesheet                                                                                       |
-| `@schema-engine/forms-radiant/registrations` | Each element registration by name                                                                               |
-| `@schema-engine/forms-radiant/primitives`    | `FormField`, `FormFieldElement`, `FormElement` and `ChildGrid` (`subgrid` for a container whose `grid` sets it) |
-| `@schema-engine/forms-radiant/hooks`         | Helpers for building elements                                                                                   |
-| `@schema-engine/forms-radiant/contexts`      | The contexts the hosts publish                                                                                  |
+| Import                                       | Holds                                                                                                                                                                                                 |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@schema-engine/forms-radiant`               | `createRadiantFormEngine`, `FormRenderer`, `schemaFormRegistrations`, the recipes and the controllers                                                                                                 |
+| `@schema-engine/forms-radiant/primitives`    | What you build elements and recipes from: `FormElement`, `FormElements`, `FormField`, `FormFieldElement`, `ChildGrid`, `defineRecipe`, the shell and recipe types, the contexts and the field helpers |
+| `@schema-engine/forms-radiant/registrations` | Each element registration by name, each loadable alone                                                                                                                                                |
+| `@schema-engine/forms-radiant/index.css`     | The renderer's stylesheet                                                                                                                                                                             |
+| `@schema-engine/forms-radiant/debugger`      | `FormDebugger` and `FormDebuggerElement`, a development panel                                                                                                                                         |
+| `@schema-engine/forms-radiant/debugger.css`  | The debugger's styles, loaded only where you render it                                                                                                                                                |
+
+`@schema-engine/forms-react` has the same `.`, `/primitives`, `/debugger` and `/debugger.css`, with the same meaning.
+
+On a server, import `@ecopages/radiant/server/install-ssr-runtime` before any forms-radiant entry: the entries define custom elements, which need the DOM that module installs. See [Server rendering](https://schema-engine.com/docs/forms-radiant/server-rendering).
 
 ## Documentation
 
 - [Forms Radiant](https://schema-engine.com/docs/forms-radiant/overview): the elements, the engine factory and the controllers.
 - [Installation and quick start](https://schema-engine.com/docs/forms-radiant/getting-started): the peers, the JSX setting and a form that submits.
 - [Layouts](https://schema-engine.com/docs/forms-radiant/layouts): shells, wizard and appearance.
+- [Masked input pattern](https://schema-engine.com/docs/forms/api-reference#masked-input-pattern): fixed-width codes and separator editing. Changes from an IME reach form state when composition ends. Text typed into a server-rendered masked input before its script loads is read through the mask and published to the form.
 - [Form controls](https://schema-engine.com/docs/forms-radiant/form-controls): native events and custom controls.
 - [Server rendering and engine binding](https://schema-engine.com/docs/forms-radiant/server-rendering): assign the engine to server-rendered forms.
 - [API reference](https://schema-engine.com/docs/forms-radiant/api-reference).

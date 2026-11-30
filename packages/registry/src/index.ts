@@ -1,8 +1,11 @@
 export * from './types.js';
-export * from './base-registry.js';
+export * from './registry-error.js';
 export * from './create-registry.js';
 export * from './bind-registry.js';
 export * from './standard-schema.js';
 export * from './parse-node.js';
 export * from './parse-tree.js';
 export * from './format-issue-path.js';
+export * from './export-tree-schema.js';
+export type { JSONSchemaObject, JSONSchemaTarget } from './json-schema/standard.js';
+export type { CheckChildPaths, NodeData, TreeRegistration } from './tree-types.js';

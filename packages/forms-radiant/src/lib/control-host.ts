@@ -1,7 +1,7 @@
 import { onUpdated, prop, RadiantElement } from '@ecopages/radiant';
 import { createEventListenerController } from '@ecopages/radiant-ui/controllers';
 import { announceControlConnect, registerFieldControl, type FieldControlAdapter } from '@ecopages/radiant-ui/form';
-import { emitControlChange, emitControlCommit } from './field-control';
+import { emitControlChange, emitControlCommit } from './field-control.js';
 
 type ControlValidity = ReturnType<NonNullable<FieldControlAdapter['validity']>>;
 
@@ -135,12 +135,12 @@ export abstract class ControlHost<TValue, THeld = unknown> extends RadiantElemen
  * What a form host presents, which decides how `rui-field` reads, writes and names it.
  *
  * - `wraps`: the host wraps a Radiant UI control ({@link ControlHost}): `select`, `combobox`, `radio`, `checkbox
- *   group` and `slider`. The host is not form-associated, so `rui-form` posts the submission's values (`submission:
- *   'none'`), and the field reads the host's validity from the control inside.
- * - `owns`: the host renders its own control (`se-phone-input`, `se-input-otp`, `se-masked-input`, `se-drop-zone`). A
- *   form-associated host submits itself (`submission: 'host'`) and holds text, which the field writes as text. A host
- *   with `held: 'files'` holds a list of files in `files` and leaves the name to the file input inside it
- *   (`submission: 'native'`).
+ *   group` and `slider`. The host is not form-associated, and the field reads its validity from the control inside.
+ * - `owns`: the host renders its own control (`se-input-otp`, `se-masked-input`, `se-drop-zone`). A
+ *   form-associated host holds text, which the field writes as text. A host with `held: 'files'` holds a list of
+ *   files in `files`.
+ *
+ * Every host carries its own `name`, which the field registers it under.
  */
 export type HostControl = { readonly mode: 'wraps' } | { readonly mode: 'owns'; readonly held?: 'text' | 'files' };
 
@@ -174,7 +174,6 @@ export function registerHostControl(tagName: string, control: HostControl): void
 				Reflect.set(host, 'value', value);
 			},
 			validity: (host) => (host instanceof ControlHost ? host.validity() : undefined),
-			submission: 'none',
 		});
 		return;
 	}
@@ -184,7 +183,6 @@ export function registerHostControl(tagName: string, control: HostControl): void
 			write: (host, value) => {
 				Reflect.set(host, 'files', Array.isArray(value) ? value : []);
 			},
-			submission: 'native',
 		});
 		return;
 	}
@@ -193,6 +191,5 @@ export function registerHostControl(tagName: string, control: HostControl): void
 		write: (host, value) => {
 			Reflect.set(host, 'value', toControlString(value));
 		},
-		submission: 'host',
 	});
 }

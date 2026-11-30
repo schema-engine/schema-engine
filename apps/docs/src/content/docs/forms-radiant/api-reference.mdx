@@ -1,21 +1,23 @@
 ---
 title: 'API reference'
 description: 'The entry points of @schema-engine/forms-radiant, the factory, the renderer and its props, the registrations and the controllers.'
-order: 6
+order: 7
 ---
 
 # API reference
 
 ## Entry points
 
-| Import                                       | Holds                                                                                                                                                                         |
-| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@schema-engine/forms-radiant`               | `createRadiantFormEngine`, `FormRenderer`, `schemaFormRegistrations`, the recipes, `FormController` and `FormEngineController`, and the hosts                                 |
-| `@schema-engine/forms-radiant/index.css`     | The renderer's stylesheet                                                                                                                                                     |
-| `@schema-engine/forms-radiant/registrations` | Each element registration by name, such as `InputElementRegistration`                                                                                                         |
-| `@schema-engine/forms-radiant/hooks`         | Helpers for building elements: `combineHandlers` and `mergeFieldGridHost`                                                                                                     |
-| `@schema-engine/forms-radiant/primitives`    | The rendering primitives: `FormField`, `FormFieldElement`, `FormElement` and `ChildGrid` (its `subgrid` prop lays a container's children on the tracks of the grid around it) |
-| `@schema-engine/forms-radiant/contexts`      | `formInstanceContext`, which the hosts publish to the blocks and recipes of a renderer; an app reads the form with `FormController`                                           |
+| Import                                       | Holds                                                                                                                                                                                                                                                                                                                                                           |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@schema-engine/forms-radiant`               | `createRadiantFormEngine`, `FormRenderer`, `schemaFormRegistrations`, the recipes, `FormController` and `FormEngineController`, and the hosts                                                                                                                                                                                                                   |
+| `@schema-engine/forms-radiant/primitives`    | What you build elements and recipes from: `FormElement`, `FormElements`, `FieldGroup`, `FormField`, `FormFieldElement`, `ChildGrid` (its `subgrid` prop lays a container's children on the tracks of the grid around it), `defineRecipe`, the shell and recipe types, `formInstanceContext` and `formEngineContext`, `combineHandlers` and `mergeFieldGridHost` |
+| `@schema-engine/forms-radiant/registrations` | Each element registration by name, such as `InputElementRegistration`, each loadable alone                                                                                                                                                                                                                                                                      |
+| `@schema-engine/forms-radiant/index.css`     | The renderer's stylesheet                                                                                                                                                                                                                                                                                                                                       |
+| `@schema-engine/forms-radiant/debugger`      | `FormDebugger` and `FormDebuggerElement`, a development panel                                                                                                                                                                                                                                                                                                   |
+| `@schema-engine/forms-radiant/debugger.css`  | The debugger's styles                                                                                                                                                                                                                                                                                                                                           |
+
+`.`, `/primitives`, `/debugger` and `/debugger.css` mean the same in [Forms React](/docs/forms-react/api-reference). A renderer adds `/hooks`, `/registrations` or `/index.css` only when it has that kind of content. Importing `/primitives` loads none of the built-in recipes, and an app that never imports `/debugger` ships no debugger. `formInstanceContext` is what the hosts publish to the blocks and recipes of a renderer; an app reads the form with `FormController`.
 
 ## createRadiantFormEngine
 
@@ -56,19 +58,19 @@ A form announces what its actions and its submission did as bubbling, composed e
 | `se-action-submit-invalid`  | `{ failures }`: empty when the fields have errors               |
 | `se-action-submit-complete` | `{ succeeded, results, failures }` of the submit actions        |
 
-`FormRendererElement` is the `se-form-renderer` custom element behind it. Assign `engine` to it, as a property, to bind a server-rendered form. `FormInstance` and `FormElement` are the views for one form and one field.
+`FormRendererElement` is the `se-form-renderer` custom element behind it. Assign `engine` to it, as a property, to bind a server-rendered form. `FormElement` from `@schema-engine/forms-radiant/primitives` is the view of one field.
 
 ## Registrations
 
-`schemaFormRegistrations` lists the 18 element registrations of the package, in registration order. Each is also exported by name from `@schema-engine/forms-radiant/registrations`: `InputElementRegistration`, `TextareaElementRegistration`, `NumberElementRegistration`, `SelectElementRegistration`, `CheckboxElementRegistration`, `CheckboxGroupElementRegistration`, `SwitchElementRegistration`, `RadioElementRegistration`, `SliderElementRegistration`, `ComboboxElementRegistration`, `DropZoneElementRegistration`, `FieldSetRegistration`, `InputOTPElementRegistration`, `PhoneInputElementRegistration`, `MaskedInputElementRegistration`, `ArrayElementRegistration`, `SubmitButtonElementRegistration` and `SubmissionAlertElementRegistration`. [Overview](/docs/forms-radiant/overview#what-ships) maps them to their `$type`.
+`schemaFormRegistrations` lists the 17 element registrations of the package, in registration order: the one value for every element. Each is also exported by name from `@schema-engine/forms-radiant/registrations`: `InputElementRegistration`, `TextareaElementRegistration`, `NumberElementRegistration`, `SelectElementRegistration`, `CheckboxElementRegistration`, `CheckboxGroupElementRegistration`, `SwitchElementRegistration`, `RadioElementRegistration`, `SliderElementRegistration`, `ComboboxElementRegistration`, `DropZoneElementRegistration`, `FieldSetRegistration`, `InputOTPElementRegistration`, `MaskedInputElementRegistration`, `ArrayElementRegistration`, `SubmitButtonElementRegistration` and `SubmissionAlertElementRegistration`. There is none for `phone-input`: see [Phone input](/docs/forms-radiant/phone-input). [Overview](/docs/forms-radiant/overview#what-ships) maps them to their `$type`.
 
-The schemas, metadata and value declarations of these elements are the default element contracts of [`@schema-engine/forms/default-elements`](/docs/forms/api-reference#default-element-contracts), which `radiantElements` binds with `bindRegistry`; each registration shares the contract's `schema` by identity, and the package adds only the Radiant component and, for the phone input, its own validation.
+Each registration loads only its own element. An engine built from a few of them bundles only those widgets, so naming `InputElementRegistration` alone leaves out the masked and drop-zone inputs. `schemaFormRegistrations` loads all 17. The built-in recipes always load, because `createRadiantFormEngine` registers them. [Register only some elements](/docs/forms-radiant/getting-started#register-only-some-elements) shows the import.
 
-`createRadiantPhoneValidationRegistration` builds the phone validation rule for a set of countries.
+The schemas, metadata and value declarations of these elements are the default element contracts of [`@schema-engine/forms/default-elements`](/docs/forms/api-reference#default-element-contracts). Each registration spreads its contract with its Radiant `render` beside the component, and `satisfies ElementBinding` checks `render` against the contract's schema output, so each shares the contract's `schema` by identity. The package adds only the Radiant component. The phone input and its `phone` rule, which check a number with `libphonenumber-js`, are [copy-in source](/docs/forms-radiant/phone-input), so the package has no phone library.
 
 ## Recipes
 
-`radiantRecipes` lists the canonical view recipes that `createRadiantFormEngine` binds: `CardRecipe`, `SplitScreenRecipe`, `HeroBackgroundRecipe`, `BareControlsRecipe`, `WizardRecipe`, `SidebarWizardRecipe`, `CardWizardRecipe`, `HeroWizardRecipe` and `SplitScreenWizardRecipe`. `defineRecipe` binds your own shell and slots to a recipe spec, and `DEFAULT_WIZARD_RECIPE` names the recipe a multi-step form without a `view` falls back to. See [Layouts](/docs/forms-radiant/layouts).
+`radiantRecipes` lists the canonical view recipes that `createRadiantFormEngine` binds: `CardRecipe`, `SplitScreenRecipe`, `HeroBackgroundRecipe`, `BareControlsRecipe`, `WizardRecipe`, `SidebarWizardRecipe`, `CardWizardRecipe`, `HeroWizardRecipe` and `SplitScreenWizardRecipe`. `defineRecipe` from `@schema-engine/forms-radiant/primitives` binds your own shell and slots to a recipe spec made with `defineRecipeSpec` from `@schema-engine/forms/recipes`; importing it loads none of the built-in recipes. The recipe a multi-step form without a `view` falls back to is `DEFAULT_WIZARD_RECIPE` from `@schema-engine/forms`. See [Layouts](/docs/forms-radiant/layouts).
 
 ## Controllers
 
@@ -76,4 +78,4 @@ The schemas, metadata and value declarations of these elements are the default e
 
 ## Debugging
 
-`FormDebugger` and `FormDebuggerElement` render a panel with the form's meta and state, for development.
+`FormDebugger` and `FormDebuggerElement` from `@schema-engine/forms-radiant/debugger` render a panel with the form's meta and state, for development. Render `FormDebugger` inside a `FormRenderer`, and load its styles with `@import '@schema-engine/forms-radiant/debugger.css';` after `index.css`. The root and `index.css` carry neither, so an app that does not debug ships no debugger.

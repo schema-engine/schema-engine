@@ -1,11 +1,11 @@
-import { autoSavePlugin, AutoSaveActionSchema, type AutoSaveStorage } from '../actions/plugins/auto-save.plugin';
-import { formResetPlugin, FormResetActionSchema } from '../actions/plugins/form-reset.plugin';
-import { gtmPlugin, GTMEventActionSchema } from '../actions/plugins/gtm.plugin';
-import { logger } from '@/lib/logger';
-import type { BuilderActionRegistration } from '@/types';
-import { GDPRConsent, type GDPRConsentTool } from './tools/gdpr-consent';
-import { GTMTracker } from './tools/gtm-tracker';
-import { localStorageAutoSaveStorage } from './tools/auto-save-storage';
+import { autoSavePlugin, AutoSaveActionSchema, type AutoSaveStorage } from '../actions/plugins/auto-save.plugin.js';
+import { formResetPlugin, FormResetActionSchema } from '../actions/plugins/form-reset.plugin.js';
+import { gtmPlugin, GTMEventActionSchema } from '../actions/plugins/gtm.plugin.js';
+import { logger } from '../lib/logger.js';
+import type { BuilderActionRegistration } from '../types/index.js';
+import { GDPRConsent, type GDPRConsentTool } from './tools/gdpr-consent.js';
+import { GTMTracker } from './tools/gtm-tracker.js';
+import { localStorageAutoSaveStorage } from './tools/auto-save-storage.js';
 
 export interface BrowserActionRegistrationsOptions {
 	storage?: AutoSaveStorage;
@@ -28,9 +28,6 @@ export function createBrowserActionRegistrations({
 		autoSavePlugin({
 			storage,
 			shouldSave: () => consent.hasConsent(),
-			onSave: (data, context) => {
-				logger.info('Form data saved', { data, formId: context.formId });
-			},
 			onError: (error, context) => {
 				logger.error('Failed to save form data', { formId: context.formId, error });
 			},
@@ -49,7 +46,7 @@ export function createBrowserActionRegistrations({
 			push: (eventName, eventData) => GTMTracker.push(eventName, eventData),
 		},
 		onPush: (eventName, eventData, context) => {
-			logger.info('Pushed GTM event', { eventName, formId: context.formId, eventData });
+			logger.info('Pushed GTM event', { eventName, formId: context.formId });
 		},
 		onError: (error, context) => {
 			logger.error('Failed to push GTM event', { formId: context.formId, error });

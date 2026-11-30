@@ -17,6 +17,17 @@ describe('the element contracts', () => {
 		}
 	});
 
+	test('declare childPaths on exactly the containers, and no other element', () => {
+		const withChildPaths = defaultElementContracts
+			.all()
+			.filter((contract) => 'childPaths' in contract)
+			.map((contract) => contract.$type);
+
+		expect(withChildPaths.toSorted()).toEqual(['arrayElements', 'fieldSet']);
+		expect(defaultElementContracts.get('fieldSet')?.childPaths).toEqual([{ keys: ['elements'], list: true }]);
+		expect(defaultElementContracts.get('arrayElements')?.childPaths).toEqual([{ keys: ['elements'], list: true }]);
+	});
+
 	test('declare the value an input writes, and none for a container or a static element', () => {
 		const withoutValue = defaultElementContracts
 			.all()
@@ -26,13 +37,13 @@ describe('the element contracts', () => {
 		expect(withoutValue.toSorted()).toEqual(['arrayElements', 'fieldSet', 'submission-alert', 'submit']);
 	});
 
-	test('take the typed value of a masked input as text, a number or a date', () => {
-		const typed = maskedInputFieldValue({ unmask: 'typed' });
-		const text = maskedInputFieldValue({ unmask: true });
+	test('take the value of a masked input as text, whatever its unmask', () => {
+		for (const unmask of [true, false]) {
+			const value = maskedInputFieldValue({ unmask });
 
-		expect(safeParseStandardSchema(typed, 5).success).toBe(true);
-		expect(safeParseStandardSchema(typed, new Date()).success).toBe(true);
-		expect(safeParseStandardSchema(text, 5).success).toBe(false);
+			expect(safeParseStandardSchema(value, '12-34').success).toBe(true);
+			expect(safeParseStandardSchema(value, 5).success).toBe(false);
+		}
 	});
 
 	test('hold a slider value to the bounds of its configuration', () => {

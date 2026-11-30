@@ -2,9 +2,8 @@
 
 The Form Engine validation system provides a flexible, extensible way to define and execute validation rules for form fields. It builds first-party validators with [Zod Mini](https://zod.dev/) and follows a registry pattern for maximum flexibility.
 
-Examples that log messages use `logger` imported from `@schema-engine/forms`,
-which adds the `[schema-engine/forms]` package tag. Runtime diagnostics use this
-same logger; debug output is disabled by default.
+Runtime diagnostics are plain `console` messages tagged `[schema-engine/forms]`. They never carry
+field values, submissions, saved drafts or analytics event data. See "Logging" in [CONTEXT.md](../../../../../CONTEXT.md).
 
 ## Table of Contents
 
@@ -745,7 +744,7 @@ Always test custom validation logic thoroughly:
 describe('Custom postal-code validation', () => {
 	it('validates postal codes correctly', () => {
 		const rule = { $type: 'postalCode', message: 'Invalid postal code' };
-		const schema = engine.getValidationRegistry().createSchema(rule, createValidationContext());
+		const schema = engine.validations.createSchema(rule, createValidationContext());
 
 		expect(() => schema?.parse('28013')).not.toThrow();
 		expect(() => schema?.parse('invalid')).toThrow();

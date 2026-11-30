@@ -1,14 +1,14 @@
-import type { FormTaggedConfig } from '@/schemas/form-config';
-import { DEFAULT_WIZARD_RECIPE } from '@/lib/form-view';
+import type { FormTaggedConfig } from '../../schemas/form-config.js';
+import { DEFAULT_WIZARD_RECIPE } from '../form-view.js';
 import { resolveRecipeView, type RecipeViewInput } from '@schema-engine/layout';
 import { safeParseNode, standardSchema, type NodeLookup, type StandardSchemaIssue } from '@schema-engine/registry';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
-import type { AnyRecipeRegistration } from '@/types/registration';
-import { logger } from '@/lib/logger';
-import type { AppearanceScope } from '@/lib/resolve-appearance';
-import { issueAt, isTaggedConfig, type FormValidationIssue } from './issues';
-import type { ValidateFormOptions } from './options';
-import { fromSchemaIssues } from './schema-issues';
+import type { AnyRecipeRegistration } from '../../types/registration.js';
+import { logger } from '../logger.js';
+import type { AppearanceScope } from '../resolve-appearance.js';
+import { issueAt, isTaggedConfig, type FormValidationIssue } from './issues.js';
+import type { ValidateFormOptions } from './options.js';
+import { fromSchemaIssues } from './schema-issues.js';
 
 /**
  * Form ids already warned about, per owner.
@@ -27,16 +27,16 @@ const warnedMissingWizardRecipe = new WeakMap<object, Set<string>>();
  * `$type`. Its issues are relative to the view.
  */
 function recipeLookup(
-	getRecipe: ValidateFormOptions['getRecipe'],
+	recipes: ValidateFormOptions['recipes'],
 	stepCount: number,
 	appearance: AppearanceScope,
 ): NodeLookup<{ schema: StandardSchemaV1 }> {
 	return {
 		get(type) {
-			const recipe = getRecipe(type);
+			const recipe = recipes.get(type);
 			return recipe && { schema: viewSchema(recipe, stepCount, appearance) };
 		},
-		hint: 'Register it with createFormEngine({ recipes: [...] }).',
+		hint: recipes.hint,
 	};
 }
 
@@ -71,17 +71,17 @@ function viewSchema(recipe: AnyRecipeRegistration, stepCount: number, appearance
 export function parseView(
 	authored: FormTaggedConfig | undefined,
 	form: { id: string; stepCount: number },
-	options: Pick<ValidateFormOptions, 'getRecipe' | 'defaultWizardRecipe' | 'owner'>,
+	options: Pick<ValidateFormOptions, 'recipes' | 'defaultWizardRecipe' | 'owner'>,
 	appearance: AppearanceScope,
 ): { issues: FormValidationIssue[]; view?: FormTaggedConfig } {
-	const { getRecipe } = options;
+	const { recipes } = options;
 	const stepCount = form.stepCount;
 	let view = authored;
 	if (!view) {
 		if (stepCount === 0) return { issues: [issueAt(['steps'], 'Form must have at least one step.')] };
 		if (stepCount < 2) return { issues: [] };
 		const defaultRecipe = options.defaultWizardRecipe ?? DEFAULT_WIZARD_RECIPE;
-		if (!getRecipe(defaultRecipe)) {
+		if (!recipes.get(defaultRecipe)) {
 			const warned = warnedMissingWizardRecipe.get(options.owner) ?? new Set<string>();
 			warnedMissingWizardRecipe.set(options.owner, warned);
 			if (warned.has(form.id)) return { issues: [] };
@@ -94,7 +94,7 @@ export function parseView(
 		view = { $type: defaultRecipe };
 	}
 
-	const parsed = safeParseNode(recipeLookup(getRecipe, form.stepCount, appearance), view, ['view']);
+	const parsed = safeParseNode(recipeLookup(recipes, form.stepCount, appearance), view, { path: ['view'] });
 	if (!parsed.success) return { issues: fromSchemaIssues(parsed.issues, []) };
 	return { issues: [], view: isTaggedConfig(parsed.data) ? parsed.data : view };
 }

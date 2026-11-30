@@ -89,6 +89,7 @@ test("a custom control reports its changes with native events and takes the form
 	await expect.poll(() => onChange.mock.calls.at(-1)?.[0]).toEqual({ tone: 'bold' });
 
 	const late = document.createElement('x-tone') as ToneControl;
+	late.setAttribute('name', 'tone');
 	control.replaceWith(late);
 	await expect.poll(() => late.value).toBe('bold');
 	late.choose('calm');

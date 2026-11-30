@@ -1,12 +1,12 @@
-import { issuePath } from '@/engine/submission-schema';
-import { logger } from '@/lib/logger';
-import { isPlainObject } from '@/lib/is-plain-object';
-import { buildSubmissionShape, type SubmissionShape } from '@/lib/submission-shape';
-import type { JSONSchemaObject } from '@/lib/standard-json-schema';
-import type { FormRuntime, SubmitOutcome } from '@/runtime';
-import { issueText } from '@/state-container/issue-text';
-import { FORM_ROOT } from '@/state-container/types';
-import type { FormStateIssue, FormSubmissionIssue } from '@/state-container/types';
+import { issuePath } from '../engine/submission-schema.js';
+import { loggableError, logger } from '../lib/logger.js';
+import { isPlainObject } from '../lib/is-plain-object.js';
+import { buildSubmissionShape, type SubmissionShape } from '../lib/submission-shape.js';
+import type { JSONSchemaObject } from '../lib/standard-json-schema.js';
+import type { FormRuntime, SubmitOutcome } from '../runtime/index.js';
+import { issueText } from '../state-container/issue-text.js';
+import { FORM_ROOT } from '../state-container/types.js';
+import type { FormStateIssue, FormSubmissionIssue } from '../state-container/types.js';
 
 /** What the page hands `execute` besides the input. */
 interface AgentToolExecuteOptions {
@@ -202,7 +202,9 @@ export function registerFormAgentTool(runtime: FormRuntime, options: FormAgentTo
 		try {
 			await modelContext.registerTool({ name, description, inputSchema, execute }, { signal: controller.signal });
 		} catch (error) {
-			if (!controller.signal.aborted) logger.error(`Could not register the agent tool "${name}".`, { error });
+			if (!controller.signal.aborted) {
+				logger.error(`Could not register the agent tool "${name}".`, { error: loggableError(error) });
+			}
 		}
 	})();
 	return () => controller.abort();

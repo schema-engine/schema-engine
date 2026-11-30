@@ -39,7 +39,7 @@ afterEach(() => {
 async function reportedFact(spec: NativeFactCase) {
 	const container = createFormStateContainer({
 		config: { steps: config.steps, validationMode: 'onSubmit', reValidateMode: 'onChange' },
-		registry: engine.getValidationRegistry(),
+		registry: engine.validations,
 		defaults: { field: '' },
 	});
 	const reported = vi.spyOn(container, 'reportNative');
@@ -48,8 +48,8 @@ async function reportedFact(spec: NativeFactCase) {
 	nativeForm.setAttribute('data-ref', 'form');
 	nativeForm.noValidate = true;
 	const field = document.createElement('rui-field');
-	field.setAttribute('name', 'field');
 	const control = createNativeControl(spec);
+	control.setAttribute('name', 'field');
 	control.setAttribute('data-rui-control', '');
 	field.append(control);
 	nativeForm.append(field);

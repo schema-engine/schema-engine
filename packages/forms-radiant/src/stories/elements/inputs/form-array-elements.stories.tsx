@@ -1,10 +1,10 @@
-import { FormController } from '@/adapters/radiant/controller';
+import { FormController } from '@/adapters/radiant/controller/index.js';
 import type { Meta, StoryObj } from '@ecopages/storybook-radiant-vite';
-import { fieldFormConfig, formRendererMeta } from '@/stories/shared/form-story';
+import { fieldFormConfig, formRendererMeta } from '@/stories/shared/form-story.js';
 import { expect, userEvent, within, waitFor, fn } from 'storybook/test';
-import { clickSubmit, expectFieldError, expectNoFieldError, playFieldFocusAndType } from '@/stories/shared/play';
+import { clickSubmit, expectFieldError, expectNoFieldError, playFieldFocusAndType } from '@/stories/shared/play.js';
 
-import { isStaticSsrPreview } from '@/stories/shared/storybook-ssr';
+import { isStaticSsrPreview } from '@/stories/shared/storybook-ssr.js';
 
 async function assertStaticArrayRows(canvasElement: HTMLElement, expected: number): Promise<boolean> {
 	if (!isStaticSsrPreview(canvasElement)) return false;
@@ -216,10 +216,10 @@ export const ControllerOperations: Story = {
 		const stop = form.select((snapshot) => snapshot.values['emergencyContacts']).subscribe(listener);
 
 		await step('Default values populate registered controls', async () => {
-			const firstNameField = canvasElement.querySelector<HTMLElement>(
-				'se-field[name="emergencyContacts.0.contactName"]',
+			const firstNameControl = canvasElement.querySelector<HTMLElement>(
+				'[name="emergencyContacts.0.contactName"]',
 			);
-			if (!firstNameField) throw new Error('Expected first name field');
+			if (!firstNameControl) throw new Error('Expected first name control');
 			await waitFor(async () => expect(names().map((input) => input.value)).toEqual(['Alice', 'Bob']));
 		});
 		await step('A plain controller writes live values', async () => {

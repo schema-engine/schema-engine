@@ -23,7 +23,7 @@ async function mountLate(controlHtml: string) {
 	});
 	const reportNative = vi.spyOn(container, 'reportNative');
 	const form = document.createElement('rui-form') as RuiFormElement;
-	form.innerHTML = `<rui-field name="late">${controlHtml}</rui-field>`;
+	form.innerHTML = `<rui-field>${controlHtml}</rui-field>`;
 	document.body.append(form);
 	await customElements.whenDefined('rui-form');
 	form.connect(container, { formatError: () => '' });
@@ -33,7 +33,7 @@ async function mountLate(controlHtml: string) {
 
 test('a control host defined after its field connected is seeded with the value the form holds, and reports its native state', async () => {
 	const tag = freshTag();
-	const { form, reportNative } = await mountLate(`<${tag}></${tag}>`);
+	const { form, reportNative } = await mountLate(`<${tag} name="late"></${tag}>`);
 	expect(form.querySelector<HTMLInputElement>(tag)?.value).toBeUndefined();
 	reportNative.mockClear();
 
@@ -53,6 +53,7 @@ test('a control host inserted into an already connected field is seeded the same
 	reportNative.mockClear();
 
 	const host = document.createElement(tag) as SeMaskedInput;
+	host.setAttribute('name', 'late');
 	form.querySelector('rui-field')!.append(host);
 
 	await expect.poll(() => host.value).toBe('seed');

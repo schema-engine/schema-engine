@@ -1,17 +1,18 @@
 import { afterEach, expect, test } from 'vitest';
+import * as z from 'zod/mini';
 import { page, userEvent } from 'vitest/browser';
 import { createRoot } from '@ecopages/jsx/client';
 import { jsx } from '@ecopages/jsx/jsx-runtime';
+import { defineInput, BaseFieldSchema } from '@schema-engine/forms';
 import { ConfiguredRuiForm } from '@/adapters/radiant/rui-form-shell';
 import { FormRenderer } from '@/components/internals/form-renderer';
 import { FieldGroup } from '@/elements/field-group';
-import type { FormFieldElement } from '@/elements/form-field';
 import { InputFieldExtensionSchema } from '@/elements/inputs/form-input.types';
 import { TextareaFieldExtensionSchema } from '@/elements/inputs/form-textarea.types';
 import { renderWithOwningFormEngine } from '@/contexts/form-engine-owner';
 import { createRadiantFormEngine } from '@/registries/builder-registry';
 import { schemaFormRegistrations } from '@/registrations';
-import { mountField } from './mount-field';
+import { fieldOf, mountField } from './mount-field';
 
 afterEach(() => document.body.replaceChildren());
 
@@ -77,9 +78,7 @@ test('a class passed to a field group survives on the field host', async () => {
 	const config = { id: 'class', steps: [{ id: 'main', title: 'Main', elements: [] }] };
 	const field = renderWithOwningFormEngine(engine, () =>
 		FieldGroup({
-			name: 'a',
-			label: 'A',
-			class: 'wide',
+			config: { name: 'a', label: 'A', className: 'wide' },
 			children: jsx('input', { name: 'a', 'data-rui-control': '' }),
 		}),
 	);
@@ -162,12 +161,110 @@ test('a constraint-required choice shows the required marker', async () => {
 		},
 		{ $type: 'input', id: 'toggle', name: 'toggle', label: 'Toggle' },
 	]);
-	const fields = [...host.querySelectorAll<FormFieldElement>('se-field')];
-	const plan = fields.find((field) => field.name === 'plan')!;
+	const plan = fieldOf(host, 'plan');
 	const marker = plan.querySelector('[data-se-required-marker]')!;
 	expect(marker.hasAttribute('hidden')).toBe(true);
 
 	await userEvent.fill(host.querySelector<HTMLInputElement>('input[name="toggle"]')!, 'on');
 
 	await expect.poll(() => marker.hasAttribute('hidden')).toBe(false);
+});
+
+const NoteSchema = z.extend(BaseFieldSchema, { $type: z.literal('note') });
+
+/** A copied control: the field chrome comes from `FieldGroup` and its config alone. */
+const note = defineInput({
+	$type: 'note',
+	schema: NoteSchema,
+	metadata: { name: 'Note', category: 'input' },
+	value: () => z.string(),
+	render: (config) =>
+		FieldGroup({
+			config,
+			children: jsx('input', { id: config.id, name: config.name, 'data-rui-control': '' }),
+		}),
+});
+
+const noteEngine = createRadiantFormEngine({ elements: [...schemaFormRegistrations, note] });
+
+async function mountNote(rules?: Record<string, unknown>[]) {
+	const host = document.createElement('div');
+	document.body.append(host);
+	const config = {
+		id: 'chrome',
+		steps: [
+			{
+				id: 'main',
+				title: 'Main',
+				elements: [
+					{
+						$type: 'note',
+						id: 'note',
+						name: 'note',
+						label: 'Note',
+						...(rules ? { rules } : {}),
+						constraints: [{ field: 'toggle', operator: 'equals', value: 'on', $type: 'require' }],
+					},
+					{ $type: 'input', id: 'toggle', name: 'toggle', label: 'Toggle' },
+				],
+			},
+		],
+	};
+	createRoot(host).render(FormRenderer({ config: noteEngine.validateForm(config), engine: noteEngine }));
+	await expect.poll(() => host.querySelectorAll('se-field').length).toBe(2);
+	return host;
+}
+
+test('a constraint alone makes a FieldGroup field required, in its marker and its aria-required', async () => {
+	const host = await mountNote();
+	const field = fieldOf(host, 'note');
+	const marker = field.querySelector('[data-se-required-marker]')!;
+	const control = field.querySelector('input')!;
+	expect(marker.hasAttribute('hidden')).toBe(true);
+	expect(control.getAttribute('aria-required')).not.toBe('true');
+
+	const toggle = host.querySelector<HTMLInputElement>('input[name="toggle"]')!;
+	await userEvent.fill(toggle, 'on');
+	await expect.poll(() => marker.hasAttribute('hidden')).toBe(false);
+	await expect.poll(() => control.getAttribute('aria-required')).toBe('true');
+
+	await userEvent.fill(toggle, 'off');
+	await expect.poll(() => marker.hasAttribute('hidden')).toBe(true);
+	await expect.poll(() => control.getAttribute('aria-required')).not.toBe('true');
+});
+
+test('an authored requirement stays shown whatever the constraints say', async () => {
+	const host = await mountNote([{ $type: 'required' }]);
+	const field = fieldOf(host, 'note');
+	const marker = field.querySelector('[data-se-required-marker]')!;
+	const control = field.querySelector('input')!;
+	expect(marker.hasAttribute('hidden')).toBe(false);
+
+	const toggle = host.querySelector<HTMLInputElement>('input[name="toggle"]')!;
+	await userEvent.fill(toggle, 'on');
+	await userEvent.fill(toggle, 'off');
+
+	await expect.poll(() => control.getAttribute('aria-required')).toBe('true');
+	expect(marker.hasAttribute('hidden')).toBe(false);
+});
+
+test('a FieldGroup seeds the default it is given over the config default, hides a missing label and skips the label target when told', async () => {
+	const host = document.createElement('div');
+	document.body.append(host);
+	const config = { id: 'seed', steps: [{ id: 'main', title: 'Main', elements: [] }] };
+	const field = renderWithOwningFormEngine(noteEngine, () =>
+		FieldGroup({
+			config: { name: 'tags', id: 'tags-id', defaultValue: 'config' },
+			defaultValue: ['one'],
+			labelFor: false,
+			children: jsx('input', { name: 'tags', 'data-rui-control': '' }),
+		}),
+	);
+	createRoot(host).render(jsx(ConfiguredRuiForm, { config, children: field }));
+	await expect.poll(() => host.querySelector('se-field')).toBeTruthy();
+
+	expect(host.querySelector('se-field')!.getAttribute('data-default-value')).toBe('["one"]');
+	const label = host.querySelector('label')!;
+	expect(label.classList.contains('se-visually-hidden')).toBe(true);
+	expect(label.getAttribute('for')).not.toBe('tags-id');
 });

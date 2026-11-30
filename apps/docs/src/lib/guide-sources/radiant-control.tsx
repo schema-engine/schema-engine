@@ -45,7 +45,6 @@ registerFieldControl('x-tone', {
 	write: (host, value) => {
 		(host as ToneControl).value = typeof value === 'string' ? value : '';
 	},
-	submission: 'host',
 });
 
 const ToneSchema = z.extend(BaseFieldSchema, { $type: z.literal('tone') });
@@ -56,7 +55,7 @@ export const ToneRegistration = defineInput({
 	value: () => z.string(),
 	metadata: { name: 'Tone', category: 'input' },
 	render: (config) => (
-		<FormField name={config.name}>
+		<FormField>
 			<RuiLabel>{config.label}</RuiLabel>
 			<x-tone name={config.name} />
 			<RuiFieldError />

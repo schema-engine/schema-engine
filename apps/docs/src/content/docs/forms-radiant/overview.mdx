@@ -1,6 +1,6 @@
 ---
 title: 'Overview'
-description: 'The Radiant renderer for forms: the 18 elements it ships, the engine factory and the controllers.'
+description: 'The Radiant renderer for forms: the 17 elements it ships, the engine factory and the controllers.'
 order: 1
 ---
 
@@ -10,25 +10,29 @@ The Radiant renderer for [Forms](/docs/forms/overview), for Ecopages apps that u
 
 ## What ships
 
-`schemaFormRegistrations` lists 18 element registrations:
+`schemaFormRegistrations` lists 17 element registrations:
 
-| `$type`                       | Purpose                                         |
-| ----------------------------- | ----------------------------------------------- |
-| `input`                       | Text, email, password, URL and telephone inputs |
-| `textarea`                    | Multi-line text                                 |
-| `number`                      | Numeric input                                   |
-| `select`                      | Select menu                                     |
-| `checkbox`, `checkbox-group`  | Boolean and multi-choice inputs                 |
-| `switch`                      | Boolean toggle                                  |
-| `radio`                       | Single-choice group                             |
-| `slider`                      | Numeric range                                   |
-| `combobox`                    | Searchable choice input                         |
-| `drop-zone`                   | File drop input                                 |
-| `fieldSet`                    | Grouped content                                 |
-| `input-otp`                   | One-time-password input                         |
-| `phone-input`, `masked-input` | Specialized text inputs                         |
-| `arrayElements`               | Repeated element groups                         |
-| `submit`, `submission-alert`  | Action and submission feedback                  |
+| `$type`                      | Purpose                                         |
+| ---------------------------- | ----------------------------------------------- |
+| `input`                      | Text, email, password, URL and telephone inputs |
+| `textarea`                   | Multi-line text                                 |
+| `number`                     | Numeric input                                   |
+| `select`                     | Select menu                                     |
+| `checkbox`, `checkbox-group` | Boolean and multi-choice inputs                 |
+| `switch`                     | Boolean toggle                                  |
+| `radio`                      | Single-choice group                             |
+| `slider`                     | Numeric range                                   |
+| `combobox`                   | Searchable choice input                         |
+| `drop-zone`                  | File drop input                                 |
+| `fieldSet`                   | Grouped content                                 |
+| `input-otp`                  | One-time-password input                         |
+| `masked-input`               | Text input formatted by a pattern               |
+| `arrayElements`              | Repeated element groups                         |
+| `submit`, `submission-alert` | Action and submission feedback                  |
+
+The `phone-input` contract is one of the [default element contracts](/docs/forms/api-reference#default-element-contracts), but Radiant ships no widget for it: it needs `libphonenumber-js`, so the widget is [copy-in source](/docs/forms-radiant/phone-input). A form with a `phone-input` element fails until you register it.
+
+Each registration is also a named export of `@schema-engine/forms-radiant/registrations` and loads only its own widget, so an app that uses a few registers just those. See [Register only some elements](/docs/forms-radiant/getting-started#register-only-some-elements).
 
 `date` and `date-range` exist only in the [React registry](/docs/forms-react/components): Radiant has no element for them. A Radiant element is a registration like any other, so you can write your own, as [Form controls](/docs/forms-radiant/form-controls) shows for a custom control.
 

@@ -15,6 +15,7 @@ Node `^24.22.0` or `>=26.0.0` and pnpm 10 are required (the `engines` field of `
 
 - **`next`** is the default branch. Every pull request targets it, and Cloudflare builds a preview of the docs from it.
 - **`main`** is what is released. Cloudflare deploys the docs from it, so the live docs always describe the versions on npm.
+- **All packages share one version.** They form one `fixed` group in `.changeset/config.json`, so a release bumps every package to the same version, even one with no changes. Two copies of `@schema-engine/registry` in an app split its types, and one number makes a mismatch visible.
 - **A user-facing change carries a changeset** (`pnpm changeset`). When changesets reach `next`, the release workflow opens or refreshes a Version Packages pull request against `next`.
 - **To release:** merge the Version Packages PR into `next`, then merge `next` into `main`. The push to `main` publishes the new versions to npm (trusted publishing) and pushes their tags; the docs deploy from the same push. The publish job refuses to run if a changeset reached `main` without being versioned.
 
@@ -54,6 +55,10 @@ pnpm turbo check-types --filter=@schema-engine/forms-react
 `pnpm --filter <package> test:all` skips turbo and so skips the sibling builds. It works only after `pnpm turbo build:lib` has built them.
 
 Turbo caches `test:all` and `check-types` results. Add `--force` to run them again regardless of the cache.
+
+Turbo runs each package's uncached `clean` before `build:lib`. It deletes `dist` until the build writes it again or Turbo restores it from cache. A dev server, Storybook or `watch:lib` in another terminal can briefly lose access to `dist` while that Turbo build runs.
+
+`pnpm build:lib` runs both published-entry checks once after the builds. `pnpm check:dist-types` type-checks a consumer of every typed package entry with `skipLibCheck: false` under `node16` and `bundler`, together with each package's `test/consumer/*.ts` fixture, which reads every public entry by name and every removed one under `@ts-expect-error`. `pnpm check:dist-exports` verifies export ownership and checks that the built registry entries share the same `RegistryError` class.
 
 Never skip the hook with `--no-verify` or `HUSKY=0`. If it fails, the failure is real or it is a bug in the hook: fix it or file an issue.
 

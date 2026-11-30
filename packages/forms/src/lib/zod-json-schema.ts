@@ -1,6 +1,8 @@
 import * as z from 'zod/mini';
-import type { JSONSchemaObject, JSONSchemaTarget } from '@/lib/standard-json-schema';
-import { createExportConversion } from '@/lib/export-schema';
+import type { JSONSchemaTarget } from '@schema-engine/registry';
+import { idKeyword } from '@schema-engine/registry/json-schema';
+import type { JSONSchemaObject } from './standard-json-schema.js';
+import { createExportConversion } from './export-schema.js';
 
 /**
  * Shared alias for the Zod registry type used during JSON Schema generation.
@@ -9,6 +11,9 @@ import { createExportConversion } from '@/lib/export-schema';
  * @remarks Zod accepts heterogeneous metadata through this existential registry.
  */
 export type ZodJSONSchemaRegistry = ReturnType<typeof z.registry<Record<string, any>>>;
+
+/** How a collection refers to an entry when the caller gives no `uri`. */
+export const defaultCollectionURI = (id: string): string => `#/definitions/${id}`;
 
 /**
  * Generate a JSON Schema collection from a Zod metadata registry.
@@ -23,17 +28,42 @@ export function generateZodJSONSchemaCollection(
 		io?: 'input' | 'output';
 	},
 ): JSONSchemaObject {
-	const target = options?.target || 'draft-2020-12';
+	const target = options?.target ?? 'draft-2020-12';
 	const io = options?.io || 'input';
-	const uri = options?.uri || ((id: string) => `#/definitions/${id}`);
+	const uri = options?.uri ?? defaultCollectionURI;
 	const conversion = createExportConversion({
 		io,
 		target,
 		placement: { kind: 'collection', uri, registry: metadataRegistry },
 	});
-	return conversion.finish(
-		z.toJSONSchema(metadataRegistry, { target, io, uri, override: conversion.override }) as JSONSchemaObject,
+	const collection = conversion.finish(
+		z.toJSONSchema(metadataRegistry, {
+			target,
+			io,
+			uri,
+			override: conversion.override,
+		}) as JSONSchemaObject,
 	);
+	return target === 'draft-04' ? withEntryIdentifiers(collection, target) : collection;
+}
+
+/**
+ * The collection with the address of each entry written under the identifier keyword of the target.
+ *
+ * @remarks
+ * Zod writes an entry's address as `$id` whatever the target, and draft-04 has no `$id`: its identifier is `id`, so a
+ * draft-04 validator would ignore the address and the `$ref`s that name it by `uri` would not resolve. The entry is
+ * changed in place; one that has no `$id` (an entry the embedder wrote under its own identifier) is left as it is.
+ */
+function withEntryIdentifiers(collection: JSONSchemaObject, target: JSONSchemaTarget): JSONSchemaObject {
+	const keyword = idKeyword(target);
+	const entries: Record<string, JSONSchemaObject> = collection.schemas ?? {};
+	for (const entry of Object.values(entries)) {
+		if (keyword === '$id' || typeof entry.$id !== 'string') continue;
+		entry[keyword] = entry.$id;
+		delete entry.$id;
+	}
+	return collection;
 }
 
 /**
@@ -76,9 +106,13 @@ export function generateZodJSONSchemaDocument(
 		io?: 'input' | 'output';
 	},
 ): JSONSchemaObject {
-	const target = options?.target || 'draft-2020-12';
+	const target = options?.target ?? 'draft-2020-12';
 	const io = options?.io || 'input';
-	const conversion = createExportConversion({ io, target, placement: { kind: 'document' } });
+	const conversion = createExportConversion({
+		io,
+		target,
+		placement: { kind: 'document', registry: metadataRegistry },
+	});
 	const schema = conversion.finish(
 		z.toJSONSchema(validator, {
 			target,
@@ -89,7 +123,7 @@ export function generateZodJSONSchemaDocument(
 	);
 
 	if (options?.schemaId) {
-		schema.$id = options.schemaId;
+		schema[idKeyword(target)] = options.schemaId;
 	}
 
 	return schema;

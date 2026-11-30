@@ -1,7 +1,7 @@
 {
 	"name": "@schema-engine/forms-radiant",
 	"type": "module",
-	"version": "0.5.3",
+	"version": "0.6.0",
 	"description": "The Radiant renderer for Schema Engine forms, with 18 ready elements built on Radiant UI",
 	"keywords": [
 		"schema-engine",
@@ -17,16 +17,36 @@
 		"url": "git+https://github.com/schema-engine/schema-engine.git",
 		"directory": "packages/forms-radiant"
 	},
-	"engines": {
-		"node": "^24.22.0 || >=26.0.0"
-	},
 	"homepage": "https://schema-engine.com/docs/forms-radiant/overview",
 	"publishConfig": {
 		"access": "public"
 	},
 	"sideEffects": [
 		"**/*.css",
-		"./dist/**/*.js"
+		"./dist/components/blocks/form-actions.js",
+		"./dist/components/blocks/minimal-progress.js",
+		"./dist/components/blocks/step-header.js",
+		"./dist/components/blocks/step-indicators.js",
+		"./dist/components/blocks/wizard-actions.js",
+		"./dist/components/form-debugger/form-debugger.js",
+		"./dist/components/form-instance.script.js",
+		"./dist/components/form-step.js",
+		"./dist/components/internals/constraint-element.js",
+		"./dist/components/internals/form-renderer.script.js",
+		"./dist/components/shells/shells.js",
+		"./dist/elements/content/form-submission-alert.js",
+		"./dist/elements/form-field.js",
+		"./dist/elements/inputs/form-array-elements.js",
+		"./dist/elements/inputs/form-checkbox-group.js",
+		"./dist/elements/inputs/form-checkbox.js",
+		"./dist/elements/inputs/form-combobox.js",
+		"./dist/elements/inputs/form-drop-zone.js",
+		"./dist/elements/inputs/form-input-otp.js",
+		"./dist/elements/inputs/form-masked-input.js",
+		"./dist/elements/inputs/form-radio.js",
+		"./dist/elements/inputs/form-select.js",
+		"./dist/elements/inputs/form-slider.js",
+		"./dist/index.js"
 	],
 	"main": "dist/index.js",
 	"module": "dist/index.js",
@@ -39,7 +59,7 @@
 	"scripts": {
 		"build:lib": "pnpm clean && pnpm build:files && pnpm build:types",
 		"build:files": "node ./build.ts",
-		"build:types": "tsc -p tsconfig.build.json && tsc-alias -p tsconfig.build.json -f",
+		"build:types": "tsc -p tsconfig.build.json",
 		"watch:lib": "node ./build.ts --watch",
 		"clean": "rm -rf ./dist",
 		"test:all": "vitest run --project unit --project browser",
@@ -49,25 +69,25 @@
 		"test:storybook": "vitest run --project storybook"
 	},
 	"peerDependencies": {
-		"@ecopages/jsx": ">=0.12.0",
-		"@ecopages/radiant": ">=0.12.0",
-		"@ecopages/radiant-ui": ">=0.6.2",
-		"@ecopages/signals": ">=0.12.0",
+		"@ecopages/jsx": ">=0.15.1",
+		"@ecopages/radiant": ">=0.15.1",
+		"@ecopages/radiant-ui": ">=0.8.2",
+		"@ecopages/signals": ">=0.15.1",
 		"@schema-engine/forms": "workspace:^",
 		"@schema-engine/layout": "workspace:^",
-		"zod": "^4.0.17"
+		"zod": "^4.5.0"
 	},
 	"devDependencies": {
 		"@babel/core": "^7.28.0",
 		"@babel/plugin-proposal-decorators": "^7.28.0",
 		"@babel/plugin-syntax-typescript": "^7.28.0",
 		"@babel/plugin-transform-class-properties": "^7.28.0",
-		"@ecopages/jsx": "0.12.0",
-		"@ecopages/radiant": "0.12.0",
-		"@ecopages/radiant-ui": "0.6.2",
-		"@ecopages/signals": "0.12.0",
-		"@ecopages/storybook-radiant-vite": "0.2.3",
-		"@ecopages/vite-plugin-radiant": "0.2.3",
+		"@ecopages/jsx": "0.15.1",
+		"@ecopages/radiant": "0.15.1",
+		"@ecopages/radiant-ui": "0.8.2",
+		"@ecopages/signals": "0.15.1",
+		"@ecopages/storybook-radiant-vite": "0.2.5",
+		"@ecopages/vite-plugin-radiant": "0.2.5",
 		"@rolldown/plugin-babel": "^0.2.1",
 		"@schema-engine/forms": "workspace:^",
 		"@schema-engine/layout": "workspace:^",
@@ -84,20 +104,14 @@
 		"nitro": "^3.0.260311-beta",
 		"playwright": "^1.61.1",
 		"storybook": "^10.6.9",
-		"tsc-alias": "^1.8.16",
 		"typescript": "catalog:",
 		"vite": "^8.0.0",
 		"vitest": "catalog:",
-		"zod": "^4.0.17"
+		"zod": "^4.5.0"
 	},
 	"dependencies": {
-		"@ecopages/logger": "^0.2.3",
-		"@schema-engine/actions": "workspace:^",
 		"@schema-engine/registry": "workspace:^",
-		"@standard-schema/spec": "^1.1.0",
-		"country-flag-icons": "^1.6.20",
-		"imask": "^7.6.1",
-		"libphonenumber-js": "^1.13.12"
+		"@standard-schema/spec": "^1.1.0"
 	},
 	"exports": {
 		"./package.json": {
@@ -116,13 +130,10 @@
 			"types": "./dist/registrations/elements.d.ts",
 			"import": "./dist/registrations/elements.js"
 		},
-		"./hooks": {
-			"types": "./dist/hooks/index.d.ts",
-			"import": "./dist/hooks/index.js"
+		"./debugger": {
+			"types": "./dist/debugger.d.ts",
+			"import": "./dist/debugger.js"
 		},
-		"./contexts": {
-			"types": "./dist/contexts/index.d.ts",
-			"import": "./dist/contexts/index.js"
-		}
+		"./debugger.css": "./dist/debugger.css"
 	}
 }

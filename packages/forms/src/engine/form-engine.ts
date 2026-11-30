@@ -1,21 +1,22 @@
-import type { CsrfPolicy, FormFetch } from '@/lib/form-fetch';
-import type { FormIssueFormatter } from '@/state-container/types';
-import type { AnyActionRegistration, AnyElementRegistration, AnyRecipeRegistration } from '@/types/registration';
-import type { ActionRegistrationRegistry, ElementRegistry, RecipeRegistry } from '@/registries';
-import { ComponentType } from './component-type';
-import { logger } from '@/lib/logger';
-import type { StandardJSONSchemaV1 } from '@/lib/standard-json-schema';
+import type { CsrfPolicy, FormFetch } from '../lib/form-fetch.js';
+import type { FormIssueFormatter } from '../state-container/types.js';
+import type { AnyRecipeRegistration } from '../types/registration.js';
+import type { ActionRegistry, ElementRegistry, RecipeRegistry } from '../registries/index.js';
+import { ComponentType } from './component-type.js';
+import { logger } from '../lib/logger.js';
+import type { StandardJSONSchemaV1 } from '../lib/standard-json-schema.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
+import type { JSONSchemaTarget } from '@schema-engine/registry';
 import * as z from 'zod/mini';
-import type { FormEngineSchemaArtifacts } from './schema-artifacts';
+import type { FormEngineSchemaArtifacts } from './schema-artifacts.js';
 import {
 	safeValidateFormConfig,
 	validateElementConfig,
 	validateFormConfig,
 	type FormValidationResult,
-} from '@/lib/validate-form';
-import type { NormalizedElementConfig, NormalizedFormConfig, ValuesBrand } from '@/lib/normalized-form-config';
-import type { ExactFormAppearance, ExactViewConfig, FormAuthoringInput } from '@/builder/form-authoring';
+} from '../lib/validate-form.js';
+import type { NormalizedElementConfig, NormalizedFormConfig, ValuesBrand } from '../lib/normalized-form-config.js';
+import type { ExactFormAppearance, ExactViewConfig, FormAuthoringInput } from '../builder/form-authoring.js';
 import type {
 	LastWinsMerge,
 	EngineOutputMaps,
@@ -26,24 +27,24 @@ import type {
 	ElementRegistrationConstraint,
 	RecipeRegistrationConstraint,
 	ActionRegistrationConstraint,
-} from '@/builder/types.utils';
-import type { ExtendFormEngineOptions } from './create-form-engine';
-import type { ValuesOf } from '@/builder/form-values';
-import type { FormValues } from '@/runtime/types';
-import { buildFormEngine } from './build-form-engine';
-import { SchemaMetadataCatalog } from './schema-metadata-catalog';
+} from '../builder/types.utils.js';
+import type { ExtendFormEngineOptions } from './create-form-engine.js';
+import type { ValuesOf } from '../builder/form-values.js';
+import type { FormValues } from '../runtime/types.js';
+import { buildFormEngine } from './build-form-engine.js';
+import { SchemaMetadataCatalog } from './schema-metadata-catalog.js';
 import type { LayoutTheme, ResolvedAppearanceAxes } from '@schema-engine/layout';
-import type { ValidationRegistry } from '@/schemas/validation/validation-registry';
-import type { ValidationRegistrationConstraint } from '@/schemas/validation/types';
+import type { ValidationRegistry } from '../schemas/validation/validation-registry.js';
+import type { ValidationRegistrationConstraint } from '../schemas/validation/types.js';
 import {
 	describeRecipeFromRegistration,
 	describeViewCatalogFromRecipes,
 	getAuthoringInstructionsFromCatalog,
-} from '@/lib/authoring-catalog';
-import type { RecipeDescriptor, ViewCatalog } from '@/recipes/types';
-import { generateZodJSONSchemaDocument } from '@/lib/zod-json-schema';
-import { createSubmissionSchema, type SubmissionSchema, type SubmissionSchemaConfig } from './submission-schema';
-export * from './component-type';
+} from '../lib/authoring-catalog.js';
+import type { RecipeDescriptor, ViewCatalog } from '../recipes/types.js';
+import { generateZodJSONSchemaDocument } from '../lib/zod-json-schema.js';
+import { createSubmissionSchema, type SubmissionSchema, type SubmissionSchemaConfig } from './submission-schema.js';
+export * from './component-type.js';
 
 /**
  * Engine registries - internal storage for all registered components.
@@ -51,7 +52,7 @@ export * from './component-type';
 export interface EngineRegistries {
 	elements: ElementRegistry;
 	recipes: RecipeRegistry;
-	actions: ActionRegistrationRegistry;
+	actions: ActionRegistry;
 	schemaArtifacts: FormEngineSchemaArtifacts;
 	layout: LayoutTheme;
 	validationRegistry: ValidationRegistry;
@@ -81,7 +82,6 @@ export class FormEngine<
 	private readonly registries: EngineRegistries;
 	private readonly schemaArtifacts: FormEngineSchemaArtifacts;
 	private readonly layout: LayoutTheme;
-	private readonly validationRegistry: ValidationRegistry;
 	private readonly submissionSchemas = new WeakMap<object, SubmissionSchema>();
 
 	/**
@@ -89,6 +89,27 @@ export class FormEngine<
 	 * with the CSRF policy applied. Bindings and actions use it (`context.fetch`) so no one remembers a token.
 	 */
 	readonly fetch: FormFetch;
+
+	/**
+	 * The registered elements, read-only. `elements.get(id)` finds one, and `all()` and `keys()` list them in
+	 * first-registration order, as frozen arrays.
+	 */
+	readonly elements: ElementRegistry;
+
+	/** The registered view recipes, read-only, with the read side of {@link FormEngine.elements}. */
+	readonly recipes: RecipeRegistry;
+
+	/**
+	 * The registered actions, read-only, with the read side of {@link FormEngine.elements}.
+	 *
+	 * @remarks
+	 * It is a lookup the actions package reads: `new ActionDispatcher(engine.actions)` and
+	 * `parseActions(engine.actions, input)` take it as it is.
+	 */
+	readonly actions: ActionRegistry;
+
+	/** The registered validation rules, read-only, which also checks a rule of an element with `check`. */
+	readonly validations: ValidationRegistry;
 
 	/**
 	 * @remarks
@@ -115,45 +136,10 @@ export class FormEngine<
 		this.fetch = registries.fetch;
 		this.schemaArtifacts = registries.schemaArtifacts;
 		this.layout = registries.layout;
-		this.validationRegistry = registries.validationRegistry;
-
-		logger.debug('FormEngine initialized', {
-			elements: this.registries.elements.size,
-			recipes: this.registries.recipes.size,
-			actions: this.registries.actions.size,
-		});
-	}
-
-	getElement(id: string): AnyElementRegistration | undefined {
-		return this.registries.elements.get(id);
-	}
-
-	getAllElements(): AnyElementRegistration[] {
-		return [...this.registries.elements.all()];
-	}
-
-	getElementIds(): string[] {
-		return [...this.registries.elements.keys()];
-	}
-
-	hasElement(id: string): boolean {
-		return this.registries.elements.has(id);
-	}
-
-	getRecipe(id: string): AnyRecipeRegistration | undefined {
-		return this.registries.recipes.get(id);
-	}
-
-	getAllRecipes(): AnyRecipeRegistration[] {
-		return [...this.registries.recipes.all()];
-	}
-
-	getRecipeIds(): string[] {
-		return [...this.registries.recipes.keys()];
-	}
-
-	hasRecipe(id: string): boolean {
-		return this.registries.recipes.has(id);
+		this.elements = registries.elements;
+		this.recipes = registries.recipes;
+		this.actions = registries.actions;
+		this.validations = registries.validationRegistry;
 	}
 
 	/**
@@ -180,39 +166,19 @@ export class FormEngine<
 		return this.registries.csrf;
 	}
 
-	getValidationRegistry(): ValidationRegistry {
-		return this.validationRegistry;
-	}
-
-	getAction(id: string): AnyActionRegistration | undefined {
-		return this.registries.actions.get(id);
-	}
-
-	getAllActions(): AnyActionRegistration[] {
-		return [...this.registries.actions.all()];
-	}
-
-	getActionTypes(): string[] {
-		return [...this.registries.actions.keys()];
-	}
-
-	hasAction(id: string): boolean {
-		return this.registries.actions.has(id);
-	}
-
 	getSummary() {
 		return {
 			elements: {
 				count: this.registries.elements.size,
-				ids: this.getElementIds(),
+				ids: [...this.elements.keys()],
 			},
 			recipes: {
 				count: this.registries.recipes.size,
-				ids: this.getRecipeIds(),
+				ids: [...this.recipes.keys()],
 			},
 			actions: {
 				count: this.registries.actions.size,
-				types: this.getActionTypes(),
+				types: [...this.actions.keys()],
 			},
 		};
 	}
@@ -286,11 +252,11 @@ export class FormEngine<
 		return {
 			values,
 			owner: this,
-			getRecipe: (id: string) => this.getRecipe(id),
+			recipes: this.recipes,
 			defaultWizardRecipe: this.registries.defaultWizardRecipe,
-			getElement: (id: string) => this.getElement(id),
-			getAction: (id: string) => this.getAction(id),
-			checkRule: (rule: { $type: string }) => this.validationRegistry.check(rule),
+			elements: this.elements,
+			actions: this.actions,
+			checkRule: (rule: { $type: string }) => this.validations.check(rule),
 			axes: this.layout.axes,
 		};
 	}
@@ -346,10 +312,7 @@ export class FormEngine<
 	submissionSchema(config: SubmissionSchemaConfig): SubmissionSchema {
 		const known = this.submissionSchemas.get(config);
 		if (known) return known;
-		const created = createSubmissionSchema(config, {
-			getElement: (id) => this.getElement(id),
-			validationRegistry: this.validationRegistry,
-		});
+		const created = createSubmissionSchema(config, { elements: this.elements, validations: this.validations });
 		this.submissionSchemas.set(config, created);
 		return created;
 	}
@@ -361,14 +324,14 @@ export class FormEngine<
 	 */
 	validateElement(config: unknown): NormalizedElementConfig<TOutputs['elements']> {
 		return validateElementConfig(config, {
-			getElement: (id) => this.getElement(id),
-			checkRule: (rule) => this.validationRegistry.check(rule),
+			elements: this.elements,
+			checkRule: (rule) => this.validations.check(rule),
 			axes: this.layout.axes,
 		}) as unknown as NormalizedElementConfig<TOutputs['elements']>;
 	}
 
 	describeRecipe($type: string): RecipeDescriptor {
-		const recipe = this.getRecipe($type);
+		const recipe = this.recipes.get($type);
 		if (!recipe) {
 			throw new Error(`Unknown recipe '${$type}'. Register it with createFormEngine({ recipes: [...] }).`);
 		}
@@ -376,7 +339,7 @@ export class FormEngine<
 	}
 
 	describeViewCatalog(): ViewCatalog {
-		return describeViewCatalogFromRecipes(this.getAllRecipes(), (r) => this.generateRecipeViewSchema(r));
+		return describeViewCatalogFromRecipes(this.recipes.all(), (r) => this.generateRecipeViewSchema(r));
 	}
 
 	getAuthoringInstructions(): string {
@@ -405,14 +368,10 @@ export class FormEngine<
 		} catch (error) {
 			logger.warn('Could not generate recipe view schema', {
 				recipe: recipe.$type,
-				error: error instanceof Error ? error.message : String(error),
+				error: error instanceof Error ? error.message : 'A non-Error value was thrown',
 			});
 			return {};
 		}
-	}
-
-	getSchemaArtifacts() {
-		return this.schemaArtifacts;
 	}
 
 	getFormConfigStandardSchema(): StandardJSONSchemaV1 {
@@ -427,20 +386,20 @@ export class FormEngine<
 		return this.schemaArtifacts.metadataCatalog;
 	}
 
-	getSchemaRegistry() {
-		return this.schemaArtifacts.metadataRegistry;
-	}
-
+	/**
+	 * The JSON Schema of every registration, one entry each, for a tool that takes a collection of schemas.
+	 *
+	 * @remarks
+	 * `target` is a Standard JSON Schema name (`'draft-2020-12'`, the default, `'draft-07'`, `'draft-04'` or
+	 * `'openapi-3.0'`). Any other value throws before a schema is converted, as it does for
+	 * {@link FormEngine.generateFormConfigSchema} and {@link FormEngine.generateActionConfigSchema}.
+	 */
 	generateJSONSchemaCollection(options?: {
-		target?: 'draft-4' | 'draft-7' | 'draft-2020-12' | 'openapi-3.0';
+		target?: JSONSchemaTarget;
 		uri?: (id: string) => string;
 		io?: 'input' | 'output';
 	}) {
 		return this.schemaArtifacts.jsonSchema.generateCollection(options);
-	}
-
-	getFormConfigSchema() {
-		return this.schemaArtifacts.formConfigValidator;
 	}
 
 	/**
@@ -451,18 +410,18 @@ export class FormEngine<
 	 * {@link FormEngine.generateActionConfigSchema}: the export describes what authors write, and an element
 	 * schema that pipes a transform (Radiant's `input-otp`) has no JSON Schema for its output side, so
 	 * `io: 'output'` throws for an engine that registers one.
+	 *
+	 * `target` is a Standard JSON Schema name: `'draft-2020-12'` (the default), `'draft-07'`, `'draft-04'` or
+	 * `'openapi-3.0'`. Any other value throws before a schema is converted.
 	 */
-	generateFormConfigSchema(options?: {
-		target?: 'draft-4' | 'draft-7' | 'draft-2020-12' | 'openapi-3.0';
-		io?: 'input' | 'output';
-	}) {
+	generateFormConfigSchema(options?: { target?: JSONSchemaTarget; io?: 'input' | 'output' }) {
 		return this.schemaArtifacts.jsonSchema.generateFormConfig(options);
 	}
 
 	generateActionConfigSchema(
 		actionType: string,
 		options?: {
-			target?: 'draft-4' | 'draft-7' | 'draft-2020-12' | 'openapi-3.0';
+			target?: JSONSchemaTarget;
 			io?: 'input' | 'output';
 		},
 	) {
@@ -492,9 +451,9 @@ export class FormEngine<
 		TAppearance
 	> {
 		return buildFormEngine({
-			elements: [...this.getAllElements(), ...(options?.elements ?? [])],
-			recipes: [...this.getAllRecipes(), ...(options?.recipes ?? [])],
-			actions: [...this.getAllActions(), ...(options?.actions ?? [])],
+			elements: [...this.elements.all(), ...(options?.elements ?? [])],
+			recipes: [...this.recipes.all(), ...(options?.recipes ?? [])],
+			actions: [...this.actions.all(), ...(options?.actions ?? [])],
 			validations: [...this.registries.validations, ...(options?.validations ?? [])],
 			catalog: options?.catalog ?? this.schemaArtifacts.metadataCatalog,
 			layout: this.layout,
@@ -533,4 +492,4 @@ export type FormEngineRuntime<
 	TAppearance extends Record<string, string> = ResolvedAppearanceAxes,
 > = Omit<FormEngine<TElements, TRecipes, TActions, TOutputs, TAppearance>, 'extend'>;
 
-export type { EngineOutputMaps } from '@/builder/types.utils';
+export type { EngineOutputMaps } from '../builder/types.utils.js';

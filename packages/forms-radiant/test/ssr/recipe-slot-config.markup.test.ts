@@ -6,7 +6,7 @@ import { defineRecipeSpec } from '@schema-engine/forms/recipes';
 import { StepHeaderConfigSchema, WizardActionsConfigSchema } from '@schema-engine/forms/recipes/built-in';
 import { StepHeaderBlock, WizardActionsBlock } from '@/components/blocks';
 import { RecipeRenderer } from '@/components/internals/recipe-renderer';
-import { defineRecipe } from '@/recipes';
+import { defineRecipe } from '@/primitives';
 
 const recipe = defineRecipe(
 	defineRecipeSpec({
@@ -30,7 +30,7 @@ test('each block receives only its own slot config', () => {
 	});
 
 	const html = withRadiantServerCustomElementRenderBridge(() =>
-		renderToString(RecipeRenderer({ config, engine, recipe: engine.getRecipe('blocks') }), { mode: 'plain' }),
+		renderToString(RecipeRenderer({ config, engine, recipe: engine.recipes.get('blocks') }), { mode: 'plain' }),
 	);
 
 	const header = html.match(/<se-step-header[^>]*>/)?.[0] ?? '';

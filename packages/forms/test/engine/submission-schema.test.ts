@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import type { StandardJSONSchemaV1, StandardSchemaV1 } from '@standard-schema/spec';
 import * as classic from 'zod';
 import * as z from 'zod/mini';
+import { RegistryError } from '@schema-engine/registry';
 import { createFormEngine } from '@/engine/create-form-engine';
 import { issuePath } from '@/engine/submission-schema';
 import { createFormStateContainer } from '@/state-container/create-form-state-container';
@@ -32,6 +33,7 @@ const select = defineInput({
 });
 
 const fieldSet = defineInput({
+	childPaths: [{ keys: ['elements'], list: true }],
 	$type: 'fieldSet',
 	schema: z.extend(BaseFieldSchema, {
 		$type: z.literal('fieldSet'),
@@ -42,6 +44,7 @@ const fieldSet = defineInput({
 });
 
 const rows = defineInput({
+	childPaths: [{ keys: ['elements'], list: true }],
 	$type: 'rows',
 	containerKind: 'array',
 	schema: z.extend(BaseFieldSchema, {
@@ -84,7 +87,7 @@ const parse = (config: ReturnType<typeof form>, value: unknown) =>
 
 /** What the container submits once `writes` are made, parsed by the schema of the same config. */
 async function submitted(config: ReturnType<typeof form>, writes: Record<string, unknown>, defaults = {}) {
-	const container = createFormStateContainer({ config, registry: engine.getValidationRegistry(), defaults });
+	const container = createFormStateContainer({ config, registry: engine.validations, defaults });
 	for (const [path, value] of Object.entries(writes)) container.setValue(path, value);
 	const result = await container.submit();
 	if (result.outcome !== 'passed') throw new Error(`the submission was ${result.outcome}`);
@@ -315,9 +318,11 @@ describe('engine.submissionSchema', () => {
 			required: ['email'],
 			additionalProperties: false,
 		});
-		expect(() => engine.submissionSchema(config)['~standard'].jsonSchema.input({ target: 'draft-3' })).toThrow(
-			/not supported/,
-		);
+		for (const target of ['draft-3', 'draft-7', 'draft-04']) {
+			expect(() => engine.submissionSchema(config)['~standard'].jsonSchema.input({ target })).toThrow(
+				`The JSON Schema target '${target}' is not supported for a submission.`,
+			);
+		}
 	});
 
 	test('describes each field by its label, then its help text', () => {
@@ -414,6 +419,17 @@ describe('engine.submissionSchema', () => {
 	});
 });
 
+/** The error `createFormEngine` throws for this element, which a test branches on by `code`. */
+function buildError(element: unknown): RegistryError {
+	try {
+		createFormEngine({ elements: [element as never] });
+	} catch (error) {
+		if (error instanceof RegistryError) return error;
+		throw error;
+	}
+	throw new Error('Expected createFormEngine to throw a RegistryError');
+}
+
 describe('createFormEngine', () => {
 	const handWritten = (extra: Record<string, unknown>) =>
 		({
@@ -426,23 +442,31 @@ describe('createFormEngine', () => {
 		}) as never;
 
 	test('rejects an input registration that declares no value, naming its $type', () => {
-		expect(() => createFormEngine({ elements: [handWritten({})] })).toThrow(
-			/Element 'hand' is an input that declares no value/,
-		);
+		expect(buildError(handWritten({}))).toMatchObject({
+			code: 'invalid-declaration',
+			kind: 'Element',
+			$type: 'hand',
+			message: expect.stringMatching(/Element 'hand' is an input that declares no value/),
+		});
 	});
 
-	test('a container kind is no escape for a Zod schema that declares no elements', () => {
-		expect(() => createFormEngine({ elements: [handWritten({ containerKind: 'object' })] })).toThrow(
-			/Element 'hand' is an input that declares no value.*declares `elements` in its schema/,
-		);
+	test('a container kind is no container: it needs childPaths beside it', () => {
+		expect(buildError(handWritten({ containerKind: 'object' }))).toMatchObject({
+			code: 'invalid-child-paths',
+			kind: 'Element',
+			$type: 'hand',
+			message: expect.stringMatching(/Element 'hand' sets containerKind without childPaths/),
+		});
 	});
 
-	test('a schema that is not Zod cannot be read for elements, so a container kind stands in', () => {
+	test('a schema that is not Zod is a container by its childPaths, with no value', () => {
 		const opaque: StandardSchemaV1 = {
 			'~standard': { version: 1, vendor: 'test', validate: (value) => ({ value }) },
 		};
 		expect(() =>
-			createFormEngine({ elements: [handWritten({ schema: opaque, containerKind: 'object' })] }),
+			createFormEngine({
+				elements: [handWritten({ schema: opaque, childPaths: [{ keys: ['elements'], list: true }] })],
+			}),
 		).not.toThrow();
 		expect(() => createFormEngine({ elements: [handWritten({ schema: opaque })] })).toThrow(
 			/Element 'hand' is an input that declares no value/,
@@ -468,9 +492,12 @@ describe('createFormEngine', () => {
 
 	test('a registration written by hand states its kind, and the helpers set it', () => {
 		const unstated = { ...(handWritten({}) as object), kind: undefined } as never;
-		expect(() => createFormEngine({ elements: [unstated] })).toThrow(
-			/Element 'hand' states no kind.*defineInput.*defineStatic/,
-		);
+		expect(buildError(unstated)).toMatchObject({
+			code: 'invalid-declaration',
+			kind: 'Element',
+			$type: 'hand',
+			message: expect.stringMatching(/Element 'hand' states no kind.*defineInput.*defineStatic/),
+		});
 		expect(note.kind).toBe('static');
 		expect(fieldSet.kind).toBe('input');
 	});

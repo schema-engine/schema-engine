@@ -1,15 +1,21 @@
 import * as z from 'zod/mini';
 import type { StandardJSONSchemaV1 } from '@standard-schema/spec';
-import { ComponentType } from './component-type';
-import { SchemaMetadataCatalog } from './schema-metadata-catalog';
-import { isZodType } from '@/lib/is-zod-type';
-import { generateZodJSONSchemaCollection, generateZodJSONSchemaDocument } from '@/lib/zod-json-schema';
+import type { JSONSchemaTarget } from '@schema-engine/registry';
+import { assertJSONSchemaTarget } from '@schema-engine/registry/json-schema';
+import { ComponentType } from './component-type.js';
+import { composeCollectionChildSlots, composeDocumentChildSlots, type ChildSlotOwner } from './child-slots.js';
+import { SchemaMetadataCatalog } from './schema-metadata-catalog.js';
+import { isZodType } from '../lib/is-zod-type.js';
+import {
+	defaultCollectionURI,
+	generateZodJSONSchemaCollection,
+	generateZodJSONSchemaDocument,
+} from '../lib/zod-json-schema.js';
 import {
 	createStandardJSONSchema,
 	createStandardJSONSchemaRecord,
 	type JSONSchemaObject,
-	type JSONSchemaTarget,
-} from '@/lib/standard-json-schema';
+} from '../lib/standard-json-schema.js';
 
 /**
  * Metadata for form engine JSON Schema generation.
@@ -37,7 +43,6 @@ export type FormEngineSchemaMetadataRegistry = ReturnType<typeof z.registry<Form
 export interface FormEngineSchemaArtifacts {
 	metadataCatalog: SchemaMetadataCatalog;
 	metadataRegistry: FormEngineSchemaMetadataRegistry;
-	formConfigValidator: z.ZodMiniType;
 	/**
 	 * The schemas the JSON Schema export lists in place of a registration's own, by catalog id.
 	 *
@@ -123,28 +128,40 @@ export interface FormEngineJSONSchemaSerializer {
 const VENDOR = '@schema-engine/forms';
 const FORM_CONFIG_SCHEMA_ID = 'form-config-schema';
 
-/** The Zod schemas the JSON Schema export lists the actions by, keyed by `$type`. */
-export function createActionConfigValidatorMap(
-	exportedActions: Iterable<{ $type: string; exportSchema: unknown }>,
+/** The schemas the JSON Schema export lists the actions by, keyed by `$type`. */
+export function createActionExportSchemaMap(
+	exportedActions: Iterable<{ $type: string; exportSchema: z.ZodMiniType }>,
 ): Map<string, z.ZodMiniType> {
-	return new Map(
-		Array.from(exportedActions)
-			.filter((action) => isZodType(action.exportSchema))
-			.map((action) => [action.$type, action.exportSchema as z.ZodMiniType] as const),
-	);
+	return new Map(Array.from(exportedActions, (action) => [action.$type, action.exportSchema]));
+}
+
+/**
+ * The target of a Standard JSON Schema converter's options.
+ *
+ * @remarks
+ * The Standard JSON Schema type leaves the target open so that a converter may support more than the four this one
+ * does, and a converter refuses a target it does not support. This one throws before any schema is converted.
+ */
+function targetOf(options: StandardJSONSchemaV1.Options): JSONSchemaTarget {
+	assertJSONSchemaTarget(options.target);
+	return options.target;
 }
 
 function generateFormConfigJSONSchemaForIO(
 	metadataRegistry: FormEngineSchemaMetadataRegistry,
 	formConfigValidator: z.ZodMiniType,
+	elements: readonly ChildSlotOwner[],
 	io: 'input' | 'output',
 	options?: { target?: JSONSchemaTarget },
 ): JSONSchemaObject {
-	return generateZodJSONSchemaDocument(formConfigValidator, metadataRegistry, {
-		target: options?.target,
+	const target = options?.target ?? 'draft-2020-12';
+	const document = generateZodJSONSchemaDocument(formConfigValidator, metadataRegistry, {
+		target,
 		io,
 		schemaId: FORM_CONFIG_SCHEMA_ID,
 	});
+	composeDocumentChildSlots(document, elements, target);
+	return document;
 }
 
 /**
@@ -153,16 +170,21 @@ function generateFormConfigJSONSchemaForIO(
 function createFormEngineJSONSchemaSerializer(
 	metadataRegistry: FormEngineSchemaMetadataRegistry,
 	formConfigValidator: z.ZodMiniType,
-	actionConfigValidators?: Map<string, z.ZodMiniType>,
+	elements: readonly ChildSlotOwner[],
+	actionExportSchemas?: Map<string, z.ZodMiniType>,
 ): FormEngineJSONSchemaSerializer {
 	const generateCollection: FormEngineJSONSchemaSerializer['generateCollection'] = (options) => {
-		return generateZodJSONSchemaCollection(metadataRegistry, options);
+		const uri = options?.uri ?? defaultCollectionURI;
+		const collection = generateZodJSONSchemaCollection(metadataRegistry, { ...options, uri });
+		composeCollectionChildSlots(collection, elements, uri, options?.target ?? 'draft-2020-12');
+		return collection;
 	};
 
 	const generateFormConfig: FormEngineJSONSchemaSerializer['generateFormConfig'] = (options) => {
 		return generateFormConfigJSONSchemaForIO(
 			metadataRegistry,
 			formConfigValidator,
+			elements,
 			options?.io ?? 'input',
 			options,
 		);
@@ -172,9 +194,10 @@ function createFormEngineJSONSchemaSerializer(
 		actionType: string,
 		options?: { target?: JSONSchemaTarget; io?: 'input' | 'output' },
 	): JSONSchemaObject | undefined => {
-		const validator = actionConfigValidators?.get(actionType);
-		return validator
-			? generateZodJSONSchemaDocument(validator, metadataRegistry, {
+		if (options?.target !== undefined) assertJSONSchemaTarget(options.target);
+		const exportSchema = actionExportSchemas?.get(actionType);
+		return exportSchema
+			? generateZodJSONSchemaDocument(exportSchema, metadataRegistry, {
 					target: options?.target,
 					io: options?.io,
 					schemaId: SchemaMetadataCatalog.entryId(ComponentType.Action, actionType),
@@ -185,20 +208,20 @@ function createFormEngineJSONSchemaSerializer(
 	const formConfigStandardSchema = createStandardJSONSchema(
 		VENDOR,
 		(options) =>
-			generateFormConfigJSONSchemaForIO(metadataRegistry, formConfigValidator, 'input', {
-				target: options.target,
+			generateFormConfigJSONSchemaForIO(metadataRegistry, formConfigValidator, elements, 'input', {
+				target: targetOf(options),
 			}),
 		(options) =>
-			generateFormConfigJSONSchemaForIO(metadataRegistry, formConfigValidator, 'output', {
-				target: options.target,
+			generateFormConfigJSONSchemaForIO(metadataRegistry, formConfigValidator, elements, 'output', {
+				target: targetOf(options),
 			}),
 	);
 
 	const actionConfigStandardSchemas = createStandardJSONSchemaRecord(
-		Array.from(actionConfigValidators?.keys() || []),
+		Array.from(actionExportSchemas?.keys() || []),
 		VENDOR,
-		(actionType, options) => generateActionSchema(actionType, { target: options.target, io: 'input' }),
-		(actionType, options) => generateActionSchema(actionType, { target: options.target, io: 'output' }),
+		(actionType, options) => generateActionSchema(actionType, { target: targetOf(options), io: 'input' }),
+		(actionType, options) => generateActionSchema(actionType, { target: targetOf(options), io: 'output' }),
 	);
 
 	return {
@@ -216,7 +239,8 @@ function createFormEngineJSONSchemaSerializer(
 export function createFormEngineSchemaArtifacts(
 	metadataCatalog: SchemaMetadataCatalog,
 	formConfigValidator: z.ZodMiniType,
-	actionConfigValidators?: Map<string, z.ZodMiniType>,
+	elements: readonly ChildSlotOwner[],
+	actionExportSchemas?: Map<string, z.ZodMiniType>,
 	exportSchemas: ReadonlyMap<string, z.ZodMiniType> = new Map(),
 	sharedSchemas: readonly SharedExportSchema[] = [],
 ): FormEngineSchemaArtifacts {
@@ -225,8 +249,12 @@ export function createFormEngineSchemaArtifacts(
 	return {
 		metadataCatalog,
 		metadataRegistry,
-		formConfigValidator,
 		exportSchemas,
-		jsonSchema: createFormEngineJSONSchemaSerializer(metadataRegistry, formConfigValidator, actionConfigValidators),
+		jsonSchema: createFormEngineJSONSchemaSerializer(
+			metadataRegistry,
+			formConfigValidator,
+			elements,
+			actionExportSchemas,
+		),
 	};
 }

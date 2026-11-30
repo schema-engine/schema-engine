@@ -79,12 +79,10 @@ const optimizedDeps = [
 	'@base-ui/react/slider',
 	'@base-ui/react/switch',
 	'@base-ui/react/use-render',
-	'@ecopages/logger',
 	'class-variance-authority',
 	'clsx',
 	'cmdk',
 	'date-fns',
-	'imask',
 	'input-otp',
 	'libphonenumber-js/min',
 	'lucide-react',
@@ -135,7 +133,9 @@ export default defineConfig({
 					browser: {
 						enabled: true,
 						headless: true,
-						provider: playwright(),
+						provider: playwright({
+							contextOptions: { permissions: ['clipboard-read', 'clipboard-write'] },
+						}),
 						instances: [{ browser: 'chromium' }],
 					},
 				},
