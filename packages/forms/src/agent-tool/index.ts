@@ -1,5 +1,5 @@
 import { issuePath } from '../engine/submission-schema.js';
-import { logger } from '../lib/logger.js';
+import { loggableError, logger } from '../lib/logger.js';
 import { isPlainObject } from '../lib/is-plain-object.js';
 import { buildSubmissionShape, type SubmissionShape } from '../lib/submission-shape.js';
 import type { JSONSchemaObject } from '../lib/standard-json-schema.js';
@@ -202,7 +202,9 @@ export function registerFormAgentTool(runtime: FormRuntime, options: FormAgentTo
 		try {
 			await modelContext.registerTool({ name, description, inputSchema, execute }, { signal: controller.signal });
 		} catch (error) {
-			if (!controller.signal.aborted) logger.error(`Could not register the agent tool "${name}".`, { error });
+			if (!controller.signal.aborted) {
+				logger.error(`Could not register the agent tool "${name}".`, { error: loggableError(error) });
+			}
 		}
 	})();
 	return () => controller.abort();

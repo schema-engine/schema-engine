@@ -79,7 +79,6 @@ const optimizedDeps = [
 	'@base-ui/react/slider',
 	'@base-ui/react/switch',
 	'@base-ui/react/use-render',
-	'@ecopages/logger',
 	'class-variance-authority',
 	'clsx',
 	'cmdk',

@@ -12,7 +12,6 @@ import { FormEngine } from './form-engine.js';
 import { ComponentType } from './component-type.js';
 import { createActionExportSchemaMap, createFormEngineSchemaArtifacts } from './schema-artifacts.js';
 import { SchemaMetadataCatalog } from './schema-metadata-catalog.js';
-import { logger } from '../lib/logger.js';
 import { ELEMENT_CHILDREN_KEY } from '../lib/element-children.js';
 import { withExportedRules } from '../lib/exported-rules.js';
 import { withActionEnvelope } from '../lib/exported-action-envelope.js';
@@ -417,12 +416,6 @@ export function buildFormEngine(lists: FormEngineRegistrationLists) {
 	);
 
 	assertDefaultWizardRecipe(recipeRegistry, lists.defaultWizardRecipe);
-
-	logger.debug('Building FormEngine', {
-		elements: elementRegistry.size,
-		recipes: recipeRegistry.size,
-		actions: actionRegistry.size,
-	});
 
 	const ruleSchema = createRuleExportSchema(validationRegistry);
 	const exportedElements = toExportRegistrations(elementRegistry.all(), ComponentType.Element, layout, ruleSchema);

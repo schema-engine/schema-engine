@@ -65,7 +65,7 @@ describe('engine validation registry', () => {
 	});
 
 	test('uses the later validation of a type and logs nothing', () => {
-		const spies = (['debug', 'info', 'warn', 'error'] as const).map((level) => vi.spyOn(logger, level));
+		const spies = (['info', 'warn', 'error'] as const).map((level) => vi.spyOn(logger, level));
 		const first = declaring('first-input', { $type: 'shared-rule', handler: () => z.string() });
 		const second = declaring('second-input', { $type: 'shared-rule', handler: () => z.number() });
 
