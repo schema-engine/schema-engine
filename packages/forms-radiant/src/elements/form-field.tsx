@@ -19,8 +19,10 @@ export class FormFieldElement extends RuiFieldElement {
 	private container?: FormStateContainer;
 	private stopObserving?: () => void;
 
-	/** The controls this field disabled for a constraint, which is what it takes back and nothing a control authored. */
-	private readonly constrainedDisabled = new WeakSet<HTMLElement>();
+	/** Whether each control carries a `disabled` of its own, which the form's state does not hold. */
+	private readonly ownDisabled = new WeakMap<HTMLElement, boolean>();
+
+	private sawControl = false;
 
 	/**
 	 * Whether the config authors the field required. `required` follows it and the constraints around the field,
@@ -89,14 +91,16 @@ export class FormFieldElement extends RuiFieldElement {
 	 * The path is the name its control carries, and `disabled` is written on that control, because Radiant UI's field
 	 * names and disables nothing itself. The state already has the authored `disabled` of the field and of the
 	 * containers around it, and the `require` and `disable` constraints of those containers, folded in by the engine,
-	 * so the field only follows it. A field the state never disabled keeps what render gave it, and one it released
-	 * goes back to enabled. The attribute is the channel, so a control that has not upgraded yet reads it when it does.
-	 * Validating a field whose requirement changed is the state container's.
+	 * so the field follows it: the control is disabled when the state says so, or when the control carries a
+	 * `disabled` of its own ({@link ownDisabled}). Validating a field whose requirement changed is the state container's.
 	 *
 	 * RuiField watches the `name` attribute of its control and moves the registration, and the form publishes when it
-	 * does, which applies the state of the new path. What the field disabled is kept per control, and only a `disabled`
-	 * it added is its own, so a control that replaces another keeps its authored `disabled`. A control that loses its
-	 * name is released from what the field applied to its old path.
+	 * does, which applies the state of the new path. A control that loses its name is released from the state of its old
+	 * path: it keeps only its own `disabled`, and the field shows only its authored requirement.
+	 *
+	 * The render writes `disabled` for a constraint that is active when it renders, so the first control of a field
+	 * carries its own `disabled` only when the state does not hold it. Any control that replaces it later was not
+	 * rendered by the field, so a `disabled` it carries when the field first sees it is its own.
 	 */
 	private applyConstraint(): void {
 		const { container } = this;
@@ -104,26 +108,14 @@ export class FormFieldElement extends RuiFieldElement {
 		const control = findFieldControl(this);
 		if (!control) return;
 		const name = readControlName(control);
-		if (!name) {
-			this.release(control);
-			return;
+		const state = name ? selectFieldState(container.getSnapshot(), name) : undefined;
+		const disabled = state?.disabled ?? false;
+		if (!this.ownDisabled.has(control)) {
+			this.ownDisabled.set(control, control.hasAttribute('disabled') && !(!this.sawControl && disabled));
 		}
-		const { disabled, required } = selectFieldState(container.getSnapshot(), name);
-		if (disabled) this.disable(control);
-		else this.release(control);
-		this.showRequired(required || this.authoredRequired);
-	}
-
-	/** Disables a control the field finds enabled, and remembers it did; a `disabled` already there is the control's. */
-	private disable(control: HTMLElement): void {
-		if (control.hasAttribute('disabled')) return;
-		control.setAttribute('disabled', '');
-		this.constrainedDisabled.add(control);
-	}
-
-	/** Enables a control only when the field disabled it, which is also what a control that lost its name gets. */
-	private release(control: HTMLElement): void {
-		if (this.constrainedDisabled.delete(control)) control.removeAttribute('disabled');
+		this.sawControl = true;
+		control.toggleAttribute('disabled', disabled || this.ownDisabled.get(control) === true);
+		this.showRequired((state?.required ?? false) || this.authoredRequired);
 	}
 
 	/** What the field announces (`aria-required`) and the label marker shows; neither validates anything. */
