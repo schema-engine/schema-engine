@@ -388,3 +388,112 @@ export function areaTemplateIssues(grid: unknown): LayoutIssue[] {
 	}
 	return issues;
 }
+
+/** What a domain says about itself in the messages of {@link areaClaimIssues}. */
+export interface AreaClaimOptions {
+	/** What an item is called in a message: `'field'` reads "not claimed by any field". Defaults to `'item'`. */
+	readonly itemNoun?: string;
+	/** Text added to an unclaimed-area message before its full stop, such as `'; the template is shared'`. */
+	readonly unclaimedNote?: string;
+}
+
+/** The slot as it reads in a message: nothing for the default width, else ` at 'md'`. */
+function atSlot(slot: CascadeSlot): string {
+	return slot === 'default' ? '' : ` at '${slot}'`;
+}
+
+/**
+ * The slot whose authored entry a cascaded slot resolves to: itself when it sets one, else the last
+ * narrower slot that did. A message says where a viewport lands; a path says what the author wrote.
+ */
+function authoredSlot<T>(authored: Partial<Record<CascadeSlot, T>>, slot: CascadeSlot): CascadeSlot {
+	let found: CascadeSlot = 'default';
+	for (const { slot: candidate } of cascadeValues(authored)) {
+		if (authored[candidate] !== undefined) found = candidate;
+		if (candidate === slot) break;
+	}
+	return found;
+}
+
+/**
+ * Where an item authored its `area` at a slot, relative to the item: `['grid', 'area']` or
+ * `['grid', 'responsive', 'md', 'area']`.
+ */
+function areaKeyPath(item: unknown, slot: CascadeSlot): readonly string[] {
+	const found = elementGridSlots(item).find(
+		(candidate) => candidate.slot === slot && candidate.entry.area !== undefined,
+	);
+	return [...(found?.path ?? ['grid']), 'area'];
+}
+
+/**
+ * Where a grid's claims and its areas template disagree: an item that claims an area its template
+ * does not draw, and an area no item claims.
+ *
+ * @param grid The grid that draws `areas`; one that draws none has no issue here, since a claim with
+ * no template is a domain rule.
+ * @param items The items the grid places.
+ *
+ * @remarks
+ * Claims are read through the cascade the stylesheet applies: an item's area at a breakpoint is the
+ * last one set at or below it, and so is the template, so a template that changes at `md` under an
+ * item that kept its `default` area is caught. An item hidden at a breakpoint
+ * (`responsive.<slot>.hidden`) needs no area there, so its claim is not checked at that breakpoint.
+ * The unclaimed-area check ignores `hidden`: an area only a hidden item claims counts as claimed, so
+ * hiding the one item that fills an area is not an issue.
+ *
+ * It assumes the templates are valid (`areaTemplateIssues` reports none); a ragged template has no
+ * areas to compare. A claim issue's path starts with the item's index in `items`, then names the
+ * `area` key the author wrote at the slot that sets the claim in effect: `[2, 'grid', 'area']` or
+ * `[2, 'grid', 'responsive', 'md', 'area']`. An unclaimed-area issue's path is relative to the grid,
+ * `['areas']` for the array form or `['areas', slot]` for the template that first draws the area. The
+ * message is a clause the domain prefixes with the item's name or the grid's.
+ */
+export function areaClaimIssues(
+	grid: unknown,
+	items: readonly unknown[],
+	options: AreaClaimOptions = {},
+): LayoutIssue[] {
+	const { itemNoun = 'item', unclaimedNote = '' } = options;
+	const templates = gridAreaTemplates(grid);
+	const templateBySlot = cascadeValues(templates);
+	const arrayForm = isRecord(grid) && Array.isArray(grid.areas);
+	const claims = items.map((item) => {
+		const authored = elementAreaSlots(item);
+		return {
+			item,
+			authored,
+			bySlot: cascadeValues(authored),
+			hiddenBySlot: cascadeValues(elementHiddenSlots(item)),
+		};
+	});
+
+	const issues: LayoutIssue[] = [];
+	claims.forEach(({ item, authored, bySlot, hiddenBySlot }, index) => {
+		for (const [position, { slot, value: area }] of bySlot.entries()) {
+			const rows = templateBySlot[position]?.value;
+			if (area === undefined || rows === undefined || hiddenBySlot[position]?.value) continue;
+			const names = areaNames(rows);
+			if (names.includes(area)) continue;
+			issues.push({
+				path: [index, ...areaKeyPath(item, authoredSlot(authored, slot))],
+				message: `claims area '${area}'${atSlot(slot)}, which is not in the grid areas (${names.join(', ')}).`,
+			});
+			break;
+		}
+	});
+
+	const reported = new Set<string>();
+	for (const [position, { slot, value: rows }] of templateBySlot.entries()) {
+		if (rows === undefined) continue;
+		for (const name of areaNames(rows)) {
+			if (reported.has(name) || claims.some(({ bySlot }) => bySlot[position]?.value === name)) continue;
+			reported.add(name);
+			issues.push({
+				path: arrayForm ? ['areas'] : ['areas', authoredSlot(templates, slot)],
+				message: `area '${name}'${atSlot(slot)} is not claimed by any ${itemNoun}${unclaimedNote}.`,
+			});
+		}
+	}
+	return issues;
+}

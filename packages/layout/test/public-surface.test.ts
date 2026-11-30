@@ -20,6 +20,7 @@ const SUPPORTED_VALUE_EXPORTS = [
 	'GridWidthNames',
 	'ItemGridBreakpointSchema',
 	'WIDTH_TRACKS',
+	'areaClaimIssues',
 	'areaNames',
 	'areaTemplateIssues',
 	'assertAxesNotReserved',

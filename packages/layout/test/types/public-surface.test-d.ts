@@ -1,6 +1,7 @@
 import { expectTypeOf } from 'vitest';
 import type {
 	AnyAxisRegistration,
+	AreaClaimOptions,
 	AppearanceAxisList,
 	AppearanceConfig,
 	AppearanceInput,
@@ -76,6 +77,7 @@ export type LeakedNamedPlacement = import('@/index').NamedPlacement;
 
 declare const supportedTypes: [
 	AnyAxisRegistration,
+	AreaClaimOptions,
 	AppearanceAxisList,
 	AppearanceConfig,
 	AppearanceInput<Record<string, string>>,

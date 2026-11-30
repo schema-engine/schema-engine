@@ -65,6 +65,7 @@ export type {
 export {
 	GRID_TEMPLATE_KEYS,
 	WIDTH_TRACKS,
+	areaClaimIssues,
 	areaNames,
 	areaTemplateIssues,
 	cascadeValues,
@@ -80,7 +81,13 @@ export {
 	spanPlacementIssue,
 	subgridPlacementIssue,
 } from './lib/grid-placement.js';
-export type { CascadeSlot, GridAreaRows, GridAreaTemplates, GridBreakpointToken } from './lib/grid-placement.js';
+export type {
+	AreaClaimOptions,
+	CascadeSlot,
+	GridAreaRows,
+	GridAreaTemplates,
+	GridBreakpointToken,
+} from './lib/grid-placement.js';
 
 export {
 	GRID_CLASS,
