@@ -4,6 +4,7 @@ import { GridLayoutConfigSchema, createLayoutTheme, getGridVariables, gridSpanIs
 const counts = { sm: 5, md: 7, lg: 9, xl: 11, '2xl': 13 } as const;
 const tracks = { min: '6rem', gap: '0.5rem', counts } as const;
 const theme = createLayoutTheme({ grid: { tracks } });
+const variables = (grid: Parameters<typeof getGridVariables>[0]) => getGridVariables(grid, theme.grid, []);
 
 describe('a theme that declares tracks', () => {
 	test('derives each breakpoint as n tracks of min and n - 1 gaps', () => {
@@ -71,8 +72,6 @@ describe('a theme that declares tracks', () => {
 });
 
 describe('columns: tracks', () => {
-	const variables = (grid: Parameters<typeof getGridVariables>[0]) => getGridVariables(grid, theme.grid, []);
-
 	test('is the theme count at each breakpoint, and one track below the first', () => {
 		expect(variables({ columns: 'tracks' })).toEqual({
 			'--se-grid-template': 'repeat(1, minmax(0, 1fr))',

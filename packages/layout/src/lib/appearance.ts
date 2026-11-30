@@ -421,7 +421,9 @@ function compileHooks(registry: AxisRegistry, hooks: AppearanceHooks): CompiledH
 								axis: axis.$type,
 								value,
 								tokens: Object.freeze(
-									Object.fromEntries(Object.entries(tokens).sort(([a], [b]) => a.localeCompare(b))),
+									Object.fromEntries(
+										Object.entries(tokens).toSorted(([a], [b]) => a.localeCompare(b)),
+									),
 								),
 							}),
 						]

@@ -87,23 +87,17 @@ export function gridElement(
 		style,
 		styleText: cssVariablesToText(style),
 	});
-	switch (role) {
-		case 'container':
-			return make([GRID_CONTAINER_CLASS]);
-		case 'grid': {
-			const { grid, elements, subgrid } = config as GridRoleConfig | SubgridRoleConfig;
-			if (subgrid) return make([GRID_CLASS, GRID_SUBGRID_CLASS]);
-			return make([GRID_CLASS], getGridVariables(grid, theme.grid, elements));
-		}
-		case 'item':
-		case 'item-container': {
-			const { grid } = config as ItemRoleConfig;
-			const classes = [GRID_ITEM_CLASS];
-			if (role === 'item-container') classes.push(GRID_CONTAINER_CLASS);
-			if (grid?.subgrid === true) classes.push(GRID_SUBGRID_CLASS);
-			return make(classes, getGridItemVariables(grid));
-		}
+	if (role === 'container') return make([GRID_CONTAINER_CLASS]);
+	if (role === 'grid') {
+		const { grid, elements, subgrid } = config as GridRoleConfig | SubgridRoleConfig;
+		if (subgrid) return make([GRID_CLASS, GRID_SUBGRID_CLASS]);
+		return make([GRID_CLASS], getGridVariables(grid, theme.grid, elements));
 	}
+	const { grid } = config as ItemRoleConfig;
+	const classes = [GRID_ITEM_CLASS];
+	if (role === 'item-container') classes.push(GRID_CONTAINER_CLASS);
+	if (grid?.subgrid === true) classes.push(GRID_SUBGRID_CLASS);
+	return make(classes, getGridItemVariables(grid));
 }
 
 /**

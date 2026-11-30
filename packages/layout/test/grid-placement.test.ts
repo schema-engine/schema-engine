@@ -74,9 +74,9 @@ describe('areaTemplateIssues reports issues with paths relative to the grid', ()
 	});
 });
 
-describe('areaClaimIssues', () => {
-	const claiming = (...areas: string[]) => areas.map((area) => ({ grid: { area } }));
+const claiming = (...areas: string[]) => areas.map((area) => ({ grid: { area } }));
 
+describe('areaClaimIssues', () => {
 	test('has nothing to report when every area is claimed and every claim is in the template', () => {
 		expect(areaClaimIssues({ areas: ['a b'] }, claiming('a', 'b'))).toEqual([]);
 	});
