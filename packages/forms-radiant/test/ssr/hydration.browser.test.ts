@@ -215,3 +215,18 @@ test('text typed into the server-rendered masked input before its script loads i
 	await expect.poll(() => input.value).toBe('+1234');
 	expect(container.getValue('phone')).toBe('+1234');
 });
+
+test('text typed into a server-rendered plain input before its script loads is kept and published', async () => {
+	const { root } = mount({
+		bindBeforeUpgrade: true,
+		beforeUpgrade: (inert) => {
+			inert.querySelector<HTMLInputElement>('se-field input[name="contact"]')!.value = 'typed@example.com';
+		},
+	});
+	const field = fieldOf(root, 'contact');
+	const container = await containerOf(field);
+	const input = field.querySelector<HTMLInputElement>('input')!;
+
+	await expect.poll(() => container.getValue('contact')).toBe('typed@example.com');
+	expect(input.value).toBe('typed@example.com');
+});

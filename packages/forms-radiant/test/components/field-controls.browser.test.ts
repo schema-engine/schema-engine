@@ -134,7 +134,7 @@ test('a drop zone stores its files and a reset clears them and the file input', 
 	expect(containerOf(field).getValue('upload') ?? []).toEqual([]);
 });
 
-test('a field observes no subtree and leaves every custom control host free of ARIA', async () => {
+test('a field observes only the name attribute of its control and leaves every custom control host free of ARIA', async () => {
 	const observed: Array<{ target: Node; options?: MutationObserverInit }> = [];
 	const NativeObserver = window.MutationObserver;
 	window.MutationObserver = class extends NativeObserver {
@@ -149,11 +149,12 @@ test('a field observes no subtree and leaves every custom control host free of A
 		await expect.poll(() => group()?.getAttribute('aria-labelledby')).toBeTruthy();
 		await userEvent.type(host.querySelector<HTMLInputElement>('se-input-otp input')!, '1');
 
-		const subtrees = observed.filter(
-			({ target, options }) =>
-				target instanceof Element && target.closest('se-field') && (options?.subtree || options?.childList),
-		);
-		expect(subtrees).toEqual([]);
+		const inField = observed.filter(({ target }) => target instanceof Element && target.closest('se-field'));
+		expect(inField.length).toBeGreaterThan(0);
+		for (const { target, options } of inField) {
+			expect(target).toBe(host.querySelector('se-input-otp'));
+			expect(options).toEqual({ attributes: true, attributeFilter: ['name'] });
+		}
 		const otpHost = host.querySelector('se-input-otp')!;
 		expect(otpHost.hasAttribute('id')).toBe(false);
 		expect(otpHost.hasAttribute('aria-labelledby')).toBe(false);
