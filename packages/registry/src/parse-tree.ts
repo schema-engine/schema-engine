@@ -41,18 +41,18 @@ type ParsedChildren<TAll extends TreeRegistration, TPaths> = TPaths extends read
 	: readonly [];
 
 /**
- * One node of a document that has issues: its registration, its own schema output, where it sits and the children that
- * parsed.
+ * One node of a document that has issues: its registration, its own schema output, its data when its subtree parsed,
+ * where it sits and the children that parsed.
  *
  * @remarks
  * `output` is exactly what {@link safeParseNode} returned for the node. No child data is written into it, so a child
  * slot holds whatever the parent's schema returned there (the authored items, for an opaque slot), including children
- * that failed or were pruned. Read the children from `children`, never from a slot of `output`. There is no `data`:
- * the composed document exists only when there are no issues, as `data` of a {@link ParsedNode}. `children` has one
- * `{ keys, nodes }` entry per child path the registration declares, in declaration order, with `nodes` holding the
- * children that parsed in document order, each with its own `path`. A child that failed is missing, so the issues, not
- * the position in `nodes`, say where it was. A child is any `PartialNode<TAll>`, narrowed by its `$type`, not by
- * `accepts`.
+ * that failed or were pruned. `data` is the node's composed data, as on a {@link ParsedNode}, and is `undefined` when
+ * the node's own schema passed but something below it failed, was pruned or was no node. `children` has the type of
+ * a {@link ParsedNode}'s: one `{ keys, nodes }` entry per child path the registration declares, in declaration order,
+ * with `nodes` holding the children that parsed in document order, each with its own `path` and typed by the path's
+ * `accepts`. A child that failed is missing, so the issues, not the position in `nodes`, say where it was. Read the
+ * children from `children`, never from a slot of `output`.
  */
 export type PartialNode<
 	TAll extends TreeRegistration,
@@ -62,10 +62,20 @@ export type PartialNode<
 			$type: TRegistration['$type'];
 			registration: TRegistration;
 			output: StandardSchemaV1.InferOutput<TRegistration['schema']>;
+			data: NodeData<TAll, TRegistration> | undefined;
 			path: NonNullable<StandardSchemaIssue['path']>;
-			children: readonly { keys: readonly string[]; nodes: readonly PartialNode<TAll>[] }[];
+			children: PartialChildren<TAll, TRegistration['childPaths']>;
 		}
 	: never;
+
+/** The `children` of a partial node: the tuple of a {@link ParsedNode}'s, over the nodes that parsed. */
+type PartialChildren<TAll extends TreeRegistration, TPaths> = TPaths extends readonly ChildPath[]
+	? {
+			readonly [I in keyof TPaths]: TPaths[I] extends ChildPath
+				? { keys: TPaths[I]['keys']; nodes: readonly PartialNode<TAll, Accepted<TAll, TPaths[I]>>[] }
+				: never;
+		}
+	: readonly [];
 
 /**
  * What {@link safeParseTree} returns: the tree of a document with no issue, or every issue found and the nodes that
@@ -110,6 +120,7 @@ interface PartialRuntimeNode {
 	$type: string;
 	registration: TreeRegistration;
 	output: unknown;
+	data: unknown;
 	path: NonNullable<StandardSchemaIssue['path']>;
 	children: { keys: readonly string[]; nodes: PartialRuntimeNode[] }[];
 }
@@ -127,6 +138,7 @@ function toPartial(root: WalkedNode, outputs: ReadonlyMap<WalkedNode, unknown>):
 		$type: node.$type,
 		registration: node.registration,
 		output: outputs.get(node) ?? node.data,
+		data: node.data,
 		path: node.path,
 		children: [],
 	});
@@ -246,9 +258,10 @@ function withChildData(
  * its siblings still are, so one call reports every issue of the document. When there are none, `tree.data` is the
  * parsed document, each node's schema output with the children's data at its child paths, in document order. When
  * there are issues, `tree` is a {@link PartialNode} of the nodes that parsed, present exactly when the root's own
- * schema passed: every node whose own schema passed and whose parent was kept, with `output` and `children`, and
- * without `data`. A failed node, a child the slot does not accept and the edge of a cycle are left out. Each child is
- * parsed once, from the authored value, and the authored document and the schema outputs are never written to.
+ * schema passed: every node whose own schema passed and whose parent was kept, with `output`, `data` (`undefined`
+ * where something below the node failed) and `children`, typed as on the success branch. A failed node, a child the
+ * slot does not accept and the edge of a cycle are left out. Each child is parsed once, from the authored value, and
+ * the authored document and the schema outputs are never written to.
  *
  * The parent schema owns, at a child path, whether the value may be missing, list or single, and list bounds; it does
  * not own the children, whose data replaces whatever the schema returned there. For each node it parses, `safeParseTree`

@@ -80,7 +80,7 @@ export function resolve(document: unknown) {
 }
 ```
 
-A node whose own schema fails reports its issues and is not walked further, but its siblings still are. The result is either a tree that is safe to render or every issue found: a failure has no `data`, so nothing half-valid can be rendered. It does carry the nodes that parsed, which [the next section](#check-what-parsed-when-the-document-has-issues) read. A value at a child path that is not a node, a `$type` a position does not accept and a node that contains itself are issues too, at the path where they sit. `'stack'` in `accepts` is checked against the registry's `$type`s, so a name it lacks is a type error, and the root of the tree is typed as a `stack`.
+A node whose own schema fails reports its issues and is not walked further, but its siblings still are. The result is either a tree that is safe to render or every issue found: a failure has no parsed document, so nothing half-valid can be rendered. It does carry the nodes that parsed, which [the next section](#check-what-parsed-when-the-document-has-issues) read. A value at a child path that is not a node, a `$type` a position does not accept and a node that contains itself are issues too, at the path where they sit. `'stack'` in `accepts` is checked against the registry's `$type`s, so a name it lacks is a type error, and the root of the tree is typed as a `stack`.
 
 ## Read the parsed document
 
@@ -102,27 +102,29 @@ export function badgeLabels(document: unknown): string[] {
 
 A failed result is `{ success: false, issues, tree? }`. `tree` is a `PartialNode`: the nodes whose own schema passed, kept when their parent was kept. It is there exactly when the root's own schema passed, and absent when the root itself failed. A node that failed is left out and its children are not walked, as are a child its slot does not accept and the repeat of a cycle. Use it to run your own checks on what parsed, so one call reports every issue.
 
-A partial node has `output`, its own schema output, and no `data`: the parsed document exists only when there are no issues. A slot of `output` holds whatever the document had there, children that failed included, so read the children from `children`: one `{ keys, nodes }` per child path, with the children that parsed in document order, each with its own `path`. A failed child is missing from `nodes`, so the issues, not the position, say where it was.
+A partial node has what a parsed node has, typed the same way: `$type`, `registration`, `path`, `data` and `children`, one `{ keys, nodes }` per child path with the children that parsed in document order. Two things differ. `data`, the node's composed data, is `undefined` when something below the node failed, since the parsed document exists only when there are no issues. And it also has `output`, its own schema output: a slot of `output` holds whatever the document had there, children that failed included, so read the children from `children`. A failed child is missing from `nodes`, so the issues, not the position, say where it was.
+
+Because the two trees have the same shape, a check over `children` is written once and runs on both branches:
 
 ```ts title="partial.ts"
-import { formatIssuePath, type PartialNode } from '@schema-engine/registry';
+import { formatIssuePath, type ParsedNode, type PartialNode } from '@schema-engine/registry';
 import type { Registration } from './blocks';
 import { resolve } from './resolve';
 
-function describe(node: PartialNode<Registration>): string[] {
-	const label = node.$type === 'text' ? ` "${node.output.value}"` : '';
+function describe(node: ParsedNode<Registration> | PartialNode<Registration>): string[] {
+	const label = node.$type === 'text' ? ` "${node.data?.value}"` : '';
 	const own = `${node.$type} at ${formatIssuePath(node.path) || 'root'}${label}`;
 	return [own, ...node.children.flatMap(({ nodes }) => nodes.flatMap(describe))];
 }
 
 export function parsedNodes(document: unknown): string[] {
 	const resolution = resolve(document);
-	if (resolution.success || resolution.tree === undefined) return [];
-	return describe(resolution.tree);
+	if (resolution.success) return describe(resolution.tree);
+	return resolution.tree === undefined ? [] : describe(resolution.tree);
 }
 ```
 
-`describe` reads `output`, the node's own configuration, and finds the children only through `children`. The next section prints its result for the `broken` document, beside the issues.
+`describe` reads the node's own configuration from `data`, which a leaf has on both branches, and finds the children only through `children`. This is the one way to walk a document's children: there is no separate helper for a slot and no check to register, since a registration's `childPaths` already say where the children are. The next section prints its result for the `broken` document, beside the issues.
 
 ## The render step
 
