@@ -331,7 +331,7 @@ about the whole form has the path `[]`.
 - **Authored keys.** A path names what the author wrote, not what a viewport resolves. A cascade check
   (a grid area, a template that changes at a breakpoint) reports the authored key it resolves from, so an
   array `areas` is `['grid', 'areas']` and a breakpoint's template is `['grid', 'areas', 'md']`. Layout
-  checks (`checkAppearance`, `resolveRecipeView`, `areaTemplateIssues`) return `LayoutIssue`s with paths
+  checks (`checkAppearance`, `resolveRecipeView`, `areaTemplateIssues`, `areaClaimIssues`) return `LayoutIssue`s with paths
   relative to the thing they checked; forms lays them under that thing's location.
 - **Schema issues.** One a schema reported also carries `code` and `params` (Zod's `too_small`, `minimum`,
   `values` and so on), so an editor can localize a diagnostic without parsing the English `message`. The
