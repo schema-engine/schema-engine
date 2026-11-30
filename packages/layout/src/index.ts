@@ -51,6 +51,7 @@ export {
 export type {
 	AnyAxisRegistration,
 	AppearanceAxisList,
+	AppearanceHooks,
 	AppearanceInput,
 	AppearanceSelection,
 	AppearanceTokens,

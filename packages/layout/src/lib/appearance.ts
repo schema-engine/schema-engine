@@ -98,6 +98,24 @@ export function assertAxisNotReserved(axisName: string, reserved: ReadonlySet<st
 }
 
 /**
+ * Throws when a token is not a custom property or its value could end the declaration it is written in.
+ *
+ * @remarks Shared by the tokens of an axis value and the hook values a theme adds to one.
+ */
+function assertValidTokens(owner: string, tokens: AppearanceTokens): void {
+	for (const [token, tokenValue] of Object.entries(tokens)) {
+		if (!token.startsWith('--') || token.length < 3) {
+			throw new Error(
+				`Invalid appearance token '${token}' on '${owner}': tokens are CSS custom properties and start with '--'.`,
+			);
+		}
+		if (UNSAFE_TOKEN_VALUE.test(String(tokenValue))) {
+			throw new Error(`Invalid appearance token value for '${token}' on '${owner}'.`);
+		}
+	}
+}
+
+/**
  * Throws when an axis is not a usable one: a bad name, fewer than two or more than five values, a
  * value that would break a selector, a token that is not a custom property, or a `default` that is
  * not a value.
@@ -131,16 +149,7 @@ function assertValidAxis(axis: AnyAxisRegistration): void {
 				`Invalid appearance value '${value}' on axis '${name}': use letters, digits, hyphens and underscores.`,
 			);
 		}
-		for (const [token, tokenValue] of Object.entries(tokens)) {
-			if (!token.startsWith('--') || token.length < 3) {
-				throw new Error(
-					`Invalid appearance token '${token}' on '${name}.${value}': tokens are CSS custom properties and start with '--'.`,
-				);
-			}
-			if (UNSAFE_TOKEN_VALUE.test(String(tokenValue))) {
-				throw new Error(`Invalid appearance token value for '${token}' on '${name}.${value}'.`);
-			}
-		}
+		assertValidTokens(`${name}.${value}`, tokens);
 	}
 }
 
@@ -281,12 +290,27 @@ export type SlotAppearanceAxes<TSlot extends PropertyKey = string> = { [K in TSl
 /** Authoring shape of a pick: any declared axis, restricted to its values. */
 export type AppearanceInput<TAxes extends Record<string, string>> = { readonly [A in keyof TAxes]?: TAxes[A] };
 
+/**
+ * Custom properties a theme sets on an axis value, keyed by axis name and then value name.
+ *
+ * @remarks
+ * Typed by the axes of the theme, so a misspelled axis or value is a type error.
+ */
+export type AppearanceHooks<TAxes extends Record<string, string> = Record<string, string>> = {
+	readonly [A in keyof TAxes]?: { readonly [V in TAxes[A]]?: AppearanceTokens };
+};
+
+/** The hook values of a theme, in the order of its axes and their values. */
+export type CompiledHooks = readonly Readonly<{ axis: string; value: string; tokens: AppearanceTokens }>[];
+
 /** A theme's compiled appearance vocabulary. */
 export interface CompiledAppearance {
 	/** The axes, last registration of a `$type` winning, in first-registration order. */
 	readonly registry: AxisRegistry;
 	/** Axis name to its closed value list. */
 	readonly axes: Readonly<Record<string, readonly string[]>>;
+	/** The hook values the theme sets on axis values, after the tokens of the axes. */
+	readonly hooks: CompiledHooks;
 }
 
 /**
@@ -296,7 +320,8 @@ export interface CompiledAppearance {
  * Every rule sits inside `:where()`, so it adds no specificity and an author's class always wins.
  * Every grid and item carries `data-se-theme`, so a form of theme B inside a grid item of theme A
  * has both themes above it; the nearest theme's rule must be the one that matches, whatever the
- * order of the stylesheets. Empty when no value declares tokens. Two sets of rules say so:
+ * order of the stylesheets. Empty when no value declares tokens. The hook values of the theme follow the
+ * tokens of the axes in both sets, so they win at the same specificity. Two sets of rules say so:
  *
  * 1. Plain rules, which match an element that carries the theme and the pick together, or a
  * descendant of the theme's root with no element of another theme between. They need only
@@ -318,17 +343,19 @@ export function getAppearanceCss(appearance: CompiledAppearance, themeId: string
 	const scoped: string[] = [];
 	const scope = `[data-se-theme="${themeId}"]`;
 	const foreign = `[data-se-theme]:not(${scope})`;
+	const addRule = (axis: string, value: string, tokens: AppearanceTokens): void => {
+		const declarations = Object.entries(tokens).map(([token, tokenValue]) => `${token}:${tokenValue};`);
+		if (declarations.length === 0) return;
+		const block = `{${declarations.join('')}}`;
+		const match = `[data-se-${axis}="${value}"]`;
+		const descendant = `${scope} ${match}:not(${foreign},${scope} ${foreign} *)`;
+		plain.push(`:where(${scope}${match},${descendant})${block}`);
+		scoped.push(`:where(:scope${match},${match})${block}`);
+	};
 	for (const axis of appearance.registry.all()) {
-		for (const [value, tokens] of Object.entries(axis.values)) {
-			const declarations = Object.entries(tokens).map(([token, tokenValue]) => `${token}:${tokenValue};`);
-			if (declarations.length === 0) continue;
-			const block = `{${declarations.join('')}}`;
-			const match = `[data-se-${axis.$type}="${value}"]`;
-			const descendant = `${scope} ${match}:not(${foreign},${scope} ${foreign} *)`;
-			plain.push(`:where(${scope}${match},${descendant})${block}`);
-			scoped.push(`:where(:scope${match},${match})${block}`);
-		}
+		for (const [value, tokens] of Object.entries(axis.values)) addRule(axis.$type, value, tokens);
 	}
+	for (const { axis, value, tokens } of appearance.hooks) addRule(axis, value, tokens);
 	if (scoped.length === 0) return '';
 	return [...plain, `@scope (${scope}) to (${foreign}){${scoped.join('')}}`].join('\n');
 }
@@ -342,10 +369,15 @@ export function getAppearanceCss(appearance: CompiledAppearance, themeId: string
  * @remarks
  * Stores the axes with `createRegistry`, so each needs a Standard Schema, and holds every winner to
  * the rules {@link defineAxis} states. Throws on an invalid axis and on one named in `reservedNames`.
+ *
+ * `hooks` are held to the same token rules and must name an axis of the theme and one of its values.
+ * They compile in the order of the axes, their values and the token names, whatever order the author wrote
+ * them in, so equal hooks give an equal stylesheet.
  */
 export function compileAppearance(
 	axes: readonly AnyAxisRegistration[] = builtInAxes,
 	compiler: LayoutThemeCompilerOptions = {},
+	hooks: AppearanceHooks = {},
 ): CompiledAppearance {
 	const registry = createRegistry<AnyAxisRegistration>('Axis', axes);
 	const reserved = new Set(compiler.reservedNames);
@@ -358,7 +390,45 @@ export function compileAppearance(
 		axes: Object.freeze(
 			Object.fromEntries(registry.all().map((axis) => [axis.$type, Object.freeze(Object.keys(axis.values))])),
 		),
+		hooks: compileHooks(registry, hooks),
 	});
+}
+
+function compileHooks(registry: AxisRegistry, hooks: AppearanceHooks): CompiledHooks {
+	for (const [axisName, values] of Object.entries(hooks)) {
+		const axis = registry.get(axisName);
+		if (!axis) {
+			throw new Error(
+				`Unknown appearance axis '${axisName}' in hooks. Declared axes: ${registry.keys().join(', ')}.`,
+			);
+		}
+		for (const [value, tokens] of Object.entries(values ?? {})) {
+			if (!Object.hasOwn(axis.values, value)) {
+				throw new Error(
+					`'${value}' is not a value of axis '${axisName}' in hooks. Allowed: ${Object.keys(axis.values).join(', ')}.`,
+				);
+			}
+			assertValidTokens(`${axisName}.${value}`, tokens ?? {});
+		}
+	}
+	return Object.freeze(
+		registry.all().flatMap((axis) =>
+			Object.keys(axis.values).flatMap((value) => {
+				const tokens = hooks[axis.$type]?.[value];
+				return tokens
+					? [
+							Object.freeze({
+								axis: axis.$type,
+								value,
+								tokens: Object.freeze(
+									Object.fromEntries(Object.entries(tokens).sort(([a], [b]) => a.localeCompare(b))),
+								),
+							}),
+						]
+					: [];
+			}),
+		),
+	);
 }
 
 /**

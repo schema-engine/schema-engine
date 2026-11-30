@@ -56,6 +56,23 @@ Both halves are optional: `createLayoutTheme()` is the library default.
 
 `appearance` is the list of axes. It defaults to `builtInAxes` (`size` and `surface`); a list without `builtInAxes` has neither. A later axis with the same `$type` replaces the earlier one, so `[...builtInAxes, mine]` adds an axis and, when `mine` is named `size`, overrides the built-in one. Write the list inline, or `as const`: a list kept in a plain variable widens, and typed `defineForm` stops narrowing axis values.
 
+`hooks` sets custom properties on axis values of the theme, keyed by axis and then value, without redefining the axis. They compile into the theme's own stylesheet under the same scope as the axis tokens and after them, so they win at the same specificity:
+
+```ts
+import { createLayoutTheme } from '@schema-engine/layout';
+
+export const theme = createLayoutTheme({
+	hooks: {
+		size: {
+			compact: { '--se-space-compact': '0.375rem' },
+			comfortable: { '--se-space-comfortable': '0.75rem' },
+		},
+	},
+});
+```
+
+The built-in `size` axis reads `--se-space-compact` and its siblings, so this retunes its compact and comfortable values for this theme only. A hook can also set a token directly (`compact: { '--se-space': '0.25rem' }`). An axis or value the theme does not have throws, and the tokens follow the rules of `defineAxis`. The hooks are part of the theme's identity, so two themes that differ only in them have different ids and cannot share a stylesheet by accident.
+
 ## Inline or compiled
 
 A form engine from `@schema-engine/forms` takes the theme as `layout`, either compiled or as inline options:
@@ -102,6 +119,30 @@ How the stylesheet reaches the page differs by renderer, by design:
 - **Radiant** has no head hoisting, so each form carries an identical, self-contained copy of the stylesheet. Every form is styled before hydration, whatever the render order, streaming, caching or removal of the other forms.
 
 The stylesheet content is the same in both. A host that also wants the rules in its own head can serve `engine.getLayout().css`; the forms keep their copies, which hold the same rules.
+
+### One static stylesheet
+
+A page of many cards, or a host that cannot rely on each form carrying its copy, can write the theme's stylesheet to a file at build time and link it once. `theme.css` is already the whole sheet: grid, axis tokens and hook values, each rule scoped by the theme's id, so there is no selector to write by hand.
+
+```ts title="theme.ts"
+import { createLayoutTheme } from '@schema-engine/layout';
+
+export const theme = createLayoutTheme({
+	hooks: { size: { compact: { '--se-space-compact': '0.375rem' } } },
+});
+```
+
+```ts title="build-theme-css.ts"
+import { writeFile } from 'node:fs/promises';
+import { theme } from './theme';
+
+/** Writes the one stylesheet every card of the theme shares. */
+export function buildThemeCss(path: string): Promise<void> {
+	return writeFile(path, theme.css);
+}
+```
+
+Call `buildThemeCss('dist/theme.css')` from a build script, link the file once, and import the same `theme` where the elements are made, so they carry `data-se-theme="${theme.id}"`. The id changes when the theme changes, so the file and the markup always agree.
 
 The [themed form example](/docs/examples/theming) builds its engine on one compiled theme, the way the docs do for both renderers.
 

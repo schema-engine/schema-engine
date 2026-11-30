@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
+	type AppearanceHooks,
 	builtInAxes,
 	checkAppearance,
 	compileAppearance,
@@ -250,6 +251,74 @@ describe('compileAppearance', () => {
 		expect(() => compileAppearance([step], { reservedNames: ['step'] })).toThrowError(/reserved/);
 		expect(() => compileAppearance([step])).not.toThrow();
 		expect(() => compileAppearance([tone], { reservedNames: ['step'] })).not.toThrow();
+	});
+});
+
+describe('axis hook values', () => {
+	const hooks = {
+		size: { compact: { '--se-space-compact': '0.375rem' }, comfortable: { '--se-space-comfortable': '0.75rem' } },
+	};
+	const css = (options: AppearanceHooks = hooks) =>
+		getAppearanceCss(compileAppearance(builtInAxes, {}, options), 'lx');
+
+	test('compile into rules for their axis value, scoped by the theme id like the tokens', () => {
+		const rule = plainRuleOf(css(), '--se-space-compact:0.375rem');
+		expect(rule).toContain('[data-se-theme="lx"][data-se-size="compact"]');
+		expect(rule).toContain(':not([data-se-theme]:not([data-se-theme="lx"])');
+		expect(rule?.endsWith('{--se-space-compact:0.375rem;}')).toBe(true);
+		const scope = scopeRuleOf(css(), '--se-space-compact:0.375rem');
+		expect(scope).toMatch(/^@scope \(\[data-se-theme="lx"\]\) to \(/);
+		expect(scope).toContain(':scope[data-se-size="compact"]');
+	});
+
+	test('come after the tokens of the axis, in the plain rules and in the scope block', () => {
+		const lines = css().split('\n');
+		const at = (predicate: (line: string) => boolean) => lines.findIndex(predicate);
+		const tokenRule = at(
+			(line) => !isScopeRule(line) && line.includes('[data-se-size="compact"]') && line.includes('--se-space:'),
+		);
+		const hookRule = at((line) => !isScopeRule(line) && line.includes('--se-space-compact:0.375rem'));
+		expect(tokenRule).toBeGreaterThanOrEqual(0);
+		expect(hookRule).toBeGreaterThan(tokenRule);
+		const scopeLine = lines.find(isScopeRule) ?? '';
+		expect(scopeLine.indexOf('--se-space-compact:0.375rem')).toBeGreaterThan(scopeLine.indexOf('--se-space:var('));
+	});
+
+	test('a hook value sets the token directly too, since it is a property of the same value', () => {
+		const direct = css({ size: { compact: { '--se-space': '0.25rem' } } });
+		expect(declarationsOf(direct, '--se-space:0.25rem')).toBe('{--se-space:0.25rem;}');
+	});
+
+	test('add nothing when there are none', () => {
+		expect(getAppearanceCss(compileAppearance(builtInAxes, {}, {}), 'lx')).toBe(
+			getAppearanceCss(compileAppearance(builtInAxes), 'lx'),
+		);
+	});
+
+	test('are written in the order of the axes, whatever order the author wrote them in', () => {
+		const reversed = { size: { comfortable: hooks.size.comfortable, compact: hooks.size.compact } };
+		expect(css(reversed)).toBe(css());
+	});
+
+	test('reject an axis the theme does not have, naming the axes it has', () => {
+		expect(() => compileAppearance(builtInAxes, {}, { sise: { compact: {} } } as never)).toThrowError(
+			/Unknown appearance axis 'sise' in hooks\. Declared axes: size, surface\./,
+		);
+	});
+
+	test('reject a value the axis does not have, naming the values it has', () => {
+		expect(() => compileAppearance(builtInAxes, {}, { size: { huge: {} } } as never)).toThrowError(
+			/'huge' is not a value of axis 'size' in hooks\. Allowed: compact, default, comfortable\./,
+		);
+	});
+
+	test('are held to the token rules of an axis', () => {
+		expect(() =>
+			compileAppearance(builtInAxes, {}, { size: { compact: { space: '1rem' } } } as never),
+		).toThrowError(/tokens are CSS custom properties/);
+		expect(() =>
+			compileAppearance(builtInAxes, {}, { size: { compact: { '--se-space': '1rem;}' } } }),
+		).toThrowError(/Invalid appearance token value for '--se-space' on 'size\.compact'/);
 	});
 });
 

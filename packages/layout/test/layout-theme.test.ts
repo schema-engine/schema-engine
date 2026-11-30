@@ -19,6 +19,57 @@ const axis = (name: string, ...values: string[]) =>
 	});
 const tone = axis('tone', 'neutral', 'brand');
 
+describe('createLayoutTheme with axis hook values', () => {
+	const hooks = { size: { compact: { '--se-space-compact': '0.375rem' } } } as const;
+
+	test('emits the hook values under the theme own scope in its one stylesheet', () => {
+		const theme = createLayoutTheme({ appearance: builtInAxes, hooks });
+		expect(theme.css).toContain(`[data-se-theme="${theme.id}"][data-se-size="compact"]`);
+		expect(theme.css).toContain('--se-space-compact:0.375rem;');
+		expect(createLayoutTheme().css).not.toContain('0.375rem');
+	});
+
+	test('a theme with hooks is another theme, and the same hooks written in another order are the same', () => {
+		const plain = createLayoutTheme();
+		const hooked = createLayoutTheme({ hooks });
+		expect(hooked.id).not.toBe(plain.id);
+		const first = createLayoutTheme({
+			hooks: { size: { compact: { '--a': '1', '--b': '2' } }, surface: { flat: { '--c': '3' } } },
+		});
+		const second = createLayoutTheme({
+			hooks: { surface: { flat: { '--c': '3' } }, size: { compact: { '--b': '2', '--a': '1' } } },
+		});
+		expect(second.id).toBe(first.id);
+		expect(second.css).toBe(first.css);
+	});
+
+	test('a theme without hooks keeps the id it had before the option existed', () => {
+		expect(createLayoutTheme({ hooks: {} }).id).toBe(getDefaultLayoutTheme().id);
+	});
+
+	test('types the hooks by the axes and values of the theme', () => {
+		const toned = createLayoutTheme({
+			appearance: [...builtInAxes, tone],
+			hooks: { tone: { brand: { '--se-accent': '#f60' } }, size: { compact: { '--se-space': '0.25rem' } } },
+		});
+		expect(toned.css).toContain('--se-accent:#f60;');
+		expect(() => {
+			// @ts-expect-error an axis the theme does not have
+			createLayoutTheme({ hooks: { tone: { brand: {} } } });
+		}).toThrowError(/Unknown appearance axis 'tone'/);
+		expect(() => {
+			// @ts-expect-error a value the axis does not have
+			createLayoutTheme({ hooks: { size: { huge: {} } } });
+		}).toThrowError(/'huge' is not a value/);
+	});
+
+	test('throws for an axis the theme lacks, so a typo is not silently dropped', () => {
+		expect(() => createLayoutTheme({ hooks: { sise: { compact: {} } } as never })).toThrowError(
+			/Unknown appearance axis/,
+		);
+	});
+});
+
 describe('createLayoutTheme', () => {
 	test('compiles grid and appearance into one theme with one id and one stylesheet', () => {
 		const theme = createLayoutTheme({
