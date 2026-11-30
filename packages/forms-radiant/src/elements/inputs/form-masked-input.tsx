@@ -15,6 +15,7 @@ import { RuiInput } from '@ecopages/radiant-ui/input';
 import { emitControlChange, emitControlCommit } from '../../lib/field-control.js';
 import { registerHostControl } from '../../lib/control-host.js';
 import { toMaskDefinitions } from '../../lib/mask-options.js';
+import { FormController } from '../../adapters/radiant/controller/index.js';
 import { FieldGroup } from '../field-group.js';
 import type { MaskedInputFieldProps } from './form-masked-input.types.js';
 
@@ -66,7 +67,13 @@ export class SeMaskedInput extends FormAssociatedElement {
 
 	private shownFirst = false;
 
-	private typedBeforeUpgrade?: string;
+	/** What the visitor typed before this host upgraded, read through the mask, until the form's container holds it. */
+	private pendingEdit?: string;
+
+	/** The pending edit a seed just replaced, which {@link onValueUpdated} publishes once the write has settled. */
+	private republish?: string;
+
+	private readonly form = new FormController(this);
 
 	protected override formValue(): FormValue {
 		return this.value;
@@ -81,7 +88,6 @@ export class SeMaskedInput extends FormAssociatedElement {
 		if (this.shownFirst) this.showValue();
 		else this.showFirst();
 		announceControlConnect(this);
-		this.publishTypedBeforeUpgrade();
 	}
 
 	@onUpdated(['value', 'mask', 'unmask', 'definitions'])
@@ -89,6 +95,7 @@ export class SeMaskedInput extends FormAssociatedElement {
 		if (!this.shownFirst) this.showFirst();
 		else if (this.fromInput !== this.value) this.showValue();
 		this.fromInput = undefined;
+		this.publishPendingEdit();
 	}
 
 	private tokens() {
@@ -109,8 +116,8 @@ export class SeMaskedInput extends FormAssociatedElement {
 	 * @remarks
 	 * The input owns what is typed, as every Radiant UI text control does, so hydration keeps text a visitor typed
 	 * into the server-rendered input before this host upgraded: it is read through the mask, as typing reads it,
-	 * and becomes `value`, instead of the server's `value` being written over it. `onConnected` publishes it to the
-	 * form once the control is announced. Without an edit the input shows the host's `value`.
+	 * and becomes `value`, instead of the server's `value` being written over it. It stays the {@link pendingEdit}
+	 * until a field seeds the host. Without an edit the input shows the host's `value`.
 	 */
 	private showFirst(): void {
 		this.shownFirst = true;
@@ -122,30 +129,56 @@ export class SeMaskedInput extends FormAssociatedElement {
 		const shown = this.mask
 			? applyInputMask(input.value, this.mask, toMaskDefinitions(this.definitions))
 			: input.value;
-		this.typedBeforeUpgrade = this.unmask ? extractUnmaskedValue(shown, this.tokens()) : shown;
-		this.value = this.typedBeforeUpgrade;
+		this.pendingEdit = this.unmask ? extractUnmaskedValue(shown, this.tokens()) : shown;
+		this.value = this.pendingEdit;
 		this.fromInput = this.value;
 		this.showValue();
 	}
 
 	/**
-	 * Publishes the text read by {@link showFirst} to the form, as the user's own change.
+	 * Writes the form's value into the host, the way a field seeds it, and keeps the text a visitor typed before
+	 * the upgrade until the form's container holds it.
 	 *
 	 * @remarks
-	 * Announcing the control makes the field write the form's value into the host, which at this point is the
-	 * server's, so the typed value is written back after it and then published like typing.
-	 *
-	 * Radiant UI's adoption of text typed before hydration does not reach it: it reads an edited control through
-	 * its adapter, which for this host is the `value` property, still the server's when the field registers, and
-	 * the mask has to read the typed text before it is a value.
+	 * Radiant UI's adoption of text typed before hydration cannot see this edit: it reads whether a control was
+	 * edited from the input's `value` against its `defaultValue`, and the host's own render rewrites the input's
+	 * `value` attribute with the text, so the two agree by the time a field registers. So the host keeps the
+	 * pending edit itself, and publishes it as the visitor's change whenever a field seeds it with another
+	 * value ({@link publishPendingEdit}). A seed is the one place every order of upgrade and engine meets: the
+	 * engine bound before the upgrade seeds when the host announces itself, one bound after it seeds when the form
+	 * connects the engine's container, and the form's own store before that takes the edit without the container
+	 * ever seeing it. So the edit is kept until the container holds it, not until the first publish, and the
+	 * visitor typing again supersedes it.
 	 */
-	private publishTypedBeforeUpgrade(): void {
-		const typed = this.typedBeforeUpgrade;
-		if (typed === undefined) return;
-		this.typedBeforeUpgrade = undefined;
-		this.value = typed;
-		this.fromInput = typed;
+	seed(value: string): void {
+		const edit = this.pendingEdit;
+		if (edit !== undefined) {
+			if (edit !== value) this.republish = edit;
+			else this.settle();
+		}
+		this.value = value;
+	}
+
+	/**
+	 * Publishes the edit a seed replaced as a change of the visitor.
+	 *
+	 * @remarks
+	 * It runs in the update after the seed, not inside it: the form takes a control's value as its baseline when
+	 * the seed returns, and ignores a change event while it is writing, so only an edit made after the seed
+	 * reads as the visitor's.
+	 */
+	private publishPendingEdit(): void {
+		const edit = this.republish;
+		if (edit === undefined) return;
+		this.republish = undefined;
+		this.value = edit;
 		emitControlChange(this);
+		this.settle();
+	}
+
+	/** Drops the pending edit once the form's container holds it. */
+	private settle(): void {
+		if (this.form.container?.getValue(this.name) === this.pendingEdit) this.pendingEdit = undefined;
 	}
 
 	private showValue(): void {
@@ -157,6 +190,7 @@ export class SeMaskedInput extends FormAssociatedElement {
 	private readonly onTextInput = (event: Event) => {
 		const shown = (event.target as HTMLInputElement).value;
 		const next = this.unmask ? extractUnmaskedValue(shown, this.tokens()) : shown;
+		this.pendingEdit = undefined;
 		if (next === this.value) return;
 		this.fromInput = next;
 		this.value = next;
@@ -194,7 +228,10 @@ export class SeMaskedInput extends FormAssociatedElement {
 	}
 }
 
-registerHostControl('se-masked-input', { mode: 'owns' });
+registerHostControl('se-masked-input', {
+	mode: 'owns',
+	seed: (host, text) => (host instanceof SeMaskedInput ? host.seed(text) : Reflect.set(host, 'value', text)),
+});
 
 export function FormMaskedInput(config: MaskedInputFieldProps) {
 	return (

@@ -1,3 +1,4 @@
+import '@ecopages/radiant/client/install-hydrator';
 import { userEvent } from 'vitest/browser';
 import { afterEach, beforeEach, expect, inject, test, vi } from 'vitest';
 import { RuiFormElement } from '@ecopages/radiant-ui/form';
@@ -21,17 +22,19 @@ await Promise.all([
 
 function mount({
 	bindBeforeUpgrade = false,
+	bindAfterUpgrade = false,
 	submit,
 	beforeUpgrade,
 }: {
 	bindBeforeUpgrade?: boolean;
+	bindAfterUpgrade?: boolean;
 	submit?: Parameters<typeof createHydrationEngine>[0];
 	beforeUpgrade?: (root: HTMLElement) => void;
 } = {}) {
 	const engine = createHydrationEngine(submit);
 	const owner = bindBeforeUpgrade ? document.implementation.createHTMLDocument() : document;
 	const renderer = owner.createElement('se-form-renderer') as FormRendererElement;
-	renderer.engine = engine;
+	if (!bindAfterUpgrade) renderer.engine = engine;
 	const root = owner.createElement('div');
 	root.innerHTML = atob(inject('ssrHydrationHtml'));
 	beforeUpgrade?.(root);
@@ -106,7 +109,7 @@ test('hydrated submit delivers the nested value tree', async () => {
 	const { form } = mount();
 	const field = fieldOf(form, 'address.street');
 	const container = await containerOf(field);
-	await userEvent.fill(field.querySelector('input')!, 'x');
+	await userEvent.fill(field.querySelector('textarea')!, 'x');
 
 	const result = await container.submit();
 
@@ -163,7 +166,7 @@ test('form_change runs for a nested value tree, and a reconnect adds no duplicat
 	});
 	const field = fieldOf(root, 'address.street');
 	await expect.poll(() => new FormController(field).container).toBeTruthy();
-	await userEvent.fill(field.querySelector('input')!, 'changed');
+	await userEvent.fill(field.querySelector('textarea')!, 'changed');
 	await expect.poll(() => seen.at(-1)?.address).toEqual({ street: 'changed' });
 	root.remove();
 	document.body.append(root);
@@ -201,32 +204,39 @@ test('a hydrated constraint host keeps its server node and follows the form valu
 	await expect.poll(() => wrapper.hidden).toBe(true);
 });
 
-test('text typed into the server-rendered masked input before its script loads is read through the mask and published', async () => {
-	const { root } = mount({
-		bindBeforeUpgrade: true,
-		beforeUpgrade: (inert) => {
-			inert.querySelector<HTMLInputElement>('se-masked-input input')!.value = '1234';
-		},
-	});
-	const field = fieldOf(root, 'phone');
-	const container = await containerOf(field);
-	const input = field.querySelector<HTMLInputElement>('se-masked-input input')!;
+const typedControls = [
+	{ label: 'a masked input', name: 'phone', selector: 'se-masked-input input', typed: '1234', expected: '+1234' },
+	{
+		label: 'a plain input',
+		name: 'contact',
+		selector: 'se-field input[name="contact"]',
+		typed: 'typed@example.com',
+		expected: 'typed@example.com',
+	},
+];
 
-	await expect.poll(() => input.value).toBe('+1234');
-	expect(container.getValue('phone')).toBe('+1234');
-});
+test.each(typedControls.flatMap((control) => (['before', 'after'] as const).map((order) => ({ ...control, order }))))(
+	'text typed into the server-rendered $label before its script loads reaches the form when the engine is bound $order the upgrade',
+	async ({ name, selector, typed, expected, order }) => {
+		let serverInput: HTMLInputElement | undefined;
+		const { root, engine, renderer } = mount({
+			bindBeforeUpgrade: order === 'before',
+			bindAfterUpgrade: order === 'after',
+			beforeUpgrade: (inert) => {
+				serverInput = inert.querySelector<HTMLInputElement>(selector)!;
+				serverInput.value = typed;
+			},
+		});
+		const field = fieldOf(root, name);
+		const input = field.querySelector<HTMLInputElement>('input')!;
+		if (order === 'after') {
+			await expect.poll(() => input.value).toBe(expected);
+			renderer.engine = engine;
+		}
+		const container = await containerOf(field);
 
-test('text typed into a server-rendered plain input before its script loads is kept and published', async () => {
-	const { root } = mount({
-		bindBeforeUpgrade: true,
-		beforeUpgrade: (inert) => {
-			inert.querySelector<HTMLInputElement>('se-field input[name="contact"]')!.value = 'typed@example.com';
-		},
-	});
-	const field = fieldOf(root, 'contact');
-	const container = await containerOf(field);
-	const input = field.querySelector<HTMLInputElement>('input')!;
-
-	await expect.poll(() => container.getValue('contact')).toBe('typed@example.com');
-	expect(input.value).toBe('typed@example.com');
-});
+		await expect.poll(() => container.getValue(name)).toBe(expected);
+		expect(input.value).toBe(expected);
+		expect(input).toBe(serverInput);
+	},
+);
