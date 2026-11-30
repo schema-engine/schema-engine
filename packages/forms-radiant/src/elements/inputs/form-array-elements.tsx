@@ -418,7 +418,7 @@ export class SeFormArray extends RadiantElement {
 export function FormArrayElements(config: ArrayElementsProps) {
 	const { ssrInitialRows: _ssrInitialRows, ssrRowIds, initialFormValues, ...fieldConfig } = config;
 	const engine = resolveFormEngine();
-	const fieldHost = mergeFieldGridHost(fieldConfig.grid, fieldConfig.style, engine?.getLayout().id);
+	const fieldHost = mergeFieldGridHost(fieldConfig.grid, fieldConfig.style, engine?.getLayout());
 	const initialValues = structuredClone(initialFormValues ?? {});
 	const initialRows = createInitialArrayValue({ ...fieldConfig, initialFormValues });
 	if (initialRows) setValueAtPath(initialValues, fieldConfig.name, initialRows);

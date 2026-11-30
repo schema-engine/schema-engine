@@ -129,6 +129,16 @@ describe('layout themes page', () => {
 		expect(JSON.stringify(Card())).toContain(layout.GRID_CONTAINER_CLASS);
 	});
 
+	test('the panel snippet is an item and the container of its own grid, written by the helper', () => {
+		const { Panel } = titledRunner(page, packages).load('panel.react.tsx') as {
+			Panel: (props: { grid: layout.ElementGridConfig; children: string }) => unknown;
+		};
+		const markup = JSON.stringify(Panel({ grid: { span: 'all' }, children: 'x' }));
+		expect(markup).toContain(`panel ${layout.GRID_ITEM_CLASS} ${layout.GRID_CONTAINER_CLASS}`);
+		expect(markup).toContain('--se-item-grid-column');
+		expect(markup).toContain(`"className":"${layout.GRID_CLASS}"`);
+	});
+
 	test('an engine takes inline options or a compiled theme and keeps the theme it is given', () => {
 		const output = run(tsBlock(page, 'Inline or compiled'), modules) as {
 			inline: forms.FormEngine;

@@ -1,5 +1,5 @@
 import type { JsxRenderable } from '@ecopages/jsx';
-import { GRID_CONTAINER_CLASS, getDefaultLayoutTheme } from '@schema-engine/layout';
+import { getDefaultLayoutTheme, gridElement } from '@schema-engine/layout';
 import type { FormEngineRuntime as FormEngine } from '@schema-engine/forms';
 import { resolveFormEngine } from '../../contexts/resolve-form-engine.js';
 
@@ -15,8 +15,9 @@ import { resolveFormEngine } from '../../contexts/resolve-form-engine.js';
 export function GridContainer({ engine, children }: { engine?: FormEngine; children?: JsxRenderable }): JsxRenderable {
 	const layout = (engine ?? resolveFormEngine())?.getLayout() ?? getDefaultLayoutTheme();
 	if (layout.grid.query !== 'container') return <>{children}</>;
+	const container = gridElement(layout, 'container');
 	return (
-		<div class={GRID_CONTAINER_CLASS} data-se-theme={layout.id}>
+		<div class={container.className} {...container.attributes}>
 			{children}
 		</div>
 	);

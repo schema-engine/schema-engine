@@ -84,11 +84,7 @@ export function FormElement({
 		? constraintsFromParticipation(participation, fieldPath, baseRequired)
 		: standaloneConstraints(config, fieldPath, constraintValues, baseRequired);
 	const { shouldShow } = snapshot;
-	const fieldHost = mergeFieldGridHost(
-		'grid' in config ? config.grid : undefined,
-		style,
-		resolvedEngine.getLayout().id,
-	);
+	const fieldHost = mergeFieldGridHost('grid' in config ? config.grid : undefined, style, resolvedEngine.getLayout());
 
 	return (
 		<ConstraintElement

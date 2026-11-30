@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { footer, recipes, resolved, undeclared } from '../../../../test-utils/skill-examples/layout/card-recipe';
-import { attributes, containerStyle, theme } from '../../../../test-utils/skill-examples/layout/theme';
+import { attributes, container, theme } from '../../../../test-utils/skill-examples/layout/theme';
 
 test('the theme compiles the grid and the axes into one id and one stylesheet', () => {
 	expect(Object.keys(theme.axes)).toEqual(['size', 'surface', 'tone']);
@@ -11,9 +11,11 @@ test('a child pick lays over the inherited one and becomes data attributes', () 
 	expect(attributes).toEqual({ 'data-se-size': 'compact', 'data-se-tone': 'brand' });
 });
 
-test('a grid is CSS custom properties', () => {
-	expect(Object.keys(containerStyle).every((name) => name.startsWith('--'))).toBe(true);
-	expect(containerStyle).toMatchObject({ '--se-grid-template': 'repeat(2, minmax(0, 1fr))' });
+test('a grid element is the classes, the theme id and CSS custom properties', () => {
+	expect(container.className).toBe('se-grid');
+	expect(container.attributes).toEqual({ 'data-se-theme': theme.id });
+	expect(Object.keys(container.style).every((name) => name.startsWith('--'))).toBe(true);
+	expect(container.style).toMatchObject({ '--se-grid-template': 'repeat(2, minmax(0, 1fr))' });
 });
 
 test('a card recipe outside forms resolves its slots, with the recipe defaults under the view', () => {

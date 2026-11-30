@@ -17,15 +17,19 @@ import type {
 	ElementGridConfig,
 	GridAreaRows,
 	GridAreaTemplates,
+	GridElement,
 	GridBreakpointConfig,
 	GridBreakpointToken,
 	GridGapScale,
 	GridGapToken,
 	GridLayoutConfig,
 	GridOffsetName,
+	GridRoleConfig,
 	GridThemeOptions,
+	GridTracksOptions,
 	GridWidthName,
 	ItemGridBreakpointConfig,
+	ItemRoleConfig,
 	KindOf,
 	LayoutAxes,
 	LayoutInput,
@@ -52,6 +56,7 @@ import type {
 	ResolvedRecipeView,
 	SlotAppearanceAxes,
 	SlotOf,
+	SubgridRoleConfig,
 } from '@/index';
 
 type Root = typeof import('@/index');
@@ -98,11 +103,15 @@ declare const supportedTypes: [
 	GridBreakpointToken,
 	GridGapScale,
 	GridGapToken,
+	GridElement,
 	GridLayoutConfig,
 	GridOffsetName,
+	GridRoleConfig,
 	GridThemeOptions,
+	GridTracksOptions,
 	GridWidthName,
 	ItemGridBreakpointConfig,
+	ItemRoleConfig,
 	KindOf<RecipeProtocol>,
 	LayoutAxes<LayoutTheme>,
 	LayoutInput,
@@ -129,6 +138,7 @@ declare const supportedTypes: [
 	ResolvedRecipeView,
 	SlotAppearanceAxes,
 	SlotOf<RecipeProtocol>,
+	SubgridRoleConfig,
 ];
 
 expectTypeOf<ResolvedAppearanceAxes>().toEqualTypeOf<BuiltInAppearanceAxes>();

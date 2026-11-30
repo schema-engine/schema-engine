@@ -1,5 +1,5 @@
 import type { JsxRenderable } from '@ecopages/jsx';
-import { GRID_CLASS, GRID_SUBGRID_CLASS, getDefaultLayoutTheme, getGridVariables } from '@schema-engine/layout';
+import { getDefaultLayoutTheme, gridElement } from '@schema-engine/layout';
 import { gridTrackItems, type FormEngineRuntime as FormEngine } from '@schema-engine/forms';
 import { resolveFormEngine } from '../../contexts/resolve-form-engine.js';
 import { GridContainer } from './grid-container.js';
@@ -54,23 +54,17 @@ export function ChildGrid(props: ChildGridProps): JsxRenderable {
 	const { engine, class: className, children } = props;
 	const owner = engine ?? resolveFormEngine();
 	const layout = owner?.getLayout() ?? getDefaultLayoutTheme();
-	const classes = `${className ? `${className} ` : ''}se-form-grid ${GRID_CLASS}`;
-	if (props.subgrid) {
-		return (
-			<div class={`${classes} ${GRID_SUBGRID_CLASS}`} data-se-theme={layout.id}>
-				{children}
-			</div>
-		);
-	}
-	return (
-		<GridContainer engine={owner}>
-			<div
-				class={classes}
-				data-se-theme={layout.id}
-				style={getGridVariables(undefined, layout.grid, gridTrackItems(props.elements))}
-			>
-				{children}
-			</div>
-		</GridContainer>
+	const grid = props.subgrid
+		? gridElement(layout, 'grid', { subgrid: true })
+		: gridElement(layout, 'grid', { elements: gridTrackItems(props.elements) });
+	const element = (
+		<div
+			class={`${className ? `${className} ` : ''}se-form-grid ${grid.className}`}
+			{...grid.attributes}
+			style={grid.style}
+		>
+			{children}
+		</div>
 	);
+	return props.subgrid ? element : <GridContainer engine={owner}>{element}</GridContainer>;
 }

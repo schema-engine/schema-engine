@@ -379,7 +379,9 @@ The layout stylesheet knows no domain. It selects only `.se-grid`,
 `.se-grid-item` and `[data-se-theme]`, and there is no alias for another class.
 A renderer adds those two classes beside its own (`se-form-grid se-grid`,
 `se-form-field se-grid-item`) on step grids, field hosts and container inner
-grids; the forms classes stay as styling hooks.
+grids; the forms classes stay as styling hooks. `gridElement(theme, role, config)` is the one writer
+of those classes, `data-se-theme` and the inline custom properties (`role` is `container`, `grid`, `item` or
+`item-container`), which both renderers and any plain DOM host use.
 
 ## Grid theme ownership
 
