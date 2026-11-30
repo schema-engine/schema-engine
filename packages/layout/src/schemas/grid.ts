@@ -195,10 +195,10 @@ const ElementGridPropertiesSchema = z.strictObject({
 		.optional(z.enum(GridOffsetNames))
 		.check(z.describe(`Named empty space before the item (${GridOffsetNames.join(' | ')}).`)),
 	span: z
-		.optional(z.int().check(z.positive()))
+		.optional(z.union([z.int().check(z.positive()), z.literal('all')]))
 		.check(
 			z.describe(
-				'Number of tracks to span, never more than the grid has. Needs a grid with a known track count, so not `columns: "auto"`.',
+				'Number of tracks to span, never more than the grid has, or `"all"` for every track. A number needs a grid with a known track count, so not `columns: "auto"`; `"all"` works in every grid.',
 			),
 		),
 	column: z.optional(z.union([z.number(), z.string()])),

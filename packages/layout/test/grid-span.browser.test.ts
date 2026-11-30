@@ -199,6 +199,74 @@ describe('a numeric span never overflows the grid', () => {
 	});
 });
 
+describe('span all fills the row of any grid', () => {
+	const numeric = { ...NO_GAP, columns: 4, responsive: { md: { columns: 12 } } } as const satisfies GridLayoutConfig;
+	const items: Item[] = [{ grid: { span: 'all' } }, { grid: { span: 1 } }, { grid: { span: 'all' } }];
+
+	test('on a numeric grid in media mode, at the tracks of each width', async () => {
+		for (const [width, tracks] of [
+			[360, 4],
+			[900, 12],
+		] as const) {
+			const {
+				grid,
+				items: placed,
+				box,
+			} = await render({ query: 'media', grid: numeric, items, windowWidth: width });
+			expect(trackCount(grid)).toBe(tracks);
+			expect(box(placed[0] as HTMLElement).width).toBeCloseTo(box(grid).width, 0);
+			expect(box(placed[2] as HTMLElement).width).toBeCloseTo(box(grid).width, 0);
+			expect(box(placed[1] as HTMLElement).width).toBeCloseTo(box(grid).width / tracks, 0);
+			expect(box(placed[2] as HTMLElement).top).toBeGreaterThan(box(placed[1] as HTMLElement).top);
+		}
+	});
+
+	test('on a grid whose tracks follow its container, not the window', async () => {
+		for (const [containerWidth, tracks] of [
+			[360, 4],
+			[960, 12],
+		] as const) {
+			const {
+				grid,
+				items: placed,
+				box,
+			} = await render({ query: 'container', grid: numeric, items, windowWidth: 1200, containerWidth });
+			expect(trackCount(grid)).toBe(tracks);
+			expect(box(placed[0] as HTMLElement).width).toBeCloseTo(box(grid).width, 0);
+			expect(box(placed[1] as HTMLElement).width).toBeCloseTo(box(grid).width / tracks, 0);
+		}
+	});
+
+	test('on a grid of auto columns, where a numeric span cannot count the tracks', async () => {
+		const {
+			grid,
+			items: placed,
+			box,
+		} = await render({
+			query: 'media',
+			grid: { ...NO_GAP, columns: 'auto', minColumnWidth: '100px' },
+			items: [{ grid: { span: 'all' } }, {}, {}],
+			windowWidth: 600,
+		});
+		expect(box(placed[0] as HTMLElement).width).toBeCloseTo(box(grid).width, 0);
+		expect(box(placed[1] as HTMLElement).width).toBeLessThan(box(grid).width);
+	});
+
+	test('on the tracks of a subgrid parent', async () => {
+		const {
+			grid,
+			items: placed,
+			box,
+		} = await render({
+			query: 'media',
+			grid: { ...NO_GAP, columns: 4 },
+			items: [{ subgrid: [{ grid: { span: 'all' }, css: ITEM_HEIGHT }] }],
+			windowWidth: 600,
+		});
+		expect(box(placed[0] as HTMLElement).width).toBeCloseTo(box(grid).width, 0);
+	});
+});
+
 describe('a span inside a subgrid clamps to the tracks of the grid around it', () => {
 	const parent = { ...NO_GAP, columns: 4, responsive: { md: { columns: 12 } } } as const;
 	const subgrid: Item[] = [

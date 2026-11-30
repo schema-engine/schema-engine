@@ -162,10 +162,10 @@ export function spanPlacementIssue(element: unknown): LayoutIssue | undefined {
  *
  * @remarks
  * `columns: 'auto'` makes as many tracks as fit, a count that depends on the container's width and the
- * minimum column width and cannot be computed in CSS, so a span there falls back to one track. Rather than
+ * minimum column width and cannot be computed in CSS, so a numeric span there falls back to one track. Rather than
  * render that silently, each element is checked against every slot where the grid's cascaded `columns` is
  * `'auto'`, with the placement in effect there (the last one a narrower or equal slot set): a span counts, and
- * a wider slot's raw `column` replaces it. The first such slot is reported per element. A grid that draws
+ * a wider slot's raw `column` or `span: 'all'` replaces it. The first such slot is reported per element. A grid that draws
  * `areas` or whose items use named widths has a known count and has no issue.
  *
  * The path starts with the element's index in `elements`, then names the `span` key the author wrote at
@@ -187,8 +187,10 @@ export function gridSpanIssues(grid: unknown, elements: readonly unknown[]): Lay
 	elements.forEach((element, index) => {
 		const placements: Partial<Record<CascadeSlot, { spanPath?: readonly string[] }>> = {};
 		for (const { slot, entry, path } of elementGridSlots(element)) {
-			if (entry.span !== undefined) placements[slot] = { spanPath: [...path, 'span'] };
-			else if (SPAN_EXCLUSIVE_KEYS.some((key) => entry[key] !== undefined)) placements[slot] = {};
+			if (typeof entry.span === 'number') placements[slot] = { spanPath: [...path, 'span'] };
+			else if (entry.span === 'all' || SPAN_EXCLUSIVE_KEYS.some((key) => entry[key] !== undefined)) {
+				placements[slot] = {};
+			}
 		}
 		const offending = cascadeValues(placements).find(({ slot, value }) => autoSlots.has(slot) && value?.spanPath);
 		const spanPath = offending?.value?.spanPath;

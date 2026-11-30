@@ -694,7 +694,7 @@ interface GridItemEntry {
 	area?: string;
 	width?: GridWidthName;
 	offset?: GridOffsetName;
-	span?: number;
+	span?: number | 'all';
 	column?: number | string;
 	row?: number | string;
 	justifySelf?: string;
@@ -812,15 +812,19 @@ function namedColumn({ width, offset }: NamedPlacement): string {
 }
 
 /**
- * `grid-column` for a numeric span: `n` tracks, or the grid's own track count when that is fewer.
+ * `grid-column` for a span: `n` tracks, or the grid's own track count when that is fewer; `all` is the line
+ * before the first track to the line after the last.
  *
  * @remarks
+ * `all` needs no count, so it holds in every `columns` mode, `'auto'` included.
+ *
  * The count is {@link TRACK_COUNT_VARIABLE}, which the item inherits from the grid it sits in, so the clamp
  * changes at the width the grid's template does. `var()` inside `min()` inside a grid line is valid in Chromium,
  * Firefox and WebKit (the browser test of this package measures it); a grid that publishes no count gives
  * one track, never an implicit column.
  */
-function spanColumn(span: number): string {
+function spanColumn(span: number | 'all'): string {
+	if (span === 'all') return '1 / -1';
 	return `span min(${span},var(${TRACK_COUNT_VARIABLE},1))`;
 }
 
