@@ -206,6 +206,7 @@ Validation enforces these rules:
 - A field cannot set `span` together with `width`, `offset`, `column` or `area` in the same slot. Different slots may differ, such as a `width` below `md` and a `span` from `md`.
 - A subgrid takes no `span`, because it spans its parent's full row.
 - `columns: 'auto'` cannot clamp a span. The number of tracks `auto` makes depends on the width and the minimum column width, and CSS cannot compute it, so a span there falls back to one track and validation rejects it at the `span` key, naming the breakpoint where the columns are `auto`. Give the grid a track count instead, per breakpoint, and measure the breakpoints against the card with a container theme: `columns: 4` with `responsive: { sm: { columns: 8 }, md: { columns: 12 } }` grows with the room the card has, which is what `auto` was for.
+- `columns: 'tracks'` has a known count at every width, the one the theme declares for it, so a span clamps there ([Tracks from one declaration](/docs/layout/layout-themes#tracks-from-one-declaration)).
 - A container's own children (a fieldset or array row that is not a subgrid) sit on a grid of their own with one track unless they use `width`, so a `span` there is the whole row. Put `subgrid: true` on the container to size its children against the parent's tracks.
 
 There is no `width: 'auto'`. A field that takes the room its content needs is a track-sizing question, and `columns: 'auto'` with `minColumnWidth` already answers it for the grid.

@@ -5,6 +5,7 @@ import {
 	getGridVariables,
 	type ElementGridConfig,
 	type GridLayoutConfig,
+	type GridThemeOptions,
 } from '@/index';
 
 /**
@@ -43,6 +44,8 @@ interface Case {
 	items: Item[];
 	/** Width of the window the markup renders in. */
 	windowWidth: number;
+	/** Options of the theme's grid beyond the query mode. */
+	themeGrid?: GridThemeOptions;
 	/** Width of the wrapper the grid is measured against; container mode only. */
 	containerWidth?: number;
 }
@@ -56,8 +59,8 @@ interface Rendered {
 
 const ITEM_HEIGHT = 'height:20px';
 
-async function render({ query, grid, items, windowWidth, containerWidth }: Case): Promise<Rendered> {
-	const theme = createLayoutTheme({ grid: { query } });
+async function render({ query, grid, items, windowWidth, containerWidth, themeGrid }: Case): Promise<Rendered> {
+	const theme = createLayoutTheme({ grid: { ...themeGrid, query } });
 	const itemMarkup = (item: Item, index: number): string => {
 		const config = item.subgrid ? { ...item.grid, subgrid: true } : item.grid;
 		const inline = style(getGridItemVariables(config), item.css ?? (item.subgrid ? '' : ITEM_HEIGHT));
@@ -339,6 +342,61 @@ describe('named widths keep their layout', () => {
 		});
 		expect(box(items[1] as HTMLElement).width).toBeCloseTo(box(grid).width, 0);
 	});
+});
+
+describe('a grid that follows the tracks of its theme', () => {
+	const themeGrid = {
+		tracks: { min: '6rem', gap: '0px', counts: { sm: 5, md: 7, lg: 9, xl: 11, '2xl': 13 } },
+	} as const satisfies GridThemeOptions;
+	const grid = { ...NO_GAP, columns: 'tracks' } as const satisfies GridLayoutConfig;
+	const items: Item[] = [{ grid: { span: 'all' } }, { grid: { span: 20 } }, { grid: { span: 2 } }];
+
+	test.each([
+		[300, 1],
+		[520, 5],
+		[720, 7],
+		[1000, 9],
+		[1500, 13],
+	])(
+		'in media mode, a window %ipx wide draws %i tracks and a span never passes them',
+		async (windowWidth, tracks) => {
+			const {
+				grid: element,
+				items: placed,
+				box,
+			} = await render({ query: 'media', grid, items, windowWidth, themeGrid });
+			expect(trackCount(element)).toBe(tracks);
+			expect(box(placed[0] as HTMLElement).width).toBeCloseTo(box(element).width, 0);
+			expect(box(placed[1] as HTMLElement).width).toBeCloseTo(box(element).width, 0);
+			expect(box(placed[2] as HTMLElement).width).toBeCloseTo(
+				(box(element).width / tracks) * Math.min(2, tracks),
+				0,
+			);
+		},
+	);
+
+	test.each([
+		[360, 1],
+		[800, 7],
+	])(
+		'in container mode, a container %ipx wide draws %i tracks whatever the window is',
+		async (containerWidth, tracks) => {
+			const {
+				grid: element,
+				items: placed,
+				box,
+			} = await render({
+				query: 'container',
+				grid,
+				items,
+				windowWidth: 1400,
+				containerWidth,
+				themeGrid,
+			});
+			expect(trackCount(element)).toBe(tracks);
+			expect(box(placed[1] as HTMLElement).width).toBeCloseTo(box(element).width, 0);
+		},
+	);
 });
 
 describe('a span in a grid of auto columns', () => {
