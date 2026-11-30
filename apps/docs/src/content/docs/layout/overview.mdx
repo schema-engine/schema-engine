@@ -167,7 +167,7 @@ Names cover the common cases. Three hatches stay open for the rest, and they wor
 
 ## A layout key in a registration
 
-The grid keys are `zod/mini` schemas (`GridLayoutConfigSchema`, `ElementGridConfigSchema`), so a classic `zod` schema that embeds one has no JSON Schema of its own: its `~standard.jsonSchema` throws in Zod's converter, and `exportTreeSchema` fails with it by default. Pass Zod's `toJSONSchema` as `resolve`, which converts both flavours. The cast is temporary, and [the registry page](/docs/registry/resolve-a-document#the-json-schema-of-the-document) says why.
+The grid keys are `zod/mini` schemas (`GridLayoutConfigSchema`, `ElementGridConfigSchema`), so a classic `zod` schema that embeds one has no JSON Schema of its own: its `~standard.jsonSchema` throws in Zod's converter, and `exportTreeSchema` fails with it by default. Pass a `resolve` that calls Zod's `toJSONSchema`, which converts both flavours, as [the registry page](/docs/registry/resolve-a-document#the-json-schema-of-the-document) explains.
 
 ```ts title="panel.ts"
 import * as z from 'zod';
@@ -188,7 +188,8 @@ const panels = createRegistry('Panel', [
 ]);
 
 export const panelSchema = exportTreeSchema(panels, {
-	resolve: (schema, { io, target }) => z.toJSONSchema(schema as z.core.$ZodType, { io, target }),
+	resolve: (schema, { io, target }) =>
+		schema instanceof z.core.$ZodType ? z.toJSONSchema(schema, { io, target }) : undefined,
 });
 ```
 

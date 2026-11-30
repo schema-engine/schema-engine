@@ -74,7 +74,7 @@ When the document has issues, the failure also carries `tree`, a `PartialNode`, 
 
 ## JSON Schema of a whole document
 
-`exportTreeSchema` writes the JSON Schema of the same tree, composed from each registration's own JSON Schema, and the registry depends on no validator. Each registration's schema is read from `~standard.jsonSchema`, which classic `zod`, ArkType and a hand-written schema that sets it provide. `zod/mini` and Valibot do not, so the default throws a `RegistryError` (`'schema-without-json-schema'`) that names the `$type`, and a classic Zod schema that embeds a `zod/mini` one (every schema of `@schema-engine/layout` is one) throws in Zod's own converter until Zod fixes that upstream. Zod's `toJSONSchema` converts all three, so pass it as `resolve`; the cast is temporary, since `resolve` takes any Standard Schema:
+`exportTreeSchema` writes the JSON Schema of the same tree, composed from each registration's own JSON Schema, and the registry depends on no validator. Each registration's schema is read from `~standard.jsonSchema`, which classic `zod`, ArkType and a hand-written schema that sets it provide. `zod/mini` and Valibot do not, so the default throws a `RegistryError` (`'schema-without-json-schema'`) that names the `$type`, and a classic Zod schema that embeds a `zod/mini` one (every schema of `@schema-engine/layout` is one) throws in that converter, which Zod keeps partial so an app bundles only the flavour it uses. `z.toJSONSchema`, Zod's complete converter, writes all three, so for Zod pass a `resolve` that calls it; `instanceof` narrows the Standard Schema `resolve` receives, and `undefined` lists a schema that is not Zod as an open node:
 
 ```typescript
 import * as z from 'zod/mini';
@@ -96,7 +96,8 @@ const nodes = createRegistry('Node', [
 
 export const documentSchema = exportTreeSchema(nodes, {
 	accepts: ['page'],
-	resolve: (schema, { io, target }) => z.toJSONSchema(schema as z.core.$ZodType, { io, target }),
+	resolve: (schema, { io, target }) =>
+		schema instanceof z.core.$ZodType ? z.toJSONSchema(schema, { io, target }) : undefined,
 });
 ```
 

@@ -251,7 +251,7 @@ A row with its cells in a list reads its texts, and a row without `cells` reads 
 
 ## The JSON Schema of the document
 
-The same registrations describe the document to a tool that is not TypeScript: an editor that completes it, a server that validates what it receives, an AI tool API. `exportTreeSchema` composes the JSON Schema of the whole tree from the registrations' own, so it does not depend on the validator. It reads each schema through `~standard.jsonSchema`, which classic `zod`, a schema library that implements Standard JSON Schema and a hand-written schema provide. `zod/mini` does not, and neither does a classic Zod schema that embeds a mini one: it throws in Zod's own converter (every schema of [`@schema-engine/layout`](/docs/layout/overview) is a mini schema). So for Zod pass `resolve`, as here, where Zod's `toJSONSchema` converts both flavours.
+The same registrations describe the document to a tool that is not TypeScript: an editor that completes it, a server that validates what it receives, an AI tool API. `exportTreeSchema` composes the JSON Schema of the whole tree from the registrations' own, so it does not depend on the validator. It reads each schema through `~standard.jsonSchema`, which classic `zod`, a schema library that implements Standard JSON Schema and a hand-written schema provide. `zod/mini` does not, and a classic Zod schema that embeds a mini one throws in that converter (every schema of [`@schema-engine/layout`](/docs/layout/overview) is a mini schema), since Zod keeps it partial so an app bundles only the flavour it uses. So for Zod pass a `resolve` that calls `z.toJSONSchema`, Zod's complete converter, which writes both flavours.
 
 ```ts title="document-schema.ts"
 import * as z from 'zod/mini';
@@ -260,11 +260,12 @@ import { blocks } from './blocks';
 
 export const documentSchema = exportTreeSchema(blocks, {
 	accepts: ['stack'],
-	resolve: (schema, { io, target }) => z.toJSONSchema(schema as z.core.$ZodType, { io, target }),
+	resolve: (schema, { io, target }) =>
+		schema instanceof z.core.$ZodType ? z.toJSONSchema(schema, { io, target }) : undefined,
 });
 ```
 
-`resolve` receives any Standard Schema and `z.toJSONSchema` takes a Zod one, hence the cast to `z.core.$ZodType`. The cast is temporary: it goes when Zod's default export handles an embedded mini schema (schema-engine/schema-engine#476). A schema that mixes in a layout schema exports the same way, as [Layout](/docs/layout/overview#a-layout-key-in-a-registration) shows. Zod writes a union of primitives as a `type` list, which strict Ajv refuses unless it is created with `allowUnionTypes: true`.
+`resolve` receives any Standard Schema and `z.toJSONSchema` takes a Zod one, so `instanceof z.core.$ZodType` narrows it, and a schema that is not Zod returns `undefined`, which lists it as an open node. A schema that mixes in a layout schema exports the same way, as [Layout](/docs/layout/overview#a-layout-key-in-a-registration) shows. Zod writes a union of primitives as a `type` list, which strict Ajv refuses unless it is created with `allowUnionTypes: true`.
 
 The document has one definition per `$type` under `$defs`, and the root is the union of `accepts`. Only the slot of each child path is replaced, by the union of what it accepts, so what the schema says about the list (`required`, `minItems`, `maxItems`) stays. The `stack` of this page exports as:
 

@@ -1178,7 +1178,7 @@ describe('exportTreeSchema', () => {
 	});
 	describe('Scenario: Zod exports through its own converter', () => {
 		const resolve: Resolve = (schema, { io, target }) =>
-			classic.toJSONSchema(schema as classic.core.$ZodType, { io, target });
+			schema instanceof classic.core.$ZodType ? classic.toJSONSchema(schema, { io, target }) : undefined;
 		const nodes = createRegistry('Node', [
 			{
 				$type: 'panel',
