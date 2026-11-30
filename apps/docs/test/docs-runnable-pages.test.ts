@@ -105,10 +105,10 @@ describe('registry pages', () => {
 	});
 });
 
-describe('the JSON Schema export of a Zod registry', () => {
-	const propertiesOf = (document: Record<string, unknown>, type: string) =>
-		(document.$defs as Record<string, { properties: Record<string, unknown> }>)[type]!.properties;
+const propertiesOf = (document: Record<string, unknown>, type: string) =>
+	(document.$defs as Record<string, { properties: Record<string, unknown> }>)[type]!.properties;
 
+describe('the JSON Schema export of a Zod registry', () => {
 	test('registry/resolve-a-document writes the mini schemas of its blocks in full', () => {
 		const { documentSchema } = titledRunner('registry/resolve-a-document', packages).load('document-schema.ts') as {
 			documentSchema: Record<string, unknown>;
