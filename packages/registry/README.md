@@ -74,7 +74,7 @@ When the document has issues, the failure also carries `tree`, a `PartialNode`, 
 
 ## JSON Schema of a whole document
 
-`exportTreeSchema` writes the JSON Schema of the same tree, composed from each registration's own JSON Schema, so Zod, Valibot, ArkType and a hand-written schema export the same way and the registry depends on none of them. Each registration's schema is read from `~standard.jsonSchema`; pass `resolve` for a library that does not provide it, or to prefer another converter:
+`exportTreeSchema` writes the JSON Schema of the same tree, composed from each registration's own JSON Schema, and the registry depends on no validator. Each registration's schema is read from `~standard.jsonSchema`, which classic `zod`, ArkType and a hand-written schema that sets it provide. `zod/mini` and Valibot do not, so by default their registrations are listed as open objects, and a classic Zod schema that embeds a `zod/mini` one (every schema of `@schema-engine/layout` is one) throws in Zod's own converter until Zod fixes that upstream. Zod's `toJSONSchema` converts all three, so pass it as `resolve`; the cast is temporary, since `resolve` takes any Standard Schema:
 
 ```typescript
 import * as z from 'zod/mini';
@@ -96,12 +96,11 @@ const nodes = createRegistry('Node', [
 
 export const documentSchema = exportTreeSchema(nodes, {
 	accepts: ['page'],
-	resolve: (schema, { io, target }) =>
-		schema instanceof z.core.$ZodType ? z.toJSONSchema(schema, { io, target }) : undefined,
+	resolve: (schema, { io, target }) => z.toJSONSchema(schema as z.core.$ZodType, { io, target }),
 });
 ```
 
-The result is `{ $schema, $defs, anyOf }`: one definition per `$type`, and the root as the union of `accepts` (every `$type` without it). Only the slot of each child path is replaced, by the union of what it accepts, so `required`, `minItems` and `maxItems` stay. A slot the walk cannot reach (behind `allOf`, a `$ref` or a union, or inside a schema with an `$id` (`id` for draft-04) of its own) throws a `RegistryError`.
+The result is `{ $schema, $defs, anyOf }`: one definition per `$type`, and the root as the union of `accepts` (every `$type` without it). Only the slot of each child path is replaced, by the union of what it accepts, so `required`, `minItems` and `maxItems` stay. A slot the walk cannot reach (behind `allOf`, a `$ref` or a union, or inside a schema with an `$id` (`id` for draft-04) of its own) throws a `RegistryError`. Zod writes a union of primitives as a `type` list (`type: ['string', 'number']`), which is valid JSON Schema, but strict Ajv refuses it unless it is created with `allowUnionTypes: true`.
 
 ## Errors
 
