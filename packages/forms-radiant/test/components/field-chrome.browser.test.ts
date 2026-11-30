@@ -7,13 +7,12 @@ import { defineInput, BaseFieldSchema } from '@schema-engine/forms';
 import { ConfiguredRuiForm } from '@/adapters/radiant/rui-form-shell';
 import { FormRenderer } from '@/components/internals/form-renderer';
 import { FieldGroup } from '@/elements/field-group';
-import type { FormFieldElement } from '@/elements/form-field';
 import { InputFieldExtensionSchema } from '@/elements/inputs/form-input.types';
 import { TextareaFieldExtensionSchema } from '@/elements/inputs/form-textarea.types';
 import { renderWithOwningFormEngine } from '@/contexts/form-engine-owner';
 import { createRadiantFormEngine } from '@/registries/builder-registry';
 import { schemaFormRegistrations } from '@/registrations';
-import { mountField } from './mount-field';
+import { fieldOf, mountField } from './mount-field';
 
 afterEach(() => document.body.replaceChildren());
 
@@ -162,8 +161,7 @@ test('a constraint-required choice shows the required marker', async () => {
 		},
 		{ $type: 'input', id: 'toggle', name: 'toggle', label: 'Toggle' },
 	]);
-	const fields = [...host.querySelectorAll<FormFieldElement>('se-field')];
-	const plan = fields.find((field) => field.name === 'plan')!;
+	const plan = fieldOf(host, 'plan');
 	const marker = plan.querySelector('[data-se-required-marker]')!;
 	expect(marker.hasAttribute('hidden')).toBe(true);
 
@@ -219,7 +217,7 @@ async function mountNote(rules?: Record<string, unknown>[]) {
 
 test('a constraint alone makes a FieldGroup field required, in its marker and its aria-required', async () => {
 	const host = await mountNote();
-	const field = host.querySelector<FormFieldElement>('se-field[name="note"]')!;
+	const field = fieldOf(host, 'note');
 	const marker = field.querySelector('[data-se-required-marker]')!;
 	const control = field.querySelector('input')!;
 	expect(marker.hasAttribute('hidden')).toBe(true);
@@ -237,7 +235,7 @@ test('a constraint alone makes a FieldGroup field required, in its marker and it
 
 test('an authored requirement stays shown whatever the constraints say', async () => {
 	const host = await mountNote([{ $type: 'required' }]);
-	const field = host.querySelector<FormFieldElement>('se-field[name="note"]')!;
+	const field = fieldOf(host, 'note');
 	const marker = field.querySelector('[data-se-required-marker]')!;
 	const control = field.querySelector('input')!;
 	expect(marker.hasAttribute('hidden')).toBe(false);

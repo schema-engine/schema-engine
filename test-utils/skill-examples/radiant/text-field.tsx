@@ -12,7 +12,7 @@ const TextFieldSchema = z.extend(BaseFieldSchema, {
 
 function TextField(config: z.output<typeof TextFieldSchema>) {
 	return (
-		<FormField name={config.name}>
+		<FormField>
 			<RuiLabel htmlFor={config.id}>{config.label}</RuiLabel>
 			<RuiInput id={config.id} name={config.name} type={config.inputType} />
 			<RuiFieldError />

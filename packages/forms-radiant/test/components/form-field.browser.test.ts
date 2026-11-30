@@ -16,7 +16,6 @@ function mountField(required: boolean) {
 		jsx(ConfiguredRuiForm, {
 			config,
 			children: FormField({
-				name: 'email',
 				required,
 				children: jsx('input', { name: 'email', 'data-rui-control': '', 'data-rui-control-type': 'text' }),
 			}),
@@ -50,7 +49,7 @@ test('a field the config does not require announces nothing and carries no rules
 
 test('a field restores its required state from the attribute when the rules property did not survive', async () => {
 	const host = document.createElement('div');
-	host.innerHTML = `<rui-form><form data-ref="form" novalidate><se-field name="email" data-se-required><input name="email" data-rui-control /></se-field></form></rui-form>`;
+	host.innerHTML = `<rui-form><form data-ref="form" novalidate><se-field data-se-required><input name="email" data-rui-control /></se-field></form></rui-form>`;
 	document.body.append(host);
 	const field = host.querySelector<FormFieldElement>('se-field')!;
 	await expect.poll(() => field.required).toBe(true);

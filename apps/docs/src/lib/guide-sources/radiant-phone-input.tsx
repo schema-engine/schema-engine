@@ -248,7 +248,6 @@ registerFieldControl('se-phone-input', {
 	write: (host, value) => {
 		Reflect.set(host, 'value', toText(value));
 	},
-	submission: 'host',
 });
 
 export function FormPhoneInput(config: PhoneInputFieldOutput) {

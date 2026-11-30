@@ -5,9 +5,8 @@ import { defineInput, type ConstraintLogic } from '@schema-engine/forms';
 import type { ConstraintElement } from '@/components/internals/constraint-element';
 import { createRoot } from '@ecopages/jsx/client';
 import { FormController } from '@/adapters/radiant/controller';
-import { containerOf } from './mount-field';
+import { containerOf, fieldOf, hasFieldOf, isFieldDisabled } from './mount-field';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import type { FormFieldElement } from '@/elements/form-field';
 import { createRadiantFormEngine } from '@/registries/builder-registry';
 import { schemaFormRegistrations } from '@/registrations';
 import { anyValue } from '../lib/any-value';
@@ -44,10 +43,10 @@ test('authored disabled survives live constraints', async () => {
 	const form = new FormController(host.querySelector('rui-form')!);
 	try {
 		await expect.poll(() => form.container).toBeTruthy();
-		const field = host.querySelector<FormFieldElement>('se-field[name="ref"]')!;
+		const field = fieldOf(host, 'ref');
 		containerOf(form.host).setValue('mode', 'manual');
 		await expect.poll(() => host.querySelector('se-constraint')?.hasAttribute('hidden')).toBe(true);
-		expect(field.disabled).toBe(true);
+		expect(isFieldDisabled(field)).toBe(true);
 	} finally {
 		root.unmount();
 		host.remove();
@@ -83,11 +82,10 @@ async function mountFieldSet(fieldSet: Record<string, unknown>) {
 	root.render(FormRenderer({ config, engine }));
 	const form = new FormController(host.querySelector('rui-form')!);
 	await expect.poll(() => form.container).toBeTruthy();
-	const field = (name: string) => host.querySelector<FormFieldElement>(`se-field[name="address.${name}"]`)!;
+	const field = (name: string) => fieldOf(host, `address.${name}`);
 	return {
 		form,
-		street: field('street'),
-		city: field('city'),
+		field,
 		wrapper: host.querySelector<HTMLElement>('[data-se-constraint-field="address"]')!,
 		cleanup: () => {
 			root.unmount();
@@ -97,36 +95,36 @@ async function mountFieldSet(fieldSet: Record<string, unknown>) {
 }
 
 test('a child keeps its own disabled state after live constraints', async () => {
-	const { form, street, city, wrapper, cleanup } = await mountFieldSet({
+	const { form, field, wrapper, cleanup } = await mountFieldSet({
 		constraints: [{ field: 'mode', operator: 'equals', value: 'hide', $type: 'hide' }],
 	});
 	try {
 		containerOf(form.host).setValue('mode', 'hide');
 		await expect.poll(() => wrapper.hidden).toBe(true);
-		expect(street.disabled).toBe(true);
-		expect(city.disabled).toBe(false);
+		expect(isFieldDisabled(field('street'))).toBe(true);
+		expect(isFieldDisabled(field('city'))).toBe(false);
 	} finally {
 		cleanup();
 	}
 });
 
 test('a constraint disable on a fieldset reaches every child it owns', async () => {
-	const { form, street, city, cleanup } = await mountFieldSet({
+	const { form, field, cleanup } = await mountFieldSet({
 		constraints: [{ field: 'mode', operator: 'equals', value: 'lock', $type: 'disable' }],
 	});
 	try {
 		containerOf(form.host).setValue('mode', 'lock');
-		await expect.poll(() => city.disabled).toBe(true);
+		await expect.poll(() => isFieldDisabled(field('city'))).toBe(true);
 		containerOf(form.host).setValue('mode', 'open');
-		await expect.poll(() => city.disabled).toBe(false);
-		expect(street.disabled).toBe(true);
+		await expect.poll(() => isFieldDisabled(field('city'))).toBe(false);
+		expect(isFieldDisabled(field('street'))).toBe(true);
 	} finally {
 		cleanup();
 	}
 });
 
 test('a constrained child inside a constrained fieldset keeps the fieldset disable', async () => {
-	const { form, city, cleanup } = await mountFieldSet({
+	const { form, field, cleanup } = await mountFieldSet({
 		constraints: [{ field: 'mode', operator: 'equals', value: 'lock', $type: 'disable' }],
 		elements: [
 			{
@@ -139,36 +137,36 @@ test('a constrained child inside a constrained fieldset keeps the fieldset disab
 	});
 	try {
 		containerOf(form.host).setValue('mode', 'lock');
-		await expect.poll(() => city.disabled).toBe(true);
+		await expect.poll(() => isFieldDisabled(field('city'))).toBe(true);
 	} finally {
 		cleanup();
 	}
 });
 
 test('a fieldset require reaches its children and releases them', async () => {
-	const { form, city, cleanup } = await mountFieldSet({
+	const { form, field, cleanup } = await mountFieldSet({
 		constraints: [{ field: 'mode', operator: 'equals', value: 'need', $type: 'require' }],
 	});
 	try {
 		containerOf(form.host).setValue('mode', 'need');
-		await expect.poll(() => city.required).toBe(true);
+		await expect.poll(() => field('city').required).toBe(true);
 		containerOf(form.host).setValue('mode', 'open');
-		await expect.poll(() => city.required).toBeFalsy();
+		await expect.poll(() => field('city').required).toBeFalsy();
 	} finally {
 		cleanup();
 	}
 });
 
 test('a child keeps its own required marker after live constraints', async () => {
-	const { form, city, wrapper, cleanup } = await mountFieldSet({
+	const { form, field, wrapper, cleanup } = await mountFieldSet({
 		constraints: [{ field: 'mode', operator: 'equals', value: 'hide', $type: 'hide' }],
 		elements: [{ $type: 'input', id: 'city', name: 'city', label: 'City', rules: [{ $type: 'required' }] }],
 	});
 	try {
 		containerOf(form.host).setValue('mode', 'hide');
 		await expect.poll(() => wrapper.hidden).toBe(true);
-		expect(city.querySelector('[data-se-required-marker]')?.hasAttribute('hidden')).toBe(false);
-		expect(city.required).toBeTruthy();
+		expect(field('city').querySelector('[data-se-required-marker]')?.hasAttribute('hidden')).toBe(false);
+		expect(field('city').required).toBeTruthy();
 	} finally {
 		cleanup();
 	}
@@ -208,13 +206,13 @@ test('a row field of an authored disabled array stays disabled after live constr
 	const form = new FormController(host.querySelector('rui-form')!);
 	try {
 		await expect.poll(() => form.container).toBeTruthy();
-		const email = () => host.querySelector<FormFieldElement>('se-field[name="contacts.0.email"]');
-		await expect.poll(() => email()).not.toBeNull();
+		const email = () => fieldOf(host, 'contacts.0.email');
+		await expect.poll(() => hasFieldOf(host, 'contacts.0.email')).toBe(true);
 
 		containerOf(form.host).setValue('contacts.0.phone', 'hide');
 
 		await expect.poll(() => email()!.closest<HTMLElement>('[data-se-constraint-field]')!.hidden).toBe(true);
-		expect(email()!.disabled).toBe(true);
+		expect(isFieldDisabled(email()!)).toBe(true);
 	} finally {
 		root.unmount();
 		host.remove();
@@ -283,11 +281,10 @@ async function mountNestedWrappers() {
 	root.render(FormRenderer({ config, engine, defaultValues: { rows: [{ label: '', box: { city: '' } }] } }));
 	const form = new FormController(host.querySelector('rui-form')!);
 	await expect.poll(() => form.container).toBeTruthy();
-	const city = () => host.querySelector<FormFieldElement>('se-field[name="rows.0.box.city"]');
-	await expect.poll(() => city()).not.toBeNull();
+	await expect.poll(() => hasFieldOf(host, 'rows.0.box.city')).toBe(true);
 	return {
 		form,
-		city: city()!,
+		city: fieldOf(host, 'rows.0.box.city'),
 		cleanup: () => {
 			root.unmount();
 			host.remove();
@@ -298,11 +295,11 @@ async function mountNestedWrappers() {
 test.each(wrapperSources)('a field takes the disable of the %s wrapper around it and releases it', async (source) => {
 	const { form, city, cleanup } = await mountNestedWrappers();
 	try {
-		expect(city.disabled).toBe(false);
+		expect(isFieldDisabled(city)).toBe(false);
 		containerOf(form.host).setValue(`ctl.lock${source}`, 'x');
-		await expect.poll(() => city.disabled).toBe(true);
+		await expect.poll(() => isFieldDisabled(city)).toBe(true);
 		containerOf(form.host).setValue(`ctl.lock${source}`, '');
-		await expect.poll(() => city.disabled).toBe(false);
+		await expect.poll(() => isFieldDisabled(city)).toBe(false);
 	} finally {
 		cleanup();
 	}
@@ -331,19 +328,19 @@ test('a field keeps the union of its wrappers while one of them releases', async
 			containerOf(form.host).setValue(`ctl.lock${source}`, 'x');
 			containerOf(form.host).setValue(`ctl.need${source}`, 'x');
 		}
-		await expect.poll(() => city.disabled && city.required === true).toBe(true);
+		await expect.poll(() => isFieldDisabled(city) && city.required === true).toBe(true);
 
 		containerOf(form.host).setValue('ctl.lockArray', '');
 		containerOf(form.host).setValue('ctl.needArray', '');
 		containerOf(form.host).setValue('ctl.lockBox', '');
 		containerOf(form.host).setValue('ctl.needBox', '');
 		await new Promise((resolve) => setTimeout(resolve, 50));
-		expect(city.disabled).toBe(true);
+		expect(isFieldDisabled(city)).toBe(true);
 		expect(city.required).toBe(true);
 
 		containerOf(form.host).setValue('ctl.lockCity', '');
 		containerOf(form.host).setValue('ctl.needCity', '');
-		await expect.poll(() => city.disabled).toBe(false);
+		await expect.poll(() => isFieldDisabled(city)).toBe(false);
 		expect(city.required).toBeFalsy();
 	} finally {
 		cleanup();
@@ -375,7 +372,7 @@ async function mountRequireOnDependent() {
 	root.render(FormRenderer({ config, engine }));
 	const form = new FormController(host.querySelector('rui-form')!);
 	await expect.poll(() => form.container).toBeTruthy();
-	const code = host.querySelector<FormFieldElement>('se-field[name="code"]')!;
+	const code = fieldOf(host, 'code');
 	return {
 		form,
 		code,
@@ -482,7 +479,7 @@ test('a require released on a touched field clears its error', async () => {
 		},
 	]);
 	try {
-		const code = host.querySelector<FormFieldElement>('se-field[name="code"]')!;
+		const code = fieldOf(host, 'code');
 		form.container!.blur('code');
 		containerOf(form.host).setValue('mode', 'need');
 		await expect.poll(() => containerOf(form.host).getSnapshot().errors.code).toBeTruthy();

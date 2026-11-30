@@ -5,12 +5,19 @@ import {
 	type ElementGridConfig,
 } from '@schema-engine/layout';
 import { RuiFieldElement, type RuiFieldProps } from '@ecopages/radiant-ui/field';
+import { findFieldControl, RUI_CONTROL_CONNECT_EVENT } from '@ecopages/radiant-ui/form';
 import type { JsxCustomElementAttributes } from '@ecopages/jsx';
 import { mergeFieldGridHost } from '../hooks/grid-styles.js';
-import { bindTo, customElement, onUpdated, prop, state } from '@ecopages/radiant';
+import { bindTo, customElement, onEvent, onUpdated, prop, state } from '@ecopages/radiant';
 import { onContextUpdate } from '@ecopages/radiant/context';
 import { selectFieldState, type FormStateContainer } from '@schema-engine/forms/state-container';
 import { formInstanceContext, type FormInstanceContextValue } from '../contexts/form-instance-context.js';
+
+/** The name a control carries, which is its path: its `name` property, then its `name` attribute. */
+function controlName(control: HTMLElement): string {
+	const own = Reflect.get(control, 'name');
+	return ((typeof own === 'string' && own) || control.getAttribute('name') || '').trim();
+}
 
 /** RuiField's registration and presentation, restoring the required state and defaults. */
 @customElement('se-field')
@@ -68,23 +75,30 @@ export class FormFieldElement extends RuiFieldElement {
 		super.disconnectedCallback();
 	}
 
+	@onEvent({ selector: '*', type: RUI_CONTROL_CONNECT_EVENT })
+	onControlAnnounced(): void {
+		this.applyConstraint();
+	}
+
 	/**
 	 * Applies what the form's constraints say about this field: the container's state at its path.
 	 *
 	 * @remarks
-	 * The state already has the authored `disabled` of the field and of the containers around it, and the
-	 * `require` and `disable` constraints of those containers, folded in by the engine, so the field only follows
-	 * it. A field the state never disabled keeps what render gave it, and one it released goes back to enabled.
+	 * The path is the name its control carries, and `disabled` is written on that control, because Radiant UI's field
+	 * names and disables nothing itself. The state already has the authored `disabled` of the field and of the
+	 * containers around it, and the `require` and `disable` constraints of those containers, folded in by the engine,
+	 * so the field only follows it. A field the state never disabled keeps what render gave it, and one it released
+	 * goes back to enabled. The attribute is the channel, so a control that has not upgraded yet reads it when it does.
 	 * Validating a field whose requirement changed is the state container's.
 	 */
 	private applyConstraint(): void {
 		const { container } = this;
 		if (!container) return;
-		const { disabled, required } = selectFieldState(
-			container.getSnapshot(),
-			this.getAttribute('name') ?? this.name,
-		);
-		if (disabled || this.constrainedDisabled) this.disabled = disabled;
+		const control = findFieldControl(this);
+		const name = control ? controlName(control) : '';
+		if (!control || !name) return;
+		const { disabled, required } = selectFieldState(container.getSnapshot(), name);
+		if (disabled || this.constrainedDisabled) control.toggleAttribute('disabled', disabled);
 		this.constrainedDisabled = disabled;
 		this.showRequired(required || this.authoredRequired);
 	}

@@ -96,10 +96,8 @@ export function FieldGroup(props: FieldGroupProps) {
 
 	return (
 		<FormField
-			name={config.name}
 			required={authoredRequired}
 			defaultValueData={defaultValue !== undefined ? JSON.stringify(defaultValue) : undefined}
-			disabled={config.disabled}
 			class={config.className}
 			grid={config.grid}
 			style={config.style}
