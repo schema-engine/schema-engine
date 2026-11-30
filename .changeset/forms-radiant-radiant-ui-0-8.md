@@ -2,7 +2,7 @@
 '@schema-engine/forms-radiant': minor
 ---
 
-The package needs `@ecopages/radiant-ui` 0.8.1 or later: its peer range rises from `>=0.6.2` to `>=0.8.1`, and those for `@ecopages/radiant`, `@ecopages/jsx` and `@ecopages/signals` from `>=0.12.0` to `>=0.15.1`.
+The package needs `@ecopages/radiant-ui` 0.8.2 or later: its peer range rises from `>=0.6.2` to `>=0.8.2`, and those for `@ecopages/radiant`, `@ecopages/jsx` and `@ecopages/signals` from `>=0.12.0` to `>=0.15.1`.
 
 The name and the disabled state of a field live on its control, as Radiant UI 0.8 reads them. `FormField` and `FormFieldElement` lose `name` and `disabled`: the field finds its control, registers it with the form under the control's `name`, and writes nothing onto it except the `disabled` attribute, when a `disable` or `enable` constraint or a disabled container around the field changes it. A custom control follows its `disabled` attribute. A custom element does not need the field to name it, but it must carry its own `name`: a control with no name is not registered with the form, and Radiant UI warns about it once in development. A custom control reflects its `name` property to the attribute, so renaming it moves its registration at once.
 
