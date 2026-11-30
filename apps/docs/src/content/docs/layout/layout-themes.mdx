@@ -46,13 +46,14 @@ export const theme = createLayoutTheme({
 
 Both halves are optional: `createLayoutTheme()` is the library default.
 
-| Grid option      | Default                                                                                                                                         | Notes                                                                                                                                                             |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `breakpoints`    | `sm` 40rem, `md` 48rem, `lg` 64rem, `xl` 80rem, `2xl` 96rem                                                                                     | Overrides only the names you give. Thresholds must keep the order `sm <= md <= lg <= xl <= 2xl`; `rem` and `em` are compared at a 16px root.                      |
-| `gap`            | `none` 0, `compact` 0.5rem, `default` `var(--space-stack, 1rem)`, `loose` `var(--space-block-lg, 1.5rem)`, `wide` `var(--space-block-xl, 2rem)` | Overrides only the tokens you give. A form picks a token with `grid.gap`, `gapX` or `gapY`.                                                                       |
-| `minColumnWidth` | `15.625rem`                                                                                                                                     | Used by `columns: 'auto'` grids.                                                                                                                                  |
-| `responsive`     | none                                                                                                                                            | Gap tokens that change from a breakpoint up. Breakpoint-major, like a form's own `responsive`: one entry per width, listing the tokens that change there.         |
-| `query`          | `'media'`                                                                                                                                       | What the breakpoints measure: the window (`'media'`) or the grid's own wrapper (`'container'`). See [Follow the container](#follow-the-container-not-the-window). |
+| Grid option      | Default                                                                                                                                         | Notes                                                                                                                                                                                                       |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `breakpoints`    | `sm` 40rem, `md` 48rem, `lg` 64rem, `xl` 80rem, `2xl` 96rem                                                                                     | Overrides only the names you give. Thresholds must keep the order `sm <= md <= lg <= xl <= 2xl`; `rem` and `em` are compared at a 16px root.                                                                |
+| `gap`            | `none` 0, `compact` 0.5rem, `default` `var(--space-stack, 1rem)`, `loose` `var(--space-block-lg, 1.5rem)`, `wide` `var(--space-block-xl, 2rem)` | Overrides only the tokens you give. A form picks a token with `grid.gap`, `gapX` or `gapY`.                                                                                                                 |
+| `minColumnWidth` | `15.625rem`                                                                                                                                     | Used by `columns: 'auto'` grids.                                                                                                                                                                            |
+| `tracks`         | none                                                                                                                                            | Track width, gap and a track count per breakpoint, from which the breakpoints are derived. It replaces `breakpoints`: setting both throws. See [Tracks from one declaration](#tracks-from-one-declaration). |
+| `responsive`     | none                                                                                                                                            | Gap tokens that change from a breakpoint up. Breakpoint-major, like a form's own `responsive`: one entry per width, listing the tokens that change there.                                                   |
+| `query`          | `'media'`                                                                                                                                       | What the breakpoints measure: the window (`'media'`) or the grid's own wrapper (`'container'`). See [Follow the container](#follow-the-container-not-the-window).                                           |
 
 `appearance` is the list of axes. It defaults to `builtInAxes` (`size` and `surface`); a list without `builtInAxes` has neither. A later axis with the same `$type` replaces the earlier one, so `[...builtInAxes, mine]` adds an axis and, when `mine` is named `size`, overrides the built-in one. Write the list inline, or `as const`: a list kept in a plain variable widens, and typed `defineForm` stops narrowing axis values.
 
@@ -72,6 +73,32 @@ export const theme = createLayoutTheme({
 ```
 
 The built-in `size` axis reads `--se-space-compact` and its siblings, so this retunes its compact and comfortable values for this theme only. A hook can also set a token directly (`compact: { '--se-space': '0.25rem' }`). An axis or value the theme does not have throws, and the tokens follow the rules of `defineAxis`. The hooks are part of the theme's identity, so two themes that differ only in them have different ids and cannot share a stylesheet by accident.
+
+## Tracks from one declaration
+
+Spans clamp to the number of tracks a grid has, and a numeric `columns` is the only grid that says how many. When the tracks are meant to be at least `6rem` wide and a grid should have as many as fit, declare the tracks once and let the theme derive both the breakpoints and the counts:
+
+```ts
+import { createLayoutTheme } from '@schema-engine/layout';
+
+export const theme = createLayoutTheme({
+	grid: {
+		tracks: { min: '6rem', gap: '0.5rem', counts: { sm: 5, md: 7, lg: 9, xl: 11, '2xl': 13 } },
+	},
+});
+```
+
+Each breakpoint starts at the width its tracks need, `n * min + (n - 1) * gap`: here `sm` is `32rem`, `md` `45rem`, `lg` `58rem`, `xl` `71rem` and `2xl` `84rem`. A grid opts in with `columns: 'tracks'`, and has one track below `sm`, five from `sm`, seven from `md`, and so on, so a `span` clamps to the count of the width the grid is at:
+
+```ts
+export const grid = { columns: 'tracks' } as const;
+export const fields = [
+	{ $type: 'input', id: 'title', name: 'title', grid: { span: 'all' } },
+	{ $type: 'input', id: 'osc', name: 'osc', grid: { span: 4 } },
+];
+```
+
+A grid either follows the theme's tracks or sets its own `columns`; a grid that sets a number or `'auto'` keeps that meaning, and `columns: 'tracks'` can start or stop at any breakpoint of `responsive`. A theme has one set of breakpoint widths, from one source, so `tracks` and `breakpoints` cannot be combined (a type error, and a throw). `min` and `gap` are px, rem or em lengths, not `var()` or `calc()`, since the widths are computed. `gap` is a static length: the largest gap the grid renders, so a grid whose gap token is smaller at a narrow width still has room for that gap at the width where it gets its next track. A grid that sets `columns: 'tracks'` under a theme with no `tracks` throws when its variables are written.
 
 ## Inline or compiled
 

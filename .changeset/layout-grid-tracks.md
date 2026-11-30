@@ -1,0 +1,18 @@
+---
+'@schema-engine/layout': patch
+---
+
+A theme derives its breakpoints and track counts from one `grid.tracks` declaration, and a grid follows it with `columns: 'tracks'`, so spans clamp to the tracks a width really has. `tracks` is `{ min, gap, counts }`: each breakpoint starts at `n * min + (n - 1) * gap` for its count `n`, and a grid has one track below `sm`. `tracks` and `breakpoints` cannot be combined (a type error, and a throw), `gap` is a static length (the largest gap the grid renders), and a grid that sets a number or `'auto'` keeps that meaning.
+
+```ts
+import { createLayoutTheme } from '@schema-engine/layout';
+
+// Before: hand-built breakpoint widths, and a matching `columns` ladder on every grid.
+// After: one declaration.
+const theme = createLayoutTheme({
+	grid: { tracks: { min: '6rem', gap: '0.5rem', counts: { sm: 5, md: 7, lg: 9, xl: 11, '2xl': 13 } } },
+});
+const grid = { columns: 'tracks' } as const;
+```
+
+`getGridVariables` throws for a grid with `columns: 'tracks'` under a theme that declares no `tracks`.
