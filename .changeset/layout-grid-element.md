@@ -18,11 +18,12 @@ const item = gridElement(theme, 'item', { grid: { span: 'all' } });
 </div>;
 ```
 
-Breaking in forms-radiant: the third parameter of `mergeFieldGridHost(grid?, style?, theme?)` is the layout theme, no longer its id, because the helper reads the theme to write the host.
+Breaking in forms-radiant: the third parameter of `mergeFieldGridHost(grid?, style?, theme?)` is the layout theme, no longer its id, because the helper reads the theme to write the host. It also returns the host's grid `className` (`se-grid-item`, and `se-subgrid` for a host that sets `grid.subgrid`), so a custom element puts it beside its own classes instead of writing `GRID_ITEM_CLASS` itself.
 
 ```ts
 // Before
 mergeFieldGridHost(grid, style, engine.getLayout().id);
 // After
-mergeFieldGridHost(grid, style, engine.getLayout());
+const host = mergeFieldGridHost(grid, style, engine.getLayout());
+// <div class={`se-form-field ${host.className}`} data-se-theme={host.themeId} style={host.style} />
 ```
