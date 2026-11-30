@@ -13,7 +13,13 @@ import { onContextUpdate } from '@ecopages/radiant/context';
 import { selectFieldState, type FormStateContainer } from '@schema-engine/forms/state-container';
 import { formInstanceContext, type FormInstanceContextValue } from '../contexts/form-instance-context.js';
 
-/** The name a control carries, which is its path: its `name` property, then its `name` attribute. */
+/**
+ * The name a control carries, which is its path: its `name` property, then its `name` attribute.
+ *
+ * @remarks
+ * The same rule as Radiant UI's `readControlName`, which the field registers the control under but
+ * `@ecopages/radiant-ui/form` does not export yet.
+ */
 function controlName(control: HTMLElement): string {
 	const own = Reflect.get(control, 'name');
 	return ((typeof own === 'string' && own) || control.getAttribute('name') || '').trim();

@@ -9,7 +9,7 @@ import { FieldGroup } from '@schema-engine/forms-radiant/primitives';
 
 render: (config) => (
 	<FieldGroup config={config}>
-		<x-tone name={config.name} id={config.id} />
+		<x-tone name={config.name} id={config.id} disabled={config.disabled} />
 	</FieldGroup>
 );
 ```
