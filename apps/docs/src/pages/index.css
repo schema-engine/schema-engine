@@ -96,12 +96,16 @@
 	flex: 1 1 0;
 }
 
-.home-preview__body:has(.docs-form-renderer-preview) {
-	@apply bg-muted;
+/*
+ * The window chrome frames the live form, so the demo stage gives up its own frame and its surface fills the body.
+ */
+.home-preview__body:has(.docs-demo-stage) {
+	background: var(--surface);
 }
 
-.home-preview__body .docs-form-renderer-preview {
-	@apply rounded-none;
+.home-preview__body .docs-demo-stage {
+	border: 0;
+	border-radius: 0;
 }
 
 .home-main {
