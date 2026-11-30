@@ -244,9 +244,18 @@ The street sits under `first` and the city under `last`, and `half` inside the f
 
 Both renderers draw a subgrid fieldset as a `div` with `role="group"`, labelled by its legend through `aria-labelledby`, instead of a `<fieldset>`: Chromium lays a fieldset's content out in an anonymous box that does not take the parent's tracks. Assistive technology gets the same named group, and the legend is a heading row at the top of the box rather than a gap in its border. Browsers have supported subgrid since 2023 (Chrome and Edge 117, Safari 16, Firefox 71). Under a layout theme that queries the container, a subgrid has no wrapper of its own and its breakpoints follow the container of the grid it sits in; [Layout themes](/docs/layout/layout-themes#follow-the-container-not-the-window) has the markup rules for hand-written containers.
 
+### Subgrid or container-derived tracks
+
+Two ways line fields up across boxes, and each has limits. A subgrid takes the parent's tracks; a container theme gives each grid tracks from its own box's width. Choose with these facts:
+
+- **A parent that draws `areas` rejects a subgrid.** A template names specific fields and a subgrid claims no area, so a fieldset in such a grid claims one area and lays its children out on tracks of its own.
+- **Containment breaks a subgrid chain.** A subgrid needs every box between it and its parent grid to be on that grid's tracks. The `se-grid-container` wrapper of a container theme sets `container-type`, which makes the grid inside it an independent formatting context, so a subgrid below one falls back to one column. A subgrid has no wrapper, and nothing in its chain may set `container-type`.
+- **Equal-width grids already share tracks in a container theme.** Two grids whose wrappers are the same width, with the same `columns` and gap at that width, have the same column lines whatever they hold, because each is `repeat(n, minmax(0, 1fr))` of the same width. Cards of equal width in a column line up without a subgrid; subgrid is for fields of a box that must follow a parent grid whose width differs from their own.
+- **Padding on the wrapper shifts the measured width.** A breakpoint measures the content box of the wrapper, not its border box. A wrapper (or an `item-container`) `800px` wide with `20px` of padding on each side is `760px` to the grid, so a breakpoint of `48rem` (768px) is not reached. Put padding on an element inside the wrapper, or write the breakpoints for the content width.
+
 ## Breakpoints: the window or the container
 
-Every `responsive` map, `areas` record and gap ramp names breakpoints (`sm` to `2xl`), and the layout theme decides what they measure. By default it is the width of the window. For a form or a grid that lives in a card, a sidebar or a panel, the theme can measure the grid's own wrapper instead, with `grid: { query: 'container' }`. The config you write here does not change: `md` still means "from the `md` threshold up", only the width it is compared with differs.
+Every `responsive` map, `areas` record and gap ramp names breakpoints (`sm` to `2xl`), and the layout theme decides what they measure. By default it is the width of the window. For a form or a grid that lives in a card, a sidebar or a panel, the theme can measure the grid's own wrapper instead, with `grid: { query: 'container' }`. The config you write here does not change: `md` still means "from the `md` threshold up", only the width it is compared with differs. The names are positions in the ladder, not device sizes: in container mode `md` is the second step, whatever width the theme gives it.
 
 ```ts
 import { createLayoutTheme } from '@schema-engine/layout';
