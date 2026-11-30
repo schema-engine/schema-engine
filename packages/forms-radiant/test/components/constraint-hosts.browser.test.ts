@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { findFieldControl } from '@ecopages/radiant-ui/form';
 import { jsx } from '@ecopages/jsx/jsx-runtime';
 import * as z from 'zod/mini';
 import { defineInput, type ConstraintLogic } from '@schema-engine/forms';
@@ -7,6 +8,8 @@ import { createRoot } from '@ecopages/jsx/client';
 import { FormController } from '@/adapters/radiant/controller';
 import { containerOf, fieldOf, hasFieldOf, isFieldDisabled } from './mount-field';
 import { FormRenderer } from '@/components/internals/form-renderer';
+import { FormField } from '@/elements/form-field';
+import type { SeMaskedInput } from '@/elements/inputs/form-masked-input';
 import { createRadiantFormEngine } from '@/registries/builder-registry';
 import { schemaFormRegistrations } from '@/registrations';
 import { anyValue } from '../lib/any-value';
@@ -538,15 +541,116 @@ test('array rows evaluate their constraints independently, including a row added
 	}
 });
 
+const choices = [
+	{ label: 'A', value: 'a' },
+	{ label: 'B', value: 'b' },
+];
+
+const hostElements = [
+	{ $type: 'select', id: 'select', name: 'select', options: choices },
+	{ $type: 'combobox', id: 'combobox', name: 'combobox', options: choices },
+	{ $type: 'radio', id: 'radio', name: 'radio', options: choices },
+	{ $type: 'checkbox-group', id: 'checkboxGroup', name: 'checkboxGroup', options: choices },
+	{ $type: 'slider', id: 'slider', name: 'slider' },
+	{ $type: 'switch', id: 'switch', name: 'switch' },
+	{ $type: 'checkbox', id: 'checkbox', name: 'checkbox' },
+	{ $type: 'number', id: 'number', name: 'number' },
+	{ $type: 'textarea', id: 'textarea', name: 'textarea' },
+	{ $type: 'masked-input', id: 'masked', name: 'masked', mask: '00-00' },
+	{ $type: 'input-otp', id: 'otp', name: 'otp' },
+	{ $type: 'drop-zone', id: 'dropZone', name: 'dropZone' },
+];
+
+test('a disable constraint reaches the control of every element and releases it', async () => {
+	const { form, host, cleanup } = await mountForm([
+		{ $type: 'input', id: 'mode', name: 'mode' },
+		...hostElements.map((element) => ({
+			...element,
+			constraints: [{ field: 'mode', operator: 'equals', value: 'lock', $type: 'disable' }],
+		})),
+	]);
+	const disabledControls = () =>
+		hostElements
+			.filter(({ name }) => {
+				const field = fieldOf(host, name);
+				const parts = [...field.querySelectorAll<HTMLInputElement>('input, textarea, button')];
+				return (
+					Reflect.get(findFieldControl(field)!, 'disabled') === true && parts.every((part) => part.disabled)
+				);
+			})
+			.map(({ name }) => name);
+	try {
+		await expect.poll(disabledControls).toEqual([]);
+		containerOf(form.host).setValue('mode', 'lock');
+		await expect.poll(disabledControls).toEqual(hostElements.map(({ name }) => name));
+		containerOf(form.host).setValue('mode', 'open');
+		await expect.poll(disabledControls).toEqual([]);
+	} finally {
+		cleanup();
+	}
+});
+
+test('a control that connects after its field takes the disable the form holds for its path', async () => {
+	const late = defineInput({
+		value: anyValue,
+		$type: 'late',
+		schema: z.looseObject({
+			$type: z.literal('late'),
+			id: z.string(),
+			name: z.string(),
+			constraints: z.optional(z.custom<ConstraintLogic[]>()),
+		}),
+		metadata: { name: 'Late', category: 'input' },
+		render: () => FormField({ children: null }),
+	});
+	const lateEngine = createRadiantFormEngine({ elements: [...schemaFormRegistrations, late] });
+	const host = document.createElement('div');
+	document.body.append(host);
+	const root = createRoot(host);
+	const config = lateEngine.validateForm({
+		id: 'late-control',
+		steps: [
+			{
+				id: 'main',
+				title: 'Main',
+				elements: [
+					{ $type: 'input', id: 'mode', name: 'mode' },
+					{
+						$type: 'late',
+						id: 'late',
+						name: 'late',
+						constraints: [{ field: 'mode', operator: 'equals', value: 'lock', $type: 'disable' }],
+					},
+				],
+			},
+		],
+	});
+	root.render(FormRenderer({ config, engine: lateEngine, defaultValues: { mode: 'lock' } }));
+	const form = new FormController(host.querySelector('rui-form')!);
+	try {
+		await expect.poll(() => form.container).toBeTruthy();
+		const column = host.querySelector('[data-se-constraint-field="late"] se-field [data-ref="field"]')!;
+		const control = document.createElement('se-masked-input') as SeMaskedInput;
+		control.setAttribute('name', 'late');
+		column.append(control);
+
+		await expect.poll(() => control.disabled).toBe(true);
+	} finally {
+		root.unmount();
+		host.remove();
+	}
+});
+
 test('a server-hidden wrapper stays hidden through hydration until values say otherwise', async () => {
-	const hiddenStates: boolean[] = [];
+	const hiddenStates: { target: Node; hidden: boolean }[] = [];
 	const observer = new MutationObserver((records) => {
-		for (const record of records) {
-			if (record.target.nodeName === 'SE-CONSTRAINT') hiddenStates.push((record.target as HTMLElement).hidden);
+		for (const { target } of records) {
+			if (target.nodeName === 'SE-CONSTRAINT')
+				hiddenStates.push({ target, hidden: (target as HTMLElement).hidden });
 		}
 	});
 	observer.observe(document.body, { attributes: true, subtree: true, attributeFilter: ['hidden'] });
-	const { form, cleanup } = await mountForm(
+	const { form, host, cleanup } = await mountForm(
 		[
 			{ $type: 'input', id: 'mode', name: 'mode' },
 			{ $type: 'input', id: 'ref', name: 'ref', constraints: hideWhen('mode', 'hide') },
@@ -554,10 +658,12 @@ test('a server-hidden wrapper stays hidden through hydration until values say ot
 		{ mode: 'hide' },
 	);
 	try {
-		const wrapper = document.querySelector<ConstraintElement>('se-constraint')!;
+		const wrapper = host.querySelector<ConstraintElement>('se-constraint')!;
 		await new Promise((resolve) => setTimeout(resolve, 100));
 		expect(wrapper.hidden).toBe(true);
-		expect(hiddenStates).not.toContain(false);
+		expect(hiddenStates.filter(({ target }) => target === wrapper).map(({ hidden }) => hidden)).not.toContain(
+			false,
+		);
 
 		containerOf(form.host).setValue('mode', 'show');
 		await expect.poll(() => wrapper.hidden).toBe(false);
