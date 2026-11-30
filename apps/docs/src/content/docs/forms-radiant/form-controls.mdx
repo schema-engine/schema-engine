@@ -91,7 +91,7 @@ whose `value` is the declared one: the host maps it to and from what the control
 
 A control that is not one of Radiant UI's becomes a form control in three steps:
 
-1. Register it with `registerFieldControl` before its field connects, which gives the field value access. The control carries its own `name`, which the field registers it under, and its own `disabled`. The field writes the control's `disabled` attribute only when a `disable` or `enable` constraint, or a disabled container around the field, changes it, so the control must follow that attribute.
+1. Register it with `registerFieldControl` before its field connects, which gives the field value access. The control carries its own `name`, which the field registers it under, and its own `disabled`. The field writes the control's `disabled` attribute only when a `disable` or `enable` constraint, or a disabled container around the field, changes it, so the control must follow that attribute. The field applies the constraints of the name its control carries, and follows a change of that `name` attribute. It takes back only a `disabled` it wrote on that control, so a replacement control keeps its own authored `disabled`.
 2. Dispatch `input`, and `change` on commit, on the host itself after `value` holds the new value, with no `detail`.
 3. Call `announceControlConnect(this)` when it connects. A field that registered before the control existed then seeds it from the form's value and reads its validity. Every Radiant UI control does. A custom host must, and a native `input`, `select` or `textarea` marked `data-rui-control` announces nothing, so it must already be inside its field when the field connects.
 

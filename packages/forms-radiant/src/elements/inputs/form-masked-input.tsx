@@ -64,6 +64,10 @@ export class SeMaskedInput extends FormAssociatedElement {
 	/** What the user's own typing last wrote into `value`, so the write is not formatted back into the input. */
 	private fromInput?: string;
 
+	private shownFirst = false;
+
+	private typedBeforeUpgrade?: string;
+
 	protected override formValue(): FormValue {
 		return this.value;
 	}
@@ -74,13 +78,16 @@ export class SeMaskedInput extends FormAssociatedElement {
 
 	protected override onConnected(): void {
 		super.onConnected();
-		this.showValue();
+		if (this.shownFirst) this.showValue();
+		else this.showFirst();
 		announceControlConnect(this);
+		this.publishTypedBeforeUpgrade();
 	}
 
 	@onUpdated(['value', 'mask', 'unmask', 'definitions'])
 	onValueUpdated(): void {
-		if (this.fromInput !== this.value) this.showValue();
+		if (!this.shownFirst) this.showFirst();
+		else if (this.fromInput !== this.value) this.showValue();
 		this.fromInput = undefined;
 	}
 
@@ -94,6 +101,47 @@ export class SeMaskedInput extends FormAssociatedElement {
 		return this.unmask
 			? formatUnmaskedValue(value, this.tokens())
 			: applyInputMask(value, this.mask, toMaskDefinitions(this.definitions));
+	}
+
+	/**
+	 * Shows the first text of the input, whichever of the first update and the first connect comes first.
+	 *
+	 * @remarks
+	 * The input owns what is typed, as every Radiant UI text control does, so hydration keeps text a visitor typed
+	 * into the server-rendered input before this host upgraded: it is read through the mask, as typing reads it,
+	 * and becomes `value`, instead of the server's `value` being written over it. `onConnected` publishes it to the
+	 * form once the control is announced. Without an edit the input shows the host's `value`.
+	 */
+	private showFirst(): void {
+		this.shownFirst = true;
+		const { input } = this;
+		if (!input || input.value === this.display(this.value)) {
+			this.showValue();
+			return;
+		}
+		const shown = this.mask
+			? applyInputMask(input.value, this.mask, toMaskDefinitions(this.definitions))
+			: input.value;
+		this.typedBeforeUpgrade = this.unmask ? extractUnmaskedValue(shown, this.tokens()) : shown;
+		this.value = this.typedBeforeUpgrade;
+		this.fromInput = this.value;
+		this.showValue();
+	}
+
+	/**
+	 * Publishes the text read by {@link showFirst} to the form, as the user's own change.
+	 *
+	 * @remarks
+	 * Announcing the control makes the field write the form's value into the host, which at this point is the
+	 * server's, so the typed value is written back after it and then published like typing.
+	 */
+	private publishTypedBeforeUpgrade(): void {
+		const typed = this.typedBeforeUpgrade;
+		if (typed === undefined) return;
+		this.typedBeforeUpgrade = undefined;
+		this.value = typed;
+		this.fromInput = typed;
+		emitControlChange(this);
 	}
 
 	private showValue(): void {

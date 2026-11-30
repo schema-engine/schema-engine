@@ -71,7 +71,7 @@ On a server, import `@ecopages/radiant/server/install-ssr-runtime` before any fo
 - [Forms Radiant](https://schema-engine.com/docs/forms-radiant/overview): the elements, the engine factory and the controllers.
 - [Installation and quick start](https://schema-engine.com/docs/forms-radiant/getting-started): the peers, the JSX setting and a form that submits.
 - [Layouts](https://schema-engine.com/docs/forms-radiant/layouts): shells, wizard and appearance.
-- [Masked input pattern](https://schema-engine.com/docs/forms/api-reference#masked-input-pattern): fixed-width codes and separator editing. Changes from an IME reach form state when composition ends.
+- [Masked input pattern](https://schema-engine.com/docs/forms/api-reference#masked-input-pattern): fixed-width codes and separator editing. Changes from an IME reach form state when composition ends. Text typed into a server-rendered masked input before its script loads is read through the mask and published to the form.
 - [Form controls](https://schema-engine.com/docs/forms-radiant/form-controls): native events and custom controls.
 - [Server rendering and engine binding](https://schema-engine.com/docs/forms-radiant/server-rendering): assign the engine to server-rendered forms.
 - [API reference](https://schema-engine.com/docs/forms-radiant/api-reference).

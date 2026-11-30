@@ -134,12 +134,12 @@ test('a drop zone stores its files and a reset clears them and the file input', 
 	expect(containerOf(field).getValue('upload') ?? []).toEqual([]);
 });
 
-test('a field observes no mutations and leaves every custom control host free of ARIA', async () => {
-	const observed: Node[] = [];
+test('a field observes no subtree and leaves every custom control host free of ARIA', async () => {
+	const observed: Array<{ target: Node; options?: MutationObserverInit }> = [];
 	const NativeObserver = window.MutationObserver;
 	window.MutationObserver = class extends NativeObserver {
 		override observe(target: Node, options?: MutationObserverInit) {
-			observed.push(target);
+			observed.push({ target, options });
 			super.observe(target, options);
 		}
 	};
@@ -149,7 +149,11 @@ test('a field observes no mutations and leaves every custom control host free of
 		await expect.poll(() => group()?.getAttribute('aria-labelledby')).toBeTruthy();
 		await userEvent.type(host.querySelector<HTMLInputElement>('se-input-otp input')!, '1');
 
-		expect(observed.some((target) => target instanceof Element && target.closest('se-field'))).toBe(false);
+		const subtrees = observed.filter(
+			({ target, options }) =>
+				target instanceof Element && target.closest('se-field') && (options?.subtree || options?.childList),
+		);
+		expect(subtrees).toEqual([]);
 		const otpHost = host.querySelector('se-input-otp')!;
 		expect(otpHost.hasAttribute('id')).toBe(false);
 		expect(otpHost.hasAttribute('aria-labelledby')).toBe(false);
@@ -205,4 +209,12 @@ test('a drop zone fires input and change once for a pick and nothing for a reset
 	containerOf(field).reset();
 	await expect.poll(() => input.files?.length).toBe(0);
 	expect(seen).toEqual(['input', 'change']);
+});
+
+test('a number with a default and no min takes its step base from the default, so the untouched field submits', async () => {
+	const { host } = await mount({ $type: 'number', id: 'rate', name: 'rate', defaultValue: 1.5, step: 1 });
+	const input = host.querySelector<HTMLInputElement>('se-field input[type="number"]')!;
+	await expect.poll(() => input.value).toBe('1.5');
+	expect(input.getAttribute('value')).toBe('1.5');
+	expect(input.validity.stepMismatch).toBe(false);
 });

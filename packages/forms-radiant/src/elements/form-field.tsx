@@ -30,7 +30,11 @@ function controlName(control: HTMLElement): string {
 export class FormFieldElement extends RuiFieldElement {
 	private container?: FormStateContainer;
 	private stopObserving?: () => void;
-	private constrainedDisabled = false;
+	private renames?: MutationObserver;
+	private watched: HTMLElement | null = null;
+
+	/** The controls this field disabled for a constraint, which is what it takes back and nothing a control authored. */
+	private readonly constrainedDisabled = new WeakSet<HTMLElement>();
 
 	/**
 	 * Whether the config authors the field required. `required` follows it and the constraints around the field,
@@ -75,6 +79,8 @@ export class FormFieldElement extends RuiFieldElement {
 	}
 
 	override disconnectedCallback(): void {
+		this.renames?.disconnect();
+		this.watched = null;
 		this.stopObserving?.();
 		this.stopObserving = undefined;
 		this.container = undefined;
@@ -96,17 +102,31 @@ export class FormFieldElement extends RuiFieldElement {
 	 * so the field only follows it. A field the state never disabled keeps what render gave it, and one it released
 	 * goes back to enabled. The attribute is the channel, so a control that has not upgraded yet reads it when it does.
 	 * Validating a field whose requirement changed is the state container's.
+	 *
+	 * A rename announces nothing, so the field watches the `name` attribute of its control and applies the state of
+	 * the new path. What the field disabled is kept per control, so a control that replaces another keeps its own
+	 * authored `disabled`.
 	 */
 	private applyConstraint(): void {
 		const { container } = this;
 		if (!container) return;
 		const control = findFieldControl(this);
 		const name = control ? controlName(control) : '';
+		this.watchName(control);
 		if (!control || !name) return;
 		const { disabled, required } = selectFieldState(container.getSnapshot(), name);
-		if (disabled || this.constrainedDisabled) control.toggleAttribute('disabled', disabled);
-		this.constrainedDisabled = disabled;
+		if (disabled || this.constrainedDisabled.has(control)) control.toggleAttribute('disabled', disabled);
+		if (disabled) this.constrainedDisabled.add(control);
+		else this.constrainedDisabled.delete(control);
 		this.showRequired(required || this.authoredRequired);
+	}
+
+	private watchName(control: HTMLElement | null): void {
+		if (control === this.watched) return;
+		this.renames ??= new MutationObserver(() => this.applyConstraint());
+		this.renames.disconnect();
+		this.watched = control;
+		if (control) this.renames.observe(control, { attributes: true, attributeFilter: ['name'] });
 	}
 
 	/** What the field announces (`aria-required`) and the label marker shows; neither validates anything. */

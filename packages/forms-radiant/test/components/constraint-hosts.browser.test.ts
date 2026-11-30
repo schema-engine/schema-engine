@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, onTestFinished, test } from 'vitest';
 import { findFieldControl } from '@ecopages/radiant-ui/form';
 import { jsx } from '@ecopages/jsx/jsx-runtime';
 import * as z from 'zod/mini';
@@ -60,6 +60,10 @@ async function mountFieldSet(fieldSet: Record<string, unknown>) {
 	const host = document.createElement('div');
 	document.body.append(host);
 	const root = createRoot(host);
+	onTestFinished(() => {
+		root.unmount();
+		host.remove();
+	});
 	const config = engine.validateForm({
 		id: 'fieldset-form',
 		steps: [
@@ -90,44 +94,32 @@ async function mountFieldSet(fieldSet: Record<string, unknown>) {
 		form,
 		field,
 		wrapper: host.querySelector<HTMLElement>('[data-se-constraint-field="address"]')!,
-		cleanup: () => {
-			root.unmount();
-			host.remove();
-		},
 	};
 }
 
 test('a child keeps its own disabled state after live constraints', async () => {
-	const { form, field, wrapper, cleanup } = await mountFieldSet({
+	const { form, field, wrapper } = await mountFieldSet({
 		constraints: [{ field: 'mode', operator: 'equals', value: 'hide', $type: 'hide' }],
 	});
-	try {
-		containerOf(form.host).setValue('mode', 'hide');
-		await expect.poll(() => wrapper.hidden).toBe(true);
-		expect(isFieldDisabled(field('street'))).toBe(true);
-		expect(isFieldDisabled(field('city'))).toBe(false);
-	} finally {
-		cleanup();
-	}
+	containerOf(form.host).setValue('mode', 'hide');
+	await expect.poll(() => wrapper.hidden).toBe(true);
+	expect(isFieldDisabled(field('street'))).toBe(true);
+	expect(isFieldDisabled(field('city'))).toBe(false);
 });
 
 test('a constraint disable on a fieldset reaches every child it owns', async () => {
-	const { form, field, cleanup } = await mountFieldSet({
+	const { form, field } = await mountFieldSet({
 		constraints: [{ field: 'mode', operator: 'equals', value: 'lock', $type: 'disable' }],
 	});
-	try {
-		containerOf(form.host).setValue('mode', 'lock');
-		await expect.poll(() => isFieldDisabled(field('city'))).toBe(true);
-		containerOf(form.host).setValue('mode', 'open');
-		await expect.poll(() => isFieldDisabled(field('city'))).toBe(false);
-		expect(isFieldDisabled(field('street'))).toBe(true);
-	} finally {
-		cleanup();
-	}
+	containerOf(form.host).setValue('mode', 'lock');
+	await expect.poll(() => isFieldDisabled(field('city'))).toBe(true);
+	containerOf(form.host).setValue('mode', 'open');
+	await expect.poll(() => isFieldDisabled(field('city'))).toBe(false);
+	expect(isFieldDisabled(field('street'))).toBe(true);
 });
 
 test('a constrained child inside a constrained fieldset keeps the fieldset disable', async () => {
-	const { form, field, cleanup } = await mountFieldSet({
+	const { form, field } = await mountFieldSet({
 		constraints: [{ field: 'mode', operator: 'equals', value: 'lock', $type: 'disable' }],
 		elements: [
 			{
@@ -138,41 +130,29 @@ test('a constrained child inside a constrained fieldset keeps the fieldset disab
 			},
 		],
 	});
-	try {
-		containerOf(form.host).setValue('mode', 'lock');
-		await expect.poll(() => isFieldDisabled(field('city'))).toBe(true);
-	} finally {
-		cleanup();
-	}
+	containerOf(form.host).setValue('mode', 'lock');
+	await expect.poll(() => isFieldDisabled(field('city'))).toBe(true);
 });
 
 test('a fieldset require reaches its children and releases them', async () => {
-	const { form, field, cleanup } = await mountFieldSet({
+	const { form, field } = await mountFieldSet({
 		constraints: [{ field: 'mode', operator: 'equals', value: 'need', $type: 'require' }],
 	});
-	try {
-		containerOf(form.host).setValue('mode', 'need');
-		await expect.poll(() => field('city').required).toBe(true);
-		containerOf(form.host).setValue('mode', 'open');
-		await expect.poll(() => field('city').required).toBeFalsy();
-	} finally {
-		cleanup();
-	}
+	containerOf(form.host).setValue('mode', 'need');
+	await expect.poll(() => field('city').required).toBe(true);
+	containerOf(form.host).setValue('mode', 'open');
+	await expect.poll(() => field('city').required).toBeFalsy();
 });
 
 test('a child keeps its own required marker after live constraints', async () => {
-	const { form, field, wrapper, cleanup } = await mountFieldSet({
+	const { form, field, wrapper } = await mountFieldSet({
 		constraints: [{ field: 'mode', operator: 'equals', value: 'hide', $type: 'hide' }],
 		elements: [{ $type: 'input', id: 'city', name: 'city', label: 'City', rules: [{ $type: 'required' }] }],
 	});
-	try {
-		containerOf(form.host).setValue('mode', 'hide');
-		await expect.poll(() => wrapper.hidden).toBe(true);
-		expect(field('city').querySelector('[data-se-required-marker]')?.hasAttribute('hidden')).toBe(false);
-		expect(field('city').required).toBeTruthy();
-	} finally {
-		cleanup();
-	}
+	containerOf(form.host).setValue('mode', 'hide');
+	await expect.poll(() => wrapper.hidden).toBe(true);
+	expect(field('city').querySelector('[data-se-required-marker]')?.hasAttribute('hidden')).toBe(false);
+	expect(field('city').required).toBeTruthy();
 });
 
 test('a row field of an authored disabled array stays disabled after live constraints, as it renders', async () => {
@@ -237,6 +217,10 @@ async function mountNestedWrappers() {
 	const host = document.createElement('div');
 	document.body.append(host);
 	const root = createRoot(host);
+	onTestFinished(() => {
+		root.unmount();
+		host.remove();
+	});
 	const config = engine.validateForm({
 		id: 'nested-wrappers',
 		steps: [
@@ -288,72 +272,60 @@ async function mountNestedWrappers() {
 	return {
 		form,
 		city: fieldOf(host, 'rows.0.box.city'),
-		cleanup: () => {
-			root.unmount();
-			host.remove();
-		},
 	};
 }
 
 test.each(wrapperSources)('a field takes the disable of the %s wrapper around it and releases it', async (source) => {
-	const { form, city, cleanup } = await mountNestedWrappers();
-	try {
-		expect(isFieldDisabled(city)).toBe(false);
-		containerOf(form.host).setValue(`ctl.lock${source}`, 'x');
-		await expect.poll(() => isFieldDisabled(city)).toBe(true);
-		containerOf(form.host).setValue(`ctl.lock${source}`, '');
-		await expect.poll(() => isFieldDisabled(city)).toBe(false);
-	} finally {
-		cleanup();
-	}
+	const { form, city } = await mountNestedWrappers();
+	expect(isFieldDisabled(city)).toBe(false);
+	containerOf(form.host).setValue(`ctl.lock${source}`, 'x');
+	await expect.poll(() => isFieldDisabled(city)).toBe(true);
+	containerOf(form.host).setValue(`ctl.lock${source}`, '');
+	await expect.poll(() => isFieldDisabled(city)).toBe(false);
 });
 
 test.each(wrapperSources)('a field takes the require of the %s wrapper around it and releases it', async (source) => {
-	const { form, city, cleanup } = await mountNestedWrappers();
-	try {
-		const marker = () => city.querySelector('[data-se-required-marker]')!.hasAttribute('hidden');
-		expect(marker()).toBe(true);
-		containerOf(form.host).setValue(`ctl.need${source}`, 'x');
-		await expect.poll(() => city.required).toBe(true);
-		expect(marker()).toBe(false);
-		containerOf(form.host).setValue(`ctl.need${source}`, '');
-		await expect.poll(() => city.required).toBeFalsy();
-		expect(marker()).toBe(true);
-	} finally {
-		cleanup();
-	}
+	const { form, city } = await mountNestedWrappers();
+	const marker = () => city.querySelector('[data-se-required-marker]')!.hasAttribute('hidden');
+	expect(marker()).toBe(true);
+	containerOf(form.host).setValue(`ctl.need${source}`, 'x');
+	await expect.poll(() => city.required).toBe(true);
+	expect(marker()).toBe(false);
+	containerOf(form.host).setValue(`ctl.need${source}`, '');
+	await expect.poll(() => city.required).toBeFalsy();
+	expect(marker()).toBe(true);
 });
 
 test('a field keeps the union of its wrappers while one of them releases', async () => {
-	const { form, city, cleanup } = await mountNestedWrappers();
-	try {
-		for (const source of wrapperSources) {
-			containerOf(form.host).setValue(`ctl.lock${source}`, 'x');
-			containerOf(form.host).setValue(`ctl.need${source}`, 'x');
-		}
-		await expect.poll(() => isFieldDisabled(city) && city.required === true).toBe(true);
-
-		containerOf(form.host).setValue('ctl.lockArray', '');
-		containerOf(form.host).setValue('ctl.needArray', '');
-		containerOf(form.host).setValue('ctl.lockBox', '');
-		containerOf(form.host).setValue('ctl.needBox', '');
-		await new Promise((resolve) => setTimeout(resolve, 50));
-		expect(isFieldDisabled(city)).toBe(true);
-		expect(city.required).toBe(true);
-
-		containerOf(form.host).setValue('ctl.lockCity', '');
-		containerOf(form.host).setValue('ctl.needCity', '');
-		await expect.poll(() => isFieldDisabled(city)).toBe(false);
-		expect(city.required).toBeFalsy();
-	} finally {
-		cleanup();
+	const { form, city } = await mountNestedWrappers();
+	for (const source of wrapperSources) {
+		containerOf(form.host).setValue(`ctl.lock${source}`, 'x');
+		containerOf(form.host).setValue(`ctl.need${source}`, 'x');
 	}
+	await expect.poll(() => isFieldDisabled(city) && city.required === true).toBe(true);
+
+	containerOf(form.host).setValue('ctl.lockArray', '');
+	containerOf(form.host).setValue('ctl.needArray', '');
+	containerOf(form.host).setValue('ctl.lockBox', '');
+	containerOf(form.host).setValue('ctl.needBox', '');
+	await new Promise((resolve) => setTimeout(resolve, 50));
+	expect(isFieldDisabled(city)).toBe(true);
+	expect(city.required).toBe(true);
+
+	containerOf(form.host).setValue('ctl.lockCity', '');
+	containerOf(form.host).setValue('ctl.needCity', '');
+	await expect.poll(() => isFieldDisabled(city)).toBe(false);
+	expect(city.required).toBeFalsy();
 });
 
 async function mountRequireOnDependent() {
 	const host = document.createElement('div');
 	document.body.append(host);
 	const root = createRoot(host);
+	onTestFinished(() => {
+		root.unmount();
+		host.remove();
+	});
 	const config = engine.validateForm({
 		id: 'require-revalidation',
 		steps: [
@@ -380,54 +352,42 @@ async function mountRequireOnDependent() {
 		form,
 		code,
 		host,
-		cleanup: () => {
-			root.unmount();
-			host.remove();
-		},
 	};
 }
 
 test('a constraint that turns require on shows no error on a field nobody has reached', async () => {
-	const { form, code, cleanup } = await mountRequireOnDependent();
-	try {
-		containerOf(form.host).setValue('mode', 'need');
-		await expect.poll(() => code.required).toBe(true);
-		await new Promise((resolve) => setTimeout(resolve, 50));
-		expect(containerOf(form.host).getSnapshot().errors.code).toBeUndefined();
-	} finally {
-		cleanup();
-	}
+	const { form, code } = await mountRequireOnDependent();
+	containerOf(form.host).setValue('mode', 'need');
+	await expect.poll(() => code.required).toBe(true);
+	await new Promise((resolve) => setTimeout(resolve, 50));
+	expect(containerOf(form.host).getSnapshot().errors.code).toBeUndefined();
 });
 
 test('a constraint that turns require on validates a field the user already touched', async () => {
-	const { form, code, cleanup } = await mountRequireOnDependent();
-	try {
-		form.container!.blur('code');
-		containerOf(form.host).setValue('mode', 'need');
-		await expect.poll(() => code.required).toBe(true);
-		await expect.poll(() => containerOf(form.host).getSnapshot().errors.code).toBeTruthy();
-	} finally {
-		cleanup();
-	}
+	const { form, code } = await mountRequireOnDependent();
+	form.container!.blur('code');
+	containerOf(form.host).setValue('mode', 'need');
+	await expect.poll(() => code.required).toBe(true);
+	await expect.poll(() => containerOf(form.host).getSnapshot().errors.code).toBeTruthy();
 });
 
 test('turning require on and off changes only what the field announces', async () => {
-	const { form, code, cleanup } = await mountRequireOnDependent();
-	try {
-		expect(code.required).toBe(false);
-		containerOf(form.host).setValue('mode', 'need');
-		await expect.poll(() => code.required).toBe(true);
-		containerOf(form.host).setValue('mode', '');
-		await expect.poll(() => code.required).toBeFalsy();
-	} finally {
-		cleanup();
-	}
+	const { form, code } = await mountRequireOnDependent();
+	expect(code.required).toBe(false);
+	containerOf(form.host).setValue('mode', 'need');
+	await expect.poll(() => code.required).toBe(true);
+	containerOf(form.host).setValue('mode', '');
+	await expect.poll(() => code.required).toBeFalsy();
 });
 
 async function mountForm(elements: Record<string, unknown>[], defaultValues?: Record<string, unknown>) {
 	const host = document.createElement('div');
 	document.body.append(host);
 	const root = createRoot(host);
+	onTestFinished(() => {
+		root.unmount();
+		host.remove();
+	});
 	const config = engine.validateForm({ id: 'hosts', steps: [{ id: 'main', title: 'Main', elements }] });
 	root.render(FormRenderer({ config, engine, defaultValues }));
 	const form = new FormController(host.querySelector('rui-form')!);
@@ -435,10 +395,6 @@ async function mountForm(elements: Record<string, unknown>[], defaultValues?: Re
 	return {
 		form,
 		host,
-		cleanup: () => {
-			root.unmount();
-			host.remove();
-		},
 	};
 }
 
@@ -457,22 +413,18 @@ const rowForm = [
 ];
 
 test('changing the fieldPath of a connected host resolves its siblings in the new row', async () => {
-	const { host, cleanup } = await mountForm(rowForm, { rows: [{ kind: 'hide' }, { kind: 'show' }] });
-	try {
-		const wrapper = () => host.querySelector<ConstraintElement>('[data-se-constraint-field="rows.0.tag"]')!;
-		const first = wrapper();
-		await expect.poll(() => first.hidden).toBe(true);
+	const { host } = await mountForm(rowForm, { rows: [{ kind: 'hide' }, { kind: 'show' }] });
+	const wrapper = () => host.querySelector<ConstraintElement>('[data-se-constraint-field="rows.0.tag"]')!;
+	const first = wrapper();
+	await expect.poll(() => first.hidden).toBe(true);
 
-		first.fieldPath = 'rows.1.tag';
+	first.fieldPath = 'rows.1.tag';
 
-		await expect.poll(() => first.hidden).toBe(false);
-	} finally {
-		cleanup();
-	}
+	await expect.poll(() => first.hidden).toBe(false);
 });
 
 test('a require released on a touched field clears its error', async () => {
-	const { form, host, cleanup } = await mountForm([
+	const { form, host } = await mountForm([
 		{ $type: 'input', id: 'mode', name: 'mode' },
 		{
 			$type: 'input',
@@ -481,23 +433,19 @@ test('a require released on a touched field clears its error', async () => {
 			constraints: [{ field: 'mode', operator: 'equals', value: 'need', $type: 'require' }],
 		},
 	]);
-	try {
-		const code = fieldOf(host, 'code');
-		form.container!.blur('code');
-		containerOf(form.host).setValue('mode', 'need');
-		await expect.poll(() => containerOf(form.host).getSnapshot().errors.code).toBeTruthy();
+	const code = fieldOf(host, 'code');
+	form.container!.blur('code');
+	containerOf(form.host).setValue('mode', 'need');
+	await expect.poll(() => containerOf(form.host).getSnapshot().errors.code).toBeTruthy();
 
-		containerOf(form.host).setValue('mode', '');
+	containerOf(form.host).setValue('mode', '');
 
-		await expect.poll(() => code.required).toBeFalsy();
-		await expect.poll(() => containerOf(form.host).getSnapshot().errors.code).toBeUndefined();
-	} finally {
-		cleanup();
-	}
+	await expect.poll(() => code.required).toBeFalsy();
+	await expect.poll(() => containerOf(form.host).getSnapshot().errors.code).toBeUndefined();
 });
 
 test('a require released after a failed check clears its error', async () => {
-	const { form, cleanup } = await mountForm([
+	const { form } = await mountForm([
 		{ $type: 'input', id: 'mode', name: 'mode' },
 		{
 			$type: 'input',
@@ -506,39 +454,31 @@ test('a require released after a failed check clears its error', async () => {
 			constraints: [{ field: 'mode', operator: 'equals', value: 'need', $type: 'require' }],
 		},
 	]);
-	try {
-		containerOf(form.host).setValue('mode', 'need');
-		expect(await containerOf(form.host).validate()).toEqual({ outcome: 'invalid' });
-		expect(containerOf(form.host).getSnapshot().errors.code).toBeTruthy();
+	containerOf(form.host).setValue('mode', 'need');
+	expect(await containerOf(form.host).validate()).toEqual({ outcome: 'invalid' });
+	expect(containerOf(form.host).getSnapshot().errors.code).toBeTruthy();
 
-		containerOf(form.host).setValue('mode', '');
+	containerOf(form.host).setValue('mode', '');
 
-		await expect.poll(() => containerOf(form.host).getSnapshot().errors.code).toBeUndefined();
-	} finally {
-		cleanup();
-	}
+	await expect.poll(() => containerOf(form.host).getSnapshot().errors.code).toBeUndefined();
 });
 
 test('array rows evaluate their constraints independently, including a row added later', async () => {
-	const { form, host, cleanup } = await mountForm(rowForm, { rows: [{ kind: 'hide' }, { kind: 'show' }] });
-	try {
-		const hidden = () => [...host.querySelectorAll<HTMLElement>('se-constraint')].map((wrapper) => wrapper.hidden);
-		await expect.poll(hidden).toEqual([true, false]);
+	const { form, host } = await mountForm(rowForm, { rows: [{ kind: 'hide' }, { kind: 'show' }] });
+	const hidden = () => [...host.querySelectorAll<HTMLElement>('se-constraint')].map((wrapper) => wrapper.hidden);
+	await expect.poll(hidden).toEqual([true, false]);
 
-		containerOf(form.host).setValue('rows.0.kind', 'show');
-		await expect.poll(hidden).toEqual([false, false]);
+	containerOf(form.host).setValue('rows.0.kind', 'show');
+	await expect.poll(hidden).toEqual([false, false]);
 
-		containerOf(form.host).setValue('rows.1.kind', 'hide');
-		await expect.poll(hidden).toEqual([false, true]);
+	containerOf(form.host).setValue('rows.1.kind', 'hide');
+	await expect.poll(hidden).toEqual([false, true]);
 
-		containerOf(form.host).fieldArray('rows').append({ kind: 'hide', tag: '' });
-		await expect.poll(hidden).toEqual([false, true, true]);
+	containerOf(form.host).fieldArray('rows').append({ kind: 'hide', tag: '' });
+	await expect.poll(hidden).toEqual([false, true, true]);
 
-		containerOf(form.host).setValue('rows.2.kind', 'show');
-		await expect.poll(hidden).toEqual([false, true, false]);
-	} finally {
-		cleanup();
-	}
+	containerOf(form.host).setValue('rows.2.kind', 'show');
+	await expect.poll(hidden).toEqual([false, true, false]);
 });
 
 const choices = [
@@ -562,7 +502,7 @@ const hostElements = [
 ];
 
 test('a disable constraint reaches the control of every element and releases it', async () => {
-	const { form, host, cleanup } = await mountForm([
+	const { form, host } = await mountForm([
 		{ $type: 'input', id: 'mode', name: 'mode' },
 		...hostElements.map((element) => ({
 			...element,
@@ -579,15 +519,11 @@ test('a disable constraint reaches the control of every element and releases it'
 				);
 			})
 			.map(({ name }) => name);
-	try {
-		await expect.poll(disabledControls).toEqual([]);
-		containerOf(form.host).setValue('mode', 'lock');
-		await expect.poll(disabledControls).toEqual(hostElements.map(({ name }) => name));
-		containerOf(form.host).setValue('mode', 'open');
-		await expect.poll(disabledControls).toEqual([]);
-	} finally {
-		cleanup();
-	}
+	await expect.poll(disabledControls).toEqual([]);
+	containerOf(form.host).setValue('mode', 'lock');
+	await expect.poll(disabledControls).toEqual(hostElements.map(({ name }) => name));
+	containerOf(form.host).setValue('mode', 'open');
+	await expect.poll(disabledControls).toEqual([]);
 });
 
 test('a control that connects after its field takes the disable the form holds for its path', async () => {
@@ -641,6 +577,45 @@ test('a control that connects after its field takes the disable the form holds f
 	}
 });
 
+const lockWhen = (field: string, value: string) => [{ field, operator: 'equals', value, $type: 'disable' }];
+
+test('renaming the control of a mounted field applies the constraints of its new path', async () => {
+	const { form, host } = await mountForm([
+		{ $type: 'input', id: 'mode', name: 'mode' },
+		{ $type: 'input', id: 'first', name: 'first', constraints: lockWhen('mode', 'lock') },
+	]);
+	const control = findFieldControl(fieldOf(host, 'first')) as HTMLInputElement;
+	containerOf(form.host).setValue('mode', 'lock');
+	await expect.poll(() => control.disabled).toBe(true);
+
+	control.setAttribute('name', 'second');
+
+	await expect.poll(() => control.disabled).toBe(false);
+
+	control.setAttribute('name', 'first');
+
+	await expect.poll(() => control.disabled).toBe(true);
+});
+
+test('a replacement control keeps its own authored disabled when the previous control was disabled by a constraint', async () => {
+	const { form, host } = await mountForm([
+		{ $type: 'input', id: 'mode', name: 'mode' },
+		{ $type: 'input', id: 'first', name: 'first', constraints: lockWhen('mode', 'lock') },
+	]);
+	const field = fieldOf(host, 'first');
+	const previous = findFieldControl(field) as HTMLInputElement;
+	containerOf(form.host).setValue('mode', 'lock');
+	await expect.poll(() => previous.disabled).toBe(true);
+
+	const replacement = document.createElement('se-masked-input') as SeMaskedInput;
+	replacement.setAttribute('name', 'other');
+	replacement.setAttribute('disabled', '');
+	previous.replaceWith(replacement);
+
+	await new Promise((resolve) => setTimeout(resolve, 100));
+	expect(replacement.disabled).toBe(true);
+});
+
 test('a server-hidden wrapper stays hidden through hydration until values say otherwise', async () => {
 	const hiddenStates: { target: Node; hidden: boolean }[] = [];
 	const observer = new MutationObserver((records) => {
@@ -650,7 +625,7 @@ test('a server-hidden wrapper stays hidden through hydration until values say ot
 		}
 	});
 	observer.observe(document.body, { attributes: true, subtree: true, attributeFilter: ['hidden'] });
-	const { form, host, cleanup } = await mountForm(
+	const { form, host } = await mountForm(
 		[
 			{ $type: 'input', id: 'mode', name: 'mode' },
 			{ $type: 'input', id: 'ref', name: 'ref', constraints: hideWhen('mode', 'hide') },
@@ -669,7 +644,6 @@ test('a server-hidden wrapper stays hidden through hydration until values say ot
 		await expect.poll(() => wrapper.hidden).toBe(false);
 	} finally {
 		observer.disconnect();
-		cleanup();
 	}
 });
 

@@ -125,7 +125,7 @@ A renderer binds one contract per element, so each element loads alone: the regi
 
 ### Masked input pattern
 
-The `masked-input` element is for fixed-width codes such as card numbers, card expiry and postcodes. Its `mask` is a pattern of slots and plain separators that every renderer reads the same way. A pattern must contain at least one slot. Invalid patterns produce an issue on `mask`.
+The `masked-input` element is for fixed-width codes such as card numbers, card expiry and postcodes. Its `mask` is a pattern of slots and plain separators that every renderer reads the same way. A pattern must contain at least one slot and no line break, which a single-line input cannot hold. Invalid patterns produce an issue on `mask`.
 
 | Syntax                 | Meaning                                                                                                                                                                           |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
