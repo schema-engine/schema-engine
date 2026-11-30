@@ -35,7 +35,13 @@ export interface FieldGroupProps {
 	labelPlacement?: 'before' | 'after' | 'none';
 	/** Whether the label points at `config.id` (default `true`); `false` for a group with no single control, the radio group. */
 	labelFor?: boolean;
-	/** The default the field seeds, when it is not `config.defaultValue` as it is (a serialized choice value, the drop zone's `[]`). */
+	/**
+	 * The default the field seeds, when it is not `config.defaultValue` as it is (a serialized choice value, the drop zone's `[]`).
+	 *
+	 * @remarks
+	 * It overrides `config.defaultValue` by key presence, not by value: passing `defaultValue: undefined` means the
+	 * field has no default, even when the config has one. Leave the key out to use the config's.
+	 */
 	defaultValue?: unknown;
 	children: JsxRenderable;
 }

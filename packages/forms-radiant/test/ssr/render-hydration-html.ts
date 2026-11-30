@@ -51,7 +51,6 @@ export function renderHydrationHtml(): string {
 		});
 		const fields = [
 			jsx(FormField, {
-				name: 'address.street',
 				children: jsx('input', {
 					name: 'address.street',
 					'data-rui-control': '',

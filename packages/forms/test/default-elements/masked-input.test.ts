@@ -44,6 +44,9 @@ describe('the masked-input contract', () => {
 		['00]', 'a stray closing bracket', '"]"'],
 		['00}', 'a stray closing brace', '"}"'],
 		['{X}-00', 'braces around a slot character', '"{"'],
+		['00\n00', 'a line feed', 'line break'],
+		['00\r00', 'a carriage return', 'line break'],
+		['00\\\n00', 'an escaped line feed', 'line break'],
 	])('rejects %s (%s) with an issue on mask that names the character', (mask, _what, named) => {
 		const result = MaskedInputFieldSchema.safeParse(field({ mask, definitions: { X: '[A-F]' } }));
 
@@ -54,6 +57,10 @@ describe('the masked-input contract', () => {
 			expect(issue?.message).toContain('mask');
 			expect(issue?.message).toContain(named);
 		}
+	});
+
+	test('accepts the separators U+2028 and U+2029, which a single-line input holds', () => {
+		expect(MaskedInputFieldSchema.safeParse(field({ mask: '00\u202800\u202900' })).success).toBe(true);
 	});
 
 	test.each(['', '---', '\\0'])('rejects the slotless mask "%s" on mask', (mask) => {

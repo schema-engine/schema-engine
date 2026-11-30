@@ -22,13 +22,19 @@ await Promise.all([
 function mount({
 	bindBeforeUpgrade = false,
 	submit,
-}: { bindBeforeUpgrade?: boolean; submit?: Parameters<typeof createHydrationEngine>[0] } = {}) {
+	beforeUpgrade,
+}: {
+	bindBeforeUpgrade?: boolean;
+	submit?: Parameters<typeof createHydrationEngine>[0];
+	beforeUpgrade?: (root: HTMLElement) => void;
+} = {}) {
 	const engine = createHydrationEngine(submit);
 	const owner = bindBeforeUpgrade ? document.implementation.createHTMLDocument() : document;
 	const renderer = owner.createElement('se-form-renderer') as FormRendererElement;
 	renderer.engine = engine;
 	const root = owner.createElement('div');
 	root.innerHTML = atob(inject('ssrHydrationHtml'));
+	beforeUpgrade?.(root);
 	renderer.append(root);
 	document.body.append(renderer);
 	return {
@@ -193,4 +199,19 @@ test('a hydrated constraint host keeps its server node and follows the form valu
 	await expect.poll(() => wrapper.hidden).toBe(false);
 	readContainer(field).setValue('contact', 'other');
 	await expect.poll(() => wrapper.hidden).toBe(true);
+});
+
+test('text typed into the server-rendered masked input before its script loads is read through the mask and published', async () => {
+	const { root } = mount({
+		bindBeforeUpgrade: true,
+		beforeUpgrade: (inert) => {
+			inert.querySelector<HTMLInputElement>('se-masked-input input')!.value = '1234';
+		},
+	});
+	const field = fieldOf(root, 'phone');
+	const container = await containerOf(field);
+	const input = field.querySelector<HTMLInputElement>('se-masked-input input')!;
+
+	await expect.poll(() => input.value).toBe('+1234');
+	expect(container.getValue('phone')).toBe('+1234');
 });
