@@ -131,7 +131,7 @@ const myInput = defineInput({
 	value: () => z.string(),
 	metadata: InputElementRegistration.metadata,
 	render: (config) => (
-		<FormField name={config.name}>
+		<FormField>
 			<RuiLabel>{config.label}</RuiLabel>
 			<RuiInput name={config.name} placeholder={config.placeholder} />
 			<RuiFieldError />

@@ -62,6 +62,12 @@ const react: Driver = {
 	hasSelect: (host, name) => shown(host, `[data-slot="select-trigger"][name="${name}"]`),
 };
 
+/** The field around the Radiant select named `name`: the select carries the name, the field has none. */
+const radiantField = (host: HTMLElement, name: string) =>
+	[...host.querySelectorAll<HTMLElement>('se-field')].find(
+		(candidate) => Reflect.get(candidate.querySelector('se-select') ?? {}, 'name') === name,
+	) ?? null;
+
 const radiant: Driver = {
 	finish: 'Submit',
 	async mount(onSent) {
@@ -72,11 +78,11 @@ const radiant: Driver = {
 		return host;
 	},
 	async choose(host, name, value) {
-		const field = host.querySelector<HTMLElement>(`se-field[name="${name}"]`)!;
+		const field = radiantField(host, name)!;
 		await userEvent.click(field.querySelector<HTMLElement>('[data-select-trigger]')!);
 		await userEvent.click(field.querySelector<HTMLElement>(`[data-value="${value}"]`)!);
 	},
-	hasSelect: (host, name) => shown(host, `se-field[name="${name}"]`),
+	hasSelect: (host, name) => radiantField(host, name)?.closest('[hidden]') === null,
 };
 
 const button = (host: HTMLElement, name: string) =>

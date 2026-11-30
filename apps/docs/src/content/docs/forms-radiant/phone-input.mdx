@@ -306,7 +306,6 @@ registerFieldControl('se-phone-input', {
 	write: (host, value) => {
 		Reflect.set(host, 'value', toText(value));
 	},
-	submission: 'host',
 });
 
 export function FormPhoneInput(config: PhoneInputFieldOutput) {
@@ -650,4 +649,4 @@ se-phone-input {
 }
 ```
 
-The host is a [custom control](/docs/forms-radiant/form-controls#write-a-custom-control): it registers with `registerFieldControl` and `submission: 'host'`, dispatches `input` on each change and `change` when the user commits (a number field's `change` or a country pick), and announces itself when it connects. `FieldGroup` draws the label, required marker, description and error from the element's `config`.
+The host is a [custom control](/docs/forms-radiant/form-controls#write-a-custom-control): it registers with `registerFieldControl`, dispatches `input` on each change and `change` when the user commits (a number field's `change` or a country pick), and announces itself when it connects. `FieldGroup` draws the label, required marker, description and error from the element's `config`.

@@ -7,7 +7,7 @@ import { FormRendererElement } from '@/components/internals/form-renderer.script
 import { createHydrationEngine } from './hydration-engine';
 import { testAction } from '../adapters/test-actions';
 
-import { containerOf as readContainer } from '../components/mount-field';
+import { containerOf as readContainer, fieldOf } from '../components/mount-field';
 import { FormController } from '@/adapters/radiant/controller';
 
 await Promise.all([
@@ -64,7 +64,7 @@ test.each(['confirm', 'choice', 'accepted', 'amount'])(
 	'a cross-field rule on hydrated %s reports its message',
 	async (name) => {
 		const { root } = mount();
-		const field = root.querySelector(`se-field[name="${name}"]`) as FormFieldElement;
+		const field = fieldOf(root, name);
 		const container = await containerOf(field);
 		const mismatch = name === 'amount' ? 7 : 'different';
 		container.setValue('password', 'secret');
@@ -88,7 +88,7 @@ test.each(['confirm', 'choice', 'accepted', 'amount'])(
 
 test('a hydrated form validates with the engine bound before upgrade', async () => {
 	const { root } = mount({ bindBeforeUpgrade: true });
-	const field = root.querySelector('se-field[name="confirm"]') as FormFieldElement;
+	const field = fieldOf(root, 'confirm');
 	const container = await containerOf(field);
 	container.setValue('password', 'secret');
 	container.setValue('confirm', 'different');
@@ -98,7 +98,7 @@ test('a hydrated form validates with the engine bound before upgrade', async () 
 
 test('hydrated submit delivers the nested value tree', async () => {
 	const { form } = mount();
-	const field = form.querySelector('se-field[name="address.street"]') as FormFieldElement;
+	const field = fieldOf(form, 'address.street');
 	const container = await containerOf(field);
 	await userEvent.fill(field.querySelector('input')!, 'x');
 
@@ -155,7 +155,7 @@ test('form_change runs for a nested value tree, and a reconnect adds no duplicat
 		steps: [{ id: 'main', title: 'Main', elements: [{ $type: 'textarea', id: 'street', name: 'address.street' }] }],
 		actions: [{ id: 'save', $type: 'submit', endpoint: '/save' }],
 	});
-	const field = root.querySelector('se-field[name="address.street"]') as FormFieldElement;
+	const field = fieldOf(root, 'address.street');
 	await expect.poll(() => new FormController(field).container).toBeTruthy();
 	await userEvent.fill(field.querySelector('input')!, 'changed');
 	await expect.poll(() => seen.at(-1)?.address).toEqual({ street: 'changed' });
@@ -173,7 +173,7 @@ test.each([
 	['phone', '+1555', 'phone'],
 ])('hydrated %s reports the rule its registration attaches by default', async (name, value, type) => {
 	const { root } = mount();
-	const field = root.querySelector(`se-field[name="${name}"]`) as FormFieldElement;
+	const field = fieldOf(root, name);
 	const container = await containerOf(field);
 	container.setValue(name, value);
 	await container.validate([name]);
@@ -183,7 +183,7 @@ test.each([
 test('a hydrated constraint host keeps its server node and follows the form values', async () => {
 	const { root } = mount();
 	const wrapper = root.querySelector<HTMLElement>('se-constraint[data-se-constraint-field="vat"]')!;
-	const field = wrapper.querySelector('se-field[name="vat"]') as FormFieldElement;
+	const field = fieldOf(wrapper, 'vat');
 	expect(wrapper.hidden).toBe(true);
 	await expect.poll(() => new FormController(field).container).toBeTruthy();
 	expect(wrapper.hidden).toBe(true);
