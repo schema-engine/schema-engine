@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { containerOptions, formStateContainerCases } from '@/testing/form-state-container-conformance';
 import { isPlainObject } from '@/lib/is-plain-object';
 import { createFormStateContainer } from '@/state-container/create-form-state-container';
@@ -490,6 +490,27 @@ describe('form state container conformance cases', () => {
 					(error: unknown) => error,
 				);
 			expect((failure as Error | undefined)?.name, `"${name}" did not fail`).toBe('AssertionError');
+		}
+	});
+
+	test('a case leaves no assertion behind that fails inside the work the store does after the case', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		try {
+			for (const { create, caught } of brokenStores) {
+				for (const name of caught) {
+					await Promise.resolve()
+						.then(() => formStateContainerCases.find((entry) => entry.name === name)!.run(create))
+						.catch(() => undefined);
+				}
+			}
+			await new Promise<void>((resolve) => setTimeout(resolve, 20));
+			const assertionsAfterwards = logged.mock.calls
+				.flat()
+				.flatMap((detail) => (isPlainObject(detail) ? Object.values(detail) : [detail]))
+				.filter((detail) => detail instanceof Error && detail.name === 'AssertionError');
+			expect(assertionsAfterwards).toEqual([]);
+		} finally {
+			logged.mockRestore();
 		}
 	});
 
