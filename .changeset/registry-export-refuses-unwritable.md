@@ -13,7 +13,8 @@ exportTreeSchema(registry);
 // After: that call throws RegistryError 'schema-without-json-schema' for the first such $type.
 // Convert the schemas yourself (Zod's own converter reads classic and mini schemas):
 exportTreeSchema(registry, {
-	resolve: (schema, { io, target }) => z.toJSONSchema(schema as z.core.$ZodType, { io, target }),
+	resolve: (schema, { io, target }) =>
+		schema instanceof z.core.$ZodType ? z.toJSONSchema(schema, { io, target }) : undefined,
 });
 
 // Or keep the open nodes, now on purpose:
