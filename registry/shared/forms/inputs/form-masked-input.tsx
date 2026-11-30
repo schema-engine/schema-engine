@@ -29,9 +29,6 @@ export function FormMaskedInput({
 				{...fieldProps}
 				mask={config.mask}
 				unmask={config.unmask}
-				lazy={config.lazy}
-				overwrite={config.overwrite}
-				placeholderChar={config.placeholderChar}
 				definitions={config.definitions}
 				placeholder={config.placeholder}
 				autoComplete={config.autoComplete}

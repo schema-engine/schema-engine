@@ -1,7 +1,7 @@
 ---
 title: 'Server rendering and engine binding'
 description: 'Render Radiant forms on the server, assign the engine in the browser, and know that each form carries its layout stylesheet.'
-order: 5
+order: 6
 ---
 
 # Server rendering and engine binding
@@ -63,6 +63,10 @@ document.addEventListener('eco:before-swap', (event) => {
 
 A form that is only rendered on the client passes `engine` to
 `FormRenderer` and needs none of this.
+
+## Text typed before hydration
+
+A visitor can type into server-rendered markup before the scripts load. The form keeps that text and publishes it as the visitor's change, so the field is dirty and the value reaches `onSubmit`, instead of overwriting it with the server's value. A control the visitor did not edit is seeded as before. A masked input reads the text through its mask first. It reaches the form whether the engine is bound before or after the elements upgrade.
 
 ## Layout stylesheet per form
 

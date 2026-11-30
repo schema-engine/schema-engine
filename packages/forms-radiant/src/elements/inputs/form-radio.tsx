@@ -3,8 +3,6 @@ import { contextSelector } from '@ecopages/radiant/context';
 import { fieldAriaBindings, fieldContext, type FieldContextValue } from '@ecopages/radiant-ui/field';
 import type { JSX_PROPS, JsxRenderable } from '@ecopages/jsx';
 import { RuiRadioGroup } from '@ecopages/radiant-ui/radio-group';
-import { isFieldRequired } from '@schema-engine/forms';
-import { isRenderedRequired } from '../../lib/field-rules.js';
 import { ChoiceHost, type ChoiceValue } from '../../lib/choice-host.js';
 import { choiceControlOptions, choiceKeys, choiceValueOf } from '../../lib/choice-value.js';
 import { registerHostControl } from '../../lib/control-host.js';
@@ -66,20 +64,7 @@ registerHostControl('se-radio-group', { mode: 'wraps' });
 
 export function FormRadio(config: RadioFieldProps) {
 	return (
-		<FieldGroup
-			name={config.name}
-			label={config.label || config.name}
-			hiddenLabel={!config.label}
-			required={isFieldRequired(config.rules) || isRenderedRequired(config)}
-			authoredRequired={isFieldRequired(config.rules)}
-			description={config.description}
-			grid={config.grid}
-			appearance={config.appearance}
-			class={config.className}
-			style={config.style}
-			defaultValue={config.defaultValue}
-			disabled={config.disabled}
-		>
+		<FieldGroup config={config} labelFor={false}>
 			<SeRadioGroup
 				name={config.name}
 				disabled={config.disabled}

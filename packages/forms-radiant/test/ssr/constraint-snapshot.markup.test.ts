@@ -144,13 +144,13 @@ describe('SSR constraint snapshot', () => {
 			],
 		});
 		const html = renderToString(jsx(FormInstance, { config, engine }));
-		const fieldHost = (name: string) =>
+		const control = (name: string) =>
 			html
-				.split('<se-field')
-				.find((field) => field.includes(`name="${name}"`))
+				.split('<input')
+				.find((tag) => tag.includes(`name="${name}"`))
 				?.split('>')[0];
-		expect(fieldHost('address.city')).toMatch(/\sdisabled/);
-		expect(fieldHost('mode')).not.toMatch(/\sdisabled/);
+		expect(control('address.city')).toMatch(/\sdisabled/);
+		expect(control('mode')).not.toMatch(/\sdisabled/);
 	});
 
 	test.each([

@@ -3,8 +3,6 @@ import { contextSelector } from '@ecopages/radiant/context';
 import { fieldAriaBindings, fieldContext, type FieldContextValue } from '@ecopages/radiant-ui/field';
 import type { JSX_PROPS, JsxRenderable } from '@ecopages/jsx';
 import { RuiSlider } from '@ecopages/radiant-ui/slider';
-import { isFieldRequired } from '@schema-engine/forms';
-import { isRenderedRequired } from '../../lib/field-rules.js';
 import { ControlHost, registerHostControl } from '../../lib/control-host.js';
 import { FieldGroup } from '../field-group.js';
 import type { SliderFieldProps } from './form-slider.types.js';
@@ -70,21 +68,7 @@ registerHostControl('se-slider', { mode: 'wraps' });
 
 export function FormSlider(config: SliderFieldProps) {
 	return (
-		<FieldGroup
-			name={config.name}
-			label={config.label || config.name}
-			htmlFor={config.id}
-			hiddenLabel={!config.label}
-			required={isFieldRequired(config.rules) || isRenderedRequired(config)}
-			authoredRequired={isFieldRequired(config.rules)}
-			description={config.description}
-			grid={config.grid}
-			appearance={config.appearance}
-			class={config.className}
-			style={config.style}
-			defaultValue={config.defaultValue}
-			disabled={config.disabled}
-		>
+		<FieldGroup config={config}>
 			<SeSlider
 				name={config.name}
 				min={config.min ?? 0}

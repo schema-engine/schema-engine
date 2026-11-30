@@ -27,8 +27,8 @@ function loadedModules(text: string): string[] {
 	return specifiers;
 }
 
-test('there is one registration module per default element', () => {
-	expect(registrationModules).toHaveLength(18);
+test('there is one registration module per default element but the phone input', () => {
+	expect(registrationModules).toHaveLength(17);
 });
 
 test('the check sees every way a module can load another', () => {

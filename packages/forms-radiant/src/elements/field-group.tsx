@@ -2,34 +2,60 @@ import { FormField } from './form-field.js';
 import type { JsxRenderable } from '@ecopages/jsx';
 import { RuiFieldDescription, RuiFieldError } from '@ecopages/radiant-ui/field';
 import { RuiLabel } from '@ecopages/radiant-ui/label';
+import { isFieldRequired } from '@schema-engine/forms';
 import { type AppearanceSelection, type ElementGridConfig } from '@schema-engine/layout';
+import { isRenderedRequired } from '../lib/field-rules.js';
 
-export interface FieldGroupProps {
-	/** Omit when the control renders its own label, as a checkbox does. */
+/**
+ * The part of an element's config that {@link FieldGroup} reads: what every element's render receives.
+ *
+ * @remarks
+ * `required` is the render overlay: a `require` constraint, a fieldset or the element's own rule marks the
+ * config required without adding a rule. A config with other keys satisfies it as it is.
+ */
+export interface FieldGroupConfig {
+	name: string;
+	id?: string;
 	label?: string;
-	htmlFor?: string;
-	/** Hides the label visually; it stays the control's accessible name. */
-	hiddenLabel?: boolean;
-	/** Places the label after the control, as a switch does. */
-	labelAfter?: boolean;
-	/** Whether the label shows the required marker, from the config's rules or a render overlay. */
-	required?: boolean;
-	/**
-	 * Whether the config's own rules require the field, which a constraint can lift, unlike a render overlay.
-	 *
-	 * @remarks It is what the field announces as required (`aria-required`) before a constraint says otherwise.
-	 */
-	authoredRequired?: boolean;
 	description?: string;
-	class?: string;
-	children: JsxRenderable;
-	style?: Record<string, string | number | undefined>;
+	rules?: ReadonlyArray<{ readonly $type: string }>;
+	required?: boolean;
 	grid?: ElementGridConfig;
-	/** The field's resolved appearance, emitted on the host as `data-se-<axis>` attributes. */
 	appearance?: AppearanceSelection;
-	name?: string;
+	className?: string;
+	style?: Record<string, string | number | undefined>;
 	defaultValue?: unknown;
 	disabled?: boolean;
+}
+
+export interface FieldGroupProps {
+	/** The element config its render receives: name, id, label, description, rules, the required overlay, grid, appearance, className, style, defaultValue, disabled. */
+	config: FieldGroupConfig;
+	/** `before` (default), `after` (a switch) or `none` (a control that renders its own label, the checkbox). */
+	labelPlacement?: 'before' | 'after' | 'none';
+	/** Whether the label points at `config.id` (default `true`); `false` for a group with no single control, the radio group. */
+	labelFor?: boolean;
+	/**
+	 * The default the field seeds, when it is not `config.defaultValue` as it is (a serialized choice value, the drop zone's `[]`).
+	 *
+	 * @remarks
+	 * It overrides `config.defaultValue` by key presence, not by value: passing `defaultValue: undefined` means the
+	 * field has no default, even when the config has one. Leave the key out to use the config's.
+	 */
+	defaultValue?: unknown;
+	children: JsxRenderable;
+}
+
+/**
+ * Whether an element's label shows the required marker: the config's own `required` rule or the render overlay.
+ *
+ * @remarks
+ * The one place the requirement is decided, so {@link FieldGroup} and a control that prints its own marker
+ * (the checkbox) cannot drift. A constraint can add a requirement through the overlay but never lift an authored
+ * rule, which is what `se-field` applies live.
+ */
+export function fieldRequired(config: Pick<FieldGroupConfig, 'rules' | 'required'>): boolean {
+	return isFieldRequired(config.rules) || isRenderedRequired(config);
 }
 
 /**
@@ -48,51 +74,45 @@ export function RequiredMarker({ required = false }: { required?: boolean }) {
 }
 
 /**
- * Label, description and error around one control, inside the field host.
+ * Label, required marker, description and error around one control, inside the field host.
  *
  * @remarks
  * Defaults use the JSON string channel because Radiant UI's Object-typed
  * defaultValue prop rejects serialized scalars during attribute adoption.
+ *
+ * The label falls back to `config.name`, hidden visually while it stays the control's accessible name, when
+ * the config has none. The marker follows {@link fieldRequired}, and the field announces `aria-required` for the
+ * authored rule, which a constraint can still change live.
  */
-export function FieldGroup({
-	label,
-	htmlFor,
-	hiddenLabel = false,
-	labelAfter = false,
-	required = false,
-	authoredRequired = false,
-	description,
-	class: className,
-	children,
-	style,
-	appearance,
-	grid,
-	name,
-	defaultValue,
-	disabled,
-}: FieldGroupProps) {
-	const labelElement = label ? (
-		<RuiLabel htmlFor={htmlFor} class={hiddenLabel ? 'se-visually-hidden' : undefined}>
-			{label}
-			<RequiredMarker required={required} />
-		</RuiLabel>
-	) : null;
+export function FieldGroup(props: FieldGroupProps) {
+	const { config, labelPlacement = 'before', labelFor = true, children } = props;
+	const defaultValue = 'defaultValue' in props ? props.defaultValue : config.defaultValue;
+	const authoredRequired = isFieldRequired(config.rules);
+
+	const labelElement =
+		labelPlacement === 'none' ? null : (
+			<RuiLabel
+				htmlFor={labelFor ? config.id : undefined}
+				class={config.label ? undefined : 'se-visually-hidden'}
+			>
+				{config.label || config.name}
+				<RequiredMarker required={fieldRequired(config)} />
+			</RuiLabel>
+		);
 
 	return (
 		<FormField
-			name={name ?? htmlFor ?? label ?? ''}
 			required={authoredRequired}
 			defaultValueData={defaultValue !== undefined ? JSON.stringify(defaultValue) : undefined}
-			disabled={disabled}
-			class={className}
-			grid={grid}
-			style={style}
-			appearance={appearance}
+			class={config.className}
+			grid={config.grid}
+			style={config.style}
+			appearance={config.appearance}
 		>
-			{labelAfter ? null : labelElement}
+			{labelPlacement === 'after' ? null : labelElement}
 			{children}
-			{labelAfter ? labelElement : null}
-			{description ? <RuiFieldDescription>{description}</RuiFieldDescription> : null}
+			{labelPlacement === 'after' ? labelElement : null}
+			{config.description ? <RuiFieldDescription>{config.description}</RuiFieldDescription> : null}
 			<RuiFieldError />
 		</FormField>
 	);

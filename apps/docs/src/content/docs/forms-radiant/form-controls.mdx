@@ -21,7 +21,7 @@ Radiant UI's form controls dispatch the platform's events on the element whose v
 | `input`  | The user changed the value. It bubbles and is composed.                              |
 | `change` | The user committed the value: a paste, a pick, a drop, or focus leaving the control. |
 
-There is no `detail`: read `host.value` or `host.checked`. A value set from code (a property, a reset, a store write) dispatches nothing. Act only when `event.target` is the control host, or a member input of a wrapper or group, because the events of nested parts also reach ancestors. The forms-radiant widgets (`masked-input`, `phone-input`, `input-otp`, `drop-zone`) follow the same rule, and their views take no element-level `onChange`, `onBlur` or `onFocus`.
+There is no `detail`: read `host.value` or `host.checked`. A value set from code (a property, a reset, a store write) dispatches nothing. Act only when `event.target` is the control host, or a member input of a wrapper or group, because the events of nested parts also reach ancestors. The forms-radiant widgets (`masked-input`, `input-otp`, `drop-zone`) and the copied `phone-input` follow the same rule, and their views take no element-level `onChange`, `onBlur` or `onFocus`.
 
 `rui-change` is only for Radiant UI components that are not form controls, such as tabs, trees, menus, tables and the calendar. Observe a form's values with `FormController.select` or the native `input` and `change` events.
 
@@ -91,7 +91,7 @@ whose `value` is the declared one: the host maps it to and from what the control
 
 A control that is not one of Radiant UI's becomes a form control in three steps:
 
-1. Register it with `registerFieldControl` before its field connects, which gives the field value access, name wiring and a `submission` policy.
+1. Register it with `registerFieldControl` before its field connects, which gives the field value access. The control carries its own `name`, which the field registers it under, and its own `disabled`. The field writes the control's `disabled` attribute only when a `disable` or `enable` constraint, or a disabled container around the field, changes it, so the control must follow that attribute. The field applies the constraints of the name its control carries. Radiant UI watches the control's `name` attribute and moves the registration when it changes, so reflect a `name` property to the attribute for a rename to apply at once. It takes back only a `disabled` it wrote on that control, so a replacement control keeps its own authored `disabled`.
 2. Dispatch `input`, and `change` on commit, on the host itself after `value` holds the new value, with no `detail`.
 3. Call `announceControlConnect(this)` when it connects. A field that registered before the control existed then seeds it from the form's value and reads its validity. Every Radiant UI control does. A custom host must, and a native `input`, `select` or `textarea` marked `data-rui-control` announces nothing, so it must already be inside its field when the field connects.
 
@@ -145,7 +145,6 @@ registerFieldControl('x-tone', {
 	write: (host, value) => {
 		(host as ToneControl).value = typeof value === 'string' ? value : '';
 	},
-	submission: 'host',
 });
 
 const ToneSchema = z.extend(BaseFieldSchema, { $type: z.literal('tone') });
@@ -156,7 +155,7 @@ export const ToneRegistration = defineInput({
 	value: () => z.string(),
 	metadata: { name: 'Tone', category: 'input' },
 	render: (config) => (
-		<FormField name={config.name}>
+		<FormField>
 			<RuiLabel>{config.label}</RuiLabel>
 			<x-tone name={config.name} />
 			<RuiFieldError />
@@ -167,6 +166,8 @@ export const ToneRegistration = defineInput({
 export const engine = createRadiantFormEngine({ elements: [...schemaFormRegistrations, ToneRegistration] });
 ```
 
-`FormField` from `@schema-engine/forms-radiant/primitives` is the field host. Extend `FormAssociatedElement` for the control to take part in a native `FormData` post, and set `submission: 'host'` as above. For a control that is not form-associated, give `registerFieldControl` a `validity` function; for a control with a wrapper or group whose own native inputs dispatch the events, register it with `events: 'members'`. Radiant UI's Form page covers the control protocol in full.
+`FormField` from `@schema-engine/forms-radiant/primitives` is the field host. `FieldGroup` from the same entry is `FormField` with the chrome of a built-in element around your control: the label, its required marker, the description and the error, all read from the element's `config`. Write `<FieldGroup config={config}>` and the control; pass `labelPlacement="after"` for a switch, `labelPlacement="none"` for a control that renders its own label, `labelFor={false}` for a group with no single control and `defaultValue` for a default that is not `config.defaultValue` as it is. The marker shows an authored `required` rule or a `require` constraint, and the field announces `aria-required` for the same. Extend `FormAssociatedElement` for the control to take part in a native `FormData` post. For a control that is not form-associated, give `registerFieldControl` a `validity` function; for a control with a wrapper or group whose own native inputs dispatch the events, register it with `events: 'members'`. Radiant UI's Form page covers the control protocol in full.
+
+The [phone input](/docs/forms-radiant/phone-input) is a larger control written this way, with a country picker, a number input and a validation rule.
 
 The `engine` here is the engine you give the renderer. Register the element on it as shown, and a form config can use `{ $type: 'tone' }`.

@@ -1,0 +1,137 @@
+import { describe, expect, test } from 'vitest';
+import { MaskedInputFieldSchema, maskedInputFieldExample } from '../../src/default-elements';
+import { maskedInputBehaviour } from './masked-input-behaviour';
+
+const field = (extra: Record<string, unknown>) => ({ $type: 'masked-input', id: 'm', name: 'm', ...extra });
+
+const issuePaths = (config: Record<string, unknown>) => {
+	const result = MaskedInputFieldSchema.safeParse(config);
+	return result.success ? [] : result.error.issues.map((issue) => issue.path.join('.'));
+};
+
+describe('the masked-input contract', () => {
+	test('accepts the documented example and a mask over the grammar', () => {
+		expect(MaskedInputFieldSchema.safeParse(maskedInputFieldExample).success).toBe(true);
+		for (const mask of [
+			'0000 0000 0000 0000',
+			'00/00',
+			'000-00',
+			'aa00 0000',
+			'(000) 000-0000',
+			'+00000000000',
+			'***',
+			'0000`0000',
+			'\\0\\{00',
+			'\\[00\\]',
+		]) {
+			expect(MaskedInputFieldSchema.safeParse(field({ mask })).success, mask).toBe(true);
+		}
+	});
+
+	test('accepts a slot character a definition adds', () => {
+		expect(MaskedInputFieldSchema.safeParse(field({ mask: 'XX-00', definitions: { X: '[A-F]' } })).success).toBe(
+			true,
+		);
+	});
+
+	test.each([
+		['+{7} 000', 'fixed text', '"{"'],
+		['+{380}', 'fixed text', '"{"'],
+		['000[-00]', 'an optional section', '"["'],
+		['00[0[0]]', 'a nested optional section', '"["'],
+		['{AB', 'an unclosed brace', '"{"'],
+		['00[0', 'an unclosed bracket', '"["'],
+		['00]', 'a stray closing bracket', '"]"'],
+		['00}', 'a stray closing brace', '"}"'],
+		['{X}-00', 'braces around a slot character', '"{"'],
+		['00\n00', 'a line feed', 'line break'],
+		['00\r00', 'a carriage return', 'line break'],
+		['00\\\n00', 'an escaped line feed', 'line break'],
+	])('rejects %s (%s) with an issue on mask that names the character', (mask, _what, named) => {
+		const result = MaskedInputFieldSchema.safeParse(field({ mask, definitions: { X: '[A-F]' } }));
+
+		expect(result.success).toBe(false);
+		if (!result.success) {
+			const [issue] = result.error.issues;
+			expect(issue?.path).toEqual(['mask']);
+			expect(issue?.message).toContain('mask');
+			expect(issue?.message).toContain(named);
+		}
+	});
+
+	test('accepts the separators U+2028 and U+2029, which a single-line input holds', () => {
+		expect(MaskedInputFieldSchema.safeParse(field({ mask: '00\u202800\u202900' })).success).toBe(true);
+	});
+
+	test.each(['', '---', '\\0'])('rejects the slotless mask "%s" on mask', (mask) => {
+		const result = MaskedInputFieldSchema.safeParse(field({ mask }));
+		expect(result.success ? [] : result.error.issues).toEqual([
+			expect.objectContaining({ path: ['mask'], message: expect.stringContaining('at least one slot') }),
+		]);
+	});
+
+	test('rejects an astral definition key on that key', () => {
+		const result = MaskedInputFieldSchema.safeParse(field({ mask: '🟢0', definitions: { '🟢': '[A-Z]' } }));
+		expect(result.success ? [] : result.error.issues).toEqual([
+			expect.objectContaining({
+				path: ['definitions', '🟢'],
+				message: expect.stringContaining('Basic Multilingual Plane'),
+			}),
+		]);
+	});
+
+	test('reports only the astral definition key when it is the only would-be slot of the mask', () => {
+		const result = MaskedInputFieldSchema.safeParse(field({ mask: '🟢', definitions: { '🟢': '[A-Z]' } }));
+		expect(result.success ? [] : result.error.issues).toEqual([
+			expect.objectContaining({
+				path: ['definitions', '🟢'],
+				message: expect.stringContaining('Basic Multilingual Plane'),
+			}),
+		]);
+	});
+
+	test('rejects a trailing escape', () => {
+		expect(issuePaths(field({ mask: '00\\' }))).toEqual(['mask']);
+	});
+
+	test('tells a pattern author how to write a separator', () => {
+		const result = MaskedInputFieldSchema.safeParse(field({ mask: '+{7} 000' }));
+
+		expect(result.success ? '' : result.error.issues[0]?.message).toContain('escape it with "\\{"');
+	});
+
+	test('has no other keys than the shared grammar needs', () => {
+		const shape = Object.keys(MaskedInputFieldSchema.shape);
+
+		for (const removed of ['lazy', 'overwrite', 'placeholderChar']) expect(shape).not.toContain(removed);
+		expect(shape).toEqual(expect.arrayContaining(['mask', 'unmask', 'definitions', 'inputMode']));
+	});
+
+	test('rejects unmask "typed" on its key', () => {
+		expect(issuePaths(field({ mask: '0000', unmask: 'typed' }))).toEqual(['unmask']);
+		expect(MaskedInputFieldSchema.safeParse(field({ mask: '0000', unmask: true })).success).toBe(true);
+	});
+
+	test('parses a document that still sets lazy, overwrite or placeholderChar, and ignores them', () => {
+		const result = MaskedInputFieldSchema.safeParse(
+			field({ mask: '0000', lazy: false, overwrite: true, placeholderChar: '_' }),
+		);
+
+		expect(result.success).toBe(true);
+	});
+
+	test('rejects a definition that is not one character or a regular expression', () => {
+		expect(issuePaths(field({ mask: '00', definitions: { XY: '[A-F]' } }))).toEqual(['definitions.XY']);
+		expect(issuePaths(field({ mask: '00', definitions: { X: '[' } }))).toEqual(['definitions.X']);
+		expect(issuePaths(field({ mask: '00', definitions: { '{': '[A-F]' } }))).toEqual(['definitions.{']);
+		expect(issuePaths(field({ mask: '00', definitions: { '[': '[A-F]' } }))).toEqual(['definitions.[']);
+	});
+
+	test('the behaviour table runs only patterns the contract accepts, under distinct names', () => {
+		for (const { mask, definitions } of maskedInputBehaviour) {
+			expect(MaskedInputFieldSchema.safeParse(field({ mask, definitions })).success, mask).toBe(true);
+		}
+		const names = maskedInputBehaviour.map((behaviour) => behaviour.name);
+		expect(new Set(names).size).toBe(names.length);
+	});
+});

@@ -24,7 +24,6 @@ const count = defineInput({
 	value: () => z.number(),
 	render: (config) =>
 		FormField({
-			name: config.name,
 			children: [
 				RuiLabel({ htmlFor: config.id, children: config.label }),
 				RuiInput({ id: config.id, name: config.name }),

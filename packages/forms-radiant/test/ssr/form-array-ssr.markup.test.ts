@@ -9,7 +9,7 @@ import { renderArraySsrAcceptanceHtml } from './render-form-array-ssr-html';
 
 describe('SSR array markup', () => {
 	test('serializes a scalar default through RuiField defaultValueData', () => {
-		const html = renderToString(FormField({ name: 'role', defaultValueData: '"Alice"', children: 'Role' }), {
+		const html = renderToString(FormField({ defaultValueData: '"Alice"', children: 'Role' }), {
 			mode: 'plain',
 		});
 

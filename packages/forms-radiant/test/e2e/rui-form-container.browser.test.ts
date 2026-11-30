@@ -90,8 +90,8 @@ const format = (issue: { type?: string; source?: string; ruleId?: string }, fiel
 
 function makeField(name: string, attributes: Record<string, string> = {}) {
 	const field = document.createElement('rui-field');
-	field.setAttribute('name', name);
 	const input = document.createElement('input');
+	input.setAttribute('name', name);
 	input.setAttribute('data-rui-control', '');
 	for (const [key, value] of Object.entries(attributes)) input.setAttribute(key, value);
 	const error = document.createElement('p');
@@ -231,7 +231,7 @@ describe('rui-form over the engine container', () => {
 		expect(sources('contacts.1.email')).toContain('native');
 
 		container.fieldArray('contacts').remove(0);
-		fields.second.field.setAttribute('name', 'contacts.0.email');
+		fields.second.input.setAttribute('name', 'contacts.0.email');
 		fields.first.field.remove();
 		await vi.waitFor(() => expect(sources('contacts.0.email')).toContain('native'));
 

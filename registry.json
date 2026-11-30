@@ -119,16 +119,19 @@
       "name": "schema-engine-form-masked-input-primitive",
       "type": "registry:ui",
       "title": "Schema Engine masked input",
-      "description": "Schema Engine masked input primitive powered by imask.",
+      "description": "Schema Engine masked input primitive for fixed-width codes such as card numbers, card expiry and postcodes.",
       "registryDependencies": [],
-      "dependencies": [
-        "imask"
-      ],
+      "dependencies": [],
       "files": [
         {
           "path": "registry/shared/primitives/masked-input.tsx",
           "type": "registry:ui",
           "target": "@ui/schema-engine/components/masked-input.tsx"
+        },
+        {
+          "path": "registry/shared/primitives/mask-format.ts",
+          "type": "registry:lib",
+          "target": "@ui/schema-engine/components/mask-format.ts"
         }
       ]
     },
@@ -380,7 +383,7 @@
       "name": "schema-engine-form-masked-input",
       "type": "registry:item",
       "title": "Masked input",
-      "description": "Schema Engine masked-input form element for IBAN, cards, and other patterned values.",
+      "description": "Schema Engine masked-input form element for fixed-width codes such as card numbers, card expiry and postcodes.",
       "registryDependencies": [
         "schema-engine/schema-engine/schema-engine-form-masked-input-primitive",
         "schema-engine/schema-engine/schema-engine-form-field-primitive"
@@ -1245,16 +1248,19 @@
       "name": "schema-engine-form-masked-input-primitive-radix",
       "type": "registry:ui",
       "title": "Schema Engine masked input",
-      "description": "Schema Engine masked input primitive powered by imask.",
+      "description": "Schema Engine masked input primitive for fixed-width codes such as card numbers, card expiry and postcodes.",
       "registryDependencies": [],
-      "dependencies": [
-        "imask"
-      ],
+      "dependencies": [],
       "files": [
         {
           "path": "registry/shared/primitives/masked-input.tsx",
           "type": "registry:ui",
           "target": "@ui/schema-engine/components/masked-input.tsx"
+        },
+        {
+          "path": "registry/shared/primitives/mask-format.ts",
+          "type": "registry:lib",
+          "target": "@ui/schema-engine/components/mask-format.ts"
         }
       ]
     },
@@ -1506,7 +1512,7 @@
       "name": "schema-engine-form-masked-input-radix",
       "type": "registry:item",
       "title": "Masked input",
-      "description": "Schema Engine masked-input form element for IBAN, cards, and other patterned values.",
+      "description": "Schema Engine masked-input form element for fixed-width codes such as card numbers, card expiry and postcodes.",
       "registryDependencies": [
         "schema-engine/schema-engine/schema-engine-form-masked-input-primitive-radix",
         "schema-engine/schema-engine/schema-engine-form-field-primitive-radix"
@@ -2369,16 +2375,19 @@
       "name": "schema-engine-form-masked-input-primitive-aria",
       "type": "registry:ui",
       "title": "Schema Engine masked input",
-      "description": "Schema Engine masked input primitive powered by imask.",
+      "description": "Schema Engine masked input primitive for fixed-width codes such as card numbers, card expiry and postcodes.",
       "registryDependencies": [],
-      "dependencies": [
-        "imask"
-      ],
+      "dependencies": [],
       "files": [
         {
           "path": "registry/shared/primitives/masked-input.tsx",
           "type": "registry:ui",
           "target": "@ui/schema-engine/components/masked-input.tsx"
+        },
+        {
+          "path": "registry/shared/primitives/mask-format.ts",
+          "type": "registry:lib",
+          "target": "@ui/schema-engine/components/mask-format.ts"
         }
       ]
     },
@@ -2630,7 +2639,7 @@
       "name": "schema-engine-form-masked-input-aria",
       "type": "registry:item",
       "title": "Masked input",
-      "description": "Schema Engine masked-input form element for IBAN, cards, and other patterned values.",
+      "description": "Schema Engine masked-input form element for fixed-width codes such as card numbers, card expiry and postcodes.",
       "registryDependencies": [
         "schema-engine/schema-engine/schema-engine-form-masked-input-primitive-aria",
         "schema-engine/schema-engine/schema-engine-form-field-primitive-aria"

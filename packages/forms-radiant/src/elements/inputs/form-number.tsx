@@ -6,28 +6,18 @@ import {
 	RuiNumberFieldInput,
 	RuiNumberFieldSteppers,
 } from '@ecopages/radiant-ui/number-field';
-import { isFieldRequired } from '@schema-engine/forms';
-import { isRenderedRequired } from '../../lib/field-rules.js';
 import { FieldGroup } from '../field-group.js';
 import type { NumberFieldProps } from './form-number.types.js';
 
+/**
+ * @remarks
+ * The default is the input's own `value` attribute, not only the field's seeded default: the attribute is the
+ * input's step base when there is no `min`, so without it a default off the step grid (1.5 with step 1) is a
+ * native `stepMismatch` that blocks submitting the untouched field, on the server and after hydration alike.
+ */
 export function FormNumber(config: NumberFieldProps) {
 	return (
-		<FieldGroup
-			name={config.name}
-			label={config.label || config.name}
-			htmlFor={config.id}
-			hiddenLabel={!config.label}
-			required={isFieldRequired(config.rules) || isRenderedRequired(config)}
-			authoredRequired={isFieldRequired(config.rules)}
-			description={config.description}
-			grid={config.grid}
-			appearance={config.appearance}
-			class={config.className}
-			style={config.style}
-			defaultValue={config.defaultValue}
-			disabled={config.disabled}
-		>
+		<FieldGroup config={config}>
 			<RuiNumberField
 				name={config.name}
 				minValue={config.min}
@@ -36,7 +26,10 @@ export function FormNumber(config: NumberFieldProps) {
 				disabled={config.disabled}
 			>
 				<RuiNumberFieldGroup>
-					<RuiNumberFieldInput placeholder={config.placeholder} />
+					<RuiNumberFieldInput
+						placeholder={config.placeholder}
+						value={typeof config.defaultValue === 'number' ? config.defaultValue : undefined}
+					/>
 					<RuiNumberFieldSteppers>
 						<RuiNumberFieldDecrementButton />
 						<RuiNumberFieldIncrementButton />

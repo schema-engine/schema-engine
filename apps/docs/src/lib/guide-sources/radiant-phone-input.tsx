@@ -1,11 +1,14 @@
-import { announceControlConnect } from '@ecopages/radiant-ui/form';
-import './form-phone-input.css';
+import './radiant-phone-input.css';
 import { customElement, bindTo, onUpdated, prop, state } from '@ecopages/radiant';
+import { contextSelector } from '@ecopages/radiant/context';
 import { FormAssociatedElement, type FormValue } from '@ecopages/radiant/form-associated-element';
 import type { JSX_PROPS, JsxRenderable } from '@ecopages/jsx';
-import { unsafeHtml } from '@ecopages/jsx/jsx-runtime';
 import { MapItems } from '@ecopages/jsx/client';
-import { peek, state as createState } from '@ecopages/signals';
+import { state as createState } from '@ecopages/signals';
+import { RuiAutocomplete, RuiAutocompleteCollection, RuiAutocompleteEmpty } from '@ecopages/radiant-ui/autocomplete';
+import { fieldAria, fieldContext, type FieldContextValue } from '@ecopages/radiant-ui/field';
+import { announceControlConnect, registerFieldControl } from '@ecopages/radiant-ui/form';
+import { RuiListbox, RuiListboxOption, RuiListboxOptionIndicator } from '@ecopages/radiant-ui/listbox';
 import {
 	RuiSelect,
 	RuiSelectControl,
@@ -14,48 +17,36 @@ import {
 	RuiSelectToggle,
 	RuiSelectTrigger,
 	RuiSelectValue,
+	type RuiSelectElement,
 } from '@ecopages/radiant-ui/select';
-import type { RuiSelectElement } from '@ecopages/radiant-ui/select';
-import { RuiAutocomplete, RuiAutocompleteCollection, RuiAutocompleteEmpty } from '@ecopages/radiant-ui/autocomplete';
-import { RuiListbox, RuiListboxOption, RuiListboxOptionIndicator } from '@ecopages/radiant-ui/listbox';
 import type { CountryCode } from 'libphonenumber-js';
-import { isFieldRequired } from '@schema-engine/forms';
-import { isRenderedRequired } from '../../lib/field-rules.js';
-import { emitControlChange, emitControlCommit } from '../../lib/field-control.js';
-import { registerHostControl } from '../../lib/control-host.js';
-import { contextSelector } from '@ecopages/radiant/context';
-import { fieldAria, fieldContext, type FieldContextValue } from '@ecopages/radiant-ui/field';
-import { FieldGroup } from '../field-group.js';
 import {
+	PhoneInputElementContract,
+	type ElementBinding,
+	type PhoneInputFieldOutput,
+} from '@schema-engine/forms/default-elements';
+import { FieldGroup } from '@schema-engine/forms-radiant/primitives';
+import {
+	createPhoneValidationRegistration,
 	detectCountryFromInput,
 	formatPhoneInputValue,
 	hydratePhoneValue,
 	listPhoneCountries,
-	loadCountryFlags,
 	loadLibphonenumber,
 	phoneInputToE164,
 	resolvePhoneCountry,
-	countryFlagSvg,
 	type LibPhoneNumber,
 	type PhoneCountryOption,
-} from '../../lib/phone-number.js';
-import type { PhoneInputFieldProps } from './form-phone-input.types.js';
-
-function PhoneFlag({ code, class: className }: { code?: string; class: string }) {
-	const svg = code ? countryFlagSvg(code) : '';
-	return (
-		<span class={className} aria-hidden="true">
-			{svg ? unsafeHtml(svg) : null}
-		</span>
-	);
-}
+} from './radiant-phone-number';
 
 /**
+ * A phone number field: a country picker and a number input, as a form control of its own.
+ *
  * @remarks
- * `value` is the E.164 number the field submits. The visible text is `display`
- * and the country picker is `country`; a write to `value` re-derives both once
- * libphonenumber has loaded, and `committed` keeps the host's own writes from
- * being re-parsed.
+ * `value` is the E.164 number the field submits. The visible text is `display` and the country picker is
+ * `country`; a write to `value` re-derives both once `libphonenumber-js` has loaded, and `committed` keeps the
+ * host's own writes from being re-parsed. The host dispatches the native `input` on every change and `change`
+ * when the user commits, and a value set from code dispatches nothing.
  */
 @customElement('se-phone-input', {
 	hostAttributes: { 'data-rui-control': '', 'data-rui-aria-target': '[data-ref="number"]' },
@@ -81,14 +72,6 @@ export class SePhoneInput extends FormAssociatedElement {
 	@state
 	protected field?: FieldContextValue = undefined;
 
-	/**
-	 * The country options `MapItems` renders.
-	 *
-	 * @remarks
-	 * A signal rather than `@state`, so the option list is a keyed list in the view and `render()` does
-	 * not map over it. `ready` flips after it is set, which is what re-renders the host's
-	 * `disabled` state and selected flag.
-	 */
 	private readonly countries = createState<readonly PhoneCountryOption[]>([]);
 
 	private committed = '';
@@ -143,12 +126,12 @@ export class SePhoneInput extends FormAssociatedElement {
 
 	private readonly onNumberCommit = (event: Event) => {
 		event.stopPropagation();
-		emitControlCommit(this);
+		this.dispatchEvent(new Event('change', { bubbles: true }));
 	};
 
 	private async boot() {
 		const generation = ++this.bootGeneration;
-		const [lib] = await Promise.all([loadLibphonenumber(), loadCountryFlags()]);
+		const lib = await loadLibphonenumber();
 		if (generation !== this.bootGeneration || !this.isConnected) {
 			return;
 		}
@@ -187,16 +170,13 @@ export class SePhoneInput extends FormAssociatedElement {
 			return;
 		}
 		this.value = next;
-		emitControlChange(this, { commit });
-	}
-
-	private selectedCountry() {
-		return peek(this.countries).find((option) => option.code === this.country);
+		this.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true }));
+		if (commit) {
+			this.dispatchEvent(new Event('change', { bubbles: true }));
+		}
 	}
 
 	override render(): JsxRenderable {
-		const selected = this.selectedCountry();
-
 		return (
 			<div class="se-phone">
 				<RuiSelect
@@ -208,7 +188,7 @@ export class SePhoneInput extends FormAssociatedElement {
 					<RuiSelectControl>
 						<RuiSelectTrigger disabled={this.effectiveDisabled || !this.ready}>
 							<RuiSelectValue>
-								<PhoneFlag code={selected?.code} class="se-phone__flag" />
+								<span class="se-phone__country">{this.country}</span>
 							</RuiSelectValue>
 						</RuiSelectTrigger>
 						<RuiSelectToggle disabled={this.effectiveDisabled || !this.ready} />
@@ -224,7 +204,7 @@ export class SePhoneInput extends FormAssociatedElement {
 												value={option.code}
 												label={`${option.name} ${option.code} +${option.callingCode}`}
 											>
-												<PhoneFlag code={option.code} class="se-phone__option-flag" />
+												<span class="se-phone__option-iso">{option.code}</span>
 												<span class="se-phone__option-name">{option.name}</span>
 												<span class="se-phone__option-code">+{option.callingCode}</span>
 												<RuiListboxOptionIndicator />
@@ -256,25 +236,23 @@ export class SePhoneInput extends FormAssociatedElement {
 	}
 }
 
-registerHostControl('se-phone-input', { mode: 'owns' });
+/** The text a store value writes into the host: numbers and booleans as their text, anything else as `''`. */
+function toText(value: unknown): string {
+	if (typeof value === 'string') return value;
+	if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') return String(value);
+	return '';
+}
 
-export function FormPhoneInput(config: PhoneInputFieldProps) {
+registerFieldControl('se-phone-input', {
+	read: (host) => Reflect.get(host, 'value'),
+	write: (host, value) => {
+		Reflect.set(host, 'value', toText(value));
+	},
+});
+
+export function FormPhoneInput(config: PhoneInputFieldOutput) {
 	return (
-		<FieldGroup
-			name={config.name}
-			label={config.label || config.name}
-			htmlFor={config.id}
-			hiddenLabel={!config.label}
-			required={isFieldRequired(config.rules) || isRenderedRequired(config)}
-			authoredRequired={isFieldRequired(config.rules)}
-			description={config.description}
-			grid={config.grid}
-			appearance={config.appearance}
-			class={config.className}
-			style={config.style}
-			defaultValue={config.defaultValue}
-			disabled={config.disabled}
-		>
+		<FieldGroup config={config}>
 			<SePhoneInput
 				name={config.name}
 				placeholder={config.placeholder}
@@ -287,3 +265,9 @@ export function FormPhoneInput(config: PhoneInputFieldProps) {
 		</FieldGroup>
 	);
 }
+
+export const PhoneInputElementRegistration = {
+	...PhoneInputElementContract,
+	render: FormPhoneInput,
+	validations: [createPhoneValidationRegistration()],
+} as const satisfies ElementBinding<typeof PhoneInputElementContract>;

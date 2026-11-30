@@ -1,4 +1,6 @@
+import * as z from 'zod/mini';
 import type { CountryCode } from 'libphonenumber-js';
+import { PhoneRuleSchema, type PhoneRule, type ValidationRegistration } from '@schema-engine/forms';
 
 export type LibPhoneNumber = typeof import('libphonenumber-js');
 
@@ -6,43 +8,17 @@ export type PhoneCountryOption = {
 	code: CountryCode;
 	name: string;
 	callingCode: string;
-	flag: string;
 };
 
 const regionNames = new Intl.DisplayNames(['en'], { type: 'region' });
 
 let phoneLoader: Promise<LibPhoneNumber> | undefined;
-let flagLoader: Promise<Record<string, string>> | undefined;
-let cachedFlags: Record<string, string> | undefined;
 let cachedCountries: PhoneCountryOption[] | undefined;
 
+/** Loads `libphonenumber-js` the first time it is needed and keeps it. */
 export function loadLibphonenumber() {
 	phoneLoader ??= import('libphonenumber-js');
 	return phoneLoader;
-}
-
-export function loadCountryFlags() {
-	flagLoader ??= import('country-flag-icons/string/3x2').then((module) => {
-		cachedFlags = Object.fromEntries(
-			Object.entries(module).filter((entry): entry is [string, string] => typeof entry[1] === 'string'),
-		);
-		cachedCountries = undefined;
-		return cachedFlags;
-	});
-	return flagLoader;
-}
-
-export function countryFlagSvg(code: string) {
-	return cachedFlags?.[code.toUpperCase()] ?? '';
-}
-
-export function countryFlagEmoji(code: string) {
-	const normalized = code.toUpperCase();
-	if (!/^[A-Z]{2}$/.test(normalized)) {
-		return '';
-	}
-
-	return String.fromCodePoint(127397 + normalized.charCodeAt(0), 127397 + normalized.charCodeAt(1));
 }
 
 /**
@@ -74,9 +50,8 @@ export function listPhoneCountries(lib: LibPhoneNumber): PhoneCountryOption[] {
 			code,
 			name: regionNames.of(code) ?? code,
 			callingCode: lib.getCountryCallingCode(code),
-			flag: countryFlagSvg(code) || countryFlagEmoji(code),
 		}))
-		.toSorted((left, right) => left.name.localeCompare(right.name));
+		.sort((left, right) => left.name.localeCompare(right.name));
 
 	return cachedCountries;
 }
@@ -190,4 +165,44 @@ export function detectCountryFromInput(lib: LibPhoneNumber, input: string, fallb
 	}
 
 	return countryForCallingCode(lib, callingCode) ?? fallback;
+}
+
+/**
+ * Creates an asynchronous validator that loads phone metadata only when validation runs.
+ */
+function createPhoneValidationSchema(rule: PhoneRule): z.ZodMiniType {
+	return z.optional(z.string()).check(
+		z.superRefine(async (value, ctx) => {
+			if (value === undefined || value === '') {
+				return;
+			}
+
+			const lib = await loadLibphonenumber();
+			if (!lib.isValidPhoneNumber(value)) {
+				ctx.addIssue({
+					code: 'custom',
+					message: rule.message,
+				});
+			}
+		}),
+	);
+}
+
+/**
+ * The `phone` rule that checks a complete number with `libphonenumber-js`, the default rule of every `phone-input`.
+ *
+ * @remarks
+ * It replaces the core `phone` rule, which checks E.164 syntax only, for every element of an engine that registers
+ * it. It lives apart from the widget so a client without the widget, or a headless server, registers it alone with
+ * `createFormEngine({ elements, validations: [createPhoneValidationRegistration()] })`.
+ */
+export function createPhoneValidationRegistration(): ValidationRegistration<PhoneRule> {
+	return {
+		$type: 'phone',
+		schema: PhoneRuleSchema,
+		metadata: { name: 'Phone', description: 'The text is a complete phone number.' },
+		category: 'string',
+		handler: createPhoneValidationSchema,
+		defaultFor: ['phone-input'],
+	};
 }

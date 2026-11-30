@@ -19,7 +19,7 @@ import { contactConfig } from '@/lib/guide-sources/radiant-quick-start';
 pnpm add @schema-engine/forms @schema-engine/forms-radiant @schema-engine/layout @ecopages/radiant-ui @ecopages/radiant @ecopages/jsx @ecopages/signals zod
 ```
 
-The peers need `@ecopages/radiant`, `@ecopages/jsx` and `@ecopages/signals` 0.12.0 or later and `@ecopages/radiant-ui` 0.6.2 or later. See [Packages](/docs/schema-engine/packages) for every peer range.
+The peers need `@ecopages/radiant`, `@ecopages/jsx` and `@ecopages/signals` 0.15.1 or later and `@ecopages/radiant-ui` 0.8.2 or later. See [Packages](/docs/schema-engine/packages) for every peer range.
 
 ## 2. Set up JSX
 
@@ -46,7 +46,7 @@ Load one Radiant UI theme, its aggregate stylesheet and the renderer's styleshee
 
 Published JavaScript does not execute CSS, so the renderer's own styles (host display rules, the card, hero and split-screen shells, the fieldset, array and drop-zone CSS) come from `index.css`. An app with Tailwind imports `tailwindcss` first. An app without it imports `@ecopages/radiant-ui/radiant-ui-core.css` first, so headings, lists and controls are not left on user-agent margins. A bundler that loads CSS from JavaScript takes the same three lines as side-effect imports (`import '@ecopages/radiant-ui/styles.css';`).
 
-Import one theme, never two. Dark mode is a `dark` class on an ancestor, usually `<html class="dark">`; Radiant UI does not follow `prefers-color-scheme` by itself, so set the class from the visitor's preference. Colour, spacing and radius come from Radiant UI's semantic roles (`--primary`, `--space-*`, `--radius-control` for controls, `--radius-container` for cards and groups), which a host retunes with [Theming](/docs/layout/theming).
+Import one theme, never two. Radiant UI's themes follow the visitor's system colour scheme. To pin one, set `color-scheme` or the `dark` or `light` class on an ancestor, usually `<html class="dark">`. Colour, spacing and radius come from Radiant UI's semantic roles (`--primary`, `--space-*`, `--radius-control` for controls, `--radius-container` for cards and groups), which a host retunes with [Theming](/docs/layout/theming).
 
 ## 4. Render a form
 
@@ -98,7 +98,7 @@ export function ContactForm({ onSubmit }: { onSubmit: (values: FormValues) => vo
 
 ## Register only some elements
 
-`schemaFormRegistrations` loads all 18 elements. An app that uses a few imports them by name from `@schema-engine/forms-radiant/registrations`, and only those widgets reach its bundle:
+`schemaFormRegistrations` loads all 17 elements. An app that uses a few imports them by name from `@schema-engine/forms-radiant/registrations`, and only those widgets reach its bundle:
 
 ```tsx
 import { createRadiantFormEngine } from '@schema-engine/forms-radiant';
@@ -109,7 +109,7 @@ export const engine = createRadiantFormEngine({
 });
 ```
 
-A form config that names a `$type` the engine does not register fails validation, so list every element the configs use. This engine leaves out the phone, masked and drop-zone inputs and the `libphonenumber-js` and `imask` libraries behind them. esbuild with `splitting` on may still write chunks for those libraries to the output folder, because it emits a chunk for every lazy `import()` it scans; nothing the page loads refers to them, so the browser never downloads them. Vite does not write them.
+A form config that names a `$type` the engine does not register fails validation, so list every element the configs use. This engine leaves out the masked and drop-zone inputs. For a phone input, [copy it in](/docs/forms-radiant/phone-input) and add its registration to the list.
 
 ## Override a registration
 
@@ -131,7 +131,7 @@ const myInput = defineInput({
 	value: () => z.string(),
 	metadata: InputElementRegistration.metadata,
 	render: (config) => (
-		<FormField name={config.name}>
+		<FormField>
 			<RuiLabel>{config.label}</RuiLabel>
 			<RuiInput name={config.name} placeholder={config.placeholder} />
 			<RuiFieldError />

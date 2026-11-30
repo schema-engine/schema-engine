@@ -68,7 +68,7 @@ describe('React registry controls follow the size axis', () => {
 							id: 'main',
 							title: 'Main',
 							elements: [
-								{ $type: 'masked-input', id: 'iban', name: 'iban', label: 'IBAN', mask: 'aa00' },
+								{ $type: 'masked-input', id: 'code', name: 'code', label: 'Code', mask: 'aa00' },
 								{ $type: 'input', id: 'email', name: 'email', label: 'Email' },
 							],
 						},

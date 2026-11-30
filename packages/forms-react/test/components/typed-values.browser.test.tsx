@@ -72,8 +72,8 @@ const cases: Case[] = [
 		submits: { zip: '123-45' },
 	},
 	{
-		name: 'masked-input with a typed value',
-		element: { $type: 'masked-input', id: 'amount', name: 'amount', label: 'Amount', mask: '000', unmask: 'typed' },
+		name: 'masked-input with an unmasked value',
+		element: { $type: 'masked-input', id: 'amount', name: 'amount', label: 'Amount', mask: '000', unmask: true },
 		drive: () => userEvent.type(screen.getByRole('textbox', { name: 'Amount' }), '123'),
 		submits: { amount: '123' },
 	},

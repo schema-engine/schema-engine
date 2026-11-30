@@ -1,0 +1,31 @@
+import { expectTypeOf, test } from 'vitest';
+import type { FieldGroupConfig } from '@schema-engine/forms-radiant/primitives';
+import type { CheckboxFieldProps } from '@/elements/inputs/form-checkbox.types';
+import type { CheckboxGroupFieldProps } from '@/elements/inputs/form-checkbox-group.types';
+import type { ComboboxFieldProps } from '@/elements/inputs/form-combobox.types';
+import type { DropZoneFieldProps } from '@/elements/inputs/form-drop-zone.types';
+import type { InputFieldProps } from '@/elements/inputs/form-input.types';
+import type { InputOTPFieldProps } from '@/elements/inputs/form-input-otp.types';
+import type { MaskedInputFieldProps } from '@/elements/inputs/form-masked-input.types';
+import type { NumberFieldProps } from '@/elements/inputs/form-number.types';
+import type { RadioFieldProps } from '@/elements/inputs/form-radio.types';
+import type { SelectFieldProps } from '@/elements/inputs/form-select.types';
+import type { SliderFieldProps } from '@/elements/inputs/form-slider.types';
+import type { SwitchFieldProps } from '@/elements/inputs/form-switch.types';
+import type { TextareaFieldProps } from '@/elements/inputs/form-textarea.types';
+
+test('the props of every element that renders a FieldGroup satisfy its config', () => {
+	expectTypeOf<CheckboxFieldProps>().toExtend<FieldGroupConfig>();
+	expectTypeOf<CheckboxGroupFieldProps>().toExtend<FieldGroupConfig>();
+	expectTypeOf<ComboboxFieldProps>().toExtend<FieldGroupConfig>();
+	expectTypeOf<DropZoneFieldProps>().toExtend<FieldGroupConfig>();
+	expectTypeOf<InputFieldProps>().toExtend<FieldGroupConfig>();
+	expectTypeOf<InputOTPFieldProps>().toExtend<FieldGroupConfig>();
+	expectTypeOf<MaskedInputFieldProps>().toExtend<FieldGroupConfig>();
+	expectTypeOf<NumberFieldProps>().toExtend<FieldGroupConfig>();
+	expectTypeOf<RadioFieldProps>().toExtend<FieldGroupConfig>();
+	expectTypeOf<SelectFieldProps>().toExtend<FieldGroupConfig>();
+	expectTypeOf<SliderFieldProps>().toExtend<FieldGroupConfig>();
+	expectTypeOf<SwitchFieldProps>().toExtend<FieldGroupConfig>();
+	expectTypeOf<TextareaFieldProps>().toExtend<FieldGroupConfig>();
+});

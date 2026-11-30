@@ -11,7 +11,7 @@ import type { RuiFormElement } from '@ecopages/radiant-ui/form';
 import { FormRenderer } from '@/components/internals/form-renderer';
 import { createRadiantFormEngine } from '@/registries/builder-registry';
 import { schemaFormRegistrations } from '@/registrations';
-import { containerOf } from './mount-field';
+import { containerOf, fieldOf } from './mount-field';
 
 afterEach(() => document.body.replaceChildren());
 
@@ -34,7 +34,7 @@ async function mount(elements: readonly Record<string, unknown>[], onSubmit = vi
 }
 
 const part = (name: string, selector: string) => (host: HTMLElement) =>
-	host.querySelector<HTMLElement>(`se-field[name="${name}"] ${selector}`);
+	fieldOf(host, name).querySelector<HTMLElement>(selector);
 const check = (host: HTMLElement, name: string, value: string) =>
 	userEvent.click(part(name, `label:has(input[value="${value}"])`)(host)!);
 const pick = (host: HTMLElement, name: string, value: string) =>
@@ -42,14 +42,11 @@ const pick = (host: HTMLElement, name: string, value: string) =>
 const selectText = (name: string) => (host: HTMLElement) =>
 	part(name, '[data-select-value]')(host)?.textContent?.trim();
 const tagTexts = (name: string) => (host: HTMLElement) =>
-	Array.from(host.querySelectorAll(`se-field[name="${name}"] [data-tag]`), (tag) => tag.textContent?.trim());
+	Array.from(fieldOf(host, name).querySelectorAll('[data-tag]'), (tag) => tag.textContent?.trim());
 const comboboxText = (name: string) => (host: HTMLElement) =>
 	(part(name, '[data-combobox-input]')(host) as HTMLInputElement | null)?.value;
 const checkedValues = (name: string) => (host: HTMLElement) =>
-	Array.from(
-		host.querySelectorAll<HTMLInputElement>(`se-field[name="${name}"] input:checked`),
-		(input) => input.value,
-	);
+	Array.from(fieldOf(host, name).querySelectorAll<HTMLInputElement>('input:checked'), (input) => input.value);
 const thumbNow = (host: HTMLElement) => part('volume', '[data-thumb="value"]')(host)?.getAttribute('aria-valuenow');
 
 /**
@@ -72,8 +69,8 @@ interface Case {
 	shows?: (host: HTMLElement) => unknown;
 }
 
-const typeInto = (selector: string, text: string) => (host: HTMLElement) =>
-	userEvent.type(host.querySelector<HTMLInputElement>(selector)!, text);
+const typeInto = (name: string, text: string) => (host: HTMLElement) =>
+	userEvent.type(fieldOf(host, name).querySelector<HTMLInputElement>('input')!, text);
 
 const inputCases: Case[] = [
 	{
@@ -93,7 +90,7 @@ const inputCases: Case[] = [
 		name: 'a number',
 		element: { $type: 'number', id: 'age', name: 'age', label: 'Age' },
 		drive: async (host) => {
-			await userEvent.fill(host.querySelector<HTMLInputElement>('se-field[name="age"] input')!, '42');
+			await userEvent.fill(fieldOf(host, 'age').querySelector<HTMLInputElement>('input')!, '42');
 			await userEvent.tab();
 		},
 		submits: { age: 42 },
@@ -101,55 +98,38 @@ const inputCases: Case[] = [
 	{
 		name: 'a switch',
 		element: { $type: 'switch', id: 'on', name: 'on', label: 'On' },
-		drive: (host) =>
-			userEvent.click(host.querySelector('se-field[name="on"] [role="switch"], se-field[name="on"] label')!),
+		drive: (host) => userEvent.click(fieldOf(host, 'on').querySelector('[role="switch"], label')!),
 		submits: { on: true },
 	},
 	{
 		name: 'a checkbox',
 		element: { $type: 'checkbox', id: 'agree', name: 'agree', label: 'Agree' },
-		drive: (host) =>
-			userEvent.click(
-				host.querySelector('se-field[name="agree"] [role="checkbox"], se-field[name="agree"] label')!,
-			),
+		drive: (host) => userEvent.click(fieldOf(host, 'agree').querySelector('[role="checkbox"], label')!),
 		submits: { agree: true },
 	},
 	{
 		name: 'a masked input',
 		element: { $type: 'masked-input', id: 'zip', name: 'zip', label: 'Zip', mask: '000-00' },
 		drive: async (host) => {
-			await expect
-				.poll(() => host.querySelector('se-field[name="zip"] se-masked-input[data-ready]'))
-				.toBeTruthy();
-			await typeInto('se-field[name="zip"] input', '12345')(host);
+			await expect.poll(() => fieldOf(host, 'zip').querySelector('se-masked-input input')).toBeTruthy();
+			await typeInto('zip', '12345')(host);
 		},
 		submits: { zip: '123-45' },
 	},
 	{
-		name: 'a masked input with a typed value',
-		element: { $type: 'masked-input', id: 'amount', name: 'amount', label: 'Amount', mask: '000', unmask: 'typed' },
+		name: 'a masked input with an unmasked value',
+		element: { $type: 'masked-input', id: 'amount', name: 'amount', label: 'Amount', mask: '000', unmask: true },
 		drive: async (host) => {
-			await expect
-				.poll(() => host.querySelector('se-field[name="amount"] se-masked-input[data-ready]'))
-				.toBeTruthy();
-			await typeInto('se-field[name="amount"] input', '123')(host);
+			await expect.poll(() => fieldOf(host, 'amount').querySelector('se-masked-input input')).toBeTruthy();
+			await typeInto('amount', '123')(host);
 		},
 		submits: { amount: '123' },
 	},
 	{
 		name: 'an OTP input',
 		element: { $type: 'input-otp', id: 'code', name: 'code', label: 'Code', length: 4 },
-		drive: typeInto('se-field[name="code"] input', '1234'),
+		drive: typeInto('code', '1234'),
 		submits: { code: '1234' },
-	},
-	{
-		name: 'a phone input',
-		element: { $type: 'phone-input', id: 'phone', name: 'phone', label: 'Phone' },
-		drive: async (host) => {
-			await expect.poll(() => host.querySelector('se-phone-input[data-ready]')).toBeTruthy();
-			await typeInto('se-phone-input [data-ref="number"]', '4155550123')(host);
-		},
-		submits: { phone: '+14155550123' },
 	},
 	{
 		name: 'a drop zone',
