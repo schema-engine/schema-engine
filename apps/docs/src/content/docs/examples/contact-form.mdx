@@ -17,7 +17,7 @@ A contact form is the smallest form worth shipping. This one validates each fiel
 For React:
 
 ```bash
-pnpm add @schema-engine/forms @schema-engine/forms-react @schema-engine/layout react react-dom zod
+pnpm add @schema-engine/forms @schema-engine/forms-react @schema-engine/layout @schema-engine/actions @schema-engine/registry react react-dom zod
 ```
 
 The React file registers the fields of the shadcn registry. Run `pnpm dlx shadcn@latest add schema-engine/schema-engine/schema-form` once: it copies the fields into your app and writes the `registrations` barrel that the file imports as `@/components/schema-engine/forms/registrations` (adjust the alias to your `components.json`). The page does not show those files, because they are yours once copied: [Registry fields](/docs/forms-react/components) lists them and how to own them.
@@ -25,7 +25,7 @@ The React file registers the fields of the shadcn registry. Run `pnpm dlx shadcn
 For Radiant:
 
 ```bash
-pnpm add @schema-engine/forms @schema-engine/forms-radiant @schema-engine/layout @ecopages/radiant-ui @ecopages/radiant @ecopages/jsx @ecopages/signals zod
+pnpm add @schema-engine/forms @schema-engine/forms-radiant @schema-engine/layout @schema-engine/actions @schema-engine/registry @ecopages/radiant-ui @ecopages/radiant @ecopages/jsx @ecopages/signals zod
 ```
 
 Radiant also needs its JSX setup and stylesheets: [Forms Radiant: installation and quick start](/docs/forms-radiant/getting-started). React needs `"jsx": "react-jsx"` in `tsconfig.json`. Copy the files below into one folder.

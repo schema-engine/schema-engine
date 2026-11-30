@@ -5,7 +5,7 @@ The forms domain of Schema Engine: elements, validation rules, constraints, step
 ## Install
 
 ```bash
-pnpm add @schema-engine/forms zod
+pnpm add @schema-engine/forms @schema-engine/layout @schema-engine/actions @schema-engine/registry zod
 ```
 
 First-party schemas use the `zod/mini` entry point. Registrations may use any [Standard Schema](https://standardschema.dev/) validator, and so may the slot schemas of a recipe spec. The JSON Schema export reads each schema the same way for an element, an action, a rule and a recipe slot: a Zod schema through the Zod converter, any other schema that sets `~standard.jsonSchema` (ArkType, or a schema you write) as what it returns, and any other schema by its shape (a registration by its `$type`, a recipe slot as an open object with its appearance axes).
