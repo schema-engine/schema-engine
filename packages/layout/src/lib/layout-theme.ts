@@ -3,6 +3,7 @@ import {
 	compileAppearance,
 	getAppearanceCss,
 	type AnyAxisRegistration,
+	type AppearanceHooks,
 	type AxisRegistry,
 	type CompiledAppearance,
 	type ResolvedAppearanceAxes,
@@ -30,6 +31,18 @@ export interface LayoutThemeOptions<
 	 * an axis and overrides a built-in one. A list without the built-ins has none of them.
 	 */
 	readonly appearance?: TAppearance;
+	/**
+	 * Custom properties the theme sets on an axis value, keyed by axis name and then value name, such as
+	 * `{ size: { compact: { '--se-space-compact': '0.375rem' } } }`.
+	 *
+	 * @remarks
+	 * They compile into the theme's own stylesheet under the same scope as the axis tokens, after them, so a
+	 * theme retunes the hooks a built-in axis reads (`--se-space-compact` and the others) or overrides a
+	 * token without redefining the axis, and the stylesheet needs no selector written by hand. Every
+	 * axis and value must exist in the theme, and the tokens follow the rules of {@link defineAxis}. The
+	 * hooks are part of the theme's identity, so themes that differ only in them have different ids.
+	 */
+	readonly hooks?: AppearanceHooks<ResolvedAppearanceAxes<TAppearance>>;
 }
 
 /** Inputs to {@link createLayoutTheme} that come from the domain rather than the author. */
@@ -120,6 +133,12 @@ function canonicalAppearance(appearance: CompiledAppearance) {
 	return appearance.registry.all().map((axis) => [axis.$type, axis.default, Object.entries(axis.values)]);
 }
 
+function canonicalHooks({ hooks }: CompiledAppearance) {
+	return hooks.length === 0
+		? undefined
+		: hooks.map(({ axis, value, tokens }) => [axis, value, Object.entries(tokens)]);
+}
+
 /**
  * Compiles a grid vocabulary and an appearance vocabulary into one frozen theme.
  *
@@ -137,9 +156,13 @@ export function createLayoutTheme<const TAppearance extends readonly AnyAxisRegi
 	compiler: LayoutThemeCompilerOptions = {},
 ): LayoutTheme<ResolvedAppearanceAxes<TAppearance>> {
 	const grid = resolveGridTheme(options?.grid);
-	const appearance = compileAppearance(options?.appearance, compiler);
+	const appearance = compileAppearance(options?.appearance, compiler, options?.hooks);
 	const id = hashThemeId(
-		JSON.stringify({ grid: canonicalGridTheme(grid), appearance: canonicalAppearance(appearance) }),
+		JSON.stringify({
+			grid: canonicalGridTheme(grid),
+			appearance: canonicalAppearance(appearance),
+			hooks: canonicalHooks(appearance),
+		}),
 	);
 	const css = [getGridThemeCss(grid, id), getAppearanceCss(appearance, id)].filter(Boolean).join('\n');
 	const theme = { id, grid, axes: appearance.axes, appearance: appearance.registry, css };
