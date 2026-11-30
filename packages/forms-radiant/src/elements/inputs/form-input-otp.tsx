@@ -3,8 +3,6 @@ import './form-input-otp.css';
 import { customElement, prop, state, refAll } from '@ecopages/radiant';
 import { FormAssociatedElement, type FormValue } from '@ecopages/radiant/form-associated-element';
 import type { JSX_PROPS, JsxRenderable } from '@ecopages/jsx';
-import { isFieldRequired } from '@schema-engine/forms';
-import { isRenderedRequired } from '../../lib/field-rules.js';
 import { emitControlChange, emitControlCommit } from '../../lib/field-control.js';
 import { registerHostControl } from '../../lib/control-host.js';
 import { contextSelector } from '@ecopages/radiant/context';
@@ -163,21 +161,7 @@ registerHostControl('se-input-otp', { mode: 'owns' });
 
 export function FormInputOTP(config: InputOTPFieldProps) {
 	return (
-		<FieldGroup
-			name={config.name}
-			label={config.label || config.name}
-			htmlFor={config.id}
-			hiddenLabel={!config.label}
-			required={isFieldRequired(config.rules) || isRenderedRequired(config)}
-			authoredRequired={isFieldRequired(config.rules)}
-			description={config.description}
-			grid={config.grid}
-			appearance={config.appearance}
-			class={config.className}
-			style={config.style}
-			defaultValue={config.defaultValue}
-			disabled={config.disabled}
-		>
+		<FieldGroup config={config}>
 			<SeInputOtp
 				name={config.name}
 				length={config.length ?? 6}

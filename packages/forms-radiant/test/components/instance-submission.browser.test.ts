@@ -162,7 +162,7 @@ test('an invalid submission counts, reports itself and focuses the first invalid
 	expect(instance.getContextValue().submission.submitCount).toBe(1);
 	expect(invalid.mock.calls[0]?.[0]).toMatchObject({ detail: { failures: [] } });
 	expect(onSubmit).not.toHaveBeenCalled();
-	await expect.poll(() => document.activeElement?.closest('se-field')?.getAttribute('name')).toBe('second');
+	await expect.poll(() => document.activeElement?.getAttribute('name')).toBe('second');
 });
 
 test('an invalid submission never starts, and a valid one starts and then completes', async () => {
@@ -186,6 +186,30 @@ test('an invalid submission never starts, and a valid one starts and then comple
 	await userEvent.fill(host.querySelector('input')!, 'Ada');
 	submit(host);
 	await expect.poll(() => events).toEqual(['invalid', 'start', 'complete']);
+});
+
+test('a disabled required control does not block the submission and is absent from its values, though the container supplies the store', async () => {
+	const { host, container, onSubmit } = await mount([
+		{ $type: 'input', id: 'name', name: 'name', label: 'Name' },
+		{
+			$type: 'input',
+			id: 'locked',
+			name: 'locked',
+			label: 'Locked',
+			disabled: true,
+			defaultValue: 'kept',
+			rules: [{ $type: 'required', message: 'Required' }],
+		},
+	]);
+	const locked = host.querySelector<HTMLInputElement>('input[name="locked"]')!;
+	expect(locked.disabled).toBe(true);
+	await userEvent.fill(host.querySelector('input[name="name"]')!, 'Ada');
+
+	submit(host);
+
+	await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
+	expect(onSubmit.mock.calls[0]?.[0]).toEqual({ name: 'Ada' });
+	expect(container.getValue('locked')).toBe('kept');
 });
 
 test('a config replaced while a submission validates does not submit the old values into the new form', async () => {

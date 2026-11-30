@@ -13,8 +13,6 @@ import {
 	RuiSelectValue,
 } from '@ecopages/radiant-ui/select';
 import { RuiTagGroup } from '@ecopages/radiant-ui/tag-group';
-import { isFieldRequired } from '@schema-engine/forms';
-import { isRenderedRequired } from '../../lib/field-rules.js';
 import { ChoiceHost, type ChoiceValue } from '../../lib/choice-host.js';
 import { choiceControlOptions, choiceKeys, serializeChoiceValue } from '../../lib/choice-value.js';
 import { registerHostControl } from '../../lib/control-host.js';
@@ -86,21 +84,7 @@ registerHostControl('se-select', { mode: 'wraps' });
 
 export function FormSelect(config: SelectFieldProps) {
 	return (
-		<FieldGroup
-			name={config.name}
-			label={config.label || config.name}
-			htmlFor={config.id}
-			hiddenLabel={!config.label}
-			required={isFieldRequired(config.rules) || isRenderedRequired(config)}
-			authoredRequired={isFieldRequired(config.rules)}
-			description={config.description}
-			grid={config.grid}
-			appearance={config.appearance}
-			class={config.className}
-			style={config.style}
-			defaultValue={serializeChoiceValue(config.defaultValue)}
-			disabled={config.disabled}
-		>
+		<FieldGroup config={config} defaultValue={serializeChoiceValue(config.defaultValue)}>
 			<SeSelect
 				name={config.name}
 				disabled={config.disabled}

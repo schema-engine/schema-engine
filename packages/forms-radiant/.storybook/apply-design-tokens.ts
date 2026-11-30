@@ -65,6 +65,7 @@ export function applyDesignTokens(globals: DesignTokenGlobals): void {
 
 	root.dataset.ruiColors = colors;
 	root.classList.toggle('dark', colorMode === 'dark');
+	root.classList.toggle('light', colorMode !== 'dark');
 	syncTokenStylesheet('spacing', SPACING_SHEETS[spacing]);
 	syncTokenStylesheet('radius', RADIUS_SHEETS[radius]);
 }

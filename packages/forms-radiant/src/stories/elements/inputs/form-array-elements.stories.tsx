@@ -216,10 +216,10 @@ export const ControllerOperations: Story = {
 		const stop = form.select((snapshot) => snapshot.values['emergencyContacts']).subscribe(listener);
 
 		await step('Default values populate registered controls', async () => {
-			const firstNameField = canvasElement.querySelector<HTMLElement>(
-				'se-field[name="emergencyContacts.0.contactName"]',
+			const firstNameControl = canvasElement.querySelector<HTMLElement>(
+				'[name="emergencyContacts.0.contactName"]',
 			);
-			if (!firstNameField) throw new Error('Expected first name field');
+			if (!firstNameControl) throw new Error('Expected first name control');
 			await waitFor(async () => expect(names().map((input) => input.value)).toEqual(['Alice', 'Bob']));
 		});
 		await step('A plain controller writes live values', async () => {

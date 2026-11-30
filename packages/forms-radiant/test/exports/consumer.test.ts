@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
@@ -18,6 +18,32 @@ import {
  */
 const packageDir = path.resolve(import.meta.dirname, '../..');
 const SERVER_BOOT = '@ecopages/radiant/server/install-ssr-runtime';
+
+const manifest = JSON.parse(readFileSync(path.join(packageDir, 'package.json'), 'utf8')) as {
+	dependencies: Record<string, string>;
+};
+
+/** The libraries a Radiant app must not have to install for this package: a phone, a mask and a flag library. */
+const FORBIDDEN_LIBRARIES = /(^|[/@])(libphonenumber-js|imask|country-flag-icons)([/@\s:]|$)/;
+
+const forbiddenLibraries = (names: readonly string[]): string[] =>
+	names.filter((name) => FORBIDDEN_LIBRARIES.test(name));
+
+/**
+ * The packages the lockfile resolves as the package's own runtime `dependencies`.
+ *
+ * @remarks
+ * Read from the package's importer section of the workspace lockfile, which lists direct dependencies only, not
+ * what they pull in.
+ */
+function lockedPackages(): string[] {
+	const lock = readFileSync(path.resolve(packageDir, '../../pnpm-lock.yaml'), 'utf8');
+	const start = lock.indexOf('\n  packages/forms-radiant:');
+	const end = lock.indexOf('\n  packages/', start + 1);
+	const importer = lock.slice(start, end < 0 ? undefined : end);
+	const runtime = importer.slice(0, importer.indexOf('devDependencies:'));
+	return [...runtime.matchAll(/^\s{6}(\S+):$/gm)].map((match) => match[1]!.replaceAll("'", ''));
+}
 
 /** The custom elements of the built-in shells and blocks, which only the built-in recipes load. */
 const BUILT_IN_RECIPE_TAGS = [
@@ -73,7 +99,7 @@ describe('a bundle of the published package', () => {
 			packageDir,
 			`import { defineRecipe } from '@schema-engine/forms-radiant/primitives'; console.log(defineRecipe);`,
 		);
-		for (const tag of [...BUILT_IN_RECIPE_TAGS, 'se-form-debugger', 'se-phone-input']) {
+		for (const tag of [...BUILT_IN_RECIPE_TAGS, 'se-form-debugger', 'se-masked-input']) {
 			expect(bundle.code, tag).not.toContain(tag);
 		}
 	});
@@ -86,18 +112,15 @@ describe('a bundle of the published package', () => {
 		for (const tag of BUILT_IN_RECIPE_TAGS) expect(bundle.code, tag).toContain(tag);
 	});
 
-	test('one registration loads only its own element, with no phone, mask or drop-zone code', async () => {
+	test('one registration loads only its own element, with no mask or drop-zone code', async () => {
 		const bundle = await bundlePublishedEntry(
 			packageDir,
 			`import { InputElementRegistration } from '@schema-engine/forms-radiant/registrations'; console.log(InputElementRegistration);`,
 		);
 		expect(bundle.inputs).toContain('dist/elements/inputs/form-input.js');
 		for (const unwanted of [
-			'libphonenumber-js',
 			'imask',
-			'dist/lib/phone-number.js',
 			'dist/lib/mask-options.js',
-			'dist/elements/inputs/form-phone-input.js',
 			'dist/elements/inputs/form-masked-input.js',
 			'dist/elements/inputs/form-drop-zone.js',
 		]) {
@@ -106,7 +129,7 @@ describe('a bundle of the published package', () => {
 				unwanted,
 			).toEqual([]);
 		}
-		for (const tag of ['se-phone-input', 'se-masked-input', 'se-drop-zone']) {
+		for (const tag of ['se-masked-input', 'se-drop-zone']) {
 			expect(bundle.code, tag).not.toContain(tag);
 		}
 	});
@@ -116,10 +139,10 @@ describe('a bundle of the published package', () => {
 			packageDir,
 			`import { schemaFormRegistrations } from '@schema-engine/forms-radiant'; console.log(schemaFormRegistrations);`,
 		);
-		for (const element of ['form-phone-input', 'form-masked-input', 'form-drop-zone']) {
+		for (const element of ['form-masked-input', 'form-drop-zone']) {
 			expect(bundle.inputs, element).toContain(`dist/elements/inputs/${element}.js`);
 		}
-		for (const tag of ['se-phone-input', 'se-masked-input', 'se-drop-zone']) {
+		for (const tag of ['se-masked-input', 'se-drop-zone']) {
 			expect(bundle.code, tag).toContain(tag);
 		}
 	});
@@ -130,36 +153,33 @@ describe('a bundle of the published package', () => {
 			`import { createRadiantFormEngine } from '@schema-engine/forms-radiant'; import { InputElementRegistration, SelectElementRegistration } from '@schema-engine/forms-radiant/registrations'; console.log(createRadiantFormEngine({ elements: [InputElementRegistration, SelectElementRegistration] }));`,
 		);
 		expect(bundle.inputs).toContain('dist/elements/inputs/form-select.js');
-		expect(bundle.inputs.filter((file) => /phone|mask|drop-zone|libphonenumber|imask/.test(file))).toEqual([]);
+		expect(bundle.inputs.filter((file) => /mask|drop-zone|imask/.test(file))).toEqual([]);
 		for (const tag of [...FORM_HOST_TAGS, 'se-select']) {
 			expect(bundle.code, tag).toContain(tag);
 		}
-		for (const tag of ['se-phone-input', 'se-masked-input', 'se-drop-zone']) {
+		for (const tag of ['se-masked-input', 'se-drop-zone']) {
 			expect(bundle.code, tag).not.toContain(tag);
 		}
 	});
 
-	test('an app bundle of the few-elements engine, dependencies bundled and split, emits no phone, mask or flag library', async () => {
-		const bundle = await bundlePublishedEntry(
-			packageDir,
-			`import { createRadiantFormEngine } from '@schema-engine/forms-radiant'; import { InputElementRegistration, SelectElementRegistration } from '@schema-engine/forms-radiant/registrations'; console.log(createRadiantFormEngine({ elements: [InputElementRegistration, SelectElementRegistration] }));`,
-			{ bundleDependencies: true },
-		);
-		expect(bundle.inputs.filter((file) => /libphonenumber-js|imask|country-flag-icons/.test(file))).toEqual([]);
-	});
-
-	test('the same app bundle of every registration does emit them, so the check above can fail', async () => {
+	test('a clean consumer of every element installs and bundles no phone, mask or flag library', async () => {
 		const bundle = await bundlePublishedEntry(
 			packageDir,
 			`import { createRadiantFormEngine, schemaFormRegistrations } from '@schema-engine/forms-radiant'; console.log(createRadiantFormEngine({ elements: schemaFormRegistrations }));`,
 			{ bundleDependencies: true },
 		);
-		for (const library of ['libphonenumber-js', 'imask', 'country-flag-icons']) {
-			expect(
-				bundle.inputs.filter((file) => file.includes(library)),
-				library,
-			).not.toEqual([]);
-		}
+
+		expect(bundle.inputs.some((file) => file.includes('radiant-ui/dist/'))).toBe(true);
+		expect(forbiddenLibraries(bundle.inputs)).toEqual([]);
+		expect(forbiddenLibraries(lockedPackages())).toEqual([]);
+		expect(forbiddenLibraries(Object.keys(manifest.dependencies))).toEqual([]);
+	});
+
+	test('the same check finds a library in a bundle that holds one, so it can fail', () => {
+		const inputs = ['dist/index.js', 'node_modules/imask/esm/index.js', 'node_modules/libphonenumber-js/index.js'];
+
+		expect(forbiddenLibraries(inputs)).toEqual([inputs[1], inputs[2]]);
+		expect(forbiddenLibraries(['country-flag-icons'])).toEqual(['country-flag-icons']);
 	});
 
 	test('importing the root for its effect alone still registers the form hosts', async () => {
@@ -171,7 +191,7 @@ describe('a bundle of the published package', () => {
 
 	test('everything the root exports holds no debugger', async () => {
 		const bundle = await bundlePublishedEntry(packageDir, `export * from '@schema-engine/forms-radiant';`);
-		expect(bundle.code).toContain('se-phone-input');
+		expect(bundle.code).toContain('se-masked-input');
 		expect(bundle.code).not.toContain('se-form-debugger');
 	});
 

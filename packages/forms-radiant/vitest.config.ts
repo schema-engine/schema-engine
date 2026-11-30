@@ -50,6 +50,7 @@ const browserOptimizedDeps = [
 	'@ecopages/radiant-ui/field',
 	'@ecopages/radiant-ui/form',
 	'@ecopages/radiant-ui/heading',
+	'@ecopages/radiant-ui/helpers',
 	'@ecopages/radiant-ui/input',
 	'@ecopages/radiant-ui/label',
 	'@ecopages/radiant-ui/listbox',
@@ -60,9 +61,6 @@ const browserOptimizedDeps = [
 	'@ecopages/radiant-ui/switch',
 	'@ecopages/radiant-ui/tag-group',
 	'@ecopages/radiant-ui/textarea',
-	'country-flag-icons/string/3x2',
-	'imask',
-	'libphonenumber-js',
 ];
 
 export default defineConfig({
@@ -92,7 +90,9 @@ export default defineConfig({
 					browser: {
 						enabled: true,
 						headless: true,
-						provider: playwright(),
+						provider: playwright({
+							contextOptions: { permissions: ['clipboard-read', 'clipboard-write'] },
+						}),
 						instances: [{ browser: 'chromium' }],
 					},
 				},

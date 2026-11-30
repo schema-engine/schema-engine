@@ -29,6 +29,10 @@ Every form element is also available as an individual item (for example `schema-
 
 Shells and blocks are consumer-owned registry source and are selected through explicitly registered `view.$type` recipes.
 
+## Masked input
+
+The copied masked input follows the [shared pattern grammar](https://schema-engine.com/docs/forms/api-reference#masked-input-pattern). Unmasked defaults fill the slots directly. When the mask or its definitions change, the input reformats the current slot characters and reports a changed value through `onAccept` and `onChange`.
+
 ## Recipe styles
 
 A recipe item ships its CSS beside the components, as `registry:file` entries the shadcn CLI copies to the `target` as given (`@components/schema-engine/forms/recipes/recipes.css` and one file per shell and block that has layout, such as `shells/card-shell.css` or `blocks/form-actions.css`). Nothing imports the CSS for you, so import the entry point once in the app's global stylesheet, after Tailwind, into the `components` layer:

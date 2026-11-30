@@ -2,7 +2,7 @@
 
 Task: add or change a field widget for the Radiant renderer, and test it. A widget is the render function of an element registration; the engine owns the state, so a widget only draws the field and the container hands the user's changes back. Registering it (`defineInput`) is in `forms.md`; the config shape and the container are there too.
 
-A Radiant widget is a function component. It renders a `FormField` (the `se-field` host) around its label, its control and a `RuiFieldError`, and the control sits inside the field. The field finds its control by the `data-rui-control` marker on a native input (Radiant UI's inputs carry it) or by the tag of a custom host registered with `registerFieldControl`; it reads the control's value, writes the form's value back into it, and paints the label, error and ARIA state. The widget holds no state of its own.
+A Radiant widget is a function component. It renders a `FormField` (the `se-field` host) around its label, its control and a `RuiFieldError`, and the control sits inside the field. The field finds its control by the `data-rui-control` marker on a native input (Radiant UI's inputs carry it) or by the tag of a custom host registered with `registerFieldControl`; it reads the control's value, writes the form's value back into it, and paints the label, error and ARIA state. The control carries the `name` the form registers it under, and its `disabled` state: the field has neither, so write `name` (and `disabled`) on the control. The widget holds no state of its own. `FieldGroup` from the same entry is the field with a built-in element's chrome: `<FieldGroup config={config}>` draws the label (falling back to the name, hidden), the required marker, the description and the error from the config, and takes `labelPlacement` (`before`, `after` or `none`), `labelFor` and `defaultValue` for the differences.
 
 ```tsx title="radiant/text-field.tsx"
 import * as z from 'zod/mini';
@@ -19,7 +19,7 @@ const TextFieldSchema = z.extend(BaseFieldSchema, {
 
 function TextField(config: z.output<typeof TextFieldSchema>) {
 	return (
-		<FormField name={config.name}>
+		<FormField>
 			<RuiLabel htmlFor={config.id}>{config.label}</RuiLabel>
 			<RuiInput id={config.id} name={config.name} type={config.inputType} />
 			<RuiFieldError />
@@ -38,7 +38,7 @@ export const textFieldRegistration = defineInput({
 
 ## A custom host
 
-A control that is not a native input is a custom host. It is a custom element registered with `registerFieldControl(tagName, { read, write, submission })` from `@ecopages/radiant-ui/form`: `read` returns the host's value, `write` sets it. When the user changes the value the host updates `value` first and then dispatches a bubbling, composed `input` event and, for a final change, a `change` event. A host must call `announceControlConnect(this)` when it connects, so a field that registered earlier seeds it with the value the form holds and reads its validity. Read and write the form from inside an element with a `FormController` (`forms-radiant.md`).
+A control that is not a native input is a custom host. It is a custom element registered with `registerFieldControl(tagName, { read, write })` from `@ecopages/radiant-ui/form`: `read` returns the host's value, `write` sets it. When the user changes the value the host updates `value` first and then dispatches a bubbling, composed `input` event and, for a final change, a `change` event. A host must call `announceControlConnect(this)` when it connects, so a field that registered earlier seeds it with the value the form holds and reads its validity. Read and write the form from inside an element with a `FormController` (`forms-radiant.md`).
 
 ```tsx title="radiant/stars-field.tsx"
 import * as z from 'zod/mini';
@@ -98,7 +98,6 @@ registerFieldControl('example-stars', {
 	write: (host, value) => {
 		(host as ExampleStars).value = Number(value) || 0;
 	},
-	submission: 'none',
 });
 
 const StarsFieldSchema = z.extend(BaseFieldSchema, {
@@ -108,7 +107,7 @@ const StarsFieldSchema = z.extend(BaseFieldSchema, {
 
 function StarsField(config: z.output<typeof StarsFieldSchema>) {
 	return (
-		<FormField name={config.name}>
+		<FormField>
 			<RuiLabel htmlFor={config.id}>{config.label}</RuiLabel>
 			<ExampleStars name={config.name} max={config.max} />
 			<RuiFieldError />

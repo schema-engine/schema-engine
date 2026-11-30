@@ -9,15 +9,12 @@ describe('Masked input field schema', () => {
 	test('validates a complete configuration', () => {
 		const config: MaskedInputFieldConfig = {
 			$type: 'masked-input',
-			id: 'iban',
-			name: 'iban',
-			label: 'IBAN',
-			mask: 'aa00 0000 0000 0000 0000 00',
+			id: 'code',
+			name: 'code',
+			label: 'Code',
+			mask: 'XX-00 0000',
 			unmask: true,
-			lazy: false,
-			overwrite: true,
-			placeholderChar: '_',
-			definitions: { x: '[0-9]' },
+			definitions: { X: '[A-F]' },
 			inputMode: 'text',
 			autoComplete: 'off',
 		};
@@ -50,7 +47,7 @@ describe('Masked input field schema', () => {
 		expect(result.success).toBe(false);
 	});
 
-	test('accepts typed unmask mode', () => {
+	test('rejects the removed typed unmask mode on its key', () => {
 		const result = MaskedInputFieldSchema.safeParse({
 			$type: 'masked-input',
 			id: 'typed',
@@ -58,9 +55,22 @@ describe('Masked input field schema', () => {
 			mask: '0000',
 			unmask: 'typed',
 		});
-		expect(result.success).toBe(true);
-		if (result.success) {
-			expect(result.data.unmask).toBe('typed');
+		expect(result.success).toBe(false);
+		if (!result.success) {
+			expect(result.error.issues.map((issue) => issue.path.join('.'))).toEqual(['unmask']);
 		}
+	});
+
+	test('parses a document that still sets lazy, overwrite or placeholderChar', () => {
+		const result = MaskedInputFieldSchema.safeParse({
+			$type: 'masked-input',
+			id: 'old',
+			name: 'old',
+			mask: '0000',
+			lazy: false,
+			overwrite: true,
+			placeholderChar: '_',
+		});
+		expect(result.success).toBe(true);
 	});
 });

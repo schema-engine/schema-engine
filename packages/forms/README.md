@@ -55,6 +55,8 @@ const result = engine.safeValidateForm({
 | `@schema-engine/forms/agent-tool`       | Offers a form to a browser agent as a WebMCP tool (experimental)                      |
 | `@schema-engine/forms/testing`          | A conformance suite for a form state container, for any test runner                   |
 
+The `masked-input` contract requires a fixed-width pattern with at least one slot. Custom slot keys are single Basic Multilingual Plane characters. See [Masked input pattern](https://schema-engine.com/docs/forms/api-reference#masked-input-pattern).
+
 ## Documentation
 
 - For direct value validation, import `ValidationStep` and `ValidationElement` from the root entry.
