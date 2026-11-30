@@ -64,6 +64,10 @@ document.addEventListener('eco:before-swap', (event) => {
 A form that is only rendered on the client passes `engine` to
 `FormRenderer` and needs none of this.
 
+## Text typed before hydration
+
+A visitor can type into server-rendered markup before the scripts load. The form keeps that text and publishes it as the visitor's change, so the field is dirty and the value reaches `onSubmit`, instead of overwriting it with the server's value. A control the visitor did not edit is seeded as before. A masked input reads the text through its mask first.
+
 ## Layout stylesheet per form
 
 Radiant has no head hoisting, so each form carries a self-contained copy of its layout theme's stylesheet (`<style data-se-theme-css="<id>">`, about 11 kB raw for the default theme), and compression makes the repeated copies cheap on the wire. [Layout themes](/docs/layout/layout-themes#share-a-theme-between-engines) says why, and how React differs.

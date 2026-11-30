@@ -134,6 +134,10 @@ export class SeMaskedInput extends FormAssociatedElement {
 	 * @remarks
 	 * Announcing the control makes the field write the form's value into the host, which at this point is the
 	 * server's, so the typed value is written back after it and then published like typing.
+	 *
+	 * Radiant UI's adoption of text typed before hydration does not reach it: it reads an edited control through
+	 * its adapter, which for this host is the `value` property, still the server's when the field registers, and
+	 * the mask has to read the typed text before it is a value.
 	 */
 	private publishTypedBeforeUpgrade(): void {
 		const typed = this.typedBeforeUpgrade;

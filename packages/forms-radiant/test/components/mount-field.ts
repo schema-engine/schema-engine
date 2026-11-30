@@ -1,5 +1,5 @@
 import { expect } from 'vitest';
-import { findFieldControl } from '@ecopages/radiant-ui/form';
+import { findFieldControl, readControlName } from '@ecopages/radiant-ui/form';
 import { createRoot } from '@ecopages/jsx/client';
 import { FormRenderer } from '@/components/internals/form-renderer';
 import { createRadiantFormEngine } from '@/registries/builder-registry';
@@ -25,17 +25,11 @@ export async function mountField(element: Record<string, unknown>) {
 	return { host, field };
 }
 
-/** The name a control carries: its `name` property, which a host sets without an attribute, or its attribute. */
-function nameOf(control: HTMLElement): string {
-	const own = Reflect.get(control, 'name');
-	return typeof own === 'string' && own ? own : (control.getAttribute('name') ?? '');
-}
-
 /** Whether a field around a control named `name` is rendered: the control carries the name, the field has none. */
 export function hasFieldOf(root: ParentNode, name: string): boolean {
 	return [...root.querySelectorAll<FormFieldElement>('se-field')].some((candidate) => {
 		const control = findFieldControl(candidate);
-		return control !== null && nameOf(control) === name;
+		return control !== null && readControlName(control) === name;
 	});
 }
 
@@ -43,7 +37,7 @@ export function hasFieldOf(root: ParentNode, name: string): boolean {
 export function fieldOf(root: ParentNode, name: string): FormFieldElement {
 	const field = [...root.querySelectorAll<FormFieldElement>('se-field')].find((candidate) => {
 		const control = findFieldControl(candidate);
-		return control !== null && nameOf(control) === name;
+		return control !== null && readControlName(control) === name;
 	});
 	if (!field) throw new Error(`Expected a field around a control named ${name}`);
 	return field;

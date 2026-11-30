@@ -5,7 +5,7 @@ import {
 	type ElementGridConfig,
 } from '@schema-engine/layout';
 import { RuiFieldElement, type RuiFieldProps } from '@ecopages/radiant-ui/field';
-import { findFieldControl, RUI_CONTROL_CONNECT_EVENT } from '@ecopages/radiant-ui/form';
+import { findFieldControl, formContext, readControlName, RUI_CONTROL_CONNECT_EVENT } from '@ecopages/radiant-ui/form';
 import type { JsxCustomElementAttributes } from '@ecopages/jsx';
 import { mergeFieldGridHost } from '../hooks/grid-styles.js';
 import { bindTo, customElement, onEvent, onUpdated, prop, state } from '@ecopages/radiant';
@@ -13,25 +13,11 @@ import { onContextUpdate } from '@ecopages/radiant/context';
 import { selectFieldState, type FormStateContainer } from '@schema-engine/forms/state-container';
 import { formInstanceContext, type FormInstanceContextValue } from '../contexts/form-instance-context.js';
 
-/**
- * The name a control carries, which is its path: its `name` property, then its `name` attribute.
- *
- * @remarks
- * The same rule as Radiant UI's `readControlName`, which the field registers the control under but
- * `@ecopages/radiant-ui/form` does not export yet.
- */
-function controlName(control: HTMLElement): string {
-	const own = Reflect.get(control, 'name');
-	return ((typeof own === 'string' && own) || control.getAttribute('name') || '').trim();
-}
-
 /** RuiField's registration and presentation, restoring the required state and defaults. */
 @customElement('se-field')
 export class FormFieldElement extends RuiFieldElement {
 	private container?: FormStateContainer;
 	private stopObserving?: () => void;
-	private renames?: MutationObserver;
-	private watched: HTMLElement | null = null;
 
 	/** The controls this field disabled for a constraint, which is what it takes back and nothing a control authored. */
 	private readonly constrainedDisabled = new WeakSet<HTMLElement>();
@@ -78,9 +64,13 @@ export class FormFieldElement extends RuiFieldElement {
 		this.applyConstraint();
 	}
 
+	/** Follows a rename: the form publishes when RuiField moves the registration to the control's new name. */
+	@onContextUpdate({ context: formContext, requestUpdate: false })
+	onFormPublished(): void {
+		this.applyConstraint();
+	}
+
 	override disconnectedCallback(): void {
-		this.renames?.disconnect();
-		this.watched = null;
 		this.stopObserving?.();
 		this.stopObserving = undefined;
 		this.container = undefined;
@@ -103,30 +93,21 @@ export class FormFieldElement extends RuiFieldElement {
 	 * goes back to enabled. The attribute is the channel, so a control that has not upgraded yet reads it when it does.
 	 * Validating a field whose requirement changed is the state container's.
 	 *
-	 * A rename announces nothing, so the field watches the `name` attribute of its control and applies the state of
-	 * the new path. What the field disabled is kept per control, so a control that replaces another keeps its own
-	 * authored `disabled`.
+	 * RuiField watches the `name` attribute of its control and moves the registration, and the form publishes when it
+	 * does, which applies the state of the new path. What the field disabled is kept per control, so a control that
+	 * replaces another keeps its own authored `disabled`.
 	 */
 	private applyConstraint(): void {
 		const { container } = this;
 		if (!container) return;
 		const control = findFieldControl(this);
-		const name = control ? controlName(control) : '';
-		this.watchName(control);
+		const name = readControlName(control);
 		if (!control || !name) return;
 		const { disabled, required } = selectFieldState(container.getSnapshot(), name);
 		if (disabled || this.constrainedDisabled.has(control)) control.toggleAttribute('disabled', disabled);
 		if (disabled) this.constrainedDisabled.add(control);
 		else this.constrainedDisabled.delete(control);
 		this.showRequired(required || this.authoredRequired);
-	}
-
-	private watchName(control: HTMLElement | null): void {
-		if (control === this.watched) return;
-		this.renames ??= new MutationObserver(() => this.applyConstraint());
-		this.renames.disconnect();
-		this.watched = control;
-		if (control) this.renames.observe(control, { attributes: true, attributeFilter: ['name'] });
 	}
 
 	/** What the field announces (`aria-required`) and the label marker shows; neither validates anything. */
