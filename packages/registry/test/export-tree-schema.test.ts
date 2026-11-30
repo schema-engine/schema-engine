@@ -208,8 +208,17 @@ describe('exportTreeSchema', () => {
 			expect(properties(output, 'page').sections).toMatchObject({ items: union('section') });
 		});
 
-		it('does not resolve Zod without a resolve function: Zod Mini has no ~standard.jsonSchema, so each is open', () => {
-			const open = exportTreeSchema(zodNodes);
+		it('refuses Zod Mini without a resolve function, naming the $type: it has no ~standard.jsonSchema', () => {
+			const error = thrown(() => exportTreeSchema(zodNodes));
+
+			expect(error).toBeInstanceOf(RegistryError);
+			expect(error).toMatchObject({ code: 'schema-without-json-schema', $type: 'page' });
+			expect((error as RegistryError).message).toContain("'page'");
+			expect((error as RegistryError).message).toContain('resolve: () => undefined');
+		});
+
+		it('lists every node as open when the caller passes resolve: () => undefined', () => {
+			const open = exportTreeSchema(zodNodes, { resolve: () => undefined });
 
 			expect(properties(open, 'chart')).toEqual({ $type: { const: 'chart' } });
 		});
@@ -884,7 +893,15 @@ describe('exportTreeSchema', () => {
 					metadata,
 					childPaths: [{ keys: ['panes'], accepts: ['pane'] }],
 				} as BaseRegistration,
-				{ $type: 'pane', schema: z.object({ $type: typed('pane') }), metadata },
+				{
+					$type: 'pane',
+					schema: jsonSchemaOf({
+						type: 'object',
+						properties: { $type: { const: 'pane' } },
+						required: ['$type'],
+					}),
+					metadata,
+				} as BaseRegistration,
 			]);
 		const pane = { $type: 'pane' };
 
