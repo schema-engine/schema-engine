@@ -20,6 +20,10 @@ type Resolve = NonNullable<Parameters<typeof exportTreeSchema>[1]>['resolve'];
 const zodFirst: Resolve = (schema, { io, target }) =>
 	'_zod' in schema ? z.toJSONSchema(schema as z.ZodMiniType, { io, target }) : undefined;
 
+/** The documented Zod resolve: `z.toJSONSchema` for any Zod schema, classic or mini, and an open node otherwise. */
+const zodResolve: Resolve = (schema, { io, target }) =>
+	schema instanceof classic.core.$ZodType ? classic.toJSONSchema(schema, { io, target }) : undefined;
+
 const metadata = { name: 'Node' };
 const typed = <T extends string>(type: T) => z.literal(type);
 
@@ -1177,8 +1181,6 @@ describe('exportTreeSchema', () => {
 		});
 	});
 	describe('Scenario: Zod exports through its own converter', () => {
-		const resolve: Resolve = (schema, { io, target }) =>
-			schema instanceof classic.core.$ZodType ? classic.toJSONSchema(schema, { io, target }) : undefined;
 		const nodes = createRegistry('Node', [
 			{
 				$type: 'panel',
@@ -1207,7 +1209,7 @@ describe('exportTreeSchema', () => {
 		});
 
 		it('writes a classic schema that embeds a mini schema, and a mini schema, in full', () => {
-			const document = exportTreeSchema(nodes, { resolve });
+			const document = exportTreeSchema(nodes, { resolve: zodResolve });
 			const definitions = document.$defs as Record<string, JSONSchemaObject>;
 
 			expect(properties(document, 'panel').grid).toEqual({
@@ -1220,7 +1222,7 @@ describe('exportTreeSchema', () => {
 		});
 
 		it('writes a union of primitives as a type list, which strict Ajv refuses unless it allows union types', () => {
-			const document = exportTreeSchema(nodes, { resolve });
+			const document = exportTreeSchema(nodes, { resolve: zodResolve });
 
 			expect(properties(document, 'label').text).toEqual({ type: ['string', 'number', 'boolean'] });
 			expect(() => new Ajv2020({ strict: true, strictTypes: true }).compile(document)).toThrow(/allowUnionTypes/);
