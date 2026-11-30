@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import * as z from 'zod/mini';
 import { builtInAxes, compileAppearance, defineAxis } from '@/lib/appearance';
+import { createLayoutTheme } from '@/lib/layout-theme';
 import {
 	AppearanceConfigSchema,
 	createAppearanceSchema,
@@ -44,6 +45,23 @@ describe('createAppearanceSchema', () => {
 		const schema = jsonOf(createAppearanceSchema(registry, []));
 		expect(schema.properties).toEqual({});
 		expect(schema.additionalProperties).toBe(false);
+	});
+});
+
+describe('createAppearanceSchema with a theme', () => {
+	const theme = createLayoutTheme({ appearance: [...builtInAxes, tone] });
+
+	test('accepts the picks of the theme and rejects any other axis or value', () => {
+		const schema = createAppearanceSchema(theme);
+		expect(z.safeParse(schema, { size: 'compact', tone: 'brand' }).success).toBe(true);
+		expect(z.safeParse(schema, { bogus: 'x' }).success).toBe(false);
+		expect(z.safeParse(schema, { size: 'huge' }).success).toBe(false);
+	});
+
+	test('lists the same axes as the registry of that theme, restricted by the owner list', () => {
+		expect(jsonOf(createAppearanceSchema(theme, ['tone']))).toEqual(
+			jsonOf(createAppearanceSchema(theme.appearance, ['tone'])),
+		);
 	});
 });
 
