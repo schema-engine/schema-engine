@@ -188,6 +188,24 @@ describe('gridTracksIssues', () => {
 		expect(issues[0]?.message).toContain("at 'md'");
 	});
 
+	test('has no issue for a top-level tracks that responsive.default overrides', () => {
+		expect(gridTracksIssues({ columns: 'tracks', responsive: { default: { columns: 3 } } }, plain)).toEqual([]);
+	});
+
+	test('reports a responsive.default tracks at its own key, over the top-level columns', () => {
+		const issues = gridTracksIssues({ columns: 3, responsive: { default: { columns: 'tracks' } } }, plain);
+		expect(issues.map(({ path }) => path)).toEqual([['responsive', 'default', 'columns']]);
+		expect(issues[0]?.message).not.toContain(' at ');
+	});
+
+	test('reports the first slot whose effective columns are tracks, past an overridden top level', () => {
+		const issues = gridTracksIssues(
+			{ columns: 'tracks', responsive: { default: { columns: 2 }, md: { columns: 'tracks' } } },
+			plain,
+		);
+		expect(issues.map(({ path }) => path)).toEqual([['responsive', 'md', 'columns']]);
+	});
+
 	test('ignores a value that is not a grid', () => {
 		expect(gridTracksIssues('tracks', plain)).toEqual([]);
 	});

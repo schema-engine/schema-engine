@@ -53,6 +53,21 @@ describe("a grid's columns: 'tracks'", () => {
 		]);
 	});
 
+	test('is not reported for a form grid whose responsive.default columns override it', () => {
+		expect(issuesOf(plain, formWith({ columns: 'tracks', responsive: { default: { columns: 2 } } }))).toEqual([]);
+	});
+
+	test('is reported at the responsive.default key of a step grid that overrides its top-level columns', () => {
+		expect(
+			issuesOf(plain, formWith(undefined, { columns: 2, responsive: { default: { columns: 'tracks' } } })),
+		).toEqual([
+			{
+				path: ['steps', 0, 'grid', 'responsive', 'default', 'columns'],
+				message: `Step grid sets columns 'tracks' but the theme declares no grid.tracks to take the counts from; declare grid.tracks on the layout theme or set a number of columns.`,
+			},
+		]);
+	});
+
 	test('is reported at the breakpoint of a step grid that sets it', () => {
 		expect(issuesOf(plain, formWith(undefined, { responsive: { md: { columns: 'tracks' } } }))).toEqual([
 			{

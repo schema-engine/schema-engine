@@ -213,22 +213,25 @@ export function gridSpanIssues(grid: unknown, elements: readonly unknown[]): Lay
  * @remarks
  * `columns: 'tracks'` takes its counts from the theme's `grid.tracks`. Under a theme without them
  * there is nothing to follow and the grid has one track at every breakpoint, so the document is
- * reported here instead of failing at render. Only the first slot that sets it is reported. The path is
- * relative to the grid and names the `columns` key the author wrote (`['columns']` or
+ * reported here instead of failing at render. A slot's `columns` is the last one its entries set, as in
+ * emission, so a top-level `'tracks'` that `responsive.default` overrides is not reported. Only the first
+ * slot whose `columns` is `'tracks'` is reported. The path is relative to the grid and names the `columns`
+ * key that sets it (`['columns']`, `['responsive', 'default', 'columns']` or
  * `['responsive', 'md', 'columns']`); the message is a clause the domain prefixes with the grid's name.
  */
 export function gridTracksIssues(grid: unknown, theme: Pick<NormalizedGridTheme, 'tracks'>): LayoutIssue[] {
 	if (theme.tracks) return [];
-	for (const { slot, entry, path } of elementGridSlots({ grid })) {
-		if (entry.columns !== 'tracks') continue;
-		return [
-			{
-				path: [...path.slice(1), 'columns'],
-				message: `sets columns 'tracks'${slot === 'default' ? '' : ` at '${slot}'`} but the theme declares no grid.tracks to take the counts from; declare grid.tracks on the layout theme or set a number of columns.`,
-			},
-		];
-	}
-	return [];
+	const entries = elementGridSlots({ grid });
+	const found = CASCADE_SLOTS.map((slot) =>
+		entries.findLast((candidate) => candidate.slot === slot && candidate.entry.columns !== undefined),
+	).find((setter) => setter?.entry.columns === 'tracks');
+	if (!found) return [];
+	return [
+		{
+			path: [...found.path.slice(1), 'columns'],
+			message: `sets columns 'tracks'${atSlot(found.slot)} but the theme declares no grid.tracks to take the counts from; declare grid.tracks on the layout theme or set a number of columns.`,
+		},
+	];
 }
 
 /** Updates `carried` with the width and offset a slot authored; the other keeps its earlier value. */
