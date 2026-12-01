@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
-	type AppearanceHooks,
+	type AppearanceTokenOverrides,
 	builtInAxes,
 	checkAppearance,
 	compileAppearance,
@@ -254,11 +254,11 @@ describe('compileAppearance', () => {
 	});
 });
 
-describe('axis hook values', () => {
-	const hooks = {
+describe('axis token overrides', () => {
+	const overrides = {
 		size: { compact: { '--se-space': '0.375rem' }, comfortable: { '--se-space': '0.75rem' } },
 	};
-	const css = (options: AppearanceHooks = hooks) =>
+	const css = (options: AppearanceTokenOverrides = overrides) =>
 		getAppearanceCss(compileAppearance(builtInAxes, {}, options), 'lx');
 
 	test('compile into rules for their axis value, scoped by the theme id like the tokens', () => {
@@ -277,9 +277,9 @@ describe('axis hook values', () => {
 		const tokenRule = at(
 			(line) => !isScopeRule(line) && line.includes('[data-se-size="compact"]') && line.includes('--se-space:'),
 		);
-		const hookRule = at((line) => !isScopeRule(line) && line.includes('--se-space:0.375rem'));
+		const overrideRule = at((line) => !isScopeRule(line) && line.includes('--se-space:0.375rem'));
 		expect(tokenRule).toBeGreaterThanOrEqual(0);
-		expect(hookRule).toBeGreaterThan(tokenRule);
+		expect(overrideRule).toBeGreaterThan(tokenRule);
 		const scopeLine = lines.find(isScopeRule) ?? '';
 		expect(scopeLine.indexOf('--se-space:0.375rem')).toBeGreaterThan(scopeLine.indexOf('--se-space:var('));
 	});
@@ -291,19 +291,19 @@ describe('axis hook values', () => {
 	});
 
 	test('are written in the order of the axes, whatever order the author wrote them in', () => {
-		const reversed = { size: { comfortable: hooks.size.comfortable, compact: hooks.size.compact } };
+		const reversed = { size: { comfortable: overrides.size.comfortable, compact: overrides.size.compact } };
 		expect(css(reversed)).toBe(css());
 	});
 
 	test('reject an axis the theme does not have, naming the axes it has', () => {
 		expect(() => compileAppearance(builtInAxes, {}, { sise: { compact: {} } } as never)).toThrowError(
-			/Unknown appearance axis 'sise' in hooks\. Declared axes: size, surface\./,
+			/Unknown appearance axis 'sise' in tokens\. Declared axes: size, surface\./,
 		);
 	});
 
 	test('reject a value the axis does not have, naming the values it has', () => {
 		expect(() => compileAppearance(builtInAxes, {}, { size: { huge: {} } } as never)).toThrowError(
-			/'huge' is not a value of axis 'size' in hooks\. Allowed: compact, default, comfortable\./,
+			/'huge' is not a value of axis 'size' in tokens\. Allowed: compact, default, comfortable\./,
 		);
 	});
 
@@ -314,11 +314,11 @@ describe('axis hook values', () => {
 			default: 'plain',
 			values: { plain: { '--x-a': '0', '--x-B': '0' }, loud: {} },
 		});
-		const { hooks } = compileAppearance([cased], {}, { cased: { plain: { '--x-a': '1', '--x-B': '2' } } });
-		expect(Object.keys(hooks[0]?.tokens ?? {})).toEqual(['--x-B', '--x-a']);
+		const { tokenOverrides } = compileAppearance([cased], {}, { cased: { plain: { '--x-a': '1', '--x-B': '2' } } });
+		expect(Object.keys(tokenOverrides[0]?.tokens ?? {})).toEqual(['--x-B', '--x-a']);
 	});
 
-	test('read only the hooks the author wrote, whatever an axis or value is named', () => {
+	test('read only the token overrides the author wrote, whatever an axis or value is named', () => {
 		const inherited = defineAxis({
 			$type: 'constructor',
 			metadata: { name: 'Inherited names' },
@@ -326,7 +326,7 @@ describe('axis hook values', () => {
 			values: { name: {}, constructor: {}, toString: {} },
 		});
 		const compiled = compileAppearance([inherited], {}, {});
-		expect(compiled.hooks).toEqual([]);
+		expect(compiled.tokenOverrides).toEqual([]);
 		expect(getAppearanceCss(compiled, 'lx')).toBe('');
 	});
 
@@ -334,13 +334,13 @@ describe('axis hook values', () => {
 		expect(() =>
 			compileAppearance(builtInAxes, {}, { size: { compact: { '--se-space-compact': '0.375rem' } } }),
 		).toThrowError(
-			/Hook '--se-space-compact' on 'size\.compact' is not a token of axis 'size'\. Tokens: --se-space, --se-font-size, --se-measure, --se-control-height\./,
+			/Token '--se-space-compact' on 'size\.compact' is not a token of axis 'size'\. Tokens: --se-space, --se-font-size, --se-measure, --se-control-height\./,
 		);
 	});
 
 	test('accept a token another value of the axis declares', () => {
-		const { hooks } = compileAppearance([tone], {}, { tone: { neutral: { '--se-accent': '#999' } } });
-		expect(hooks).toEqual([{ axis: 'tone', value: 'neutral', tokens: { '--se-accent': '#999' } }]);
+		const { tokenOverrides } = compileAppearance([tone], {}, { tone: { neutral: { '--se-accent': '#999' } } });
+		expect(tokenOverrides).toEqual([{ axis: 'tone', value: 'neutral', tokens: { '--se-accent': '#999' } }]);
 	});
 
 	test('are held to the token rules of an axis', () => {

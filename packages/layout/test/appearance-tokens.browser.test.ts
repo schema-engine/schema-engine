@@ -26,26 +26,26 @@ function computedSpace(css: string, themeId: string, attributes: string): Promis
 	return computedSpaceIn(css, `<div id="card" data-se-theme="${themeId}" ${attributes}></div>`);
 }
 
-describe('axis hook values in a browser', () => {
-	const theme = createLayoutTheme({ hooks: { size: { compact: { '--se-space': '0.375rem' } } } });
+describe('axis token overrides in a browser', () => {
+	const theme = createLayoutTheme({ tokens: { size: { compact: { '--se-space': '0.375rem' } } } });
 
 	test('the compact value of the built-in size axis takes the token the theme set', async () => {
 		expect(await computedSpace(theme.css, theme.id, 'data-se-size="compact"')).toBe('0.375rem');
 	});
 
-	test('a theme without the hook keeps the neutral value', async () => {
+	test('a theme without the token override keeps the neutral value', async () => {
 		const plain = createLayoutTheme();
 		expect(await computedSpace(plain.css, plain.id, 'data-se-size="compact"')).toBe('1rem');
 	});
 
-	test('a stock theme nested in a card of the hooked theme keeps its own value', async () => {
+	test('a stock theme nested in a card of the overridden theme keeps its own value', async () => {
 		const plain = createLayoutTheme();
 		const body = `<div data-se-theme="${theme.id}" data-se-size="compact"><div id="card" data-se-theme="${plain.id}" data-se-size="compact"></div></div>`;
 		expect(await computedSpaceIn(`${theme.css}\n${plain.css}`, body)).toBe('1rem');
 	});
 
-	test('the hook applies to the elements of its own theme only', async () => {
-		const other = createLayoutTheme({ hooks: { size: { compact: { '--se-space': '3rem' } } } });
+	test('the token override applies to the elements of its own theme only', async () => {
+		const other = createLayoutTheme({ tokens: { size: { compact: { '--se-space': '3rem' } } } });
 		const css = `${theme.css}\n${other.css}`;
 		expect(await computedSpace(css, theme.id, 'data-se-size="compact"')).toBe('0.375rem');
 		expect(await computedSpace(css, other.id, 'data-se-size="compact"')).toBe('3rem');

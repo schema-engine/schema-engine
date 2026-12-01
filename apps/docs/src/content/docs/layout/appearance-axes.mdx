@@ -80,7 +80,7 @@ A token set to `initial` hands the token back to the component's own fallback. S
 
 The shared field layout is three things: a field that carries a `size` pick reads `--se-font-size`, a text input fills its field, and the action bar of a single-step recipe places its button by `actions.align`. In React the first is a `:where()` rule in `controls.css` (falling back with `revert-layer` so a Tailwind text class on the field wins until a size is picked), the second is the `w-full` of the shadcn `Input` your project copies, and the third is `form-actions.css` (in `recipes.css`); in Radiant they are `appearance.css`, the input's own CSS and the block styles. Everything else (a control's padding and border, its type scale, a field's spacing) is the renderer's own styling. A Tailwind `text-sm` on a registry label keeps its own size, because an inherited font size never beats a class on the element.
 
-The compact and comfortable values of `--se-space` and `--se-control-height` read hooks (`--se-space-compact` and the others). An author sets the hooks, on `:root` or any ancestor, to retune a value without redefining the axis (see [Theming](/docs/layout/theming)). To retune one theme only, give the token itself to the theme's `hooks` option, which compiles it into the theme's own stylesheet (see [Layout themes](/docs/layout/layout-themes#compile-a-theme)). Each hook falls back to a `--se-renderer-*` twin (`--se-renderer-space-compact` and the others), set by renderers, not by apps, and then to the neutral value.
+The compact and comfortable values of `--se-space` and `--se-control-height` read hooks (`--se-space-compact` and the others). An author sets the hooks, on `:root` or any ancestor, to retune a value without redefining the axis (see [Theming](/docs/layout/theming)). To retune one theme only, give the token itself to the theme's `tokens` option, which compiles it into the theme's own stylesheet (see [Layout themes](/docs/layout/layout-themes#compile-a-theme)). Each hook falls back to a `--se-renderer-*` twin (`--se-renderer-space-compact` and the others), set by renderers, not by apps, and then to the neutral value.
 
 ## Pick a value
 
@@ -230,7 +230,7 @@ const size = defineAxis({
 export const theme = createLayoutTheme({ appearance: [...builtInAxes, size] });
 ```
 
-This replaces every token of `size`, so the card width (`--se-measure`) and control height (`--se-control-height`) of the built-in axis are gone. To retune only the numbers, set the hooks and token overrides in CSS, or the tokens in the theme's `hooks` option, instead; see [Theming](/docs/layout/theming#where-to-set-a-token) and the [themed form example](/docs/examples/theming).
+This replaces every token of `size`, so the card width (`--se-measure`) and control height (`--se-control-height`) of the built-in axis are gone. To retune only the numbers, set the hooks and token overrides in CSS, or the tokens in the theme's `tokens` option, instead; see [Theming](/docs/layout/theming#where-to-set-a-token) and the [themed form example](/docs/examples/theming).
 
 ## Identity tokens: when not to use an axis
 

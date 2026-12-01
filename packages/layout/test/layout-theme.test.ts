@@ -19,28 +19,28 @@ const axis = (name: string, ...values: string[]) =>
 	});
 const tone = axis('tone', 'neutral', 'brand');
 
-describe('createLayoutTheme with axis hook values', () => {
-	const hooks = { size: { compact: { '--se-space': '0.375rem' } } } as const;
+describe('createLayoutTheme with axis token overrides', () => {
+	const overrides = { size: { compact: { '--se-space': '0.375rem' } } } as const;
 
-	test('emits the hook values under the theme own scope in its one stylesheet', () => {
-		const theme = createLayoutTheme({ appearance: builtInAxes, hooks });
+	test('emits the token overrides under the theme own scope in its one stylesheet', () => {
+		const theme = createLayoutTheme({ appearance: builtInAxes, tokens: overrides });
 		expect(theme.css).toContain(`[data-se-theme="${theme.id}"][data-se-size="compact"]`);
 		expect(theme.css).toContain('--se-space:0.375rem;');
 		expect(createLayoutTheme().css).not.toContain('0.375rem');
 	});
 
-	test('a theme with hooks is another theme, and the same hooks written in another order are the same', () => {
+	test('a theme with token overrides is another theme, and the same overrides written in another order are the same', () => {
 		const plain = createLayoutTheme();
-		const hooked = createLayoutTheme({ hooks });
-		expect(hooked.id).not.toBe(plain.id);
+		const overridden = createLayoutTheme({ tokens: overrides });
+		expect(overridden.id).not.toBe(plain.id);
 		const first = createLayoutTheme({
-			hooks: {
+			tokens: {
 				size: { compact: { '--se-space': '1', '--se-measure': '2' } },
 				surface: { flat: { '--se-shadow': '3' } },
 			},
 		});
 		const second = createLayoutTheme({
-			hooks: {
+			tokens: {
 				surface: { flat: { '--se-shadow': '3' } },
 				size: { compact: { '--se-measure': '2', '--se-space': '1' } },
 			},
@@ -49,11 +49,11 @@ describe('createLayoutTheme with axis hook values', () => {
 		expect(second.css).toBe(first.css);
 	});
 
-	test('a theme without hooks keeps the id it had before the option existed', () => {
-		expect(createLayoutTheme({ hooks: {} }).id).toBe(getDefaultLayoutTheme().id);
+	test('a theme without tokens keeps the id it had before the option existed', () => {
+		expect(createLayoutTheme({ tokens: {} }).id).toBe(getDefaultLayoutTheme().id);
 	});
 
-	test('types the hooks by the axes and values of the theme', () => {
+	test('types the token overrides by the axes and values of the theme', () => {
 		const accent = defineAxis({
 			$type: 'tone',
 			metadata: { name: 'Tone' },
@@ -62,21 +62,21 @@ describe('createLayoutTheme with axis hook values', () => {
 		});
 		const toned = createLayoutTheme({
 			appearance: [...builtInAxes, accent],
-			hooks: { tone: { brand: { '--se-accent': '#f60' } }, size: { compact: { '--se-space': '0.25rem' } } },
+			tokens: { tone: { brand: { '--se-accent': '#f60' } }, size: { compact: { '--se-space': '0.25rem' } } },
 		});
 		expect(toned.css).toContain('--se-accent:#f60;');
 		expect(() => {
 			// @ts-expect-error an axis the theme does not have
-			createLayoutTheme({ hooks: { tone: { brand: {} } } });
+			createLayoutTheme({ tokens: { tone: { brand: {} } } });
 		}).toThrowError(/Unknown appearance axis 'tone'/);
 		expect(() => {
 			// @ts-expect-error a value the axis does not have
-			createLayoutTheme({ hooks: { size: { huge: {} } } });
+			createLayoutTheme({ tokens: { size: { huge: {} } } });
 		}).toThrowError(/'huge' is not a value/);
 	});
 
 	test('throws for an axis the theme lacks, so a typo is not silently dropped', () => {
-		expect(() => createLayoutTheme({ hooks: { sise: { compact: {} } } as never })).toThrowError(
+		expect(() => createLayoutTheme({ tokens: { sise: { compact: {} } } as never })).toThrowError(
 			/Unknown appearance axis/,
 		);
 	});

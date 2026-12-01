@@ -100,7 +100,7 @@ export function assertAxisNotReserved(axisName: string, reserved: ReadonlySet<st
 /**
  * Throws when a token is not a custom property or its value could end the declaration it is written in.
  *
- * @remarks Shared by the tokens of an axis value and the hook values a theme adds to one.
+ * @remarks Shared by the tokens of an axis value and the token overrides a theme adds to one.
  */
 function assertValidTokens(owner: string, tokens: AppearanceTokens): void {
 	for (const [token, tokenValue] of Object.entries(tokens)) {
@@ -298,12 +298,12 @@ export type AppearanceInput<TAxes extends Record<string, string>> = { readonly [
  * declares on some value: a theme sets those on every element it picks a value on, so a theme nested below another
  * replaces them with its own, while any other property would reach the nested theme through inheritance.
  */
-export type AppearanceHooks<TAxes extends Record<string, string> = Record<string, string>> = {
+export type AppearanceTokenOverrides<TAxes extends Record<string, string> = Record<string, string>> = {
 	readonly [A in keyof TAxes]?: { readonly [V in TAxes[A]]?: AppearanceTokens };
 };
 
-/** The hook values of a theme, in the order of its axes and their values. */
-export type CompiledHooks = readonly Readonly<{ axis: string; value: string; tokens: AppearanceTokens }>[];
+/** The token overrides of a theme, in the order of its axes and their values. */
+export type CompiledTokenOverrides = readonly Readonly<{ axis: string; value: string; tokens: AppearanceTokens }>[];
 
 /** A theme's compiled appearance vocabulary. */
 export interface CompiledAppearance {
@@ -311,8 +311,8 @@ export interface CompiledAppearance {
 	readonly registry: AxisRegistry;
 	/** Axis name to its closed value list. */
 	readonly axes: Readonly<Record<string, readonly string[]>>;
-	/** The hook values the theme sets on axis values, after the tokens of the axes. */
-	readonly hooks: CompiledHooks;
+	/** The token overrides the theme sets on axis values, after the tokens of the axes. */
+	readonly tokenOverrides: CompiledTokenOverrides;
 }
 
 /**
@@ -322,7 +322,7 @@ export interface CompiledAppearance {
  * Every rule sits inside `:where()`, so it adds no specificity and an author's class always wins.
  * Every grid and item carries `data-se-theme`, so a form of theme B inside a grid item of theme A
  * has both themes above it; the nearest theme's rule must be the one that matches, whatever the
- * order of the stylesheets. Empty when no value declares tokens. The hook values of the theme follow the
+ * order of the stylesheets. Empty when no value declares tokens. The token overrides of the theme follow the
  * tokens of the axes in both sets, so they win at the same specificity. Two sets of rules say so:
  *
  * 1. Plain rules, which match an element that carries the theme and the pick together, or a
@@ -357,7 +357,7 @@ export function getAppearanceCss(appearance: CompiledAppearance, themeId: string
 	for (const axis of appearance.registry.all()) {
 		for (const [value, tokens] of Object.entries(axis.values)) addRule(axis.$type, value, tokens);
 	}
-	for (const { axis, value, tokens } of appearance.hooks) addRule(axis, value, tokens);
+	for (const { axis, value, tokens } of appearance.tokenOverrides) addRule(axis, value, tokens);
 	if (scoped.length === 0) return '';
 	return [...plain, `@scope (${scope}) to (${foreign}){${scoped.join('')}}`].join('\n');
 }
@@ -372,15 +372,15 @@ export function getAppearanceCss(appearance: CompiledAppearance, themeId: string
  * Stores the axes with `createRegistry`, so each needs a Standard Schema, and holds every winner to
  * the rules {@link defineAxis} states. Throws on an invalid axis and on one named in `reservedNames`.
  *
- * `hooks` are held to the same token rules and must name an axis of the theme, one of its values and tokens
+ * The token overrides are held to the same token rules and must name an axis of the theme, one of its values and tokens
  * of that axis (a token any of its values declares).
  * They compile in the order of the axes, their values and the token names (by code unit, never by the
- * runtime's locale), whatever order the author wrote them in, so equal hooks give an equal stylesheet and id.
+ * runtime's locale), whatever order the author wrote them in, so equal overrides give an equal stylesheet and id.
  */
 export function compileAppearance(
 	axes: readonly AnyAxisRegistration[] = builtInAxes,
 	compiler: LayoutThemeCompilerOptions = {},
-	hooks: AppearanceHooks = {},
+	overrides: AppearanceTokenOverrides = {},
 ): CompiledAppearance {
 	const registry = createRegistry<AnyAxisRegistration>('Axis', axes);
 	const reserved = new Set(compiler.reservedNames);
@@ -393,7 +393,7 @@ export function compileAppearance(
 		axes: Object.freeze(
 			Object.fromEntries(registry.all().map((axis) => [axis.$type, Object.freeze(Object.keys(axis.values))])),
 		),
-		hooks: compileHooks(registry, hooks),
+		tokenOverrides: compileTokenOverrides(registry, overrides),
 	});
 }
 
@@ -406,26 +406,26 @@ function ownEntry<T>(record: Readonly<Record<string, T>> | undefined, key: strin
 	return record !== undefined && Object.hasOwn(record, key) ? record[key] : undefined;
 }
 
-function compileHooks(registry: AxisRegistry, hooks: AppearanceHooks): CompiledHooks {
-	for (const [axisName, values] of Object.entries(hooks)) {
+function compileTokenOverrides(registry: AxisRegistry, overrides: AppearanceTokenOverrides): CompiledTokenOverrides {
+	for (const [axisName, values] of Object.entries(overrides)) {
 		const axis = registry.get(axisName);
 		if (!axis) {
 			throw new Error(
-				`Unknown appearance axis '${axisName}' in hooks. Declared axes: ${registry.keys().join(', ')}.`,
+				`Unknown appearance axis '${axisName}' in tokens. Declared axes: ${registry.keys().join(', ')}.`,
 			);
 		}
 		const axisTokens = new Set(Object.values(axis.values).flatMap((tokens) => Object.keys(tokens)));
 		for (const [value, tokens] of Object.entries(values ?? {})) {
 			if (!Object.hasOwn(axis.values, value)) {
 				throw new Error(
-					`'${value}' is not a value of axis '${axisName}' in hooks. Allowed: ${Object.keys(axis.values).join(', ')}.`,
+					`'${value}' is not a value of axis '${axisName}' in tokens. Allowed: ${Object.keys(axis.values).join(', ')}.`,
 				);
 			}
 			assertValidTokens(`${axisName}.${value}`, tokens ?? {});
 			for (const token of Object.keys(tokens ?? {})) {
 				if (!axisTokens.has(token)) {
 					throw new Error(
-						`Hook '${token}' on '${axisName}.${value}' is not a token of axis '${axisName}'. Tokens: ${[...axisTokens].join(', ') || '(none)'}.`,
+						`Token '${token}' on '${axisName}.${value}' is not a token of axis '${axisName}'. Tokens: ${[...axisTokens].join(', ') || '(none)'}.`,
 					);
 				}
 			}
@@ -434,7 +434,7 @@ function compileHooks(registry: AxisRegistry, hooks: AppearanceHooks): CompiledH
 	return Object.freeze(
 		registry.all().flatMap((axis) =>
 			Object.keys(axis.values).flatMap((value) => {
-				const tokens = ownEntry(ownEntry(hooks, axis.$type), value);
+				const tokens = ownEntry(ownEntry(overrides, axis.$type), value);
 				return tokens
 					? [
 							Object.freeze({
