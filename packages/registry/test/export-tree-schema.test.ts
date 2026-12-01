@@ -323,6 +323,21 @@ describe('exportTreeSchema', () => {
 
 			expect(calls).toEqual([{ io: 'input', target: 'draft-2020-12' }]);
 		});
+
+		it('tells a custom resolve the $type of the registration it writes', () => {
+			const contexts: ExportSchemaContext[] = [];
+			exportTreeSchema(zodNodes, {
+				io: 'output',
+				target: 'draft-07',
+				resolve: (schema, context) => {
+					contexts.push(context);
+					return zodFirst(schema, context);
+				},
+			});
+
+			expect(contexts.map(({ $type }) => $type)).toEqual(everyType);
+			expect(contexts.every(({ io, target }) => io === 'output' && target === 'draft-07')).toBe(true);
+		});
 	});
 
 	describe('Scenario: A schema the export cannot read is listed by an open object', () => {

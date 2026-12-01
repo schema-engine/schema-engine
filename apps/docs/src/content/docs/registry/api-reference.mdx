@@ -368,7 +368,7 @@ interface ExportTreeSchemaOptions {
 	/** Writes one registration's schema as JSON Schema, or returns `undefined`. Default: its `~standard.jsonSchema`. */
 	readonly resolve?: (
 		schema: StandardSchemaV1,
-		context: { io: 'input' | 'output'; target: 'draft-2020-12' | 'draft-07' },
+		context: { $type: string; io: 'input' | 'output'; target: 'draft-2020-12' | 'draft-07' },
 	) => JSONSchemaObject | undefined;
 }
 
@@ -380,7 +380,7 @@ type JSONSchemaTarget = 'draft-2020-12' | 'draft-07' | 'draft-04' | 'openapi-3.0
 
 Writes the JSON Schema of a whole tree of registrations, composed at the JSON Schema level, independent of the validator. `lookup` is a registry of either kind or a list of registries; when two list a `$type`, the first wins. The result is `{ $schema, $defs, anyOf }`: one definition per `$type` under `$defs` (`definitions` for a `'draft-07'` target), and the root as the union of `accepts`, or of every `$type`. A `$ref` writes the `$type` as a JSON Pointer token: `~` as `~0`, `/` as `~1`, and the rest percent-encoded.
 
-Each registration's schema is written by `resolve`, by default the schema's own `~standard.jsonSchema` (`readStandardJSONSchema(schema)`), so a schema library that implements Standard JSON Schema needs nothing here, and the registry depends on no validator. A schema the default cannot read, one without `~standard.jsonSchema`, throws a `RegistryError` with code `'schema-without-json-schema'` that names its `$type`, since the document would otherwise accept anything there without a sign. A `resolve` that returns `undefined` for a schema lists it as an open node on purpose: an object with its `$type` and the `properties` chain of each child path, ending in the open form of a slot, and `resolve: () => undefined` lists every node so.
+Each registration's schema is written by `resolve(schema, { $type, io, target })`, where `$type` is the registration's, by default the schema's own `~standard.jsonSchema` (`readStandardJSONSchema(schema)`), so a schema library that implements Standard JSON Schema needs nothing here, and the registry depends on no validator. A schema the default cannot read, one without `~standard.jsonSchema`, throws a `RegistryError` with code `'schema-without-json-schema'` that names its `$type`, since the document would otherwise accept anything there without a sign. A `resolve` that returns `undefined` for a schema lists it as an open node on purpose: an object with its `$type` and the `properties` chain of each child path, ending in the open form of a slot, and `resolve: () => undefined` lists every node so.
 
 What the default reads, for Zod:
 
@@ -597,17 +597,17 @@ const blocks = createRegistry('Block', [
 	},
 ]);
 
-export const resolve: ExportTreeSchemaOptions['resolve'] = (schema, { io, target }) => {
+export const resolve: ExportTreeSchemaOptions['resolve'] = (schema, { $type, io, target }) => {
 	if (schema instanceof z.core.$ZodType) return z.toJSONSchema(schema, { io, target });
 	const converter = readStandardJSONSchema(schema);
-	if (converter === undefined) throw new Error('A schema of the vocabulary sets no ~standard.jsonSchema.');
+	if (converter === undefined) throw new Error(`The schema of '${$type}' sets no ~standard.jsonSchema.`);
 	return converter[io]({ target });
 };
 
 export const documentSchema = exportTreeSchema(blocks, { resolve });
 ```
 
-The `resolve` is not told the `$type`, so its error cannot name it as the default's `RegistryError` does. Return `undefined` instead of throwing only for a node you mean to leave open.
+The `context` of `resolve` carries the `$type` of the registration being written, so the error names it, as the default's `RegistryError` does. Return `undefined` instead of throwing only for a node you mean to leave open.
 
 ### Write the JSON Schema of your own domain
 
