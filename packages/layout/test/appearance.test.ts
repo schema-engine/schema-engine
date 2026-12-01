@@ -312,6 +312,18 @@ describe('axis hook values', () => {
 		);
 	});
 
+	test('read only the hooks the author wrote, whatever an axis or value is named', () => {
+		const inherited = defineAxis({
+			$type: 'constructor',
+			metadata: { name: 'Inherited names' },
+			default: 'name',
+			values: { name: {}, constructor: {}, toString: {} },
+		});
+		const compiled = compileAppearance([inherited], {}, {});
+		expect(compiled.hooks).toEqual([]);
+		expect(getAppearanceCss(compiled, 'lx')).toBe('');
+	});
+
 	test('are held to the token rules of an axis', () => {
 		expect(() =>
 			compileAppearance(builtInAxes, {}, { size: { compact: { space: '1rem' } } } as never),
