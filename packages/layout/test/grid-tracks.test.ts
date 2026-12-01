@@ -17,12 +17,25 @@ describe('a theme that declares tracks', () => {
 		}
 	});
 
-	test('derives in px when min and gap use different units, at a 16px root', () => {
-		const mixed = createLayoutTheme({
-			grid: { tracks: { min: '96px', gap: '0.5rem', counts: { sm: 2, md: 3, lg: 4, xl: 5, '2xl': 6 } } },
+	test('derives in the unit min and gap share', () => {
+		const pixels = createLayoutTheme({
+			grid: { tracks: { min: '96px', gap: '8px', counts: { sm: 2, md: 3, lg: 4, xl: 5, '2xl': 6 } } },
 		});
-		expect(mixed.grid.breakpoints.sm).toBe('200px');
-		expect(mixed.grid.breakpoints['2xl']).toBe('616px');
+		expect(pixels.grid.breakpoints.sm).toBe('200px');
+		expect(pixels.grid.breakpoints['2xl']).toBe('616px');
+	});
+
+	test.each([
+		['units that differ', { min: '96px', gap: '0.5rem' }],
+		['a zero gap in another unit', { min: '6rem', gap: '0px' }],
+	])('rejects min and gap in %s, since converting would fix a root font size', (_name, lengths) => {
+		expect(() => createLayoutTheme({ grid: { tracks: { ...tracks, ...lengths } } })).toThrowError(
+			`Grid theme tracks.min ('${lengths.min}') and tracks.gap ('${lengths.gap}') must use one unit, so the breakpoints are computed without converting between px and rem or em; write the gap in ${lengths.min.replace(/[\d.]+/, '')}.`,
+		);
+	});
+
+	test('accepts a zero gap written in the unit of min', () => {
+		expect(createLayoutTheme({ grid: { tracks: { ...tracks, gap: '0rem' } } }).grid.breakpoints.sm).toBe('30rem');
 	});
 
 	test('keeps its tracks on the normalized theme', () => {
