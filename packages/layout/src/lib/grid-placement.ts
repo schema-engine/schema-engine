@@ -446,10 +446,13 @@ function authoredSlot<T>(authored: Partial<Record<CascadeSlot, T>>, slot: Cascad
 /**
  * Where an item authored its `area` at a slot, relative to the item: `['grid', 'area']` or
  * `['grid', 'responsive', 'md', 'area']`.
+ *
+ * @remarks The last entry of the slot wins, as in {@link elementAreaSlots}, so a `responsive.default` area that
+ * overrides the top-level one is the key named.
  */
 function areaKeyPath(item: unknown, slot: CascadeSlot): readonly string[] {
-	const found = elementGridSlots(item).find(
-		(candidate) => candidate.slot === slot && candidate.entry.area !== undefined,
+	const found = elementGridSlots(item).findLast(
+		(candidate) => candidate.slot === slot && typeof candidate.entry.area === 'string',
 	);
 	return [...(found?.path ?? ['grid']), 'area'];
 }
