@@ -302,7 +302,7 @@ A document may name `$type`s from more than one registry, a layout registry and 
 
 ```ts title="two-registries.ts"
 import * as z from 'zod/mini';
-import { createRegistry, safeParseTree } from '@schema-engine/registry';
+import { createRegistry, exportTreeSchema, safeParseTree } from '@schema-engine/registry';
 
 const layouts = createRegistry('Layout', [
 	{
@@ -330,9 +330,15 @@ export function knobValues(document: unknown): number[] {
 	const parsed = safeParseTree(lookup, document, { accepts: ['machine-layout'] });
 	return parsed.success ? parsed.tree.data.slots.controls.map((knob) => knob.value) : [];
 }
+
+export const documentSchema = exportTreeSchema([layouts, components], {
+	accepts: ['machine-layout'],
+	resolve: (schema, { io, target }) =>
+		schema instanceof z.core.$ZodType ? z.toJSONSchema(schema, { io, target }) : undefined,
+});
 ```
 
-The two registries share one `$type` namespace: the lookup decides which wins when both hold one (`layouts.get(type) ?? components.get(type)` prefers the layout). `safeParseTree(layouts, document)` alone does not compile, because the layout accepts `knob` and that lookup does not have it. `exportTreeSchema` takes the registries as a list, `exportTreeSchema([layouts, components], { accepts: ['machine-layout'] })`, and the first that lists a `$type` wins; given `layouts` alone it throws, because the definition of `knob` is missing.
+The two registries share one `$type` namespace: the lookup decides which wins when both hold one (`layouts.get(type) ?? components.get(type)` prefers the layout). `safeParseTree(layouts, document)` alone does not compile, because the layout accepts `knob` and that lookup does not have it. `exportTreeSchema` takes the registries as a list, with the Zod `resolve` of [the JSON Schema of the document](#the-json-schema-of-the-document), and the first that lists a `$type` wins; given `layouts` alone it throws, because the definition of `knob` is missing.
 
 ## Take it further
 
