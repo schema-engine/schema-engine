@@ -399,8 +399,8 @@ with `HTMLFormElement` properties in Radiant (e.g. `tagName`, `elements`) —
 the form host carries field state keyed by field name. Configured breakpoint
 thresholds must preserve named cascade order (`sm ≤ md ≤ lg ≤ xl ≤ 2xl`);
 `rem`/`em` lengths are compared at a 16px root. A theme may instead declare `grid.tracks`
-(`{ min, gap, counts }`), from which each breakpoint is derived as `n * min + (n - 1) * gap`; it
-cannot be combined with `breakpoints`, and a grid follows its counts with `columns: 'tracks'`.
+(`{ min, gap, counts }`, `min` and `gap` in one unit), from which each breakpoint is derived as
+`n * min + (n - 1) * gap` without converting units; it cannot be combined with `breakpoints`, and a grid follows its counts with `columns: 'tracks'`.
 
 The split between the two is strict: **the stylesheet owns behavior** —
 neutral defaults, the breakpoint cascade, and the `initial` resets that stop a
