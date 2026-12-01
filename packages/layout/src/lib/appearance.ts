@@ -425,7 +425,7 @@ function compileTokenOverrides(registry: AxisRegistry, overrides: AppearanceToke
 			for (const token of Object.keys(tokens ?? {})) {
 				if (!axisTokens.has(token)) {
 					throw new Error(
-						`Token '${token}' on '${axisName}.${value}' is not a token of axis '${axisName}'. Tokens: ${[...axisTokens].join(', ') || '(none)'}.`,
+						`'${token}' on '${axisName}.${value}' is not a token of axis '${axisName}'. Tokens: ${[...axisTokens].join(', ') || '(none)'}.`,
 					);
 				}
 			}
