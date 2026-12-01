@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import * as actionsPackage from '@schema-engine/actions';
 import * as registryPackage from '@schema-engine/registry';
+import * as registryJsonSchema from '@schema-engine/registry/json-schema';
 import * as registryYaml from '@schema-engine/registry/yaml';
 import * as react from 'react';
 import { createElement, type ReactElement } from 'react';
@@ -25,6 +26,7 @@ import * as nodeTimers from 'node:timers/promises';
 const packages = {
 	'@schema-engine/actions': actionsPackage,
 	'@schema-engine/registry': registryPackage,
+	'@schema-engine/registry/json-schema': registryJsonSchema,
 	'@schema-engine/registry/yaml': registryYaml,
 	'@schema-engine/forms': formsPackage,
 	'@schema-engine/forms/browser': browserPackage,
@@ -125,6 +127,22 @@ describe('the JSON Schema export of a Zod registry', () => {
 		expect(propertiesOf(documentSchema, 'machine-layout').slots).toMatchObject({
 			properties: { controls: { type: 'array', items: { anyOf: [{ $ref: '#/$defs/knob' }] } } },
 		});
+	});
+
+	test('registry/api-reference converts Zod and throws for a schema that has no converter, as the default does', () => {
+		const { documentSchema, resolve } = titledRunner('registry/api-reference', packages).load(
+			'document-schema.ts',
+		) as { documentSchema: Record<string, unknown>; resolve: registryPackage.ExportTreeSchemaOptions['resolve'] };
+		expect(propertiesOf(documentSchema, 'stack').children).toMatchObject({ type: 'array' });
+		expect(resolve).toBeTypeOf('function');
+		const bare = registryPackage.createRegistry('Bare', [
+			{
+				$type: 'bare',
+				schema: { '~standard': { version: 1, vendor: 'docs', validate: (value: unknown) => ({ value }) } },
+				metadata: { name: 'Bare' },
+			},
+		]);
+		expect(() => registryPackage.exportTreeSchema(bare, { resolve })).toThrow(/sets no ~standard\.jsonSchema/);
 	});
 
 	test('layout/overview writes a classic schema that embeds a layout schema', () => {
