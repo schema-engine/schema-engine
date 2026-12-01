@@ -117,6 +117,16 @@ describe('the JSON Schema export of a Zod registry', () => {
 		expect(propertiesOf(documentSchema, 'stack').children).toMatchObject({ type: 'array' });
 	});
 
+	test('registry/resolve-a-document writes a document whose vocabulary is in two registries', () => {
+		const { documentSchema } = titledRunner('registry/resolve-a-document', packages).load('two-registries.ts') as {
+			documentSchema: Record<string, unknown>;
+		};
+		expect(propertiesOf(documentSchema, 'knob').value).toEqual({ type: 'number' });
+		expect(propertiesOf(documentSchema, 'machine-layout').slots).toMatchObject({
+			properties: { controls: { type: 'array', items: { anyOf: [{ $ref: '#/$defs/knob' }] } } },
+		});
+	});
+
 	test('layout/overview writes a classic schema that embeds a layout schema', () => {
 		const { panelSchema } = titledRunner('layout/overview', packages).load('panel.ts') as {
 			panelSchema: Record<string, unknown>;
