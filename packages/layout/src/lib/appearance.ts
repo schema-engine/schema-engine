@@ -38,6 +38,9 @@ export type AppearanceSelection = Readonly<Record<string, string>>;
 /**
  * An appearance axis, stored in a registry like every other registration.
  *
+ * @typeParam TTokens - The tokens each value declares, by value name. {@link defineAxis} infers them, so a theme's
+ * `tokens` can set only those; the default allows any custom property on every value.
+ *
  * @remarks
  * `schema` is a Standard Schema that accepts exactly the value names, which satisfies the
  * registry's build check and is what a catalog or JSON Schema export lists. {@link defineAxis}
@@ -46,10 +49,11 @@ export type AppearanceSelection = Readonly<Record<string, string>>;
 export interface AxisRegistration<
 	TName extends string = string,
 	TValue extends string = string,
+	TTokens extends Readonly<Record<TValue, `--${string}`>> = Readonly<Record<TValue, `--${string}`>>,
 > extends BaseRegistration<unknown, RegistrationMetadata> {
 	readonly $type: TName;
 	/** Each value name and the semantic tokens it stands for. */
-	readonly values: Readonly<Record<TValue, AppearanceTokens>>;
+	readonly values: { readonly [V in TValue]: Readonly<Record<TTokens[V], string | number>> };
 	/**
 	 * The value that stands for no pick.
 	 *
@@ -153,6 +157,11 @@ function assertValidAxis(axis: AnyAxisRegistration): void {
 	}
 }
 
+/** The tokens each value of an axis declares, by value name. */
+type TokenNames<TValues extends Readonly<Record<string, AppearanceTokens>>> = {
+	readonly [V in keyof TValues & string]: keyof TValues[V] & `--${string}`;
+};
+
 /**
  * Defines an appearance axis: one independent dimension of appearance with a small closed set of
  * named values.
@@ -171,8 +180,8 @@ function assertValidAxis(axis: AnyAxisRegistration): void {
 export function defineAxis<
 	const TName extends string,
 	const TValues extends Readonly<Record<string, AppearanceTokens>>,
->(definition: AxisDefinition<TName, TValues>): AxisRegistration<TName, keyof TValues & string> {
-	const axis: AxisRegistration<TName, keyof TValues & string> = {
+>(definition: AxisDefinition<TName, TValues>): AxisRegistration<TName, keyof TValues & string, TokenNames<TValues>> {
+	const axis: AxisRegistration<TName, keyof TValues & string, TokenNames<TValues>> = {
 		$type: definition.$type,
 		values: definition.values,
 		default: definition.default,
@@ -290,17 +299,51 @@ export type SlotAppearanceAxes<TSlot extends PropertyKey = string> = { [K in TSl
 /** Authoring shape of a pick: any declared axis, restricted to its values. */
 export type AppearanceInput<TAxes extends Record<string, string>> = { readonly [A in keyof TAxes]?: TAxes[A] };
 
+type TokensOfTuple<TAxes extends readonly AnyAxisRegistration[]> = TAxes extends readonly [
+	...infer Rest extends readonly AnyAxisRegistration[],
+	infer Last extends AnyAxisRegistration,
+]
+	? Omit<TokensOfTuple<Rest>, Last['$type']> & { [K in Last['$type']]: TokenNames<Last['values']> }
+	: unknown;
+
+/** Axis to value to token names of a theme, the last axis of a name winning, as {@link ResolvedAppearanceAxes} reads it. */
+type ResolvedAppearanceTokens<TAxes extends readonly AnyAxisRegistration[]> = number extends TAxes['length']
+	? Record<string, Record<string, `--${string}`>>
+	: TokensOfTuple<TAxes>;
+
 /**
- * Token values a theme sets on an axis value, keyed by axis name and then value name.
+ * The tokens an override may set on a value that declares `TNames`.
  *
  * @remarks
- * Typed by the axes of the theme, so a misspelled axis or value is a type error. Each token must be one the overridden
- * value itself declares: a theme sets those on every element it picks that value on, so a theme nested below another
- * redeclares them and isolates them, while any other property would reach the nested theme through inheritance. A
- * value that should isolate a token declares it, and the default value sets it to `initial`.
+ * Any custom property when the names are not known. A value that declares none takes no token: an empty object type
+ * would accept any property, so it is a record whose every token is `never`, which an empty object still satisfies.
  */
-export type AppearanceTokenOverrides<TAxes extends Record<string, string> = Record<string, string>> = {
-	readonly [A in keyof TAxes]?: { readonly [V in TAxes[A]]?: AppearanceTokens };
+type TokenOverride<TNames extends `--${string}`> = [TNames] extends [never]
+	? { readonly [K in `--${string}`]: never }
+	: `--${string}` extends TNames
+		? AppearanceTokens
+		: { readonly [K in TNames]?: string | number };
+
+/**
+ * Token values a theme sets on an axis value, keyed by axis name, then value name, then token.
+ *
+ * @typeParam TAxes - The axes of the theme, as {@link createLayoutTheme} takes them. A list that is not a tuple, the
+ * default, allows any axis, value and custom property.
+ *
+ * @remarks
+ * Typed by the axes of the theme, so a misspelled axis or value, or a token the overridden value does not declare, is a
+ * type error, and {@link compileAppearance} throws for each at runtime too, for data that comes untyped. Each token must
+ * be one the overridden value itself declares: a theme sets those on every element it picks that value on, so a theme
+ * nested below another redeclares them and isolates them, while any other property would reach the nested theme
+ * through inheritance. A value that should isolate a token declares it, and the default value sets it to `initial`.
+ */
+export type AppearanceTokenOverrides<TAxes extends readonly AnyAxisRegistration[] = readonly AnyAxisRegistration[]> =
+	TokenOverrides<ResolvedAppearanceTokens<TAxes>>;
+
+type TokenOverrides<TTokens> = {
+	readonly [A in keyof TTokens]?: {
+		readonly [V in keyof TTokens[A]]?: TokenOverride<TTokens[A][V] & `--${string}`>;
+	};
 };
 
 /** The token overrides of a theme, in the order of its axes and their values. */

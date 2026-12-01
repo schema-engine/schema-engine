@@ -40,11 +40,11 @@ export interface LayoutThemeOptions<
 	 * theme retunes a token without redefining the axis, and the stylesheet needs no selector written by hand.
 	 * Every axis and value must exist in the theme, every token must be one the overridden value itself declares (not a CSS hook
 	 * such as `--se-space-compact`, nor a token only another value declares: a nested theme picking this value would
-	 * inherit it), and the values follow the rules of
+	 * inherit it), each a type error and a throw, and the values follow the rules of
 	 * {@link defineAxis}. The token overrides are part of the theme's identity, so themes that differ only in them have
 	 * different ids.
 	 */
-	readonly tokens?: AppearanceTokenOverrides<ResolvedAppearanceAxes<TAppearance>>;
+	readonly tokens?: AppearanceTokenOverrides<TAppearance>;
 }
 
 /** Inputs to {@link createLayoutTheme} that come from the domain rather than the author. */
