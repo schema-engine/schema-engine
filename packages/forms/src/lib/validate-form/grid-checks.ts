@@ -12,6 +12,7 @@ import {
 	GRID_TEMPLATE_KEYS,
 	gridAreaTemplates,
 	gridSpanIssues,
+	gridTracksIssues,
 	gridUsesAreas,
 	namedPlacementOverflow,
 	spanPlacementIssue,
@@ -19,6 +20,7 @@ import {
 	WIDTH_TRACKS,
 	type CascadeSlot,
 	type GridLayoutConfig,
+	type LayoutTheme,
 } from '@schema-engine/layout';
 import { isTaggedConfig, issueAt, isRecord, type FormValidationIssue, type Path } from './issues.js';
 
@@ -233,6 +235,22 @@ export function templateIssues(
 		issues.push(issueAt([...gridPath, ...path], `${label} areas${atSlot(slot)}: ${message}`));
 	}
 	return issues;
+}
+
+/**
+ * Why a grid cannot follow the theme's tracks: it sets `columns: 'tracks'` under a theme that declares none.
+ *
+ * @param gridPath Where the grid sits in the form, prefixed to each issue.
+ */
+export function trackIssues(
+	label: string,
+	grid: GridLayoutConfig | undefined,
+	gridPath: Path,
+	theme: LayoutTheme['grid'],
+): FormValidationIssue[] {
+	return gridTracksIssues(grid, theme).map(({ path, message }) =>
+		issueAt([...gridPath, ...path], `${label} ${message}`),
+	);
 }
 
 /**

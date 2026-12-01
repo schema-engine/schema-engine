@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { GridLayoutConfigSchema, createLayoutTheme, getGridVariables, gridSpanIssues } from '@/index';
+import { GridLayoutConfigSchema, createLayoutTheme, getGridVariables, gridSpanIssues, gridTracksIssues } from '@/index';
 
 const counts = { sm: 5, md: 7, lg: 9, xl: 11, '2xl': 13 } as const;
 const tracks = { min: '6rem', gap: '0.5rem', counts } as const;
@@ -113,10 +113,11 @@ describe('columns: tracks', () => {
 		expect(variables({ columns: 'auto' })['--se-grid-tracks']).toBe('1');
 	});
 
-	test('needs a theme that declares tracks, and says so', () => {
-		expect(() => getGridVariables({ columns: 'tracks' }, createLayoutTheme().grid, [])).toThrowError(
-			/columns: 'tracks'.*grid\.tracks/,
-		);
+	test('has one track at every breakpoint under a theme that declares none, as validation reports', () => {
+		const emitted = getGridVariables({ columns: 'tracks' }, createLayoutTheme().grid, []);
+		expect(emitted['--se-grid-tracks']).toBe('1');
+		expect(emitted['--se-grid-tracks-sm']).toBe('1');
+		expect(emitted['--se-grid-tracks-2xl']).toBe('1');
 	});
 
 	test('is accepted by the schema, also per breakpoint', () => {
@@ -127,5 +128,42 @@ describe('columns: tracks', () => {
 
 	test('has a known count, so a span there is no issue', () => {
 		expect(gridSpanIssues({ columns: 'tracks' }, [{ grid: { span: 7 } }])).toEqual([]);
+	});
+});
+
+describe('gridTracksIssues', () => {
+	const plain = createLayoutTheme().grid;
+
+	test('has no issue when the theme declares tracks', () => {
+		expect(gridTracksIssues({ columns: 'tracks', responsive: { md: { columns: 'tracks' } } }, theme.grid)).toEqual(
+			[],
+		);
+	});
+
+	test.each([[undefined], [{}], [{ columns: 3 }], [{ columns: 'auto', responsive: { md: { columns: 4 } } }]])(
+		'has no issue for a grid that never asks for tracks (%j)',
+		(grid) => {
+			expect(gridTracksIssues(grid, plain)).toEqual([]);
+		},
+	);
+
+	test('reports the columns key the author wrote when the theme declares no tracks', () => {
+		const [issue, ...rest] = gridTracksIssues({ columns: 'tracks' }, plain);
+		expect(rest).toEqual([]);
+		expect(issue?.path).toEqual(['columns']);
+		expect(issue?.message).toMatch(/^sets columns 'tracks'.*grid\.tracks/);
+	});
+
+	test('names the breakpoint that sets it, and reports the first one only', () => {
+		const issues = gridTracksIssues(
+			{ columns: 2, responsive: { md: { columns: 'tracks' }, xl: { columns: 'tracks' } } },
+			plain,
+		);
+		expect(issues.map(({ path }) => path)).toEqual([['responsive', 'md', 'columns']]);
+		expect(issues[0]?.message).toContain("at 'md'");
+	});
+
+	test('ignores a value that is not a grid', () => {
+		expect(gridTracksIssues('tracks', plain)).toEqual([]);
 	});
 });

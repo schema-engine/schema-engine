@@ -77,6 +77,7 @@ export {
 	elementUsesGridWidths,
 	gridAreaTemplates,
 	gridSpanIssues,
+	gridTracksIssues,
 	gridUsesAreas,
 	namedPlacementOverflow,
 	spanPlacementIssue,

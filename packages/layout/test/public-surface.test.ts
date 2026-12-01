@@ -48,6 +48,7 @@ const SUPPORTED_VALUE_EXPORTS = [
 	'gridElement',
 	'gridAreaTemplates',
 	'gridSpanIssues',
+	'gridTracksIssues',
 	'gridUsesAreas',
 	'isLayoutTheme',
 	'mergeAppearance',

@@ -1,4 +1,5 @@
 import type { GridBreakpointConfig, GridOffsetName, GridWidthName } from '../schemas/grid.js';
+import type { NormalizedGridTheme } from './grid-styles.js';
 import type { LayoutIssue } from './layout-issue.js';
 
 /**
@@ -201,6 +202,33 @@ export function gridSpanIssues(grid: unknown, elements: readonly unknown[]): Lay
 		});
 	});
 	return issues;
+}
+
+/**
+ * Where a grid follows the theme's tracks when the theme declares none.
+ *
+ * @param grid The grid to check, as authored.
+ * @param theme The theme the grid renders under.
+ *
+ * @remarks
+ * `columns: 'tracks'` takes its counts from the theme's `grid.tracks`. Under a theme without them
+ * there is nothing to follow and the grid has one track at every breakpoint, so the document is
+ * reported here instead of failing at render. Only the first slot that sets it is reported. The path is
+ * relative to the grid and names the `columns` key the author wrote (`['columns']` or
+ * `['responsive', 'md', 'columns']`); the message is a clause the domain prefixes with the grid's name.
+ */
+export function gridTracksIssues(grid: unknown, theme: Pick<NormalizedGridTheme, 'tracks'>): LayoutIssue[] {
+	if (theme.tracks) return [];
+	for (const { slot, entry, path } of elementGridSlots({ grid })) {
+		if (entry.columns !== 'tracks') continue;
+		return [
+			{
+				path: [...path.slice(1), 'columns'],
+				message: `sets columns 'tracks'${slot === 'default' ? '' : ` at '${slot}'`} but the theme declares no grid.tracks to take the counts from; declare grid.tracks on the layout theme or set a number of columns.`,
+			},
+		];
+	}
+	return [];
 }
 
 /** Updates `carried` with the width and offset a slot authored; the other keeps its earlier value. */
