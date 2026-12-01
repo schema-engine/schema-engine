@@ -360,6 +360,13 @@ describe('layout/overview', () => {
 });
 
 describe('layout/layout-themes', () => {
+	test('the track recipe renders the gap its tracks budget for', () => {
+		const runner = titledRunner('layout/layout-themes', packages);
+		const { theme } = runner.load('tracks-theme.ts') as { theme: layoutPackage.LayoutTheme };
+		const { grid } = runner.load('tracks-grid.ts') as { grid: { gap?: layoutPackage.GridGapToken } };
+		expect(theme.grid.gap[grid.gap ?? 'default']).toBe(theme.grid.tracks?.gap);
+	});
+
 	test('build-theme-css writes the one stylesheet of the theme, hook values included', async () => {
 		const writes: Array<{ path: string; data: string }> = [];
 		const runner = titledRunner('layout/layout-themes', {
