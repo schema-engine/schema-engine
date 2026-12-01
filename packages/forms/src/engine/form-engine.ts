@@ -258,6 +258,7 @@ export class FormEngine<
 			actions: this.actions,
 			checkRule: (rule: { $type: string }) => this.validations.check(rule),
 			axes: this.layout.axes,
+			grid: this.layout.grid,
 		};
 	}
 

@@ -18,6 +18,8 @@ export interface ValidateFormOptions {
 	checkRule: (rule: { $type: string }) => RuleCheck;
 	/** Appearance axes the picks are checked against. Defaults to the built-in `size` and `surface` axes. */
 	axes?: LayoutTheme['axes'];
+	/** Grid theme the form's grids are checked against, for `columns: 'tracks'`. Defaults to the default layout theme's. */
+	grid?: LayoutTheme['grid'];
 	/** The application's schema of the submitted values, which the normalized form carries for the runtime to parse with. */
 	values?: StandardSchemaV1;
 }

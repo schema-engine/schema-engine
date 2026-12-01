@@ -1,4 +1,4 @@
-import { GRID_ITEM_CLASS, GRID_SUBGRID_CLASS, elementIsSubgrid, getAppearanceAttributes } from '@schema-engine/layout';
+import { elementIsSubgrid, getAppearanceAttributes } from '@schema-engine/layout';
 import { FormElements } from '../../components/internals/form-elements.js';
 import { mergeFieldGridHost } from '../../hooks/grid-styles.js';
 import { ChildGrid } from '../../components/internals/child-grid.js';
@@ -58,7 +58,7 @@ export function FormFieldSet(config: FieldSetProps) {
 		const legendId = `${idToken(config.id ?? config.name)}-legend`;
 		return (
 			<div
-				classes={['se-form-field', GRID_ITEM_CLASS, GRID_SUBGRID_CLASS, 'se-fieldset', config.className]}
+				classes={['se-form-field', fieldHost.className, 'se-fieldset', config.className]}
 				// oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- Chromium cannot make a fieldset a subgrid, see remarks
 				role="group"
 				aria-labelledby={config.legend ? legendId : undefined}
@@ -81,7 +81,7 @@ export function FormFieldSet(config: FieldSetProps) {
 
 	return (
 		<fieldset
-			classes={['se-form-field', GRID_ITEM_CLASS, 'se-fieldset', config.className]}
+			classes={['se-form-field', fieldHost.className, 'se-fieldset', config.className]}
 			data-se-theme={fieldHost.themeId}
 			style={fieldHost.style}
 			{...getAppearanceAttributes(config.appearance)}

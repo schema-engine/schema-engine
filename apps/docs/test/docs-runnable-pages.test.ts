@@ -359,6 +359,35 @@ describe('layout/overview', () => {
 	});
 });
 
+describe('layout/layout-themes', () => {
+	test('the track recipe renders the gap its tracks budget for', () => {
+		const runner = titledRunner('layout/layout-themes', packages);
+		const { theme } = runner.load('tracks-theme.ts') as { theme: layoutPackage.LayoutTheme };
+		const { grid } = runner.load('tracks-grid.ts') as { grid: { gap?: layoutPackage.GridGapToken } };
+		expect(theme.grid.gap[grid.gap ?? 'default']).toBe(theme.grid.tracks?.gap);
+	});
+
+	test('build-theme-css writes the one stylesheet of the theme, hook values included', async () => {
+		const writes: Array<{ path: string; data: string }> = [];
+		const runner = titledRunner('layout/layout-themes', {
+			...packages,
+			'node:fs/promises': {
+				writeFile: async (path: string, data: string) => {
+					writes.push({ path, data });
+				},
+			},
+		});
+		const { buildThemeCss } = runner.load('build-theme-css.ts') as {
+			buildThemeCss: (path: string) => Promise<void>;
+		};
+		const { theme } = runner.load('theme.ts') as { theme: layoutPackage.LayoutTheme };
+		await buildThemeCss('dist/theme.css');
+		expect(writes).toEqual([{ path: 'dist/theme.css', data: theme.css }]);
+		expect(theme.css).toContain(`[data-se-theme="${theme.id}"][data-se-size="compact"]`);
+		expect(theme.css).toContain('--se-space:0.375rem;');
+	});
+});
+
 describe('layout/recipes-outside-forms', () => {
 	const page = 'layout/recipes-outside-forms';
 

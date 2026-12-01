@@ -33,6 +33,7 @@ import {
 	type FormStateContainerOptions,
 	type FormStateErrorsInput,
 	type FormStateHydration,
+	type FormStateSnapshot,
 	type FormSubmitResult,
 } from '../state-container/types.js';
 
@@ -1010,17 +1011,21 @@ const cases: FormStateContainerCase[] = [
 			});
 			store.blur('contacts.1.email');
 			const [first, second, third] = ids(store);
-			const listener = createSpy(() => {
-				const snapshot = store.getSnapshot();
-				assertEqual(snapshot.rowIds.contacts, [second, first, third]);
-				assertEqual(contacts(store), ['b@example.com', 'a@example.com', 'c@example.com']);
-				assertSame(snapshot.errors['contacts.0.email']?.message, 'one');
-				assertSame(snapshot.errors['contacts.1.email']?.message, 'zero');
-				assertEqual(marked(snapshot.touched), ['contacts.0.email']);
-			});
-			store.subscribe(listener);
+			const updates: FormStateSnapshot[] = [];
+			const unsubscribe = store.subscribe(() => updates.push(store.getSnapshot()));
 			store.fieldArray('contacts').swap(0, 1);
-			assertCallCount(listener, 1);
+			unsubscribe();
+			assertLength(updates, 1, 'updates');
+			const [snapshot] = updates;
+			assertEqual(snapshot?.rowIds.contacts, [second, first, third]);
+			assertEqual(snapshot?.values.contacts, [
+				{ email: 'b@example.com' },
+				{ email: 'a@example.com' },
+				{ email: 'c@example.com' },
+			]);
+			assertSame(snapshot?.errors['contacts.0.email']?.message, 'one');
+			assertSame(snapshot?.errors['contacts.1.email']?.message, 'zero');
+			assertEqual(marked(snapshot?.touched ?? {}), ['contacts.0.email']);
 		},
 	},
 	{

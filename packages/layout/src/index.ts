@@ -28,6 +28,7 @@ export {
 	GridOffsetNames,
 	GridWidthNames,
 	ItemGridBreakpointSchema,
+	perBreakpoint,
 } from './schemas/grid.js';
 export type {
 	ElementGridConfig,
@@ -50,6 +51,7 @@ export {
 export type {
 	AnyAxisRegistration,
 	AppearanceAxisList,
+	AppearanceTokenOverrides,
 	AppearanceInput,
 	AppearanceSelection,
 	AppearanceTokens,
@@ -64,6 +66,7 @@ export type {
 export {
 	GRID_TEMPLATE_KEYS,
 	WIDTH_TRACKS,
+	areaClaimIssues,
 	areaNames,
 	areaTemplateIssues,
 	cascadeValues,
@@ -74,12 +77,22 @@ export {
 	elementUsesGridWidths,
 	gridAreaTemplates,
 	gridSpanIssues,
+	gridTracksIssues,
 	gridUsesAreas,
 	namedPlacementOverflow,
 	spanPlacementIssue,
 	subgridPlacementIssue,
 } from './lib/grid-placement.js';
-export type { CascadeSlot, GridAreaRows, GridAreaTemplates, GridBreakpointToken } from './lib/grid-placement.js';
+export type {
+	AreaClaimOptions,
+	CascadeSlot,
+	GridAreaRows,
+	GridAreaTemplates,
+	GridBreakpointToken,
+} from './lib/grid-placement.js';
+
+export { cssVariablesToText, gridElement } from './lib/grid-element.js';
+export type { GridElement, GridRoleConfig, ItemRoleConfig, SubgridRoleConfig } from './lib/grid-element.js';
 
 export {
 	GRID_CLASS,
@@ -94,6 +107,7 @@ export type {
 	GridGapScale,
 	GridQueryMode,
 	GridThemeOptions,
+	GridTracksOptions,
 	NormalizedGridTheme,
 } from './lib/grid-styles.js';
 

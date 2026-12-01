@@ -38,6 +38,9 @@ export type AppearanceSelection = Readonly<Record<string, string>>;
 /**
  * An appearance axis, stored in a registry like every other registration.
  *
+ * @typeParam TTokens - The tokens each value declares, by value name. {@link defineAxis} infers them, so a theme's
+ * `tokens` can set only those; the default allows any custom property on every value.
+ *
  * @remarks
  * `schema` is a Standard Schema that accepts exactly the value names, which satisfies the
  * registry's build check and is what a catalog or JSON Schema export lists. {@link defineAxis}
@@ -46,10 +49,11 @@ export type AppearanceSelection = Readonly<Record<string, string>>;
 export interface AxisRegistration<
 	TName extends string = string,
 	TValue extends string = string,
+	TTokens extends Readonly<Record<TValue, `--${string}`>> = Readonly<Record<TValue, `--${string}`>>,
 > extends BaseRegistration<unknown, RegistrationMetadata> {
 	readonly $type: TName;
 	/** Each value name and the semantic tokens it stands for. */
-	readonly values: Readonly<Record<TValue, AppearanceTokens>>;
+	readonly values: { readonly [V in TValue]: Readonly<Record<TTokens[V], string | number>> };
 	/**
 	 * The value that stands for no pick.
 	 *
@@ -98,6 +102,24 @@ export function assertAxisNotReserved(axisName: string, reserved: ReadonlySet<st
 }
 
 /**
+ * Throws when a token is not a custom property or its value could end the declaration it is written in.
+ *
+ * @remarks Shared by the tokens of an axis value and the token overrides a theme adds to one.
+ */
+function assertValidTokens(owner: string, tokens: AppearanceTokens): void {
+	for (const [token, tokenValue] of Object.entries(tokens)) {
+		if (!token.startsWith('--') || token.length < 3) {
+			throw new Error(
+				`Invalid appearance token '${token}' on '${owner}': tokens are CSS custom properties and start with '--'.`,
+			);
+		}
+		if (UNSAFE_TOKEN_VALUE.test(String(tokenValue))) {
+			throw new Error(`Invalid appearance token value for '${token}' on '${owner}'.`);
+		}
+	}
+}
+
+/**
  * Throws when an axis is not a usable one: a bad name, fewer than two or more than five values, a
  * value that would break a selector, a token that is not a custom property, or a `default` that is
  * not a value.
@@ -131,18 +153,14 @@ function assertValidAxis(axis: AnyAxisRegistration): void {
 				`Invalid appearance value '${value}' on axis '${name}': use letters, digits, hyphens and underscores.`,
 			);
 		}
-		for (const [token, tokenValue] of Object.entries(tokens)) {
-			if (!token.startsWith('--') || token.length < 3) {
-				throw new Error(
-					`Invalid appearance token '${token}' on '${name}.${value}': tokens are CSS custom properties and start with '--'.`,
-				);
-			}
-			if (UNSAFE_TOKEN_VALUE.test(String(tokenValue))) {
-				throw new Error(`Invalid appearance token value for '${token}' on '${name}.${value}'.`);
-			}
-		}
+		assertValidTokens(`${name}.${value}`, tokens);
 	}
 }
+
+/** The tokens each value of an axis declares, by value name. */
+type TokenNames<TValues extends Readonly<Record<string, AppearanceTokens>>> = {
+	readonly [V in keyof TValues & string]: keyof TValues[V] & `--${string}`;
+};
 
 /**
  * Defines an appearance axis: one independent dimension of appearance with a small closed set of
@@ -162,8 +180,8 @@ function assertValidAxis(axis: AnyAxisRegistration): void {
 export function defineAxis<
 	const TName extends string,
 	const TValues extends Readonly<Record<string, AppearanceTokens>>,
->(definition: AxisDefinition<TName, TValues>): AxisRegistration<TName, keyof TValues & string> {
-	const axis: AxisRegistration<TName, keyof TValues & string> = {
+>(definition: AxisDefinition<TName, TValues>): AxisRegistration<TName, keyof TValues & string, TokenNames<TValues>> {
+	const axis: AxisRegistration<TName, keyof TValues & string, TokenNames<TValues>> = {
 		$type: definition.$type,
 		values: definition.values,
 		default: definition.default,
@@ -281,12 +299,64 @@ export type SlotAppearanceAxes<TSlot extends PropertyKey = string> = { [K in TSl
 /** Authoring shape of a pick: any declared axis, restricted to its values. */
 export type AppearanceInput<TAxes extends Record<string, string>> = { readonly [A in keyof TAxes]?: TAxes[A] };
 
+type TokensOfTuple<TAxes extends readonly AnyAxisRegistration[]> = TAxes extends readonly [
+	...infer Rest extends readonly AnyAxisRegistration[],
+	infer Last extends AnyAxisRegistration,
+]
+	? Omit<TokensOfTuple<Rest>, Last['$type']> & { [K in Last['$type']]: TokenNames<Last['values']> }
+	: unknown;
+
+/** Axis to value to token names of a theme, the last axis of a name winning, as {@link ResolvedAppearanceAxes} reads it. */
+type ResolvedAppearanceTokens<TAxes extends readonly AnyAxisRegistration[]> = number extends TAxes['length']
+	? Record<string, Record<string, `--${string}`>>
+	: TokensOfTuple<TAxes>;
+
+/**
+ * The tokens an override may set on a value that declares `TNames`.
+ *
+ * @remarks
+ * Any custom property when the names are not known. A value that declares none takes no token: an empty object type
+ * would accept any property, so it is a record whose every token is `never`, which an empty object still satisfies.
+ */
+type TokenOverride<TNames extends `--${string}`> = [TNames] extends [never]
+	? { readonly [K in `--${string}`]: never }
+	: `--${string}` extends TNames
+		? AppearanceTokens
+		: { readonly [K in TNames]?: string | number };
+
+/**
+ * Token values a theme sets on an axis value, keyed by axis name, then value name, then token.
+ *
+ * @typeParam TAxes - The axes of the theme, as {@link createLayoutTheme} takes them. A list that is not a tuple, the
+ * default, allows any axis, value and custom property.
+ *
+ * @remarks
+ * Typed by the axes of the theme, so a misspelled axis or value, or a token the overridden value does not declare, is a
+ * type error, and {@link compileAppearance} throws for each at runtime too, for data that comes untyped. Each token must
+ * be one the overridden value itself declares: a theme sets those on every element it picks that value on, so a theme
+ * nested below another redeclares them and isolates them, while any other property would reach the nested theme
+ * through inheritance. A value that should isolate a token declares it, and the default value sets it to `initial`.
+ */
+export type AppearanceTokenOverrides<TAxes extends readonly AnyAxisRegistration[] = readonly AnyAxisRegistration[]> =
+	TokenOverrides<ResolvedAppearanceTokens<TAxes>>;
+
+type TokenOverrides<TTokens> = {
+	readonly [A in keyof TTokens]?: {
+		readonly [V in keyof TTokens[A]]?: TokenOverride<TTokens[A][V] & `--${string}`>;
+	};
+};
+
+/** The token overrides of a theme, in the order of its axes and their values. */
+export type CompiledTokenOverrides = readonly Readonly<{ axis: string; value: string; tokens: AppearanceTokens }>[];
+
 /** A theme's compiled appearance vocabulary. */
 export interface CompiledAppearance {
 	/** The axes, last registration of a `$type` winning, in first-registration order. */
 	readonly registry: AxisRegistry;
 	/** Axis name to its closed value list. */
 	readonly axes: Readonly<Record<string, readonly string[]>>;
+	/** The token overrides the theme sets on axis values, after the tokens of the axes. */
+	readonly tokenOverrides: CompiledTokenOverrides;
 }
 
 /**
@@ -296,7 +366,8 @@ export interface CompiledAppearance {
  * Every rule sits inside `:where()`, so it adds no specificity and an author's class always wins.
  * Every grid and item carries `data-se-theme`, so a form of theme B inside a grid item of theme A
  * has both themes above it; the nearest theme's rule must be the one that matches, whatever the
- * order of the stylesheets. Empty when no value declares tokens. Two sets of rules say so:
+ * order of the stylesheets. Empty when no value declares tokens. The token overrides of the theme follow the
+ * tokens of the axes in both sets, so they win at the same specificity. Two sets of rules say so:
  *
  * 1. Plain rules, which match an element that carries the theme and the pick together, or a
  * descendant of the theme's root with no element of another theme between. They need only
@@ -318,17 +389,19 @@ export function getAppearanceCss(appearance: CompiledAppearance, themeId: string
 	const scoped: string[] = [];
 	const scope = `[data-se-theme="${themeId}"]`;
 	const foreign = `[data-se-theme]:not(${scope})`;
+	const addRule = (axis: string, value: string, tokens: AppearanceTokens): void => {
+		const declarations = Object.entries(tokens).map(([token, tokenValue]) => `${token}:${tokenValue};`);
+		if (declarations.length === 0) return;
+		const block = `{${declarations.join('')}}`;
+		const match = `[data-se-${axis}="${value}"]`;
+		const descendant = `${scope} ${match}:not(${foreign},${scope} ${foreign} *)`;
+		plain.push(`:where(${scope}${match},${descendant})${block}`);
+		scoped.push(`:where(:scope${match},${match})${block}`);
+	};
 	for (const axis of appearance.registry.all()) {
-		for (const [value, tokens] of Object.entries(axis.values)) {
-			const declarations = Object.entries(tokens).map(([token, tokenValue]) => `${token}:${tokenValue};`);
-			if (declarations.length === 0) continue;
-			const block = `{${declarations.join('')}}`;
-			const match = `[data-se-${axis.$type}="${value}"]`;
-			const descendant = `${scope} ${match}:not(${foreign},${scope} ${foreign} *)`;
-			plain.push(`:where(${scope}${match},${descendant})${block}`);
-			scoped.push(`:where(:scope${match},${match})${block}`);
-		}
+		for (const [value, tokens] of Object.entries(axis.values)) addRule(axis.$type, value, tokens);
 	}
+	for (const { axis, value, tokens } of appearance.tokenOverrides) addRule(axis, value, tokens);
 	if (scoped.length === 0) return '';
 	return [...plain, `@scope (${scope}) to (${foreign}){${scoped.join('')}}`].join('\n');
 }
@@ -342,10 +415,16 @@ export function getAppearanceCss(appearance: CompiledAppearance, themeId: string
  * @remarks
  * Stores the axes with `createRegistry`, so each needs a Standard Schema, and holds every winner to
  * the rules {@link defineAxis} states. Throws on an invalid axis and on one named in `reservedNames`.
+ *
+ * The token overrides are held to the same token rules and must name an axis of the theme, one of its values and tokens
+ * of that value (a token the value itself declares).
+ * They compile in the order of the axes, their values and the token names (by code unit, never by the
+ * runtime's locale), whatever order the author wrote them in, so equal overrides give an equal stylesheet and id.
  */
 export function compileAppearance(
 	axes: readonly AnyAxisRegistration[] = builtInAxes,
 	compiler: LayoutThemeCompilerOptions = {},
+	overrides: AppearanceTokenOverrides = {},
 ): CompiledAppearance {
 	const registry = createRegistry<AnyAxisRegistration>('Axis', axes);
 	const reserved = new Set(compiler.reservedNames);
@@ -358,7 +437,64 @@ export function compileAppearance(
 		axes: Object.freeze(
 			Object.fromEntries(registry.all().map((axis) => [axis.$type, Object.freeze(Object.keys(axis.values))])),
 		),
+		tokenOverrides: compileTokenOverrides(registry, overrides),
 	});
+}
+
+/**
+ * The entry an author wrote under `key`, never one inherited from `Object.prototype`.
+ *
+ * @remarks Axis and value names are data, and `constructor`, `toString` or `name` are valid ones.
+ */
+function ownEntry<T>(record: Readonly<Record<string, T>> | undefined, key: string): T | undefined {
+	return record !== undefined && Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
+function compileTokenOverrides(registry: AxisRegistry, overrides: AppearanceTokenOverrides): CompiledTokenOverrides {
+	for (const [axisName, values] of Object.entries(overrides)) {
+		const axis = registry.get(axisName);
+		if (!axis) {
+			throw new Error(
+				`Unknown appearance axis '${axisName}' in tokens. Declared axes: ${registry.keys().join(', ')}.`,
+			);
+		}
+		for (const [value, tokens] of Object.entries(values ?? {})) {
+			if (!Object.hasOwn(axis.values, value)) {
+				throw new Error(
+					`'${value}' is not a value of axis '${axisName}' in tokens. Allowed: ${Object.keys(axis.values).join(', ')}.`,
+				);
+			}
+			assertValidTokens(`${axisName}.${value}`, tokens ?? {});
+			const valueTokens = Object.keys(axis.values[value] ?? {});
+			for (const token of Object.keys(tokens ?? {})) {
+				if (!valueTokens.includes(token)) {
+					throw new Error(
+						`'${token}' on '${axisName}.${value}' is not a token of '${axisName}.${value}'. Tokens: ${valueTokens.join(', ') || '(none)'}.`,
+					);
+				}
+			}
+		}
+	}
+	return Object.freeze(
+		registry.all().flatMap((axis) =>
+			Object.keys(axis.values).flatMap((value) => {
+				const tokens = ownEntry(ownEntry(overrides, axis.$type), value);
+				return tokens
+					? [
+							Object.freeze({
+								axis: axis.$type,
+								value,
+								tokens: Object.freeze(
+									Object.fromEntries(
+										Object.entries(tokens).toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+									),
+								),
+							}),
+						]
+					: [];
+			}),
+		),
+	);
 }
 
 /**

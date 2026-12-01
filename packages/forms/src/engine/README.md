@@ -29,7 +29,7 @@ See [Engine and registrations](https://schema-engine.com/docs/forms/engine) for 
 `validateForm` and `safeValidateForm` share one pipeline (`safeValidateFormConfig` in `lib/validate-form.ts`, which also re-exports the public pieces). The checks it
 runs live next to it in `lib/validate-form/`: `step-checks.ts` (unique step ids; a step constraint reads only non-row fields of earlier steps, so the first step has none), `issues.ts` (issue types and path helpers), `validation-error.ts`
 (`FormValidationError`; `formatIssuePath` comes from `@schema-engine/registry`), `schema-issues.ts` (schema issues to form issues, including the
-closest-union-branch choice), `grid-checks.ts` (named placement, areas and template checks), `parse-elements.ts`
+closest-union-branch choice), `grid-checks.ts` (named placement, areas, template and `columns: 'tracks'` checks, the last against the engine's layout theme), `parse-elements.ts`
 (elements and actions) and `parse-view.ts` (the view recipe).
 `validateForm` throws a `FormValidationError`; `safeValidateForm` returns `{ success: true, data }` or
 `{ success: false, issues }` with the same issues. Each issue is `{ message, path }`, plus `code` and `params` when a schema or the registry reported it, the path in config keys

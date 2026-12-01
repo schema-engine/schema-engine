@@ -11,7 +11,6 @@ import { constraintsFromParticipation, standaloneConstraints } from '../../lib/p
 import type { ConstraintEvaluationContext } from './render-registered-element.js';
 import { mergeFieldGridHost } from '../../hooks/grid-styles.js';
 import { ConstraintElement } from './constraint-element.js';
-import { GRID_ITEM_CLASS, GRID_SUBGRID_CLASS, elementIsSubgrid } from '@schema-engine/layout';
 
 export interface FormElementProps {
 	/**
@@ -84,21 +83,11 @@ export function FormElement({
 		? constraintsFromParticipation(participation, fieldPath, baseRequired)
 		: standaloneConstraints(config, fieldPath, constraintValues, baseRequired);
 	const { shouldShow } = snapshot;
-	const fieldHost = mergeFieldGridHost(
-		'grid' in config ? config.grid : undefined,
-		style,
-		resolvedEngine.getLayout().id,
-	);
+	const fieldHost = mergeFieldGridHost('grid' in config ? config.grid : undefined, style, resolvedEngine.getLayout());
 
 	return (
 		<ConstraintElement
-			classes={[
-				'se-form-field',
-				GRID_ITEM_CLASS,
-				elementIsSubgrid(config) && GRID_SUBGRID_CLASS,
-				'se-form-constraint',
-				className,
-			]}
+			classes={['se-form-field', fieldHost.className, 'se-form-constraint', className]}
 			data-se-constraint-field={fieldPath}
 			data-se-theme={fieldHost.themeId}
 			style={fieldHost.style}

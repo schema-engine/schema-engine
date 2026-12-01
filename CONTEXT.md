@@ -331,7 +331,7 @@ about the whole form has the path `[]`.
 - **Authored keys.** A path names what the author wrote, not what a viewport resolves. A cascade check
   (a grid area, a template that changes at a breakpoint) reports the authored key it resolves from, so an
   array `areas` is `['grid', 'areas']` and a breakpoint's template is `['grid', 'areas', 'md']`. Layout
-  checks (`checkAppearance`, `resolveRecipeView`, `areaTemplateIssues`) return `LayoutIssue`s with paths
+  checks (`checkAppearance`, `resolveRecipeView`, `areaTemplateIssues`, `areaClaimIssues`) return `LayoutIssue`s with paths
   relative to the thing they checked; forms lays them under that thing's location.
 - **Schema issues.** One a schema reported also carries `code` and `params` (Zod's `too_small`, `minimum`,
   `values` and so on), so an editor can localize a diagnostic without parsing the English `message`. The
@@ -379,7 +379,9 @@ The layout stylesheet knows no domain. It selects only `.se-grid`,
 `.se-grid-item` and `[data-se-theme]`, and there is no alias for another class.
 A renderer adds those two classes beside its own (`se-form-grid se-grid`,
 `se-form-field se-grid-item`) on step grids, field hosts and container inner
-grids; the forms classes stay as styling hooks.
+grids; the forms classes stay as styling hooks. `gridElement(theme, role, config)` is the one writer
+of those classes, `data-se-theme` and the inline custom properties (`role` is `container`, `grid`, `item` or
+`item-container`), which both renderers and any plain DOM host use.
 
 ## Grid theme ownership
 
@@ -396,7 +398,9 @@ different themes cannot overwrite each other. Field names must not collide
 with `HTMLFormElement` properties in Radiant (e.g. `tagName`, `elements`) —
 the form host carries field state keyed by field name. Configured breakpoint
 thresholds must preserve named cascade order (`sm ≤ md ≤ lg ≤ xl ≤ 2xl`);
-`rem`/`em` lengths are compared at a 16px root.
+`rem`/`em` lengths are compared at a 16px root. A theme may instead declare `grid.tracks`
+(`{ min, gap, counts }`, `min` and `gap` in one unit), from which each breakpoint is derived as
+`n * min + (n - 1) * gap` without converting units; it cannot be combined with `breakpoints`, and a grid follows its counts with `columns: 'tracks'`.
 
 The split between the two is strict: **the stylesheet owns behavior** —
 neutral defaults, the breakpoint cascade, and the `initial` resets that stop a

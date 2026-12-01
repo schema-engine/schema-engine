@@ -46,15 +46,59 @@ export const theme = createLayoutTheme({
 
 Both halves are optional: `createLayoutTheme()` is the library default.
 
-| Grid option      | Default                                                                                                                                         | Notes                                                                                                                                                             |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `breakpoints`    | `sm` 40rem, `md` 48rem, `lg` 64rem, `xl` 80rem, `2xl` 96rem                                                                                     | Overrides only the names you give. Thresholds must keep the order `sm <= md <= lg <= xl <= 2xl`; `rem` and `em` are compared at a 16px root.                      |
-| `gap`            | `none` 0, `compact` 0.5rem, `default` `var(--space-stack, 1rem)`, `loose` `var(--space-block-lg, 1.5rem)`, `wide` `var(--space-block-xl, 2rem)` | Overrides only the tokens you give. A form picks a token with `grid.gap`, `gapX` or `gapY`.                                                                       |
-| `minColumnWidth` | `15.625rem`                                                                                                                                     | Used by `columns: 'auto'` grids.                                                                                                                                  |
-| `responsive`     | none                                                                                                                                            | Gap tokens that change from a breakpoint up. Breakpoint-major, like a form's own `responsive`: one entry per width, listing the tokens that change there.         |
-| `query`          | `'media'`                                                                                                                                       | What the breakpoints measure: the window (`'media'`) or the grid's own wrapper (`'container'`). See [Follow the container](#follow-the-container-not-the-window). |
+| Grid option      | Default                                                                                                                                         | Notes                                                                                                                                                                                                                                                                                                                         |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `breakpoints`    | `sm` 40rem, `md` 48rem, `lg` 64rem, `xl` 80rem, `2xl` 96rem                                                                                     | Overrides only the names you give. Thresholds must keep the order `sm <= md <= lg <= xl <= 2xl`; `rem` and `em` are compared at a 16px root. In media mode a `rem` threshold is measured against the browser's initial font size, not the `html` font size; a page that changes the root font size uses `query: 'container'`. |
+| `gap`            | `none` 0, `compact` 0.5rem, `default` `var(--space-stack, 1rem)`, `loose` `var(--space-block-lg, 1.5rem)`, `wide` `var(--space-block-xl, 2rem)` | Overrides only the tokens you give. A form picks a token with `grid.gap`, `gapX` or `gapY`.                                                                                                                                                                                                                                   |
+| `minColumnWidth` | `15.625rem`                                                                                                                                     | Used by `columns: 'auto'` grids.                                                                                                                                                                                                                                                                                              |
+| `tracks`         | none                                                                                                                                            | Track width, gap and a track count per breakpoint, from which the breakpoints are derived. It replaces `breakpoints`: setting both throws. See [Tracks from one declaration](#tracks-from-one-declaration).                                                                                                                   |
+| `responsive`     | none                                                                                                                                            | Gap tokens that change from a breakpoint up. Breakpoint-major, like a form's own `responsive`: one entry per width, listing the tokens that change there.                                                                                                                                                                     |
+| `query`          | `'media'`                                                                                                                                       | What the breakpoints measure: the window (`'media'`) or the grid's own wrapper (`'container'`). See [Follow the container](#follow-the-container-not-the-window).                                                                                                                                                             |
 
 `appearance` is the list of axes. It defaults to `builtInAxes` (`size` and `surface`); a list without `builtInAxes` has neither. A later axis with the same `$type` replaces the earlier one, so `[...builtInAxes, mine]` adds an axis and, when `mine` is named `size`, overrides the built-in one. Write the list inline, or `as const`: a list kept in a plain variable widens, and typed `defineForm` stops narrowing axis values.
+
+`tokens` sets token values on axis values of the theme, keyed by axis and then value, without redefining the axis. They compile into the theme's own stylesheet under the same scope as the axis tokens and after them, so they win at the same specificity:
+
+```ts
+import { createLayoutTheme } from '@schema-engine/layout';
+
+export const theme = createLayoutTheme({
+	tokens: {
+		size: {
+			compact: { '--se-space': '0.375rem' },
+			comfortable: { '--se-space': '0.75rem' },
+		},
+	},
+});
+```
+
+This retunes the spacing of the compact and comfortable values for this theme only. An override sets a token the overridden value itself declares (`--se-space`, `--se-font-size`, `--se-measure` and `--se-control-height` for `size.compact`), never another property: every theme with the axis sets the value's tokens on the elements it picks that value on, so a theme nested inside a card of this one replaces them with its own, as it replaces the axis tokens. A CSS hook such as `--se-space-compact`, or a token only another value of the axis declares, would reach the nested theme through inheritance, so it is a type error and throws here, naming the value and its tokens; set it in CSS when it should reach every theme below (see [Theming](/docs/layout/theming)). A value that should isolate a token declares it, and the default value sets it to `initial`. An axis or value the theme does not have is a type error and throws, and the values follow the rules of `defineAxis`. The type follows the axes as `defineAxis` declares them, with the `appearance` list written inline or `as const`; the throw checks a theme built from untyped data too. The tokens are part of the theme's identity, so two themes that differ only in them have different ids and cannot share a stylesheet by accident.
+
+## Tracks from one declaration
+
+Spans clamp to the number of tracks a grid has, and a numeric `columns` is the only grid that says how many. When the tracks are meant to be at least `6rem` wide and a grid should have as many as fit, declare the tracks once and let the theme derive both the breakpoints and the counts:
+
+```ts title="tracks-theme.ts"
+import { createLayoutTheme } from '@schema-engine/layout';
+
+export const theme = createLayoutTheme({
+	grid: {
+		tracks: { min: '6rem', gap: '0.5rem', counts: { sm: 5, md: 7, lg: 9, xl: 11, '2xl': 13 } },
+	},
+});
+```
+
+Each breakpoint starts at the width its tracks need, `n * min + (n - 1) * gap`: here `sm` is `32rem`, `md` `45rem`, `lg` `58rem`, `xl` `71rem` and `2xl` `84rem`. A grid opts in with `columns: 'tracks'`, and has one track below `sm`, five from `sm`, seven from `md`, and so on, so a `span` clamps to the count of the width the grid is at. In media mode those widths hold when the root font size is the browser default: a media query resolves `rem` and `em` against the browser's initial font size, not the `html` font size, so with `html { font-size: 20px }` the `sm` query fires at 512px while its five tracks need 640px. A page that changes the root font size uses [container mode](#follow-the-container-not-the-window), where a `rem` threshold resolves against the root font size, the same one the grid's `rem` tracks use. Write tracks in `rem`: an `em` track resolves against the grid's own font size, and the widths hold only while that is the font size the query resolves against:
+
+```ts title="tracks-grid.ts"
+export const grid = { columns: 'tracks', gap: 'compact' } as const;
+export const fields = [
+	{ $type: 'input', id: 'title', name: 'title', grid: { span: 'all' } },
+	{ $type: 'input', id: 'osc', name: 'osc', grid: { span: 4 } },
+];
+```
+
+A grid either follows the theme's tracks or sets its own `columns`; a grid that sets a number or `'auto'` keeps that meaning, and `columns: 'tracks'` can start or stop at any breakpoint of `responsive`. A theme has one set of breakpoint widths, from one source, so `tracks` and `breakpoints` cannot be combined (a type error, and a throw). `min` and `gap` are px, rem or em lengths in one unit, not `var()` or `calc()`, since the widths are computed and never converted between units (which would fix a root font size): a zero gap is `'0rem'` beside a `rem` min, and `min` and `gap` in different units throw. `min` is longer than zero, and a count is a whole number never lower than the count of the breakpoint before; the theme throws otherwise. `gap` is a static length: the largest gap the grid renders, so a grid whose gap token is smaller at a narrow width still has room for that gap at the width where it gets its next track. A grid that renders a wider gap than `tracks.gap` has tracks narrower than `min` where each count starts, so pick a gap token that never exceeds it: the grid above picks `compact`, `0.5rem` by default, where the `default` token falls back to `1rem`. A grid that sets `columns: 'tracks'` under a theme with no `tracks` has no count to follow and stays at one track. `validateForm` reports it at the `columns` key the form or step grid wrote; a domain without forms calls `gridTracksIssues(grid, theme.grid)` for the same check.
 
 ## Inline or compiled
 
@@ -103,6 +147,30 @@ How the stylesheet reaches the page differs by renderer, by design:
 
 The stylesheet content is the same in both. A host that also wants the rules in its own head can serve `engine.getLayout().css`; the forms keep their copies, which hold the same rules.
 
+### One static stylesheet
+
+A page of many cards, or a host that cannot rely on each form carrying its copy, can write the theme's stylesheet to a file at build time and link it once. `theme.css` is already the whole sheet: grid, axis tokens and token overrides, each rule scoped by the theme's id, so there is no selector to write by hand.
+
+```ts title="theme.ts"
+import { createLayoutTheme } from '@schema-engine/layout';
+
+export const theme = createLayoutTheme({
+	tokens: { size: { compact: { '--se-space': '0.375rem' } } },
+});
+```
+
+```ts title="build-theme-css.ts"
+import { writeFile } from 'node:fs/promises';
+import { theme } from './theme';
+
+/** Writes the one stylesheet every card of the theme shares. */
+export function buildThemeCss(path: string): Promise<void> {
+	return writeFile(path, theme.css);
+}
+```
+
+Call `buildThemeCss('dist/theme.css')` from a build script, link the file once, and import the same `theme` where the elements are made, so they carry `data-se-theme="${theme.id}"`. The id changes when the theme changes, so the file and the markup always agree.
+
 The [themed form example](/docs/examples/theming) builds its engine on one compiled theme, the way the docs do for both renderers.
 
 ## The neutral hooks
@@ -122,17 +190,26 @@ The forms renderers add these beside their own classes (`se-form-grid se-grid`, 
 
 The grid and item rules read custom properties, which the renderer writes inline from the form's `grid` config. Only values an author wrote are written, so an element with no `grid` config has no `style` attribute. The exception is derived values: a container whose items use named widths gets `--se-grid-template` (12 tracks), `--se-grid-tracks` (`12`) and `--se-grid-default-column` even with no `grid` config, and a container that draws `areas` gets its template.
 
-| Properties                                                                                                 | On          | Meaning                                                                                                                 |
-| ---------------------------------------------------------------------------------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `--se-grid-template`, `--se-grid-areas`, `--se-grid-gap-x`, `--se-grid-gap-y`                              | A container | Column template, drawn areas, column and row gap.                                                                       |
-| `--se-grid-tracks`                                                                                         | A container | Number of column tracks the template draws, written beside it. Items read it to clamp a `span`.                         |
-| `--se-grid-auto-flow`                                                                                      | A container | `row` or `dense`: how items without a position fill the grid.                                                           |
-| `--se-grid-default-column`                                                                                 | A container | Where an item with no `width` goes when its siblings use named widths: `1 / -1`, the full row.                          |
-| `--se-grid-justify-items`, `--se-grid-align-items`, `--se-grid-justify-content`, `--se-grid-align-content` | A container | Alignment.                                                                                                              |
-| `--se-item-grid-column`, `--se-item-grid-row`                                                              | An item     | Placement: a `width` or `offset` becomes a span, a numeric `span` a span clamped to `--se-grid-tracks`, an `area` both. |
-| `--se-item-justify-self`, `--se-item-align-self`                                                           | An item     | Alignment of the item in its cell.                                                                                      |
-| `--se-item-margin-block-start`, `--se-item-margin-block-end`                                               | An item     | Rhythm above and below, from the gap tokens.                                                                            |
-| `--se-item-display`                                                                                        | An item     | `none` when `hidden` at that breakpoint.                                                                                |
+| Properties                                                                                                 | On          | Meaning                                                                                                                                |
+| ---------------------------------------------------------------------------------------------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `--se-grid-template`, `--se-grid-areas`, `--se-grid-gap-x`, `--se-grid-gap-y`                              | A container | Column template, drawn areas, column and row gap.                                                                                      |
+| `--se-grid-tracks`                                                                                         | A container | Number of column tracks the template draws, written beside it. The stylesheet turns it into `--se-grid-track-count`; no item reads it. |
+| `--se-grid-auto-flow`                                                                                      | A container | `row` or `dense`: how items without a position fill the grid.                                                                          |
+| `--se-grid-default-column`                                                                                 | A container | Where an item with no `width` goes when its siblings use named widths: `1 / -1`, the full row.                                         |
+| `--se-grid-justify-items`, `--se-grid-align-items`, `--se-grid-justify-content`, `--se-grid-align-content` | A container | Alignment.                                                                                                                             |
+| `--se-item-grid-column`, `--se-item-grid-row`                                                              | An item     | Placement: a `width` or `offset` becomes a span, a numeric `span` a span clamped to `--se-grid-track-count`, an `area` both.           |
+| `--se-item-justify-self`, `--se-item-align-self`                                                           | An item     | Alignment of the item in its cell.                                                                                                     |
+| `--se-item-margin-block-start`, `--se-item-margin-block-end`                                               | An item     | Rhythm above and below, from the gap tokens.                                                                                           |
+| `--se-item-display`                                                                                        | An item     | `none` when `hidden` at that breakpoint.                                                                                               |
+
+Two more properties are part of the contract, though a renderer does not write them:
+
+| Property                 | Who                | Meaning                                                                                                                                                                                                                                                                  |
+| ------------------------ | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--se-grid-track-count`  | The stylesheet     | The number of tracks the grid has at the width it is at: declared on every grid from `--se-grid-tracks` through the breakpoint cascade, inherited by its items and by a subgrid. Read it in your own CSS (`span min(3, var(--se-grid-track-count, 1))`); never write it. |
+| `--se-item-display-mode` | A host, on an item | The `display` a visible item takes, such as `flex`; see below.                                                                                                                                                                                                           |
+
+**Which properties are stable.** The properties in the two tables, their per-breakpoint variants and the public gap tokens below are the contract: a renderer writes the first table, a host may read `--se-grid-track-count`, set `--se-item-display-mode` and override a gap token. Every other custom property in `theme.css` (the gates that implement the breakpoint cascade, `--se-grid-gap-base-*`, and the like) is private and may change in any release, so do not read or write it.
 
 Each property has a variant per breakpoint (`--se-item-grid-column-md`, `--se-grid-template-lg`, and so on) that applies from that width up. The stylesheet falls back through the narrower variants, so you set only the widths that change.
 
@@ -153,22 +230,14 @@ export const cardTheme = createLayoutTheme({
 });
 ```
 
-`sm` comes down with `md` because a breakpoint may not be larger than the one above it, and `sm` defaults to `40rem`. The two modes are different themes: their `id` and their stylesheet differ, and a theme without the option is the media theme it always was. Container mode emits `@container se-grid (min-width: ...)` where media mode emits `@media`, with the same declarations inside, and adds one rule for the wrapper. The query is static CSS, with no observer and no script.
+In container mode the breakpoint names are positions, not device sizes: `md` is the second step of the ladder, and here it is a card `36rem` wide on any window. A document that says `responsive: { md: ... }` means "from the second step up" in both modes, and the theme says how wide that is. `sm` comes down with `md` because a breakpoint may not be larger than the one above it, and `sm` defaults to `40rem`. The two modes are different themes: their `id` and their stylesheet differ, and a theme without the option is the media theme it always was. Container mode emits `@container se-grid (min-width: ...)` where media mode emits `@media`, with the same declarations inside, and adds one rule for the wrapper. The query is static CSS, with no observer and no script.
 
 ### Give each grid a wrapper
 
-A grid's template and the placement of its items must measure the same box, and an element cannot query its own size. So the box is an ancestor of the grid: an element with `GRID_CONTAINER_CLASS` and the theme's `data-se-theme`, around the grid. The theme names its container (`se-grid`), so a container of your own between the wrapper and the grid never captures the query.
+A grid's template and the placement of its items must measure the same box, and an element cannot query its own size. So the box is an ancestor of the grid: an element with `GRID_CONTAINER_CLASS` and the theme's `data-se-theme` (`gridElement(theme, 'container')` writes both), around the grid. The theme names its container (`se-grid`), so a container of your own between the wrapper and the grid never captures the query.
 
 ```tsx title="card.react.tsx"
-import {
-	GRID_CLASS,
-	GRID_CONTAINER_CLASS,
-	GRID_ITEM_CLASS,
-	getGridItemVariables,
-	getGridVariables,
-	type ElementGridConfig,
-	type GridLayoutConfig,
-} from '@schema-engine/layout';
+import { gridElement, type ElementGridConfig, type GridLayoutConfig } from '@schema-engine/layout';
 import { cardTheme } from './card-theme';
 
 const grid: GridLayoutConfig = { columns: 1, responsive: { md: { columns: 2 } } };
@@ -180,24 +249,20 @@ const fields: { label: string; grid?: ElementGridConfig }[] = [
 ];
 
 export function Card() {
+	const wrapper = gridElement(cardTheme, 'container');
+	const inner = gridElement(cardTheme, 'grid', { grid, elements: fields });
 	return (
 		<aside className="card">
-			<div className={GRID_CONTAINER_CLASS} data-se-theme={cardTheme.id}>
-				<div
-					className={GRID_CLASS}
-					data-se-theme={cardTheme.id}
-					style={getGridVariables(grid, cardTheme.grid, fields)}
-				>
-					{fields.map((field) => (
-						<div
-							key={field.label}
-							className={GRID_ITEM_CLASS}
-							data-se-theme={cardTheme.id}
-							style={getGridItemVariables(field.grid)}
-						>
-							{field.label}
-						</div>
-					))}
+			<div className={wrapper.className} {...wrapper.attributes}>
+				<div className={inner.className} {...inner.attributes} style={inner.style}>
+					{fields.map((field) => {
+						const item = gridElement(cardTheme, 'item', { grid: field.grid });
+						return (
+							<div key={field.label} className={item.className} {...item.attributes} style={item.style}>
+								{field.label}
+							</div>
+						);
+					})}
 				</div>
 			</div>
 		</aside>
@@ -212,13 +277,38 @@ In a 20rem card the grid has one column and the name field spans one; in a 40rem
 - **Your own markup wraps each grid**, as above, including a grid inside a grid.
 - **A grid with no wrapper is not an error.** No container matches the query, so it keeps its narrowest layout at every width.
 
+### An item that is its own container
+
+A card that the page grid places is an item, and the grid inside it should follow the card's width, not the page's. So one element is both: `gridElement(theme, 'item-container')` writes `GRID_ITEM_CLASS` and `GRID_CONTAINER_CLASS` together, with the item's custom properties, and the card holds its own `grid` element. The card is placed by the page grid and measures the grid inside it, with no wrapper of its own to add:
+
+```tsx title="panel.react.tsx"
+import type { ReactNode } from 'react';
+import { gridElement, type ElementGridConfig } from '@schema-engine/layout';
+import { cardTheme } from './card-theme';
+
+/** A panel the page grid places, and the box its own grid is measured against. */
+export function Panel({ grid, children }: { grid?: ElementGridConfig; children: ReactNode }) {
+	const panel = gridElement(cardTheme, 'item-container', { grid });
+	const inner = gridElement(cardTheme, 'grid', { grid: { columns: 1, responsive: { md: { columns: 2 } } } });
+	return (
+		<section className={`panel ${panel.className}`} {...panel.attributes} style={panel.style}>
+			<div className={inner.className} {...inner.attributes} style={inner.style}>
+				{children}
+			</div>
+		</section>
+	);
+}
+```
+
+Place a `Panel` in a page grid with `grid: { span: 'all' }` and it fills its row; the fields inside it have one column in a panel narrower than `md` and two from `md`, whatever the window is. The item and the grid it contains must be different elements, which is why the panel holds an inner `div` for the grid. A panel is shrink-to-fit in a flex or `auto` parent only if you let it be: see [What containment costs](#what-containment-costs).
+
 ### What containment costs
 
 `container-type: inline-size` contains the wrapper's inline size, so three things change in a wrapped layout.
 
 - **The wrapper does not size to its content.** It is a block that fills its parent (`display: block; width: 100%`), which is what you want in a card or a panel. In a shrink-to-fit parent (an `inline-block`, a flex item without a flex basis, an `auto` grid track) it has no width of its own and collapses to zero. Give that parent a width, or make the track `1fr`.
 - **Fixed-position descendants stay inside it.** Containment makes the wrapper the containing block of `position: fixed` descendants, so a floating element that is not in the top layer positions against the wrapper and not the window. Popovers and dialogs in the top layer are not affected.
-- **`em` follows the container.** In a container query an `em` threshold resolves against the font size of the container, not the root. Use `rem` or `px` for a breakpoint that must not move with a card's font size. The order check still compares them at a 16px root.
+- **`em` follows the container.** In a container query an `em` threshold resolves against the font size of the container, not the root. Use `rem` or `px` for a breakpoint that must not move with a card's font size: a `rem` threshold resolves against the root font size, as the grid's own `rem` lengths do, where a media query resolves it against the browser's initial font size. The order check still compares them at a 16px root.
 
 Container size queries are supported by every current browser (Baseline 2023), so media mode stays the default and has no fallback to maintain.
 
@@ -233,9 +323,18 @@ The token rules (the tokens an axis value sets) stay at zero specificity, so a c
 
 ## A hand-built host
 
-Any code that places items in a container can use the theme: a marketing page, a dashboard, a document type. A renderer does three things: it emits the stylesheet, puts the hooks on the container and its items, and writes the custom properties. The [quick start](/docs/layout/overview#quick-start) builds one in a single file.
+Any code that places items in a container can use the theme: a marketing page, a dashboard, a document type. A renderer does three things: it emits the stylesheet, puts the classes and `data-se-theme` on the container and its items, and writes the custom properties. `gridElement(theme, role, config)` does the last two, so every renderer writes the same markup. The [quick start](/docs/layout/overview#quick-start) builds one in a single file.
 
-`getGridVariables(grid, theme.grid, items)` takes the container's `GridLayoutConfig` (`undefined` for none), the theme's grid and the items it places. It gives the container 12 tracks and a `1 / -1` default placement when the items use named widths, and the template of its `areas` when it draws a layout. `getGridItemVariables(item.grid)` takes an item's `ElementGridConfig`. Both return a record of `--*` custom properties that is assignable to React `CSSProperties` and to a plain `style` object.
+| Role             | For                                                                                                                                           | Reads                                                                |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `container`      | The wrapper a `query: 'container'` theme measures its grid against.                                                                           | Nothing: the class and the theme id.                                 |
+| `grid`           | A grid. With `subgrid: true`, a grid on the tracks of the grid around it, which has no style.                                                 | `grid` (the `GridLayoutConfig`) and `elements`, the items it places. |
+| `item`           | An element a grid places. An element that sets `grid.subgrid` also takes `GRID_SUBGRID_CLASS`.                                                | `grid` (the item's `ElementGridConfig`).                             |
+| `item-container` | An item that is also the container its own grid is measured against: [an item that is its own container](#an-item-that-is-its-own-container). | `grid` (the item's `ElementGridConfig`).                             |
+
+It returns `{ className, attributes, style, styleText }`: the neutral classes (add your own beside them), `{ 'data-se-theme': theme.id }`, the custom properties as a record that fits React's `style` and a plain `style` object, and the same as text for a `style` attribute. `cssVariablesToText(style)` is that text for a record you built; it does not escape for HTML, so set it with `style.cssText` or `setAttribute`.
+
+`elements` matters only when the items use named widths: the container then gets 12 tracks and a `1 / -1` default placement, and a grid that places none of them leaves it out. A grid that draws `areas` gets the template of its rows. `getGridVariables(grid, theme.grid, elements?)` and `getGridItemVariables(item.grid)` are what `gridElement` calls, for a host that writes its own classes. Both return a record of `--se-*` custom properties; [Custom properties of a container and an item](#custom-properties-of-a-container-and-an-item) lists them.
 
 ## A theme for a new domain
 

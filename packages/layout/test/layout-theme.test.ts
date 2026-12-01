@@ -19,6 +19,69 @@ const axis = (name: string, ...values: string[]) =>
 	});
 const tone = axis('tone', 'neutral', 'brand');
 
+describe('createLayoutTheme with axis token overrides', () => {
+	const overrides = { size: { compact: { '--se-space': '0.375rem' } } } as const;
+
+	test('emits the token overrides under the theme own scope in its one stylesheet', () => {
+		const theme = createLayoutTheme({ appearance: builtInAxes, tokens: overrides });
+		expect(theme.css).toContain(`[data-se-theme="${theme.id}"][data-se-size="compact"]`);
+		expect(theme.css).toContain('--se-space:0.375rem;');
+		expect(createLayoutTheme().css).not.toContain('0.375rem');
+	});
+
+	test('a theme with token overrides is another theme, and the same overrides written in another order are the same', () => {
+		const plain = createLayoutTheme();
+		const overridden = createLayoutTheme({ tokens: overrides });
+		expect(overridden.id).not.toBe(plain.id);
+		const first = createLayoutTheme({
+			tokens: {
+				size: { compact: { '--se-space': '1', '--se-measure': '2' } },
+				surface: { flat: { '--se-shadow': '3' } },
+			},
+		});
+		const second = createLayoutTheme({
+			tokens: {
+				surface: { flat: { '--se-shadow': '3' } },
+				size: { compact: { '--se-measure': '2', '--se-space': '1' } },
+			},
+		});
+		expect(second.id).toBe(first.id);
+		expect(second.css).toBe(first.css);
+	});
+
+	test('a theme without tokens keeps the id it had before the option existed', () => {
+		expect(createLayoutTheme({ tokens: {} }).id).toBe(getDefaultLayoutTheme().id);
+	});
+
+	test('types the token overrides by the axes and values of the theme', () => {
+		const accent = defineAxis({
+			$type: 'tone',
+			metadata: { name: 'Tone' },
+			default: 'neutral',
+			values: { neutral: {}, brand: { '--se-accent': 'red' } },
+		});
+		const toned = createLayoutTheme({
+			appearance: [...builtInAxes, accent],
+			tokens: { tone: { brand: { '--se-accent': '#f60' } }, size: { compact: { '--se-space': '0.25rem' } } },
+		});
+		expect(toned.css).toContain('--se-accent:#f60;');
+		expect(() => {
+			// @ts-expect-error an axis the theme does not have
+			createLayoutTheme({ tokens: { tone: { brand: {} } } });
+		}).toThrowError(/Unknown appearance axis 'tone'/);
+		expect(() => {
+			// @ts-expect-error a value the axis does not have
+			createLayoutTheme({ tokens: { size: { huge: {} } } });
+		}).toThrowError(/'huge' is not a value/);
+	});
+
+	test('throws for an axis the theme lacks, so a typo is not silently dropped', () => {
+		expect(() => createLayoutTheme({ tokens: { sise: { compact: {} } } as never })).toThrowError(
+			/Unknown appearance axis/,
+		);
+	});
+});
+
 describe('createLayoutTheme', () => {
 	test('compiles grid and appearance into one theme with one id and one stylesheet', () => {
 		const theme = createLayoutTheme({

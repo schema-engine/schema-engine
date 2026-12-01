@@ -1,6 +1,6 @@
 import type { JsxRenderable } from '@ecopages/jsx';
 import { jsx } from '@ecopages/jsx/jsx-runtime';
-import { GRID_CLASS, getGridVariables } from '@schema-engine/layout';
+import { gridElement } from '@schema-engine/layout';
 import {
 	type NormalizedFormConfig,
 	type RecipeRegistration,
@@ -63,45 +63,47 @@ export function RecipeRenderer({
 	const content = (
 		<>
 			<LayoutThemeStyle themeId={layout.id} css={layout.css} />
-			{config.steps.map((step, index) => (
-				<FormStep
-					key={step.id}
-					stepId={step.id}
-					hidden={participation.skippedSteps.includes(step.id) || (isWizard && index !== 0)}
-					class={step.className}
-					style={step.style}
-					appearance={step.appearance}
-				>
-					{step.elements.length ? (
-						<GridContainer engine={engine}>
-							<div
-								class={`se-form-elements se-form-grid ${GRID_CLASS}`}
-								data-se-theme={layout.id}
-								style={getGridVariables(
-									stepGrid(config, step),
-									layout.grid,
-									gridTrackItems(step.elements),
-								)}
-							>
-								<FormElements
-									elements={step.elements}
-									engine={engine}
-									initialValues={initialValues}
-									values={values}
-									constraintContext={{
-										values,
-										initialValues,
-										rowIds,
-										participation: participation.skippedSteps.includes(step.id)
-											? resolveParticipation(config.steps, values, { shownStep: step.id })
-											: participation,
-									}}
-								/>
-							</div>
-						</GridContainer>
-					) : null}
-				</FormStep>
-			))}
+			{config.steps.map((step, index) => {
+				const grid = gridElement(layout, 'grid', {
+					grid: stepGrid(config, step),
+					elements: gridTrackItems(step.elements),
+				});
+				return (
+					<FormStep
+						key={step.id}
+						stepId={step.id}
+						hidden={participation.skippedSteps.includes(step.id) || (isWizard && index !== 0)}
+						class={step.className}
+						style={step.style}
+						appearance={step.appearance}
+					>
+						{step.elements.length ? (
+							<GridContainer engine={engine}>
+								<div
+									class={`se-form-elements se-form-grid ${grid.className}`}
+									{...grid.attributes}
+									style={grid.style}
+								>
+									<FormElements
+										elements={step.elements}
+										engine={engine}
+										initialValues={initialValues}
+										values={values}
+										constraintContext={{
+											values,
+											initialValues,
+											rowIds,
+											participation: participation.skippedSteps.includes(step.id)
+												? resolveParticipation(config.steps, values, { shownStep: step.id })
+												: participation,
+										}}
+									/>
+								</div>
+							</GridContainer>
+						) : null}
+					</FormStep>
+				);
+			})}
 			{children}
 		</>
 	);
