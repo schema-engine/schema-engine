@@ -49,7 +49,9 @@ describe('createMutableRegistry', () => {
 
 			expect(safeParseNode(registry, { $type: 'a' }).success).toBe(true);
 			expect(safeParseTree(registry, { $type: 'a' }).success).toBe(true);
-			expect(Object.keys(exportTreeSchema(registry).$defs as object)).toEqual(['a']);
+			expect(Object.keys(exportTreeSchema(registry, { resolve: () => undefined }).$defs as object)).toEqual([
+				'a',
+			]);
 		});
 
 		it('returns a frozen shallow copy taken at register', () => {

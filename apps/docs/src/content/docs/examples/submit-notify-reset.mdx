@@ -17,7 +17,7 @@ A form often does more than call `onSubmit`: it sends the values, tells the visi
 For React:
 
 ```bash
-pnpm add @schema-engine/forms @schema-engine/forms-react @schema-engine/layout react react-dom zod
+pnpm add @schema-engine/forms @schema-engine/forms-react @schema-engine/layout @schema-engine/actions @schema-engine/registry react react-dom zod
 ```
 
 The React file imports the fields that the shadcn registry installs. Run `pnpm dlx shadcn@latest add schema-engine/schema-engine/schema-form` once, as the [Contact form](/docs/examples/contact-form#install) explains.
@@ -25,7 +25,7 @@ The React file imports the fields that the shadcn registry installs. Run `pnpm d
 For Radiant:
 
 ```bash
-pnpm add @schema-engine/forms @schema-engine/forms-radiant @schema-engine/layout @ecopages/radiant-ui @ecopages/radiant @ecopages/jsx @ecopages/signals zod
+pnpm add @schema-engine/forms @schema-engine/forms-radiant @schema-engine/layout @schema-engine/actions @schema-engine/registry @ecopages/radiant-ui @ecopages/radiant @ecopages/jsx @ecopages/signals zod
 ```
 
 Copy the files below into one folder. Radiant also needs its JSX setup and stylesheets: [Forms Radiant: installation and quick start](/docs/forms-radiant/getting-started). React needs `"jsx": "react-jsx"` in `tsconfig.json`.

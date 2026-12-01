@@ -57,14 +57,15 @@
 			"prettier --write"
 		]
 	},
-	"dependencies": {
-		"@schema-engine/registry": "workspace:^"
-	},
 	"devDependencies": {
+		"@schema-engine/registry": "workspace:^",
 		"@schema-engine/scripts": "workspace:^",
 		"esbuild": "^0.27.0",
 		"typescript": "catalog:",
 		"vitest": "catalog:",
 		"zod": "^4.5.0"
+	},
+	"peerDependencies": {
+		"@schema-engine/registry": "workspace:^"
 	}
 }

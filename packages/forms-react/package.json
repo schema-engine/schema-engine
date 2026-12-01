@@ -47,6 +47,7 @@
 		"@schema-engine/actions": "workspace:*",
 		"@schema-engine/forms": "workspace:*",
 		"@schema-engine/layout": "workspace:*",
+		"@schema-engine/registry": "workspace:^",
 		"@schema-engine/scripts": "workspace:*",
 		"@storybook/addon-docs": "^10.6.9",
 		"@storybook/addon-vitest": "^10.6.9",

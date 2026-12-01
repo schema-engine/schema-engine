@@ -252,6 +252,8 @@ describe('RegistryError', () => {
 				`${e.kind} '${e.$type}' schema output does not keep the child path '${e.childPath?.join('.')}' as the document has it.`,
 			'unreachable-child-path': (e) =>
 				`The JSON Schema of '${e.$type}' has no slot the export can reach for the child path '${e.childPath?.join('.')}'. The slot must be a declared property, not behind a reference, allOf or a union, nor inside a schema with an $id (id for draft-04) of its own, and an object, an array or open.`,
+			'schema-without-json-schema': (e) =>
+				`The schema of '${e.$type}' sets no ~standard.jsonSchema, so the export cannot write it. Pass a resolve that converts it, or resolve: () => undefined to list '${e.$type}' as an open node.`,
 			'unknown-accepted-type': (e) =>
 				`The child path '${e.childPath?.join('.')}' of '${e.$type}' accepts '${e.key}', which the lookup does not list. Pass every registry of the vocabulary.`,
 			'definition-name-clash': (e) =>
@@ -287,12 +289,15 @@ describe('RegistryError', () => {
 						} as unknown as BaseRegistration,
 					]),
 				),
+			'schema-without-json-schema': () => exportTreeSchema(createRegistry('Widget', [badge])),
 			'unknown-accepted-type': () =>
-				exportTreeSchema(createRegistry('Widget', [withPaths([{ keys: ['a'], accepts: ['nope'] }])])),
+				exportTreeSchema(createRegistry('Widget', [withPaths([{ keys: ['a'], accepts: ['nope'] }])]), {
+					resolve: () => undefined,
+				}),
 			'definition-name-clash': () =>
 				exportTreeSchema(
 					createRegistry('Widget', [
-						{ ...badge, $type: 'badge.part' } as BaseRegistration,
+						{ ...badge, $type: 'badge.part', schema: jsonSchemaOf({ type: 'object' }) } as BaseRegistration,
 						{
 							...card,
 							$type: 'badge',

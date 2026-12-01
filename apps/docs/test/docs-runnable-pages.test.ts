@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import * as actionsPackage from '@schema-engine/actions';
 import * as registryPackage from '@schema-engine/registry';
+import * as registryJsonSchema from '@schema-engine/registry/json-schema';
 import * as registryYaml from '@schema-engine/registry/yaml';
 import * as react from 'react';
 import { createElement, type ReactElement } from 'react';
@@ -8,6 +9,7 @@ import * as reactJsxRuntime from 'react/jsx-runtime';
 import * as reactServer from 'react-dom/server';
 import * as v from 'valibot';
 import * as z from 'zod/mini';
+import * as zod from 'zod';
 import * as jsxRuntime from '@ecopages/jsx/jsx-runtime';
 import * as jsxServer from '@ecopages/jsx/server';
 import { readFileSync } from 'node:fs';
@@ -24,12 +26,14 @@ import * as nodeTimers from 'node:timers/promises';
 const packages = {
 	'@schema-engine/actions': actionsPackage,
 	'@schema-engine/registry': registryPackage,
+	'@schema-engine/registry/json-schema': registryJsonSchema,
 	'@schema-engine/registry/yaml': registryYaml,
 	'@schema-engine/forms': formsPackage,
 	'@schema-engine/forms/browser': browserPackage,
 	'@schema-engine/forms-radiant': radiantPackage,
 	'@schema-engine/layout': layoutPackage,
 	'zod/mini': z,
+	zod,
 	valibot: v,
 	'@ecopages/jsx/jsx-runtime': jsxRuntime,
 	'@ecopages/jsx/server': jsxServer,
@@ -100,6 +104,55 @@ describe('registry pages', () => {
 	test('a document resolves to HTML, and a broken one reports its paths', async () => {
 		const lines = await runTitledFiles('registry/resolve-a-document', packages, 'check.ts');
 		expect(await outputBlocks(lines)).toEqual(shownOutput('registry/resolve-a-document', 'Use it'));
+	});
+});
+
+const propertiesOf = (document: Record<string, unknown>, type: string) =>
+	(document.$defs as Record<string, { properties: Record<string, unknown> }>)[type]!.properties;
+
+describe('the JSON Schema export of a Zod registry', () => {
+	test('registry/resolve-a-document writes the mini schemas of its blocks in full', () => {
+		const { documentSchema } = titledRunner('registry/resolve-a-document', packages).load('document-schema.ts') as {
+			documentSchema: Record<string, unknown>;
+		};
+		expect(propertiesOf(documentSchema, 'badge').tone).toEqual({ type: 'string', enum: ['info', 'success'] });
+		expect(propertiesOf(documentSchema, 'stack').children).toMatchObject({ type: 'array' });
+	});
+
+	test('registry/resolve-a-document writes a document whose vocabulary is in two registries', () => {
+		const { documentSchema } = titledRunner('registry/resolve-a-document', packages).load('two-registries.ts') as {
+			documentSchema: Record<string, unknown>;
+		};
+		expect(propertiesOf(documentSchema, 'knob').value).toEqual({ type: 'number' });
+		expect(propertiesOf(documentSchema, 'machine-layout').slots).toMatchObject({
+			properties: { controls: { type: 'array', items: { anyOf: [{ $ref: '#/$defs/knob' }] } } },
+		});
+	});
+
+	test('registry/api-reference converts Zod and throws for a schema that has no converter, as the default does', () => {
+		const { documentSchema, resolve } = titledRunner('registry/api-reference', packages).load(
+			'document-schema.ts',
+		) as { documentSchema: Record<string, unknown>; resolve: registryPackage.ExportTreeSchemaOptions['resolve'] };
+		expect(propertiesOf(documentSchema, 'stack').children).toMatchObject({ type: 'array' });
+		expect(resolve).toBeTypeOf('function');
+		const bare = registryPackage.createRegistry('Bare', [
+			{
+				$type: 'bare',
+				schema: { '~standard': { version: 1, vendor: 'docs', validate: (value: unknown) => ({ value }) } },
+				metadata: { name: 'Bare' },
+			},
+		]);
+		expect(() => registryPackage.exportTreeSchema(bare, { resolve })).toThrow(/sets no ~standard\.jsonSchema/);
+	});
+
+	test('layout/overview writes a classic schema that embeds a layout schema', () => {
+		const { panelSchema } = titledRunner('layout/overview', packages).load('panel.ts') as {
+			panelSchema: Record<string, unknown>;
+		};
+		expect(propertiesOf(panelSchema, 'panel').grid).toMatchObject({
+			type: 'object',
+			properties: { columns: expect.anything(), areas: expect.anything() },
+		});
 	});
 });
 
