@@ -55,10 +55,22 @@ describe('a theme that declares tracks', () => {
 		['a count that is not a whole number', { ...counts, md: 6.5 }, /counts\.md/],
 		['a count below one', { ...counts, sm: 0 }, /counts\.sm/],
 		['a missing count', { sm: 5, md: 7, lg: 9, xl: 11 }, /counts\.2xl/],
-		['counts that fall', { ...counts, lg: 4 }, /cascade order/],
+		['counts that fall', { ...counts, lg: 4 }, /tracks\.counts\.lg \(4\) is fewer than tracks\.counts\.md \(7\)/],
 	])('rejects %s', (_name, bad, message) => {
 		expect(() => createLayoutTheme({ grid: { tracks: { ...tracks, counts: bad as never } } })).toThrowError(
 			message,
+		);
+	});
+
+	test('rejects counts that fall where the derived widths would tie', () => {
+		expect(() =>
+			createLayoutTheme({ grid: { tracks: { min: '0px', gap: '0px', counts: { ...counts, lg: 4 } } } }),
+		).toThrowError(/^Grid theme tracks/);
+	});
+
+	test('rejects a zero min, since a track needs a width', () => {
+		expect(() => createLayoutTheme({ grid: { tracks: { ...tracks, min: '0rem' } } })).toThrowError(
+			"Grid theme tracks.min must be longer than zero; received '0rem'.",
 		);
 	});
 
