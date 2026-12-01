@@ -77,8 +77,8 @@ describe('a theme that declares tracks', () => {
 
 	test('rejects counts that fall where the derived widths would tie', () => {
 		expect(() =>
-			createLayoutTheme({ grid: { tracks: { min: '0px', gap: '0px', counts: { ...counts, lg: 4 } } } }),
-		).toThrowError(/^Grid theme tracks/);
+			createLayoutTheme({ grid: { tracks: { min: '0.000001px', gap: '0px', counts: { ...counts, lg: 4 } } } }),
+		).toThrowError(/tracks\.counts\.lg \(4\) is fewer than tracks\.counts\.md \(7\)/);
 	});
 
 	test('rejects a zero min, since a track needs a width', () => {
