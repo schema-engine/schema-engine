@@ -302,6 +302,22 @@ describe('the forms example pages', () => {
 		);
 	});
 
+	test('the Radiant demo of the branching survey has only the steps the answers reach after a client-side navigation', async () => {
+		await page.goto(`${baseUrl}/docs/schema-engine/introduction`, { waitUntil: 'networkidle' });
+		await page.evaluate(() => {
+			(window as unknown as { noReloadMarker: boolean }).noReloadMarker = true;
+		});
+
+		await page.locator(`#docs-sidebar a[href="${surveyPath}"]:visible`).first().click();
+		await page.waitForURL(`**${surveyPath}`);
+		await waitForHydration(page);
+
+		const steps = page.locator('[data-renderer="radiant"] .se-step-indicators__list > li');
+		await pwExpect(steps).toHaveCount(2);
+		await pwExpect(steps.locator('.se-step-indicators__title')).toHaveText(['Your experience', 'Anything else?']);
+		await expectNoReload(surveyPath);
+	});
+
 	test('the Radiant demo of an example validates on submit', async () => {
 		await page.goto(`${baseUrl}${contactPath}`, { waitUntil: 'networkidle' });
 		const radiantForm = page.locator('.docs-form-renderer-preview form').first();
