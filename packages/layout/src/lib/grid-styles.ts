@@ -74,7 +74,7 @@ export type CssVariables = {
  * renders, which is the one the widths must make room for, whatever a token resolves to at a narrower width.
  */
 export interface GridTracksOptions {
-	/** The narrowest a track may be, such as `'6rem'`. */
+	/** The narrowest a track may be, such as `'6rem'`; longer than zero. */
 	readonly min: string;
 	/** The static gap between tracks, such as `'0.5rem'`: the largest gap the grid renders. */
 	readonly gap: string;
@@ -325,8 +325,11 @@ function parseLength(name: string, length: unknown): { value: number; unit: CssL
 
 /** Checks a track declaration and puts its counts in breakpoint order, so equal declarations are one theme. */
 function resolveTracks(tracks: GridTracksOptions): GridTracksOptions {
-	parseLength('tracks.min', tracks.min);
+	if (parseLength('tracks.min', tracks.min).value === 0) {
+		throw new Error(`Grid theme tracks.min must be longer than zero; received '${tracks.min}'.`);
+	}
 	parseLength('tracks.gap', tracks.gap);
+	let previous: { token: GridBreakpointToken; count: number } | undefined;
 	const counts = Object.fromEntries(
 		BREAKPOINT_ORDER.map((token) => {
 			const count: unknown = tracks.counts?.[token];
@@ -335,6 +338,12 @@ function resolveTracks(tracks: GridTracksOptions): GridTracksOptions {
 					`Grid theme tracks.counts.${token} must be a whole number of at least 1; received '${String(count)}'.`,
 				);
 			}
+			if (previous !== undefined && count < previous.count) {
+				throw new Error(
+					`Grid theme tracks.counts.${token} (${count}) is fewer than tracks.counts.${previous.token} (${previous.count}); a wider breakpoint never has fewer tracks.`,
+				);
+			}
+			previous = { token, count };
 			return [token, count];
 		}),
 	) as Record<GridBreakpointToken, number>;

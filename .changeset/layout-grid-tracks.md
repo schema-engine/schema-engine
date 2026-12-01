@@ -2,7 +2,7 @@
 '@schema-engine/layout': patch
 ---
 
-A theme derives its breakpoints and track counts from one `grid.tracks` declaration, and a grid follows it with `columns: 'tracks'`, so spans clamp to the tracks a width really has. `tracks` is `{ min, gap, counts }`: each breakpoint starts at `n * min + (n - 1) * gap` for its count `n`, and a grid has one track below `sm`. `tracks` and `breakpoints` cannot be combined (a type error, and a throw), `gap` is a static length (the largest gap the grid renders), and a grid that sets a number or `'auto'` keeps that meaning.
+A theme derives its breakpoints and track counts from one `grid.tracks` declaration, and a grid follows it with `columns: 'tracks'`, so spans clamp to the tracks a width really has. `tracks` is `{ min, gap, counts }`: each breakpoint starts at `n * min + (n - 1) * gap` for its count `n`, and a grid has one track below `sm`. `tracks` and `breakpoints` cannot be combined (a type error, and a throw), `min` is longer than zero, a count never falls below the one before (both throw), `gap` is a static length (the largest gap the grid renders), and a grid that sets a number or `'auto'` keeps that meaning.
 
 ```ts
 import { createLayoutTheme } from '@schema-engine/layout';
