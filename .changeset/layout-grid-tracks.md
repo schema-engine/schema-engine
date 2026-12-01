@@ -15,4 +15,4 @@ const theme = createLayoutTheme({
 const grid = { columns: 'tracks' } as const;
 ```
 
-`getGridVariables` throws for a grid with `columns: 'tracks'` under a theme that declares no `tracks`.
+A grid with `columns: 'tracks'` under a theme that declares no `tracks` stays at one track, and `gridTracksIssues(grid, theme.grid)` reports it.

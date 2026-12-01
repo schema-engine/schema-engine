@@ -12,7 +12,7 @@ import { walkNamedElements } from './field-scope.js';
 import { ENGINE_KEY_PREFIX, isReservedPathKey } from './reserved-path-keys.js';
 import { getDefaultLayoutTheme } from '@schema-engine/layout';
 import { resolveAppearance, withAppearance, type AppearanceScope } from './resolve-appearance.js';
-import { fieldPlacementIssues, templateIssues, type PlacedElement } from './validate-form/grid-checks.js';
+import { fieldPlacementIssues, templateIssues, trackIssues, type PlacedElement } from './validate-form/grid-checks.js';
 import {
 	issueAt,
 	type FormValidationIssue,
@@ -156,14 +156,15 @@ export function safeValidateFormConfig(
 		),
 	);
 
+	const gridTheme = options.grid ?? getDefaultLayoutTheme().grid;
 	const formShape = templateIssues('Form grid', envelope.grid, ['grid']);
-	issues.push(...formShape);
+	issues.push(...formShape, ...trackIssues('Form grid', envelope.grid, ['grid'], gridTheme));
 	steps.forEach((step, index) => {
 		const own = step.grid !== undefined;
 		const label = own ? 'Step grid' : 'Form grid';
 		const gridPath: Path = own ? ['steps', index, 'grid'] : ['grid'];
 		const shape = own ? templateIssues(label, step.grid, gridPath) : formShape;
-		if (own) issues.push(...shape);
+		if (own) issues.push(...shape, ...trackIssues(label, step.grid, gridPath, gridTheme));
 		const scope = { gridPath, elements: placed[index] ?? [] };
 		issues.push(...fieldPlacementIssues(label, stepGrid(envelope, step), scope, shape.length === 0, !own));
 	});

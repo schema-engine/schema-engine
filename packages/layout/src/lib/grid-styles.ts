@@ -836,7 +836,8 @@ function emitGapEntry(variables: CssVariables, slot: CascadeSlot, entry: GridEnt
  *
  * `columns: 'tracks'` takes the count of the theme's `grid.tracks` at each breakpoint from where the grid sets it,
  * until it sets other columns, so a count is emitted for every breakpoint in that run and the grid has one track
- * below the first. It throws when the theme declares no tracks, since the grid has no count to follow.
+ * below the first. Under a theme that declares no tracks the grid has no count to follow and stays at one track;
+ * `gridTracksIssues` reports that to the domain's validation.
  */
 export function getGridVariables(
 	grid: DeepReadonly<GridLayoutConfig> | undefined,
@@ -860,14 +861,8 @@ export function getGridVariables(
 
 	let columns: number | 'auto' | 'tracks' = 1;
 	let minColumnWidth = theme.minColumnWidth;
-	const trackCount = (slot: CascadeSlot): number => {
-		if (!theme.tracks) {
-			throw new Error(
-				"A grid sets columns: 'tracks', but its theme declares no grid.tracks to take the counts from.",
-			);
-		}
-		return slot === 'default' ? 1 : theme.tracks.counts[slot];
-	};
+	const trackCount = (slot: CascadeSlot): number =>
+		slot === 'default' || !theme.tracks ? 1 : theme.tracks.counts[slot];
 	const emitColumns = (slot: CascadeSlot): void => {
 		const count = columns === 'tracks' ? trackCount(slot) : columns;
 		variables[customProperty('se-grid-template', slot)] = toGridTemplate(count, minColumnWidth);

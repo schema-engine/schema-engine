@@ -98,7 +98,7 @@ export const fields = [
 ];
 ```
 
-A grid either follows the theme's tracks or sets its own `columns`; a grid that sets a number or `'auto'` keeps that meaning, and `columns: 'tracks'` can start or stop at any breakpoint of `responsive`. A theme has one set of breakpoint widths, from one source, so `tracks` and `breakpoints` cannot be combined (a type error, and a throw). `min` and `gap` are px, rem or em lengths, not `var()` or `calc()`, since the widths are computed. `gap` is a static length: the largest gap the grid renders, so a grid whose gap token is smaller at a narrow width still has room for that gap at the width where it gets its next track. A grid that sets `columns: 'tracks'` under a theme with no `tracks` throws when its variables are written.
+A grid either follows the theme's tracks or sets its own `columns`; a grid that sets a number or `'auto'` keeps that meaning, and `columns: 'tracks'` can start or stop at any breakpoint of `responsive`. A theme has one set of breakpoint widths, from one source, so `tracks` and `breakpoints` cannot be combined (a type error, and a throw). `min` and `gap` are px, rem or em lengths, not `var()` or `calc()`, since the widths are computed. `gap` is a static length: the largest gap the grid renders, so a grid whose gap token is smaller at a narrow width still has room for that gap at the width where it gets its next track. A grid that sets `columns: 'tracks'` under a theme with no `tracks` has no count to follow and stays at one track. `validateForm` reports it at the `columns` key the form or step grid wrote; a domain without forms calls `gridTracksIssues(grid, theme.grid)` for the same check.
 
 ## Inline or compiled
 
