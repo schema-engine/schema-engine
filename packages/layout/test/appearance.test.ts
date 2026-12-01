@@ -334,7 +334,7 @@ describe('axis token overrides', () => {
 		expect(() =>
 			compileAppearance(builtInAxes, {}, { size: { compact: { '--se-space-compact': '0.375rem' } } }),
 		).toThrowError(
-			/Token '--se-space-compact' on 'size\.compact' is not a token of axis 'size'\. Tokens: --se-space, --se-font-size, --se-measure, --se-control-height\./,
+			/'--se-space-compact' on 'size\.compact' is not a token of axis 'size'\. Tokens: --se-space, --se-font-size, --se-measure, --se-control-height\./,
 		);
 	});
 
