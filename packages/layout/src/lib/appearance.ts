@@ -394,6 +394,15 @@ export function compileAppearance(
 	});
 }
 
+/**
+ * The entry an author wrote under `key`, never one inherited from `Object.prototype`.
+ *
+ * @remarks Axis and value names are data, and `constructor`, `toString` or `name` are valid ones.
+ */
+function ownEntry<T>(record: Readonly<Record<string, T>> | undefined, key: string): T | undefined {
+	return record !== undefined && Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
 function compileHooks(registry: AxisRegistry, hooks: AppearanceHooks): CompiledHooks {
 	for (const [axisName, values] of Object.entries(hooks)) {
 		const axis = registry.get(axisName);
@@ -414,7 +423,7 @@ function compileHooks(registry: AxisRegistry, hooks: AppearanceHooks): CompiledH
 	return Object.freeze(
 		registry.all().flatMap((axis) =>
 			Object.keys(axis.values).flatMap((value) => {
-				const tokens = hooks[axis.$type]?.[value];
+				const tokens = ownEntry(ownEntry(hooks, axis.$type), value);
 				return tokens
 					? [
 							Object.freeze({
