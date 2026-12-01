@@ -1,7 +1,7 @@
 import * as z from 'zod/mini';
 import type { ElementGridConfig, LayoutInput } from '@schema-engine/layout';
 import { useFormField } from '@/hooks/form-state';
-import { useLayoutThemeId } from '@/hooks/use-form-context';
+import { useLayoutTheme } from '@/hooks/use-form-context';
 import {
 	type NormalizedFormConfig,
 	type FormEngineRuntime as FormEngine,
@@ -29,7 +29,7 @@ type SsrInputConfig = z.infer<typeof ssrInputSchema>;
 
 function SsrFixtureInput(config: SsrInputConfig) {
 	const { containerStyles } = useFormField(config);
-	const layoutThemeId = useLayoutThemeId();
+	const layoutThemeId = useLayoutTheme().id;
 	const label = config.label ?? config.name;
 
 	return (

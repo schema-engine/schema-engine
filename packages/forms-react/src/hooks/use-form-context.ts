@@ -71,14 +71,3 @@ export function useOptionalFormEngine<
 export function useLayoutTheme(): LayoutTheme {
 	return useOptionalFormEngine()?.engine.getLayout() ?? getDefaultLayoutTheme();
 }
-
-/**
- * Id of the layout theme that owns the field being rendered.
- *
- * @remarks
- * Field hosts set `data-se-theme` to this value so the engine's generated
- * stylesheet matches them and nested grids stay isolated.
- */
-export function useLayoutThemeId(): string {
-	return useLayoutTheme().id;
-}
