@@ -371,8 +371,8 @@ export function getAppearanceCss(appearance: CompiledAppearance, themeId: string
  * the rules {@link defineAxis} states. Throws on an invalid axis and on one named in `reservedNames`.
  *
  * `hooks` are held to the same token rules and must name an axis of the theme and one of its values.
- * They compile in the order of the axes, their values and the token names, whatever order the author wrote
- * them in, so equal hooks give an equal stylesheet.
+ * They compile in the order of the axes, their values and the token names (by code unit, never by the
+ * runtime's locale), whatever order the author wrote them in, so equal hooks give an equal stylesheet and id.
  */
 export function compileAppearance(
 	axes: readonly AnyAxisRegistration[] = builtInAxes,
@@ -431,7 +431,7 @@ function compileHooks(registry: AxisRegistry, hooks: AppearanceHooks): CompiledH
 								value,
 								tokens: Object.freeze(
 									Object.fromEntries(
-										Object.entries(tokens).toSorted(([a], [b]) => a.localeCompare(b)),
+										Object.entries(tokens).toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
 									),
 								),
 							}),

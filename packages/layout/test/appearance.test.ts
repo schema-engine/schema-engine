@@ -312,6 +312,17 @@ describe('axis hook values', () => {
 		);
 	});
 
+	test('order their tokens by code unit, so the stylesheet is the same in every runtime locale', () => {
+		const cased = defineAxis({
+			$type: 'cased',
+			metadata: { name: 'Cased' },
+			default: 'plain',
+			values: { plain: { '--x-a': '0', '--x-B': '0' }, loud: {} },
+		});
+		const { hooks } = compileAppearance([cased], {}, { cased: { plain: { '--x-a': '1', '--x-B': '2' } } });
+		expect(Object.keys(hooks[0]?.tokens ?? {})).toEqual(['--x-B', '--x-a']);
+	});
+
 	test('read only the hooks the author wrote, whatever an axis or value is named', () => {
 		const inherited = defineAxis({
 			$type: 'constructor',
