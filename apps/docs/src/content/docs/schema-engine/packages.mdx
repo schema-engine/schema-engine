@@ -26,17 +26,17 @@ Schema Engine is a set of packages that build on each other. Install the ones th
 | `@schema-engine/forms-react`   | The React renderer for forms: `FormRenderer`, hooks and the field primitives                         |
 | `@schema-engine/forms-radiant` | The Radiant renderer for forms: custom elements, form controls and the registrations it ships        |
 
-`@schema-engine/actions` depends on the registry. `@schema-engine/forms` depends on the registry, actions and layout, so installing it brings them in.
+A package takes the Schema Engine packages it shares with the others as peer dependencies, so your app holds one copy of each: one `RegistryError` class, so `instanceof` works across packages. Install them beside the package, as the lines below do. `@schema-engine/actions` and `@schema-engine/layout` need the registry, and `@schema-engine/forms` needs the registry, actions and layout.
 
 ## Install for the job
 
-| Job                          | Install                                                                                                                                                       | Then read                                     |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| A registry only              | `pnpm add @schema-engine/registry zod`                                                                                                                        | [Registry](/docs/registry/overview)           |
-| Actions only                 | `pnpm add @schema-engine/actions @schema-engine/registry zod`                                                                                                 | [Actions](/docs/actions/overview)             |
-| A React form                 | `pnpm add @schema-engine/forms @schema-engine/forms-react @schema-engine/layout react react-dom zod`                                                          | [Forms React](/docs/forms-react/overview)     |
-| A Radiant form               | `pnpm add @schema-engine/forms @schema-engine/forms-radiant @schema-engine/layout @ecopages/radiant-ui @ecopages/radiant @ecopages/jsx @ecopages/signals zod` | [Forms Radiant](/docs/forms-radiant/overview) |
-| A layout theme without forms | `pnpm add @schema-engine/layout zod`                                                                                                                          | [Layout](/docs/layout/overview)               |
+| Job                          | Install                                                                                                                                                                                                      | Then read                                     |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------- |
+| A registry only              | `pnpm add @schema-engine/registry zod`                                                                                                                                                                       | [Registry](/docs/registry/overview)           |
+| Actions only                 | `pnpm add @schema-engine/actions @schema-engine/registry zod`                                                                                                                                                | [Actions](/docs/actions/overview)             |
+| A React form                 | `pnpm add @schema-engine/forms @schema-engine/forms-react @schema-engine/layout @schema-engine/actions @schema-engine/registry react react-dom zod`                                                          | [Forms React](/docs/forms-react/overview)     |
+| A Radiant form               | `pnpm add @schema-engine/forms @schema-engine/forms-radiant @schema-engine/layout @schema-engine/actions @schema-engine/registry @ecopages/radiant-ui @ecopages/radiant @ecopages/jsx @ecopages/signals zod` | [Forms Radiant](/docs/forms-radiant/overview) |
+| A layout theme without forms | `pnpm add @schema-engine/layout @schema-engine/registry zod`                                                                                                                                                 | [Layout](/docs/layout/overview)               |
 
 Zod is only needed to author schemas with `zod/mini`. A registration written against another Standard Schema validator installs that validator instead.
 
@@ -44,14 +44,14 @@ Zod is only needed to author schemas with `zod/mini`. A registration written aga
 
 The ranges are the ones in the package manifests. A peer on another Schema Engine package means the same release of it.
 
-| Package                        | Peer dependencies                                                                                                                                                                             |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@schema-engine/registry`      | `yaml` `^2.8.0`, optional, needed only for `@schema-engine/registry/yaml`                                                                                                                     |
-| `@schema-engine/actions`       | None                                                                                                                                                                                          |
-| `@schema-engine/layout`        | `zod` `^4.5.0`                                                                                                                                                                                |
-| `@schema-engine/forms`         | `zod` `^4.5.0`                                                                                                                                                                                |
-| `@schema-engine/forms-react`   | `@schema-engine/forms`, `@schema-engine/layout`, `react` `^19`, `react-dom` `^19`, `zod` `^4.5.0`                                                                                             |
-| `@schema-engine/forms-radiant` | `@schema-engine/forms`, `@schema-engine/layout`, `@ecopages/jsx` `>=0.15.1`, `@ecopages/radiant` `>=0.15.1`, `@ecopages/signals` `>=0.15.1`, `@ecopages/radiant-ui` `>=0.8.2`, `zod` `^4.5.0` |
+| Package                        | Peer dependencies                                                                                                                                                                                                        |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `@schema-engine/registry`      | `yaml` `^2.8.0`, optional, needed only for `@schema-engine/registry/yaml`                                                                                                                                                |
+| `@schema-engine/actions`       | `@schema-engine/registry`                                                                                                                                                                                                |
+| `@schema-engine/layout`        | `@schema-engine/registry`, `zod` `^4.5.0`                                                                                                                                                                                |
+| `@schema-engine/forms`         | `@schema-engine/actions`, `@schema-engine/layout`, `@schema-engine/registry`, `zod` `^4.5.0`                                                                                                                             |
+| `@schema-engine/forms-react`   | `@schema-engine/forms`, `@schema-engine/layout`, `react` `^19`, `react-dom` `^19`, `zod` `^4.5.0`                                                                                                                        |
+| `@schema-engine/forms-radiant` | `@schema-engine/forms`, `@schema-engine/layout`, `@schema-engine/registry`, `@ecopages/jsx` `>=0.15.1`, `@ecopages/radiant` `>=0.15.1`, `@ecopages/signals` `>=0.15.1`, `@ecopages/radiant-ui` `>=0.8.2`, `zod` `^4.5.0` |
 
 ## TypeScript configuration
 

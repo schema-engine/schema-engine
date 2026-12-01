@@ -5,7 +5,7 @@ The React renderer for [`@schema-engine/forms`](https://www.npmjs.com/package/@s
 ## Install
 
 ```bash
-pnpm add @schema-engine/forms @schema-engine/forms-react @schema-engine/layout react react-dom zod
+pnpm add @schema-engine/forms @schema-engine/forms-react @schema-engine/layout @schema-engine/actions @schema-engine/registry react react-dom zod
 ```
 
 It needs React 19. Set `"jsx": "react-jsx"` in `tsconfig.json`.

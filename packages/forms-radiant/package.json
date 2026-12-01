@@ -75,6 +75,7 @@
 		"@ecopages/signals": ">=0.15.1",
 		"@schema-engine/forms": "workspace:^",
 		"@schema-engine/layout": "workspace:^",
+		"@schema-engine/registry": "workspace:^",
 		"zod": "^4.5.0"
 	},
 	"devDependencies": {
@@ -89,8 +90,10 @@
 		"@ecopages/storybook-radiant-vite": "0.2.5",
 		"@ecopages/vite-plugin-radiant": "0.2.5",
 		"@rolldown/plugin-babel": "^0.2.1",
+		"@schema-engine/actions": "workspace:^",
 		"@schema-engine/forms": "workspace:^",
 		"@schema-engine/layout": "workspace:^",
+		"@schema-engine/registry": "workspace:^",
 		"@schema-engine/scripts": "workspace:^",
 		"@storybook/addon-a11y": "^10.5.10",
 		"@storybook/addon-docs": "^10.6.9",
@@ -110,7 +113,6 @@
 		"zod": "^4.5.0"
 	},
 	"dependencies": {
-		"@schema-engine/registry": "workspace:^",
 		"@standard-schema/spec": "^1.1.0"
 	},
 	"exports": {
