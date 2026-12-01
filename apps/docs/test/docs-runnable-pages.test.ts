@@ -142,7 +142,9 @@ describe('the JSON Schema export of a Zod registry', () => {
 				metadata: { name: 'Bare' },
 			},
 		]);
-		expect(() => registryPackage.exportTreeSchema(bare, { resolve })).toThrow(/sets no ~standard\.jsonSchema/);
+		expect(() => registryPackage.exportTreeSchema(bare, { resolve })).toThrow(
+			"The schema of 'bare' sets no ~standard.jsonSchema.",
+		);
 	});
 
 	test('layout/overview writes a classic schema that embeds a layout schema', () => {

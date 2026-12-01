@@ -28,6 +28,8 @@ type TreeSchemaTarget = Extract<JSONSchemaTarget, 'draft-2020-12' | 'draft-07'>;
 
 /** What a `resolve` function is told about the export it takes part in. */
 export interface ExportSchemaContext {
+	/** The `$type` of the registration whose schema is being written, to name in an error. */
+	readonly $type: string;
 	/** `'input'` is the authored shape, `'output'` the parsed one. */
 	readonly io: 'input' | 'output';
 	/** The target the document is written for. */
@@ -60,7 +62,8 @@ export interface ExportTreeSchemaOptions {
 	 * The default reads `~standard.jsonSchema`, so any schema library that implements Standard JSON Schema exports
 	 * without a function here, and a schema that has none makes the export throw, naming its `$type`, instead of
 	 * writing a document that accepts anything there. Pass a `resolve` for a library that does not provide it, or to
-	 * prefer another converter. The registry takes no validator dependency.
+	 * prefer another converter, and name `context.$type` in an error it throws, as the default does. The registry takes no
+	 * validator dependency.
 	 *
 	 * Classic Zod provides `~standard.jsonSchema`, `zod/mini` does not, and a classic schema that embeds a `zod/mini`
 	 * one (every schema of `@schema-engine/layout`) throws in that converter, which Zod keeps partial so an app bundles
@@ -84,7 +87,7 @@ const DIALECTS: Readonly<Record<TreeSchemaTarget, string>> = {
  * @throws {RegistryError} Code `'schema-without-json-schema'` when the schema sets none, since the document would
  * otherwise accept anything under the `$type` without a sign
  */
-function defaultResolve({ $type, schema }: TreeRegistration, { io, target }: ExportSchemaContext): JSONSchemaObject {
+function defaultResolve(schema: StandardSchemaV1, { $type, io, target }: ExportSchemaContext): JSONSchemaObject {
 	const converter = readStandardJSONSchema(schema);
 	if (converter === undefined) {
 		throw new RegistryError(
@@ -212,9 +215,8 @@ export function exportTreeSchema(
 	const embedder = createJSONSchemaEmbedder(target, { kind: 'document' });
 	const definitions = new Map<string, JSONSchemaObject>();
 	for (const registration of registrations.values()) {
-		const resolved = resolve
-			? resolve(registration.schema, { io, target })
-			: defaultResolve(registration, { io, target });
+		const context: ExportSchemaContext = { $type: registration.$type, io, target };
+		const resolved = (resolve ?? defaultResolve)(registration.schema, context);
 		const definition = embedder.embedDefinition(resolved ?? openNode(registration), registration.$type);
 		for (const { keys, accepts: slotAccepts, list } of registration.childPaths ?? []) {
 			if (startsResource(definition, target)) throw unreachableSlot(registration.$type, keys);
