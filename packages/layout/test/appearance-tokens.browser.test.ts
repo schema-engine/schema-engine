@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'vitest';
-import { createLayoutTheme } from '@/index';
+import { builtInAxes, createLayoutTheme, defineAxis } from '@/index';
 
 const frames: HTMLIFrameElement[] = [];
 
@@ -49,5 +49,42 @@ describe('axis token overrides in a browser', () => {
 		const css = `${theme.css}\n${other.css}`;
 		expect(await computedSpace(css, theme.id, 'data-se-size="compact"')).toBe('0.375rem');
 		expect(await computedSpace(css, other.id, 'data-se-size="compact"')).toBe('3rem');
+	});
+});
+
+describe('axis token overrides and a nested theme in a browser', () => {
+	const tone = defineAxis({
+		$type: 'tone',
+		metadata: { name: 'Tone' },
+		default: 'neutral',
+		values: { neutral: {}, brand: { '--se-accent': 'blue' } },
+	});
+	const appearance = [...builtInAxes, tone];
+
+	/** The `--se-accent` the element with id `card` computes. */
+	async function computedAccent(css: string, body: string): Promise<string> {
+		const frame = document.createElement('iframe');
+		frame.srcdoc = `<!doctype html><html><head><style>${css}</style></head><body>${body}</body></html>`;
+		frames.push(frame);
+		await new Promise<void>((resolve) => {
+			frame.addEventListener('load', () => resolve(), { once: true });
+			document.body.append(frame);
+		});
+		const card = frame.contentDocument?.getElementById('card');
+		if (!card) throw new Error('The card did not render.');
+		return getComputedStyle(card).getPropertyValue('--se-accent').trim();
+	}
+
+	test('a value that declares no token cannot be retuned, so no override can leak into a theme nested inside', () => {
+		expect(() =>
+			createLayoutTheme({ appearance, tokens: { tone: { neutral: { '--se-accent': '#999' } } } }),
+		).toThrowError(/'--se-accent' on 'tone\.neutral' is not a token of 'tone\.neutral'/);
+	});
+
+	test('a theme nested inside a card of the overridden theme redeclares the token of the value it picks', async () => {
+		const outer = createLayoutTheme({ appearance, tokens: { tone: { brand: { '--se-accent': '#999' } } } });
+		const inner = createLayoutTheme({ appearance });
+		const body = `<div data-se-theme="${outer.id}" data-se-tone="brand"><div id="card" data-se-theme="${inner.id}" data-se-tone="brand"></div></div>`;
+		expect(await computedAccent(`${outer.css}\n${inner.css}`, body)).toBe('blue');
 	});
 });

@@ -38,8 +38,9 @@ export interface LayoutThemeOptions<
 	 * @remarks
 	 * They compile into the theme's own stylesheet under the same scope as the axis tokens, after them, so a
 	 * theme retunes a token without redefining the axis, and the stylesheet needs no selector written by hand.
-	 * Every axis and value must exist in the theme, every token must be one the axis declares (not a CSS hook
-	 * such as `--se-space-compact`, which a nested theme would inherit), and the values follow the rules of
+	 * Every axis and value must exist in the theme, every token must be one the overridden value itself declares (not a CSS hook
+	 * such as `--se-space-compact`, nor a token only another value declares: a nested theme picking this value would
+	 * inherit it), and the values follow the rules of
 	 * {@link defineAxis}. The token overrides are part of the theme's identity, so themes that differ only in them have
 	 * different ids.
 	 */
