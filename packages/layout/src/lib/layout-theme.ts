@@ -3,6 +3,7 @@ import {
 	compileAppearance,
 	getAppearanceCss,
 	type AnyAxisRegistration,
+	type AppearanceTokenOverrides,
 	type AxisRegistry,
 	type CompiledAppearance,
 	type ResolvedAppearanceAxes,
@@ -30,6 +31,20 @@ export interface LayoutThemeOptions<
 	 * an axis and overrides a built-in one. A list without the built-ins has none of them.
 	 */
 	readonly appearance?: TAppearance;
+	/**
+	 * Token values the theme sets on an axis value, keyed by axis name and then value name, such as
+	 * `{ size: { compact: { '--se-space': '0.375rem' } } }`.
+	 *
+	 * @remarks
+	 * They compile into the theme's own stylesheet under the same scope as the axis tokens, after them, so a
+	 * theme retunes a token without redefining the axis, and the stylesheet needs no selector written by hand.
+	 * Every axis and value must exist in the theme, every token must be one the overridden value itself declares (not a CSS hook
+	 * such as `--se-space-compact`, nor a token only another value declares: a nested theme picking this value would
+	 * inherit it), each a type error and a throw, and the values follow the rules of
+	 * {@link defineAxis}. The token overrides are part of the theme's identity, so themes that differ only in them have
+	 * different ids.
+	 */
+	readonly tokens?: AppearanceTokenOverrides<TAppearance>;
 }
 
 /** Inputs to {@link createLayoutTheme} that come from the domain rather than the author. */
@@ -120,6 +135,12 @@ function canonicalAppearance(appearance: CompiledAppearance) {
 	return appearance.registry.all().map((axis) => [axis.$type, axis.default, Object.entries(axis.values)]);
 }
 
+function canonicalTokenOverrides({ tokenOverrides }: CompiledAppearance) {
+	return tokenOverrides.length === 0
+		? undefined
+		: tokenOverrides.map(({ axis, value, tokens }) => [axis, value, Object.entries(tokens)]);
+}
+
 /**
  * Compiles a grid vocabulary and an appearance vocabulary into one frozen theme.
  *
@@ -137,9 +158,13 @@ export function createLayoutTheme<const TAppearance extends readonly AnyAxisRegi
 	compiler: LayoutThemeCompilerOptions = {},
 ): LayoutTheme<ResolvedAppearanceAxes<TAppearance>> {
 	const grid = resolveGridTheme(options?.grid);
-	const appearance = compileAppearance(options?.appearance, compiler);
+	const appearance = compileAppearance(options?.appearance, compiler, options?.tokens);
 	const id = hashThemeId(
-		JSON.stringify({ grid: canonicalGridTheme(grid), appearance: canonicalAppearance(appearance) }),
+		JSON.stringify({
+			grid: canonicalGridTheme(grid),
+			appearance: canonicalAppearance(appearance),
+			tokens: canonicalTokenOverrides(appearance),
+		}),
 	);
 	const css = [getGridThemeCss(grid, id), getAppearanceCss(appearance, id)].filter(Boolean).join('\n');
 	const theme = { id, grid, axes: appearance.axes, appearance: appearance.registry, css };

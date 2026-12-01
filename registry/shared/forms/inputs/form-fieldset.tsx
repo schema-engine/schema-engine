@@ -2,14 +2,8 @@ import { useId } from 'react';
 import type React from 'react';
 import { ChildGrid, FormElements } from '@schema-engine/forms-react/primitives';
 import { objectFieldScope } from '@schema-engine/forms';
-import {
-	GRID_ITEM_CLASS,
-	GRID_SUBGRID_CLASS,
-	elementIsSubgrid,
-	getAppearanceAttributes,
-	getGridItemVariables,
-} from '@schema-engine/layout';
-import { useLayoutThemeId } from '@schema-engine/forms-react/hooks';
+import { elementIsSubgrid, getAppearanceAttributes, gridElement } from '@schema-engine/layout';
+import { useLayoutTheme } from '@schema-engine/forms-react/hooks';
 import { FieldLegend, FieldSet } from '@/components/ui/schema-engine/components/field';
 import type { FieldSetProps } from './form-fieldset.types';
 
@@ -28,9 +22,9 @@ import type { FieldSetProps } from './form-fieldset.types';
  */
 export function FormFieldSet({ ...config }: FieldSetProps) {
 	const scope = objectFieldScope(config.name, config);
-	const layoutThemeId = useLayoutThemeId();
+	const host = gridElement(useLayoutTheme(), 'item', { grid: config.grid });
 	const legendId = useId();
-	const style: React.CSSProperties = { ...getGridItemVariables(config.grid), ...config.style };
+	const style: React.CSSProperties = { ...host.style, ...config.style };
 	const fields = (
 		<FormElements elements={config.elements} namePrefix={scope.namePrefix} instanceId={scope.instanceId} />
 	);
@@ -38,10 +32,10 @@ export function FormFieldSet({ ...config }: FieldSetProps) {
 	if (elementIsSubgrid(config)) {
 		return (
 			<div
-				className={`se-form-field ${GRID_ITEM_CLASS} ${GRID_SUBGRID_CLASS} ${config.className ?? ''}`.trim()}
+				className={`se-form-field ${host.className} ${config.className ?? ''}`.trim()}
 				role="group"
 				aria-labelledby={config.legend ? legendId : undefined}
-				data-se-theme={layoutThemeId}
+				{...host.attributes}
 				style={style}
 				{...getAppearanceAttributes(config.appearance)}
 			>
@@ -57,8 +51,8 @@ export function FormFieldSet({ ...config }: FieldSetProps) {
 
 	return (
 		<div
-			className={`se-form-field ${GRID_ITEM_CLASS} space-y-4 ${config.className ?? ''}`.trim()}
-			data-se-theme={layoutThemeId}
+			className={`se-form-field ${host.className} space-y-4 ${config.className ?? ''}`.trim()}
+			{...host.attributes}
 			style={style}
 			{...getAppearanceAttributes(config.appearance)}
 		>

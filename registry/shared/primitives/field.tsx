@@ -1,6 +1,6 @@
 import type React from 'react';
-import { GRID_ITEM_CLASS } from '@schema-engine/layout';
-import { useFieldAppearanceAttributes, useFieldClassName, useLayoutThemeId } from '@schema-engine/forms-react/hooks';
+import { gridElement } from '@schema-engine/layout';
+import { useFieldAppearanceAttributes, useFieldClassName, useLayoutTheme } from '@schema-engine/forms-react/hooks';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 
@@ -146,16 +146,16 @@ interface FieldGroupRootProps extends React.ComponentProps<'div'> {
  * `appearance` is emitted as `data-se-<axis>` attributes and its authored `className` is applied the same way.
  */
 export function FieldGroupRoot({ className, hasError, ...props }: FieldGroupRootProps) {
-	const layoutThemeId = useLayoutThemeId();
+	const host = gridElement(useLayoutTheme(), 'item');
 	const appearance = useFieldAppearanceAttributes();
 	const fieldClassName = useFieldClassName();
 
 	return (
 		<div
-			className={cn('se-form-field', GRID_ITEM_CLASS, 'space-y-2', fieldClassName, className)}
+			className={cn('se-form-field', host.className, 'space-y-2', fieldClassName, className)}
 			data-slot="field-group-root"
 			data-error={hasError ? 'true' : 'false'}
-			data-se-theme={layoutThemeId}
+			{...host.attributes}
 			{...appearance}
 			{...props}
 		/>

@@ -3,7 +3,7 @@ import {
 	createLayoutTheme,
 	defineAxis,
 	getAppearanceAttributes,
-	getGridVariables,
+	gridElement,
 	mergeAppearance,
 } from '@schema-engine/layout';
 
@@ -21,4 +21,4 @@ export const theme = createLayoutTheme({
 
 export const attributes = getAppearanceAttributes(mergeAppearance({ size: 'compact' }, { tone: 'brand' }));
 
-export const containerStyle = getGridVariables({ columns: 2 }, theme.grid, []);
+export const container = gridElement(theme, 'grid', { grid: { columns: 2 } });

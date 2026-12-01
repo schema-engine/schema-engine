@@ -1,8 +1,10 @@
 import { expectTypeOf } from 'vitest';
 import type {
 	AnyAxisRegistration,
+	AreaClaimOptions,
 	AppearanceAxisList,
 	AppearanceConfig,
+	AppearanceTokenOverrides,
 	AppearanceInput,
 	AppearanceSelection,
 	AppearanceTokens,
@@ -15,15 +17,19 @@ import type {
 	ElementGridConfig,
 	GridAreaRows,
 	GridAreaTemplates,
+	GridElement,
 	GridBreakpointConfig,
 	GridBreakpointToken,
 	GridGapScale,
 	GridGapToken,
 	GridLayoutConfig,
 	GridOffsetName,
+	GridRoleConfig,
 	GridThemeOptions,
+	GridTracksOptions,
 	GridWidthName,
 	ItemGridBreakpointConfig,
+	ItemRoleConfig,
 	KindOf,
 	LayoutAxes,
 	LayoutInput,
@@ -50,6 +56,7 @@ import type {
 	ResolvedRecipeView,
 	SlotAppearanceAxes,
 	SlotOf,
+	SubgridRoleConfig,
 } from '@/index';
 
 type Root = typeof import('@/index');
@@ -76,8 +83,10 @@ export type LeakedNamedPlacement = import('@/index').NamedPlacement;
 
 declare const supportedTypes: [
 	AnyAxisRegistration,
+	AreaClaimOptions,
 	AppearanceAxisList,
 	AppearanceConfig,
+	AppearanceTokenOverrides,
 	AppearanceInput<Record<string, string>>,
 	AppearanceSelection,
 	AppearanceTokens,
@@ -94,11 +103,15 @@ declare const supportedTypes: [
 	GridBreakpointToken,
 	GridGapScale,
 	GridGapToken,
+	GridElement,
 	GridLayoutConfig,
 	GridOffsetName,
+	GridRoleConfig,
 	GridThemeOptions,
+	GridTracksOptions,
 	GridWidthName,
 	ItemGridBreakpointConfig,
+	ItemRoleConfig,
 	KindOf<RecipeProtocol>,
 	LayoutAxes<LayoutTheme>,
 	LayoutInput,
@@ -125,6 +138,7 @@ declare const supportedTypes: [
 	ResolvedRecipeView,
 	SlotAppearanceAxes,
 	SlotOf<RecipeProtocol>,
+	SubgridRoleConfig,
 ];
 
 expectTypeOf<ResolvedAppearanceAxes>().toEqualTypeOf<BuiltInAppearanceAxes>();

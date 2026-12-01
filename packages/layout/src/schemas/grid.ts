@@ -75,8 +75,16 @@ const GridAreaNameSchema = z
 		z.describe('Name of a cell group in the grid template: a CSS identifier such as "header" or "side-2".'),
 	);
 
-/** A value per cascade slot (`default`, `sm` ... `2xl`), each optional. */
-function perBreakpoint<T extends z.ZodMiniType>(schema: T) {
+/**
+ * A strict object with an optional entry per cascade slot (`default`, `sm` ... `2xl`), for a
+ * schema that says what an item or grid may set at each breakpoint.
+ *
+ * @remarks
+ * The parameter is typed as the core schema so a classic Zod schema, or a Zod Mini one, is accepted.
+ * The slots are written out rather than built from the ordered list, because an object made from a
+ * tuple loses its literal keys and would need a cast.
+ */
+export function perBreakpoint<T extends z.core.$ZodType>(schema: T) {
 	return z.strictObject({
 		default: z.optional(schema),
 		sm: z.optional(schema),
@@ -87,7 +95,7 @@ function perBreakpoint<T extends z.ZodMiniType>(schema: T) {
 	});
 }
 
-function responsiveSchema<T extends z.ZodMiniType>(schema: T) {
+function responsiveSchema<T extends z.core.$ZodType>(schema: T) {
 	return z.optional(perBreakpoint(schema));
 }
 
@@ -122,7 +130,13 @@ const GridAreasSchema = z
 
 const GridLayoutPropertiesSchema = z.strictObject({
 	areas: z.optional(GridAreasSchema),
-	columns: z.optional(z.union([z.int().check(z.positive()), z.literal('auto')])),
+	columns: z
+		.optional(z.union([z.int().check(z.positive()), z.literal('auto'), z.literal('tracks')]))
+		.check(
+			z.describe(
+				'Number of columns, `"auto"` for as many as fit the minimum column width, or `"tracks"` for the track count the theme declares at each breakpoint (`grid.tracks`).',
+			),
+		),
 	gap: z.optional(GridGapValueSchema),
 	gapX: z.optional(GridGapValueSchema),
 	gapY: z.optional(GridGapValueSchema),
@@ -187,10 +201,10 @@ const ElementGridPropertiesSchema = z.strictObject({
 		.optional(z.enum(GridOffsetNames))
 		.check(z.describe(`Named empty space before the item (${GridOffsetNames.join(' | ')}).`)),
 	span: z
-		.optional(z.int().check(z.positive()))
+		.optional(z.union([z.int().check(z.positive()), z.literal('all')]))
 		.check(
 			z.describe(
-				'Number of tracks to span, never more than the grid has. Needs a grid with a known track count, so not `columns: "auto"`.',
+				'Number of tracks to span, never more than the grid has, or `"all"` for every track. A number needs a grid with a known track count, so not `columns: "auto"`; `"all"` works in every grid.',
 			),
 		),
 	column: z.optional(z.union([z.number(), z.string()])),

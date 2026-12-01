@@ -53,6 +53,22 @@ describe('the span key', () => {
 		expect(GridLayoutConfigSchema.safeParse({ columns: 'auto' }).success).toBe(true);
 	});
 
+	test('span all is the whole row, whatever the track count', () => {
+		expect(getGridItemVariables({ span: 'all' })).toEqual({ '--se-item-grid-column': '1 / -1' });
+		expect(getGridItemVariables({ span: 2, responsive: { md: { span: 'all' } } })).toEqual({
+			'--se-item-grid-column': 'span min(2,var(--se-grid-track-count,1))',
+			'--se-item-grid-column-md': '1 / -1',
+		});
+	});
+
+	test('the schema accepts span all, also per breakpoint, and no other word', () => {
+		expect(ElementGridConfigSchema.safeParse({ span: 'all', responsive: { md: { span: 'all' } } }).success).toBe(
+			true,
+		);
+		expect(ElementGridConfigSchema.safeParse({ span: 'full' }).success).toBe(false);
+		expect(ElementGridConfigSchema.safeParse({ span: 'ALL' }).success).toBe(false);
+	});
+
 	test.each([0, -1, 1.5, '3'])('the schema rejects span %j', (span) => {
 		expect(ElementGridConfigSchema.safeParse({ span }).success).toBe(false);
 	});
@@ -209,6 +225,12 @@ describe('a width: auto is not a width', () => {
 });
 
 describe('spanPlacementIssue', () => {
+	test('a span all is a placement of its own, like a number', () => {
+		const issue = spanPlacementIssue({ grid: { span: 'all', column: 2 } });
+		expect(issue?.path).toEqual(['grid', 'column']);
+		expect(issue?.message).toContain("'span' and 'column'");
+	});
+
 	test.each(['width', 'offset', 'column', 'area'] as const)('rejects span beside %s in one slot', (key) => {
 		const value = { width: 'half', offset: 'quarter', column: 2, area: 'header' }[key];
 		const issue = spanPlacementIssue({ grid: { span: 3, [key]: value } });
@@ -291,6 +313,16 @@ describe('gridSpanIssues', () => {
 	test('reports one issue per element, at the first auto slot', () => {
 		const grid = { columns: 'auto', responsive: { md: { columns: 6 }, xl: { columns: 'auto' } } };
 		expect(gridSpanIssues(grid, [item(2)])).toHaveLength(1);
+	});
+
+	test('a span all needs no count, so a grid of auto columns has no issue for it', () => {
+		expect(gridSpanIssues({ columns: 'auto' }, [{ grid: { span: 'all' } }])).toEqual([]);
+	});
+
+	test('a span all at the auto slot replaces the narrower numeric span, so it has no issue', () => {
+		const grid = { columns: 4, responsive: { lg: { columns: 'auto' } } };
+		const element = { grid: { span: 3, responsive: { lg: { span: 'all' } } } };
+		expect(gridSpanIssues(grid, [element])).toEqual([]);
 	});
 
 	test('a grid that draws areas or whose items use named widths has a known count', () => {

@@ -63,17 +63,29 @@ export type CssVariables = {
 	[property: `--${string}`]: string | undefined;
 };
 
-export interface GridThemeOptions {
-	/**
-	 * Breakpoint thresholds in CSS lengths (`rem` recommended for zoom).
-	 * Overrides only the named token; the rest keep library defaults.
-	 *
-	 * @remarks
-	 * Configured thresholds must preserve named cascade order
-	 * (`sm ≤ md ≤ lg ≤ xl ≤ 2xl`). `rem`/`em` values are compared at a 16px
-	 * root so mixed units cannot invert the sequence.
-	 */
-	breakpoints?: Partial<Record<GridBreakpointToken, string>>;
+/**
+ * The track declaration of a theme: how wide a track is, and how many a grid has at each breakpoint.
+ *
+ * @remarks
+ * Each breakpoint width is derived as `n * min + (n - 1) * gap` for its count `n`, so a breakpoint starts at the
+ * width its tracks need, and a grid with `columns: 'tracks'` has `n` tracks from there. Below the first
+ * breakpoint a grid has one track. `min` and `gap` are px, rem or em lengths in one unit (a zero gap too, such
+ * as `'0rem'`), not `var()` or `calc()`, since the widths are computed here and never converted between units, which
+ * would fix a root font size. In media mode the widths hold when the root font size is the browser default, because a
+ * media query resolves `rem` and `em` against the browser's initial font size, not the `html` font size; container
+ * mode resolves `rem` against the root font size. `gap` is a static length: the largest gap the grid
+ * renders, which is the one the widths must make room for, whatever a token resolves to at a narrower width.
+ */
+export interface GridTracksOptions {
+	/** The narrowest a track may be, such as `'6rem'`; longer than zero. */
+	readonly min: string;
+	/** The static gap between tracks, such as `'0.5rem'`, in the unit of `min`: the largest gap the grid renders. */
+	readonly gap: string;
+	/** Tracks from each breakpoint up: a whole number of at least one for every breakpoint, never fewer than the one before. */
+	readonly counts: Readonly<Record<GridBreakpointToken, number>>;
+}
+
+interface GridThemeSharedOptions {
 	/** Gap token definitions as CSS values, overriding only the named tokens. */
 	gap?: GridGapScale;
 	/** Default minimum column width used by `columns: 'auto'` grids. */
@@ -120,7 +132,37 @@ export interface GridThemeOptions {
 	query?: GridQueryMode;
 }
 
-/** How a theme's breakpoints are queried; see {@link GridThemeOptions.query}. */
+/**
+ * What an author writes for the grid half of a layout theme.
+ *
+ * @remarks
+ * A theme has one set of breakpoint widths, from one source: `breakpoints` gives them directly and `tracks`
+ * derives them, so the two cannot be combined, in the type or at runtime. A grid follows a `tracks`
+ * declaration with `columns: 'tracks'`.
+ */
+export type GridThemeOptions = GridThemeSharedOptions &
+	(
+		| {
+				/**
+				 * Breakpoint thresholds in CSS lengths (`rem` recommended for zoom).
+				 * Overrides only the named token; the rest keep library defaults.
+				 *
+				 * @remarks
+				 * Configured thresholds must preserve named cascade order
+				 * (`sm ≤ md ≤ lg ≤ xl ≤ 2xl`). `rem`/`em` values are compared at a 16px
+				 * root so mixed units cannot invert the sequence.
+				 */
+				readonly breakpoints?: Partial<Record<GridBreakpointToken, string>>;
+				readonly tracks?: never;
+		  }
+		| {
+				readonly breakpoints?: never;
+				/** Track width, gap and counts, from which the breakpoints and the track counts follow. */
+				readonly tracks: GridTracksOptions;
+		  }
+	);
+
+/** How a theme's breakpoints are queried; see {@link GridThemeSharedOptions.query}. */
 export type GridQueryMode = 'media' | 'container';
 
 /** Gap token values at one width. Unlisted tokens keep the value from the next narrower width. */
@@ -133,6 +175,8 @@ export interface NormalizedGridTheme {
 	readonly responsive: Readonly<Partial<Record<GridBreakpointToken, Readonly<GridGapScale>>>>;
 	readonly minColumnWidth: string;
 	readonly query: GridQueryMode;
+	/** The theme's track declaration, when it has one: the breakpoints above are derived from it. */
+	readonly tracks?: Readonly<GridTracksOptions>;
 }
 
 const DEFAULT_BREAKPOINTS: Record<GridBreakpointToken, string> = {
@@ -248,7 +292,13 @@ function resolveResponsiveGap(
  * on; `query: 'container'` follows the grid's wrapper instead.
  */
 export function resolveGridTheme(options?: GridThemeOptions): NormalizedGridTheme {
-	const breakpoints = { ...DEFAULT_BREAKPOINTS, ...options?.breakpoints };
+	if (options?.tracks !== undefined && options.breakpoints !== undefined) {
+		throw new Error(
+			"Grid theme sets both 'tracks' and 'breakpoints'; a theme has one set of breakpoint widths, so give 'tracks' to derive them or 'breakpoints' to set them.",
+		);
+	}
+	const tracks = options?.tracks === undefined ? undefined : resolveTracks(options.tracks);
+	const breakpoints = tracks ? deriveBreakpoints(tracks) : { ...DEFAULT_BREAKPOINTS, ...options?.breakpoints };
 	const gap = { ...DEFAULT_GAP, ...options?.gap };
 	const responsive = resolveResponsiveGap(options?.responsive);
 	const minColumnWidth = options?.minColumnWidth ?? DEFAULT_MIN_COLUMN_WIDTH;
@@ -261,7 +311,64 @@ export function resolveGridTheme(options?: GridThemeOptions): NormalizedGridThem
 		responsive,
 		minColumnWidth,
 		query,
+		...(tracks ? { tracks } : {}),
 	});
+}
+
+const LENGTH = /^(\d+(?:\.\d+)?)(px|rem|em)$/;
+
+function parseLength(name: string, length: unknown): { value: number; unit: CssLengthUnit } {
+	const match = typeof length === 'string' ? LENGTH.exec(length) : null;
+	const unit = match?.[2];
+	if (!match || !isCssLengthUnit(unit)) {
+		throw new Error(`Grid theme ${name} must be a px, rem, or em length; received '${String(length)}'.`);
+	}
+	return { value: Number(match[1]), unit };
+}
+
+/** Checks a track declaration and puts its counts in breakpoint order, so equal declarations are one theme. */
+function resolveTracks(tracks: GridTracksOptions): GridTracksOptions {
+	const min = parseLength('tracks.min', tracks.min);
+	if (min.value === 0) {
+		throw new Error(`Grid theme tracks.min must be longer than zero; received '${tracks.min}'.`);
+	}
+	if (parseLength('tracks.gap', tracks.gap).unit !== min.unit) {
+		throw new Error(
+			`Grid theme tracks.min ('${tracks.min}') and tracks.gap ('${tracks.gap}') must use one unit, so the breakpoints are computed without converting between px and rem or em; write the gap in ${min.unit}.`,
+		);
+	}
+	let previous: { token: GridBreakpointToken; count: number } | undefined;
+	const counts = Object.fromEntries(
+		BREAKPOINT_ORDER.map((token) => {
+			const count: unknown = tracks.counts?.[token];
+			if (typeof count !== 'number' || !Number.isInteger(count) || count < 1) {
+				throw new Error(
+					`Grid theme tracks.counts.${token} must be a whole number of at least 1; received '${String(count)}'.`,
+				);
+			}
+			if (previous !== undefined && count < previous.count) {
+				throw new Error(
+					`Grid theme tracks.counts.${token} (${count}) is fewer than tracks.counts.${previous.token} (${previous.count}); a wider breakpoint never has fewer tracks.`,
+				);
+			}
+			previous = { token, count };
+			return [token, count];
+		}),
+	) as Record<GridBreakpointToken, number>;
+	return { min: tracks.min, gap: tracks.gap, counts };
+}
+
+/** The width at which each breakpoint starts, its tracks and the gaps between them, in the unit `min` and `gap` share. */
+function deriveBreakpoints({ min, gap, counts }: GridTracksOptions): Record<GridBreakpointToken, string> {
+	const track = parseLength('tracks.min', min);
+	const between = parseLength('tracks.gap', gap);
+	return Object.fromEntries(
+		BREAKPOINT_ORDER.map((token) => {
+			const count = counts[token];
+			const width = count * track.value + (count - 1) * between.value;
+			return [token, `${Number(width.toFixed(4))}${track.unit}`];
+		}),
+	) as Record<GridBreakpointToken, string>;
 }
 
 function assertQueryMode(query: string): asserts query is GridQueryMode {
@@ -327,7 +434,8 @@ function canonicalResponsiveGap(
  * The normalized grid theme in a stable shape, for hashing into a layout theme id.
  *
  * @remarks
- * The default query mode is left out, so a media theme keeps the id it had before the option existed.
+ * The default query mode and an absent track declaration are left out, so a theme keeps the id it had before
+ * the option existed.
  */
 export function canonicalGridTheme(theme: NormalizedGridTheme) {
 	return {
@@ -336,6 +444,7 @@ export function canonicalGridTheme(theme: NormalizedGridTheme) {
 		responsive: canonicalResponsiveGap(theme.responsive),
 		minColumnWidth: theme.minColumnWidth,
 		...(theme.query === 'media' ? {} : { query: theme.query }),
+		...(theme.tracks ? { tracks: theme.tracks } : {}),
 	};
 }
 
@@ -682,7 +791,7 @@ function customProperty(name: string, slot: CascadeSlot): `--${string}` {
 
 /** Layout values a single cascade slot may set; the top-level config is the `default` slot. */
 interface GridEntry {
-	columns?: number | 'auto';
+	columns?: number | 'auto' | 'tracks';
 	minColumnWidth?: string;
 	gap?: string;
 	gapX?: string;
@@ -694,7 +803,7 @@ interface GridItemEntry {
 	area?: string;
 	width?: GridWidthName;
 	offset?: GridOffsetName;
-	span?: number;
+	span?: number | 'all';
 	column?: number | string;
 	row?: number | string;
 	justifySelf?: string;
@@ -723,7 +832,7 @@ function emitGapEntry(variables: CssVariables, slot: CascadeSlot, entry: GridEnt
  * single template — so they are the only values carried across slots. Axis
  * properties win over the matching `placeItems`/`placeContent` shorthand.
  *
- * When `elements` (the items this grid places) use named widths, the grid
+ * When `elements` (the items this grid places, which only named widths need) use named widths, the grid
  * gets 12 tracks and a `1 / -1` default placement for items that set no width. Validation keeps that from meeting `columns`.
  * The items include the children of every subgrid element, however deep, because a subgrid places
  * them on this grid's tracks; a domain walks its children and passes them in. The grid of a subgrid
@@ -732,11 +841,16 @@ function emitGapEntry(variables: CssVariables, slot: CascadeSlot, entry: GridEnt
  * A grid with `areas` gets the template of each slot that sets one: the quoted
  * rows as `--se-grid-areas` and the track count they draw as `--se-grid-template`,
  * derived from the rows rather than authored, as with named widths.
+ *
+ * `columns: 'tracks'` takes the count of the theme's `grid.tracks` at each breakpoint from where the grid sets it,
+ * until it sets other columns, so a count is emitted for every breakpoint in that run and the grid has one track
+ * below the first. Under a theme that declares no tracks the grid has no count to follow and stays at one track;
+ * `gridTracksIssues` reports that to the domain's validation.
  */
 export function getGridVariables(
 	grid: DeepReadonly<GridLayoutConfig> | undefined,
 	theme: NormalizedGridTheme,
-	elements: readonly unknown[],
+	elements: readonly unknown[] = [],
 ): CssVariables {
 	const variables: CssVariables = {};
 
@@ -753,15 +867,20 @@ export function getGridVariables(
 		if (value !== undefined) variables[name as `--${string}`] = value;
 	}
 
-	let columns: number | 'auto' = 1;
+	let columns: number | 'auto' | 'tracks' = 1;
 	let minColumnWidth = theme.minColumnWidth;
+	const trackCount = (slot: CascadeSlot): number =>
+		slot === 'default' || !theme.tracks ? 1 : theme.tracks.counts[slot];
+	const emitColumns = (slot: CascadeSlot): void => {
+		const count = columns === 'tracks' ? trackCount(slot) : columns;
+		variables[customProperty('se-grid-template', slot)] = toGridTemplate(count, minColumnWidth);
+		variables[customProperty('se-grid-tracks', slot)] = String(count === 'auto' ? 1 : count);
+	};
 	const emitTemplate = (slot: CascadeSlot, entry: GridEntry | undefined): void => {
-		if (!entry) return;
-		if (entry.columns === undefined && entry.minColumnWidth === undefined) return;
-		if (entry.columns !== undefined) columns = entry.columns;
-		if (entry.minColumnWidth !== undefined) minColumnWidth = entry.minColumnWidth;
-		variables[customProperty('se-grid-template', slot)] = toGridTemplate(columns, minColumnWidth);
-		variables[customProperty('se-grid-tracks', slot)] = String(columns === 'auto' ? 1 : columns);
+		const authored = entry?.columns !== undefined || entry?.minColumnWidth !== undefined;
+		if (entry?.columns !== undefined) columns = entry.columns;
+		if (entry?.minColumnWidth !== undefined) minColumnWidth = entry.minColumnWidth;
+		if (authored || (columns === 'tracks' && slot !== 'default')) emitColumns(slot);
 	};
 
 	if (usesGridWidths(elements)) {
@@ -812,15 +931,19 @@ function namedColumn({ width, offset }: NamedPlacement): string {
 }
 
 /**
- * `grid-column` for a numeric span: `n` tracks, or the grid's own track count when that is fewer.
+ * `grid-column` for a span: `n` tracks, or the grid's own track count when that is fewer; `all` is the line
+ * before the first track to the line after the last.
  *
  * @remarks
+ * `all` needs no count, so it holds in every `columns` mode, `'auto'` included.
+ *
  * The count is {@link TRACK_COUNT_VARIABLE}, which the item inherits from the grid it sits in, so the clamp
  * changes at the width the grid's template does. `var()` inside `min()` inside a grid line is valid in Chromium,
  * Firefox and WebKit (the browser test of this package measures it); a grid that publishes no count gives
  * one track, never an implicit column.
  */
-function spanColumn(span: number): string {
+function spanColumn(span: number | 'all'): string {
+	if (span === 'all') return '1 / -1';
 	return `span min(${span},var(${TRACK_COUNT_VARIABLE},1))`;
 }
 
