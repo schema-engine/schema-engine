@@ -291,10 +291,12 @@ export type SlotAppearanceAxes<TSlot extends PropertyKey = string> = { [K in TSl
 export type AppearanceInput<TAxes extends Record<string, string>> = { readonly [A in keyof TAxes]?: TAxes[A] };
 
 /**
- * Custom properties a theme sets on an axis value, keyed by axis name and then value name.
+ * Token values a theme sets on an axis value, keyed by axis name and then value name.
  *
  * @remarks
- * Typed by the axes of the theme, so a misspelled axis or value is a type error.
+ * Typed by the axes of the theme, so a misspelled axis or value is a type error. Each token must be one the axis
+ * declares on some value: a theme sets those on every element it picks a value on, so a theme nested below another
+ * replaces them with its own, while any other property would reach the nested theme through inheritance.
  */
 export type AppearanceHooks<TAxes extends Record<string, string> = Record<string, string>> = {
 	readonly [A in keyof TAxes]?: { readonly [V in TAxes[A]]?: AppearanceTokens };
@@ -370,7 +372,8 @@ export function getAppearanceCss(appearance: CompiledAppearance, themeId: string
  * Stores the axes with `createRegistry`, so each needs a Standard Schema, and holds every winner to
  * the rules {@link defineAxis} states. Throws on an invalid axis and on one named in `reservedNames`.
  *
- * `hooks` are held to the same token rules and must name an axis of the theme and one of its values.
+ * `hooks` are held to the same token rules and must name an axis of the theme, one of its values and tokens
+ * of that axis (a token any of its values declares).
  * They compile in the order of the axes, their values and the token names (by code unit, never by the
  * runtime's locale), whatever order the author wrote them in, so equal hooks give an equal stylesheet and id.
  */
@@ -411,6 +414,7 @@ function compileHooks(registry: AxisRegistry, hooks: AppearanceHooks): CompiledH
 				`Unknown appearance axis '${axisName}' in hooks. Declared axes: ${registry.keys().join(', ')}.`,
 			);
 		}
+		const axisTokens = new Set(Object.values(axis.values).flatMap((tokens) => Object.keys(tokens)));
 		for (const [value, tokens] of Object.entries(values ?? {})) {
 			if (!Object.hasOwn(axis.values, value)) {
 				throw new Error(
@@ -418,6 +422,13 @@ function compileHooks(registry: AxisRegistry, hooks: AppearanceHooks): CompiledH
 				);
 			}
 			assertValidTokens(`${axisName}.${value}`, tokens ?? {});
+			for (const token of Object.keys(tokens ?? {})) {
+				if (!axisTokens.has(token)) {
+					throw new Error(
+						`Hook '${token}' on '${axisName}.${value}' is not a token of axis '${axisName}'. Tokens: ${[...axisTokens].join(', ') || '(none)'}.`,
+					);
+				}
+			}
 		}
 	}
 	return Object.freeze(

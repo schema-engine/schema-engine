@@ -377,7 +377,7 @@ describe('layout/layout-themes', () => {
 		await buildThemeCss('dist/theme.css');
 		expect(writes).toEqual([{ path: 'dist/theme.css', data: theme.css }]);
 		expect(theme.css).toContain(`[data-se-theme="${theme.id}"][data-se-size="compact"]`);
-		expect(theme.css).toContain('--se-space-compact:0.375rem;');
+		expect(theme.css).toContain('--se-space:0.375rem;');
 	});
 });
 

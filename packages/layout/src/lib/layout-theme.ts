@@ -32,15 +32,16 @@ export interface LayoutThemeOptions<
 	 */
 	readonly appearance?: TAppearance;
 	/**
-	 * Custom properties the theme sets on an axis value, keyed by axis name and then value name, such as
-	 * `{ size: { compact: { '--se-space-compact': '0.375rem' } } }`.
+	 * Token values the theme sets on an axis value, keyed by axis name and then value name, such as
+	 * `{ size: { compact: { '--se-space': '0.375rem' } } }`.
 	 *
 	 * @remarks
 	 * They compile into the theme's own stylesheet under the same scope as the axis tokens, after them, so a
-	 * theme retunes the hooks a built-in axis reads (`--se-space-compact` and the others) or overrides a
-	 * token without redefining the axis, and the stylesheet needs no selector written by hand. Every
-	 * axis and value must exist in the theme, and the tokens follow the rules of {@link defineAxis}. The
-	 * hooks are part of the theme's identity, so themes that differ only in them have different ids.
+	 * theme retunes a token without redefining the axis, and the stylesheet needs no selector written by hand.
+	 * Every axis and value must exist in the theme, every token must be one the axis declares (not a CSS hook
+	 * such as `--se-space-compact`, which a nested theme would inherit), and the values follow the rules of
+	 * {@link defineAxis}. The hooks are part of the theme's identity, so themes that differ only in them have
+	 * different ids.
 	 */
 	readonly hooks?: AppearanceHooks<ResolvedAppearanceAxes<TAppearance>>;
 }

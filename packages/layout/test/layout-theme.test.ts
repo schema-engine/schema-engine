@@ -20,12 +20,12 @@ const axis = (name: string, ...values: string[]) =>
 const tone = axis('tone', 'neutral', 'brand');
 
 describe('createLayoutTheme with axis hook values', () => {
-	const hooks = { size: { compact: { '--se-space-compact': '0.375rem' } } } as const;
+	const hooks = { size: { compact: { '--se-space': '0.375rem' } } } as const;
 
 	test('emits the hook values under the theme own scope in its one stylesheet', () => {
 		const theme = createLayoutTheme({ appearance: builtInAxes, hooks });
 		expect(theme.css).toContain(`[data-se-theme="${theme.id}"][data-se-size="compact"]`);
-		expect(theme.css).toContain('--se-space-compact:0.375rem;');
+		expect(theme.css).toContain('--se-space:0.375rem;');
 		expect(createLayoutTheme().css).not.toContain('0.375rem');
 	});
 
@@ -34,10 +34,16 @@ describe('createLayoutTheme with axis hook values', () => {
 		const hooked = createLayoutTheme({ hooks });
 		expect(hooked.id).not.toBe(plain.id);
 		const first = createLayoutTheme({
-			hooks: { size: { compact: { '--a': '1', '--b': '2' } }, surface: { flat: { '--c': '3' } } },
+			hooks: {
+				size: { compact: { '--se-space': '1', '--se-measure': '2' } },
+				surface: { flat: { '--se-shadow': '3' } },
+			},
 		});
 		const second = createLayoutTheme({
-			hooks: { surface: { flat: { '--c': '3' } }, size: { compact: { '--b': '2', '--a': '1' } } },
+			hooks: {
+				surface: { flat: { '--se-shadow': '3' } },
+				size: { compact: { '--se-measure': '2', '--se-space': '1' } },
+			},
 		});
 		expect(second.id).toBe(first.id);
 		expect(second.css).toBe(first.css);
@@ -48,8 +54,14 @@ describe('createLayoutTheme with axis hook values', () => {
 	});
 
 	test('types the hooks by the axes and values of the theme', () => {
+		const accent = defineAxis({
+			$type: 'tone',
+			metadata: { name: 'Tone' },
+			default: 'neutral',
+			values: { neutral: {}, brand: { '--se-accent': 'red' } },
+		});
 		const toned = createLayoutTheme({
-			appearance: [...builtInAxes, tone],
+			appearance: [...builtInAxes, accent],
 			hooks: { tone: { brand: { '--se-accent': '#f60' } }, size: { compact: { '--se-space': '0.25rem' } } },
 		});
 		expect(toned.css).toContain('--se-accent:#f60;');

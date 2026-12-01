@@ -256,17 +256,17 @@ describe('compileAppearance', () => {
 
 describe('axis hook values', () => {
 	const hooks = {
-		size: { compact: { '--se-space-compact': '0.375rem' }, comfortable: { '--se-space-comfortable': '0.75rem' } },
+		size: { compact: { '--se-space': '0.375rem' }, comfortable: { '--se-space': '0.75rem' } },
 	};
 	const css = (options: AppearanceHooks = hooks) =>
 		getAppearanceCss(compileAppearance(builtInAxes, {}, options), 'lx');
 
 	test('compile into rules for their axis value, scoped by the theme id like the tokens', () => {
-		const rule = plainRuleOf(css(), '--se-space-compact:0.375rem');
+		const rule = plainRuleOf(css(), '--se-space:0.375rem');
 		expect(rule).toContain('[data-se-theme="lx"][data-se-size="compact"]');
 		expect(rule).toContain(':not([data-se-theme]:not([data-se-theme="lx"])');
-		expect(rule?.endsWith('{--se-space-compact:0.375rem;}')).toBe(true);
-		const scope = scopeRuleOf(css(), '--se-space-compact:0.375rem');
+		expect(rule?.endsWith('{--se-space:0.375rem;}')).toBe(true);
+		const scope = scopeRuleOf(css(), '--se-space:0.375rem');
 		expect(scope).toMatch(/^@scope \(\[data-se-theme="lx"\]\) to \(/);
 		expect(scope).toContain(':scope[data-se-size="compact"]');
 	});
@@ -277,16 +277,11 @@ describe('axis hook values', () => {
 		const tokenRule = at(
 			(line) => !isScopeRule(line) && line.includes('[data-se-size="compact"]') && line.includes('--se-space:'),
 		);
-		const hookRule = at((line) => !isScopeRule(line) && line.includes('--se-space-compact:0.375rem'));
+		const hookRule = at((line) => !isScopeRule(line) && line.includes('--se-space:0.375rem'));
 		expect(tokenRule).toBeGreaterThanOrEqual(0);
 		expect(hookRule).toBeGreaterThan(tokenRule);
 		const scopeLine = lines.find(isScopeRule) ?? '';
-		expect(scopeLine.indexOf('--se-space-compact:0.375rem')).toBeGreaterThan(scopeLine.indexOf('--se-space:var('));
-	});
-
-	test('a hook value sets the token directly too, since it is a property of the same value', () => {
-		const direct = css({ size: { compact: { '--se-space': '0.25rem' } } });
-		expect(declarationsOf(direct, '--se-space:0.25rem')).toBe('{--se-space:0.25rem;}');
+		expect(scopeLine.indexOf('--se-space:0.375rem')).toBeGreaterThan(scopeLine.indexOf('--se-space:var('));
 	});
 
 	test('add nothing when there are none', () => {
@@ -333,6 +328,19 @@ describe('axis hook values', () => {
 		const compiled = compileAppearance([inherited], {}, {});
 		expect(compiled.hooks).toEqual([]);
 		expect(getAppearanceCss(compiled, 'lx')).toBe('');
+	});
+
+	test('reject a property that is not a token of the axis, since a nested theme would inherit it', () => {
+		expect(() =>
+			compileAppearance(builtInAxes, {}, { size: { compact: { '--se-space-compact': '0.375rem' } } }),
+		).toThrowError(
+			/Hook '--se-space-compact' on 'size\.compact' is not a token of axis 'size'\. Tokens: --se-space, --se-font-size, --se-measure, --se-control-height\./,
+		);
+	});
+
+	test('accept a token another value of the axis declares', () => {
+		const { hooks } = compileAppearance([tone], {}, { tone: { neutral: { '--se-accent': '#999' } } });
+		expect(hooks).toEqual([{ axis: 'tone', value: 'neutral', tokens: { '--se-accent': '#999' } }]);
 	});
 
 	test('are held to the token rules of an axis', () => {
