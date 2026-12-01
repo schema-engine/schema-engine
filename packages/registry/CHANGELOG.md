@@ -1,5 +1,81 @@
 # @schema-engine/registry
 
+## 0.7.0
+
+### Minor Changes
+
+- [#477](https://github.com/schema-engine/schema-engine/pull/477) [`15c9959`](https://github.com/schema-engine/schema-engine/commit/15c9959004cabae87d258d51373b27ccc3ef949b) Thanks [@andeeplus](https://github.com/andeeplus)! - `exportTreeSchema` throws for a schema its default `resolve` cannot write, instead of listing it as an open node. A schema with no `~standard.jsonSchema`, such as any `zod/mini` schema, used to be exported as `{ type: 'object', properties: { $type: { const } } }`, so the document accepted anything under that `$type` and nothing said so. The default now throws a `RegistryError` with the new code `'schema-without-json-schema'`, which names the `$type`.
+
+    ```ts
+    import { exportTreeSchema } from '@schema-engine/registry';
+
+    // Before: a zod/mini registration was listed as an open node, silently.
+    exportTreeSchema(registry);
+
+    // After: that call throws RegistryError 'schema-without-json-schema' for the first such $type.
+    // Convert the schemas yourself (Zod's own converter reads classic and mini schemas):
+    exportTreeSchema(registry, {
+    	resolve: (schema, { io, target }) =>
+    		schema instanceof z.core.$ZodType ? z.toJSONSchema(schema, { io, target }) : undefined,
+    });
+
+    // Or keep the open nodes, now on purpose:
+    exportTreeSchema(registry, { resolve: () => undefined });
+    ```
+
+    A `resolve` of your own that returns `undefined` still lists the schema as an open node. Only the default changed.
+
+- [#477](https://github.com/schema-engine/schema-engine/pull/477) [`b150e0a`](https://github.com/schema-engine/schema-engine/commit/b150e0ae706144a37ebac89d793c18b55d4457fa) Thanks [@andeeplus](https://github.com/andeeplus)! - `safeParseTree` gives the same typed `children` on failure as on success, so a check over a document's children is written once. The `children` of a `PartialNode` are the tuple of a `ParsedNode`'s, one `{ keys, nodes }` per declared child path in declaration order, with literal `keys` and `nodes` narrowed by the path's `accepts`. A partial node also has `data`, its composed data, which is `undefined` when something below the node failed; it keeps `output`, its own schema output.
+
+    ```ts
+    import type { ParsedNode, PartialNode } from '@schema-engine/registry';
+
+    // Before: a partial node had untyped children and no data, so each check was written twice.
+    // After: one function reads the success tree and the partial tree.
+    function titles(node: ParsedNode<Registration> | PartialNode<Registration>): string[] {
+    	return node.children.flatMap(({ nodes }) => nodes.flatMap((child) => [child.$type, ...titles(child)]));
+    }
+
+    const result = safeParseTree(registry, document, { accepts: ['page'] });
+    if (result.tree) titles(result.tree);
+    ```
+
+    A check that told the two trees apart with `'data' in node` now sees `data` on both: test `'output' in node` for a partial node. `tree.data` on the failure branch is no longer a type error; it is `undefined` for a node whose subtree failed, and the parsed document exists only when `success` is `true`.
+
+- [#483](https://github.com/schema-engine/schema-engine/pull/483) [`17b345b`](https://github.com/schema-engine/schema-engine/commit/17b345b559964b684f6404b5fb462abd38e7be0e) Thanks [@andeeplus](https://github.com/andeeplus)! - `ExportSchemaContext`, the second argument of the `resolve` option of `exportTreeSchema`, carries the `$type` of the registration whose schema is being written, so a custom `resolve` can name it in the error it throws, as the default does. A `resolve` that destructures only `io` and `target` is unchanged.
+
+    `$type` is required, so code that builds an `ExportSchemaContext` itself, such as a test that calls a `resolve` directly, passes it:
+
+    ```ts
+    // before
+    myResolve(schema, { io: 'input', target: 'draft-2020-12' });
+    // after
+    myResolve(schema, { io: 'input', target: 'draft-2020-12', $type: 'card' });
+    ```
+
+- [#477](https://github.com/schema-engine/schema-engine/pull/477) [`d93d30e`](https://github.com/schema-engine/schema-engine/commit/d93d30e8a816249d526f875875277cfbccd7e333) Thanks [@andeeplus](https://github.com/andeeplus)! - The Schema Engine packages that an app shares between packages are now peer dependencies, so an install holds one copy of each. A second copy of `@schema-engine/registry` would have its own `RegistryError`, so `instanceof RegistryError` failed for an error thrown from the other copy; the layout theme brand already guarded against duplicates for the same reason.
+
+    - `@schema-engine/registry` is a peer dependency of `@schema-engine/layout`, `@schema-engine/actions`, `@schema-engine/forms` and `@schema-engine/forms-radiant`.
+    - `@schema-engine/layout` and `@schema-engine/actions` are peer dependencies of `@schema-engine/forms`.
+    - None of them is a regular dependency any more. Install the packages you use next to the ones they share:
+
+    ```sh
+    # Before: pnpm add @schema-engine/forms zod
+    pnpm add @schema-engine/forms @schema-engine/layout @schema-engine/actions @schema-engine/registry zod
+
+    # Before: pnpm add @schema-engine/layout zod
+    pnpm add @schema-engine/layout @schema-engine/registry zod
+
+    # Before: pnpm add @schema-engine/actions zod
+    pnpm add @schema-engine/actions @schema-engine/registry zod
+    ```
+
+    A renderer takes the same set as `@schema-engine/forms` plus itself: `pnpm add @schema-engine/forms-react @schema-engine/forms @schema-engine/layout @schema-engine/actions @schema-engine/registry react react-dom zod`, and for Radiant `@schema-engine/forms-radiant` with its `@ecopages` packages. `RegistryError` carries no brand: a package manager reports a missing or mismatched peer, which is the install to fix.
+
+### Patch Changes
+
+- [#477](https://github.com/schema-engine/schema-engine/pull/477) [`cd58d28`](https://github.com/schema-engine/schema-engine/commit/cd58d28fbe9bc768243a1ebef9f1a1a56318304e) Thanks [@andeeplus](https://github.com/andeeplus)! - Document how Zod schemas export through `exportTreeSchema`. Classic `zod` carries `~standard.jsonSchema`, `zod/mini` does not, and a classic schema that embeds a mini one (every schema of `@schema-engine/layout` is one) throws in that converter, which Zod keeps partial so an app bundles only the flavour it uses. `z.toJSONSchema` is Zod's complete converter, so the way to export Zod schemas is `resolve: (schema, { io, target }) => (schema instanceof z.core.$ZodType ? z.toJSONSchema(schema, { io, target }) : undefined)`. Zod writes a union of primitives as a `type` list, which strict Ajv refuses unless it is created with `allowUnionTypes: true`. The `hint` of a registry reaches only an unregistered `$type` in a slot without `accepts`, or an accepted `$type` nobody registered.
+
 ## 0.6.0
 
 ### Minor Changes
