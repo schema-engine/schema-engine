@@ -117,6 +117,17 @@ describe('areaClaimIssues', () => {
 		expect(issue?.path).toEqual([0, 'grid', 'responsive', 'md', 'area']);
 	});
 
+	test('points to responsive.default when it overrides the top-level area', () => {
+		const item = { grid: { area: 'a', responsive: { default: { area: 'missing' } } } };
+		expect(areaClaimIssues({ areas: ['a'] }, [item])).toEqual([
+			{
+				path: [0, 'grid', 'responsive', 'default', 'area'],
+				message: "claims area 'missing', which is not in the grid areas (a).",
+			},
+			{ path: ['areas'], message: "area 'a' is not claimed by any item." },
+		]);
+	});
+
 	test('a claim hidden at the breakpoint where it leaves the template is not reported', () => {
 		const grid = { areas: { default: ['a b'], md: ['a'] } };
 		const hidden = { grid: { area: 'b', responsive: { md: { hidden: true } } } };

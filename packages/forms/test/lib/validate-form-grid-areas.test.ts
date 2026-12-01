@@ -108,6 +108,17 @@ describe('named grid areas', () => {
 		expect(attempt).toThrow(/'b'.*'md'.*not in the grid areas \(a, c\)/);
 	});
 
+	test('names the responsive.default area of a field that overrides its top-level one', () => {
+		const field = fieldNamed('b', { area: 'b', responsive: { default: { area: 'missing' } } });
+		const result = engine.safeValidateForm(formWith([...claiming('a'), field], { areas: ['a'] }));
+		expect(result.success ? [] : result.issues.map(({ path, message }) => ({ path, message }))).toEqual([
+			{
+				path: ['steps', 0, 'elements', 1, 'grid', 'responsive', 'default', 'area'],
+				message: expect.stringMatching(/claims area 'missing', which is not in the grid areas \(a\)\.$/),
+			},
+		]);
+	});
+
 	test('rejects an area on a field when the grid draws none', () => {
 		const attempt = () => engine.validateForm(formWith(claiming('a')));
 		expect(attempt).toThrow(/'a'.*'area'.*no 'areas'/);
