@@ -330,17 +330,23 @@ describe('axis token overrides', () => {
 		expect(getAppearanceCss(compiled, 'lx')).toBe('');
 	});
 
-	test('reject a property that is not a token of the axis, since a nested theme would inherit it', () => {
+	test('reject a property that is not a token of the value, since a nested theme would inherit it', () => {
 		expect(() =>
 			compileAppearance(builtInAxes, {}, { size: { compact: { '--se-space-compact': '0.375rem' } } }),
 		).toThrowError(
-			/'--se-space-compact' on 'size\.compact' is not a token of axis 'size'\. Tokens: --se-space, --se-font-size, --se-measure, --se-control-height\./,
+			/'--se-space-compact' on 'size\.compact' is not a token of 'size\.compact'\. Tokens: --se-space, --se-font-size, --se-measure, --se-control-height\./,
 		);
 	});
 
-	test('accept a token another value of the axis declares', () => {
-		const { tokenOverrides } = compileAppearance([tone], {}, { tone: { neutral: { '--se-accent': '#999' } } });
-		expect(tokenOverrides).toEqual([{ axis: 'tone', value: 'neutral', tokens: { '--se-accent': '#999' } }]);
+	test('reject a token only another value of the axis declares, since a nested theme picking this value would inherit it', () => {
+		expect(() => compileAppearance([tone], {}, { tone: { neutral: { '--se-accent': '#999' } } })).toThrowError(
+			/'--se-accent' on 'tone\.neutral' is not a token of 'tone\.neutral'\. Tokens: \(none\)\./,
+		);
+	});
+
+	test('accept a token the value itself declares', () => {
+		const { tokenOverrides } = compileAppearance([tone], {}, { tone: { brand: { '--se-accent': '#999' } } });
+		expect(tokenOverrides).toEqual([{ axis: 'tone', value: 'brand', tokens: { '--se-accent': '#999' } }]);
 	});
 
 	test('are held to the token rules of an axis', () => {

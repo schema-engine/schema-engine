@@ -294,9 +294,10 @@ export type AppearanceInput<TAxes extends Record<string, string>> = { readonly [
  * Token values a theme sets on an axis value, keyed by axis name and then value name.
  *
  * @remarks
- * Typed by the axes of the theme, so a misspelled axis or value is a type error. Each token must be one the axis
- * declares on some value: a theme sets those on every element it picks a value on, so a theme nested below another
- * replaces them with its own, while any other property would reach the nested theme through inheritance.
+ * Typed by the axes of the theme, so a misspelled axis or value is a type error. Each token must be one the overridden
+ * value itself declares: a theme sets those on every element it picks that value on, so a theme nested below another
+ * redeclares them and isolates them, while any other property would reach the nested theme through inheritance. A
+ * value that should isolate a token declares it, and the default value sets it to `initial`.
  */
 export type AppearanceTokenOverrides<TAxes extends Record<string, string> = Record<string, string>> = {
 	readonly [A in keyof TAxes]?: { readonly [V in TAxes[A]]?: AppearanceTokens };
@@ -373,7 +374,7 @@ export function getAppearanceCss(appearance: CompiledAppearance, themeId: string
  * the rules {@link defineAxis} states. Throws on an invalid axis and on one named in `reservedNames`.
  *
  * The token overrides are held to the same token rules and must name an axis of the theme, one of its values and tokens
- * of that axis (a token any of its values declares).
+ * of that value (a token the value itself declares).
  * They compile in the order of the axes, their values and the token names (by code unit, never by the
  * runtime's locale), whatever order the author wrote them in, so equal overrides give an equal stylesheet and id.
  */
@@ -414,7 +415,6 @@ function compileTokenOverrides(registry: AxisRegistry, overrides: AppearanceToke
 				`Unknown appearance axis '${axisName}' in tokens. Declared axes: ${registry.keys().join(', ')}.`,
 			);
 		}
-		const axisTokens = new Set(Object.values(axis.values).flatMap((tokens) => Object.keys(tokens)));
 		for (const [value, tokens] of Object.entries(values ?? {})) {
 			if (!Object.hasOwn(axis.values, value)) {
 				throw new Error(
@@ -422,10 +422,11 @@ function compileTokenOverrides(registry: AxisRegistry, overrides: AppearanceToke
 				);
 			}
 			assertValidTokens(`${axisName}.${value}`, tokens ?? {});
+			const valueTokens = Object.keys(axis.values[value] ?? {});
 			for (const token of Object.keys(tokens ?? {})) {
-				if (!axisTokens.has(token)) {
+				if (!valueTokens.includes(token)) {
 					throw new Error(
-						`'${token}' on '${axisName}.${value}' is not a token of axis '${axisName}'. Tokens: ${[...axisTokens].join(', ') || '(none)'}.`,
+						`'${token}' on '${axisName}.${value}' is not a token of '${axisName}.${value}'. Tokens: ${valueTokens.join(', ') || '(none)'}.`,
 					);
 				}
 			}
