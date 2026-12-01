@@ -12,7 +12,7 @@ import { createLayoutTheme } from '@schema-engine/layout';
 const theme = createLayoutTheme({
 	grid: { tracks: { min: '6rem', gap: '0.5rem', counts: { sm: 5, md: 7, lg: 9, xl: 11, '2xl': 13 } } },
 });
-const grid = { columns: 'tracks' } as const;
+const grid = { columns: 'tracks', gap: 'compact' } as const;
 ```
 
 A grid with `columns: 'tracks'` under a theme that declares no `tracks` stays at one track, and `gridTracksIssues(grid, theme.grid)` reports it.

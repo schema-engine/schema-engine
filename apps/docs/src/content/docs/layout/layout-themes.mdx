@@ -78,7 +78,7 @@ This retunes the spacing of the compact and comfortable values for this theme on
 
 Spans clamp to the number of tracks a grid has, and a numeric `columns` is the only grid that says how many. When the tracks are meant to be at least `6rem` wide and a grid should have as many as fit, declare the tracks once and let the theme derive both the breakpoints and the counts:
 
-```ts
+```ts title="tracks-theme.ts"
 import { createLayoutTheme } from '@schema-engine/layout';
 
 export const theme = createLayoutTheme({
@@ -90,15 +90,15 @@ export const theme = createLayoutTheme({
 
 Each breakpoint starts at the width its tracks need, `n * min + (n - 1) * gap`: here `sm` is `32rem`, `md` `45rem`, `lg` `58rem`, `xl` `71rem` and `2xl` `84rem`. A grid opts in with `columns: 'tracks'`, and has one track below `sm`, five from `sm`, seven from `md`, and so on, so a `span` clamps to the count of the width the grid is at:
 
-```ts
-export const grid = { columns: 'tracks' } as const;
+```ts title="tracks-grid.ts"
+export const grid = { columns: 'tracks', gap: 'compact' } as const;
 export const fields = [
 	{ $type: 'input', id: 'title', name: 'title', grid: { span: 'all' } },
 	{ $type: 'input', id: 'osc', name: 'osc', grid: { span: 4 } },
 ];
 ```
 
-A grid either follows the theme's tracks or sets its own `columns`; a grid that sets a number or `'auto'` keeps that meaning, and `columns: 'tracks'` can start or stop at any breakpoint of `responsive`. A theme has one set of breakpoint widths, from one source, so `tracks` and `breakpoints` cannot be combined (a type error, and a throw). `min` and `gap` are px, rem or em lengths in one unit, not `var()` or `calc()`, since the widths are computed and never converted between units (which would fix a root font size): a zero gap is `'0rem'` beside a `rem` min, and `min` and `gap` in different units throw. `min` is longer than zero, and a count is a whole number never lower than the count of the breakpoint before; the theme throws otherwise. `gap` is a static length: the largest gap the grid renders, so a grid whose gap token is smaller at a narrow width still has room for that gap at the width where it gets its next track. A grid that sets `columns: 'tracks'` under a theme with no `tracks` has no count to follow and stays at one track. `validateForm` reports it at the `columns` key the form or step grid wrote; a domain without forms calls `gridTracksIssues(grid, theme.grid)` for the same check.
+A grid either follows the theme's tracks or sets its own `columns`; a grid that sets a number or `'auto'` keeps that meaning, and `columns: 'tracks'` can start or stop at any breakpoint of `responsive`. A theme has one set of breakpoint widths, from one source, so `tracks` and `breakpoints` cannot be combined (a type error, and a throw). `min` and `gap` are px, rem or em lengths in one unit, not `var()` or `calc()`, since the widths are computed and never converted between units (which would fix a root font size): a zero gap is `'0rem'` beside a `rem` min, and `min` and `gap` in different units throw. `min` is longer than zero, and a count is a whole number never lower than the count of the breakpoint before; the theme throws otherwise. `gap` is a static length: the largest gap the grid renders, so a grid whose gap token is smaller at a narrow width still has room for that gap at the width where it gets its next track. A grid that renders a wider gap than `tracks.gap` has tracks narrower than `min` where each count starts, so pick a gap token that never exceeds it: the grid above picks `compact`, `0.5rem` by default, where the `default` token falls back to `1rem`. A grid that sets `columns: 'tracks'` under a theme with no `tracks` has no count to follow and stays at one track. `validateForm` reports it at the `columns` key the form or step grid wrote; a domain without forms calls `gridTracksIssues(grid, theme.grid)` for the same check.
 
 ## Inline or compiled
 
