@@ -14,4 +14,4 @@ const theme = createLayoutTheme();
 const Appearance = createAppearanceSchema(theme);
 ```
 
-Passing the axis registry (`theme.appearance`) still works and is typed by axis name only.
+Passing the axis registry (`theme.appearance`) still returns the strict object schema it did, typed by axis name only, so `z.extend` and `.shape` keep working on it.

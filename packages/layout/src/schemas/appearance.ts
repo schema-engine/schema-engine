@@ -18,8 +18,8 @@ export type AppearanceConfig = z.infer<typeof AppearanceConfigSchema>;
  * rejected.
  *
  * @param source The theme, whose axes type the schema's output as `AppearanceInput` (a pick of
- * `BuiltInAppearanceAxes` for a theme with the built-in axes); or an axis registry, whose pick is
- * typed by axis name only.
+ * `BuiltInAppearanceAxes` for a theme with the built-in axes); or an axis registry, which returns the
+ * strict object schema, keyed by axis name only, that `z.extend` and `.shape` take.
  * @param supported Restricts the schema to the axes one owner declares; omit it for an owner that
  * accepts every axis of the theme (the document and its steps). An empty list is a closed object
  * with no axes. A name the theme does not hold is skipped, since an engine rejects it when it builds.
@@ -38,7 +38,7 @@ export function createAppearanceSchema<TAxes extends Record<string, string>>(
 export function createAppearanceSchema(
 	source: AxisRegistry,
 	supported?: readonly string[],
-): z.ZodMiniType<AppearanceInput<Record<string, string>>>;
+): z.ZodMiniObject<Record<string, z.ZodMiniOptional<z.ZodMiniEnum<Record<string, string>>>>, z.core.$strict>;
 export function createAppearanceSchema(source: LayoutTheme | AxisRegistry, supported?: readonly string[]) {
 	const axes = isLayoutTheme(source) ? source.appearance : source;
 	const entries = axes

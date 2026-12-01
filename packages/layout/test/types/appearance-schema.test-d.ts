@@ -29,5 +29,10 @@ const tonedPick = z.parse(createAppearanceSchema(toned, ['tone']), { tone: 'bran
 expectTypeOf(tonedPick.tone).toEqualTypeOf<'neutral' | 'brand' | undefined>();
 expectTypeOf(tonedPick.size).toEqualTypeOf<'compact' | 'default' | 'comfortable' | undefined>();
 
-const registryPick = z.parse(createAppearanceSchema(builtIn.appearance), {});
-expectTypeOf(registryPick).toEqualTypeOf<AppearanceInput<Record<string, string>>>();
+const registrySchema = createAppearanceSchema(builtIn.appearance);
+expectTypeOf(registrySchema.shape).toEqualTypeOf<
+	Record<string, z.ZodMiniOptional<z.ZodMiniEnum<Record<string, string>>>>
+>();
+const extended = z.extend(registrySchema, { note: z.string() });
+expectTypeOf(extended.shape.note).toEqualTypeOf<z.ZodMiniString<string>>();
+expectTypeOf(z.parse(registrySchema, {})).toEqualTypeOf<Record<string, string | undefined>>();
