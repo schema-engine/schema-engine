@@ -71,7 +71,9 @@ export type CssVariables = {
  * width its tracks need, and a grid with `columns: 'tracks'` has `n` tracks from there. Below the first
  * breakpoint a grid has one track. `min` and `gap` are px, rem or em lengths in one unit (a zero gap too, such
  * as `'0rem'`), not `var()` or `calc()`, since the widths are computed here and never converted between units, which
- * would fix a root font size. `gap` is a static length: the largest gap the grid
+ * would fix a root font size. In media mode the widths hold when the root font size is the browser default, because a
+ * media query resolves `rem` and `em` against the browser's initial font size, not the `html` font size; container
+ * mode resolves `rem` against the root font size. `gap` is a static length: the largest gap the grid
  * renders, which is the one the widths must make room for, whatever a token resolves to at a narrower width.
  */
 export interface GridTracksOptions {
