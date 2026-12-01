@@ -346,7 +346,7 @@ describe('named widths keep their layout', () => {
 
 describe('a grid that follows the tracks of its theme', () => {
 	const themeGrid = {
-		tracks: { min: '6rem', gap: '0px', counts: { sm: 5, md: 7, lg: 9, xl: 11, '2xl': 13 } },
+		tracks: { min: '6rem', gap: '0rem', counts: { sm: 5, md: 7, lg: 9, xl: 11, '2xl': 13 } },
 	} as const satisfies GridThemeOptions;
 	const grid = { ...NO_GAP, columns: 'tracks' } as const satisfies GridLayoutConfig;
 	const items: Item[] = [{ grid: { span: 'all' } }, { grid: { span: 20 } }, { grid: { span: 2 } }];

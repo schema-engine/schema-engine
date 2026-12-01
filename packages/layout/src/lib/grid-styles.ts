@@ -69,14 +69,15 @@ export type CssVariables = {
  * @remarks
  * Each breakpoint width is derived as `n * min + (n - 1) * gap` for its count `n`, so a breakpoint starts at the
  * width its tracks need, and a grid with `columns: 'tracks'` has `n` tracks from there. Below the first
- * breakpoint a grid has one track. `min` and `gap` are px, rem or em lengths, not `var()` or `calc()`, since
- * the widths are computed here and compared at a 16px root. `gap` is a static length: the largest gap the grid
+ * breakpoint a grid has one track. `min` and `gap` are px, rem or em lengths in one unit (a zero gap too, such
+ * as `'0rem'`), not `var()` or `calc()`, since the widths are computed here and never converted between units, which
+ * would fix a root font size. `gap` is a static length: the largest gap the grid
  * renders, which is the one the widths must make room for, whatever a token resolves to at a narrower width.
  */
 export interface GridTracksOptions {
 	/** The narrowest a track may be, such as `'6rem'`; longer than zero. */
 	readonly min: string;
-	/** The static gap between tracks, such as `'0.5rem'`: the largest gap the grid renders. */
+	/** The static gap between tracks, such as `'0.5rem'`, in the unit of `min`: the largest gap the grid renders. */
 	readonly gap: string;
 	/** Tracks from each breakpoint up: a whole number of at least one for every breakpoint, never fewer than the one before. */
 	readonly counts: Readonly<Record<GridBreakpointToken, number>>;
@@ -325,10 +326,15 @@ function parseLength(name: string, length: unknown): { value: number; unit: CssL
 
 /** Checks a track declaration and puts its counts in breakpoint order, so equal declarations are one theme. */
 function resolveTracks(tracks: GridTracksOptions): GridTracksOptions {
-	if (parseLength('tracks.min', tracks.min).value === 0) {
+	const min = parseLength('tracks.min', tracks.min);
+	if (min.value === 0) {
 		throw new Error(`Grid theme tracks.min must be longer than zero; received '${tracks.min}'.`);
 	}
-	parseLength('tracks.gap', tracks.gap);
+	if (parseLength('tracks.gap', tracks.gap).unit !== min.unit) {
+		throw new Error(
+			`Grid theme tracks.min ('${tracks.min}') and tracks.gap ('${tracks.gap}') must use one unit, so the breakpoints are computed without converting between px and rem or em; write the gap in ${min.unit}.`,
+		);
+	}
 	let previous: { token: GridBreakpointToken; count: number } | undefined;
 	const counts = Object.fromEntries(
 		BREAKPOINT_ORDER.map((token) => {
@@ -350,24 +356,15 @@ function resolveTracks(tracks: GridTracksOptions): GridTracksOptions {
 	return { min: tracks.min, gap: tracks.gap, counts };
 }
 
-/**
- * The width at which each breakpoint starts: its tracks and the gaps between them.
- *
- * @remarks
- * In the unit of `min` and `gap` when they share one, else in px at a 16px root, so the result is a length
- * {@link assertBreakpointOrder} can compare.
- */
+/** The width at which each breakpoint starts, its tracks and the gaps between them, in the unit `min` and `gap` share. */
 function deriveBreakpoints({ min, gap, counts }: GridTracksOptions): Record<GridBreakpointToken, string> {
-	const trackLength = parseLength('tracks.min', min);
-	const gapLength = parseLength('tracks.gap', gap);
-	const unit = trackLength.unit === gapLength.unit ? trackLength.unit : 'px';
-	const toUnit = ({ value, unit: from }: { value: number; unit: CssLengthUnit }) =>
-		unit === from ? value : value * ROOT_FONT_PX;
+	const track = parseLength('tracks.min', min);
+	const between = parseLength('tracks.gap', gap);
 	return Object.fromEntries(
 		BREAKPOINT_ORDER.map((token) => {
 			const count = counts[token];
-			const width = count * toUnit(trackLength) + (count - 1) * toUnit(gapLength);
-			return [token, `${Number(width.toFixed(4))}${unit}`];
+			const width = count * track.value + (count - 1) * between.value;
+			return [token, `${Number(width.toFixed(4))}${track.unit}`];
 		}),
 	) as Record<GridBreakpointToken, string>;
 }
