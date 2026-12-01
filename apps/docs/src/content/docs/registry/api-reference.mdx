@@ -86,6 +86,7 @@ type RegistryErrorCode =
 	| 'schema-changes-type'
 	| 'schema-breaks-child-path'
 	| 'unreachable-child-path'
+	| 'schema-without-json-schema'
 	| 'unknown-accepted-type'
 	| 'definition-name-clash'
 	| 'invalid-declaration';
@@ -109,7 +110,7 @@ declare class RegistryError extends Error {
 }
 ```
 
-What `createRegistry` and `bindRegistry` throw when the registrations or bindings break a rule, what `safeParseTree` throws when a schema contradicts its registration, and what `exportTreeSchema` throws when it cannot write a slot. Branch on `code`, not on `message`: the message is written for people and may be reworded, the codes stay. Every error carries `$type`, and `kind` too unless a parse went through a lookup that is no registry (a function over several registries has no label). A code that needs more to describe the mistake sets it as well, so a tool can point at the registration, or write the message again in another language, without parsing the message.
+What `createRegistry` and `bindRegistry` throw when the registrations or bindings break a rule, what `safeParseTree` throws when a schema contradicts its registration, and what `exportTreeSchema` throws when it cannot write a schema or a slot. Branch on `code`, not on `message`: the message is written for people and may be reworded, the codes stay. Every error carries `$type`, and `kind` too unless a parse went through a lookup that is no registry (a function over several registries has no label). A code that needs more to describe the mistake sets it as well, so a tool can point at the registration, or write the message again in another language, without parsing the message.
 
 | Code                           | Thrown when                                                                                                                                                                                                              | Details besides `kind` and `$type`  |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------- |
@@ -124,6 +125,7 @@ What `createRegistry` and `bindRegistry` throw when the registrations or binding
 | `'schema-changes-type'`        | `safeParseTree` parsed a node whose schema returned an output that is no plain object with the node's own `$type`                                                                                                        |                                     |
 | `'schema-breaks-child-path'`   | `safeParseTree` parsed a node whose schema returned an output that does not keep a child path as the document has it                                                                                                     | `childPath`                         |
 | `'unreachable-child-path'`     | `exportTreeSchema` found no slot for a child path in a registration's JSON Schema: not declared, behind `allOf`, a `$ref` or a union, inside an `$id` (`id` for draft-04) of its own, or not an object, an array or open | `childPath`                         |
+| `'schema-without-json-schema'` | `exportTreeSchema`, with its default `resolve`, met a registration whose schema sets no `~standard.jsonSchema`; pass a `resolve`, or `resolve: () => undefined` to list it as an open node                               |                                     |
 | `'unknown-accepted-type'`      | `exportTreeSchema` got a lookup that lacks a `$type` a child path accepts                                                                                                                                                | `childPath`, and `key`, the `$type` |
 | `'definition-name-clash'`      | A definition a schema brought along takes the name of a `$type` or of another definition                                                                                                                                 | `key`, the name; `$type`, the owner |
 | `'invalid-declaration'`        | A domain package refuses a declaration of a registration other than its child paths                                                                                                                                      | None; `$type` is the registration   |
@@ -251,7 +253,7 @@ export function describeNode(node: unknown): string {
 
 `accepts` is checked before the lookup, so a `$type` outside the list is not accepted whether or not it is registered, and the issue names what would fit; an accepted `$type` nothing registers stays `registry/unregistered-type`.
 
-`hint` is optional: a sentence that follows the message of a `$type` `get` does not answer, such as where to register it. With `hint: 'Register it with defineBadge.'`, an unregistered `chip` is `No registration for $type 'chip'. Register it with defineBadge.`. `kind` is the registry's label, the one used in errors, which a registry of either kind has; `safeParseTree` names it in the `RegistryError` it throws.
+`hint` is optional: a sentence that follows the message of a `$type` `get` does not answer, such as where to register it. It reaches only `registry/unregistered-type`, so it shows for an unregistered `$type` in a slot with no `accepts`, or for an accepted `$type` nobody registered, and never for a `$type` a closed `accepts` list refuses, whose issue names the list instead. With `hint: 'Register it with defineBadge.'`, an unregistered `chip` is `No registration for $type 'chip'. Register it with defineBadge.`. `kind` is the registry's label, the one used in errors, which a registry of either kind has; `safeParseTree` names it in the `RegistryError` it throws.
 
 `unregisteredTypeMessage(type, hint?)` writes that message, for a caller that has to throw for the same case instead of returning an issue.
 
@@ -299,6 +301,7 @@ type PartialNode<TAll, TRegistration = TAll> = {
 	$type: TRegistration['$type'];
 	registration: TRegistration;
 	output: StandardSchemaV1.InferOutput<TRegistration['schema']>;
+	data: NodeData<TAll, TRegistration> | undefined;
 	path: ReadonlyArray<PropertyKey | { key: PropertyKey }>;
 	children: readonly { keys: readonly string[]; nodes: readonly PartialNode<TAll>[] }[];
 };
@@ -308,7 +311,7 @@ Checks a whole document without throwing for a bad document. Every node goes thr
 
 The result is `{ success: true, tree }`, or `{ success: false, issues, tree? }` with every issue and the nodes that parsed. There is no top-level `data`: `tree.data` is the whole parsed document, and the `data` of every `ParsedNode` is that node's composed data, the same object its parent's data holds at that position. `tree.data` is each node's schema output, defaults and transforms applied, with the children's data at each child path, in document order.
 
-On failure, `tree` is a `PartialNode`, present exactly when the root's own schema passed (absent when the root failed, was not accepted or has no registration). It holds every node whose own schema passed and whose parent was kept: a node that failed is left out and its children are not walked, and a child its slot does not accept and the repeat of a cycle are left out too. A partial node has `output`, its own schema output (what `safeParseNode` returned), and no `data`: the parsed document exists only when there are no issues, so reading `tree.data` on the failure branch is a type error. A slot of `output` holds what the document had there, so read the children from `children`, never from `output`. `children` has one `{ keys, nodes }` entry per declared child path, in declaration order, with the kept children in document order, each with its own `path`; a failed child is missing, so the issues say where it was. A child is any `PartialNode<TAll>`, narrowed by its `$type`, not by `accepts`. A `RegistryError` still throws, partial walk or not. See [Check what parsed when the document has issues](/docs/registry/resolve-a-document#check-what-parsed-when-the-document-has-issues).
+On failure, `tree` is a `PartialNode`, present exactly when the root's own schema passed (absent when the root failed, was not accepted or has no registration). It holds every node whose own schema passed and whose parent was kept: a node that failed is left out and its children are not walked, and a child its slot does not accept and the repeat of a cycle are left out too. A partial node has what a `ParsedNode` has, and `output`, its own schema output (what `safeParseNode` returned). Its `data` is `undefined` when something below the node failed, was pruned or was no node, since the parsed document exists only when there are no issues; a node whose subtree parsed has the `data` a success tree would give it. A slot of `output` holds what the document had there, so read the children from `children`, never from `output`. `children` has one `{ keys, nodes }` entry per declared child path, in declaration order, with the kept children in document order, each with its own `path`; a failed child is missing, so the issues say where it was. Its type is a `ParsedNode`'s, so one function over `children` reads the success tree and the partial tree alike, and a document's children are walked that way on both branches. A `RegistryError` still throws, partial walk or not. See [Check what parsed when the document has issues](/docs/registry/resolve-a-document#check-what-parsed-when-the-document-has-issues).
 
 `children` has one entry per child path the registration declares, in declaration order, `nodes` empty when the node holds none there. Find an entry by comparing its `keys` element by element (`children.find(({ keys }) => keys.length === 2 && keys[0] === 'engine' && keys[1] === 'controls')?.nodes`), never by index and never by joining them, since `['engine.controls']` and `['engine', 'controls']` are two paths; code that names a position reads `data`, which is typed per path. For a registry typed by its registrations, the root narrows when `accepts` is a literal list (not when the options type only may have `accepts`, and not for `{ path }` alone), `data` types each child path by what the path accepts (a list stays a list, optional stays optional, an `unknown` slot becomes `child | child[] | undefined`, and `null` is removed from a nullable slot), and the `nodes` of each `children` entry are typed by its `accepts`. A registry typed as `BaseRegistration` keeps `data: unknown`. An `accepts` name the lookup lacks is a type error (`acceptsUnknownType: 'knob'`), and so is a registration whose schema output declares no `$type` (`schemaOutputWithoutType: 'card'`). Two registries in one lookup share one `$type` namespace: the lookup decides which wins when both answer (`a.get(type) ?? b.get(type)` prefers `a`).
 
@@ -365,7 +368,7 @@ interface ExportTreeSchemaOptions {
 	/** Writes one registration's schema as JSON Schema, or returns `undefined`. Default: its `~standard.jsonSchema`. */
 	readonly resolve?: (
 		schema: StandardSchemaV1,
-		context: { io: 'input' | 'output'; target: 'draft-2020-12' | 'draft-07' },
+		context: { $type: string; io: 'input' | 'output'; target: 'draft-2020-12' | 'draft-07' },
 	) => JSONSchemaObject | undefined;
 }
 
@@ -377,7 +380,17 @@ type JSONSchemaTarget = 'draft-2020-12' | 'draft-07' | 'draft-04' | 'openapi-3.0
 
 Writes the JSON Schema of a whole tree of registrations, composed at the JSON Schema level, independent of the validator. `lookup` is a registry of either kind or a list of registries; when two list a `$type`, the first wins. The result is `{ $schema, $defs, anyOf }`: one definition per `$type` under `$defs` (`definitions` for a `'draft-07'` target), and the root as the union of `accepts`, or of every `$type`. A `$ref` writes the `$type` as a JSON Pointer token: `~` as `~0`, `/` as `~1`, and the rest percent-encoded.
 
-Each registration's schema is written by `resolve`, by default `readStandardJSONSchema(schema)?.[io]({ target })`, so a schema library that implements Standard JSON Schema needs nothing here, and the registry depends on no validator. A schema `resolve` returns `undefined` for (Zod Mini, by default) is the open fallback: an object with its `$type` and the `properties` chain of each child path, ending in the open form of a slot.
+Each registration's schema is written by `resolve(schema, { $type, io, target })`, where `$type` is the registration's, by default the schema's own `~standard.jsonSchema` (`readStandardJSONSchema(schema)`), so a schema library that implements Standard JSON Schema needs nothing here, and the registry depends on no validator. A schema the default cannot read, one without `~standard.jsonSchema`, throws a `RegistryError` with code `'schema-without-json-schema'` that names its `$type`, since the document would otherwise accept anything there without a sign. A `resolve` that returns `undefined` for a schema lists it as an open node on purpose: an object with its `$type` and the `properties` chain of each child path, ending in the open form of a slot, and `resolve: () => undefined` lists every node so.
+
+What the default reads, for Zod:
+
+| Schema                                                                        | `~standard.jsonSchema`                                 | Default export                        |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------- |
+| Classic `zod`                                                                 | Provided                                               | Written in full                       |
+| `zod/mini`                                                                    | None                                                   | Throws `'schema-without-json-schema'` |
+| A classic schema that embeds a `zod/mini` one (every schema of layout is one) | Provided, but Zod's converter throws for the mini part | Throws, from Zod's converter          |
+
+Zod keeps the converter behind `~standard.jsonSchema` partial on purpose, so an app that uses one flavour bundles only that flavour's converters. Its complete converter is `z.toJSONSchema`, which writes all three, so the way to export Zod schemas is a `resolve` that calls it, as [the example](/docs/registry/resolve-a-document#the-json-schema-of-the-document) does: `(schema, { io, target }) => (schema instanceof z.core.$ZodType ? z.toJSONSchema(schema, { io, target }) : undefined)`. `resolve` receives any Standard Schema, so `instanceof` narrows it to a Zod schema, and `undefined` lists a schema that is not Zod as an open node, explicitly. Zod writes a union of primitives as a `type` list (`type: ['string', 'number', 'boolean']`), which is valid JSON Schema, but strict Ajv refuses it unless it is created with `allowUnionTypes: true`.
 
 Then each child path is replaced, and only its slot, so `required`, `minItems`, `maxItems` and the sibling keys stay as the schema wrote them:
 
@@ -568,11 +581,11 @@ interface JSONSchemaEmbedder {
 
 ### Fall back to Standard JSON Schema
 
-`readStandardJSONSchema` returns the `~standard.jsonSchema` converter of a schema, or `undefined` when it has none, which is what the default `resolve` of `exportTreeSchema` reads. A `resolve` that converts Zod Mini itself and keeps the default for every other library:
+`readStandardJSONSchema` returns the `~standard.jsonSchema` converter of a schema, or `undefined` when it has none, which is what the default `resolve` of `exportTreeSchema` reads. A `resolve` that converts Zod itself and reads every other library's converter as the default does, throwing for a schema that has none instead of listing it as an open node:
 
 ```ts title="document-schema.ts"
 import * as z from 'zod/mini';
-import { createRegistry, exportTreeSchema } from '@schema-engine/registry';
+import { createRegistry, exportTreeSchema, type ExportTreeSchemaOptions } from '@schema-engine/registry';
 import { readStandardJSONSchema } from '@schema-engine/registry/json-schema';
 
 const blocks = createRegistry('Block', [
@@ -584,13 +597,17 @@ const blocks = createRegistry('Block', [
 	},
 ]);
 
-export const documentSchema = exportTreeSchema(blocks, {
-	resolve: (schema, { io, target }) =>
-		schema instanceof z.core.$ZodType
-			? z.toJSONSchema(schema, { io, target })
-			: readStandardJSONSchema(schema)?.[io]({ target }),
-});
+export const resolve: ExportTreeSchemaOptions['resolve'] = (schema, { $type, io, target }) => {
+	if (schema instanceof z.core.$ZodType) return z.toJSONSchema(schema, { io, target });
+	const converter = readStandardJSONSchema(schema);
+	if (converter === undefined) throw new Error(`The schema of '${$type}' sets no ~standard.jsonSchema.`);
+	return converter[io]({ target });
+};
+
+export const documentSchema = exportTreeSchema(blocks, { resolve });
 ```
+
+The `context` of `resolve` carries the `$type` of the registration being written, so the error names it, as the default's `RegistryError` does. Return `undefined` instead of throwing only for a node you mean to leave open.
 
 ### Write the JSON Schema of your own domain
 

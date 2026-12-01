@@ -28,6 +28,8 @@ type TreeSchemaTarget = Extract<JSONSchemaTarget, 'draft-2020-12' | 'draft-07'>;
 
 /** What a `resolve` function is told about the export it takes part in. */
 export interface ExportSchemaContext {
+	/** The `$type` of the registration whose schema is being written, to name in an error. */
+	readonly $type: string;
 	/** `'input'` is the authored shape, `'output'` the parsed one. */
 	readonly io: 'input' | 'output';
 	/** The target the document is written for. */
@@ -54,14 +56,22 @@ export interface ExportTreeSchemaOptions {
 	 */
 	readonly target?: TreeSchemaTarget;
 	/**
-	 * Writes the JSON Schema of one registration's schema, or returns `undefined` for a schema it cannot write.
+	 * Writes the JSON Schema of one registration's schema, or returns `undefined` to list it as an open node.
 	 *
 	 * @remarks
 	 * The default reads `~standard.jsonSchema`, so any schema library that implements Standard JSON Schema exports
-	 * without a function here. Pass one for a library that does not, or to prefer another converter, Zod's own say:
-	 * `(schema, { io, target }) => z.toJSONSchema(schema, { io, target })`. The registry takes no validator dependency.
-	 * A schema that resolves to `undefined` is listed by an open object, as {@link exportTreeSchema} explains. The
-	 * result is not changed.
+	 * without a function here, and a schema that has none makes the export throw, naming its `$type`, instead of
+	 * writing a document that accepts anything there. Pass a `resolve` for a library that does not provide it, or to
+	 * prefer another converter, and name `context.$type` in an error it throws, as the default does. The registry takes no
+	 * validator dependency.
+	 *
+	 * Classic Zod provides `~standard.jsonSchema`, `zod/mini` does not, and a classic schema that embeds a `zod/mini`
+	 * one (every schema of `@schema-engine/layout`) throws in that converter, which Zod keeps partial so an app bundles
+	 * only the flavour it uses. `z.toJSONSchema`, Zod's complete converter, reads all three:
+	 * `(schema, { io, target }) => (schema instanceof z.core.$ZodType ? z.toJSONSchema(schema, { io, target }) : undefined)`.
+	 *
+	 * A schema that resolves to `undefined` is listed by an open object, as {@link exportTreeSchema} explains:
+	 * `resolve: () => undefined` lists every node open, on purpose. The result is not changed.
 	 */
 	readonly resolve?: (schema: StandardSchemaV1, context: ExportSchemaContext) => JSONSchemaObject | undefined;
 }
@@ -71,8 +81,22 @@ const DIALECTS: Readonly<Record<TreeSchemaTarget, string>> = {
 	'draft-07': 'http://json-schema.org/draft-07/schema#',
 };
 
-function defaultResolve(schema: StandardSchemaV1, { io, target }: ExportSchemaContext): JSONSchemaObject | undefined {
-	return readStandardJSONSchema(schema)?.[io]({ target });
+/**
+ * Writes a registration's schema through its own `~standard.jsonSchema`.
+ *
+ * @throws {RegistryError} Code `'schema-without-json-schema'` when the schema sets none, since the document would
+ * otherwise accept anything under the `$type` without a sign
+ */
+function defaultResolve(schema: StandardSchemaV1, { $type, io, target }: ExportSchemaContext): JSONSchemaObject {
+	const converter = readStandardJSONSchema(schema);
+	if (converter === undefined) {
+		throw new RegistryError(
+			'schema-without-json-schema',
+			`The schema of '${$type}' sets no ~standard.jsonSchema, so the export cannot write it. Pass a resolve that converts it, or resolve: () => undefined to list '${$type}' as an open node.`,
+			{ $type },
+		);
+	}
+	return converter[io]({ target });
 }
 
 function isLookupList(lookup: ExportLookup | readonly ExportLookup[]): lookup is readonly ExportLookup[] {
@@ -125,7 +149,8 @@ function unreachableSlot($type: string, keys: readonly string[]): RegistryError 
  * {@link ExportTreeSchemaOptions}
  * @returns One document, `{ $schema, $defs, anyOf }`: a definition per `$type` under `$defs` (`definitions` for a
  * draft-07 target), and the root as the union of the root's accepted `$type`s
- * @throws {RegistryError} Code `'unreachable-child-path'` when a slot cannot be found where a registration's JSON
+ * @throws {RegistryError} Code `'schema-without-json-schema'` when the default `resolve` meets a schema that sets no
+ * `~standard.jsonSchema`, `'unreachable-child-path'` when a slot cannot be found where a registration's JSON
  * Schema declares it, `'unknown-accepted-type'` when a child path accepts a `$type` the lookup lacks, and
  * `'definition-name-clash'` when a definition a schema brought along takes the name of a `$type` or of another definition
  * @throws {Error} When `target` is not `'draft-2020-12'` or `'draft-07'`, before any schema is read, when the lookup
@@ -133,9 +158,10 @@ function unreachableSlot($type: string, keys: readonly string[]): RegistryError 
  *
  * @remarks
  * Each registration's schema is written by `options.resolve`, by default the schema's own `~standard.jsonSchema`, so
- * Zod, Valibot, ArkType and a hand-written schema export the same way and the registry depends on none of them. A
- * schema it cannot write (`resolve` returns `undefined`) is listed by an open object that holds its `$type` and its child
- * paths, so the document still shows where children go.
+ * any schema library that provides it exports the same way and the registry depends on none of them. A schema that
+ * sets none makes the default throw, since the document would accept anything under its `$type`. A `resolve` that
+ * returns `undefined` lists the schema by an open object that holds its `$type` and its child paths, so the document
+ * still shows where children go: pass `resolve: () => undefined` for that on purpose.
  *
  * Each child path is then replaced in the definition, and only the slot: `required`, `minItems` and `maxItems`, and the
  * sibling keys stay as the registration's schema wrote them. The slot takes the union of the path's `accepts` as
@@ -165,7 +191,7 @@ export function exportTreeSchema(
 	lookup: ExportLookup | readonly ExportLookup[],
 	options: ExportTreeSchemaOptions = {},
 ): JSONSchemaObject {
-	const { accepts, io = 'input', target = 'draft-2020-12', resolve = defaultResolve } = options;
+	const { accepts, io = 'input', target = 'draft-2020-12', resolve } = options;
 	if (!Object.hasOwn(DIALECTS, target)) {
 		throw new Error(`exportTreeSchema writes 'draft-2020-12' or 'draft-07', not '${target}'.`);
 	}
@@ -189,7 +215,8 @@ export function exportTreeSchema(
 	const embedder = createJSONSchemaEmbedder(target, { kind: 'document' });
 	const definitions = new Map<string, JSONSchemaObject>();
 	for (const registration of registrations.values()) {
-		const resolved = resolve(registration.schema, { io, target });
+		const context: ExportSchemaContext = { $type: registration.$type, io, target };
+		const resolved = (resolve ?? defaultResolve)(registration.schema, context);
 		const definition = embedder.embedDefinition(resolved ?? openNode(registration), registration.$type);
 		for (const { keys, accepts: slotAccepts, list } of registration.childPaths ?? []) {
 			if (startsResource(definition, target)) throw unreachableSlot(registration.$type, keys);

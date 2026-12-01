@@ -326,7 +326,7 @@ describe('children', () => {
 });
 
 describe('the partial tree of the failure branch', () => {
-	it('is optional, and a partial node has output typed by the root registration, not data', () => {
+	it('is optional, and a partial node has output typed by the root registration and data that may be missing', () => {
 		const result = safeParseTree(nodes, {}, { accepts: ['page'] });
 		if (result.success) return;
 
@@ -337,16 +337,20 @@ describe('the partial tree of the failure branch', () => {
 		expectTypeOf(result.tree.$type).toEqualTypeOf<'page'>();
 		expectTypeOf(result.tree.output.title).toEqualTypeOf<string>();
 		expectTypeOf(result.tree.output.sections).toEqualTypeOf<unknown[]>();
-		expectTypeOf<'data' extends keyof typeof result.tree ? true : false>().toEqualTypeOf<false>();
-		// @ts-expect-error a partial node has no composed data, only the output of its own schema
-		void result.tree.data;
+		expectTypeOf(result.tree.data).toBeNullable();
+		if (result.tree.data) expectTypeOf(result.tree.data.sections[0]!.$type).toEqualTypeOf<'section'>();
 	});
 
-	it('types the children as partial nodes narrowed by $type, with output at every depth', () => {
-		const result = safeParseTree(nodes, {}, { accepts: ['page'] });
+	it('types the children as the success tree does: literal keys and nodes narrowed by accepts', () => {
+		const result = safeParseTree(nodes, {}, { accepts: ['section'] });
 		if (result.success || result.tree === undefined) return;
 
-		const child = result.tree.children[0]?.nodes[0];
+		const [widgets, aside, nested] = result.tree.children;
+		expectTypeOf(widgets.keys).toEqualTypeOf<readonly ['widgets']>();
+		expectTypeOf(aside.keys).toEqualTypeOf<readonly ['aside', 'header']>();
+		expectTypeOf(nested.nodes[0]!.$type).toEqualTypeOf<'section'>();
+		expectTypeOf(aside.nodes[0]!.$type).toEqualTypeOf<'text'>();
+		const child = widgets.nodes[0];
 		if (child?.$type === 'chart') {
 			expectTypeOf(child.output.metric).toEqualTypeOf<string>();
 			expectTypeOf(child.registration.$type).toEqualTypeOf<'chart'>();
@@ -354,10 +358,34 @@ describe('the partial tree of the failure branch', () => {
 		if (child?.$type === 'text') expectTypeOf(child.output.value).toEqualTypeOf<string>();
 		if (child) {
 			expectTypeOf(child.path).not.toBeAny();
-			expectTypeOf<'data' extends keyof typeof child ? true : false>().toEqualTypeOf<false>();
-			// @ts-expect-error a child of a partial node has no composed data either
-			void child.data;
+			expectTypeOf(child.data).toBeNullable();
 		}
+	});
+
+	it('has the same children type as the success tree, so one function reads both', () => {
+		const result = safeParseTree(nodes, {}, { accepts: ['page'] });
+		type Parsed = Extract<typeof result, { success: true }>['tree'];
+		type Partial = NonNullable<Extract<typeof result, { success: false }>['tree']>;
+		expectTypeOf<Partial['children'][0]['keys']>().toEqualTypeOf<readonly ['sections']>();
+		expectTypeOf<Partial['children'][0]['nodes'][number]['$type']>().toEqualTypeOf<'section'>();
+
+		const sectionTypes = (node: Parsed | Partial) => node.children[0].nodes.map((section) => section.$type);
+		expectTypeOf(sectionTypes).returns.toEqualTypeOf<'section'[]>();
+		if (result.success) sectionTypes(result.tree);
+		else if (result.tree) sectionTypes(result.tree);
+
+		interface Walkable {
+			readonly $type: string;
+			readonly data: unknown;
+			readonly children: readonly { readonly keys: readonly string[]; readonly nodes: readonly Walkable[] }[];
+		}
+		const countNodes = (node: Walkable): number =>
+			node.children.reduce(
+				(total, entry) => total + entry.nodes.reduce((sum, child) => sum + countNodes(child), 0),
+				1,
+			);
+		if (result.success) countNodes(result.tree);
+		else if (result.tree) countNodes(result.tree);
 	});
 
 	it('takes the whole union for a root with no accepts', () => {

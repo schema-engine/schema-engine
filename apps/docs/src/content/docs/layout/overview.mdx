@@ -13,14 +13,14 @@ Layout splits styling in two. The theme owns a **vocabulary** of names (`half`, 
 ## Install
 
 ```bash
-pnpm add @schema-engine/layout zod
+pnpm add @schema-engine/layout @schema-engine/registry zod
 ```
 
 The quick start also uses `react` and `react-dom` to write the markup. The grid and axis schemas use `zod/mini`, so `zod` is a peer dependency. A recipe's slot schemas take any Standard Schema that validates synchronously (see [Recipe protocol](/docs/layout/recipe-protocol)). A form package installs this package for you: `@schema-engine/forms` depends on it, and the React and Radiant renderers declare it as a peer.
 
 ## Quick start
 
-A theme compiles the grid and the appearance into one stylesheet. A host emits that stylesheet, puts the hooks on its container and its items, and writes their custom properties. This needs no renderer and no forms; the host below is a React component, and the custom properties go straight into `style` because they are assignable to React's `CSSProperties`:
+A theme compiles the grid and the appearance into one stylesheet. A host emits that stylesheet and, for its container and each item, writes what `gridElement` returns: the classes, the `data-se-theme` attribute and the custom properties that place it. This needs no renderer and no forms; the host below is a React component, and the custom properties go straight into `style` because they are assignable to React's `CSSProperties`:
 
 ```ts title="theme.ts"
 import { createLayoutTheme } from '@schema-engine/layout';
@@ -29,14 +29,7 @@ export const theme = createLayoutTheme();
 ```
 
 ```tsx title="section.react.tsx"
-import {
-	GRID_CLASS,
-	GRID_ITEM_CLASS,
-	getAppearanceAttributes,
-	getGridItemVariables,
-	getGridVariables,
-	type ElementGridConfig,
-} from '@schema-engine/layout';
+import { getAppearanceAttributes, gridElement, type ElementGridConfig } from '@schema-engine/layout';
 import { theme } from './theme';
 
 interface Item {
@@ -51,23 +44,22 @@ const items: Item[] = [
 ];
 
 export function renderSection() {
+	const section = gridElement(theme, 'grid', { elements: items });
 	return (
 		<section
-			className={GRID_CLASS}
-			data-se-theme={theme.id}
+			className={section.className}
+			{...section.attributes}
 			{...getAppearanceAttributes({ size: 'compact' })}
-			style={getGridVariables(undefined, theme.grid, items)}
+			style={section.style}
 		>
-			{items.map((item) => (
-				<div
-					key={item.label}
-					className={GRID_ITEM_CLASS}
-					data-se-theme={theme.id}
-					style={getGridItemVariables(item.grid)}
-				>
-					{item.label}
-				</div>
-			))}
+			{items.map((item) => {
+				const element = gridElement(theme, 'item', { grid: item.grid });
+				return (
+					<div key={item.label} className={element.className} {...element.attributes} style={element.style}>
+						{item.label}
+					</div>
+				);
+			})}
 		</section>
 	);
 }
@@ -104,7 +96,7 @@ console.log(renderToStaticMarkup(renderSection()));
 
 The theme id (`l1tvu4rv` here) is derived from the compiled vocabulary, so it changes when the vocabulary does.
 
-`createLayoutTheme()` compiles the default vocabulary. `theme.css` is the stylesheet, scoped by `[data-se-theme="<id>"]`: add it to the page once. `getGridVariables(grid, theme.grid, items)` gives the container its tracks and, for items with named widths, a `1 / -1` default placement. `getGridItemVariables(item.grid)` gives each item its placement. Appearance travels the same way: `size: 'compact'` becomes `data-se-size="compact"` and the theme's token rules read it. [Layout themes](/docs/layout/layout-themes) explains the theme, and [Grid and placement](/docs/layout/grid-and-placement) the placement names.
+`createLayoutTheme()` compiles the default vocabulary. `theme.css` is the stylesheet, scoped by `[data-se-theme="<id>"]`: add it to the page once. `gridElement(theme, 'grid', { grid, elements })` gives the container its classes, its `data-se-theme` and its tracks and, for items with named widths, a `1 / -1` default placement. `gridElement(theme, 'item', { grid: item.grid })` gives each item its placement. A plain DOM host writes `styleText` instead of `style`. Appearance travels the same way: `size: 'compact'` becomes `data-se-size="compact"` and the theme's token rules read it. [Layout themes](/docs/layout/layout-themes) explains the theme, and [Grid and placement](/docs/layout/grid-and-placement) the placement names.
 
 ## Which tool do I use
 
@@ -163,6 +155,34 @@ Names cover the common cases. Three hatches stay open for the rest, and they wor
 	style: { '--se-grid-gap-default': '0.75rem' },
 	steps: [/* ... */],
 }
+```
+
+## A layout key in a registration
+
+The grid keys are `zod/mini` schemas (`GridLayoutConfigSchema`, `ElementGridConfigSchema`), so a classic `zod` schema that embeds one has no JSON Schema of its own: its `~standard.jsonSchema` throws in Zod's converter, and `exportTreeSchema` fails with it by default. Pass a `resolve` that calls Zod's `toJSONSchema`, which converts both flavours, as [the registry page](/docs/registry/resolve-a-document#the-json-schema-of-the-document) explains.
+
+```ts title="panel.ts"
+import * as z from 'zod';
+import { GridLayoutConfigSchema } from '@schema-engine/layout';
+import { createRegistry, exportTreeSchema } from '@schema-engine/registry';
+
+const panels = createRegistry('Panel', [
+	{
+		$type: 'panel',
+		schema: z.object({
+			$type: z.literal('panel'),
+			grid: z.optional(GridLayoutConfigSchema),
+			items: z.array(z.unknown()),
+		}),
+		metadata: { name: 'Panel' },
+		childPaths: [{ keys: ['items'], accepts: ['panel'] }],
+	},
+]);
+
+export const panelSchema = exportTreeSchema(panels, {
+	resolve: (schema, { io, target }) =>
+		schema instanceof z.core.$ZodType ? z.toJSONSchema(schema, { io, target }) : undefined,
+});
 ```
 
 ## Where next

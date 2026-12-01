@@ -80,7 +80,7 @@ export function resolve(document: unknown) {
 }
 ```
 
-A node whose own schema fails reports its issues and is not walked further, but its siblings still are. The result is either a tree that is safe to render or every issue found: a failure has no `data`, so nothing half-valid can be rendered. It does carry the nodes that parsed, which [the next section](#check-what-parsed-when-the-document-has-issues) read. A value at a child path that is not a node, a `$type` a position does not accept and a node that contains itself are issues too, at the path where they sit. `'stack'` in `accepts` is checked against the registry's `$type`s, so a name it lacks is a type error, and the root of the tree is typed as a `stack`.
+A node whose own schema fails reports its issues and is not walked further, but its siblings still are. The result is either a tree that is safe to render or every issue found: a failure has no parsed document, so nothing half-valid can be rendered. It does carry the nodes that parsed, which [the next section](#check-what-parsed-when-the-document-has-issues) read. A value at a child path that is not a node, a `$type` a position does not accept and a node that contains itself are issues too, at the path where they sit. `'stack'` in `accepts` is checked against the registry's `$type`s, so a name it lacks is a type error, and the root of the tree is typed as a `stack`.
 
 ## Read the parsed document
 
@@ -102,27 +102,29 @@ export function badgeLabels(document: unknown): string[] {
 
 A failed result is `{ success: false, issues, tree? }`. `tree` is a `PartialNode`: the nodes whose own schema passed, kept when their parent was kept. It is there exactly when the root's own schema passed, and absent when the root itself failed. A node that failed is left out and its children are not walked, as are a child its slot does not accept and the repeat of a cycle. Use it to run your own checks on what parsed, so one call reports every issue.
 
-A partial node has `output`, its own schema output, and no `data`: the parsed document exists only when there are no issues. A slot of `output` holds whatever the document had there, children that failed included, so read the children from `children`: one `{ keys, nodes }` per child path, with the children that parsed in document order, each with its own `path`. A failed child is missing from `nodes`, so the issues, not the position, say where it was.
+A partial node has what a parsed node has, typed the same way: `$type`, `registration`, `path`, `data` and `children`, one `{ keys, nodes }` per child path with the children that parsed in document order. Two things differ. `data`, the node's composed data, is `undefined` when something below the node failed, since the parsed document exists only when there are no issues. And it also has `output`, its own schema output: a slot of `output` holds whatever the document had there, children that failed included, so read the children from `children`. A failed child is missing from `nodes`, so the issues, not the position, say where it was.
+
+Because the two trees have the same shape, a check over `children` is written once and runs on both branches:
 
 ```ts title="partial.ts"
-import { formatIssuePath, type PartialNode } from '@schema-engine/registry';
+import { formatIssuePath, type ParsedNode, type PartialNode } from '@schema-engine/registry';
 import type { Registration } from './blocks';
 import { resolve } from './resolve';
 
-function describe(node: PartialNode<Registration>): string[] {
-	const label = node.$type === 'text' ? ` "${node.output.value}"` : '';
+function describe(node: ParsedNode<Registration> | PartialNode<Registration>): string[] {
+	const label = node.$type === 'text' ? ` "${node.data?.value}"` : '';
 	const own = `${node.$type} at ${formatIssuePath(node.path) || 'root'}${label}`;
 	return [own, ...node.children.flatMap(({ nodes }) => nodes.flatMap(describe))];
 }
 
 export function parsedNodes(document: unknown): string[] {
 	const resolution = resolve(document);
-	if (resolution.success || resolution.tree === undefined) return [];
-	return describe(resolution.tree);
+	if (resolution.success) return describe(resolution.tree);
+	return resolution.tree === undefined ? [] : describe(resolution.tree);
 }
 ```
 
-`describe` reads `output`, the node's own configuration, and finds the children only through `children`. The next section prints its result for the `broken` document, beside the issues.
+`describe` reads the node's own configuration from `data`, which a leaf has on both branches, and finds the children only through `children`. This is the one way to walk a document's children: there is no separate helper for a slot and no check to register, since a registration's `childPaths` already say where the children are. The next section prints its result for the `broken` document, beside the issues.
 
 ## The render step
 
@@ -249,7 +251,7 @@ A row with its cells in a list reads its texts, and a row without `cells` reads 
 
 ## The JSON Schema of the document
 
-The same registrations describe the document to a tool that is not TypeScript: an editor that completes it, a server that validates what it receives, an AI tool API. `exportTreeSchema` composes the JSON Schema of the whole tree from the registrations' own, so it does not depend on the validator. It reads each schema through `~standard.jsonSchema`, which a schema library that implements Standard JSON Schema and a hand-written schema provide; pass `resolve` for a library that does not, as here for Zod Mini.
+The same registrations describe the document to a tool that is not TypeScript: an editor that completes it, a server that validates what it receives, an AI tool API. `exportTreeSchema` composes the JSON Schema of the whole tree from the registrations' own, so it does not depend on the validator. It reads each schema through `~standard.jsonSchema`, which classic `zod`, a schema library that implements Standard JSON Schema and a hand-written schema provide. `zod/mini` does not, and a classic Zod schema that embeds a mini one throws in that converter (every schema of [`@schema-engine/layout`](/docs/layout/overview) is a mini schema), since Zod keeps it partial so an app bundles only the flavour it uses. So for Zod pass a `resolve` that calls `z.toJSONSchema`, Zod's complete converter, which writes both flavours.
 
 ```ts title="document-schema.ts"
 import * as z from 'zod/mini';
@@ -262,6 +264,8 @@ export const documentSchema = exportTreeSchema(blocks, {
 		schema instanceof z.core.$ZodType ? z.toJSONSchema(schema, { io, target }) : undefined,
 });
 ```
+
+`resolve` receives any Standard Schema and `z.toJSONSchema` takes a Zod one, so `instanceof z.core.$ZodType` narrows it, and a schema that is not Zod returns `undefined`, which lists it as an open node. A schema that mixes in a layout schema exports the same way, as [Layout](/docs/layout/overview#a-layout-key-in-a-registration) shows. Zod writes a union of primitives as a `type` list, which strict Ajv refuses unless it is created with `allowUnionTypes: true`.
 
 The document has one definition per `$type` under `$defs`, and the root is the union of `accepts`. Only the slot of each child path is replaced, by the union of what it accepts, so what the schema says about the list (`required`, `minItems`, `maxItems`) stays. The `stack` of this page exports as:
 
@@ -290,7 +294,7 @@ The document has one definition per `$type` under `$defs`, and the root is the u
 }
 ```
 
-A slot is replaced by what it is: an array slot gets its `items` replaced, an object slot becomes the union, and an open slot (`z.unknown()`, which exports as `{}`) becomes `{ anyOf: [U, { type: 'array', items: U }] }`, a child or a list of children, where `U` is the union. A path without `accepts` takes every `$type` of the lookup. A schema the export cannot read (`resolve` returns `undefined`) is listed by an open object that holds its `$type` and its child paths. A slot it cannot reach, behind `allOf`, a `$ref` or a union, throws a [`RegistryError`](/docs/registry/api-reference#registryerror) with code `'unreachable-child-path'`, naming the `$type` and the child path, because guessing would write a document that disagrees with the registration. [`exportTreeSchema`](/docs/registry/api-reference#exporttreeschema) lists the options.
+A slot is replaced by what it is: an array slot gets its `items` replaced, an object slot becomes the union, and an open slot (`z.unknown()`, which exports as `{}`) becomes `{ anyOf: [U, { type: 'array', items: U }] }`, a child or a list of children, where `U` is the union. A path without `accepts` takes every `$type` of the lookup. A schema without `~standard.jsonSchema` makes the default `resolve` throw a [`RegistryError`](/docs/registry/api-reference#registryerror) with code `'schema-without-json-schema'` that names its `$type`, so a document never accepts anything somewhere without a sign. A `resolve` that returns `undefined` for a schema (`resolve: () => undefined` for all) lists it by an open object that holds its `$type` and its child paths, on purpose. A slot it cannot reach, behind `allOf`, a `$ref` or a union, throws a [`RegistryError`](/docs/registry/api-reference#registryerror) with code `'unreachable-child-path'`, naming the `$type` and the child path, because guessing would write a document that disagrees with the registration. [`exportTreeSchema`](/docs/registry/api-reference#exporttreeschema) lists the options.
 
 ## When the vocabulary is in two registries
 
@@ -298,7 +302,7 @@ A document may name `$type`s from more than one registry, a layout registry and 
 
 ```ts title="two-registries.ts"
 import * as z from 'zod/mini';
-import { createRegistry, safeParseTree } from '@schema-engine/registry';
+import { createRegistry, exportTreeSchema, safeParseTree } from '@schema-engine/registry';
 
 const layouts = createRegistry('Layout', [
 	{
@@ -326,9 +330,15 @@ export function knobValues(document: unknown): number[] {
 	const parsed = safeParseTree(lookup, document, { accepts: ['machine-layout'] });
 	return parsed.success ? parsed.tree.data.slots.controls.map((knob) => knob.value) : [];
 }
+
+export const documentSchema = exportTreeSchema([layouts, components], {
+	accepts: ['machine-layout'],
+	resolve: (schema, { io, target }) =>
+		schema instanceof z.core.$ZodType ? z.toJSONSchema(schema, { io, target }) : undefined,
+});
 ```
 
-The two registries share one `$type` namespace: the lookup decides which wins when both hold one (`layouts.get(type) ?? components.get(type)` prefers the layout). `safeParseTree(layouts, document)` alone does not compile, because the layout accepts `knob` and that lookup does not have it. `exportTreeSchema` takes the registries as a list, `exportTreeSchema([layouts, components], { accepts: ['machine-layout'] })`, and the first that lists a `$type` wins; given `layouts` alone it throws, because the definition of `knob` is missing.
+The two registries share one `$type` namespace: the lookup decides which wins when both hold one (`layouts.get(type) ?? components.get(type)` prefers the layout). `safeParseTree(layouts, document)` alone does not compile, because the layout accepts `knob` and that lookup does not have it. `exportTreeSchema` takes the registries as a list, with the Zod `resolve` of [the JSON Schema of the document](#the-json-schema-of-the-document), and the first that lists a `$type` wins; given `layouts` alone it throws, because the definition of `knob` is missing.
 
 ## Take it further
 

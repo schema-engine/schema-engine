@@ -157,7 +157,7 @@ interface ElementPass {
 
 /** The node's own config: the data of a node of a parsed document, the schema output of a node of a partial tree. */
 function ownConfig(node: ElementTreeNode): FormTaggedConfig {
-	return ('data' in node ? node.data : node.output) as FormTaggedConfig;
+	return ('output' in node ? node.output : node.data) as FormTaggedConfig;
 }
 
 /**

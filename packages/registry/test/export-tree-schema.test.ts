@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import * as classic from 'zod';
 import * as z from 'zod/mini';
+import { Ajv2020 } from 'ajv/dist/2020.js';
 import {
 	createMutableRegistry,
 	RegistryError,
@@ -17,6 +19,10 @@ type Resolve = NonNullable<Parameters<typeof exportTreeSchema>[1]>['resolve'];
 /** The Zod-first resolve a domain passes, as forms does: Zod converts its own schemas, anything else is open. */
 const zodFirst: Resolve = (schema, { io, target }) =>
 	'_zod' in schema ? z.toJSONSchema(schema as z.ZodMiniType, { io, target }) : undefined;
+
+/** The documented Zod resolve: `z.toJSONSchema` for any Zod schema, classic or mini, and an open node otherwise. */
+const zodResolve: Resolve = (schema, { io, target }) =>
+	schema instanceof classic.core.$ZodType ? classic.toJSONSchema(schema, { io, target }) : undefined;
 
 const metadata = { name: 'Node' };
 const typed = <T extends string>(type: T) => z.literal(type);
@@ -206,8 +212,17 @@ describe('exportTreeSchema', () => {
 			expect(properties(output, 'page').sections).toMatchObject({ items: union('section') });
 		});
 
-		it('does not resolve Zod without a resolve function: Zod Mini has no ~standard.jsonSchema, so each is open', () => {
-			const open = exportTreeSchema(zodNodes);
+		it('refuses Zod Mini without a resolve function, naming the $type: it has no ~standard.jsonSchema', () => {
+			const error = thrown(() => exportTreeSchema(zodNodes));
+
+			expect(error).toBeInstanceOf(RegistryError);
+			expect(error).toMatchObject({ code: 'schema-without-json-schema', $type: 'page' });
+			expect((error as RegistryError).message).toContain("'page'");
+			expect((error as RegistryError).message).toContain('resolve: () => undefined');
+		});
+
+		it('lists every node as open when the caller passes resolve: () => undefined', () => {
+			const open = exportTreeSchema(zodNodes, { resolve: () => undefined });
 
 			expect(properties(open, 'chart')).toEqual({ $type: { const: 'chart' } });
 		});
@@ -307,6 +322,21 @@ describe('exportTreeSchema', () => {
 			);
 
 			expect(calls).toEqual([{ io: 'input', target: 'draft-2020-12' }]);
+		});
+
+		it('tells a custom resolve the $type of the registration it writes', () => {
+			const contexts: ExportSchemaContext[] = [];
+			exportTreeSchema(zodNodes, {
+				io: 'output',
+				target: 'draft-07',
+				resolve: (schema, context) => {
+					contexts.push(context);
+					return zodFirst(schema, context);
+				},
+			});
+
+			expect(contexts.map(({ $type }) => $type)).toEqual(everyType);
+			expect(contexts.every(({ io, target }) => io === 'output' && target === 'draft-07')).toBe(true);
 		});
 	});
 
@@ -882,7 +912,15 @@ describe('exportTreeSchema', () => {
 					metadata,
 					childPaths: [{ keys: ['panes'], accepts: ['pane'] }],
 				} as BaseRegistration,
-				{ $type: 'pane', schema: z.object({ $type: typed('pane') }), metadata },
+				{
+					$type: 'pane',
+					schema: jsonSchemaOf({
+						type: 'object',
+						properties: { $type: { const: 'pane' } },
+						required: ['$type'],
+					}),
+					metadata,
+				} as BaseRegistration,
 			]);
 		const pane = { $type: 'pane' };
 
@@ -1155,6 +1193,57 @@ describe('exportTreeSchema', () => {
 			expect(validate({ $type: 'frame', content: { $type: 'text', value: 'One' } })).toBe(true);
 			expect(validate({ $type: 'frame', content: [{ $type: 'text', value: 'One' }, page] })).toBe(true);
 			expect(validate({ $type: 'frame', content: { $type: 'nope' } })).toBe(false);
+		});
+	});
+	describe('Scenario: Zod exports through its own converter', () => {
+		const nodes = createRegistry('Node', [
+			{
+				$type: 'panel',
+				schema: classic.object({
+					$type: classic.literal('panel'),
+					grid: z.optional(z.object({ columns: z.number() })),
+					items: classic.array(classic.unknown()),
+				}),
+				metadata,
+				childPaths: [{ keys: ['items'], accepts: ['label'] }],
+			},
+			{
+				$type: 'label',
+				schema: z.object({ $type: typed('label'), text: z.union([z.string(), z.number(), z.boolean()]) }),
+				metadata,
+			},
+		]);
+
+		it('has no Standard JSON Schema on a mini schema, so the default lists it as an open object', () => {
+			expect('jsonSchema' in nodes.get('label')!.schema['~standard']).toBe(false);
+			expect(exportTreeSchema(nodes, { resolve: () => undefined }).$defs).toHaveProperty('label', {
+				type: 'object',
+				properties: { $type: { const: 'label' } },
+				required: ['$type'],
+			});
+		});
+
+		it('writes a classic schema that embeds a mini schema, and a mini schema, in full', () => {
+			const document = exportTreeSchema(nodes, { resolve: zodResolve });
+			const definitions = document.$defs as Record<string, JSONSchemaObject>;
+
+			expect(properties(document, 'panel').grid).toEqual({
+				type: 'object',
+				properties: { columns: { type: 'number' } },
+				required: ['columns'],
+			});
+			expect(properties(document, 'panel').items).toEqual({ type: 'array', items: union('label') });
+			expect(definitions.label).toHaveProperty('required', ['$type', 'text']);
+		});
+
+		it('writes a union of primitives as a type list, which strict Ajv refuses unless it allows union types', () => {
+			const document = exportTreeSchema(nodes, { resolve: zodResolve });
+
+			expect(properties(document, 'label').text).toEqual({ type: ['string', 'number', 'boolean'] });
+			expect(() => new Ajv2020({ strict: true, strictTypes: true }).compile(document)).toThrow(/allowUnionTypes/);
+			expect(() =>
+				new Ajv2020({ strict: true, strictTypes: true, allowUnionTypes: true }).compile(document),
+			).not.toThrow();
 		});
 	});
 });

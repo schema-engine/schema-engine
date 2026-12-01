@@ -1,7 +1,7 @@
 {
 	"name": "@schema-engine/layout",
 	"type": "module",
-	"version": "0.6.0",
+	"version": "0.7.0",
 	"description": "Domain-neutral layout for Schema Engine: a named grid, appearance axes and a theme compiler",
 	"keywords": [
 		"schema-engine",
@@ -62,10 +62,10 @@
 		]
 	},
 	"dependencies": {
-		"@standard-schema/spec": "^1.1.0",
-		"@schema-engine/registry": "workspace:^"
+		"@standard-schema/spec": "^1.1.0"
 	},
 	"devDependencies": {
+		"@schema-engine/registry": "workspace:^",
 		"@schema-engine/scripts": "workspace:*",
 		"@vitest/browser": "catalog:",
 		"@vitest/browser-playwright": "catalog:",
@@ -76,6 +76,7 @@
 		"zod": "^4.5.0"
 	},
 	"peerDependencies": {
+		"@schema-engine/registry": "workspace:^",
 		"zod": "^4.5.0"
 	}
 }

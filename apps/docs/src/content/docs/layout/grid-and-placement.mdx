@@ -196,6 +196,8 @@ export const fields = [
 
 Below `md` the grid has four tracks, so the `span: 7` field is the full row; from `md` it covers seven of twelve. The clamp reads the grid's track count at the same width the template switches, so a span and its tracks never disagree, in a media theme and in a container theme (`query: 'container'`, so a card narrower than `md` inside a wide window gets four tracks and a clamp of four). `span` also changes in `responsive`, and it takes the tracks of the grid you wrote: `columns: n` gives `n`, named widths give 12 and `areas` give the width of their rows. A subgrid fieldset passes its parent's count on, so a span inside it clamps to the parent's tracks.
 
+`span: 'all'` takes every track of the grid, whatever its count and whatever `columns` says: a full-width row on a numeric grid, a container-derived grid or a grid of `columns: 'auto'`. It needs no count, so it is the one span that `columns: 'auto'` accepts. Use it instead of a raw `column: '1 / -1'`, which skips the placement checks.
+
 `autoFlow` on the grid sets how fields without a position fill it. `'row'` (the default) places them in source order; `'dense'` backfills gaps earlier in the grid with later, smaller fields, so a `span: 1` field after two `span: 3` fields in four tracks sits beside the first one instead of leaving a hole. It is part of the grid's structure, so it is not allowed in `responsive`. Dense packing changes the visual order, not the DOM, reading or focus order: a keyboard or screen reader user still meets the fields in source order, so a field that jumps up the page is reached after the fields it now sits above (WCAG 2.4.3, Focus Order). Use it for tiles whose order carries no meaning, and keep `'row'` for fields a person fills in top to bottom. If a dense layout moves a field that has to come in sequence, change the source order to match what you see.
 
 Validation enforces these rules:
@@ -204,6 +206,7 @@ Validation enforces these rules:
 - A field cannot set `span` together with `width`, `offset`, `column` or `area` in the same slot. Different slots may differ, such as a `width` below `md` and a `span` from `md`.
 - A subgrid takes no `span`, because it spans its parent's full row.
 - `columns: 'auto'` cannot clamp a span. The number of tracks `auto` makes depends on the width and the minimum column width, and CSS cannot compute it, so a span there falls back to one track and validation rejects it at the `span` key, naming the breakpoint where the columns are `auto`. Give the grid a track count instead, per breakpoint, and measure the breakpoints against the card with a container theme: `columns: 4` with `responsive: { sm: { columns: 8 }, md: { columns: 12 } }` grows with the room the card has, which is what `auto` was for.
+- `columns: 'tracks'` has a known count at every width, the one the theme declares for it, so a span clamps there ([Tracks from one declaration](/docs/layout/layout-themes#tracks-from-one-declaration)). Under a theme that declares no tracks, validation rejects `columns: 'tracks'` at the `columns` key that sets it.
 - A container's own children (a fieldset or array row that is not a subgrid) sit on a grid of their own with one track unless they use `width`, so a `span` there is the whole row. Put `subgrid: true` on the container to size its children against the parent's tracks.
 
 There is no `width: 'auto'`. A field that takes the room its content needs is a track-sizing question, and `columns: 'auto'` with `minColumnWidth` already answers it for the grid.
@@ -241,9 +244,18 @@ The street sits under `first` and the city under `last`, and `half` inside the f
 
 Both renderers draw a subgrid fieldset as a `div` with `role="group"`, labelled by its legend through `aria-labelledby`, instead of a `<fieldset>`: Chromium lays a fieldset's content out in an anonymous box that does not take the parent's tracks. Assistive technology gets the same named group, and the legend is a heading row at the top of the box rather than a gap in its border. Browsers have supported subgrid since 2023 (Chrome and Edge 117, Safari 16, Firefox 71). Under a layout theme that queries the container, a subgrid has no wrapper of its own and its breakpoints follow the container of the grid it sits in; [Layout themes](/docs/layout/layout-themes#follow-the-container-not-the-window) has the markup rules for hand-written containers.
 
+### Subgrid or container-derived tracks
+
+Two ways line fields up across boxes, and each has limits. A subgrid takes the parent's tracks; a container theme gives each grid tracks from its own box's width. Choose with these facts:
+
+- **A parent that draws `areas` rejects a subgrid.** A template names specific fields and a subgrid claims no area, so a fieldset in such a grid claims one area and lays its children out on tracks of its own.
+- **Containment breaks a subgrid chain.** A subgrid needs every box between it and its parent grid to be on that grid's tracks. The `se-grid-container` wrapper of a container theme sets `container-type`, which makes the grid inside it an independent formatting context, so a subgrid below one falls back to one column. A subgrid has no wrapper, and nothing in its chain may set `container-type`.
+- **Equal-width grids already share tracks in a container theme.** Two grids whose wrappers are the same width, with the same `columns` and gap at that width, have the same column lines whatever they hold, because each is `repeat(n, minmax(0, 1fr))` of the same width. Cards of equal width in a column line up without a subgrid; subgrid is for fields of a box that must follow a parent grid whose width differs from their own.
+- **Padding on the wrapper shifts the measured width.** A breakpoint measures the content box of the wrapper, not its border box. A wrapper (or an `item-container`) `800px` wide with `20px` of padding on each side is `760px` to the grid, so a breakpoint of `48rem` (768px) is not reached. Put padding on an element inside the wrapper, or write the breakpoints for the content width.
+
 ## Breakpoints: the window or the container
 
-Every `responsive` map, `areas` record and gap ramp names breakpoints (`sm` to `2xl`), and the layout theme decides what they measure. By default it is the width of the window. For a form or a grid that lives in a card, a sidebar or a panel, the theme can measure the grid's own wrapper instead, with `grid: { query: 'container' }`. The config you write here does not change: `md` still means "from the `md` threshold up", only the width it is compared with differs.
+Every `responsive` map, `areas` record and gap ramp names breakpoints (`sm` to `2xl`), and the layout theme decides what they measure. By default it is the width of the window. For a form or a grid that lives in a card, a sidebar or a panel, the theme can measure the grid's own wrapper instead, with `grid: { query: 'container' }`. The config you write here does not change: `md` still means "from the `md` threshold up", only the width it is compared with differs. The names are positions in the ladder, not device sizes: in container mode `md` is the second step, whatever width the theme gives it.
 
 ```ts
 import { createLayoutTheme } from '@schema-engine/layout';

@@ -1,4 +1,5 @@
 import type { GridBreakpointConfig, GridOffsetName, GridWidthName } from '../schemas/grid.js';
+import type { NormalizedGridTheme } from './grid-styles.js';
 import type { LayoutIssue } from './layout-issue.js';
 
 /**
@@ -162,10 +163,10 @@ export function spanPlacementIssue(element: unknown): LayoutIssue | undefined {
  *
  * @remarks
  * `columns: 'auto'` makes as many tracks as fit, a count that depends on the container's width and the
- * minimum column width and cannot be computed in CSS, so a span there falls back to one track. Rather than
+ * minimum column width and cannot be computed in CSS, so a numeric span there falls back to one track. Rather than
  * render that silently, each element is checked against every slot where the grid's cascaded `columns` is
  * `'auto'`, with the placement in effect there (the last one a narrower or equal slot set): a span counts, and
- * a wider slot's raw `column` replaces it. The first such slot is reported per element. A grid that draws
+ * a wider slot's raw `column` or `span: 'all'` replaces it. The first such slot is reported per element. A grid that draws
  * `areas` or whose items use named widths has a known count and has no issue.
  *
  * The path starts with the element's index in `elements`, then names the `span` key the author wrote at
@@ -187,8 +188,10 @@ export function gridSpanIssues(grid: unknown, elements: readonly unknown[]): Lay
 	elements.forEach((element, index) => {
 		const placements: Partial<Record<CascadeSlot, { spanPath?: readonly string[] }>> = {};
 		for (const { slot, entry, path } of elementGridSlots(element)) {
-			if (entry.span !== undefined) placements[slot] = { spanPath: [...path, 'span'] };
-			else if (SPAN_EXCLUSIVE_KEYS.some((key) => entry[key] !== undefined)) placements[slot] = {};
+			if (typeof entry.span === 'number') placements[slot] = { spanPath: [...path, 'span'] };
+			else if (entry.span === 'all' || SPAN_EXCLUSIVE_KEYS.some((key) => entry[key] !== undefined)) {
+				placements[slot] = {};
+			}
 		}
 		const offending = cascadeValues(placements).find(({ slot, value }) => autoSlots.has(slot) && value?.spanPath);
 		const spanPath = offending?.value?.spanPath;
@@ -199,6 +202,36 @@ export function gridSpanIssues(grid: unknown, elements: readonly unknown[]): Lay
 		});
 	});
 	return issues;
+}
+
+/**
+ * Where a grid follows the theme's tracks when the theme declares none.
+ *
+ * @param grid The grid to check, as authored.
+ * @param theme The theme the grid renders under.
+ *
+ * @remarks
+ * `columns: 'tracks'` takes its counts from the theme's `grid.tracks`. Under a theme without them
+ * there is nothing to follow and the grid has one track at every breakpoint, so the document is
+ * reported here instead of failing at render. A slot's `columns` is the last one its entries set, as in
+ * emission, so a top-level `'tracks'` that `responsive.default` overrides is not reported. Only the first
+ * slot whose `columns` is `'tracks'` is reported. The path is relative to the grid and names the `columns`
+ * key that sets it (`['columns']`, `['responsive', 'default', 'columns']` or
+ * `['responsive', 'md', 'columns']`); the message is a clause the domain prefixes with the grid's name.
+ */
+export function gridTracksIssues(grid: unknown, theme: Pick<NormalizedGridTheme, 'tracks'>): LayoutIssue[] {
+	if (theme.tracks) return [];
+	const entries = elementGridSlots({ grid });
+	const found = CASCADE_SLOTS.map((slot) =>
+		entries.findLast((candidate) => candidate.slot === slot && candidate.entry.columns !== undefined),
+	).find((setter) => setter?.entry.columns === 'tracks');
+	if (!found) return [];
+	return [
+		{
+			path: [...found.path.slice(1), 'columns'],
+			message: `sets columns 'tracks'${atSlot(found.slot)} but the theme declares no grid.tracks to take the counts from; declare grid.tracks on the layout theme or set a number of columns.`,
+		},
+	];
 }
 
 /** Updates `carried` with the width and offset a slot authored; the other keeps its earlier value. */
@@ -382,6 +415,118 @@ export function areaTemplateIssues(grid: unknown): LayoutIssue[] {
 					message: `area '${name}' is not rectangular; CSS drops the whole template unless every area fills a rectangle.`,
 				});
 			}
+		}
+	}
+	return issues;
+}
+
+/** What a domain says about itself in the messages of {@link areaClaimIssues}. */
+export interface AreaClaimOptions {
+	/** What an item is called in a message: `'field'` reads "not claimed by any field". Defaults to `'item'`. */
+	readonly itemNoun?: string;
+	/** Text added to an unclaimed-area message before its full stop, such as `'; the template is shared'`. */
+	readonly unclaimedNote?: string;
+}
+
+/** The slot as it reads in a message: nothing for the default width, else ` at 'md'`. */
+function atSlot(slot: CascadeSlot): string {
+	return slot === 'default' ? '' : ` at '${slot}'`;
+}
+
+/**
+ * The slot whose authored entry a cascaded slot resolves to: itself when it sets one, else the last
+ * narrower slot that did. A message says where a viewport lands; a path says what the author wrote.
+ */
+function authoredSlot<T>(authored: Partial<Record<CascadeSlot, T>>, slot: CascadeSlot): CascadeSlot {
+	let found: CascadeSlot = 'default';
+	for (const { slot: candidate } of cascadeValues(authored)) {
+		if (authored[candidate] !== undefined) found = candidate;
+		if (candidate === slot) break;
+	}
+	return found;
+}
+
+/**
+ * Where an item authored its `area` at a slot, relative to the item: `['grid', 'area']` or
+ * `['grid', 'responsive', 'md', 'area']`.
+ *
+ * @remarks The last entry of the slot wins, as in {@link elementAreaSlots}, so a `responsive.default` area that
+ * overrides the top-level one is the key named.
+ */
+function areaKeyPath(item: unknown, slot: CascadeSlot): readonly string[] {
+	const found = elementGridSlots(item).findLast(
+		(candidate) => candidate.slot === slot && typeof candidate.entry.area === 'string',
+	);
+	return [...(found?.path ?? ['grid']), 'area'];
+}
+
+/**
+ * Where a grid's claims and its areas template disagree: an item that claims an area its template
+ * does not draw, and an area no item claims.
+ *
+ * @param grid The grid that draws `areas`; one that draws none has no issue here, since a claim with
+ * no template is a domain rule.
+ * @param items The items the grid places.
+ *
+ * @remarks
+ * Claims are read through the cascade the stylesheet applies: an item's area at a breakpoint is the
+ * last one set at or below it, and so is the template, so a template that changes at `md` under an
+ * item that kept its `default` area is caught. An item hidden at a breakpoint
+ * (`responsive.<slot>.hidden`) needs no area there, so its claim is not checked at that breakpoint.
+ * The unclaimed-area check ignores `hidden`: an area only a hidden item claims counts as claimed, so
+ * hiding the one item that fills an area is not an issue.
+ *
+ * It assumes the templates are valid (`areaTemplateIssues` reports none); a ragged template has no
+ * areas to compare. A claim issue's path starts with the item's index in `items`, then names the
+ * `area` key the author wrote at the slot that sets the claim in effect: `[2, 'grid', 'area']` or
+ * `[2, 'grid', 'responsive', 'md', 'area']`. An unclaimed-area issue's path is relative to the grid,
+ * `['areas']` for the array form or `['areas', slot]` for the template that first draws the area. The
+ * message is a clause the domain prefixes with the item's name or the grid's.
+ */
+export function areaClaimIssues(
+	grid: unknown,
+	items: readonly unknown[],
+	options: AreaClaimOptions = {},
+): LayoutIssue[] {
+	const { itemNoun = 'item', unclaimedNote = '' } = options;
+	const templates = gridAreaTemplates(grid);
+	const templateBySlot = cascadeValues(templates);
+	const arrayForm = isRecord(grid) && Array.isArray(grid.areas);
+	const claims = items.map((item) => {
+		const authored = elementAreaSlots(item);
+		return {
+			item,
+			authored,
+			bySlot: cascadeValues(authored),
+			hiddenBySlot: cascadeValues(elementHiddenSlots(item)),
+		};
+	});
+
+	const issues: LayoutIssue[] = [];
+	claims.forEach(({ item, authored, bySlot, hiddenBySlot }, index) => {
+		for (const [position, { slot, value: area }] of bySlot.entries()) {
+			const rows = templateBySlot[position]?.value;
+			if (area === undefined || rows === undefined || hiddenBySlot[position]?.value) continue;
+			const names = areaNames(rows);
+			if (names.includes(area)) continue;
+			issues.push({
+				path: [index, ...areaKeyPath(item, authoredSlot(authored, slot))],
+				message: `claims area '${area}'${atSlot(slot)}, which is not in the grid areas (${names.join(', ')}).`,
+			});
+			break;
+		}
+	});
+
+	const reported = new Set<string>();
+	for (const [position, { slot, value: rows }] of templateBySlot.entries()) {
+		if (rows === undefined) continue;
+		for (const name of areaNames(rows)) {
+			if (reported.has(name) || claims.some(({ bySlot }) => bySlot[position]?.value === name)) continue;
+			reported.add(name);
+			issues.push({
+				path: arrayForm ? ['areas'] : ['areas', authoredSlot(templates, slot)],
+				message: `area '${name}'${atSlot(slot)} is not claimed by any ${itemNoun}${unclaimedNote}.`,
+			});
 		}
 	}
 	return issues;

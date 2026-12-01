@@ -3,17 +3,16 @@ import type { ContainerKind } from '../../types/registration.js';
 import { getElementChildren } from '../element-children.js';
 import { placedTrackItems, type PlacedItem } from '../grid-track-items.js';
 import {
-	areaNames,
+	areaClaimIssues,
 	areaTemplateIssues,
-	cascadeValues,
-	elementAreaSlots,
-	elementHiddenSlots,
 	elementGridKeys,
+	elementAreaSlots,
 	elementIsSubgrid,
 	elementUsesGridWidths,
 	GRID_TEMPLATE_KEYS,
 	gridAreaTemplates,
 	gridSpanIssues,
+	gridTracksIssues,
 	gridUsesAreas,
 	namedPlacementOverflow,
 	spanPlacementIssue,
@@ -21,6 +20,7 @@ import {
 	WIDTH_TRACKS,
 	type CascadeSlot,
 	type GridLayoutConfig,
+	type LayoutTheme,
 } from '@schema-engine/layout';
 import { isTaggedConfig, issueAt, isRecord, type FormValidationIssue, type Path } from './issues.js';
 
@@ -54,11 +54,6 @@ function gridKeyPath(grid: unknown, keys: readonly string[], slot?: CascadeSlot)
 export function elementGridKeyPath(item: FormTaggedConfig, keys: readonly string[], slot?: CascadeSlot): Path {
 	const path = gridKeyPath(item.grid, keys, slot);
 	return path ? ['grid', ...path] : ['grid'];
-}
-
-/** Where a grid's `areas` template for a slot sits, below the grid. An array is the `default` template itself. */
-function areasPath(grid: GridLayoutConfig | undefined, slot: CascadeSlot): Path {
-	return Array.isArray(grid?.areas) ? ['areas'] : ['areas', slot];
 }
 
 function elementLabel(item: Record<string, unknown>): string {
@@ -243,6 +238,22 @@ export function templateIssues(
 }
 
 /**
+ * Why a grid cannot follow the theme's tracks: it sets `columns: 'tracks'` under a theme that declares none.
+ *
+ * @param gridPath Where the grid sits in the form, prefixed to each issue.
+ */
+export function trackIssues(
+	label: string,
+	grid: GridLayoutConfig | undefined,
+	gridPath: Path,
+	theme: LayoutTheme['grid'],
+): FormValidationIssue[] {
+	return gridTracksIssues(grid, theme).map(({ path, message }) =>
+		issueAt([...gridPath, ...path], `${label} ${message}`),
+	);
+}
+
+/**
  * Why a step's fields do not fit the grid that lays them out.
  *
  * @remarks
@@ -318,73 +329,32 @@ export function fieldPlacementIssues(
 			);
 		}
 	} else if (templatesValid) {
-		issues.push(...areaClaimIssues(label, grid, scope.gridPath, claimants, sharedBySteps));
+		issues.push(...claimIssues(label, grid, scope.gridPath, claimants, sharedBySteps));
 	}
 	return issues;
 }
 
-function areaClaimIssues(
+/**
+ * Lays layout's area claim issues under the elements and the grid they are about, in the form's words.
+ */
+function claimIssues(
 	label: string,
 	grid: GridLayoutConfig | undefined,
 	gridPath: Path,
 	claimants: readonly PlacedElement[],
 	sharedBySteps: boolean,
 ): FormValidationIssue[] {
-	const issues: FormValidationIssue[] = [];
-	const templates = gridAreaTemplates(grid);
-	const templateBySlot = cascadeValues(templates);
-	const claims = claimants.map(({ element, path }) => ({
-		element,
-		path,
-		authored: elementAreaSlots(element),
-		bySlot: cascadeValues(elementAreaSlots(element)),
-		hiddenBySlot: cascadeValues(elementHiddenSlots(element)),
-	}));
-
-	for (const { element, path, authored, bySlot, hiddenBySlot } of claims) {
-		for (const [index, { slot, value: area }] of bySlot.entries()) {
-			const rows = templateBySlot[index]?.value;
-			if (area === undefined || rows === undefined || hiddenBySlot[index]?.value) continue;
-			const names = areaNames(rows);
-			if (names.includes(area)) continue;
-			issues.push(
-				issueAt(
-					[...path, ...elementGridKeyPath(element, ['area'], authoredSlot(authored, slot))],
-					`${elementLabel(element)} claims area '${area}'${atSlot(slot)}, which is not in the grid areas (${names.join(', ')}).`,
-				),
-			);
-			break;
-		}
-	}
-
 	const hint = sharedBySteps ? '; a form template applies to every step without a grid of its own' : '';
-	const reported = new Set<string>();
-	for (const [index, { slot, value: rows }] of templateBySlot.entries()) {
-		if (rows === undefined) continue;
-		for (const name of areaNames(rows)) {
-			const claimed = claims.some(({ bySlot }) => bySlot[index]?.value === name);
-			if (claimed || reported.has(name)) continue;
-			reported.add(name);
-			issues.push(
-				issueAt(
-					[...gridPath, ...areasPath(grid, authoredSlot(templates, slot))],
-					`${label} area '${name}'${atSlot(slot)} is not claimed by any field${hint}.`,
-				),
-			);
-		}
-	}
-	return issues;
-}
-
-/**
- * The slot whose authored entry a cascaded slot resolves to: itself when it sets one, else the last
- * narrower slot that did. A message says where a viewport lands; a path says what the author wrote.
- */
-function authoredSlot<T>(authored: Partial<Record<CascadeSlot, T>>, slot: CascadeSlot): CascadeSlot {
-	let found: CascadeSlot = 'default';
-	for (const { slot: candidate } of cascadeValues(authored)) {
-		if (authored[candidate] !== undefined) found = candidate;
-		if (candidate === slot) break;
-	}
-	return found;
+	const found = areaClaimIssues(
+		grid,
+		claimants.map(({ element }) => element),
+		{ itemNoun: 'field', unclaimedNote: hint },
+	);
+	return found.flatMap(({ path: relative, message }) => {
+		const [index, ...rest] = relative;
+		if (typeof index !== 'number') return [issueAt([...gridPath, ...relative], `${label} ${message}`)];
+		const target = claimants[index];
+		if (!target) return [];
+		return [issueAt([...target.path, ...rest], `${elementLabel(target.element)} ${message}`)];
+	});
 }

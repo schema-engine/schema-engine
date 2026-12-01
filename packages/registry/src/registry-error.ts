@@ -26,6 +26,8 @@
  * - `'unreachable-child-path'`: {@link exportTreeSchema} found no slot for a child path (`childPath`) in the JSON
  *   Schema of a registration, because the schema does not declare its keys, or it sits behind `allOf`, a `$ref` or a
  *   union, or inside a schema with an `$id` of its own, or because the slot is nullable.
+ * - `'schema-without-json-schema'`: {@link exportTreeSchema} met a registration (`$type`) whose schema sets no
+ *   `~standard.jsonSchema`, while its `resolve` was the default.
  * - `'unknown-accepted-type'`: {@link exportTreeSchema} was given a lookup that lacks a `$type` a child path
  *   (`childPath`) accepts (`key`).
  * - `'definition-name-clash'`: {@link exportTreeSchema}, or the JSON Schema embedder it writes through, found that a
@@ -44,6 +46,7 @@ export type RegistryErrorCode =
 	| 'schema-changes-type'
 	| 'schema-breaks-child-path'
 	| 'unreachable-child-path'
+	| 'schema-without-json-schema'
 	| 'unknown-accepted-type'
 	| 'definition-name-clash'
 	| 'invalid-declaration';

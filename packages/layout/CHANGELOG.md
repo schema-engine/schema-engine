@@ -1,5 +1,138 @@
 # @schema-engine/layout
 
+## 0.7.0
+
+### Minor Changes
+
+- [#477](https://github.com/schema-engine/schema-engine/pull/477) [`d93d30e`](https://github.com/schema-engine/schema-engine/commit/d93d30e8a816249d526f875875277cfbccd7e333) Thanks [@andeeplus](https://github.com/andeeplus)! - The Schema Engine packages that an app shares between packages are now peer dependencies, so an install holds one copy of each. A second copy of `@schema-engine/registry` would have its own `RegistryError`, so `instanceof RegistryError` failed for an error thrown from the other copy; the layout theme brand already guarded against duplicates for the same reason.
+
+    - `@schema-engine/registry` is a peer dependency of `@schema-engine/layout`, `@schema-engine/actions`, `@schema-engine/forms` and `@schema-engine/forms-radiant`.
+    - `@schema-engine/layout` and `@schema-engine/actions` are peer dependencies of `@schema-engine/forms`.
+    - None of them is a regular dependency any more. Install the packages you use next to the ones they share:
+
+    ```sh
+    # Before: pnpm add @schema-engine/forms zod
+    pnpm add @schema-engine/forms @schema-engine/layout @schema-engine/actions @schema-engine/registry zod
+
+    # Before: pnpm add @schema-engine/layout zod
+    pnpm add @schema-engine/layout @schema-engine/registry zod
+
+    # Before: pnpm add @schema-engine/actions zod
+    pnpm add @schema-engine/actions @schema-engine/registry zod
+    ```
+
+    A renderer takes the same set as `@schema-engine/forms` plus itself: `pnpm add @schema-engine/forms-react @schema-engine/forms @schema-engine/layout @schema-engine/actions @schema-engine/registry react react-dom zod`, and for Radiant `@schema-engine/forms-radiant` with its `@ecopages` packages. `RegistryError` carries no brand: a package manager reports a missing or mismatched peer, which is the install to fix.
+
+### Patch Changes
+
+- [#478](https://github.com/schema-engine/schema-engine/pull/478) [`05edcc4`](https://github.com/schema-engine/schema-engine/commit/05edcc4b244995b3898c7f938051b71813baabbe) Thanks [@andeeplus](https://github.com/andeeplus)! - `areaClaimIssues(grid, items, options?)` is exported: the check that every item's `area` is drawn by the grid's template at each breakpoint and that every drawn area is claimed, which forms ran privately. It returns `LayoutIssue`s with a message clause the domain prefixes, as `gridSpanIssues` does; `options.itemNoun` and `options.unclaimedNote` let the domain word the unclaimed-area message. An item hidden at a breakpoint is not checked there, and the unclaimed-area check ignores `hidden`.
+
+    ```ts
+    import { areaClaimIssues } from '@schema-engine/layout';
+
+    // Before: copy the check from forms (gridAreaTemplates, cascadeValues, elementAreaSlots, elementHiddenSlots, areaNames).
+    // After:
+    const issues = areaClaimIssues(grid, items, { itemNoun: 'field' });
+    ```
+
+- [#478](https://github.com/schema-engine/schema-engine/pull/478) [`fbcfc8b`](https://github.com/schema-engine/schema-engine/commit/fbcfc8b6483fca44bb55ffa54d6b37e2291ce2f4) Thanks [@andeeplus](https://github.com/andeeplus)! - The layout docs and skill correct the custom property table and say which `--se-*` properties are the stable contract. Items clamp a `span` to `--se-grid-track-count`, which the stylesheet declares on every grid, and not to `--se-grid-tracks`, which the renderer writes; the table now says so, and a docs test checks that every property in it is one the helpers write. The docs also say that breakpoint names are positions in container mode, and add guidance on choosing between a subgrid and container-derived tracks: a parent that draws `areas` rejects a subgrid, containment breaks a subgrid chain, grids in wrappers of equal width already share tracks, and a wrapper's padding shifts the width a breakpoint measures.
+
+- [#478](https://github.com/schema-engine/schema-engine/pull/478) [`8e481da`](https://github.com/schema-engine/schema-engine/commit/8e481daa3899d8641d20a24db52a1cb73f4b7cc7) Thanks [@andeeplus](https://github.com/andeeplus)! - Layout gives every renderer one helper for the attributes and styles of an element on a grid. `gridElement(theme, role, config)` returns `{ className, attributes, style, styleText }` for a `container` (the wrapper a `query: 'container'` theme measures), a `grid`, an `item`, or an `item-container` (an item that is also the container its own grid is measured against), and `cssVariablesToText` writes custom properties as the text of a `style` attribute. `elements` of `getGridVariables` is optional, since only named widths need it. Both forms renderers write their step grids, child grids, grid containers and field hosts through it, and the per-renderer copies are gone. forms-react adds `useLayoutTheme()`, the theme of the engine in context.
+
+    ```tsx
+    import { gridElement } from '@schema-engine/layout';
+
+    // Before: classes, data-se-theme and the variables written by hand for each element.
+    // After:
+    const grid = gridElement(theme, 'grid', { grid: { columns: 2 } });
+    const item = gridElement(theme, 'item', { grid: { span: 'all' } });
+    <div className={grid.className} {...grid.attributes} style={grid.style}>
+    	<div className={item.className} {...item.attributes} style={item.style} />
+    </div>;
+    ```
+
+    Breaking in forms-radiant: the third parameter of `mergeFieldGridHost(grid?, style?, theme?)` is the layout theme, no longer its id, because the helper reads the theme to write the host. It also returns the host's grid `className` (`se-grid-item`, and `se-subgrid` for a host that sets `grid.subgrid`), so a custom element puts it beside its own classes instead of writing `GRID_ITEM_CLASS` itself.
+
+    ```ts
+    // Before
+    mergeFieldGridHost(grid, style, engine.getLayout().id);
+    // After
+    const host = mergeFieldGridHost(grid, style, engine.getLayout());
+    // <div class={`se-form-field ${host.className}`} data-se-theme={host.themeId} style={host.style} />
+    ```
+
+- [#478](https://github.com/schema-engine/schema-engine/pull/478) [`fbcba64`](https://github.com/schema-engine/schema-engine/commit/fbcba647d7b1dae923887b2da7eceb8faf1cd1b3) Thanks [@andeeplus](https://github.com/andeeplus)! - A theme derives its breakpoints and track counts from one `grid.tracks` declaration, and a grid follows it with `columns: 'tracks'`, so spans clamp to the tracks a width really has. `tracks` is `{ min, gap, counts }`: each breakpoint starts at `n * min + (n - 1) * gap` for its count `n`, and a grid has one track below `sm`. In media mode the derived widths hold when the root font size is the browser default, since a media query resolves `rem` and `em` against the browser's initial font size and not the `html` font size; a page that changes the root font size uses `query: 'container'`. `tracks` and `breakpoints` cannot be combined (a type error, and a throw), `min` and `gap` share one unit (px, rem or em, since the widths are never converted), `min` is longer than zero and a count never falls below the one before (each of these throws), `gap` is a static length (the largest gap the grid renders), and a grid that sets a number or `'auto'` keeps that meaning.
+
+    ```ts
+    import { createLayoutTheme } from '@schema-engine/layout';
+
+    // Before: hand-built breakpoint widths, and a matching `columns` ladder on every grid.
+    // After: one declaration.
+    const theme = createLayoutTheme({
+    	grid: { tracks: { min: '6rem', gap: '0.5rem', counts: { sm: 5, md: 7, lg: 9, xl: 11, '2xl': 13 } } },
+    });
+    const grid = { columns: 'tracks', gap: 'compact' } as const;
+    ```
+
+    A grid with `columns: 'tracks'` under a theme that declares no `tracks` stays at one track, and `gridTracksIssues(grid, theme.grid)` reports it.
+
+- [#478](https://github.com/schema-engine/schema-engine/pull/478) [`e68652a`](https://github.com/schema-engine/schema-engine/commit/e68652aa22c56721d0c348fada478c0b84ca782d) Thanks [@andeeplus](https://github.com/andeeplus)! - `perBreakpoint(schema)` is exported: it builds the strict `{ default, sm, md, lg, xl, '2xl' }` object of optional entries that layout's own `responsive` keys use, so a schema that restricts what an item may set per breakpoint no longer copies the breakpoint names. It takes a classic `zod` schema as well as a Zod Mini one.
+
+    ```ts
+    import * as z from 'zod';
+    import { perBreakpoint } from '@schema-engine/layout';
+
+    const Entry = z.object({ columns: z.number() });
+
+    // Before: the schema wrote { default, sm, md, lg, xl, '2xl' } by hand and drifted if the names changed.
+    // After:
+    const Responsive = z.optional(perBreakpoint(Entry));
+    ```
+
+- [#478](https://github.com/schema-engine/schema-engine/pull/478) [`a69b1b6`](https://github.com/schema-engine/schema-engine/commit/a69b1b6990eb89d3e46905a62f2b4672815d9ea9) Thanks [@andeeplus](https://github.com/andeeplus)! - `grid.span` accepts `'all'`, which spans every track of the grid in every `columns` mode, `'auto'` included, and passes the span checks. It replaces a raw `column: '1 / -1'` for a full-width row on a numeric grid.
+
+    ```ts
+    // Before: not clamped, and skips gridSpanIssues.
+    const row = { grid: { column: '1 / -1' } };
+    // After:
+    const full = { grid: { span: 'all' } };
+    ```
+
+- [#478](https://github.com/schema-engine/schema-engine/pull/478) [`534951b`](https://github.com/schema-engine/schema-engine/commit/534951b512d2f1a14f324e6f7949698cdc1e7752) Thanks [@andeeplus](https://github.com/andeeplus)! - `createLayoutTheme` takes `tokens`: token values set on axis values of the theme, keyed by axis and then value, and compiled into the theme's own scoped stylesheet after the axis tokens. A theme retunes a token of an axis without redefining the axis and without writing a selector keyed on the theme id by hand. An axis or value the theme does not have is a type error and throws. A property that is not a token of the overridden value itself is a type error and throws (a CSS hook such as `--se-space-compact`, or a token only another value of the axis declares, would reach a theme nested inside through inheritance; a value that should isolate a token declares it). The types read the token names `defineAxis` now keeps for each value (`AxisRegistration` takes them as an optional third type parameter, so code that names it with two still compiles), with the `appearance` list written inline or `as const`; the throws also check untyped data. The tokens are part of the theme id, and a theme without them keeps the id it had.
+
+    ```ts
+    import { createLayoutTheme } from '@schema-engine/layout';
+
+    // Before: a hand-written rule keyed on the theme id, next to theme.css.
+    // const rule = `[data-se-theme="${theme.id}"] [data-se-size="compact"]{--se-space:0.375rem;}`;
+    // After: the theme compiles it.
+    const theme = createLayoutTheme({
+    	tokens: { size: { compact: { '--se-space': '0.375rem' } } },
+    });
+    ```
+
+    The layout docs add a recipe that writes `theme.css` to a static file at build time.
+
+- [#478](https://github.com/schema-engine/schema-engine/pull/478) [`180d992`](https://github.com/schema-engine/schema-engine/commit/180d992e19f56c0afa6cc7addf2fd27982ce84fb) Thanks [@andeeplus](https://github.com/andeeplus)! - `validateForm` reports a form or step grid that sets `columns: 'tracks'` under a layout theme that declares no `grid.tracks`, at the `columns` key that sets it, where that value is in effect (a top-level `'tracks'` that `responsive.default` overrides is not reported) (`Form grid sets columns 'tracks' but the theme declares no grid.tracks ...`). A document is data, so the mistake is reported by validation and does not crash rendering. Layout exports `gridTracksIssues(grid, theme.grid)` for other domains, returning `LayoutIssue`s like `gridSpanIssues`.
+
+- [#478](https://github.com/schema-engine/schema-engine/pull/478) [`fd5d32d`](https://github.com/schema-engine/schema-engine/commit/fd5d32d7b539b815644148027f7c18e1e75e0012) Thanks [@andeeplus](https://github.com/andeeplus)! - `createAppearanceSchema` takes a `LayoutTheme` and types its output as the theme's pick, so a parsed document's `appearance` needs no cast or hand-written copy of the axes.
+
+    ```ts
+    import { createAppearanceSchema, createLayoutTheme, type BuiltInAppearanceAxes } from '@schema-engine/layout';
+
+    const theme = createLayoutTheme();
+
+    // Before: the schema was built from `theme.appearance` and parsed to `{ [x: string]: 'compact' | ... | undefined }`.
+    // After: pass the theme; the output is `AppearanceInput<BuiltInAppearanceAxes>`.
+    const Appearance = createAppearanceSchema(theme);
+    ```
+
+    Passing the axis registry (`theme.appearance`) still returns the strict object schema it did, typed by axis name only, so `z.extend` and `.shape` keep working on it.
+
+- [#477](https://github.com/schema-engine/schema-engine/pull/477) [`cd58d28`](https://github.com/schema-engine/schema-engine/commit/cd58d28fbe9bc768243a1ebef9f1a1a56318304e) Thanks [@andeeplus](https://github.com/andeeplus)! - Document how Zod schemas export through `exportTreeSchema`. Classic `zod` carries `~standard.jsonSchema`, `zod/mini` does not, and a classic schema that embeds a mini one (every schema of `@schema-engine/layout` is one) throws in that converter, which Zod keeps partial so an app bundles only the flavour it uses. `z.toJSONSchema` is Zod's complete converter, so the way to export Zod schemas is `resolve: (schema, { io, target }) => (schema instanceof z.core.$ZodType ? z.toJSONSchema(schema, { io, target }) : undefined)`. Zod writes a union of primitives as a `type` list, which strict Ajv refuses unless it is created with `allowUnionTypes: true`. The `hint` of a registry reaches only an unregistered `$type` in a slot without `accepts`, or an accepted `$type` nobody registered.
+- Updated dependencies [[`15c9959`](https://github.com/schema-engine/schema-engine/commit/15c9959004cabae87d258d51373b27ccc3ef949b), [`b150e0a`](https://github.com/schema-engine/schema-engine/commit/b150e0ae706144a37ebac89d793c18b55d4457fa), [`17b345b`](https://github.com/schema-engine/schema-engine/commit/17b345b559964b684f6404b5fb462abd38e7be0e), [`cd58d28`](https://github.com/schema-engine/schema-engine/commit/cd58d28fbe9bc768243a1ebef9f1a1a56318304e), [`d93d30e`](https://github.com/schema-engine/schema-engine/commit/d93d30e8a816249d526f875875277cfbccd7e333)]:
+    - @schema-engine/registry@0.7.0
+
 ## 0.6.0
 
 ### Minor Changes

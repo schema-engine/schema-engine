@@ -6,7 +6,7 @@
  * (`@schema-engine/layout`); the responsive behavior lives in
  * the theme stylesheet the engine generates and the renderer emits inline.
  */
-import { GRID_CLASS, getAppearanceAttributes, getGridVariables, type LayoutTheme } from '@schema-engine/layout';
+import { getAppearanceAttributes, gridElement, type LayoutTheme } from '@schema-engine/layout';
 import type React from 'react';
 import { useMemo } from 'react';
 import { FormProvider } from '../form-provider.js';
@@ -47,6 +47,10 @@ function StepFields({
 	config: NormalizedFormConfig;
 	layout: LayoutTheme;
 }) {
+	const grid = gridElement(layout, 'grid', {
+		grid: stepGrid(config, step),
+		elements: gridTrackItems(step.elements),
+	});
 	return (
 		<div
 			className={`se-form-step ${step.className ?? ''}`.trim()}
@@ -56,11 +60,7 @@ function StepFields({
 		>
 			{step.elements.length > 0 && (
 				<GridContainer>
-					<div
-						className={`se-form-grid ${GRID_CLASS}`}
-						data-se-theme={layout.id}
-						style={getGridVariables(stepGrid(config, step), layout.grid, gridTrackItems(step.elements))}
-					>
+					<div className={`se-form-grid ${grid.className}`} {...grid.attributes} style={grid.style}>
 						<FormElements elements={step.elements} />
 					</div>
 				</GridContainer>

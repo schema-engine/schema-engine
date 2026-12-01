@@ -1034,19 +1034,27 @@ describe('safeParseTree', () => {
 			});
 		});
 
-		it('has no data on a node, at any depth', () => {
-			const tree = partialOf(
-				safeParseTree(stacks, {
-					$type: 'stack',
-					children: [{ $type: 'stack', children: [invalidLeaf, validLeaf] }, validLeaf],
-				}),
-			);
-			const inner = tree.children[0]?.nodes[0];
+		it('has no data on a node whose subtree failed, at any depth, and its output keeps what the document had', () => {
+			const inner = { $type: 'stack', children: [invalidLeaf, validLeaf] };
+			const tree = partialOf(safeParseTree(stacks, { $type: 'stack', children: [inner, validLeaf] }));
+			const [keptInner, keptLeaf] = tree.children[0]?.nodes ?? [];
 
-			expect('data' in tree).toBe(false);
-			expect(inner).toBeDefined();
-			expect('data' in (inner ?? {})).toBe(false);
-			expect(inner?.children[0]?.nodes[0] && 'data' in inner.children[0].nodes[0]).toBe(false);
+			expect('data' in tree).toBe(true);
+			expect(tree.data).toBeUndefined();
+			expect(keptInner?.data).toBeUndefined();
+			expect(keptInner?.output).toEqual({ $type: 'stack', gap: 8, children: [invalidLeaf, validLeaf] });
+			expect(keptInner?.children[0]?.nodes[0]?.data).toEqual({ $type: 'leaf', label: 'ok', size: 1 });
+			expect(keptLeaf?.data).toEqual({ $type: 'leaf', label: 'ok', size: 1 });
+		});
+
+		it('gives a node whose own subtree parsed the data a success tree would, children composed in', () => {
+			const inner = { $type: 'stack', children: [validLeaf] };
+			const result = safeParseTree(stacks, { $type: 'stack', children: [inner, invalidLeaf] });
+			const kept = partialOf(result).children[0]?.nodes[0];
+
+			expect(kept?.data).toEqual({ $type: 'stack', gap: 8, children: [{ $type: 'leaf', label: 'ok', size: 1 }] });
+			expect(kept?.output).toEqual({ $type: 'stack', gap: 8, children: [validLeaf] });
+			expect(treeOf(safeParseTree(stacks, inner)).data).toEqual(kept?.data);
 		});
 
 		it('keeps a node whose child failed, with its own output holding what the document had at the slot', () => {

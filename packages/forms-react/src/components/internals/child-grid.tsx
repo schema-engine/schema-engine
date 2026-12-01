@@ -1,7 +1,7 @@
 import type React from 'react';
-import { GRID_CLASS, GRID_SUBGRID_CLASS, getDefaultLayoutTheme, getGridVariables } from '@schema-engine/layout';
+import { gridElement } from '@schema-engine/layout';
 import { gridTrackItems } from '@schema-engine/forms';
-import { useOptionalFormEngine } from '../../hooks/use-form-context.js';
+import { useLayoutTheme } from '../../hooks/use-form-context.js';
 import { GridContainer } from './grid-container.js';
 
 interface ChildGridBaseProps {
@@ -50,27 +50,18 @@ export type ChildGridProps = OwnTracksChildGridProps | SubgridChildGridProps;
  */
 export function ChildGrid(props: ChildGridProps) {
 	const { className, children } = props;
-	const layout = useOptionalFormEngine()?.engine.getLayout() ?? getDefaultLayoutTheme();
-	const classes = (subgrid: boolean) =>
-		['se-form-grid', GRID_CLASS, ...(subgrid ? [GRID_SUBGRID_CLASS] : []), ...(className ? [className] : [])].join(
-			' ',
-		);
-	if (props.subgrid) {
-		return (
-			<div className={classes(true)} data-se-theme={layout.id}>
-				{children}
-			</div>
-		);
-	}
-	return (
-		<GridContainer>
-			<div
-				className={classes(false)}
-				data-se-theme={layout.id}
-				style={getGridVariables(undefined, layout.grid, gridTrackItems(props.elements))}
-			>
-				{children}
-			</div>
-		</GridContainer>
+	const layout = useLayoutTheme();
+	const grid = props.subgrid
+		? gridElement(layout, 'grid', { subgrid: true })
+		: gridElement(layout, 'grid', { elements: gridTrackItems(props.elements) });
+	const element = (
+		<div
+			className={['se-form-grid', grid.className, ...(className ? [className] : [])].join(' ')}
+			{...grid.attributes}
+			style={grid.style}
+		>
+			{children}
+		</div>
 	);
+	return props.subgrid ? element : <GridContainer>{element}</GridContainer>;
 }
