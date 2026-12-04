@@ -119,6 +119,8 @@ export interface FormControlProps {
  * events would reach both. A move of focus inside that element, or into a popup rendered from it, is
  * neither a blur nor a second focus, so `validationMode: 'onBlur'` validates when the user leaves the field and
  * not while they are choosing in it. Spreading them per control, or not at all, is the bug they exist to prevent.
+ *
+ * The pair is the same object on every render while the field's path is the same, so a memoized widget it is passed to is not re-rendered by it.
  */
 export interface FieldFocusProps {
 	onFocus: (event: FocusEvent<HTMLElement>) => void;

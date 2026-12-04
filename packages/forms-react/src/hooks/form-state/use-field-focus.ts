@@ -25,16 +25,14 @@ export function useFieldFocus(path: string, handlers: FieldFocusHandlers): Field
 		heard.current = handlers;
 	});
 
-	const listener = useMemo<FieldVisitListener>(
-		() => ({
+	return useMemo(() => {
+		const listener: FieldVisitListener = {
 			onFocus: () => heard.current.onFocus?.(),
 			onBlur: () => heard.current.onBlur?.(),
-		}),
-		[],
-	);
-
-	return {
-		onFocus: (event) => fields.claim(path, event.nativeEvent, listener),
-		onBlur: (event) => fields.release(path, event.relatedTarget, listener),
-	};
+		};
+		return {
+			onFocus: (event) => fields.claim(path, event.nativeEvent, listener),
+			onBlur: (event) => fields.release(path, event.relatedTarget, listener),
+		};
+	}, [fields, path]);
 }

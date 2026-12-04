@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { describe, expect, test, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
@@ -188,6 +189,28 @@ describe('moving from one field to another', () => {
 		await userEvent.click(screen.getByLabelText('Rival'));
 
 		expect(order).toEqual(['focus topics', 'blur topics', 'focus rival']);
+	});
+});
+
+describe('the identity of focusProps', () => {
+	test('is the same object on every render of the field, so a memoized widget below it is not re-rendered by it', async () => {
+		const seen = new Set<unknown>();
+		function Probe() {
+			const { focusProps } = useFormField({ $type: 'input', name: 'topics', id: 'topics' }, { controlled: true });
+			const [, rerender] = useState(0);
+			seen.add(focusProps);
+			return (
+				<button type="button" onClick={() => rerender((count) => count + 1)}>
+					Render again
+				</button>
+			);
+		}
+		mount(<Probe />);
+
+		await userEvent.click(screen.getByRole('button', { name: 'Render again' }));
+		await userEvent.click(screen.getByRole('button', { name: 'Render again' }));
+
+		expect(seen.size).toBe(1);
 	});
 });
 
