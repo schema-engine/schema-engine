@@ -215,16 +215,16 @@ describe('a flushed save', () => {
 describe('an unmount while a save is in flight', () => {
 	test('still saves the newest values once the slow earlier save settles', async () => {
 		let release!: () => void;
-		const slow = new Promise<void>((resolve) => {
+		const slowSave = new Promise<void>((resolve) => {
 			release = resolve;
 		});
 		const saved: unknown[] = [];
 		const { type, unmount } = setup({
 			actions: [autoSave('draft', [{ trigger: 'form_change', debounce: 300 }])],
 			storage: {
-				save: (_key, data) => {
-					if ((data as { name: string }).name === 'ab') return slow;
-					saved.push(data);
+				save: async (_key, data) => {
+					if ((data as { name: string }).name === 'ab') await slowSave;
+					else saved.push(data);
 				},
 				load: () => null,
 				remove: () => {},

@@ -756,6 +756,8 @@ describe('two registrations that share one schema object', () => {
 	});
 });
 
+const actionUri = (id: string) => `https://example.test/schemas/${id}.json`;
+
 describe('an action that exports itself carries the envelope the engine owns', () => {
 	const closed = {
 		type: 'object',
@@ -773,7 +775,7 @@ describe('an action that exports itself carries the envelope the engine owns', (
 			},
 		],
 	});
-	const entry = {
+	const authored = {
 		id: 'save',
 		$type: 'custom',
 		url: '/save',
@@ -786,22 +788,21 @@ describe('an action that exports itself carries the envelope the engine owns', (
 			$defs: Record<string, JSONSchema>;
 		};
 
-		expect(compileDocument(document)(entry)).toBe(true);
-		expect(compileDocument(document)({ ...entry, id: '' })).toBe(false);
-		expect(compileDocument(document)({ ...entry, triggers: [{ trigger: 'form_submit', debounce: 300 }] })).toBe(
+		expect(compileDocument(document)(authored)).toBe(true);
+		expect(compileDocument(document)({ ...authored, id: '' })).toBe(false);
+		expect(compileDocument(document)({ ...authored, triggers: [{ trigger: 'form_submit', debounce: 300 }] })).toBe(
 			false,
 		);
-		expect(compileDocument(document)({ ...entry, extra: 1 })).toBe(false);
+		expect(compileDocument(document)({ ...authored, extra: 1 })).toBe(false);
 	});
 
 	test('as an entry of the collection', () => {
-		const uri = (id: string) => `https://example.test/schemas/${id}.json`;
-		const collection = custom.generateJSONSchemaCollection({ uri }) as unknown as {
+		const written = custom.generateJSONSchemaCollection({ uri: actionUri }) as unknown as {
 			schemas: Record<string, JSONSchema>;
 		};
-		const accepts = compileCollectionEntry(collection as never, uri('action:custom'));
+		const accepts = compileCollectionEntry(written as never, actionUri('action:custom'));
 
-		expect(accepts(entry)).toBe(true);
-		expect(accepts({ ...entry, extra: 1 })).toBe(false);
+		expect(accepts(authored)).toBe(true);
+		expect(accepts({ ...authored, extra: 1 })).toBe(false);
 	});
 });
