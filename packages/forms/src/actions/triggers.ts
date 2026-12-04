@@ -42,3 +42,24 @@ export const FormActionTriggerSchema = z.enum([
 ]);
 
 export type FormActionTrigger = z.infer<typeof FormActionTriggerSchema>;
+
+/**
+ * Each form trigger with the schema of its options, or `null` for a trigger that takes none.
+ *
+ * @remarks
+ * The one definition of what a trigger item may carry in a form: `parseOwnerActions` hands it to `parseActions`, which
+ * checks each item against its trigger's schema, and the JSON Schema export writes the items of `triggers` from the same
+ * value. A trigger takes an option by listing it here.
+ */
+export const FormActionTriggerOptions: Readonly<Record<FormActionTrigger, z.ZodMiniObject | null>> = {
+	form_mount: null,
+	form_change: null,
+	form_submit: null,
+	form_submit_start: null,
+	form_submit_success: null,
+	form_submit_error: null,
+	form_submit_complete: null,
+	step_change: null,
+	step_enter: null,
+	step_leave: null,
+};

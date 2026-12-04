@@ -7,6 +7,7 @@ import type {
 	AnyActionRegistration,
 	ParsedAction,
 	ParsedActionSequence,
+	TriggerItem,
 } from './types.js';
 import type { NodeLookup } from '@schema-engine/registry';
 import { loggableError, logger } from './logger.js';
@@ -23,6 +24,12 @@ function isGroup<T extends ActionConfigBase>(entry: ActionSequenceEntry<T>): ent
 
 function isCancellation(error: unknown, signal: AbortSignal): boolean {
 	return signal.aborted && error instanceof Error && error.name === 'AbortError';
+}
+
+function asItem(input: unknown): TriggerItem {
+	return typeof input === 'object' && input !== null && 'trigger' in input
+		? { ...input, trigger: String(input.trigger) }
+		: { trigger: String(input) };
 }
 
 type ActionMatch<TBaseContext, TTrigger> =
@@ -148,17 +155,16 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 
 	/**
 	 * @remarks
-	 * An action of an unregistered type always matches, so `dispatch` can report the missing handler. The
-	 * registration it looked up comes back so `dispatch` does not look it up again.
+	 * An action answers a trigger by the `trigger` name of one of its items. An action of an unregistered type always
+	 * matches, so `dispatch` can report the missing handler. The registration it looked up comes back so `dispatch` does
+	 * not look it up again.
 	 */
 	private match(action: ActionConfigBase, trigger: TTrigger): ActionMatch<TBaseContext, TTrigger> {
 		if (action.enabled === false) return { runs: false };
-		if (action.triggers !== undefined && !action.triggers.some((candidate) => candidate === trigger)) {
-			return { runs: false };
-		}
 		const registration = this.registry.get(action.$type);
-		const implicit = action.triggers === undefined;
-		if (implicit && registration && !(registration.metadata.defaultTriggers ?? []).includes(trigger)) {
+		const defaults = registration ? (registration.metadata.defaultTriggers ?? []).map(asItem) : undefined;
+		const candidates = action.triggers ?? defaults;
+		if (candidates !== undefined && !candidates.some((candidate) => candidate.trigger === trigger)) {
 			return { runs: false };
 		}
 		return { runs: true, registration };

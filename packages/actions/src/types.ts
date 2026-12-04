@@ -1,14 +1,32 @@
 import type { BaseRegistration, RegistrationMetadata } from '@schema-engine/registry';
 
 /**
- * The keys every action entry carries, owned by the engine.
+ * One entry of `triggers`, parsed: the name of the trigger plus the options that say when the entry runs.
+ *
+ * @template TTrigger - The trigger name type
+ *
+ * @remarks
+ * {@link parseActions} turns every item of an entry into this object form, so code reads one shape. The options are the
+ * domain's: each trigger names the schema of its options in {@link ParseActionsOptions.triggers}.
+ */
+export interface TriggerItem<TTrigger = string> {
+	readonly trigger: TTrigger;
+	readonly [option: string]: unknown;
+}
+
+/** A trigger item as an author writes it: the name alone, or the object with its options. */
+export type TriggerInput<TTrigger = string> = TTrigger | TriggerItem<TTrigger>;
+
+/**
+ * The keys every action entry carries, owned by the engine, as {@link parseActions} returns them.
  *
  * @template TType - The action type identifier
  *
  * @remarks
  * {@link parseActions} checks these keys itself and hands only the rest to the registration's schema. A
  * registration's config type is this interface plus the output of its schema, which lists the action's own
- * arguments and none of these keys: `ActionConfigBase<'post'> & { endpoint: string }`.
+ * arguments and none of these keys: `ActionConfigBase<'post'> & { endpoint: string }`. `triggers` holds items; what an
+ * author writes is {@link ActionConfigInput}.
  */
 export interface ActionConfigBase<TType extends string = string> {
 	/** Unique identifier for this action instance */
@@ -17,8 +35,18 @@ export interface ActionConfigBase<TType extends string = string> {
 	$type: TType;
 	/** Whether this action is enabled */
 	enabled?: boolean;
-	/** Custom triggers for this specific action instance */
-	triggers?: readonly string[];
+	/** The triggers this entry answers, replacing the registration's `defaultTriggers` */
+	triggers?: readonly TriggerItem[];
+}
+
+/**
+ * The keys every action entry carries, as an author writes them: a trigger is a name or an item.
+ *
+ * @template TType - The action type identifier
+ */
+export interface ActionConfigInput<TType extends string = string> extends Omit<ActionConfigBase<TType>, 'triggers'> {
+	/** The triggers this entry answers, replacing the registration's `defaultTriggers` */
+	triggers?: readonly TriggerInput[];
 }
 
 /**
@@ -148,8 +176,12 @@ export type ActionHandler<TConfig = unknown, TContext = unknown, TTrigger = stri
 export interface ActionMetadata<TTrigger = string> extends RegistrationMetadata {
 	/** Icon identifier (optional) */
 	icon?: string;
-	/** Default triggers that this action responds to */
-	defaultTriggers?: readonly TTrigger[];
+	/**
+	 * The triggers this action answers when an entry has no `triggers`, as names or items with options.
+	 *
+	 * @remarks {@link parseActions} checks them against the same trigger schemas as an entry's own `triggers`, but does not rewrite them.
+	 */
+	defaultTriggers?: readonly TriggerInput<TTrigger>[];
 	/** Category for grouping actions (optional) */
 	category?: string;
 }

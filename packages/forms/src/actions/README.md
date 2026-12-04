@@ -54,7 +54,10 @@ const actions = [
 const formConfig = { id: 'contact', steps: [], actions };
 ```
 
-An action runs when its `triggers` contains the current event. When an action
+An action runs when one of its `triggers` names the current event: an item is a trigger name or an object
+`{ trigger, ...options }`, and a name is shorthand for the object without options. `triggers.ts` defines which options each
+trigger takes (`FormActionTriggerOptions`, none yet), for both validation and the JSON Schema export, and an option a
+trigger does not take is a validation issue at that item. When an action
 does not declare `triggers`, the dispatcher uses the registration's
 `metadata.defaultTriggers`.
 

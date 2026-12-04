@@ -1,5 +1,5 @@
 import type { AppearanceInput, GridLayoutConfig } from '@schema-engine/layout';
-import type { ActionConfigBase } from '@schema-engine/actions';
+import type { ActionConfigInput } from '@schema-engine/actions';
 import type { StepConstraint } from '../schemas/base-field.js';
 import type { ActionArguments } from '../types/registration.js';
 
@@ -115,7 +115,7 @@ export type FormAuthoringAction<TActions extends Record<string, unknown>> = stri
 	: [keyof TActions] extends [never]
 		? never
 		: {
-				[K in keyof TActions & string]: ActionConfigBase<K> & ActionArguments<TActions[K]>;
+				[K in keyof TActions & string]: ActionConfigInput<K> & ActionArguments<TActions[K]>;
 			}[keyof TActions & string];
 
 /**

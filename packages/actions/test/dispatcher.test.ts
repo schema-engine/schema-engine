@@ -165,6 +165,20 @@ describe('ActionDispatcher', () => {
 			expect(dispatcher.hasMatching(parsed(actions), 'submit')).toBe(false);
 		});
 
+		test('matches by the trigger name of an item, in the defaults and in the entry', () => {
+			registry.register({
+				...logRegistration,
+				metadata: { name: 'Log', defaultTriggers: [{ trigger: 'submit' }, 'change'] },
+			});
+			const implicit = parsed([{ id: 'a1', $type: 'log', name: 'test' }]);
+			const explicit = parsed([{ id: 'a2', $type: 'log', name: 'test', triggers: [{ trigger: 'change' }] }]);
+
+			expect(dispatcher.hasMatching(implicit, 'submit')).toBe(true);
+			expect(dispatcher.hasMatching(implicit, 'change')).toBe(true);
+			expect(dispatcher.hasMatching(explicit, 'change')).toBe(true);
+			expect(dispatcher.hasMatching(explicit, 'submit')).toBe(false);
+		});
+
 		test('ignores a disabled action', () => {
 			registry.register(logRegistration);
 

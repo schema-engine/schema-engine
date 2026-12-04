@@ -72,7 +72,7 @@ describe('the notice of the survey', () => {
 					$type: 'show_notification',
 					message: 'Thanks for your answers.',
 					variant: 'success',
-					triggers: ['form_submit_success'],
+					triggers: [{ trigger: 'form_submit_success' }],
 				},
 			]);
 		},

@@ -50,7 +50,7 @@ export async function run(input: unknown, sent: string[]) {
 }
 ```
 
-`run([{ "id": "a", "$type": "notify", "channel": "ops" }], sent)` checks the entry, dispatches it for the `save` trigger and returns one result per action that ran. `parseActions` checks `id`, `$type`, `enabled` and `triggers` itself, so a schema lists only an action's own arguments.
+`run([{ "id": "a", "$type": "notify", "channel": "ops" }], sent)` checks the entry, dispatches it for the `save` trigger and returns one result per action that ran. `parseActions` checks `id`, `$type`, `enabled` and `triggers` itself, so a schema lists only an action's own arguments. An item of `triggers` is a name or an object `{ trigger, ...options }`; `parseActions` returns every item as an object, and `{ triggers: { save: null } }` tells it which triggers a domain has and which options each takes.
 
 ## Exports
 

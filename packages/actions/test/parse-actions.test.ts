@@ -158,15 +158,6 @@ describe('parseActions', () => {
 		]);
 	});
 
-	test('checks triggers against the domain list when given, and any string otherwise', () => {
-		const entries = [{ id: 'a', $type: 'post', endpoint: '/a', triggers: ['submit', 'launch'] }];
-
-		expect(parseActions(registry, entries).success).toBe(true);
-		const result = parseActions(registry, entries, { triggers: ['change', 'submit'] });
-		expect(result).toMatchObject({ success: false, issues: [{ path: [0, 'triggers', 1] }] });
-		expect(parseActions(registry, entries, { triggers: ['submit', 'launch'] }).success).toBe(true);
-	});
-
 	test('keeps the base keys beside what the schema returned, and does not add the ones left out', () => {
 		const result = parseActions(registry, [
 			{ id: 'a', $type: 'post', endpoint: '/a', enabled: false, triggers: ['submit'] },
@@ -176,7 +167,14 @@ describe('parseActions', () => {
 		expect(result).toEqual({
 			success: true,
 			data: [
-				{ id: 'a', $type: 'post', endpoint: '/a', retries: 2, enabled: false, triggers: ['submit'] },
+				{
+					id: 'a',
+					$type: 'post',
+					endpoint: '/a',
+					retries: 2,
+					enabled: false,
+					triggers: [{ trigger: 'submit' }],
+				},
 				{ id: 'b', $type: 'post', endpoint: '/b', retries: 2 },
 			],
 		});
@@ -220,5 +218,108 @@ describe('parseActions', () => {
 
 	test('an empty sequence parses to an empty sequence', () => {
 		expect(parseActions(registry, [])).toEqual({ success: true, data: [] });
+	});
+});
+
+describe('parseActions: trigger items', () => {
+	const entry = (triggers: unknown) => [{ id: 'a', $type: 'post', endpoint: '/a', triggers }];
+	const triggers = { submit: null, change: z.object({ delay: z.optional(z.number()) }) };
+	const paths = (result: ReturnType<typeof parseActions>) => (result.success ? [] : result.issues.map((i) => i.path));
+
+	test('a name is shorthand for an item without options', () => {
+		const result = parseActions(registry, entry(['submit', { trigger: 'change' }]), { triggers });
+
+		expect(result).toMatchObject({
+			success: true,
+			data: [{ triggers: [{ trigger: 'submit' }, { trigger: 'change' }] }],
+		});
+	});
+
+	test('keeps the options the trigger declares, as its schema returned them', () => {
+		const result = parseActions(registry, entry([{ trigger: 'change', delay: 5 }]), { triggers });
+
+		expect(result).toMatchObject({ success: true, data: [{ triggers: [{ trigger: 'change', delay: 5 }] }] });
+	});
+
+	test('refuses an option the trigger does not take, at the item and the option', () => {
+		const result = parseActions(registry, entry(['change', { trigger: 'submit', debounce: 500 }]), { triggers });
+
+		expect(paths(result)).toEqual([[0, 'triggers', 1, 'debounce']]);
+	});
+
+	test('refuses an option the trigger schema does not keep, and reports the schema issues where they are', () => {
+		const result = parseActions(registry, entry([{ trigger: 'change', delay: 'soon', extra: 1 }]), { triggers });
+
+		expect(paths(result)).toEqual([[0, 'triggers', 0, 'delay']]);
+		expect(paths(parseActions(registry, entry([{ trigger: 'change', extra: 1 }]), { triggers }))).toEqual([
+			[0, 'triggers', 0, 'extra'],
+		]);
+	});
+
+	test('takes any name, with no options, when the domain gives no triggers', () => {
+		expect(parseActions(registry, entry(['anything', { trigger: 'other' }])).success).toBe(true);
+		expect(paths(parseActions(registry, entry([{ trigger: 'other', delay: 5 }])))).toEqual([
+			[0, 'triggers', 0, 'delay'],
+		]);
+	});
+
+	test('refuses a name that is not one of the domain triggers, whichever form it is written in', () => {
+		const result = parseActions(registry, entry(['launch', { trigger: 'launch' }, { trigger: 'submit' }]), {
+			triggers,
+		});
+
+		expect(paths(result)).toEqual([
+			[0, 'triggers', 0],
+			[0, 'triggers', 1, 'trigger'],
+		]);
+		if (result.success) throw new Error('expected issues');
+		expect(result.issues[0]?.message).toBe("Unknown trigger 'launch'. Use one of: submit, change.");
+	});
+
+	test('refuses an item that is neither a name nor an object with one', () => {
+		const result = parseActions(registry, entry([3, { delay: 1 }, null]), { triggers });
+
+		expect(paths(result)).toEqual([
+			[0, 'triggers', 0],
+			[0, 'triggers', 1],
+			[0, 'triggers', 2],
+		]);
+	});
+
+	describe('defaultTriggers', () => {
+		const withDefaults = (defaultTriggers: unknown[]) =>
+			createRegistry('Action', [
+				{ ...post, metadata: { name: 'Post', defaultTriggers } } as unknown as ActionRegistration<PostConfig>,
+			]);
+		const bare = [{ id: 'a', $type: 'post', endpoint: '/a' }];
+
+		test('are checked against the same schemas when the entry has no triggers', () => {
+			const result = parseActions(withDefaults(['submit', { trigger: 'submit', debounce: 5 }]), bare, {
+				triggers,
+			});
+
+			if (result.success) throw new Error('expected issues');
+			expect(result.issues.map((issue) => issue.path)).toEqual([[0]]);
+			expect(result.issues[0]?.message).toBe(
+				"The defaultTriggers of 'post' are invalid: The trigger 'submit' takes no option 'debounce'.",
+			);
+		});
+
+		test('are not read when the entry authors its own triggers', () => {
+			const result = parseActions(withDefaults([{ trigger: 'submit', debounce: 5 }]), entry(['submit']), {
+				triggers,
+			});
+
+			expect(result.success).toBe(true);
+		});
+
+		test('that pass are left on the registration, and the entry still has no triggers key', () => {
+			const result = parseActions(withDefaults([{ trigger: 'change', delay: 5 }]), bare, { triggers });
+
+			expect(result).toEqual({
+				success: true,
+				data: [{ id: 'a', $type: 'post', endpoint: '/a', retries: 2 }],
+			});
+		});
 	});
 });

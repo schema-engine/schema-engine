@@ -144,6 +144,8 @@ export const metadata = { name: 'Track', defaultTriggers: ['form_submit', 'form_
 export const perEntry = { id: 'custom-action', $type: 'submit', endpoint: '/api/forms', triggers: ['form_change'] };
 ```
 
+An item of `triggers` is a trigger name, or an object `{ "trigger": "form_submit" }` for a trigger that takes options. A name is shorthand for the object without options, and the parsed form holds objects only. A form trigger takes only the options its schema lists: an option it does not take, such as `debounce` on `form_submit`, is a validation issue at that item (`actions[0].triggers[1].debounce`). The JSON Schema export lists each item as a trigger name or an object with the options of that trigger.
+
 ## Step Actions
 
 A step can declare its own `actions`. They are active while that step is the current

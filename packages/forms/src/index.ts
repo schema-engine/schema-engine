@@ -24,7 +24,7 @@ export type { NotificationAction, NotificationPluginConfig } from './actions/plu
 export { NotificationActionRegistration } from './actions/plugins/notification.registration.js';
 export { FormActionTriggerSchema } from './actions/triggers.js';
 export type { FormActionTrigger } from './actions/triggers.js';
-export type { ActionExecutionResult, FormActionConfig } from './actions/types.js';
+export type { ActionExecutionResult, FormActionConfig, FormActionInput } from './actions/types.js';
 export type { DefaultValuesOf, ValuesOf } from './builder/form-values.js';
 export type {
 	ActionRegistrationConstraint,

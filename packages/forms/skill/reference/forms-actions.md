@@ -58,7 +58,7 @@ The plugins and the first two registrations come from `@schema-engine/forms`. Th
 - `localStorageAutoSaveStorage` is the `storage` port (`save`, `load`, `remove`) over `localStorage`, and `createLocalStorageAutoSaveStorage(storage)` builds one over another Web Storage. Both record each key they write, so `clearTrackedAutoSaveDrafts(storage)` removes every draft they saved and `removeTrackedAutoSaveDraftKey(storage, key)` removes one.
 - `GTMTracker` pushes events to `window.dataLayer`.
 
-A result may add `redirectUrl`: once the whole submission succeeded, the runtime navigates to the one the last successful action returned. `FormActionTriggerSchema` validates a trigger name.
+A result may add `redirectUrl`: once the whole submission succeeded, the runtime navigates to the one the last successful action returned. `FormActionTriggerSchema` validates a trigger name. An entry's `triggers` hold names or `{ trigger, ...options }` items, and an option a trigger does not take is a validation issue at that item.
 
 ## Triggers
 

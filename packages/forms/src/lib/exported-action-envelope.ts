@@ -1,5 +1,19 @@
 import * as z from 'zod/mini';
-import { FormActionTriggerSchema } from '../actions/triggers.js';
+import { FormActionTriggerOptions, FormActionTriggerSchema } from '../actions/triggers.js';
+
+/**
+ * The items of `triggers` as the export lists them: a trigger name, or an object with the `trigger` and the options that trigger takes.
+ *
+ * @remarks Written from {@link FormActionTriggerOptions}, the value `parseActions` checks the items against, so the two cannot disagree.
+ */
+function triggerItemSchema(): z.ZodMiniType {
+	return z.union([
+		FormActionTriggerSchema,
+		...FormActionTriggerSchema.options.map((trigger) =>
+			z.object({ trigger: z.literal(trigger), ...FormActionTriggerOptions[trigger]?._zod.def.shape }),
+		),
+	]);
+}
 
 /**
  * Adds the keys the engine owns to an action schema for a JSON Schema export.
@@ -16,7 +30,7 @@ export function withActionEnvelope(schema: z.ZodMiniType, type: string): z.ZodMi
 		$type: z.literal(type),
 		enabled: z.optional(z.boolean()).check(z.describe('Whether this action runs. Defaults to true.')),
 		triggers: z
-			.optional(z.array(FormActionTriggerSchema))
+			.optional(z.array(triggerItemSchema()))
 			.check(z.describe("Triggers that replace the action's default triggers for this entry.")),
 	};
 	if (schema._zod.def.type === 'object') {
