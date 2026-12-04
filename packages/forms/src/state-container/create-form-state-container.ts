@@ -1026,7 +1026,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 	 *
 	 * @remarks `at` is internal, so the comparison with the value now is the one `dirty` makes.
 	 */
-	let visit: { readonly path: string; readonly source: FormFieldSource; at: unknown } | undefined;
+	let visit: { path: string; readonly source: FormFieldSource; at: unknown } | undefined;
 
 	function publish(event: FormFieldEvent): void {
 		for (const listener of fieldListeners) listener(event);
@@ -1045,6 +1045,28 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 	/** Starts the visit over from the value now: a write that is not the user's, such as a reset or a row operation, is no commit. */
 	function rebaseVisit(): void {
 		if (visit) visit.at = readAt(state.values, visit.path);
+	}
+
+	/**
+	 * Follows the open visit to where a row operation put its row, then starts it over from the value there.
+	 *
+	 * @remarks
+	 * `order` is the one the per-path state moves by: the row now at index `i` was at `order[i]`. A visit in a
+	 * row the operation removed is over, with no commit: the field it was in is gone.
+	 */
+	function followVisit(array: string, order: ReadonlyArray<number | undefined>): void {
+		if (!visit) return;
+		const below = visit.path.startsWith(`${array}.`) ? visit.path.slice(array.length + 1) : undefined;
+		if (below !== undefined) {
+			const [row = '', ...rest] = below.split('.');
+			const moved = order.indexOf(Number(row));
+			if (moved === -1) {
+				visit = undefined;
+				return;
+			}
+			visit.path = [array, moved, ...rest].join('.');
+		}
+		rebaseVisit();
 	}
 
 	function focus(path: string, { source }: { readonly source: FormFieldSource }): void {
@@ -1122,7 +1144,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 			});
 			afterChange(previousValues, path, true);
 		});
-		rebaseVisit();
+		followVisit(path, order);
 	}
 
 	const fresh = (value: unknown): RowEntry => {

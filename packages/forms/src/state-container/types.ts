@@ -341,7 +341,7 @@ export interface FormStateContainer {
 	 * It hears the `focus` and `commit` of {@link FormFieldEvent}, for a host that must react to a field being
 	 * entered or committed without comparing snapshots. Only `focus` and `blur` make events: a value written
 	 * with no visit around it, a reset, a row operation, a `sync` or hydration is never a focus or a commit, and
-	 * a reset or row operation during a visit starts the visit over from the value it left. A write with
+	 * a reset or row operation during a visit starts the visit over from the value it left, and a row operation moves the visit with its row (a visit in a row it removes is over, with no commit). A write with
 	 * `setValue` inside a visit is the visit's, whoever made it. A `commit` is published after `blur` has marked
 	 * the path touched and started its validation, so a listener reads the state the blur left. It is not part of
 	 * the snapshot, and `subscribe` hears nothing of it.

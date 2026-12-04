@@ -181,6 +181,28 @@ describe('field events', () => {
 		expect(commits(events)).toEqual([]);
 	});
 
+	test('a row operation moves the open visit with its row, so a blur after removing an earlier row commits', () => {
+		const { container, events } = form({ contacts: [{ email: 'a@a.a' }, { email: 'b@b.b' }] });
+		container.focus('contacts.1.email', { source: 'user' });
+		container.fieldArray('contacts').remove(0);
+		container.setValue('contacts.0.email', 'b@b.bb');
+		container.blur('contacts.0.email');
+
+		expect(commits(events)).toEqual([
+			{ type: 'commit', path: 'contacts.0.email', value: 'b@b.bb', previous: 'b@b.b', source: 'user' },
+		]);
+	});
+
+	test('a row operation that drops the row of the open visit ends the visit with no commit', () => {
+		const { container, events } = form({ contacts: [{ email: 'a@a.a' }, { email: 'b@b.b' }] });
+		container.focus('contacts.1.email', { source: 'user' });
+		container.fieldArray('contacts').remove(1);
+		container.focus('name', { source: 'user' });
+
+		expect(commits(events)).toEqual([]);
+		expect(events.at(-1)).toEqual({ type: 'focus', path: 'name', source: 'user' });
+	});
+
 	test('the commit is published after the blur has marked the path touched', () => {
 		const { container } = form();
 		const touchedAtCommit: boolean[] = [];
