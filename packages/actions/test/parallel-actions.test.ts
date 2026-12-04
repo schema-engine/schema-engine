@@ -1,3 +1,4 @@
+import { runInNewContext } from 'node:vm';
 import { describe, expect, test, vi } from 'vitest';
 import * as z from 'zod/mini';
 import { parsed } from './parsed';
@@ -132,6 +133,28 @@ describe('parallel action groups', () => {
 			{ actionId: 'wait', status: 'cancelled', cancellationRequested: true },
 			{ actionId: 'fail', status: 'failed', error: 'original', shouldContinue: false },
 		]);
+	});
+
+	test("reports an AbortError from another realm, which is no instance of this realm's Error, as a cancellation", async () => {
+		const foreign: unknown = runInNewContext("Object.assign(new Error('Stopped'), { name: 'AbortError' })");
+		expect(foreign instanceof Error).toBe(false);
+		const controller = new AbortController();
+		const { dispatcher, registry } = setup(
+			(_config, signal) =>
+				new Promise((_resolve, reject) => {
+					signal.addEventListener('abort', () => reject(foreign), { once: true });
+				}),
+		);
+
+		const running = dispatcher.dispatch({
+			actions: parsed(registry, [action('wait', 'wait')]),
+			trigger: 'submit',
+			context: {},
+			signal: controller.signal,
+		});
+		controller.abort();
+
+		expect(await running).toMatchObject([{ actionId: 'wait', status: 'cancelled', cancellationRequested: true }]);
 	});
 
 	test('filters disabled and mismatched actions within groups', async () => {

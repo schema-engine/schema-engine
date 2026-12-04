@@ -208,6 +208,14 @@ input, even though they produce no result. `cancelled` means an abort error was
 observed after cancellation was requested; the remote side effect may still have
 occurred. Direct callers constructing `ActionRuntimeContext` must provide `signal`.
 
+## isAbortError
+
+```typescript
+declare function isAbortError(error: unknown): boolean;
+```
+
+Whether `error` is an `AbortError`: an object whose `name` is `'AbortError'`, which is what `fetch` rejects with when its signal aborts. It reads the `name` and never `instanceof Error`, which is false for an error made in another realm (an iframe). The dispatcher uses it to give a handler that throws one after cancellation was requested the status `cancelled`. A handler that catches errors itself calls it to rethrow that one when `signal.aborted`, so the run is cancelled and not a failure.
+
 ## ActionSequenceEntry, ParsedAction and ParsedActionSequence
 
 ```typescript

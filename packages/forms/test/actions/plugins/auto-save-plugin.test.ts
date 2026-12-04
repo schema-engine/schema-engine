@@ -1,3 +1,4 @@
+import { runInNewContext } from 'node:vm';
 import { describe, test, expect, beforeEach } from 'vitest';
 import type { BuilderActionRuntimeContext } from '@/types';
 import {
@@ -97,6 +98,35 @@ describe('AutoSavePlugin', () => {
 			controller.abort();
 
 			await expect(running).rejects.toMatchObject({ name: 'AbortError' });
+			expect(errors).toEqual([]);
+		});
+
+		test('treats an AbortError from another realm as a cancellation too', async () => {
+			const foreign: unknown = runInNewContext("Object.assign(new Error('Aborted'), { name: 'AbortError' })");
+			expect(foreign instanceof Error).toBe(false);
+			const controller = new AbortController();
+			const errors: string[] = [];
+			const plugin = autoSavePlugin({
+				storage: {
+					load: () => null,
+					remove: () => {},
+					save: (_key, _data, options) =>
+						new Promise<void>((_resolve, reject) => {
+							options?.signal.addEventListener('abort', () => reject(foreign));
+						}),
+				},
+				onError: (error) => void errors.push(error),
+			});
+			const action: AutoSaveAction = { id: 'a', $type: 'auto_save', includeSensitive: false };
+			const context = createMockBuilderContext(action, {
+				formData: { name: 'John' },
+				signal: controller.signal,
+			});
+
+			const running = plugin.execute(context);
+			controller.abort();
+
+			await expect(running).rejects.toBe(foreign);
 			expect(errors).toEqual([]);
 		});
 

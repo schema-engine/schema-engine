@@ -1,4 +1,5 @@
 import * as z from 'zod/mini';
+import { isAbortError } from '@schema-engine/actions';
 import type { BuilderActionRuntimeContext, BuilderActionRegistration, BuilderActionConfig } from '../../types/index.js';
 
 /**
@@ -110,7 +111,7 @@ export function autoSavePlugin(
 				shouldContinue: true,
 			};
 		} catch (error) {
-			if (context.signal.aborted && error instanceof Error && error.name === 'AbortError') throw error;
+			if (context.signal.aborted && isAbortError(error)) throw error;
 			const errorMessage = error instanceof Error ? error.message : 'Failed to auto-save';
 
 			if (config.onError) {

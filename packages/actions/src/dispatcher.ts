@@ -24,8 +24,20 @@ function isGroup<T extends ActionConfigBase>(entry: ActionSequenceEntry<T>): ent
 	return Array.isArray(entry);
 }
 
+/**
+ * Whether `error` is an `AbortError`, which is what `fetch` and a cancelled `AbortSignal` reject with.
+ *
+ * @remarks
+ * Read by `name` on any object and never by `instanceof Error`, which is false for an error created in another realm
+ * (an iframe, a `vm` context). A dispatcher reports an action that throws one after its signal aborted as `cancelled`; an
+ * action that catches errors itself calls this to rethrow that one, so it is cancelled and not a failure.
+ */
+export function isAbortError(error: unknown): boolean {
+	return typeof error === 'object' && error !== null && 'name' in error && error.name === 'AbortError';
+}
+
 function isCancellation(error: unknown, signal: AbortSignal): boolean {
-	return signal.aborted && error instanceof Error && error.name === 'AbortError';
+	return signal.aborted && isAbortError(error);
 }
 
 type ActionMatch<TBaseContext, TTrigger> =
