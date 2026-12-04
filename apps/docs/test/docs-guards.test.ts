@@ -104,3 +104,9 @@ describe('the public folder', () => {
 		]);
 	});
 });
+
+describe('the forms engine page', () => {
+	test('does not offer a parseActions call without trigger options, which refuses a default auto_save entry', () => {
+		expect(readPage('forms/engine')).not.toMatch(/parseActions\(engine\.actions, input\)/);
+	});
+});
