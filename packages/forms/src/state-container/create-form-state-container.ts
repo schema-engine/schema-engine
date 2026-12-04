@@ -1050,18 +1050,23 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 	function focus(path: string, { source }: { readonly source: FormFieldSource }): void {
 		assertWritable('focus', path);
 		if (visit?.path === path) return;
-		endVisit();
+		if (visit) leave(visit.path);
 		visit = { path, source, at: readAt(state.values, path) };
 		publish({ type: 'focus', path, source });
 	}
 
-	function blur(path: string): void {
-		assertWritable('blur', path);
+	/** Marks `path` touched and starts the validation the mode asks of a blur, then ends the visit if it is the path's. */
+	function leave(path: string): void {
 		batch(() => {
 			commit({ touched: markAt(state.touched, path, isArrayNow) });
 			afterChange(state.values, path, false, { change: false, blur: true });
 		});
 		if (visit?.path === path) endVisit();
+	}
+
+	function blur(path: string): void {
+		assertWritable('blur', path);
+		leave(path);
 	}
 
 	/** The array at `path` as rows with their ids, minting an id for a row that has none. */

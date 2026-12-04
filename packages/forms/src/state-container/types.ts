@@ -201,7 +201,8 @@ export type FormFieldSource = 'user' | 'program';
  * @remarks
  * A visit is the time focus is in a field, from `focus` to `blur`. `commit` is published when the visit ends
  * with a value that differs from the one it began with: `previous` is that value and `value` the one now, both
- * plain. It carries the `source` of the focus that began the visit. A visit that ends where it began commits
+ * plain. It carries the `source` of the focus that began the visit. A visit ends by `blur` or by a `focus` of another path, and in both the
+ * path is touched and its validation started before the commit is published. A visit that ends where it began commits
  * nothing, and there is no event for a blur alone.
  */
 export type FormFieldEvent =
@@ -314,10 +315,11 @@ export interface FormStateContainer {
 	 *
 	 * @remarks
 	 * The path is checked as in `setValue`. It publishes a `focus` event and keeps the value the field holds
-	 * now, and it changes no state: the snapshot is the same and nobody is notified through `subscribe`. A host
-	 * reports one `focus` per visit: a second one for the path in focus is the same visit and publishes
-	 * nothing, and one for another path ends the visit before it first, with its commit and without marking it
-	 * touched. `source` is `'program'` when the host moved focus itself.
+	 * now. A host reports one `focus` per visit: a second one for the path in focus is the same visit and
+	 * publishes nothing, and one for another path ends the visit before it first, exactly as `blur` of that
+	 * path does: it marks it touched, starts its validation as the mode says, and then publishes the commit when
+	 * the value changed. A `focus` of the path that is not in focus changes no state otherwise. `source` is
+	 * `'program'` when the host moved focus itself.
 	 */
 	focus(path: string, options: { readonly source: FormFieldSource }): void;
 	/**
@@ -328,7 +330,8 @@ export interface FormStateContainer {
 	 * `setValue` first: the two are separate commands, and the end state is the one a single command would
 	 * leave. When `path` is the field in focus it ends the visit, and publishes a `commit` if the value now is not
 	 * the one the visit began with (compared as `dirty` compares, so a list that is put back is no change). A
-	 * `blur` of any other path is never a commit.
+	 * `blur` of any other path is never a commit. A `focus` of another path ends the visit the same way, so a
+	 * commit always follows the touch and the start of the validation of the field it commits.
 	 */
 	blur(path: string): void;
 	/**

@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { containerOptions } from '@/testing/form-state-container-conformance';
 import { markNormalizedElementConfig } from '@/lib/normalized-form-config';
 import type { ElementConfig } from '@/schemas/field-config';
@@ -131,18 +131,28 @@ describe('field events', () => {
 		expect(commits(events)).toEqual([]);
 	});
 
-	test('moving focus to another path ends the visit before it, with its commit and without touching it', () => {
+	test('moving focus to another path ends the visit like a blur: touched, validated, then its commit', async () => {
 		const { container, events } = form();
 		container.focus('email', { source: 'user' });
-		container.setValue('email', 'a@b.co');
+		container.setValue('email', '');
 		container.focus('name', { source: 'user' });
 
-		expect(events).toEqual([
-			{ type: 'focus', path: 'email', source: 'user' },
-			{ type: 'commit', path: 'email', value: 'a@b.co', previous: 'a@b.c', source: 'user' },
-			{ type: 'focus', path: 'name', source: 'user' },
+		expect(events.map(({ type, path }) => `${type} ${path}`)).toEqual([
+			'focus email',
+			'commit email',
+			'focus name',
 		]);
-		expect(container.getSnapshot().touched).toEqual({});
+		expect(container.getSnapshot().touched).toEqual({ email: true });
+		await vi.waitFor(() => expect(container.getSnapshot().errors.email).toBeDefined());
+	});
+
+	test('moving focus to another path without a change touches the path and publishes no commit', () => {
+		const { container, events } = form();
+		container.focus('email', { source: 'user' });
+		container.focus('name', { source: 'user' });
+
+		expect(commits(events)).toEqual([]);
+		expect(container.getSnapshot().touched).toEqual({ email: true });
 	});
 
 	test('a reset during a visit starts the visit over from the restored value', () => {

@@ -2966,7 +2966,7 @@ const cases: FormStateContainerCase[] = [
 				{ type: 'commit', path: 'name', value: 'Grace', previous: 'Ada', source: 'user' },
 				{ type: 'focus', path: 'nickname', source: 'user' },
 			]);
-			assertEqual(store.getSnapshot().touched, {});
+			assertEqual(store.getSnapshot().touched, { name: true });
 		},
 	},
 ];

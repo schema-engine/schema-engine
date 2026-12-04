@@ -107,14 +107,14 @@ A field state is the same object in every snapshot while it is unchanged. A bind
 
 ## Write state
 
-| Command                   | Does                                                                                                                                                        |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `setValue(path, value)`   | Replaces the whole branch at the path. It is a change: it validates when the mode says so and drops what described the old value.                           |
-| `focus(path, { source })` | Says the user is in the field, so a later `blur` can tell a commit. It changes no state. `source` is `'program'` when the form moved focus itself.          |
-| `blur(path)`              | Marks the path touched and validates it when the mode says so, and ends the visit to the field.                                                             |
-| `reportNative(facts)`     | Reports what the browser says about each control. See [Native validity](/docs/renderer-authors/native-validity).                                            |
-| `fieldArray(path)`        | The array's commands: `append`, `prepend`, `insert`, `swap`, `move`, `update`, `replace` and `remove`. Each is one update, and a row's state moves with it. |
-| `reset(values?)`          | Restores the defaults, or replaces them with `values` first, and clears errors, marks and native facts. Every row gets a new id.                            |
+| Command                   | Does                                                                                                                                                                            |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `setValue(path, value)`   | Replaces the whole branch at the path. It is a change: it validates when the mode says so and drops what described the old value.                                               |
+| `focus(path, { source })` | Says the user is in the field, so a later `blur` can tell a commit. It ends the visit to another path as `blur` does. `source` is `'program'` when the form moved focus itself. |
+| `blur(path)`              | Marks the path touched and validates it when the mode says so, and ends the visit to the field.                                                                                 |
+| `reportNative(facts)`     | Reports what the browser says about each control. See [Native validity](/docs/renderer-authors/native-validity).                                                                |
+| `fieldArray(path)`        | The array's commands: `append`, `prepend`, `insert`, `swap`, `move`, `update`, `replace` and `remove`. Each is one update, and a row's state moves with it.                     |
+| `reset(values?)`          | Restores the defaults, or replaces them with `values` first, and clears errors, marks and native facts. Every row gets a new id.                                                |
 
 Every command is one atomic update and notifies subscribers once. A path with a segment that starts with `__`, or is `constructor` or `prototype`, is rejected, and so is a write to a row the array does not have: make rows with `fieldArray`.
 
@@ -129,7 +129,7 @@ Every command is one atomic update and notifies subscribers once. A path with a 
 
 `source` is `'user'`, or `'program'` when the form moved focus itself (to the first error, `setFocus`, a row just added); a commit carries the source of the focus that began its visit. A blur that changed nothing, and a value typed then deleted or a list put back, is no commit, and there is no event for a blur alone: `touched` says a field was left. The commit is published after the blur has marked the path touched and validated it, so a listener reads the state the blur left.
 
-A write that is not a visit is never an event: `setValue` from code, `reset`, a field-array command, `sync` and hydration. A reset or a row operation during a visit starts the visit over from the value it left, a second `focus` of the same path is the same visit, and a `focus` of another path ends the first visit with its commit and without marking it touched. Events are not part of the snapshot, and `subscribe` does not hear them.
+A write that is not a visit is never an event: `setValue` from code, `reset`, a field-array command, `sync` and hydration. A reset or a row operation during a visit starts the visit over from the value it left, a second `focus` of the same path is the same visit, and a `focus` of another path ends the first visit exactly as `blur` does: it marks the path touched, starts its validation, then publishes the commit. Events are not part of the snapshot, and `subscribe` does not hear them.
 
 ## Submit
 

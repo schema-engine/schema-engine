@@ -136,7 +136,7 @@ React reads them through `useSyncExternalStore` and Radiant through `FormControl
 
 - **Field visit and commit.** The time focus is in a field. A host reports `focus(path, { source })`, `source` being
   `'program'` when the form moved focus itself and `'user'` otherwise, and `blur(path)`. The container keeps the focused
-  path and the value at focus; a `blur` that ends the visit with a value `dirty` calls different is a **commit**, and
+  path and the value at focus; a `focus` of another path ends the visit as `blur` does; a `blur` that ends the visit with a value `dirty` calls different is a **commit**, and
   a visit that ends where it began is none. `subscribeFieldEvents(listener)` publishes `focus` (`path`, `source`) and
   `commit` (`path`, `value`, `previous`, `source`), outside the snapshot. A write that is no visit (`setValue` from
   code, reset, row commands, `sync`, hydration) is never a focus or a commit. There is no blur event: `touched` says a
