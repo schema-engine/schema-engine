@@ -291,6 +291,16 @@ describe('field events', () => {
 		]);
 	});
 
+	test('a reset that removes the row of the open visit ends it, and nothing is written for the row afterwards', () => {
+		const { container, events } = form({ contacts: [{ email: 'a@a.a' }, { email: 'b@b.b' }] });
+		container.focus('contacts.1.email', { source: 'user' });
+		container.reset({ email: 'a', name: '', topics: [], contacts: [] });
+		container.focus('name', { source: 'user' });
+
+		expect(commits(events)).toEqual([]);
+		expect(container.getSnapshot().touched).toEqual({});
+	});
+
 	test('refuses a path a field cannot have, as blur does', () => {
 		const { container } = form();
 		const asContainer: FormStateContainer = container;

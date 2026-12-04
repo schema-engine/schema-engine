@@ -1086,6 +1086,11 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		if (visit) visit.at = readAt(state.values, visit.path);
 	}
 
+	/** Ends the visit when the form it was in no longer has the row its path names, with no commit: the field is gone. */
+	function dropVisitOfMissingRow(): void {
+		if (visit && missingRow(visit.path, state.values)) visit = undefined;
+	}
+
 	/**
 	 * Follows the open visit to where a row operation put its row, then starts it over from the value there.
 	 *
@@ -1417,6 +1422,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 					ids: syncIds(undefined, defaults, mintId),
 					generation: state.generation + 1,
 				});
+				dropVisitOfMissingRow();
 				rebaseVisit();
 			});
 		},
