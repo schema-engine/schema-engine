@@ -130,10 +130,20 @@ function checkTriggers(
 	}
 	const issues: StandardSchemaIssue[] = [];
 	const items: TriggerItem[] = [];
+	const seen = new Set<string>();
 	triggers.forEach((raw: unknown, index) => {
 		const checked = checkTriggerItem(raw, placeItem(index), options, inGroup);
 		issues.push(...checked.issues);
-		if (checked.item) items.push(checked.item);
+		if (!checked.item) return;
+		const { trigger } = checked.item;
+		if (seen.has(trigger)) {
+			issues.push(
+				issueAt(placeItem(index), `The trigger '${trigger}' is listed twice. Give each trigger one item.`),
+			);
+			return;
+		}
+		seen.add(trigger);
+		items.push(checked.item);
 	});
 	return issues.length > 0 ? { issues } : { issues, items };
 }
@@ -230,7 +240,7 @@ function entrySchema(
  * the action's own arguments only. The result is those keys merged with what the schema returned, so its defaults and
  * transforms apply. Every parsed entry carries its `triggers`, each item an object (`{ trigger }` for a name) that went
  * through the schema of its trigger: an entry without `triggers` gets the `defaultTriggers` of its registration, checked
- * and normalized the same way, or `[]` when it has none. An item with a `debounce` inside a group is an issue, because
+ * and normalized the same way, or `[]` when it has none. A trigger listed twice in one entry is an issue at its second item, because the dispatcher runs the first match. An item with a `debounce` inside a group is an issue, because
  * the members of a group share one cancellation. `TConfig` is the caller's claim about the result; the parse itself checks the schemas, not that claim.
  *
  * @throws {Error} When a registration's schema validates asynchronously, which is a misuse of the registry.

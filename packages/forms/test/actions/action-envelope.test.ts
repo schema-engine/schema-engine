@@ -36,22 +36,11 @@ describe('the keys every action entry carries', () => {
 		});
 	});
 
-	test('lets form_change take debounce, as a delay or with a maxWait', () => {
-		const result = validate({
-			id: 'save',
-			triggers: [
-				{ trigger: 'form_change', debounce: 300 },
-				{ trigger: 'form_change', debounce: { wait: 300, maxWait: 900 } },
-			],
-		});
+	test.each([300, { wait: 300, maxWait: 900 }])('lets form_change take debounce as %j', (debounce) => {
+		const result = validate({ id: 'save', triggers: [{ trigger: 'form_change', debounce }] });
 
 		if (!result.success) throw new Error('expected the form to validate');
-		expect(result.data.actions?.[0]).toMatchObject({
-			triggers: [
-				{ trigger: 'form_change', debounce: 300 },
-				{ trigger: 'form_change', debounce: { wait: 300, maxWait: 900 } },
-			],
-		});
+		expect(result.data.actions?.[0]).toMatchObject({ triggers: [{ trigger: 'form_change', debounce }] });
 	});
 
 	test('refuses a debounce that is not a delay, at the option', () => {

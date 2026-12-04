@@ -289,6 +289,20 @@ describe('parseActions: trigger items', () => {
 		]);
 	});
 
+	test('refuses a second item for the same trigger, at that item, whichever form it is written in', () => {
+		const result = parseActions(
+			registry,
+			entry(['change', { trigger: 'submit' }, { trigger: 'change', delay: 5 }]),
+			{
+				triggers,
+			},
+		);
+
+		expect(paths(result)).toEqual([[0, 'triggers', 2]]);
+		if (result.success) throw new Error('expected issues');
+		expect(result.issues[0]?.message).toBe("The trigger 'change' is listed twice. Give each trigger one item.");
+	});
+
 	describe('debounce in a group', () => {
 		const member = (extra: Record<string, unknown>) => ({ id: 'a', $type: 'post', endpoint: '/a', ...extra });
 		const takesDebounce = { triggers: { change: z.object({ debounce: z.optional(z.number()) }), submit: null } };
@@ -336,6 +350,16 @@ describe('parseActions: trigger items', () => {
 			expect(result.issues.map((issue) => issue.path)).toEqual([[0]]);
 			expect(result.issues[0]?.message).toBe(
 				"The defaultTriggers of 'post' are invalid: The trigger 'submit' takes no option 'debounce'.",
+			);
+		});
+
+		test('refuse a trigger listed twice, at the entry', () => {
+			const result = parseActions(withDefaults(['submit', { trigger: 'submit' }]), bare, { triggers });
+
+			if (result.success) throw new Error('expected issues');
+			expect(result.issues.map((issue) => issue.path)).toEqual([[0]]);
+			expect(result.issues[0]?.message).toBe(
+				"The defaultTriggers of 'post' are invalid: The trigger 'submit' is listed twice. Give each trigger one item.",
 			);
 		});
 
