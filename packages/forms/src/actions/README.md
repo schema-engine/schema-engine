@@ -58,8 +58,8 @@ An action runs when one of its `triggers` names the current event: an item is a 
 `{ trigger, ...options }`, and a name is shorthand for the object without options. `triggers.ts` defines which options each
 trigger takes (`FormActionTriggerOptions`: `form_change` takes `debounce`), for both validation and the JSON Schema
 export, and an option a trigger does not take is a validation issue at that item. When an action
-does not declare `triggers`, the dispatcher uses the registration's
-`metadata.defaultTriggers`.
+does not declare `triggers`, its parsed entry carries the registration's
+`metadata.defaultTriggers`, checked and normalized like its own, and the dispatcher reads only the entry.
 
 ## Action triggers
 

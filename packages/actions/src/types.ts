@@ -48,7 +48,7 @@ export interface ActionConfigBase<TType extends string = string> {
 	$type: TType;
 	/** Whether this action is enabled */
 	enabled?: boolean;
-	/** The triggers this entry answers, replacing the registration's `defaultTriggers` */
+	/** The triggers this entry answers, replacing the registration's `defaultTriggers`; a parsed entry always has them */
 	triggers?: readonly TriggerItem[];
 }
 
@@ -153,9 +153,13 @@ declare const PARSED_ACTION: unique symbol;
  * The brand exists in the type only. {@link parseActions} is the one function that produces it, and
  * {@link ActionDispatcher.dispatch} accepts nothing else, so an action that arrived as raw JSON or an object
  * literal cannot reach a handler unchecked.
+ *
+ * It always carries its `triggers`: the entry's own, or the registration's `defaultTriggers` when it had none, each
+ * an object. The dispatcher matches nothing else.
  */
 export type ParsedAction<TConfig extends ActionConfigBase = ActionConfigBase> = TConfig & {
 	readonly [PARSED_ACTION]: true;
+	readonly triggers: readonly TriggerItem[];
 };
 
 /** The sequence {@link parseActions} returns and {@link ActionDispatcher.dispatch} runs. */
@@ -192,7 +196,8 @@ export interface ActionMetadata<TTrigger = string> extends RegistrationMetadata 
 	/**
 	 * The triggers this action answers when an entry has no `triggers`, as names or items with options.
 	 *
-	 * @remarks {@link parseActions} checks them against the same trigger schemas as an entry's own `triggers`, but does not rewrite them.
+	 * @remarks {@link parseActions} checks them against the same trigger schemas as an entry's own `triggers` and puts the
+	 * normalized items on each parsed entry that has no `triggers`, so the dispatcher reads only the entry.
 	 */
 	defaultTriggers?: readonly TriggerInput<TTrigger>[];
 	/** Category for grouping actions (optional) */

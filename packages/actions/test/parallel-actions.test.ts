@@ -28,7 +28,7 @@ function setup(
 		execute: ({ config, signal }) => run(config as Config, signal),
 	};
 	const registry = createRegistry('Action', [work]);
-	return new ActionDispatcher(registry);
+	return { dispatcher: new ActionDispatcher(registry), registry };
 }
 
 const action = (id: string, behavior: Config['behavior']): Config => ({ id, $type: 'work', behavior });
@@ -39,14 +39,14 @@ describe('parallel action groups', () => {
 		const releaseB = deferred<void>();
 		const starts: string[] = [];
 		const finishes: string[] = [];
-		const dispatcher = setup(async (config) => {
+		const { dispatcher, registry } = setup(async (config) => {
 			starts.push(config.id);
 			await (config.id === 'a' ? releaseA.promise : releaseB.promise);
 			finishes.push(config.id);
 			return { success: true, data: config.id };
 		});
 		const running = dispatcher.dispatch({
-			actions: parsed([[action('a', 'wait'), action('b', 'wait')]]),
+			actions: parsed(registry, [[action('a', 'wait'), action('b', 'wait')]]),
 			trigger: 'submit',
 			context: {},
 		});
@@ -64,7 +64,7 @@ describe('parallel action groups', () => {
 		const release = deferred<void>();
 		const started = deferred<void>();
 		let signal: AbortSignal | undefined;
-		const dispatcher = setup(async (config, currentSignal) => {
+		const { dispatcher, registry } = setup(async (config, currentSignal) => {
 			if (config.behavior === 'wait') {
 				signal = currentSignal;
 				started.resolve();
@@ -78,7 +78,7 @@ describe('parallel action groups', () => {
 			throw new Error('later action must not run');
 		});
 		const running = dispatcher.dispatch({
-			actions: parsed([[action('a', 'wait'), action('b', 'fail')], action('later', 'later')]),
+			actions: parsed(registry, [[action('a', 'wait'), action('b', 'fail')], action('later', 'later')]),
 			trigger: 'submit',
 			context: {},
 		});
@@ -92,13 +92,13 @@ describe('parallel action groups', () => {
 	});
 
 	test('continues after nonblocking failure and returns its error', async () => {
-		const dispatcher = setup(async (config) =>
+		const { dispatcher, registry } = setup(async (config) =>
 			config.behavior === 'optional'
 				? { success: false, error: 'optional', shouldContinue: true }
 				: { success: true },
 		);
 		const result = await dispatcher.dispatch({
-			actions: parsed([[action('a', 'optional'), action('b', 'wait')], action('later', 'later')]),
+			actions: parsed(registry, [[action('a', 'optional'), action('b', 'wait')], action('later', 'later')]),
 			trigger: 'submit',
 			context: {},
 		});
@@ -111,7 +111,7 @@ describe('parallel action groups', () => {
 
 	test('reports a cooperative abort and retains the blocking failure', async () => {
 		const started = deferred<void>();
-		const dispatcher = setup(async (config, signal) => {
+		const { dispatcher, registry } = setup(async (config, signal) => {
 			if (config.behavior === 'fail') {
 				await started.promise;
 				return { success: false, error: 'original', shouldContinue: false };
@@ -124,7 +124,7 @@ describe('parallel action groups', () => {
 			});
 		});
 		const results = await dispatcher.dispatch({
-			actions: parsed([[action('wait', 'wait'), action('fail', 'fail')]]),
+			actions: parsed(registry, [[action('wait', 'wait'), action('fail', 'fail')]]),
 			trigger: 'submit',
 			context: {},
 		});
@@ -136,12 +136,12 @@ describe('parallel action groups', () => {
 
 	test('filters disabled and mismatched actions within groups', async () => {
 		const ran: string[] = [];
-		const dispatcher = setup(async (config) => {
+		const { dispatcher, registry } = setup(async (config) => {
 			ran.push(config.id);
 			return { success: true };
 		});
 		const results = await dispatcher.dispatch({
-			actions: parsed([
+			actions: parsed(registry, [
 				[
 					{ ...action('disabled', 'wait'), enabled: false },
 					{ ...action('wrong', 'wait'), triggers: ['change'] },
@@ -158,11 +158,11 @@ describe('parallel action groups', () => {
 
 test('preserves a thrown error for the caller', async () => {
 	const failure = new Error('Network failed', { cause: { requestId: 'req-123' } });
-	const dispatcher = setup(async () => {
+	const { dispatcher, registry } = setup(async () => {
 		throw failure;
 	});
 	const results = await dispatcher.dispatch({
-		actions: parsed([action('save', 'fail')]),
+		actions: parsed(registry, [action('save', 'fail')]),
 		trigger: 'submit',
 		context: {},
 	});
@@ -176,14 +176,14 @@ describe('an outer signal', () => {
 		const release = deferred<void>();
 		const started: string[] = [];
 		const seen: AbortSignal[] = [];
-		const dispatcher = setup(async (config, signal) => {
+		const { dispatcher, registry } = setup(async (config, signal) => {
 			started.push(config.id);
 			seen.push(signal);
 			await release.promise;
 			return { success: true };
 		});
 		const running = dispatcher.dispatch({
-			actions: parsed([action('a', 'wait'), action('b', 'wait')]),
+			actions: parsed(registry, [action('a', 'wait'), action('b', 'wait')]),
 			trigger: 'submit',
 			context: {},
 			signal: outer.signal,
@@ -201,13 +201,13 @@ describe('an outer signal', () => {
 		const outer = new AbortController();
 		outer.abort();
 		const started: string[] = [];
-		const dispatcher = setup(async (config) => {
+		const { dispatcher, registry } = setup(async (config) => {
 			started.push(config.id);
 			return { success: true };
 		});
 		expect(
 			await dispatcher.dispatch({
-				actions: parsed([action('a', 'wait')]),
+				actions: parsed(registry, [action('a', 'wait')]),
 				trigger: 'submit',
 				context: {},
 				signal: outer.signal,

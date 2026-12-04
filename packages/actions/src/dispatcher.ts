@@ -28,12 +28,6 @@ function isCancellation(error: unknown, signal: AbortSignal): boolean {
 	return signal.aborted && error instanceof Error && error.name === 'AbortError';
 }
 
-function asItem(input: unknown): TriggerItem {
-	return typeof input === 'object' && input !== null && 'trigger' in input
-		? { ...input, trigger: String(input.trigger) }
-		: { trigger: String(input) };
-}
-
 type ActionMatch<TBaseContext, TTrigger> =
 	| { runs: false }
 	| {
@@ -259,22 +253,21 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 
 	/**
 	 * @remarks
-	 * An action of an unregistered type always matches, so `dispatch` can report the missing handler. The
+	 * A parsed entry carries its own trigger items, so only they are matched. An action of an unregistered type that lists
+	 * no triggers always matches, so `dispatch` can report the missing handler. The
 	 * registration it looked up comes back so `dispatch` does not look it up again, and so does the item that matched.
 	 */
 	private match(
-		action: ActionConfigBase,
+		action: ParsedAction<ActionConfigBase>,
 		trigger: TTrigger,
 		accept?: (item: TriggerItem) => boolean,
 	): ActionMatch<TBaseContext, TTrigger> {
 		if (action.enabled === false) return { runs: false };
 		const registration = this.registry.get(action.$type);
-		const defaults = registration ? (registration.metadata.defaultTriggers ?? []).map(asItem) : undefined;
-		const candidates = action.triggers ?? defaults;
 		const item =
-			candidates === undefined
+			!registration && action.triggers.length === 0
 				? { trigger: String(trigger) }
-				: candidates.find((candidate) => candidate.trigger === trigger);
+				: action.triggers.find((candidate) => candidate.trigger === trigger);
 		if (!item || (accept && !accept(item))) return { runs: false };
 		return { runs: true, registration, item };
 	}

@@ -46,12 +46,12 @@ The schema lists the action's own arguments and nothing else: `parseActions` che
 
 An action entry is one object in a workflow, validated against the schema of the registration its `$type` names.
 
-| Field      | Meaning                                                                              |
-| ---------- | ------------------------------------------------------------------------------------ |
-| `id`       | Identifies this entry. Results carry it as `actionId`                                |
-| `$type`    | The registered action to run                                                         |
-| `enabled`  | `false` skips the entry. Omitted or `true` runs it                                   |
-| `triggers` | The triggers this entry answers. Omitted, the registration's `defaultTriggers` apply |
+| Field      | Meaning                                                                                                 |
+| ---------- | ------------------------------------------------------------------------------------------------------- |
+| `id`       | Identifies this entry. Results carry it as `actionId`                                                   |
+| `$type`    | The registered action to run                                                                            |
+| `enabled`  | `false` skips the entry. Omitted or `true` runs it                                                      |
+| `triggers` | The triggers this entry answers. Omitted, the parsed entry carries the registration's `defaultTriggers` |
 
 `parseActions` checks these four keys itself, so a registration's schema never lists them.
 
@@ -63,16 +63,11 @@ An item of `triggers` is a name, or an object `{ trigger, ...options }` when the
 "triggers": [{ "trigger": "change", "delay": 500 }, "submit"]
 ```
 
-The options belong to the trigger, not to the entry, so one entry can answer two triggers differently, and an action's own arguments keep every name they have. The domain says which triggers exist and what options each takes: `parseActions(registry, input, { triggers: { submit: null, change: delaySchema } })` maps each trigger name to the Standard Schema of its options, or to `null` for a trigger without options. A name that is not a key is an issue, and so is an option the trigger's schema does not keep, at that item and option (`[0, 'triggers', 1, 'delay']`). The `defaultTriggers` of a registration are items too, and are checked against the same schemas when an entry has no `triggers`. Without the option, any name is accepted and none takes options.
+The options belong to the trigger, not to the entry, so one entry can answer two triggers differently, and an action's own arguments keep every name they have. The domain says which triggers exist and what options each takes: `parseActions(registry, input, { triggers: { submit: null, change: delaySchema } })` maps each trigger name to the Standard Schema of its options, or to `null` for a trigger without options. A name that is not a key is an issue, and so is an option the trigger's schema does not keep, at that item and option (`[0, 'triggers', 1, 'delay']`). The `defaultTriggers` of a registration are items too: when an entry has no `triggers`, they are checked against the same schemas and become the triggers of the parsed entry, so a parsed entry always carries its `triggers` as items (an empty list when its registration has no defaults). Without the option, any name is accepted and none takes options.
 
 ## Trigger matching
 
-An action runs when its trigger matches:
-
-1. The entry defines `triggers` and one of its items names the current trigger.
-2. Otherwise one of the registration's `metadata.defaultTriggers` names it.
-
-`triggers` on an entry override the defaults. An entry whose `$type` has no registration always matches, so `dispatch` can report the missing handler as a failed result instead of skipping it silently. `hasMatching` answers whether any entry would run or be reported on a trigger, so a caller can skip building a context for a trigger no action answers.
+An action runs when one of the `triggers` of its parsed entry names the current trigger. The entry's own `triggers` replace the registration's `defaultTriggers`; an entry that has none carries the defaults, copied when it was parsed, so the dispatcher reads the entry and not the registration. An entry whose `$type` has no registration and that lists no triggers always matches, so `dispatch` can report the missing handler as a failed result instead of skipping it silently. `hasMatching` answers whether any entry would run or be reported on a trigger, so a caller can skip building a context for a trigger no action answers.
 
 ## Debounce
 

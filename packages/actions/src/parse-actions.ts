@@ -140,7 +140,8 @@ function checkTriggers(
 
 /**
  * Checks the keys the engine owns. The trigger items an entry authors are checked and normalized; when it has none,
- * the registration's `defaultTriggers` are checked against the same schemas and left as they are.
+ * the registration's `defaultTriggers` are checked and normalized the same way and stand in for them, and a registration
+ * without any leaves the entry with no triggers.
  */
 function checkBase(
 	entry: Record<PropertyKey, unknown>,
@@ -160,16 +161,15 @@ function checkBase(
 		const checked = checkTriggers(entry.triggers, ['triggers'], options, inGroup, (index) => ['triggers', index]);
 		return { issues: [...issues, ...checked.issues], ...(checked.items ? { items: checked.items } : {}) };
 	}
-	if (defaults !== undefined) {
-		const checked = checkTriggers(defaults, [], options, inGroup, () => []);
-		issues.push(
-			...checked.issues.map((issue) => ({
-				path: [],
-				message: `The defaultTriggers of '${type}' are invalid: ${issue.message}`,
-			})),
-		);
-	}
-	return { issues };
+	if (defaults === undefined) return { issues, items: [] };
+	const checked = checkTriggers(defaults, [], options, inGroup, () => []);
+	issues.push(
+		...checked.issues.map((issue) => ({
+			path: [],
+			message: `The defaultTriggers of '${type}' are invalid: ${issue.message}`,
+		})),
+	);
+	return { issues, ...(checked.items ? { items: checked.items } : {}) };
 }
 
 /**
@@ -193,10 +193,10 @@ function entrySchema(
 		const { issues } = checked;
 		const base: Record<string, unknown> = {};
 		const rest: Record<string, unknown> = {};
+		if (checked.items) base.triggers = checked.items;
 		for (const [key, field] of Object.entries(entry)) {
-			if (key === 'triggers') {
-				if (checked.items) base.triggers = checked.items;
-			} else if ((BASE_KEYS as readonly string[]).includes(key)) base[key] = field;
+			if (key === 'triggers') continue;
+			if ((BASE_KEYS as readonly string[]).includes(key)) base[key] = field;
 			else rest[key] = field;
 		}
 		const result = safeParseStandardSchema(own, rest);
@@ -228,8 +228,10 @@ function entrySchema(
  * owns the keys every entry carries: `id` (a non-empty string), `$type` (a registered one), `enabled` and
  * `triggers`. It checks them itself, then hands the remaining keys to the registration's schema, which describes
  * the action's own arguments only. The result is those keys merged with what the schema returned, so its defaults and
- * transforms apply. Every item of `triggers` comes back as an object, `{ trigger }` for a name, and an item with a
- * `debounce` inside a group is an issue, because the members of a group share one cancellation. `TConfig` is the caller's claim about the result; the parse itself checks the schemas, not that claim.
+ * transforms apply. Every parsed entry carries its `triggers`, each item an object (`{ trigger }` for a name) that went
+ * through the schema of its trigger: an entry without `triggers` gets the `defaultTriggers` of its registration, checked
+ * and normalized the same way, or `[]` when it has none. An item with a `debounce` inside a group is an issue, because
+ * the members of a group share one cancellation. `TConfig` is the caller's claim about the result; the parse itself checks the schemas, not that claim.
  *
  * @throws {Error} When a registration's schema validates asynchronously, which is a misuse of the registry.
  */

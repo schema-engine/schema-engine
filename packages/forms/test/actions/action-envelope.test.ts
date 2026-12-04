@@ -118,7 +118,7 @@ describe('the keys every action entry carries', () => {
 		expect(check({ triggers: ['form_submit'] }).success).toBe(true);
 	});
 
-	test('keeps enabled and triggers off the parsed entry when the author left them out', () => {
+	test('gives the parsed entry its default triggers and no enabled when the author left them out', () => {
 		const result = validate({ id: 'send' });
 
 		if (!result.success) throw new Error('expected the form to validate');
@@ -127,6 +127,7 @@ describe('the keys every action entry carries', () => {
 			$type: 'submit',
 			endpoint: '/api',
 			method: 'POST',
+			triggers: [{ trigger: 'form_submit' }],
 		});
 	});
 
