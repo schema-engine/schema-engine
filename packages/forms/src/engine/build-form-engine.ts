@@ -14,7 +14,7 @@ import { createActionExportSchemaMap, createFormEngineSchemaArtifacts } from './
 import { SchemaMetadataCatalog } from './schema-metadata-catalog.js';
 import { ELEMENT_CHILDREN_KEY } from '../lib/element-children.js';
 import { withExportedRules } from '../lib/exported-rules.js';
-import { withActionEnvelope } from '../lib/exported-action-envelope.js';
+import { composeActionEnvelope, withActionEnvelope } from '../lib/exported-action-envelope.js';
 import {
 	assertAxesNotReserved,
 	createAppearanceSchema,
@@ -233,7 +233,13 @@ function exportSchemaOf(
 			element.childPaths !== undefined,
 		);
 	};
-	const source = resolveExportSchema(registration.schema, openEnvelope);
+	const source = resolveExportSchema(
+		registration.schema,
+		openEnvelope,
+		componentType === ComponentType.Action
+			? (own, options) => composeActionEnvelope(own, registration.$type, options)
+			: undefined,
+	);
 	if (source.kind === 'standard') return source.schema;
 	if (source.kind === 'open') return openEnvelope();
 	if (componentType !== ComponentType.Element) return withActionEnvelope(registration.schema, registration.$type);
