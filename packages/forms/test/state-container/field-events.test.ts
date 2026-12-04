@@ -228,6 +228,57 @@ describe('field events', () => {
 		expect(heard).toHaveLength(1);
 	});
 
+	test('a subscriber that moves focus while a row is removed finds the visit already over, so no field of a survivor is touched or committed', () => {
+		const { container, events } = form({ contacts: [{ email: 'a@a.a' }, { email: 'b@b.b' }, { email: 'c@c.c' }] });
+		container.focus('contacts.1.email', { source: 'user' });
+		container.setValue('contacts.1.email', 'b@b.bb');
+		const stop = container.subscribe(() => {
+			stop();
+			container.focus('name', { source: 'user' });
+		});
+		container.fieldArray('contacts').remove(1);
+
+		expect(commits(events)).toEqual([]);
+		expect(container.getSnapshot().touched).toEqual({});
+		expect(events.at(-1)).toEqual({ type: 'focus', path: 'name', source: 'user' });
+	});
+
+	test('a subscriber that blurs while the form resets cannot publish the restored value as a commit', () => {
+		const { container, events } = form();
+		container.focus('email', { source: 'user' });
+		container.setValue('email', 'typed');
+		const stop = container.subscribe(() => {
+			stop();
+			container.blur('email');
+		});
+		container.reset({ email: 'fresh', name: '', topics: [], contacts: [] });
+
+		expect(commits(events)).toEqual([]);
+	});
+
+	test('a focus issued from a commit listener runs after the command, and the visit it opens is the open one', () => {
+		const { container, events } = form();
+		const stop = container.subscribeFieldEvents((event) => {
+			if (event.type !== 'commit') return;
+			stop();
+			container.focus('topics', { source: 'program' });
+		});
+		container.focus('email', { source: 'user' });
+		container.setValue('email', 'x');
+		container.focus('name', { source: 'user' });
+		container.setValue('topics', ['a']);
+		container.blur('topics');
+
+		expect(events.map(({ type, path }) => `${type} ${path}`)).toEqual([
+			'focus email',
+			'commit email',
+			'focus name',
+			'focus topics',
+			'commit topics',
+		]);
+		expect(container.getSnapshot().touched).toEqual({ email: true, name: true, topics: true });
+	});
+
 	test('refuses a path a field cannot have, as blur does', () => {
 		const { container } = form();
 		const asContainer: FormStateContainer = container;

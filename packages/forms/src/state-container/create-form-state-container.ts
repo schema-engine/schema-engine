@@ -572,7 +572,9 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 	let notifyAfterBatch = false;
 
 	function notify(): void {
-		for (const listener of listeners) listener();
+		dispatch(() => {
+			for (const listener of listeners) listener();
+		});
 	}
 
 	/**
@@ -1028,18 +1030,55 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 	 */
 	let visit: { path: string; readonly source: FormFieldSource; at: unknown } | undefined;
 
-	function publish(event: FormFieldEvent): void {
-		for (const listener of fieldListeners) listener(event);
+	/** How many notifications of subscribers or field events are being delivered, so a command a listener issues can wait for them. */
+	let dispatching = 0;
+	const waiting: Array<() => void> = [];
+
+	/**
+	 * Runs `work` as one delivery of notifications; the commands queued while it ran are run when the outermost one has ended.
+	 *
+	 * @remarks A delivery that throws drops the queue, so a command is never run on behalf of a delivery that failed.
+	 */
+	function dispatch<T>(work: () => T): T {
+		dispatching += 1;
+		let completed = false;
+		try {
+			const result = work();
+			completed = true;
+			return result;
+		} finally {
+			dispatching -= 1;
+			if (dispatching === 0) {
+				if (completed) {
+					while (waiting.length > 0) waiting.shift()?.();
+				} else {
+					waiting.length = 0;
+				}
+			}
+		}
 	}
 
-	/** Ends the visit, and says so with a commit when the value is not the one the visit began with. */
-	function endVisit(): void {
-		if (!visit) return;
+	/**
+	 * Runs a `focus` or `blur` now, or after the notification that is being delivered when a listener issued it.
+	 *
+	 * @remarks
+	 * A command finishes its whole state change, the visit included, before it notifies anyone, so what a
+	 * listener sees is final. A listener that moves focus is a new command on that final state, run in order once
+	 * the delivery is over, so a visit that was published is the open one until it ends the usual way.
+	 */
+	function whenIdle(run: () => void): void {
+		if (dispatching > 0) waiting.push(run);
+		else run();
+	}
+
+	/** The commit that ending the visit says, when its value is not the one the visit began with. */
+	function endVisit(): FormFieldEvent[] {
+		if (!visit) return [];
 		const { path, source, at } = visit;
 		visit = undefined;
 		const value = readAt(state.values, path);
-		if (dirtyTree(value, at) === undefined) return;
-		publish({ type: 'commit', path, value: toPlain(value), previous: toPlain(at), source });
+		if (dirtyTree(value, at) === undefined) return [];
+		return [{ type: 'commit', path, value: toPlain(value), previous: toPlain(at), source }];
 	}
 
 	/** Starts the visit over from the value now: a write that is not the user's, such as a reset or a row operation, is no commit. */
@@ -1069,26 +1108,39 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		rebaseVisit();
 	}
 
-	function focus(path: string, { source }: { readonly source: FormFieldSource }): void {
-		assertWritable('focus', path);
-		if (visit?.path === path) return;
-		if (visit) leave(visit.path);
-		visit = { path, source, at: readAt(state.values, path) };
-		publish({ type: 'focus', path, source });
-	}
-
-	/** Marks `path` touched and starts the validation the mode asks of a blur, then ends the visit if it is the path's. */
-	function leave(path: string): void {
+	/**
+	 * Marks `path` touched and starts the validation the mode asks of a blur, then ends the visit if it is the path's.
+	 *
+	 * @returns The events of the end of the visit, to publish once the whole command is done.
+	 */
+	function leave(path: string): FormFieldEvent[] {
 		batch(() => {
 			commit({ touched: markAt(state.touched, path, isArrayNow) });
 			afterChange(state.values, path, false, { change: false, blur: true });
 		});
-		if (visit?.path === path) endVisit();
+		return visit?.path === path ? endVisit() : [];
+	}
+
+	/** Delivers field events to the listeners, in order, as one delivery. */
+	function publish(events: readonly FormFieldEvent[]): void {
+		for (const event of events) for (const listener of fieldListeners) listener(event);
+	}
+
+	function focus(path: string, { source }: { readonly source: FormFieldSource }): void {
+		assertWritable('focus', path);
+		whenIdle(() =>
+			dispatch(() => {
+				if (visit?.path === path) return;
+				const events = visit ? leave(visit.path) : [];
+				visit = { path, source, at: readAt(state.values, path) };
+				publish([...events, { type: 'focus', path, source }]);
+			}),
+		);
 	}
 
 	function blur(path: string): void {
 		assertWritable('blur', path);
-		leave(path);
+		whenIdle(() => dispatch(() => publish(leave(path))));
 	}
 
 	/** The array at `path` as rows with their ids, minting an id for a row that has none. */
@@ -1143,8 +1195,8 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 				validating: reorderAt(state.validating, path, order),
 			});
 			afterChange(previousValues, path, true);
+			followVisit(path, order);
 		});
-		followVisit(path, order);
 	}
 
 	const fresh = (value: unknown): RowEntry => {
@@ -1350,20 +1402,22 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 			const defaults = values ? toInternalRecord(values) : state.defaults;
 			tracker.reset();
 			latestSubmission = undefined;
-			commit({
-				values: defaults,
-				defaults,
-				validation: undefined,
-				server: undefined,
-				native: undefined,
-				touched: undefined,
-				failed: undefined,
-				validated: undefined,
-				validating: undefined,
-				ids: syncIds(undefined, defaults, mintId),
-				generation: state.generation + 1,
+			batch(() => {
+				commit({
+					values: defaults,
+					defaults,
+					validation: undefined,
+					server: undefined,
+					native: undefined,
+					touched: undefined,
+					failed: undefined,
+					validated: undefined,
+					validating: undefined,
+					ids: syncIds(undefined, defaults, mintId),
+					generation: state.generation + 1,
+				});
+				rebaseVisit();
 			});
-			rebaseVisit();
 		},
 		validate: async (paths) => ({
 			outcome: await runValidation(paths, { record: true, markFailed: true, retry: true, reject: true }),

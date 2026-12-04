@@ -317,6 +317,11 @@ ends the first visit exactly as its `blur` does (touched, validation started as 
 wrote it. There is no event for a blur alone: a visit that ends where it began is no commit, and `touched` is the
 state that says a field was left.
 
+A command finishes its whole state change, the visit included, before it notifies anyone: the snapshot subscribers
+and then the field events hear a state that is final. A `focus` or `blur` a listener issues, of either kind, is a new
+command that runs once the delivery it was issued from is over, so a visit that was published stays the open one until
+it ends the usual way, and a `focus` a commit listener makes comes after the `focus` of the same command.
+
 ## Reference container
 
 `createFormStateContainer(options)` implements the contract with no framework. Validation goes through

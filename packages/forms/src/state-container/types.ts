@@ -320,6 +320,9 @@ export interface FormStateContainer {
 	 * path does: it marks it touched, starts its validation as the mode says, and then publishes the commit when
 	 * the value changed. A `focus` of the path that is not in focus changes no state otherwise. `source` is
 	 * `'program'` when the host moved focus itself.
+	 *
+	 * Called from a listener (of the snapshot or of the field events), `focus` and `blur` run after the delivery
+	 * that is in progress, not inside it, so a listener always hears a state that is final.
 	 */
 	focus(path: string, options: { readonly source: FormFieldSource }): void;
 	/**
