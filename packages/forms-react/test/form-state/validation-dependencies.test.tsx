@@ -36,10 +36,10 @@ const config: FormConfig = {
 };
 
 function Probe({ name }: { name: string }) {
-	const { defaultValue, error, fieldProps } = useFormField({ $type: 'input', name, id: name });
+	const { defaultValue, error, fieldProps, focusProps } = useFormField({ $type: 'input', name, id: name });
 	return (
 		<>
-			<input {...fieldProps} data-testid={name} defaultValue={fieldText(defaultValue)} />
+			<input {...fieldProps} {...focusProps} data-testid={name} defaultValue={fieldText(defaultValue)} />
 			<span data-testid={`${name}-error`}>{error ?? ''}</span>
 		</>
 	);

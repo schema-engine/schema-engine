@@ -36,12 +36,19 @@ export interface FieldRegistry {
 	register(path: string, element: HTMLElement, binding: FieldBinding): () => void;
 	/** Writes what the user did to `element` into the container and reports its validity. */
 	change(path: string, element: HTMLElement): void;
-	/** Reports the validity of the controls of `path`, then marks the path blurred. */
-	blur(path: string): void;
+	/**
+	 * Reports that focus entered the field at `path`, once per visit.
+	 *
+	 * @remarks The source is `'program'` while the registry itself is moving focus (`focus`, `focusFirst`, `focusWithin`), and `'user'` otherwise.
+	 */
+	enter(path: string): void;
+	/** Reports the validity of the controls of `path`, then reports that focus left the field: the path is marked blurred. */
+	leave(path: string): void;
 	/** Reports the validity of the native controls of `path`. */
 	reportNative(path: string): void;
 	/** Whether something is registered for `path`, and whether any of it is an input, select or textarea. */
 	inspect(path: string): { registered: boolean; native: boolean };
+	/** Moves focus to the control of the field at `path`. */
 	focus(path: string): void;
 	/** Focuses the first control, in document order, of the fields at `paths` or below them, so an error on an array reaches its rows. */
 	focusFirst(paths: readonly string[]): void;
@@ -54,15 +61,14 @@ interface Registration {
 	readonly binding: FieldBinding;
 }
 
-function focusFirstInDocument(elements: readonly HTMLElement[]): void {
-	elements
+function firstInDocument(elements: readonly HTMLElement[]): HTMLElement | undefined {
+	return elements
 		.filter((element) => element.isConnected)
 		.reduce<HTMLElement | undefined>(
 			(first, element) =>
 				first && !(first.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_PRECEDING) ? first : element,
 			undefined,
-		)
-		?.focus();
+		);
 }
 
 function nativeControls(registrations: readonly Registration[]): NativeControl[] {
@@ -100,6 +106,7 @@ function readFactSafely(control: NativeControl, path: string) {
  */
 export function createFieldRegistry(container: FormStateContainer): FieldRegistry {
 	const controls = new Map<string, Registration[]>();
+	let moving = false;
 	let unsubscribe: (() => void) | undefined;
 	let lastRowIds = container.getSnapshot().rowIds;
 
@@ -108,6 +115,21 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 		Array.from(controls.keys())
 			.filter((key) => key === path || key.startsWith(`${path}.`))
 			.flatMap((key) => current(key) ?? []);
+
+	/**
+	 * The one way the registry moves focus, so the focus event it causes is reported with the source `'program'`.
+	 *
+	 * @remarks The browser dispatches the focus events before `focus()` returns, so the flag is up when the field's handler runs.
+	 */
+	const moveFocus = (element: HTMLElement | undefined): void => {
+		if (!element) return;
+		moving = true;
+		try {
+			element.focus();
+		} finally {
+			moving = false;
+		}
+	};
 
 	const reportNative = (path: string): void => {
 		const natives = nativeControls(controls.get(path) ?? []);
@@ -170,7 +192,10 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 			container.setValue(path, readControl(element, selectValue(container.getSnapshot(), path)));
 			reportNative(path);
 		},
-		blur(path) {
+		enter(path) {
+			container.focus(path, { source: moving ? 'program' : 'user' });
+		},
+		leave(path) {
 			reportNative(path);
 			container.blur(path);
 		},
@@ -180,13 +205,13 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 			return { registered: registrations.length > 0, native: nativeControls(registrations).length > 0 };
 		},
 		focus(path) {
-			current(path)?.focus();
+			moveFocus(current(path));
 		},
 		focusFirst(paths) {
-			focusFirstInDocument(paths.flatMap(within));
+			moveFocus(firstInDocument(paths.flatMap(within)));
 		},
 		focusWithin(path) {
-			focusFirstInDocument(within(path));
+			moveFocus(firstInDocument(within(path)));
 		},
 	};
 }

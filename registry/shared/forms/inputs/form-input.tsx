@@ -9,12 +9,16 @@ export function FormInput({
 	onFocus: propsOnFocus,
 	...config
 }: InputFieldProps) {
-	const { defaultValue, error, fieldProps, required, containerStyles } = useFormField(config);
+	const { focusProps, defaultValue, error, fieldProps, required, containerStyles } = useFormField(config, {
+		onFocus: propsOnFocus,
+		onBlur: propsOnBlur,
+	});
 
 	const { inputType, autoComplete, autoFocus, inputMode, spellCheck, placeholder } = config;
 
 	return (
 		<FieldGroup
+			focusProps={focusProps}
 			label={config.label || config.name}
 			htmlFor={config.id}
 			hiddenLabel={!config.label}
@@ -32,11 +36,6 @@ export function FormInput({
 					fieldProps.onChange(event);
 					propsOnChange?.(event.target.value);
 				}}
-				onBlur={() => {
-					fieldProps.onBlur();
-					propsOnBlur?.();
-				}}
-				onFocus={propsOnFocus}
 				placeholder={placeholder}
 				autoComplete={autoComplete}
 				autoFocus={autoFocus}

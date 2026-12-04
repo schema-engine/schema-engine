@@ -11,7 +11,7 @@ Call `useFormField` with the config the widget receives. It returns the field's 
 | A real `input`, `select` or `textarea` (or a native checkbox, radio, file)                   | `useFormField(config)`                       | For an error, warning or flag; never for a keystroke |
 | A component that takes only `value` and `onChange` (Radix, Base UI, a date picker, your own) | `useFormField(config, { controlled: true })` | Whenever the value changes                           |
 
-**Uncontrolled is the default.** The control keeps its own text. Spread `fieldProps` on it (`ref`, `id`, `name`, `required`, `disabled`, `readOnly`, `aria-invalid`, `aria-describedby`, `onChange`, `onBlur`) and give it `defaultValue`, frozen when the field mounts and the server's value while the form hydrates. A checkbox takes `defaultChecked={Boolean(defaultValue)}`, and each radio of a group takes `defaultChecked={defaultValue === option}` with `fieldProps` first and its own `id` after. `fieldText(defaultValue)` makes a string of any default. The form reads what the user did from the control (text from `.value`, a checkbox from `.checked`, a number from `valueAsNumber`, a `select multiple` from its selected options, a file input from its files) and, when the container changes (a reset, `setValue`, a row update), writes it back into the control only if it differs, so the cursor and an IME composition are left alone.
+**Uncontrolled is the default.** The control keeps its own text. Spread `fieldProps` on it (`ref`, `id`, `name`, `required`, `disabled`, `readOnly`, `aria-invalid`, `aria-describedby`, `onChange`) and give it `defaultValue`, frozen when the field mounts and the server's value while the form hydrates. A checkbox takes `defaultChecked={Boolean(defaultValue)}`, and each radio of a group takes `defaultChecked={defaultValue === option}` with `fieldProps` first and its own `id` after. `fieldText(defaultValue)` makes a string of any default. The form reads what the user did from the control (text from `.value`, a checkbox from `.checked`, a number from `valueAsNumber`, a `select multiple` from its selected options, a file input from its files) and, when the container changes (a reset, `setValue`, a row update), writes it back into the control only if it differs, so the cursor and an IME composition are left alone.
 
 ```tsx title="react/text-field.tsx"
 import * as z from 'zod/mini';
@@ -24,11 +24,11 @@ const TextFieldSchema = z.extend(BaseFieldSchema, {
 });
 
 function TextField(config: z.output<typeof TextFieldSchema>) {
-	const { defaultValue, error, fieldProps, labelProps, errorProps } = useFormField(config);
+	const { defaultValue, error, fieldProps, focusProps, labelProps, errorProps } = useFormField(config);
 	return (
 		<div>
 			<label {...labelProps}>{config.label}</label>
-			<input {...fieldProps} type={config.inputType} defaultValue={fieldText(defaultValue)} />
+			<input {...fieldProps} {...focusProps} type={config.inputType} defaultValue={fieldText(defaultValue)} />
 			{errorProps && <p {...errorProps}>{error}</p>}
 		</div>
 	);
@@ -43,7 +43,7 @@ export const textFieldRegistration = defineInput({
 });
 ```
 
-**Controlled** adds `value`, `onChange(value)` and `onBlur()`. `fieldProps` has no change handler, and its `ref` still serves focus. A controlled widget that is not a native control puts `ref` where focus should land and nothing else.
+**Controlled** adds `value` and `onChange(value)`. `fieldProps` has no change handler, and its `ref` still serves focus. A controlled widget that is not a native control puts `ref` where focus should land and `focusProps` on its root.
 
 ```tsx title="react/rating-field.tsx"
 import * as z from 'zod/mini';
@@ -55,7 +55,7 @@ const RatingFieldSchema = z.extend(BaseFieldSchema, {
 	max: z._default(z.number().check(z.int(), z.positive()), 5),
 });
 
-function StarRating(props: { value: number; max: number; onChange: (value: number) => void; onBlur: () => void }) {
+function StarRating(props: { value: number; max: number; onChange: (value: number) => void }) {
 	return Array.from({ length: props.max }, (_, index) => (
 		<button
 			key={index}
@@ -63,18 +63,17 @@ function StarRating(props: { value: number; max: number; onChange: (value: numbe
 			aria-pressed={props.value === index + 1}
 			aria-label={`${index + 1} stars`}
 			onClick={() => props.onChange(index + 1)}
-			onBlur={props.onBlur}
 		/>
 	));
 }
 
 function RatingField(config: z.output<typeof RatingFieldSchema>) {
-	const { value, onChange, onBlur, fieldProps, labelProps } = useFormField(config, { controlled: true });
+	const { value, onChange, focusProps, fieldProps, labelProps } = useFormField(config, { controlled: true });
 	const { ref, 'aria-invalid': invalid } = fieldProps;
 	return (
-		<fieldset ref={ref} aria-invalid={invalid}>
+		<fieldset ref={ref} aria-invalid={invalid} {...focusProps}>
 			<legend id={labelProps.htmlFor}>{config.label}</legend>
-			<StarRating value={Number(value) || 0} max={config.max} onChange={onChange} onBlur={onBlur} />
+			<StarRating value={Number(value) || 0} max={config.max} onChange={onChange} />
 		</fieldset>
 	);
 }
@@ -87,6 +86,10 @@ export const ratingFieldRegistration = defineInput({
 	render: RatingField,
 });
 ```
+
+## Focus and blur
+
+Spread `focusProps` once on the element that holds the field's controls, in both modes: the control itself when there is one, the group, fieldset or field root when there are several, such as the checkboxes of a group, a select with its list or a date range with its inputs. It reports one focus and one blur per visit: a move of focus inside that element, or into a popup the field renders in a portal, is neither, so `validationMode: 'onBlur'` and `'onTouched'` validate when the user leaves the field and not while they choose in it. Do not spread it on each control (a checkbox group would blur on every move) and do not leave it off (the field is never touched). The container keeps the value at focus and reports a commit when the user leaves the field changed; `useFormField(config, { onFocus, onBlur })` also tells your own code, once per visit.
 
 ## Native facts
 

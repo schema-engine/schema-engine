@@ -15,10 +15,14 @@ export function FormCheckbox({
 	onFocus: propsOnFocus,
 	...config
 }: CheckboxFieldProps) {
-	const { value, error, onChange, onBlur, fieldProps, containerStyles } = useFormField(config, { controlled: true });
+	const { focusProps, value, error, onChange, fieldProps, containerStyles } = useFormField(config, {
+		controlled: true,
+		onFocus: propsOnFocus,
+		onBlur: propsOnBlur,
+	});
 
 	return (
-		<FieldGroupRoot style={containerStyles}>
+		<FieldGroupRoot style={containerStyles} {...focusProps}>
 			<FieldContent>
 				<FieldInputContainer>
 					<Checkbox
@@ -26,8 +30,6 @@ export function FormCheckbox({
 						id={config.id}
 						checked={Boolean(value)}
 						onCheckedChange={(checked) => combineHandlers(onChange, propsOnChange)(checked === true)}
-						onBlur={combineHandlers(onBlur, propsOnBlur)}
-						onFocus={propsOnFocus}
 						autoFocus={config.autoFocus}
 						data-state={config.indeterminate ? 'indeterminate' : undefined}
 						aria-label={config.label}

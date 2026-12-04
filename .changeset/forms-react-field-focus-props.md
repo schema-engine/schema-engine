@@ -1,0 +1,39 @@
+---
+'@schema-engine/forms-react': minor
+---
+
+Report one focus and one blur per visit to a field, so blur validation runs when the user leaves a field and not while they are still in it.
+
+`useFormField` returns `focusProps` (`{ onFocus, onBlur }`), to be spread once on the element that holds the field's controls. A move of focus between two controls of the field, or into a popup the field renders in a portal (a select's list, a date picker), is neither a blur nor a second focus. Before, the shadcn registry widgets wired `onBlur` to inner elements, so a required checkbox group under `validationMode: 'onBlur'` showed "required" as the user tabbed from its first box to its second, a select showed it as its list opened, and the drop zone never reported a blur, so it was never touched. They now spread `focusProps` on the field's root, and `FieldGroup` takes a `focusProps` prop for it. Re-run `shadcn add` to update the copied widgets.
+
+`fieldProps.onBlur` (uncontrolled) and the `onBlur` that `{ controlled: true }` returned are removed, since the handler's place is the field's root and not a control. `useFormField(config, { onFocus, onBlur })` calls your own handlers once per visit.
+
+The focus the form moves itself (`setFocus`, the first error after a failed submit, a row that was just added) is reported to the container as `source: 'program'`.
+
+Before:
+
+```tsx
+const { defaultValue, fieldProps } = useFormField(config);
+return <input {...fieldProps} defaultValue={fieldText(defaultValue)} />;
+```
+
+```tsx
+const { value, onChange, onBlur } = useFormField(config, { controlled: true });
+return <Rating value={value} onChange={onChange} onBlur={onBlur} />;
+```
+
+After:
+
+```tsx
+const { defaultValue, fieldProps, focusProps } = useFormField(config);
+return <input {...fieldProps} {...focusProps} defaultValue={fieldText(defaultValue)} />;
+```
+
+```tsx
+const { value, onChange, focusProps } = useFormField(config, { controlled: true });
+return (
+	<div {...focusProps}>
+		<Rating value={value} onChange={onChange} />
+	</div>
+);
+```

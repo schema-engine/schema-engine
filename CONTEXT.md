@@ -82,7 +82,7 @@ fresh runtime and container with its defaults and step state. The container is t
 read it with `useSyncExternalStore` through the engine's pure selectors, so a field re-renders only
 for its own value, error or flags. A field binds in one of two modes: `useFormField(config)` is
 uncontrolled (the DOM holds what the user types, a keystroke renders nothing, `fieldProps` carries `ref`, `name` and
-the handlers and `defaultValue` starts the control) and `useFormField(config, { controlled: true })` is for a component
+the change handler and `defaultValue` starts the control; `focusProps` is spread once on the element that holds the field's controls and reports one focus and one blur per visit to the field, moves inside it and into a popup it renders being neither) and `useFormField(config, { controlled: true })` is for a component
 that takes only `value` and `onChange(value)`, and renders with its value. The runtime's change watch compares the container's
 `values`, so a parent render by itself does not call `onChange` or dispatch a `form_change` action.
 

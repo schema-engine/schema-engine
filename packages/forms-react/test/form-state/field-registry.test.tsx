@@ -38,4 +38,30 @@ describe('the field registry', () => {
 
 		expect(earlier).toHaveFocus();
 	});
+
+	test('reports the focus it moves itself as the program, whichever way it moves it, and any other focus as the user', () => {
+		const container = createTestContainer({ defaults: { name: '', email: '' } });
+		const registry = createFieldRegistry(container);
+		const sources: string[] = [];
+		container.subscribeFieldEvents((event) => {
+			if (event.type === 'focus') sources.push(`${event.path}:${event.source}`);
+		});
+		const name = control();
+		const email = control();
+		name.addEventListener('focus', () => registry.enter('name'));
+		email.addEventListener('focus', () => registry.enter('email'));
+		registry.register('name', name, { mode: 'controlled' });
+		registry.register('email', email, { mode: 'controlled' });
+
+		registry.focus('name');
+		registry.leave('name');
+		registry.focusFirst(['email']);
+		registry.leave('email');
+		registry.focusWithin('name');
+		registry.leave('name');
+		name.blur();
+		email.focus();
+
+		expect(sources).toEqual(['name:program', 'email:program', 'name:program', 'email:user']);
+	});
 });

@@ -19,7 +19,7 @@ import type {
 	FormSubmissionIssue,
 	FormValidateResult,
 } from '@schema-engine/forms/state-container';
-import type { ChangeEvent, CSSProperties, ReactNode, RefCallback } from 'react';
+import type { ChangeEvent, CSSProperties, FocusEvent, ReactNode, RefCallback } from 'react';
 
 /**
  * What `useFormContext` returns: the commands over the form and a lazily tracked `formState`.
@@ -109,10 +109,24 @@ export interface FormControlProps {
 	'aria-describedby': string | undefined;
 }
 
-/** What an uncontrolled field puts on its native control: {@link FormControlProps} and the handlers that carry the user's changes into the form. */
+/**
+ * The focus and blur of a field, reported to the form once per visit.
+ *
+ * @remarks
+ * Spread them on the one element that holds the field's controls, such as the field's root or, for a field of
+ * one control, the control itself: React's `onFocus` and `onBlur` bubble, so every control and every popup the
+ * field renders under it counts. A move of focus inside that element, or into a popup rendered from it, is
+ * neither a blur nor a second focus, so `validationMode: 'onBlur'` validates when the user leaves the field and
+ * not while they are choosing in it. Spreading them per control, or not at all, is the bug they exist to prevent.
+ */
+export interface FieldFocusProps {
+	onFocus: (event: FocusEvent<HTMLElement>) => void;
+	onBlur: (event: FocusEvent<HTMLElement>) => void;
+}
+
+/** What an uncontrolled field puts on its native control: {@link FormControlProps} and the handler that carries the user's changes into the form. */
 export interface NativeControlProps extends FormControlProps {
 	onChange: (event: ChangeEvent<HTMLElement>) => void;
-	onBlur: () => void;
 }
 
 /**
@@ -123,6 +137,8 @@ export interface NativeControlProps extends FormControlProps {
 interface FormFieldElement extends FormFieldStatus {
 	required: boolean;
 	disabled: boolean;
+	/** The field's focus and blur, for the element that holds its controls. */
+	focusProps: FieldFocusProps;
 	labelProps: { htmlFor: string | undefined };
 	/** Props for the element that shows the error; `null` when there is no text to show. */
 	errorProps: { id: string; role: 'alert' } | null;
@@ -150,19 +166,27 @@ export interface FormField extends FormFieldElement {
  *
  * @remarks
  * The field re-renders whenever its value changes, since the component shows it. `onChange` writes a value
- * and `onBlur` marks the field blurred. `fieldProps` has no change handler, and its `ref` still serves focus
- * and, when it lands on a native control, the facts the browser reports.
+ * and `focusProps` marks the field blurred when the user leaves it. `fieldProps` has no change handler, and its
+ * `ref` still serves focus and, when it lands on a native control, the facts the browser reports.
  */
 export interface ControlledFormField extends FormFieldElement {
 	value: unknown;
 	onChange: (value: unknown) => void;
-	onBlur: () => void;
 	fieldProps: FormControlProps;
 }
 
-/** How a field is bound: left out it is uncontrolled, and `controlled: true` is for a component that takes `value` and `onChange`. */
+/**
+ * How a field is bound.
+ *
+ * @remarks
+ * Left out it is uncontrolled, and `controlled: true` is for a component that takes `value` and `onChange`.
+ * `onFocus` and `onBlur` are called once per visit to the field, after the form has been told: they are how an
+ * application listens to a widget, and take no event.
+ */
 export interface FormFieldOptions {
 	controlled?: boolean;
+	onFocus?: () => void;
+	onBlur?: () => void;
 }
 
 /**
