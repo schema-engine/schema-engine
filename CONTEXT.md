@@ -59,7 +59,7 @@ Form authors supply schema **input** (defaults stay optional). After `defineForm
 registry and the defaults, and the runtime builds the form's **form state container** (below). The instance hands
 the container to its `rui-form` with `connect(container, { formatError, submitHandler, resetHandler })`. `rui-form`
 is only the control bridge, typed by Radiant UI's own `FormStateStore` interface: it sends each control's value
-(`setValue`), focus (`focus`), blur (`blur`) and native validity (`reportNative`) into the container and presents what the container
+(`setValue`), blur (`blur`) and native validity (`reportNative`) into the container and presents what the container
 holds, and it ignores its own `mode`, `defaultValues`, `resolver` and field `rules`. Radiant UI's form controls
 dispatch the native `input` (the user changed the value) and `change` (the user committed it) on the host, never for
 a value set from code, and a custom host announces itself with `announceControlConnect` when it connects, so a field
