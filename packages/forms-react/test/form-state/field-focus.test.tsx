@@ -22,6 +22,19 @@ function Cluster({ onFocus, onBlur }: { onFocus?: () => void; onBlur?: () => voi
 	);
 }
 
+/** A second field, so a test can move between two fields of the form. */
+function Rival({ shown = true }: { shown?: boolean }) {
+	const { focusProps, fieldProps } = useFormField(
+		{ $type: 'input', name: 'rival', id: 'rival' },
+		{ controlled: true },
+	);
+	return shown ? (
+		<div {...focusProps}>
+			<input aria-label="Rival" {...fieldProps} />
+		</div>
+	) : null;
+}
+
 function Outside() {
 	return <input aria-label="Outside" />;
 }
@@ -53,6 +66,29 @@ function mount(children = <Cluster />) {
 	);
 	return { container, focus, blur, events };
 }
+
+const mountTwo = (rival = <Rival />) => {
+	const container = createTestContainer({
+		defaults: { topics: [], rival: '' },
+		elements: [
+			{ $type: 'input', name: 'topics', id: 'topics' },
+			{ $type: 'input', name: 'rival', id: 'rival' },
+		],
+	});
+	const order: string[] = [];
+	container.subscribe(() => undefined);
+	const focus = container.focus.bind(container);
+	const blur = container.blur.bind(container);
+	container.focus = (path, options) => (order.push(`focus ${path}`), focus(path, options));
+	container.blur = (path) => (order.push(`blur ${path}`), blur(path));
+	render(
+		<ContainerHarness container={container}>
+			<Cluster />
+			{rival}
+		</ContainerHarness>,
+	);
+	return order;
+};
 
 describe('useFormField focusProps', () => {
 	test('moving between the controls of a field is neither a blur nor a second focus', async () => {
@@ -124,6 +160,34 @@ describe('useFormField focusProps', () => {
 
 		await userEvent.click(screen.getByLabelText('Outside'));
 		expect(onBlur).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('moving from one field to another', () => {
+	test.each(['pointer', 'keyboard'] as const)(
+		'is the blur of the first before the focus of the second, by the %s',
+		async (device) => {
+			const order = mountTwo();
+
+			await userEvent.click(screen.getByLabelText('First'));
+			if (device === 'pointer') await userEvent.click(screen.getByLabelText('Rival'));
+			else {
+				for (let tabs = 0; tabs < 6 && document.activeElement !== screen.getByLabelText('Rival'); tabs += 1) {
+					await userEvent.tab();
+				}
+			}
+
+			expect(order).toEqual(['focus topics', 'blur topics', 'focus rival']);
+		},
+	);
+
+	test('leaves a field whose focused element was removed when focus next reaches another field', async () => {
+		const order = mountTwo(<Rival />);
+		await userEvent.click(screen.getByLabelText('First'));
+		screen.getByLabelText('First').remove();
+		await userEvent.click(screen.getByLabelText('Rival'));
+
+		expect(order).toEqual(['focus topics', 'blur topics', 'focus rival']);
 	});
 });
 

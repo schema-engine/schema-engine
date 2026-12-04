@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef } from 'react';
-import type { FocusEvent } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFormStateContext } from './context.js';
+import type { FieldVisitListener } from './field-registry.js';
 import type { FieldFocusProps } from './types.js';
 
 /** What an application hears of a visit to the field. */
@@ -13,61 +13,28 @@ export interface FieldFocusHandlers {
  * The focus and blur of one field, reported once per visit.
  *
  * @remarks
- * Spread on the element that holds the field's controls, since React's `onFocus` and `onBlur` bubble. A move of
- * focus between two controls of the field is not a blur, and neither is one into a popup the field renders, which
- * is a portal: a portal's events reach its React ancestors, so the field's own handler hears the popup take focus.
- * `relatedTarget` says where focus went, but not whose element that is. When it is outside the field's elements
- * the blur waits for the document's `focusin` that follows, which a React ancestor has already handled if the
- * element is the field's, and reports the blur when that focus did not reach this field.
- *
- * A blur is reported even when no focus came before it: a control that took focus before the form hydrated has
- * never told the field, and the form must still learn the user left it.
+ * Spread on the element that holds the field's controls, since React's `onFocus` and `onBlur` bubble. The field
+ * only reports what it heard: the form's field registry owns which field React is in, so a move between two
+ * fields is always the blur of the first and then the focus of the second, and a move between two controls of
+ * one field, or into a popup it renders in a portal (whose events reach its React ancestors), is neither.
  */
 export function useFieldFocus(path: string, handlers: FieldFocusHandlers): FieldFocusProps {
 	const { fields } = useFormStateContext();
-	const visiting = useRef(false);
-	const lastFocus = useRef<Event | undefined>(undefined);
-	const stopWaiting = useRef<(() => void) | undefined>(undefined);
 	const heard = useRef(handlers);
 	useEffect(() => {
 		heard.current = handlers;
 	});
 
-	const leave = useCallback(() => {
-		visiting.current = false;
-		fields.leave(path);
-		heard.current.onBlur?.();
-	}, [fields, path]);
-
-	useEffect(() => () => stopWaiting.current?.(), []);
-
-	const onFocus = useCallback(
-		(event: FocusEvent<HTMLElement>) => {
-			lastFocus.current = event.nativeEvent;
-			if (visiting.current) return;
-			visiting.current = true;
-			fields.enter(path);
-			heard.current.onFocus?.();
-		},
-		[fields, path],
+	const listener = useMemo<FieldVisitListener>(
+		() => ({
+			onFocus: () => heard.current.onFocus?.(),
+			onBlur: () => heard.current.onBlur?.(),
+		}),
+		[],
 	);
 
-	const onBlur = useCallback(
-		(event: FocusEvent<HTMLElement>) => {
-			const next = event.relatedTarget;
-			if (next instanceof Node && event.currentTarget.contains(next)) return;
-			if (next === null) return leave();
-			stopWaiting.current?.();
-			const document = event.currentTarget.ownerDocument;
-			const settle = (focusin: Event): void => {
-				stopWaiting.current = undefined;
-				if (focusin !== lastFocus.current) leave();
-			};
-			document.addEventListener('focusin', settle, { once: true });
-			stopWaiting.current = () => document.removeEventListener('focusin', settle);
-		},
-		[leave],
-	);
-
-	return { onFocus, onBlur };
+	return {
+		onFocus: (event) => fields.claim(path, event.nativeEvent, listener),
+		onBlur: (event) => fields.release(path, event.relatedTarget, listener),
+	};
 }

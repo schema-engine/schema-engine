@@ -113,9 +113,10 @@ export interface FormControlProps {
  * The focus and blur of a field, reported to the form once per visit.
  *
  * @remarks
- * Spread them on the one element that holds the field's controls, such as the field's root or, for a field of
- * one control, the control itself: React's `onFocus` and `onBlur` bubble, so every control and every popup the
- * field renders under it counts. A move of focus inside that element, or into a popup rendered from it, is
+ * Spread one pair per field, on the one element that holds the field's controls, such as the field's root or, for
+ * a field of one control, the control itself, and never inside the element of another field: React's `onFocus`
+ * and `onBlur` bubble, so every control and every popup the field renders under it counts, and a nested field's
+ * events would reach both. A move of focus inside that element, or into a popup rendered from it, is
  * neither a blur nor a second focus, so `validationMode: 'onBlur'` validates when the user leaves the field and
  * not while they are choosing in it. Spreading them per control, or not at all, is the bug they exist to prevent.
  */

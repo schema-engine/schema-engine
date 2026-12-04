@@ -1,6 +1,7 @@
 /**
  * Shared browser acceptance for the focus of a field: every renderer mounts each default element and checks that
- * the form hears one `focus` and one `blur` per visit, entered and left with the keyboard and with the pointer.
+ * the form hears one `focus` and one `blur` per visit, entered and left with the keyboard and with the pointer, and
+that moving from one field to the next reports the blur of the first before the focus of the second.
  *
  * @remarks
  * The cases are data (`packages/forms/test/default-elements/field-focus-behaviour.ts`); this file is the one
@@ -61,6 +62,17 @@ async function visitMounted(container: FormStateContainer, behaviour: FieldFocus
 	const focus = vi.spyOn(container, 'focus');
 	const blur = vi.spyOn(container, 'blur');
 	const heard = (spy: typeof focus | typeof blur) => spy.mock.calls.filter(([called]) => called === path).length;
+	const calls = (): string[] =>
+		[
+			...focus.mock.calls.map(
+				([called], index) => [focus.mock.invocationCallOrder[index], `focus ${called}`] as const,
+			),
+			...blur.mock.calls.map(
+				([called], index) => [blur.mock.invocationCallOrder[index], `blur ${called}`] as const,
+			),
+		]
+			.toSorted(([first], [second]) => (first ?? 0) - (second ?? 0))
+			.map(([, call]) => call);
 	const afterField = find({ role: 'textbox', name: 'After' });
 
 	if (device === 'keyboard') {
@@ -86,6 +98,11 @@ async function visitMounted(container: FormStateContainer, behaviour: FieldFocus
 	expect(document.activeElement, 'focus left the field').toBe(afterField);
 	expect(heard(focus), 'one focus in all').toBe(1);
 	expect(heard(blur), 'one blur in all').toBe(1);
+	expect(calls().slice(-3), 'the blur of a field comes before the focus of the next').toEqual([
+		`focus ${path}`,
+		`blur ${path}`,
+		'focus after',
+	]);
 }
 
 /**

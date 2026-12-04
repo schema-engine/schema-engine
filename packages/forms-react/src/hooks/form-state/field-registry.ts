@@ -18,6 +18,12 @@ import {
 export type FieldBinding =
 	{ readonly mode: 'controlled' } | { readonly mode: 'uncontrolled'; readonly rendered: unknown };
 
+/** What a field tells its application about a visit: its `onFocus` and `onBlur` options, which the registry calls after the form has heard. */
+export interface FieldVisitListener {
+	onFocus: () => void;
+	onBlur: () => void;
+}
+
 /**
  * The controls of a form by field path, which `setFocus` and a failed submit move focus to, and the only
  * module that reads a native control, writes it back and reports what the browser says about it.
@@ -37,13 +43,29 @@ export interface FieldRegistry {
 	/** Writes what the user did to `element` into the container and reports its validity. */
 	change(path: string, element: HTMLElement): void;
 	/**
-	 * Reports that focus entered the field at `path`, once per visit.
+	 * Says that the focus event `event` was heard by the field at `path`, and that the field is where focus is now.
 	 *
-	 * @remarks The source is `'program'` while the registry itself is moving focus (`focus`, `focusFirst`, `focusWithin`), and `'user'` otherwise.
+	 * @remarks
+	 * The registry is the one owner of which field React is in, so a field never decides on its own whether it
+	 * was entered or left. `event` is the native `focusin` React handled, and the registry settles it when it
+	 * reaches the document, after every field it bubbled through has claimed it: an event nobody claimed went to
+	 * an element that is no field's. A move to another field leaves the one before (`blur`, and the field's
+	 * `onBlur`) and then enters the next (`focus`, `onFocus`), so the form always hears them in that order. The
+	 * source of the focus is `'program'` while the registry itself is moving focus (`focus`, `focusFirst`,
+	 * `focusWithin`), and `'user'` otherwise.
 	 */
-	enter(path: string): void;
-	/** Reports the validity of the controls of `path`, then reports that focus left the field: the path is marked blurred. */
-	leave(path: string): void;
+	claim(path: string, event: Event, listener: FieldVisitListener): void;
+	/**
+	 * Says that focus left an element of the field at `path` for `next`, as the field's blur event reports it.
+	 *
+	 * @remarks
+	 * A `next` that is none, the body or outside the document ends the visit at once. Any other element
+	 * receives a `focusin` that decides whether it is still the field's, so the visit is left to that event: a
+	 * move between two controls of the field, or into a popup it renders in a portal, is not a blur. A blur
+	 * the form never heard the focus of, as when a control took focus before the form hydrated, is still a visit
+	 * the form learns the end of.
+	 */
+	release(path: string, next: EventTarget | null, listener: FieldVisitListener): void;
 	/** Reports the validity of the native controls of `path`. */
 	reportNative(path: string): void;
 	/** Whether something is registered for `path`, and whether any of it is an input, select or textarea. */
@@ -59,6 +81,13 @@ export interface FieldRegistry {
 interface Registration {
 	readonly element: HTMLElement;
 	readonly binding: FieldBinding;
+}
+
+/** The field React is in, and whether the form has heard it: a blur can be the first the form hears of a visit that began before it hydrated. */
+interface Visit {
+	readonly path: string;
+	readonly listener: FieldVisitListener;
+	readonly entered: boolean;
 }
 
 function firstInDocument(elements: readonly HTMLElement[]): HTMLElement | undefined {
@@ -107,6 +136,9 @@ function readFactSafely(control: NativeControl, path: string) {
 export function createFieldRegistry(container: FormStateContainer): FieldRegistry {
 	const controls = new Map<string, Registration[]>();
 	let moving = false;
+	let visit: Visit | undefined;
+	let claimed: { readonly path: string; readonly event: Event; readonly listener: FieldVisitListener } | undefined;
+	let listening: Document | undefined;
 	let unsubscribe: (() => void) | undefined;
 	let lastRowIds = container.getSnapshot().rowIds;
 
@@ -136,6 +168,49 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 		if (natives.length === 0) return;
 		const fact = natives.map((control) => readFactSafely(control, path)).find((candidate) => candidate !== null);
 		container.reportNative({ [path]: fact ?? null });
+	};
+
+	/**
+	 * Ends the visit: reports the validity of the field's controls, then that focus left it, and tells the application.
+	 */
+	const leave = ({ path, listener }: Visit): void => {
+		if (visit?.path === path) visit = undefined;
+		reportNative(path);
+		container.blur(path);
+		listener.onBlur();
+	};
+
+	const enter = (path: string, listener: FieldVisitListener): void => {
+		visit = { path, listener, entered: true };
+		container.focus(path, { source: moving ? 'program' : 'user' });
+		listener.onFocus();
+	};
+
+	/** Decides where focus went, once every field it bubbled through has had its say. */
+	const settleFocus = (event: Event): void => {
+		const claim = claimed?.event === event ? claimed : undefined;
+		claimed = undefined;
+		if (visit && visit.path !== claim?.path) leave(visit);
+		if (claim && !visit?.entered) enter(claim.path, claim.listener);
+		if (!visit) stopListening();
+	};
+
+	/**
+	 * Listens for the document's `focusin` while the form is in a field, which is the one listener of the form.
+	 *
+	 * @remarks The target is a node of the document that settles the event; it is attached while React is still handling the event, before the event reaches the document.
+	 */
+	const listenToDocument = (target: EventTarget | null): void => {
+		const document = target instanceof Node ? target.ownerDocument : null;
+		if (!document || listening === document) return;
+		stopListening();
+		listening = document;
+		document.addEventListener('focusin', settleFocus);
+	};
+
+	const stopListening = (): void => {
+		listening?.removeEventListener('focusin', settleFocus);
+		listening = undefined;
 	};
 
 	const writeBack = (): void => {
@@ -192,12 +267,18 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 			container.setValue(path, readControl(element, selectValue(container.getSnapshot(), path)));
 			reportNative(path);
 		},
-		enter(path) {
-			container.focus(path, { source: moving ? 'program' : 'user' });
+		claim(path, event, listener) {
+			claimed = { path, event, listener };
+			listenToDocument(event.target);
 		},
-		leave(path) {
-			reportNative(path);
-			container.blur(path);
+		release(path, next, listener) {
+			if (visit && visit.path !== path) return;
+			const document = next instanceof Node ? next.ownerDocument : null;
+			const stays = document !== null && next instanceof Node && next.isConnected && next !== document.body;
+			if (!stays) return leave(visit ?? { path, listener, entered: false });
+			if (visit) return;
+			visit = { path, listener, entered: false };
+			listenToDocument(next);
 		},
 		reportNative,
 		inspect(path) {
