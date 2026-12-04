@@ -87,7 +87,7 @@ interface PendingRun {
 
 /** What a debounced run needs once its wait ends, captured from the dispatch that armed it. */
 interface DebouncedRun<TBaseContext, TTrigger> {
-	readonly action: ParsedAction<ActionConfigBase>;
+	readonly action: ParsedAction;
 	readonly registration: AnyActionRegistration<TBaseContext, TTrigger>;
 	readonly trigger: TTrigger;
 	readonly context: TBaseContext;
@@ -290,7 +290,7 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 	 * registration it looked up comes back so `dispatch` does not look it up again, and so does the item that matched.
 	 */
 	private match(
-		action: ParsedAction<ActionConfigBase>,
+		action: ParsedAction,
 		trigger: TTrigger,
 		accept?: (item: TriggerItem) => boolean,
 	): ActionMatch<TBaseContext, TTrigger> {
@@ -455,7 +455,7 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 	}
 
 	private async execute(
-		action: ParsedAction<ActionConfigBase>,
+		action: ParsedAction,
 		registration: AnyActionRegistration<TBaseContext, TTrigger>,
 		{
 			trigger,
