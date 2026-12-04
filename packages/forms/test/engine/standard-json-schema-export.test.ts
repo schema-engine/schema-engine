@@ -545,7 +545,6 @@ describe('a schema that exports itself keeps its references inside the resource 
 				type: 'object',
 				properties: { ...tag(name), next: { $ref: '#node' } },
 			}),
-			bodyOf: (written: JSONSchema) => written,
 		},
 		'hoisted, in draft-2020-12': {
 			target: 'draft-2020-12' as const,
@@ -554,7 +553,6 @@ describe('a schema that exports itself keeps its references inside the resource 
 				$ref: '#/$defs/body',
 				$defs: { body: { type: 'object', properties: { ...tag(name), next: { $ref: '#node' } } } },
 			}),
-			bodyOf: (written: JSONSchema, document: JSONSchema) => resolve(document, ownOf(written).$ref as string),
 		},
 		'hoisted, as a draft-07 fragment $id': {
 			target: 'draft-07' as const,
@@ -563,7 +561,6 @@ describe('a schema that exports itself keeps its references inside the resource 
 				$ref: '#/definitions/body',
 				definitions: { body: { type: 'object', properties: { ...tag(name), next: { $ref: '#node' } } } },
 			}),
-			bodyOf: (written: JSONSchema, document: JSONSchema) => resolve(document, ownOf(written).$ref as string),
 		},
 	};
 
@@ -581,10 +578,9 @@ describe('a schema that exports itself keeps its references inside the resource 
 		const definitions = (document.$defs ?? document.definitions) as Record<string, JSONSchema>;
 		for (const $type of ['first', 'second']) {
 			const written = definitions[`action:${$type}`]!;
-			const body = kind.bodyOf(written, document);
-			const next = (body.properties as Record<string, JSONSchema>).next!;
-			expect(body.properties).toMatchObject(tag($type));
-			expect(resolveLocal(document, next.$ref as string)).toBe(ownOf(written));
+			const next = (written.properties as Record<string, JSONSchema>).next!;
+			expect(written.properties).toMatchObject(tag($type));
+			expect(resolveLocal(document, next.$ref as string)).toBe(definitions[`action:${$type}.action-arguments`]);
 		}
 	});
 });
@@ -804,5 +800,143 @@ describe('an action that exports itself carries the envelope the engine owns', (
 
 		expect(accepts(authored)).toBe(true);
 		expect(accepts({ ...authored, extra: 1 })).toBe(false);
+	});
+});
+
+describe('the envelope never changes what a root reference or `#` points at', () => {
+	type Target = 'draft-2020-12' | 'draft-07';
+	const drafts: readonly Target[] = ['draft-2020-12', 'draft-07'];
+	const defsKey = (target: Target) => (target === 'draft-2020-12' ? '$defs' : 'definitions');
+
+	/** An action whose schema is `build(target, io)`, which is what its converter writes for that conversion. */
+	function actionWriting(build: (target: Target, io: 'input' | 'output') => JSONSchema) {
+		const schema: StandardSchemaV1 & StandardJSONSchemaV1 = {
+			'~standard': {
+				version: 1,
+				vendor: 'schema-engine-test',
+				validate: (value: unknown) => ({ value }),
+				jsonSchema: {
+					input: ({ target }) => build(target as Target, 'input'),
+					output: ({ target }) => build(target as Target, 'output'),
+				},
+			},
+		};
+		return createFormEngine({
+			actions: [
+				{
+					$type: 'custom',
+					schema,
+					metadata: { name: 'Custom' },
+					execute: async () => ({ status: 'success' as const }),
+				},
+			],
+		});
+	}
+
+	/** What each export path accepts for one instance: the form's document, the collection entry and the action's own document. */
+	function acceptors(
+		built: ReturnType<typeof actionWriting>,
+		target: Target,
+		io: 'input' | 'output' = 'input',
+	): Array<(instance: unknown) => boolean> {
+		const own = built.generateActionConfigSchema('custom', { target, io }) as unknown as Parameters<
+			typeof compileDocument
+		>[0];
+		const written = built.generateJSONSchemaCollection({ target, io, uri: actionUri }) as unknown as {
+			schemas: Record<string, Parameters<typeof compileDocument>[0]>;
+		};
+		return [
+			compileDocument(own, target),
+			compileCollectionEntry(written, actionUri('action:custom'), target),
+			compileFormActions(built, target, io),
+		];
+	}
+
+	/** The acceptor of an action entry listed in a form config's `actions`. */
+	function compileFormActions(
+		built: ReturnType<typeof actionWriting>,
+		target: Target,
+		io: 'input' | 'output',
+	): (instance: unknown) => boolean {
+		const form = built.generateFormConfigSchema({ target, io }) as unknown as Parameters<typeof compileDocument>[0];
+		const accepts = compileDocument(form, target);
+		return (instance) =>
+			accepts({
+				id: 'f',
+				steps: [],
+				validationMode: 'onSubmit',
+				reValidateMode: 'onChange',
+				navigation: 'linear',
+				actions: [instance],
+			});
+	}
+
+	const base = { id: 'save', $type: 'custom', url: '/save' };
+
+	describe.each(drafts)('for %s', (target) => {
+		test('a root $ref to a closed object admits the envelope keys and still refuses an unknown one', () => {
+			const closed = actionWriting((t) => ({
+				$ref: `#/${defsKey(t)}/args`,
+				[defsKey(t)]: {
+					args: {
+						type: 'object',
+						properties: { url: { type: 'string' } },
+						required: ['url'],
+						additionalProperties: false,
+					},
+				},
+			}));
+			for (const accepts of acceptors(closed, target)) {
+				expect(accepts({ ...base, enabled: true, triggers: ['form_submit'] })).toBe(true);
+				expect(accepts({ ...base, extra: 1 })).toBe(false);
+				expect(accepts({ id: 'save', $type: 'custom' })).toBe(false);
+				expect(accepts({ $type: 'custom', url: '/save' })).toBe(false);
+			}
+		});
+
+		test('a recursive schema asks the envelope of the entry only, not of its nested levels', () => {
+			const recursive = actionWriting(() => ({
+				type: 'object',
+				properties: { url: { type: 'string' }, next: { $ref: '#' } },
+				required: ['url'],
+				additionalProperties: false,
+			}));
+			for (const accepts of acceptors(recursive, target)) {
+				expect(accepts({ ...base, next: { url: '/b', next: { url: '/c' } } })).toBe(true);
+				expect(accepts({ ...base, next: { url: '/b', extra: 1 } })).toBe(false);
+				expect(accepts({ ...base, next: { id: 'nested', url: '/b' } })).toBe(false);
+			}
+		});
+
+		test('a pointer into the root and a definition of the name the engine takes both keep their meaning', () => {
+			const taken = actionWriting((t) => ({
+				type: 'object',
+				properties: {
+					url: { type: 'string' },
+					again: { $ref: '#/properties/url' },
+					extra: { $ref: `#/${defsKey(t)}/action-arguments` },
+				},
+				required: ['url'],
+				additionalProperties: false,
+				[defsKey(t)]: { 'action-arguments': { type: 'integer' } },
+			}));
+			for (const accepts of acceptors(taken, target)) {
+				expect(accepts({ ...base, again: '/again', extra: 1 })).toBe(true);
+				expect(accepts({ ...base, again: 1 })).toBe(false);
+				expect(accepts({ ...base, extra: 'one' })).toBe(false);
+			}
+		});
+
+		test('for io output, an open object behind a root $ref keeps its own keys', () => {
+			const open = actionWriting((t) => ({
+				$ref: `#/${defsKey(t)}/args`,
+				[defsKey(t)]: { args: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] } },
+			}));
+			for (const accepts of acceptors(open, target, 'output')) {
+				expect(accepts({ ...base, enabled: true })).toBe(true);
+				expect(accepts({ ...base, extra: 1 })).toBe(true);
+				expect(accepts({ id: 'save', $type: 'custom' })).toBe(false);
+			}
+		});
 	});
 });
