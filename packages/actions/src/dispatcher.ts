@@ -213,14 +213,17 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 	}
 
 	/**
-	 * Drops every pending debounced run and aborts every run in flight, including the plain ones.
+	 * Drops every pending debounced run and aborts the debounced runs that fired, in flight or queued.
 	 *
-	 * @remarks For work that is thrown away, such as a reset. A run that is queued behind one in flight and has not started is dropped if it is debounced; a plain one still starts, unless its own dispatch was aborted.
+	 * @remarks
+	 * For work that is thrown away, such as a reset. It reaches only the runs the dispatcher detached from their dispatch:
+	 * a plain run belongs to its `dispatch`, so it follows that dispatch's `signal` and nothing else, and a caller that
+	 * throws its sequences away aborts their signals too.
 	 */
 	cancel(): void {
 		for (const pending of Array.from(this.waiting)) pending.cancel();
 		for (const lane of this.busy) {
-			lane.active?.controller.abort();
+			if (lane.active?.source !== undefined) lane.active.controller.abort();
 			for (const controller of lane.queued.values()) controller.abort();
 		}
 	}

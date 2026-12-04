@@ -398,6 +398,19 @@ describe('flush, cancel and dispose', () => {
 		expect(started[0]?.signal.aborted).toBe(true);
 	});
 
+	test('cancel leaves a plain run in flight to the signal of its own dispatch', async () => {
+		const { dispatcher, parse, dispatch, started } = setup();
+		const actions = parse(entry('notify', ['submit']));
+		const slow = deferred();
+
+		const running = dispatch(actions, 'submit', { value: 'sent', gate: slow.gate });
+		dispatcher.cancel();
+		slow.release();
+
+		expect(await running).toEqual([expect.objectContaining({ success: true, cancellationRequested: false })]);
+		expect(started[0]?.signal.aborted).toBe(false);
+	});
+
 	test('dispose cancels, and the dispatcher still serves a later dispatch', async () => {
 		const { dispatcher, parse, dispatch, started } = setup();
 		const actions = parse(entry('draft', [{ trigger: 'change', debounce: 100 }]));
