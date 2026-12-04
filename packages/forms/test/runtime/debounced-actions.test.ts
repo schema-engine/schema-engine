@@ -199,3 +199,34 @@ describe('a flushed save', () => {
 		expect(signals[0]?.aborted).toBe(true);
 	});
 });
+
+describe('an unmount while a save is in flight', () => {
+	test('still saves the newest values once the slow earlier save settles', async () => {
+		let release!: () => void;
+		const slow = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const saved: unknown[] = [];
+		const { type, unmount } = setup({
+			actions: [autoSave('draft', [{ trigger: 'form_change', debounce: 300 }])],
+			storage: {
+				save: (_key, data) => {
+					if ((data as { name: string }).name === 'ab') return slow;
+					saved.push(data);
+				},
+				load: () => null,
+				remove: () => {},
+			},
+		});
+
+		type('ab');
+		await vi.advanceTimersByTimeAsync(300);
+		type('abc');
+		await vi.advanceTimersByTimeAsync(300);
+		unmount();
+		release();
+		await vi.advanceTimersByTimeAsync(0);
+
+		expect(saved).toEqual([{ name: 'abc' }]);
+	});
+});
