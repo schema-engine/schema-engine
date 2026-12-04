@@ -342,6 +342,87 @@ describe('lanes', () => {
 	});
 });
 
+/**
+ * The lanes the dispatcher holds for an entry, read through the field that keeps them: the dispatcher exposes no
+ * count, and a lane that outlives its runs is a leak only this field shows.
+ */
+function lanesHeldFor(dispatcher: ActionDispatcher<Context>, action: object): number {
+	const lanes: unknown = Reflect.get(dispatcher, 'lanes');
+	if (!(lanes instanceof WeakMap)) throw new Error('the dispatcher no longer keeps its lanes in a WeakMap');
+	const byKey: unknown = lanes.get(action);
+	return byKey instanceof Map ? byKey.size : 0;
+}
+
+describe('idle lanes', () => {
+	test('are not kept once their runs settled, whatever the number of lane keys', async () => {
+		const { dispatcher, parse, dispatch } = setup();
+		const actions = parse(entry('draft', ['commit']));
+		const [action] = actions;
+
+		for (let row = 0; row < 50; row++)
+			await dispatch(actions, 'commit', { value: `row ${row}` }, { lane: `rows.${row}` });
+
+		expect(lanesHeldFor(dispatcher, action as object)).toBe(0);
+	});
+
+	test('are kept while a run is in flight or queued, so the order holds', async () => {
+		const { dispatcher, parse, dispatch, log } = setup();
+		const actions = parse(entry('draft', ['commit']));
+		const [action] = actions;
+		const slow = deferred();
+
+		const first = dispatch(actions, 'commit', { value: 'a', gate: slow.gate });
+		const second = dispatch(actions, 'commit', { value: 'b' });
+		expect(lanesHeldFor(dispatcher, action as object)).toBe(1);
+
+		slow.release();
+		await Promise.all([first, second]);
+		expect(log).toEqual([
+			'start draft commit a',
+			'end draft commit a',
+			'start draft commit b',
+			'end draft commit b',
+		]);
+		expect(lanesHeldFor(dispatcher, action as object)).toBe(0);
+	});
+
+	test('are made again for a later run, which still waits behind the one in flight', async () => {
+		const { parse, dispatch, log } = setup();
+		const actions = parse(entry('draft', ['commit']));
+		await dispatch(actions, 'commit', { value: 'a' });
+		const slow = deferred();
+
+		const second = dispatch(actions, 'commit', { value: 'b', gate: slow.gate });
+		const third = dispatch(actions, 'commit', { value: 'c' });
+		slow.release();
+		await Promise.all([second, third]);
+
+		expect(log.slice(2)).toEqual([
+			'start draft commit b',
+			'end draft commit b',
+			'start draft commit c',
+			'end draft commit c',
+		]);
+	});
+
+	test('are not kept after a pending debounced run was cancelled', async () => {
+		vi.useFakeTimers();
+		try {
+			const { dispatcher, parse, dispatch } = setup();
+			const actions = parse(entry('draft', [{ trigger: 'change', debounce: 100 }]));
+			const [action] = actions;
+
+			await dispatch(actions, 'change', { value: 'a' }, { lane: 'rows.1' });
+			expect(lanesHeldFor(dispatcher, action as object)).toBe(1);
+			dispatcher.cancel();
+
+			expect(lanesHeldFor(dispatcher, action as object)).toBe(0);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+});
+
 describe('flush, cancel and dispose', () => {
 	beforeEach(() => {
 		vi.useFakeTimers();

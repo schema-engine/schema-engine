@@ -48,8 +48,17 @@ export interface ActionDispatcherOptions<TTrigger = string> {
 	onResults?: (results: ActionDispatchResult[], trigger: TTrigger) => void | Promise<void>;
 }
 
-/** The runs of one entry and lane key, one at a time. */
+/**
+ * The runs of one entry and lane key, one at a time.
+ *
+ * @remarks
+ * A lane exists only while it has work: {@link ActionDispatcher} drops it from its entry's map once nothing is queued,
+ * pending or in flight, so the map does not grow with every lane key a caller uses (field paths, array rows).
+ */
 interface Lane {
+	/** The entry's map of lanes, and the key this lane has in it. */
+	readonly owner: Map<string, Lane>;
+	readonly key: string;
 	readonly queue: Array<() => Promise<void>>;
 	running: boolean;
 	/** The run in flight; `source` names the debounced item that started it, and is undefined for a plain run. */
@@ -62,8 +71,10 @@ interface Lane {
 
 interface PendingRun {
 	readonly firstAt: number;
-	/** Drops the run without running it. */
+	/** Drops the run without running it, and lets its lane go when that was all it held. */
 	cancel: () => void;
+	/** Drops the run without running it and keeps its lane, for the caller that goes on to use it. */
+	drop: () => void;
 	/** Starts the run now. `detach` frees it from the signal of the dispatch that armed it. */
 	fire: (detach: boolean) => Promise<void>;
 }
@@ -115,6 +126,10 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 	 * run is not part of the sequence, so it adds no result and its `shouldContinue: false` stops only itself. When it
 	 * fires while a run it started earlier is in flight, that run's signal is aborted and the newest starts after it settled.
 	 * A member of a group is never debounced: it runs at once, since members share one cancellation.
+	 *
+	 * An action that awaits a dispatch reaching its own entry and lane deadlocks: runs of one lane never overlap, so the
+	 * inner run waits for the outer run, which waits for it. Do not await such a dispatch from a handler; start it with
+	 * `void`, give it another `lane`, or let its entry answer another trigger.
 	 */
 	async dispatch<TConfig extends ActionConfigBase>({
 		actions,
@@ -282,7 +297,7 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 		}
 		let lane = byKey.get(key);
 		if (!lane) {
-			lane = { queue: [], running: false, queued: new Map(), pending: new Map() };
+			lane = { owner: byKey, key, queue: [], running: false, queued: new Map(), pending: new Map() };
 			byKey.set(key, lane);
 		}
 		return lane;
@@ -311,7 +326,19 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 		} finally {
 			lane.running = false;
 			this.busy.delete(lane);
+			this.release(lane);
 		}
+	}
+
+	/** Forgets a lane that has no queued, pending or active run, so a later run makes a new one. */
+	private release(lane: Lane): void {
+		const idle =
+			!lane.running &&
+			lane.active === undefined &&
+			lane.queue.length === 0 &&
+			lane.queued.size === 0 &&
+			lane.pending.size === 0;
+		if (idle && lane.owner.get(lane.key) === lane) lane.owner.delete(lane.key);
 	}
 
 	private async within<T>(
@@ -335,26 +362,33 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 		debounce: Debounce,
 	): void {
 		const { outer } = run;
-		if (outer?.aborted) return;
+		if (outer?.aborted) {
+			this.release(lane);
+			return;
+		}
 		const source = String(run.trigger);
 		const earlier = lane.pending.get(source);
 		const firstAt = earlier?.firstAt ?? Date.now();
-		earlier?.cancel();
+		earlier?.drop();
 		const { wait, maxWait } = resolveDebounce(debounce);
 		const delay = maxWait === undefined ? wait : Math.max(0, Math.min(wait, firstAt + maxWait - Date.now()));
 		const timer = setTimeout(() => void pending.fire(false), delay);
-		const drop = () => pending.cancel();
-		outer?.addEventListener('abort', drop, { once: true });
+		const onAbort = () => pending.cancel();
+		outer?.addEventListener('abort', onAbort, { once: true });
 		const pending: PendingRun = {
 			firstAt,
 			cancel: () => {
+				pending.drop();
+				this.release(lane);
+			},
+			drop: () => {
 				clearTimeout(timer);
-				outer?.removeEventListener('abort', drop);
+				outer?.removeEventListener('abort', onAbort);
 				this.waiting.delete(pending);
 				if (lane.pending.get(source) === pending) lane.pending.delete(source);
 			},
 			fire: (detach) => {
-				pending.cancel();
+				pending.drop();
 				return this.start(lane, source, run, detach);
 			},
 		};
@@ -373,7 +407,10 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 		const controller = new AbortController();
 		const abortWithOuter = () => controller.abort(outer?.reason);
 		if (!detach && outer) {
-			if (outer.aborted) return;
+			if (outer.aborted) {
+				this.release(lane);
+				return;
+			}
 			outer.addEventListener('abort', abortWithOuter, { once: true });
 		}
 		lane.queued.get(source)?.abort();
