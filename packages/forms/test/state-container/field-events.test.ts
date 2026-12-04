@@ -279,6 +279,18 @@ describe('field events', () => {
 		expect(container.getSnapshot().touched).toEqual({ email: true, name: true, topics: true });
 	});
 
+	test('a row operation on another array leaves the open visit as it is', () => {
+		const { container, events } = form();
+		container.focus('email', { source: 'user' });
+		container.setValue('email', 'typed');
+		container.fieldArray('contacts').append({ email: 'n@o.p' });
+		container.blur('email');
+
+		expect(commits(events)).toEqual([
+			{ type: 'commit', path: 'email', value: 'typed', previous: 'a@b.c', source: 'user' },
+		]);
+	});
+
 	test('refuses a path a field cannot have, as blur does', () => {
 		const { container } = form();
 		const asContainer: FormStateContainer = container;

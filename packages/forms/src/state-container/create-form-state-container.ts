@@ -1091,20 +1091,21 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 	 *
 	 * @remarks
 	 * `order` is the one the per-path state moves by: the row now at index `i` was at `order[i]`. A visit in a
-	 * row the operation removed is over, with no commit: the field it was in is gone.
+	 * row the operation removed is over, with no commit: the field it was in is gone. A visit of the array
+	 * itself, or of a path the array is in, is started over, since the operation changed its value. An operation
+	 * on any other array leaves the visit alone.
 	 */
 	function followVisit(array: string, order: ReadonlyArray<number | undefined>): void {
 		if (!visit) return;
-		const below = visit.path.startsWith(`${array}.`) ? visit.path.slice(array.length + 1) : undefined;
-		if (below !== undefined) {
-			const [row = '', ...rest] = below.split('.');
-			const moved = order.indexOf(Number(row));
-			if (moved === -1) {
-				visit = undefined;
-				return;
-			}
-			visit.path = [array, moved, ...rest].join('.');
+		if (visit.path === array || array.startsWith(`${visit.path}.`)) return rebaseVisit();
+		if (!visit.path.startsWith(`${array}.`)) return;
+		const [row = '', ...rest] = visit.path.slice(array.length + 1).split('.');
+		const moved = order.indexOf(Number(row));
+		if (moved === -1) {
+			visit = undefined;
+			return;
 		}
+		visit.path = [array, moved, ...rest].join('.');
 		rebaseVisit();
 	}
 
