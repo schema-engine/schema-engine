@@ -42,6 +42,7 @@ export function renderForm(
 		const control = document.createElement('input');
 		control.name = element.name;
 		control.addEventListener('input', () => container.setValue(element.name, control.value));
+		control.addEventListener('focus', () => container.focus(element.name, { source: 'user' }));
 		control.addEventListener('blur', () => container.blur(element.name));
 		const error = document.createElement('p');
 		error.role = 'alert';

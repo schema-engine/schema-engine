@@ -1,0 +1,206 @@
+import { describe, expect, test } from 'vitest';
+import { containerOptions } from '@/testing/form-state-container-conformance';
+import { markNormalizedElementConfig } from '@/lib/normalized-form-config';
+import type { ElementConfig } from '@/schemas/field-config';
+import { createDefaultValidationRegistry } from '@/schemas/validation';
+import { createFormStateContainer } from '@/state-container/create-form-state-container';
+import type { FormFieldEvent, FormStateContainer } from '@/state-container/types';
+
+const registry = createDefaultValidationRegistry();
+const element = (config: Record<string, unknown>, containerKind?: 'array' | 'object') =>
+	markNormalizedElementConfig(config as unknown as ElementConfig, containerKind);
+
+function form(defaults: Record<string, unknown> = {}) {
+	const container = createFormStateContainer(
+		containerOptions({
+			registry,
+			elements: [
+				element({ $type: 'input', name: 'email', rules: [{ $type: 'required' }] }),
+				element({ $type: 'input', name: 'name' }),
+				element({ $type: 'checkbox-group', name: 'topics' }),
+				element(
+					{ $type: 'arrayElements', name: 'contacts', elements: [{ $type: 'input', name: 'email' }] },
+					'array',
+				),
+			],
+			defaults: { email: 'a@b.c', name: 'Ada', topics: [], contacts: [{ email: 'x@y.z' }], ...defaults },
+			validationMode: 'onBlur',
+		}),
+	);
+	const events: FormFieldEvent[] = [];
+	container.subscribeFieldEvents((event) => events.push(event));
+	return { container, events };
+}
+
+const commits = (events: readonly FormFieldEvent[]) => events.filter((event) => event.type === 'commit');
+
+describe('field events', () => {
+	test('a blur with a changed value is a commit from the value at focus to the value now', () => {
+		const { container, events } = form();
+		container.focus('email', { source: 'user' });
+		container.setValue('email', 'a@b.co');
+		container.blur('email');
+
+		expect(events).toEqual([
+			{ type: 'focus', path: 'email', source: 'user' },
+			{ type: 'commit', path: 'email', value: 'a@b.co', previous: 'a@b.c', source: 'user' },
+		]);
+	});
+
+	test('a blur without a change is not a commit', () => {
+		const { container, events } = form();
+		container.focus('email', { source: 'user' });
+		container.blur('email');
+
+		expect(events).toEqual([{ type: 'focus', path: 'email', source: 'user' }]);
+	});
+
+	test('a value changed and put back during the visit is not a commit', () => {
+		const { container, events } = form();
+		container.focus('email', { source: 'user' });
+		container.setValue('email', 'x');
+		container.setValue('email', 'a@b.c');
+		container.blur('email');
+
+		expect(commits(events)).toEqual([]);
+	});
+
+	test('a list that holds the same items again is no change', () => {
+		const { container, events } = form({ topics: ['a'] });
+		container.focus('topics', { source: 'user' });
+		container.setValue('topics', ['a', 'b']);
+		container.setValue('topics', ['a']);
+		container.blur('topics');
+
+		expect(commits(events)).toEqual([]);
+	});
+
+	test('a list that changed is a commit with both lists', () => {
+		const { container, events } = form({ topics: ['a'] });
+		container.focus('topics', { source: 'user' });
+		container.setValue('topics', ['a', 'b']);
+		container.blur('topics');
+
+		expect(commits(events)).toEqual([
+			{ type: 'commit', path: 'topics', value: ['a', 'b'], previous: ['a'], source: 'user' },
+		]);
+	});
+
+	test('a focus the form moved itself carries the program as its source, on the commit too', () => {
+		const { container, events } = form();
+		container.focus('email', { source: 'program' });
+		container.setValue('email', 'new');
+		container.blur('email');
+
+		expect(events).toEqual([
+			{ type: 'focus', path: 'email', source: 'program' },
+			{ type: 'commit', path: 'email', value: 'new', previous: 'a@b.c', source: 'program' },
+		]);
+	});
+
+	test('a second focus of the focused path is the same visit', () => {
+		const { container, events } = form();
+		container.focus('email', { source: 'user' });
+		container.focus('email', { source: 'program' });
+		container.setValue('email', 'new');
+		container.blur('email');
+
+		expect(events.map(({ type }) => type)).toEqual(['focus', 'commit']);
+		expect(commits(events)[0]).toMatchObject({ source: 'user' });
+	});
+
+	test('writes outside a visit are never a focus or a commit', async () => {
+		const { container, events } = form();
+		container.setValue('email', 'typed in code');
+		container.blur('email');
+		container.fieldArray('contacts').append({ email: 'n@o.p' });
+		container.reset();
+		container.reset({ email: 'other', name: '', topics: [], contacts: [] });
+		await container.validate();
+
+		expect(events).toEqual([]);
+	});
+
+	test('a blur of a path that was not focused is no commit', () => {
+		const { container, events } = form();
+		container.focus('email', { source: 'user' });
+		container.setValue('name', 'Grace');
+		container.blur('name');
+		container.blur('email');
+
+		expect(commits(events)).toEqual([]);
+	});
+
+	test('moving focus to another path ends the visit before it, with its commit and without touching it', () => {
+		const { container, events } = form();
+		container.focus('email', { source: 'user' });
+		container.setValue('email', 'a@b.co');
+		container.focus('name', { source: 'user' });
+
+		expect(events).toEqual([
+			{ type: 'focus', path: 'email', source: 'user' },
+			{ type: 'commit', path: 'email', value: 'a@b.co', previous: 'a@b.c', source: 'user' },
+			{ type: 'focus', path: 'name', source: 'user' },
+		]);
+		expect(container.getSnapshot().touched).toEqual({});
+	});
+
+	test('a reset during a visit starts the visit over from the restored value', () => {
+		const { container, events } = form();
+		container.focus('email', { source: 'user' });
+		container.setValue('email', 'typed');
+		container.reset();
+		container.blur('email');
+		expect(commits(events)).toEqual([]);
+
+		container.focus('email', { source: 'user' });
+		container.reset({ email: 'fresh', name: '', topics: [], contacts: [] });
+		container.setValue('email', 'fresh!');
+		container.blur('email');
+		expect(commits(events)).toEqual([
+			{ type: 'commit', path: 'email', value: 'fresh!', previous: 'fresh', source: 'user' },
+		]);
+	});
+
+	test('a row operation during a visit does not make the visit a commit', () => {
+		const { container, events } = form();
+		container.focus('contacts', { source: 'user' });
+		container.fieldArray('contacts').append({ email: 'n@o.p' });
+		container.blur('contacts');
+
+		expect(commits(events)).toEqual([]);
+	});
+
+	test('the commit is published after the blur has marked the path touched', () => {
+		const { container } = form();
+		const touchedAtCommit: boolean[] = [];
+		container.subscribeFieldEvents((event) => {
+			if (event.type === 'commit') touchedAtCommit.push(container.getSnapshot().touched.email === true);
+		});
+		container.focus('email', { source: 'user' });
+		container.setValue('email', 'x');
+		container.blur('email');
+
+		expect(touchedAtCommit).toEqual([true]);
+	});
+
+	test('a listener that is removed hears nothing more', () => {
+		const { container } = form();
+		const heard: FormFieldEvent[] = [];
+		const stop = container.subscribeFieldEvents((event) => heard.push(event));
+		container.focus('email', { source: 'user' });
+		stop();
+		container.blur('email');
+		container.focus('name', { source: 'user' });
+
+		expect(heard).toHaveLength(1);
+	});
+
+	test('refuses a path a field cannot have, as blur does', () => {
+		const { container } = form();
+		const asContainer: FormStateContainer = container;
+
+		expect(() => asContainer.focus('__proto__', { source: 'user' })).toThrow(/focus/);
+		expect(() => asContainer.focus('contacts.5.email', { source: 'user' })).toThrow(/contacts/);
+	});
+});

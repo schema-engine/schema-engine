@@ -59,7 +59,7 @@ Form authors supply schema **input** (defaults stay optional). After `defineForm
 registry and the defaults, and the runtime builds the form's **form state container** (below). The instance hands
 the container to its `rui-form` with `connect(container, { formatError, submitHandler, resetHandler })`. `rui-form`
 is only the control bridge, typed by Radiant UI's own `FormStateStore` interface: it sends each control's value
-(`setValue`), blur (`blur`) and native validity (`reportNative`) into the container and presents what the container
+(`setValue`), focus (`focus`), blur (`blur`) and native validity (`reportNative`) into the container and presents what the container
 holds, and it ignores its own `mode`, `defaultValues`, `resolver` and field `rules`. Radiant UI's form controls
 dispatch the native `input` (the user changed the value) and `change` (the user committed it) on the host, never for
 a value set from code, and a custom host announces itself with `announceControlConnect` when it connects, so a field
@@ -134,6 +134,13 @@ are dotted with the row index in them (`contacts.1.email`), and `FORM_ROOT` (`'_
 Reads are pure selectors over its snapshot (`selectFieldState`, `selectValue`), so
 React reads them through `useSyncExternalStore` and Radiant through `FormController.select`.
 
+- **Field visit and commit.** The time focus is in a field. A host reports `focus(path, { source })`, `source` being
+  `'program'` when the form moved focus itself and `'user'` otherwise, and `blur(path)`. The container keeps the focused
+  path and the value at focus; a `blur` that ends the visit with a value `dirty` calls different is a **commit**, and
+  a visit that ends where it began is none. `subscribeFieldEvents(listener)` publishes `focus` (`path`, `source`) and
+  `commit` (`path`, `value`, `previous`, `source`), outside the snapshot. A write that is no visit (`setValue` from
+  code, reset, row commands, `sync`, hydration) is never a focus or a commit. There is no blur event: `touched` says a
+  field was left.
 - **Issue.** What is wrong with a path, as data: `{ type, source, ruleId?, params?, message? }`. `source` is
   `validation`, `native` or `server` (and `submission` for a failure of the form as a whole, which the snapshot never
   holds). An error is an issue plus every issue of its path in `all`: what the server said, then each rule in

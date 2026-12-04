@@ -54,6 +54,8 @@ import {
 } from './state-tree.js';
 import {
 	FORM_ROOT,
+	type FormFieldEvent,
+	type FormFieldSource,
 	type FormStateContainer,
 	type FormStateContainerOptions,
 	type FormStateError,
@@ -374,6 +376,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 	const tracker = createRunTracker();
 	const debounceScope = createDebounceScope();
 	const listeners = new Set<() => void>();
+	const fieldListeners = new Set<(event: FormFieldEvent) => void>();
 	const participates = hasParticipationRules(config.steps);
 	let rowCounter = 0;
 	const adoptedIds = new Set<string>();
@@ -981,11 +984,11 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 	}
 
 	/**
-	 * Rejects a path `setValue` or `blur` may not write.
+	 * Rejects a path `setValue`, `blur` or `focus` may not write.
 	 *
 	 * @remarks A path must name rows its arrays have: rows are made with `fieldArray`, so a write cannot leave holes or rows without an id.
 	 */
-	function assertWritable(command: 'setValue' | 'blur', path: string): void {
+	function assertWritable(command: 'setValue' | 'blur' | 'focus', path: string): void {
 		assertFieldPath(path, command);
 		const missing = missingRow(path, state.values);
 		if (missing) {
@@ -1018,12 +1021,47 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		});
 	}
 
+	/**
+	 * The one visit the form is in: the path the user is in, who moved there, and the value it held on arrival.
+	 *
+	 * @remarks `at` is internal, so the comparison with the value now is the one `dirty` makes.
+	 */
+	let visit: { readonly path: string; readonly source: FormFieldSource; at: unknown } | undefined;
+
+	function publish(event: FormFieldEvent): void {
+		for (const listener of fieldListeners) listener(event);
+	}
+
+	/** Ends the visit, and says so with a commit when the value is not the one the visit began with. */
+	function endVisit(): void {
+		if (!visit) return;
+		const { path, source, at } = visit;
+		visit = undefined;
+		const value = readAt(state.values, path);
+		if (dirtyTree(value, at) === undefined) return;
+		publish({ type: 'commit', path, value: toPlain(value), previous: toPlain(at), source });
+	}
+
+	/** Starts the visit over from the value now: a write that is not the user's, such as a reset or a row operation, is no commit. */
+	function rebaseVisit(): void {
+		if (visit) visit.at = readAt(state.values, visit.path);
+	}
+
+	function focus(path: string, { source }: { readonly source: FormFieldSource }): void {
+		assertWritable('focus', path);
+		if (visit?.path === path) return;
+		endVisit();
+		visit = { path, source, at: readAt(state.values, path) };
+		publish({ type: 'focus', path, source });
+	}
+
 	function blur(path: string): void {
 		assertWritable('blur', path);
 		batch(() => {
 			commit({ touched: markAt(state.touched, path, isArrayNow) });
 			afterChange(state.values, path, false, { change: false, blur: true });
 		});
+		if (visit?.path === path) endVisit();
 	}
 
 	/** The array at `path` as rows with their ids, minting an id for a row that has none. */
@@ -1079,6 +1117,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 			});
 			afterChange(previousValues, path, true);
 		});
+		rebaseVisit();
 	}
 
 	const fresh = (value: unknown): RowEntry => {
@@ -1270,7 +1309,14 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		getSnapshot: () => snapshot,
 		getServerSnapshot: () => serverSnapshot,
 		getValue: (path) => toPlain(readAt(state.values, path)),
+		subscribeFieldEvents(listener) {
+			fieldListeners.add(listener);
+			return () => {
+				fieldListeners.delete(listener);
+			};
+		},
 		setValue,
+		focus,
 		blur,
 		reportNative,
 		reset(values) {
@@ -1290,6 +1336,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 				ids: syncIds(undefined, defaults, mintId),
 				generation: state.generation + 1,
 			});
+			rebaseVisit();
 		},
 		validate: async (paths) => ({
 			outcome: await runValidation(paths, { record: true, markFailed: true, retry: true, reject: true }),

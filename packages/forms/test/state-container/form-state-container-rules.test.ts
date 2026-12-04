@@ -406,6 +406,87 @@ const brokenStores: Array<{ name: string; create: FormStateContainerFactory; cau
 		],
 	},
 	{
+		name: 'never publishes a commit',
+		create: withOverrides((inner) => ({
+			subscribeFieldEvents: (listener) =>
+				inner.subscribeFieldEvents((event) => {
+					if (event.type === 'focus') listener(event);
+				}),
+		})),
+		caught: [
+			'a visit that ends with another value is a commit from the value at focus; one that ends where it began is none',
+			'a visit is one focus: the same path again is the same visit, and another path ends the one before it',
+		],
+	},
+	{
+		name: 'calls every blur of the focused path a commit',
+		create: withOverrides((inner) => {
+			const listeners = new Set<Parameters<FormStateContainer['subscribeFieldEvents']>[0]>();
+			let focused: string | undefined;
+			return {
+				subscribeFieldEvents: (listener) => {
+					listeners.add(listener);
+					const stop = inner.subscribeFieldEvents(listener);
+					return () => {
+						listeners.delete(listener);
+						stop();
+					};
+				},
+				focus: (path, options) => {
+					focused = path;
+					inner.focus(path, options);
+				},
+				blur: (path) => {
+					inner.blur(path);
+					if (focused !== path) return;
+					focused = undefined;
+					for (const listener of listeners) {
+						listener({
+							type: 'commit',
+							path,
+							value: inner.getValue(path),
+							previous: inner.getValue(path),
+							source: 'user',
+						});
+					}
+				},
+			};
+		}),
+		caught: [
+			'a visit that ends with another value is a commit from the value at focus; one that ends where it began is none',
+		],
+	},
+	{
+		name: 'keeps the value at focus through a reset and a row operation',
+		create: withOverrides((inner) => {
+			const listeners = new Set<Parameters<FormStateContainer['subscribeFieldEvents']>[0]>();
+			const at = new Map<string, unknown>();
+			return {
+				subscribeFieldEvents: (listener) => {
+					listeners.add(listener);
+					return () => {
+						listeners.delete(listener);
+					};
+				},
+				focus: (path) => {
+					at.set(path, inner.getValue(path));
+					for (const listener of listeners) listener({ type: 'focus', path, source: 'user' });
+				},
+				blur: (path) => {
+					inner.blur(path);
+					if (!at.has(path)) return;
+					const previous = at.get(path);
+					at.delete(path);
+					if (Object.is(previous, inner.getValue(path))) return;
+					for (const listener of listeners) {
+						listener({ type: 'commit', path, value: inner.getValue(path), previous, source: 'user' });
+					}
+				},
+			};
+		}),
+		caught: ['a write with no visit around it, a reset and a row operation are never a focus or a commit'],
+	},
+	{
 		name: 'writes past the end of an array',
 		create: withOverrides((inner) => ({
 			setValue: (path, value) => {

@@ -28,6 +28,7 @@ import { toHydration } from '../state-container/hydration.js';
 import { selectFieldState, selectValue } from '../state-container/selectors.js';
 import {
 	FORM_ROOT,
+	type FormFieldEvent,
 	type FormStateContainer,
 	type FormStateContainerFactory,
 	type FormStateContainerOptions,
@@ -2902,6 +2903,70 @@ const cases: FormStateContainerCase[] = [
 			alone.setServerErrors({ ghost: { type: 'unknown_field' } });
 			assertEqual(Object.keys(errorsOf(store)), [FORM_ROOT]);
 			assertSame(errorsOf(store)[FORM_ROOT].type, 'unknown_field');
+		},
+	},
+	{
+		rule: 'field events',
+		name: 'a visit that ends with another value is a commit from the value at focus; one that ends where it began is none',
+		run(createStore) {
+			const store = createStore(fixture().options);
+			const events: FormFieldEvent[] = [];
+			store.subscribeFieldEvents((event) => events.push(event));
+			store.focus('name', { source: 'user' });
+			store.setValue('name', 'Grace');
+			store.blur('name');
+			assertEqual(events, [
+				{ type: 'focus', path: 'name', source: 'user' },
+				{ type: 'commit', path: 'name', value: 'Grace', previous: 'Ada', source: 'user' },
+			]);
+
+			events.length = 0;
+			store.focus('name', { source: 'program' });
+			store.setValue('name', 'Hedy');
+			store.setValue('name', 'Grace');
+			store.blur('name');
+			assertEqual(events, [{ type: 'focus', path: 'name', source: 'program' }]);
+		},
+	},
+	{
+		rule: 'field events',
+		name: 'a write with no visit around it, a reset and a row operation are never a focus or a commit',
+		run(createStore) {
+			const store = createStore(fixture().options);
+			const events: FormFieldEvent[] = [];
+			store.subscribeFieldEvents((event) => events.push(event));
+			store.setValue('name', 'Grace');
+			store.blur('name');
+			store.fieldArray('contacts').append({ email: 'd@example.com' });
+			store.focus('name', { source: 'user' });
+			store.reset();
+			store.blur('name');
+			store.focus('contacts', { source: 'user' });
+			store.fieldArray('contacts').remove(0);
+			store.blur('contacts');
+			assertEqual(
+				events.map(({ type }) => type),
+				['focus', 'focus'],
+			);
+		},
+	},
+	{
+		rule: 'field events',
+		name: 'a visit is one focus: the same path again is the same visit, and another path ends the one before it',
+		run(createStore) {
+			const store = createStore(fixture().options);
+			const events: FormFieldEvent[] = [];
+			store.subscribeFieldEvents((event) => events.push(event));
+			store.focus('name', { source: 'user' });
+			store.focus('name', { source: 'user' });
+			store.setValue('name', 'Grace');
+			store.focus('nickname', { source: 'user' });
+			assertEqual(events, [
+				{ type: 'focus', path: 'name', source: 'user' },
+				{ type: 'commit', path: 'name', value: 'Grace', previous: 'Ada', source: 'user' },
+				{ type: 'focus', path: 'nickname', source: 'user' },
+			]);
+			assertEqual(store.getSnapshot().touched, {});
 		},
 	},
 ];
