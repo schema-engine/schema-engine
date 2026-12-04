@@ -423,7 +423,7 @@ describe('idle lanes', () => {
 	});
 });
 
-describe('flush, cancel and dispose', () => {
+describe('flush and cancel', () => {
 	beforeEach(() => {
 		vi.useFakeTimers();
 	});
@@ -492,12 +492,12 @@ describe('flush, cancel and dispose', () => {
 		expect(started[0]?.signal.aborted).toBe(false);
 	});
 
-	test('dispose cancels, and the dispatcher still serves a later dispatch', async () => {
+	test('cancel leaves the dispatcher serving a later dispatch', async () => {
 		const { dispatcher, parse, dispatch, started } = setup();
 		const actions = parse(entry('draft', [{ trigger: 'change', debounce: 100 }]));
 
 		await dispatch(actions, 'change', { value: 'dropped' });
-		dispatcher.dispose();
+		dispatcher.cancel();
 		await vi.advanceTimersByTimeAsync(500);
 		expect(started).toHaveLength(0);
 

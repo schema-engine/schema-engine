@@ -4,7 +4,7 @@
 
 The dispatcher runs each parsed entry in a serial lane, and a trigger item can `debounce`. Runs of one entry never overlap and none is dropped, so an older asynchronous run cannot finish after a newer one. A trigger item with `debounce` (a number of milliseconds, or `{ wait, maxWait }`, which `debounceSchema` checks) keeps only its newest pending run, aborts the run of the same item that is in flight when it fires, and starts after that run settled. The run is detached from the dispatch: its result goes to the new `onResults` option of the dispatcher, and a debounced item inside a group is a `parseActions` issue.
 
-`dispatch` also takes `lane` (a key that splits an entry's lane) and `accept(item)` (a predicate that runs before any wait starts), and `hasMatching` takes the same `accept`. `ActionDispatcher` gains `flush()`, `cancel()` and `dispose()`. A dispatcher that is shared across runs now holds state, so end it with `dispose()` when its owner ends.
+`dispatch` also takes `lane` (a key that splits an entry's lane) and `accept(item)` (a predicate that runs before any wait starts), and `hasMatching` takes the same `accept`. `ActionDispatcher` gains `flush()` and `cancel()`. A dispatcher that is shared across runs now holds state, so call `cancel()` when its owner ends.
 
 Before:
 
@@ -23,5 +23,5 @@ const dispatcher = new ActionDispatcher(registry, { onResults: (results, trigger
 void dispatcher.dispatch({ actions, trigger: 'change', context });
 void dispatcher.dispatch({ actions, trigger: 'change', context });
 await dispatcher.flush(); // start the pending debounced runs now; resolves when they settled
-dispatcher.dispose();
+dispatcher.cancel(); // when the owner ends
 ```

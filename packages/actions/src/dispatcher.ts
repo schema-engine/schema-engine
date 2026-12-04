@@ -102,11 +102,11 @@ interface DebouncedRun<TBaseContext, TTrigger> {
  * The dispatcher holds state for the one reason that order needs it. Each parsed entry has a serial lane, and so has each
  * `lane` key a caller passes beside it: runs in one lane never overlap and start in the order they were asked for, so a
  * run that ignores its signal still finishes before the next starts. A trigger item with `debounce` waits for quiet in
- * a timer the dispatcher owns; see {@link ActionDispatcher.flush}, {@link ActionDispatcher.cancel} and
- * {@link ActionDispatcher.dispose}.
+ * a timer the dispatcher owns; see {@link ActionDispatcher.flush} and {@link ActionDispatcher.cancel}. Nothing else needs
+ * ending: a lane lives only while it has work, so when its owner ends the dispatcher calls `cancel` and is let go.
  */
 export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
-	private lanes = new WeakMap<object, Map<string, Lane>>();
+	private readonly lanes = new WeakMap<object, Map<string, Lane>>();
 	/** The lanes that run or hold a queued run, so `cancel` can reach them. */
 	private readonly busy = new Set<Lane>();
 	/** Every debounced run still waiting, so `flush` and `cancel` can reach them. */
@@ -229,7 +229,8 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 	 * @remarks
 	 * For work that is thrown away, such as a reset. It reaches only the runs the dispatcher detached from their dispatch:
 	 * a plain run belongs to its `dispatch`, so it follows that dispatch's `signal` and nothing else, and a caller that
-	 * throws its sequences away aborts their signals too.
+	 * throws its sequences away aborts their signals too. The dispatcher stays usable. When its owner ends, `cancel` is
+	 * all there is to call: a lane lives only while it has work, and the rest is left to garbage collection.
 	 */
 	cancel(): void {
 		for (const pending of Array.from(this.waiting)) pending.cancel();
@@ -237,16 +238,6 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 			if (lane.active?.source !== undefined) lane.active.controller.abort();
 			for (const controller of lane.queued.values()) controller.abort();
 		}
-	}
-
-	/**
-	 * Cancels, and forgets every lane.
-	 *
-	 * @remarks The dispatcher stays usable: lanes are made again on the next dispatch. Call it when its owner ends.
-	 */
-	dispose(): void {
-		this.cancel();
-		this.lanes = new WeakMap();
 	}
 
 	/**
