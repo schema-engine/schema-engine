@@ -153,9 +153,12 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 		const enhancedContext = metadata ? this.mergeMetadata(context, metadata) : context;
 		const results: ActionDispatchResult[] = [];
 		const detached = new Set<number>();
+		const matches = actions.map((entry) =>
+			(isGroup(entry) ? entry : [entry]).map((action) => this.match(action, trigger, accept)),
+		);
 		for (const [sequenceIndex, entry] of actions.entries()) {
 			if (isGroup(entry)) continue;
-			const match = this.match(entry, trigger, accept);
+			const match = matches[sequenceIndex]![0]!;
 			if (!match.runs || !match.registration || match.item.debounce === undefined) continue;
 			detached.add(sequenceIndex);
 			this.arm(
@@ -182,7 +185,7 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 				action: ParsedAction<TConfig>,
 				groupIndex?: number,
 			): Promise<ActionDispatchResult | undefined> => {
-				const match = this.match(action, trigger, accept);
+				const match = matches[sequenceIndex]![groupIndex ?? 0]!;
 				if (!match.runs) return undefined;
 				const { registration } = match;
 				if (!registration) {

@@ -519,6 +519,42 @@ describe('accept and hasMatching', () => {
 		expect(started).toHaveLength(0);
 	});
 
+	test('asks accept once per item, so a permit it spends is not spent before the run', async () => {
+		const { parse, dispatch, started } = setup();
+		const actions = parse(entry('audit', [{ trigger: 'commit' }]));
+		let permit = true;
+		const accept = () => {
+			const granted = permit;
+			permit = false;
+			return granted;
+		};
+
+		const results = await dispatch(actions, 'commit', { value: 'a' }, { accept });
+
+		expect(results).toMatchObject([{ actionId: 'audit', success: true }]);
+		expect(started.map((run) => run.value)).toEqual(['a']);
+	});
+
+	test('asks accept once per item across a plain entry, a debounced one and a group', async () => {
+		vi.useFakeTimers();
+		try {
+			const { parse, dispatch } = setup();
+			const actions = parse(
+				entry('plain', [{ trigger: 'commit' }]),
+				entry('draft', [{ trigger: 'commit', debounce: 5 }]),
+				[entry('first', [{ trigger: 'commit' }]), entry('second', [{ trigger: 'commit' }])],
+			);
+			const asked: string[] = [];
+
+			await dispatch(actions, 'commit', { value: 'a' }, { accept: () => (asked.push('item'), true) });
+			await vi.advanceTimersByTimeAsync(5);
+
+			expect(asked).toHaveLength(4);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	test('sees the item that matched, with its options, whether it is the entry s own or a default', async () => {
 		const seen: unknown[] = [];
 		const { parse, dispatch } = setup();
