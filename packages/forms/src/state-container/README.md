@@ -309,7 +309,7 @@ the field held then, and `blur` compares that value with the one now by the comp
 value is a **commit**, the same value (a list put back, a text typed and deleted) is none. `subscribeFieldEvents(listener)`
 publishes `{ type: 'focus', path, source }` and `{ type: 'commit', path, value, previous, source }`, so a runtime
 reacts without comparing snapshots. They are not state: `getSnapshot` and `subscribe` never see them, `focus`
-changes no state except that it ends the visit before it, and a commit is published after the blur has marked the path touched and validated it.
+changes no state except that it ends the visit before it, and a commit is published after the blur has marked the path touched and started its validation (an async rule may still be running).
 
 A write that is not a visit is never an event: `setValue` from code, a reset, a row operation, `sync` and hydration.
 A reset or row operation inside a visit starts the visit over from the value it left (a row operation also moves the visit with its row, and ends one in a row it removes, with no commit), and focusing a second path
