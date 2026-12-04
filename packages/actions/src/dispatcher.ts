@@ -129,7 +129,9 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 	 * @remarks
 	 * An entry's run starts in its lane: it waits for the entry's earlier runs, and an immediate item never overtakes one in
 	 * flight. A debounced item (`debounce` on the item that matched) arms a timer and keeps only its newest pending run; the
-	 * run is not part of the sequence, so it adds no result and its `shouldContinue: false` stops only itself. When it
+	 * run is not part of the sequence, so it adds no result and its `shouldContinue: false` stops only itself. Its timer is
+	 * armed when the dispatch starts, before any earlier entry is awaited, so a `flush` right after sees it even while an
+	 * earlier entry is still running; a plain entry waits for the entries before it. When it
 	 * fires while a run it started earlier is in flight, that run's signal is aborted and the newest starts after it settled.
 	 * A member of a group is never debounced: it runs at once, since members share one cancellation.
 	 *
@@ -150,8 +152,29 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 		if (!actions?.length) return [];
 		const enhancedContext = metadata ? this.mergeMetadata(context, metadata) : context;
 		const results: ActionDispatchResult[] = [];
+		const detached = new Set<number>();
+		for (const [sequenceIndex, entry] of actions.entries()) {
+			if (isGroup(entry)) continue;
+			const match = this.match(entry, trigger, accept);
+			if (!match.runs || !match.registration || match.item.debounce === undefined) continue;
+			detached.add(sequenceIndex);
+			this.arm(
+				this.laneOf(entry, laneKey),
+				{
+					action: entry,
+					registration: match.registration,
+					trigger,
+					context: enhancedContext,
+					triggeredBy,
+					sequenceIndex,
+					outer,
+				},
+				match.item.debounce,
+			);
+		}
 		for (const [sequenceIndex, entry] of actions.entries()) {
 			if (outer?.aborted) break;
+			if (detached.has(sequenceIndex)) continue;
 			const controller = new AbortController();
 			const abortWithOuter = () => controller.abort(outer?.reason);
 			outer?.addEventListener('abort', abortWithOuter, { once: true });
@@ -161,7 +184,7 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 			): Promise<ActionDispatchResult | undefined> => {
 				const match = this.match(action, trigger, accept);
 				if (!match.runs) return undefined;
-				const { registration, item } = match;
+				const { registration } = match;
 				if (!registration) {
 					const error = `No handler registered for action type: ${action.$type}`;
 					logger.error(error, {
@@ -180,14 +203,6 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 					};
 				}
 				const lane = this.laneOf(action, laneKey);
-				if (item.debounce !== undefined && groupIndex === undefined) {
-					this.arm(
-						lane,
-						{ action, registration, trigger, context: enhancedContext, triggeredBy, sequenceIndex, outer },
-						item.debounce,
-					);
-					return undefined;
-				}
 				return this.enqueue(lane, async () => {
 					if (controller.signal.aborted) return undefined;
 					return this.within(lane, controller, undefined, () =>

@@ -14,11 +14,13 @@ function setup({
 	steps,
 	storage,
 	onActionResults,
+	gate,
 }: {
 	actions: ReadonlyArray<Record<string, unknown>>;
 	steps?: ReadonlyArray<Record<string, unknown>>;
 	storage?: AutoSaveStorage;
 	onActionResults?: (results: readonly { actionId: string }[], trigger: string) => void;
+	gate?: Promise<void>;
 }) {
 	const log: string[] = [];
 	const engine = createFormEngine({
@@ -38,6 +40,15 @@ function setup({
 				metadata: { name: 'Record' },
 				execute: (context: { trigger: string; config: { id: string }; formData: Record<string, unknown> }) => {
 					log.push(`${context.config.id} ${context.trigger} ${JSON.stringify(context.formData.name)}`);
+					return { success: true };
+				},
+			},
+			{
+				$type: 'slow',
+				schema: z.object({}),
+				metadata: { name: 'Slow' },
+				execute: async () => {
+					await gate;
 					return { success: true };
 				},
 			},
@@ -66,6 +77,7 @@ function setup({
 }
 
 const record = (id: string, triggers: Triggers) => ({ $type: 'record', id, triggers });
+const slow = (id: string, triggers: Triggers) => ({ $type: 'slow', id, triggers });
 const autoSave = (id: string, triggers?: Triggers) => ({ $type: 'auto_save', id, ...(triggers ? { triggers } : {}) });
 
 beforeEach(() => {
@@ -228,5 +240,23 @@ describe('an unmount while a save is in flight', () => {
 		await vi.advanceTimersByTimeAsync(0);
 
 		expect(saved).toEqual([{ name: 'abc' }]);
+	});
+});
+
+describe('a debounced entry after a slow entry', () => {
+	test('is armed when the dispatch starts, so step_leave does not overtake it', async () => {
+		const { runtime, log, type } = setup({
+			gate: new Promise<void>(() => {}),
+			actions: [
+				slow('wait', ['form_change']),
+				record('audit', [{ trigger: 'form_change', debounce: 10_000 }]),
+				record('leave', ['step_leave']),
+			],
+		});
+
+		type('abc');
+		expect(await runtime.next()).toBe('moved');
+
+		expect(log).toEqual(['audit form_change "abc"', 'leave step_leave "abc"']);
 	});
 });
