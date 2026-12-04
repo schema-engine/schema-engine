@@ -71,7 +71,7 @@ An action runs when one of the `triggers` of its parsed entry names the current 
 
 ## Debounce
 
-A trigger item can wait for quiet before its run starts. `debounce` is a number of milliseconds, or `{ wait, maxWait }`:
+A trigger item can wait for quiet before its run starts. `debounce` is a number of milliseconds, or `{ wait, maxWait }`; each delay is from 0 to 2147483647, the longest a timer takes, and a larger one is a parse issue:
 
 ```json
 { "id": "draft", "$type": "save", "triggers": [{ "trigger": "change", "debounce": 800 }] }

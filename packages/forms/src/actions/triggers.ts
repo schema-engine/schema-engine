@@ -43,7 +43,7 @@ export const FormActionTriggerSchema = z.enum([
 
 export type FormActionTrigger = z.infer<typeof FormActionTriggerSchema>;
 
-const Delay = z.number().check(z.gte(0));
+const Delay = z.number().check(z.gte(0), z.lte(2_147_483_647));
 
 /**
  * The `debounce` option as a form takes it: a delay in milliseconds, or `{ wait, maxWait }`.

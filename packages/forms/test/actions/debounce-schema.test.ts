@@ -21,6 +21,10 @@ describe('the debounce of a form trigger', () => {
 			{ wait: 300, maxWait: -1 },
 			{ wait: '1' },
 			{ wait: 300, extra: 1 },
+			2147483647,
+			2147483648,
+			{ wait: 2147483648 },
+			{ wait: 300, maxWait: 2147483648 },
 		];
 
 		expect(values.map((value) => z.safeParse(FormDebounceSchema, value).success)).toEqual(

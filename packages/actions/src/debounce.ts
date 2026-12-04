@@ -1,7 +1,11 @@
 import { standardSchema, type StandardSchemaIssue } from '@schema-engine/registry';
 import type { Debounce } from './types.js';
 
-const isDelay = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0;
+/** The largest delay a timer takes, in milliseconds; a longer one fires almost at once. */
+const MAX_DELAY = 2_147_483_647;
+
+const isDelay = (value: unknown): value is number =>
+	typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= MAX_DELAY;
 
 /**
  * The Standard Schema of a {@link Debounce}: a delay in milliseconds, or `{ wait, maxWait }` with `maxWait` not below `wait`.
@@ -9,13 +13,19 @@ const isDelay = (value: unknown): value is number => typeof value === 'number' &
  * @remarks
  * `@schema-engine/actions` owns what a debounce means, so a domain does not redefine it: it lets a trigger take `debounce`
  * by checking this schema in that trigger's options schema. It returns the value it received. A delay is a finite number
- * of at least zero; `0` still coalesces the runs of one tick into the newest.
+ * of at least zero and at most 2147483647 (what a timer takes: a longer delay would fire almost at once); `0` still
+ * coalesces the runs of one tick into the newest.
  */
 export const debounceSchema = standardSchema<Debounce>((value) => {
 	if (isDelay(value)) return { value };
 	if (typeof value !== 'object' || value === null || Array.isArray(value)) {
 		return {
-			issues: [{ message: 'debounce must be a delay in milliseconds, or an object with wait and maxWait.' }],
+			issues: [
+				{
+					message:
+						'debounce must be a delay in milliseconds (0 to 2147483647), or an object with wait and maxWait.',
+				},
+			],
 		};
 	}
 	const { wait, maxWait, ...rest } = value as Record<string, unknown>;
@@ -23,9 +33,10 @@ export const debounceSchema = standardSchema<Debounce>((value) => {
 		message: `Unknown debounce key '${key}'. Use wait and maxWait.`,
 		path: [key],
 	}));
-	if (!isDelay(wait)) issues.push({ message: 'wait must be a number of milliseconds, at least 0.', path: ['wait'] });
+	if (!isDelay(wait))
+		issues.push({ message: 'wait must be a number of milliseconds, from 0 to 2147483647.', path: ['wait'] });
 	if (maxWait !== undefined && !isDelay(maxWait)) {
-		issues.push({ message: 'maxWait must be a number of milliseconds, at least 0.', path: ['maxWait'] });
+		issues.push({ message: 'maxWait must be a number of milliseconds, from 0 to 2147483647.', path: ['maxWait'] });
 	} else if (isDelay(wait) && isDelay(maxWait) && maxWait < wait) {
 		issues.push({ message: 'maxWait must not be below wait.', path: ['maxWait'] });
 	}
