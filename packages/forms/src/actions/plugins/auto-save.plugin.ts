@@ -11,6 +11,8 @@ export interface AutoSaveStorage {
 	 * @remarks
 	 * `options.signal` aborts when a newer save of the same entry supersedes this one, or when the form is reset, so a
 	 * remote save can stop early. A storage that ignores it is still safe: the next save starts only after this one settled.
+	 * A save that stops because of the signal may reject with an `AbortError`, as `fetch` does: the action rethrows it, so
+	 * the dispatcher reports the run as cancelled, and it reaches neither `onError` nor the failed results.
 	 */
 	save: (key: string, data: unknown, options?: { signal: AbortSignal }) => Promise<void> | void;
 	/** Load form data from storage, synchronously or as a promise. */
@@ -108,6 +110,7 @@ export function autoSavePlugin(
 				shouldContinue: true,
 			};
 		} catch (error) {
+			if (context.signal.aborted && error instanceof Error && error.name === 'AbortError') throw error;
 			const errorMessage = error instanceof Error ? error.message : 'Failed to auto-save';
 
 			if (config.onError) {
