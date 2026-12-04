@@ -145,7 +145,14 @@ describe('the keys every action entry carries', () => {
 });
 
 describe('the JSON Schema of the trigger items', () => {
-	type Items = { anyOf: Array<{ enum?: string[]; type?: string; properties?: Record<string, { const?: string }> }> };
+	type Items = {
+		anyOf: Array<{
+			enum?: string[];
+			type?: string;
+			properties?: Record<string, { const?: string }>;
+			additionalProperties?: boolean;
+		}>;
+	};
 
 	function items(): Items {
 		const document = engine.generateActionConfigSchema('submit') as unknown as {
@@ -161,6 +168,14 @@ describe('the JSON Schema of the trigger items', () => {
 		expect(anyOf[0].enum).toEqual(names);
 		expect(anyOf.slice(1).map((item) => item.properties?.trigger?.const)).toEqual(names);
 		expect(anyOf.slice(1).every((item) => item.type === 'object')).toBe(true);
+	});
+
+	test('refuses an option the trigger does not take, as validateForm does', () => {
+		expect(
+			items()
+				.anyOf.slice(1)
+				.map((item) => item.additionalProperties),
+		).toEqual(FormActionTriggerSchema.options.map(() => false));
 	});
 
 	test('lists the options of a trigger beside its name, and none for a trigger that takes none', () => {

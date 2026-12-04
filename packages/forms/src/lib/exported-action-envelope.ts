@@ -10,7 +10,7 @@ function triggerItemSchema(): z.ZodMiniType {
 	return z.union([
 		FormActionTriggerSchema,
 		...FormActionTriggerSchema.options.map((trigger) =>
-			z.object({ trigger: z.literal(trigger), ...FormActionTriggerOptions[trigger]?._zod.def.shape }),
+			z.strictObject({ trigger: z.literal(trigger), ...FormActionTriggerOptions[trigger]?._zod.def.shape }),
 		),
 	]);
 }
