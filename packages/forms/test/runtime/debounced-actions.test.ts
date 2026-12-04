@@ -122,7 +122,7 @@ describe('a form_change entry with debounce', () => {
 		expect(reported).toEqual([[['audit'], 'form_change']]);
 	});
 
-	test('runs before step_leave, while the step it belongs to is current', async () => {
+	test('starts before step_leave, while the step it belongs to is current', async () => {
 		const { runtime, log, type } = setup({
 			actions: [record('audit', [{ trigger: 'form_change', debounce: 10_000 }]), record('leave', ['step_leave'])],
 		});
@@ -134,7 +134,7 @@ describe('a form_change entry with debounce', () => {
 		expect(log).toEqual(['audit form_change "abc"', 'leave step_leave "abc"']);
 	});
 
-	test('runs before form_submit_start', async () => {
+	test('starts before form_submit_start', async () => {
 		const { runtime, log, type } = setup({
 			steps: [{ id: 'one', title: 'One', elements: [{ $type: 'input', name: 'name' }] }],
 			actions: [

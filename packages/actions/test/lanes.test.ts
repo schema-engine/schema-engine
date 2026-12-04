@@ -350,7 +350,7 @@ describe('flush, cancel and dispose', () => {
 		vi.useRealTimers();
 	});
 
-	test('flush runs every pending debounced run now, once, and resolves when they have settled', async () => {
+	test('flush starts every pending debounced run now, once, and resolves when they have settled', async () => {
 		const results: ActionDispatchResult[][] = [];
 		const { dispatcher, parse, dispatch, started } = setup((batch) => results.push(batch));
 		const actions = parse(entry('draft', [{ trigger: 'change', debounce: 10_000 }]));

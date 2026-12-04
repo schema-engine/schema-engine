@@ -198,7 +198,9 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 	 * Starts every pending debounced run now, and resolves once they have settled and reported.
 	 *
 	 * @remarks
-	 * For the moment the user moves on, such as leaving a step. A flushed run no longer follows the signal of the dispatch
+	 * For the moment the user moves on, such as leaving a step. It starts the runs and does not wait for them unless the
+	 * caller awaits the promise: a caller that must not be blocked by a slow run calls it with `void`, and the entry's lane
+	 * still keeps the order of the runs. A flushed run no longer follows the signal of the dispatch
 	 * that armed it, so that signal's abort does not cut it off; {@link ActionDispatcher.cancel} still does. Each run starts
 	 * in its lane, so it waits for the run in flight there.
 	 */

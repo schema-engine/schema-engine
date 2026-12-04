@@ -22,6 +22,6 @@ const dispatcher = new ActionDispatcher(registry, { onResults: (results, trigger
 // the second run starts after the first settled; with `debounce` on the trigger item only the newest runs
 void dispatcher.dispatch({ actions, trigger: 'change', context });
 void dispatcher.dispatch({ actions, trigger: 'change', context });
-await dispatcher.flush(); // run the pending debounced work now
+await dispatcher.flush(); // start the pending debounced runs now; resolves when they settled
 dispatcher.dispose();
 ```
