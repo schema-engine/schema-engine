@@ -58,7 +58,6 @@ describe('AutoSavePlugin', () => {
 			const received: Array<AbortSignal | undefined> = [];
 			const plugin = autoSavePlugin({
 				storage: {
-					...mockStorage,
 					load: () => null,
 					remove: () => {},
 					save: (_key, _data, options) => void received.push(options?.signal),
