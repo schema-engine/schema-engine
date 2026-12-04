@@ -1,0 +1,442 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import * as z from 'zod/mini';
+import { createRegistry } from '@schema-engine/registry';
+import { ActionDispatcher } from '../src/dispatcher';
+import { parseActions } from '../src/parse-actions';
+import type { ActionDispatchResult, ActionRegistration, ParsedActionSequence } from '../src/types';
+
+interface Context {
+	value?: string;
+	/** Holds the run open until the test calls `release`. */
+	gate?: Promise<void>;
+	fail?: boolean;
+}
+
+interface Started {
+	value: string | undefined;
+	signal: AbortSignal;
+}
+
+function deferred() {
+	let release!: () => void;
+	const gate = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	return { gate, release };
+}
+
+const debounceOptions = z.object({
+	debounce: z.optional(z.union([z.number(), z.object({ wait: z.number(), maxWait: z.optional(z.number()) })])),
+});
+const triggers = { change: debounceOptions, commit: debounceOptions, submit: null };
+
+/** One `save` action that records when it starts and ends, and ignores its signal unless a test reads it. */
+function setup(onResults?: (results: ActionDispatchResult[], trigger: string) => void) {
+	const log: string[] = [];
+	const started: Started[] = [];
+	const save: ActionRegistration<{ id: string; $type: 'save' }, Context> = {
+		$type: 'save',
+		schema: z.object({}),
+		metadata: { name: 'Save' },
+		execute: async ({ value, gate, fail, trigger, signal, config }) => {
+			log.push(`start ${config.id} ${trigger} ${value}`);
+			started.push({ value, signal });
+			await gate;
+			log.push(`end ${config.id} ${trigger} ${value}`);
+			return fail ? { success: false, error: 'rejected', shouldContinue: false } : { success: true, data: value };
+		},
+	};
+	const registry = createRegistry('Action', [save]);
+	const dispatcher = new ActionDispatcher<Context>(registry, onResults ? { onResults } : {});
+	const parse = (...entries: Array<Record<string, unknown> | Array<Record<string, unknown>>>) => {
+		const result = parseActions(registry, entries, { triggers });
+		if (!result.success) throw new Error(result.issues.map((issue) => issue.message).join(', '));
+		return result.data;
+	};
+	const dispatch = (
+		actions: ParsedActionSequence,
+		trigger: string,
+		context: Context,
+		extra: { lane?: string; signal?: AbortSignal; accept?: (item: { trigger: string }) => boolean } = {},
+	) => dispatcher.dispatch({ actions, trigger, context, ...extra });
+	return { dispatcher, parse, dispatch, log, started };
+}
+
+const entry = (id: string, triggerItems: unknown[]) => ({ id, $type: 'save', triggers: triggerItems });
+
+describe('debounce', () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	test('runs once, with the newest context, after the changes stop', async () => {
+		const results: ActionDispatchResult[][] = [];
+		const { parse, dispatch, started } = setup((batch) => results.push(batch));
+		const actions = parse(entry('draft', [{ trigger: 'change', debounce: 300 }]));
+
+		for (const value of ['a', 'ab', 'abc']) {
+			expect(await dispatch(actions, 'change', { value })).toEqual([]);
+			await vi.advanceTimersByTimeAsync(100);
+		}
+		await vi.advanceTimersByTimeAsync(199);
+		expect(started).toHaveLength(0);
+		await vi.advanceTimersByTimeAsync(1);
+
+		expect(started.map((run) => run.value)).toEqual(['abc']);
+		expect(results).toHaveLength(1);
+		expect(results[0]).toMatchObject([{ actionId: 'draft', success: true, data: 'abc', sequenceIndex: 0 }]);
+	});
+
+	test('keeps a debounced run out of the dispatch promise, so the rest of the sequence is not held back', async () => {
+		const { parse, dispatch, log } = setup();
+		const actions = parse(entry('draft', [{ trigger: 'change', debounce: 300 }]), entry('track', ['change']));
+
+		const results = await dispatch(actions, 'change', { value: 'a' });
+
+		expect(results.map((result) => [result.actionId, result.sequenceIndex])).toEqual([['track', 1]]);
+		expect(log).toEqual(['start track change a', 'end track change a']);
+	});
+
+	test('waits at most maxWait since the first change, so a steady stream still runs', async () => {
+		const { parse, dispatch, started } = setup();
+		const actions = parse(entry('draft', [{ trigger: 'change', debounce: { wait: 300, maxWait: 500 } }]));
+
+		for (const value of ['a', 'b', 'c', 'd', 'e', 'f', 'g']) {
+			await dispatch(actions, 'change', { value });
+			await vi.advanceTimersByTimeAsync(100);
+		}
+
+		expect(started.map((run) => run.value)).toEqual(['e']);
+	});
+
+	test('does not let an item the domain refuses restart the wait', async () => {
+		const { parse, dispatch, started } = setup();
+		const actions = parse(entry('draft', [{ trigger: 'change', debounce: 300 }]));
+
+		await dispatch(actions, 'change', { value: 'kept' });
+		await vi.advanceTimersByTimeAsync(200);
+		await dispatch(actions, 'change', { value: 'refused' }, { accept: () => false });
+		await vi.advanceTimersByTimeAsync(100);
+
+		expect(started.map((run) => run.value)).toEqual(['kept']);
+	});
+
+	test('starts the newest run only after the one in flight settled, even when that one ignores its signal', async () => {
+		const { parse, dispatch, started, log } = setup();
+		const actions = parse(entry('draft', [{ trigger: 'change', debounce: 100 }]));
+		const slow = deferred();
+
+		await dispatch(actions, 'change', { value: 'ab', gate: slow.gate });
+		await vi.advanceTimersByTimeAsync(100);
+		await dispatch(actions, 'change', { value: 'abc' });
+		await vi.advanceTimersByTimeAsync(100);
+
+		expect(started.map((run) => run.value)).toEqual(['ab']);
+		expect(started[0]?.signal.aborted).toBe(true);
+
+		slow.release();
+		await vi.advanceTimersByTimeAsync(0);
+
+		expect(log).toEqual([
+			'start draft change ab',
+			'end draft change ab',
+			'start draft change abc',
+			'end draft change abc',
+		]);
+	});
+
+	test('reports only the run that was not aborted', async () => {
+		const results: ActionDispatchResult[][] = [];
+		const { parse, dispatch } = setup((batch) => results.push(batch));
+		const actions = parse(entry('draft', [{ trigger: 'change', debounce: 100 }]));
+		const slow = deferred();
+
+		await dispatch(actions, 'change', { value: 'ab', gate: slow.gate });
+		await vi.advanceTimersByTimeAsync(100);
+		await dispatch(actions, 'change', { value: 'abc' });
+		await vi.advanceTimersByTimeAsync(100);
+		slow.release();
+		await vi.advanceTimersByTimeAsync(0);
+
+		expect(results.map((batch) => batch.map((result) => result.data))).toEqual([['abc']]);
+	});
+
+	test('does not abort a run of another trigger of the entry, which the newest waits for', async () => {
+		const { parse, dispatch, started, log } = setup();
+		const actions = parse(entry('draft', [{ trigger: 'change', debounce: 100 }, 'submit']));
+		const sending = deferred();
+
+		const submitted = dispatch(actions, 'submit', { value: 'send', gate: sending.gate });
+		await dispatch(actions, 'change', { value: 'late' });
+		await vi.advanceTimersByTimeAsync(100);
+
+		expect(started.map((run) => run.value)).toEqual(['send']);
+		expect(started[0]?.signal.aborted).toBe(false);
+
+		sending.release();
+		await submitted;
+		await vi.advanceTimersByTimeAsync(0);
+
+		expect(log).toEqual([
+			'start draft submit send',
+			'end draft submit send',
+			'start draft change late',
+			'end draft change late',
+		]);
+	});
+
+	test('lets its failure with shouldContinue false stop only that run', async () => {
+		const results: ActionDispatchResult[][] = [];
+		const { parse, dispatch, log } = setup((batch) => results.push(batch));
+		const actions = parse(entry('draft', [{ trigger: 'change', debounce: 50 }]), entry('track', ['change']));
+
+		const first = await dispatch(actions, 'change', { value: 'a', fail: true });
+		await vi.advanceTimersByTimeAsync(50);
+		await dispatch(actions, 'change', { value: 'b' });
+		await vi.advanceTimersByTimeAsync(50);
+
+		expect(first.map((result) => result.actionId)).toEqual(['track']);
+		expect(log.filter((line) => line.startsWith('start draft'))).toEqual([
+			'start draft change a',
+			'start draft change b',
+		]);
+		expect(results.map((batch) => [batch[0]?.success, batch[0]?.shouldContinue])).toEqual([
+			[false, false],
+			[true, undefined],
+		]);
+	});
+
+	test('drops the pending run when the signal of its dispatch aborts', async () => {
+		const { parse, dispatch, started } = setup();
+		const actions = parse(entry('draft', [{ trigger: 'change', debounce: 100 }]));
+		const controller = new AbortController();
+
+		await dispatch(actions, 'change', { value: 'a' }, { signal: controller.signal });
+		controller.abort();
+		await vi.advanceTimersByTimeAsync(500);
+
+		expect(started).toHaveLength(0);
+	});
+});
+
+describe('lanes', () => {
+	test('queue the runs of one entry in order and drop none', async () => {
+		const { parse, dispatch, log } = setup();
+		const actions = parse(entry('audit', ['commit']));
+		const first = deferred();
+
+		const one = dispatch(actions, 'commit', { value: 'email', gate: first.gate });
+		const two = dispatch(actions, 'commit', { value: 'email again' });
+		await Promise.resolve();
+		expect(log).toEqual(['start audit commit email']);
+
+		first.release();
+		const [firstResults, secondResults] = await Promise.all([one, two]);
+
+		expect(log).toEqual([
+			'start audit commit email',
+			'end audit commit email',
+			'start audit commit email again',
+			'end audit commit email again',
+		]);
+		expect([firstResults, secondResults].map((results) => results.map((result) => result.data))).toEqual([
+			['email'],
+			['email again'],
+		]);
+	});
+
+	test('keep runs with different lane keys apart, and runs with one key in order', async () => {
+		const { parse, dispatch, log } = setup();
+		const actions = parse(entry('audit', ['commit']));
+		const slow = deferred();
+
+		const email = dispatch(actions, 'commit', { value: 'email', gate: slow.gate }, { lane: 'email' });
+		const name = dispatch(actions, 'commit', { value: 'name' }, { lane: 'name' });
+		const emailAgain = dispatch(actions, 'commit', { value: 'email2' }, { lane: 'email' });
+		await name;
+
+		expect(log).toEqual(['start audit commit email', 'start audit commit name', 'end audit commit name']);
+
+		slow.release();
+		await Promise.all([email, emailAgain]);
+
+		expect(log.slice(3)).toEqual([
+			'end audit commit email',
+			'start audit commit email2',
+			'end audit commit email2',
+		]);
+	});
+
+	test('keep two entries apart: one never waits for the other', async () => {
+		const { parse, dispatch, log } = setup();
+		const actions = parse(entry('slow', ['commit']), entry('quick', ['commit']));
+		const slow = deferred();
+
+		const first = dispatch(parse(entry('slow', ['commit'])), 'commit', { value: 'a', gate: slow.gate });
+		await dispatch(parse(entry('quick', ['commit'])), 'commit', { value: 'b' });
+
+		expect(log).toEqual(['start slow commit a', 'start quick commit b', 'end quick commit b']);
+		slow.release();
+		await first;
+		expect(actions).toHaveLength(2);
+	});
+
+	test('belong to the parsed entry, not to its id', async () => {
+		const { parse, dispatch, log } = setup();
+		const one = parse(entry('same', ['commit']));
+		const other = parse(entry('same', ['commit']));
+		const slow = deferred();
+
+		const pending = dispatch(one, 'commit', { value: 'a', gate: slow.gate });
+		await dispatch(other, 'commit', { value: 'b' });
+
+		expect(log).toEqual(['start same commit a', 'start same commit b', 'end same commit b']);
+		slow.release();
+		await pending;
+	});
+
+	test('make an immediate item wait for the run of its entry in flight, and not abort it', async () => {
+		const { parse, dispatch, started, log } = setup();
+		const actions = parse(entry('draft', [{ trigger: 'change', debounce: 0 }, 'submit']));
+		const saving = deferred();
+		vi.useFakeTimers();
+		try {
+			await dispatch(actions, 'change', { value: 'draft', gate: saving.gate });
+			await vi.advanceTimersByTimeAsync(0);
+			const submit = dispatch(actions, 'submit', { value: 'send' });
+			await vi.advanceTimersByTimeAsync(0);
+
+			expect(started.map((run) => run.value)).toEqual(['draft']);
+			expect(started[0]?.signal.aborted).toBe(false);
+
+			saving.release();
+			await submit;
+			expect(log).toEqual([
+				'start draft change draft',
+				'end draft change draft',
+				'start draft submit send',
+				'end draft submit send',
+			]);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	test('do not start a queued run whose dispatch was aborted before its turn', async () => {
+		const { parse, dispatch, started } = setup();
+		const actions = parse(entry('audit', ['commit']));
+		const slow = deferred();
+		const controller = new AbortController();
+
+		const first = dispatch(actions, 'commit', { value: 'a', gate: slow.gate });
+		const second = dispatch(actions, 'commit', { value: 'b' }, { signal: controller.signal });
+		controller.abort();
+		slow.release();
+
+		expect(await second).toEqual([]);
+		await first;
+		expect(started.map((run) => run.value)).toEqual(['a']);
+	});
+});
+
+describe('flush, cancel and dispose', () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	test('flush runs every pending debounced run now, once, and resolves when they have settled', async () => {
+		const results: ActionDispatchResult[][] = [];
+		const { dispatcher, parse, dispatch, started } = setup((batch) => results.push(batch));
+		const actions = parse(entry('draft', [{ trigger: 'change', debounce: 10_000 }]));
+
+		await dispatch(actions, 'change', { value: 'abc' });
+		await dispatcher.flush();
+
+		expect(started.map((run) => run.value)).toEqual(['abc']);
+		expect(results).toHaveLength(1);
+		await vi.advanceTimersByTimeAsync(20_000);
+		expect(started).toHaveLength(1);
+	});
+
+	test('flush frees a run from the signal of the dispatch that armed it, which cancel still aborts', async () => {
+		const { dispatcher, parse, dispatch, started } = setup();
+		const actions = parse(entry('draft', [{ trigger: 'change', debounce: 10_000 }]));
+		const controller = new AbortController();
+		const slow = deferred();
+
+		await dispatch(actions, 'change', { value: 'abc', gate: slow.gate }, { signal: controller.signal });
+		const flushed = dispatcher.flush();
+		controller.abort();
+
+		expect(started[0]?.signal.aborted).toBe(false);
+
+		dispatcher.cancel();
+		expect(started[0]?.signal.aborted).toBe(true);
+		slow.release();
+		await flushed;
+	});
+
+	test('cancel drops pending runs and aborts the one in flight', async () => {
+		const { dispatcher, parse, dispatch, started } = setup();
+		const actions = parse(entry('draft', [{ trigger: 'change', debounce: 100 }]));
+		const slow = deferred();
+
+		await dispatch(actions, 'change', { value: 'running', gate: slow.gate });
+		await vi.advanceTimersByTimeAsync(100);
+		await dispatch(actions, 'change', { value: 'pending' });
+		dispatcher.cancel();
+		await vi.advanceTimersByTimeAsync(1000);
+		slow.release();
+
+		expect(started.map((run) => run.value)).toEqual(['running']);
+		expect(started[0]?.signal.aborted).toBe(true);
+	});
+
+	test('dispose cancels, and the dispatcher still serves a later dispatch', async () => {
+		const { dispatcher, parse, dispatch, started } = setup();
+		const actions = parse(entry('draft', [{ trigger: 'change', debounce: 100 }]));
+
+		await dispatch(actions, 'change', { value: 'dropped' });
+		dispatcher.dispose();
+		await vi.advanceTimersByTimeAsync(500);
+		expect(started).toHaveLength(0);
+
+		await dispatch(actions, 'change', { value: 'kept' });
+		await vi.advanceTimersByTimeAsync(100);
+		expect(started.map((run) => run.value)).toEqual(['kept']);
+	});
+});
+
+describe('accept and hasMatching', () => {
+	test('a refused item neither runs nor matches', async () => {
+		const { dispatcher, parse, dispatch, started } = setup();
+		const actions = parse(entry('audit', [{ trigger: 'commit' }]));
+		const accept = (item: { trigger: string }) => item.trigger !== 'commit';
+
+		expect(await dispatch(actions, 'commit', { value: 'a' }, { accept })).toEqual([]);
+		expect(dispatcher.hasMatching(actions, 'commit', accept)).toBe(false);
+		expect(dispatcher.hasMatching(actions, 'commit')).toBe(true);
+		expect(started).toHaveLength(0);
+	});
+
+	test('sees the item that matched, with its options, whether it is the entry s own or a default', async () => {
+		const seen: unknown[] = [];
+		const { parse, dispatch } = setup();
+		const actions = parse(entry('draft', [{ trigger: 'commit', debounce: 5 }]));
+		vi.useFakeTimers();
+		try {
+			await dispatch(actions, 'commit', { value: 'a' }, { accept: (item) => (seen.push(item), true) });
+			await vi.advanceTimersByTimeAsync(5);
+		} finally {
+			vi.useRealTimers();
+		}
+
+		expect(seen).toEqual([{ trigger: 'commit', debounce: 5 }]);
+	});
+});

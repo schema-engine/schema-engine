@@ -74,6 +74,24 @@ An action runs when its trigger matches:
 
 `triggers` on an entry override the defaults. An entry whose `$type` has no registration always matches, so `dispatch` can report the missing handler as a failed result instead of skipping it silently. `hasMatching` answers whether any entry would run or be reported on a trigger, so a caller can skip building a context for a trigger no action answers.
 
+## Debounce
+
+A trigger item can wait for quiet before its run starts. `debounce` is a number of milliseconds, or `{ wait, maxWait }`:
+
+```json
+{ "id": "draft", "$type": "save", "triggers": [{ "trigger": "change", "debounce": 800 }] }
+```
+
+Each `dispatch` for `change` restarts the wait, and only the newest pending run survives, with the context of the last dispatch. `maxWait` caps the time since the first pending run, so a stream of changes still runs every `maxWait`; there is no separate throttle. The package owns what `debounce` means and exports `debounceSchema` for it, and a domain lets a trigger take it by including it in that trigger's options schema. A debounced item cannot be in a group, because the members of a group share one cancellation: `parseActions` reports it.
+
+A debounced run is detached from the sequence that armed it. The `dispatch` promise does not include it, and its `shouldContinue: false` stops only that run. Its result goes to the `onResults(results, trigger)` option of the dispatcher, unless the run was aborted before it settled. `flush()` runs the pending debounced work now, for the moment the user moves on; `cancel()` drops it and aborts what is in flight, for work that is thrown away; `dispose()` cancels and forgets every lane.
+
+## Lanes and order
+
+The dispatcher keeps one serial lane for each parsed entry, and the runs in one lane never overlap. A plain run waits for the runs asked for before it and none is dropped, so an analytics entry on every change records every change, in order. An immediate item of an entry waits for that entry's run in flight. Lanes belong to the parsed entry object, not to its `id`, because ids are unique only inside one document.
+
+A `lane` key passed to `dispatch` splits an entry's lane further: runs with the same key wait for each other and runs with different keys do not, so a domain can pass what a run is about, such as a field's path. A debounced run that fires while an earlier run of the same item is in flight aborts that run's signal, and starts only after it settled, so the order holds even when the action ignores its signal. `accept(item)` on `dispatch` lets a domain refuse a trigger item for its own options before any wait starts, so a refused item neither runs nor restarts a debounce.
+
 ## Context
 
 Callers pass a base context, `TBaseContext`: the data and services every action of the domain needs. The dispatcher builds the runtime context a handler receives:

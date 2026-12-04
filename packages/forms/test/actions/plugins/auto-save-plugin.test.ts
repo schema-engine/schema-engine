@@ -49,11 +49,29 @@ describe('AutoSavePlugin', () => {
 
 			expect(plugin.$type).toBe('auto_save');
 			expect(plugin.schema).toBe(AutoSaveActionSchema);
-			expect(plugin.metadata.defaultTriggers).toEqual(['form_change']);
+			expect(plugin.metadata.defaultTriggers).toEqual([{ trigger: 'form_change', debounce: 800 }]);
 			expect(typeof plugin.execute).toBe('function');
 		});
 	});
 	describe('Action Execution', () => {
+		test('hands the signal of the run to the storage, so a superseded save can stop early', async () => {
+			const received: Array<AbortSignal | undefined> = [];
+			const plugin = autoSavePlugin({
+				storage: {
+					...mockStorage,
+					load: () => null,
+					remove: () => {},
+					save: (_key, _data, options) => void received.push(options?.signal),
+				},
+			});
+			const action: AutoSaveAction = { id: 'a', $type: 'auto_save', includeSensitive: false };
+			const context = createMockBuilderContext(action, { formData: { name: 'John' } });
+
+			await plugin.execute(context);
+
+			expect(received).toEqual([context.signal]);
+		});
+
 		test('should execute successful auto-save action', async () => {
 			const plugin = autoSavePlugin({ storage: mockStorage });
 

@@ -1,16 +1,29 @@
 import type { BaseRegistration, RegistrationMetadata } from '@schema-engine/registry';
 
 /**
+ * How long a trigger item waits for quiet before its run starts, in milliseconds: a number, or `{ wait, maxWait }`.
+ *
+ * @remarks
+ * Each new run of the same item restarts the wait, and only the newest pending run survives. `maxWait` caps the time
+ * from the first pending run, so a steady stream of changes still runs every `maxWait`: it covers what a throttle
+ * would. A domain lets a trigger take `debounce` by including it in that trigger's options schema; see
+ * {@link debounceSchema}.
+ */
+export type Debounce = number | { readonly wait: number; readonly maxWait?: number };
+
+/**
  * One entry of `triggers`, parsed: the name of the trigger plus the options that say when the entry runs.
  *
  * @template TTrigger - The trigger name type
  *
  * @remarks
  * {@link parseActions} turns every item of an entry into this object form, so code reads one shape. The options are the
- * domain's: each trigger names the schema of its options in {@link ParseActionsOptions.triggers}.
+ * domain's: each trigger names the schema of its options in {@link ParseActionsOptions.triggers}. Only `debounce`
+ * belongs to the engine, because the dispatcher acts on it.
  */
 export interface TriggerItem<TTrigger = string> {
 	readonly trigger: TTrigger;
+	readonly debounce?: Debounce;
 	readonly [option: string]: unknown;
 }
 
@@ -259,6 +272,20 @@ export interface ActionDispatchInput<
 	context: TBaseContext;
 	triggeredBy?: TConfig;
 	metadata?: Record<string, unknown>;
+	/**
+	 * Names the lane of the runs this dispatch starts, inside each entry's own: runs with the same key wait for each other, and runs with different keys do not.
+	 *
+	 * @remarks A domain passes what the run is about, such as a field's path, so two fields never wait on each other.
+	 */
+	lane?: string;
+	/**
+	 * Decides per trigger item whether it answers this dispatch, before any wait starts.
+	 *
+	 * @remarks
+	 * For the options a domain owns (which field changed, say). An item it refuses neither runs nor restarts a debounce, and
+	 * the dispatcher does not know what the options mean. It sees the item that matched the trigger, an entry's own or a default.
+	 */
+	accept?: (item: TriggerItem) => boolean;
 	/**
 	 * Cancels the dispatch from outside.
 	 *

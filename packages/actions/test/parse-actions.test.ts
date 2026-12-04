@@ -286,6 +286,37 @@ describe('parseActions: trigger items', () => {
 		]);
 	});
 
+	describe('debounce in a group', () => {
+		const member = (extra: Record<string, unknown>) => ({ id: 'a', $type: 'post', endpoint: '/a', ...extra });
+		const takesDebounce = { triggers: { change: z.object({ debounce: z.optional(z.number()) }), submit: null } };
+
+		test('is an issue at the option, because the members of a group share one cancellation', () => {
+			const result = parseActions(
+				registry,
+				[
+					[member({ triggers: [{ trigger: 'change', debounce: 5 }] })],
+					member({ triggers: [{ trigger: 'change', debounce: 5 }] }),
+				],
+				takesDebounce,
+			);
+
+			expect(paths(result)).toEqual([[0, 0, 'triggers', 0, 'debounce']]);
+		});
+
+		test('is an issue for a default trigger too, at the member', () => {
+			const debounced = createRegistry('Action', [
+				{
+					...post,
+					metadata: { name: 'Post', defaultTriggers: [{ trigger: 'change', debounce: 5 }] },
+				} as unknown as ActionRegistration<PostConfig>,
+			]);
+			const bare = { id: 'a', $type: 'post', endpoint: '/a' };
+
+			expect(paths(parseActions(debounced, [[bare]], takesDebounce))).toEqual([[0, 0]]);
+			expect(parseActions(debounced, [bare], takesDebounce).success).toBe(true);
+		});
+	});
+
 	describe('defaultTriggers', () => {
 		const withDefaults = (defaultTriggers: unknown[]) =>
 			createRegistry('Action', [

@@ -121,6 +121,10 @@ sync-stock: cancelled, cancellation requested
 
 The failed charge cancelled `sync-stock`, which was waiting on its signal, and the receipt did not run. Cancellation does not undo a remote side effect: a request that reached its server before the abort still happened, so a handler that must be reversible needs its own compensation.
 
+## Order across dispatches
+
+The dispatcher runs one entry's runs one at a time, across dispatches: a second `dispatch` that reaches an entry still running waits for it, and none is dropped. A debounced trigger item keeps only its newest pending run, aborts the run of the same item still in flight when it fires, and starts after that run settled. [Debounce](/docs/actions/concepts#debounce) and [Lanes and order](/docs/actions/concepts#lanes-and-order) have the rules.
+
 ## Where to go next
 
 - [Writing actions](/docs/actions/writing-actions): `defineAction`, a service call that honours the signal, and testing.

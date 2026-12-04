@@ -5,8 +5,14 @@ import type { BuilderActionRuntimeContext, BuilderActionRegistration, BuilderAct
  * Storage Interface for Auto-Save Plugin
  */
 export interface AutoSaveStorage {
-	/** Save form data to storage */
-	save: (key: string, data: unknown) => Promise<void> | void;
+	/**
+	 * Save form data to storage.
+	 *
+	 * @remarks
+	 * `options.signal` aborts when a newer save of the same entry supersedes this one, or when the form is reset, so a
+	 * remote save can stop early. A storage that ignores it is still safe: the next save starts only after this one settled.
+	 */
+	save: (key: string, data: unknown, options?: { signal: AbortSignal }) => Promise<void> | void;
 	/** Load form data from storage, synchronously or as a promise. */
 	load: (key: string) => unknown;
 	/** Remove form data from storage */
@@ -90,7 +96,7 @@ export function autoSavePlugin(
 				);
 			}
 
-			await storage.save(storageKey, dataToSave);
+			await storage.save(storageKey, dataToSave, { signal: context.signal });
 
 			if (config.onSave) {
 				await config.onSave(dataToSave, context);
@@ -123,7 +129,7 @@ export function autoSavePlugin(
 			name: 'Auto Save',
 			description: 'Automatically save form data to storage',
 			icon: 'save',
-			defaultTriggers: ['form_change'],
+			defaultTriggers: [{ trigger: 'form_change', debounce: 800 }],
 		},
 		execute: handler,
 	};

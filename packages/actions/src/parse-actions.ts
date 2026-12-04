@@ -19,6 +19,8 @@ export interface ParseActionsOptions {
 	 * and an option the schema does not keep is an issue at that item (`[0, 'triggers', 1, 'debounce']`). A name that is not
 	 * a key is an issue too. Without this option any name is accepted, and none has options, since the engine cannot know a
 	 * domain's triggers. The `defaultTriggers` of a registration are checked against the same schemas when an entry has no `triggers`.
+	 *
+	 * A trigger takes `debounce` when its schema checks it, for example with {@link debounceSchema}.
 	 */
 	triggers?: Readonly<Record<string, BaseRegistration['schema'] | null>>;
 }
@@ -68,10 +70,13 @@ interface CheckedTriggers {
 	readonly items?: readonly TriggerItem[];
 }
 
+const DEBOUNCE_IN_GROUP = 'A debounced trigger cannot belong to a group: its members share one cancellation.';
+
 function checkTriggerItem(
 	raw: unknown,
 	at: IssuePath,
 	options: ParseActionsOptions | undefined,
+	inGroup: boolean,
 ): { issues: StandardSchemaIssue[]; item?: TriggerItem } {
 	const named = typeof raw === 'string';
 	if (!named && !(isRecord(raw) && typeof raw.trigger === 'string')) {
@@ -109,6 +114,7 @@ function checkTriggerItem(
 		);
 	}
 	const item: TriggerItem = { ...kept, trigger: name };
+	if (inGroup && item.debounce !== undefined) issues.push(issueAt([...at, 'debounce'], DEBOUNCE_IN_GROUP));
 	return issues.length > 0 ? { issues } : { issues, item };
 }
 
@@ -116,6 +122,7 @@ function checkTriggers(
 	triggers: unknown,
 	at: IssuePath,
 	options: ParseActionsOptions | undefined,
+	inGroup: boolean,
 	placeItem: (index: number) => IssuePath,
 ): CheckedTriggers {
 	if (!Array.isArray(triggers)) {
@@ -124,7 +131,7 @@ function checkTriggers(
 	const issues: StandardSchemaIssue[] = [];
 	const items: TriggerItem[] = [];
 	triggers.forEach((raw: unknown, index) => {
-		const checked = checkTriggerItem(raw, placeItem(index), options);
+		const checked = checkTriggerItem(raw, placeItem(index), options, inGroup);
 		issues.push(...checked.issues);
 		if (checked.item) items.push(checked.item);
 	});
@@ -140,6 +147,7 @@ function checkBase(
 	type: string,
 	defaults: readonly unknown[] | undefined,
 	options: ParseActionsOptions | undefined,
+	inGroup: boolean,
 ): CheckedTriggers {
 	const issues: StandardSchemaIssue[] = [];
 	if (typeof entry.id !== 'string' || entry.id === '') {
@@ -149,11 +157,11 @@ function checkBase(
 		issues.push(issueAt(['enabled'], 'enabled must be a boolean.'));
 	}
 	if (entry.triggers !== undefined) {
-		const checked = checkTriggers(entry.triggers, ['triggers'], options, (index) => ['triggers', index]);
+		const checked = checkTriggers(entry.triggers, ['triggers'], options, inGroup, (index) => ['triggers', index]);
 		return { issues: [...issues, ...checked.issues], ...(checked.items ? { items: checked.items } : {}) };
 	}
 	if (defaults !== undefined) {
-		const checked = checkTriggers(defaults, [], options, () => []);
+		const checked = checkTriggers(defaults, [], options, inGroup, () => []);
 		issues.push(
 			...checked.issues.map((issue) => ({
 				path: [],
@@ -176,11 +184,12 @@ function entrySchema(
 	type: string,
 	registration: ParseableRegistration,
 	options: ParseActionsOptions | undefined,
+	inGroup: boolean,
 ): BaseRegistration['schema'] {
 	const own = registration.schema;
 	return standardSchema((value) => {
 		const entry = value as Record<PropertyKey, unknown>;
-		const checked = checkBase(entry, type, defaultTriggersOf(registration), options);
+		const checked = checkBase(entry, type, defaultTriggersOf(registration), options, inGroup);
 		const { issues } = checked;
 		const base: Record<string, unknown> = {};
 		const rest: Record<string, unknown> = {};
@@ -219,7 +228,8 @@ function entrySchema(
  * owns the keys every entry carries: `id` (a non-empty string), `$type` (a registered one), `enabled` and
  * `triggers`. It checks them itself, then hands the remaining keys to the registration's schema, which describes
  * the action's own arguments only. The result is those keys merged with what the schema returned, so its defaults and
- * transforms apply. Every item of `triggers` comes back as an object, `{ trigger }` for a name. `TConfig` is the caller's claim about the result; the parse itself checks the schemas, not that claim.
+ * transforms apply. Every item of `triggers` comes back as an object, `{ trigger }` for a name, and an item with a
+ * `debounce` inside a group is an issue, because the members of a group share one cancellation. `TConfig` is the caller's claim about the result; the parse itself checks the schemas, not that claim.
  *
  * @throws {Error} When a registration's schema validates asynchronously, which is a misuse of the registry.
  */
@@ -232,17 +242,23 @@ export function parseActions<TConfig extends ActionConfigBase = ActionConfigBase
 		return { success: false, issues: [issueAt([], 'Actions must be an array.')] };
 	}
 
-	const entries: NodeLookup<Pick<BaseRegistration, 'schema'>> = {
+	const lookup = (inGroup: boolean): NodeLookup<Pick<BaseRegistration, 'schema'>> => ({
 		get(type) {
 			const registration = registry.get(type);
-			return registration && { schema: entrySchema(type, registration, options) };
+			return registration && { schema: entrySchema(type, registration, options, inGroup) };
 		},
 		hint: registry.hint ?? DEFAULT_HINT,
-	};
+	});
+	const entries = lookup(false);
+	const members = lookup(true);
 	const issues: StandardSchemaIssue[] = [];
 	const sequence: Array<ParsedAction<TConfig> | Array<ParsedAction<TConfig>>> = [];
-	const collect = (entry: unknown, path: ReadonlyArray<PropertyKey>): ParsedAction<TConfig> | undefined => {
-		const parsed = safeParseNode(entries, entry, { path });
+	const collect = (
+		entry: unknown,
+		path: ReadonlyArray<PropertyKey>,
+		found: NodeLookup<Pick<BaseRegistration, 'schema'>>,
+	): ParsedAction<TConfig> | undefined => {
+		const parsed = safeParseNode(found, entry, { path });
 		if (parsed.success) return parsed.data as ParsedAction<TConfig>;
 		issues.push(...parsed.issues);
 		return undefined;
@@ -255,12 +271,12 @@ export function parseActions<TConfig extends ActionConfigBase = ActionConfigBase
 				return;
 			}
 			const group = entry
-				.map((member: unknown, memberIndex) => collect(member, [index, memberIndex]))
+				.map((member: unknown, memberIndex) => collect(member, [index, memberIndex], members))
 				.filter((action): action is ParsedAction<TConfig> => action !== undefined);
 			sequence.push(group);
 			return;
 		}
-		const action = collect(entry, [index]);
+		const action = collect(entry, [index], entries);
 		if (action) sequence.push(action);
 	});
 

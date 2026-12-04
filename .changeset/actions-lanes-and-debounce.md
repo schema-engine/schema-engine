@@ -1,0 +1,27 @@
+---
+'@schema-engine/actions': minor
+---
+
+The dispatcher runs each parsed entry in a serial lane, and a trigger item can `debounce`. Runs of one entry never overlap and none is dropped, so an older asynchronous run cannot finish after a newer one. A trigger item with `debounce` (a number of milliseconds, or `{ wait, maxWait }`, which `debounceSchema` checks) keeps only its newest pending run, aborts the run of the same item that is in flight when it fires, and starts after that run settled. The run is detached from the dispatch: its result goes to the new `onResults` option of the dispatcher, and a debounced item inside a group is a `parseActions` issue.
+
+`dispatch` also takes `lane` (a key that splits an entry's lane) and `accept(item)` (a predicate that runs before any wait starts), and `hasMatching` takes the same `accept`. `ActionDispatcher` gains `flush()`, `cancel()` and `dispose()`. A dispatcher that is shared across runs now holds state, so end it with `dispose()` when its owner ends.
+
+Before:
+
+```ts
+const dispatcher = new ActionDispatcher(registry);
+// two dispatches of one entry overlapped, and could settle in any order
+void dispatcher.dispatch({ actions, trigger: 'change', context });
+void dispatcher.dispatch({ actions, trigger: 'change', context });
+```
+
+After:
+
+```ts
+const dispatcher = new ActionDispatcher(registry, { onResults: (results, trigger) => report(results, trigger) });
+// the second run starts after the first settled; with `debounce` on the trigger item only the newest runs
+void dispatcher.dispatch({ actions, trigger: 'change', context });
+void dispatcher.dispatch({ actions, trigger: 'change', context });
+await dispatcher.flush(); // run the pending debounced work now
+dispatcher.dispose();
+```

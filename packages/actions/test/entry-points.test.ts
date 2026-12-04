@@ -6,7 +6,12 @@ describe('the actions entry', () => {
 		expect(entry).not.toHaveProperty(name);
 	});
 
-	test('exports the dispatcher, the parser and the action helper', () => {
-		expect(Object.keys(entry).toSorted()).toEqual(['ActionDispatcher', 'defineAction', 'parseActions']);
+	test('exports the dispatcher, the parser, the debounce schema and the action helper', () => {
+		expect(Object.keys(entry).toSorted()).toEqual([
+			'ActionDispatcher',
+			'debounceSchema',
+			'defineAction',
+			'parseActions',
+		]);
 	});
 });

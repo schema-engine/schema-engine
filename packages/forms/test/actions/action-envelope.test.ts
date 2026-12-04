@@ -36,6 +36,49 @@ describe('the keys every action entry carries', () => {
 		});
 	});
 
+	test('lets form_change take debounce, as a delay or with a maxWait', () => {
+		const result = validate({
+			id: 'save',
+			triggers: [
+				{ trigger: 'form_change', debounce: 300 },
+				{ trigger: 'form_change', debounce: { wait: 300, maxWait: 900 } },
+			],
+		});
+
+		if (!result.success) throw new Error('expected the form to validate');
+		expect(result.data.actions?.[0]).toMatchObject({
+			triggers: [
+				{ trigger: 'form_change', debounce: 300 },
+				{ trigger: 'form_change', debounce: { wait: 300, maxWait: 900 } },
+			],
+		});
+	});
+
+	test('refuses a debounce that is not a delay, at the option', () => {
+		const result = validate({ id: 'save', triggers: [{ trigger: 'form_change', debounce: -5 }] });
+
+		expect(result.success).toBe(false);
+		if (result.success) return;
+		expect(result.issues.map((issue) => issue.path)).toEqual([['actions', 0, 'triggers', 0, 'debounce']]);
+	});
+
+	test('refuses a debounce in a group, whose members share one cancellation', () => {
+		const result = engine.safeValidateForm({
+			id: 'contact',
+			steps: [{ id: 'main', title: 'Main', elements: [] }],
+			actions: [
+				[
+					{ $type: 'submit', endpoint: '/api', id: 'a', triggers: [{ trigger: 'form_change', debounce: 5 }] },
+					{ $type: 'submit', endpoint: '/api', id: 'b', triggers: ['form_change'] },
+				],
+			],
+		});
+
+		expect(result.success).toBe(false);
+		if (result.success) return;
+		expect(result.issues.map((issue) => issue.path)).toEqual([['actions', 0, 0, 'triggers', 0, 'debounce']]);
+	});
+
 	test('refuses an option the trigger does not take, at the option', () => {
 		const result = validate({ id: 'send', triggers: ['form_change', { trigger: 'form_submit', debounce: 500 }] });
 

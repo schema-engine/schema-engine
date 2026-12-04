@@ -39,3 +39,14 @@ expectTypeOf<{ trigger: 'submit' }>().toExtend<TriggerInput>();
 // @ts-expect-error a parsed entry does not hold a bare name
 const bare: ActionConfigBase = { id: 'a', $type: 'post', triggers: ['submit'] };
 void bare;
+
+// a lane is a string, and accept sees the item that matched
+void dispatcher.dispatch({
+	actions: [],
+	trigger: 'submit',
+	context: {},
+	lane: 'email',
+	accept: (item) => item.trigger === 'submit',
+});
+// @ts-expect-error a lane key is a string
+void dispatcher.dispatch({ actions: [], trigger: 'submit', context: {}, lane: 1 });
