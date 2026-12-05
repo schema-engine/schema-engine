@@ -36,16 +36,20 @@ export interface AutoSavePluginConfig {
 	onSave?: (data: unknown, context: BuilderActionRuntimeContext<AutoSaveAction>) => void | Promise<void>;
 	/** Called when auto-save fails */
 	onError?: (error: string, context: BuilderActionRuntimeContext<AutoSaveAction>) => void | Promise<void>;
-	/** Custom storage key generator */
-	getStorageKey?: (context: BuilderActionRuntimeContext<AutoSaveAction>) => string;
+	/**
+	 * Builds the key of a form's one draft, instead of `autosave_<formId>`.
+	 *
+	 * @remarks
+	 * A `reset` removes the draft at its own `getStorageKey`, so pass the same function to `formResetPlugin`. The two
+	 * disagree otherwise and a reset leaves the draft in storage.
+	 */
+	getStorageKey?: (formId: string) => string;
 }
 
 /** Schema for the `auto_save` action configuration. */
 export const AutoSaveActionSchema = z.object({
 	/** Optional description for documentation and debugging purposes */
 	description: z.optional(z.string()),
-	/** Storage key to use (will use generated key if not provided) */
-	storageKey: z.optional(z.string()),
 	/** Whether to include sensitive fields in auto-save */
 	includeSensitive: z.optional(z._default(z.boolean(), false)),
 });
@@ -73,8 +77,7 @@ export function autoSavePlugin(
 	const handler = async (context: BuilderActionRuntimeContext<AutoSaveAction>) => {
 		const action = context.config;
 		try {
-			const storageKey =
-				action.storageKey || config.getStorageKey?.(context) || getAutoSaveDraftStorageKey(context.formId);
+			const storageKey = config.getStorageKey?.(context.formId) ?? getAutoSaveDraftStorageKey(context.formId);
 
 			const outcome = await inStorageOrder<SaveOutcome>(storage, storageKey, async () => {
 				if (config.shouldSave && !(await config.shouldSave())) {

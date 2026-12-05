@@ -17,6 +17,14 @@ export interface FormResetPluginConfig {
 	 * for a user who was never asked.
 	 */
 	confirm?: (message: string) => boolean | Promise<boolean>;
+	/**
+	 * Builds the key of the form's draft, instead of `autosave_<formId>`.
+	 *
+	 * @remarks
+	 * It must be the `getStorageKey` of the `autoSavePlugin` that writes the draft, or the reset removes a key nothing
+	 * wrote. `createBrowserActionRegistrations` passes one function to both. `clearDraft` replaces the removal as a whole.
+	 */
+	getStorageKey?: (formId: string) => string;
 	clearDraft?: (formId: string) => void | Promise<void>;
 	resetForm?: (context: BuilderActionRuntimeContext<FormResetAction>) => void;
 	onReset?: (context: BuilderActionRuntimeContext<FormResetAction>) => void;
@@ -83,8 +91,9 @@ export function formResetPlugin(
 	const {
 		storage,
 		confirm,
+		getStorageKey = getAutoSaveDraftStorageKey,
 		clearDraft = (formId: string) => {
-			const key = getAutoSaveDraftStorageKey(formId);
+			const key = getStorageKey(formId);
 			return inStorageOrder(storage, key, () => storage.remove(key));
 		},
 		resetForm = defaultResetForm,
