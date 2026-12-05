@@ -39,13 +39,14 @@ export interface FieldRegistry {
 	 * @remarks
 	 * It is installed when the form mounts, before any focus, so the first focus of a form whose React root is
 	 * the document itself is settled too: a listener added during the dispatch of an event on the document is
-	 * not run for that event. Stopping drops the open visit without telling the form or its fields, which are
-	 * gone with it. Calling it again for the same registry replaces the earlier listening, so a mount that
-	 * StrictMode repeats is safe.
+	 * not run for that event. A field that already holds focus when the form mounts (an `autoFocus` control,
+	 * focused while React committed) is entered then, since no event of it will be heard. Stopping drops the open
+	 * visit without telling the form or its fields, which are gone with it. Calling it again for the same registry
+	 * replaces the earlier listening, so a mount that StrictMode repeats is safe.
 	 */
 	mount(document: Document): () => void;
 	/**
-	 * Records a control of `path`; returns the function that removes that control.
+	 * Records a control of `path`, of the field that `listener` identifies; returns the function that removes that control.
 	 *
 	 * @remarks
 	 * An uncontrolled native control that differs from the value React rendered it with was changed by the
@@ -54,7 +55,7 @@ export interface FieldRegistry {
 	 * field that has been edited since. Every native control reports its validity on attach and withdraws it
 	 * when it leaves, unless another control of the path remains.
 	 */
-	register(path: string, element: HTMLElement, binding: FieldBinding): () => void;
+	register(path: string, element: HTMLElement, binding: FieldBinding, listener: FieldVisitListener): () => void;
 	/** Writes what the user did to `element` into the container and reports its validity. */
 	change(path: string, element: HTMLElement): void;
 	/**
@@ -98,6 +99,7 @@ export interface FieldRegistry {
 interface Registration {
 	readonly element: HTMLElement;
 	readonly binding: FieldBinding;
+	readonly listener: FieldVisitListener;
 }
 
 /**
@@ -225,6 +227,19 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 		else if (visit.confirmed) visit = undefined;
 	};
 
+	/** Enters the field that holds focus now, if one does: the focus it took before the listener was installed made no event to hear. */
+	const enterFocusedField = (document: Document): void => {
+		const active = document.activeElement;
+		if (visit || !active || active === document.body) return;
+		const holders = Array.from(controls.entries()).flatMap(([path, registrations]) =>
+			registrations
+				.filter(({ element }) => element.contains(active))
+				.map(({ element, listener }) => ({ path, element, listener })),
+		);
+		const holder = holders.find(({ element }) => element === active) ?? holders[0];
+		if (holder) enter(holder.path, holder.listener);
+	};
+
 	/**
 	 * Decides where focus went, once every field it bubbled through has had its say.
 	 *
@@ -275,6 +290,7 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 			listening?.removeEventListener('focusin', settleFocus);
 			listening = document;
 			document.addEventListener('focusin', settleFocus);
+			enterFocusedField(document);
 			return () => {
 				if (listening !== document) return;
 				document.removeEventListener('focusin', settleFocus);
@@ -283,8 +299,8 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 				claimed = undefined;
 			};
 		},
-		register(path, element, binding) {
-			const registration: Registration = { element, binding };
+		register(path, element, binding, listener) {
+			const registration: Registration = { element, binding, listener };
 			controls.set(path, [...(controls.get(path) ?? []), registration]);
 			if (!unsubscribe) {
 				lastRowIds = container.getSnapshot().rowIds;

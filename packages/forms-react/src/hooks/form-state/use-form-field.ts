@@ -7,7 +7,8 @@ import { isElementRequired } from '../is-element-required.js';
 import { useOptionalFormEngine } from '../use-form-context.js';
 import { logger } from '../../lib/logger.js';
 import { useContainerSelector, useFormStateContext } from './context.js';
-import { useFieldFocus } from './use-field-focus.js';
+import type { FieldVisitListener } from './field-registry.js';
+import { useFieldFocus, useFieldVisitListener } from './use-field-focus.js';
 import type { ControlledFormField, FormField, FormFieldConfig, FormFieldOptions, FormFieldStatus } from './types.js';
 
 let fallbackValidationRegistry: ValidationRegistry | undefined;
@@ -81,7 +82,7 @@ function useDefaultValue(path: string): unknown {
  * Relies on React 19, where a ref callback returns its own cleanup: the registry's disposer runs when the
  * control detaches or the path changes, and the callback is never called with `null`.
  */
-function useFieldRef(path: string, controlled: boolean, rendered: unknown) {
+function useFieldRef(path: string, controlled: boolean, rendered: unknown, listener: FieldVisitListener) {
 	const { fields } = useFormStateContext();
 	return useCallback(
 		(element: HTMLElement | null) =>
@@ -90,9 +91,10 @@ function useFieldRef(path: string, controlled: boolean, rendered: unknown) {
 						path,
 						element,
 						controlled ? { mode: 'controlled' } : { mode: 'uncontrolled', rendered },
+						listener,
 					)
 				: undefined,
-		[fields, path, controlled, rendered],
+		[fields, path, controlled, rendered, listener],
 	);
 }
 
@@ -176,14 +178,15 @@ export function useFormField(
 	const path = typeof target === 'string' ? target : target.name;
 	const controlled = options?.controlled === true;
 	const { container, fields } = useFormStateContext();
-	const focusProps = useFieldFocus(path, { onFocus: options?.onFocus, onBlur: options?.onBlur });
+	const listener = useFieldVisitListener({ onFocus: options?.onFocus, onBlur: options?.onBlur });
+	const focusProps = useFieldFocus(path, listener);
 	const status = useFieldStatus(path);
 	const required = useFieldRequired(config);
 	const value = useControlledValue(path, controlled);
 	const defaultValue = useDefaultValue(path);
 	useNativeBinding(path, controlled, config !== undefined);
 
-	const ref = useFieldRef(path, controlled, defaultValue);
+	const ref = useFieldRef(path, controlled, defaultValue, listener);
 	const onNativeChange = useCallback(
 		(event: ChangeEvent<HTMLElement>) => fields.change(path, event.currentTarget),
 		[fields, path],

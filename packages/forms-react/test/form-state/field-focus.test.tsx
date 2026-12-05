@@ -449,3 +449,41 @@ describe('a field whose row a reset removed while the user was in it', () => {
 		expect(container.getSnapshot().touched).toEqual({});
 	});
 });
+
+describe('a field that takes focus while the form mounts', () => {
+	function AutoFocused() {
+		const { focusProps, fieldProps } = useFormField({ $type: 'input', name: 'rival', id: 'rival' });
+		return (
+			<div {...focusProps}>
+				{/* oxlint-disable-next-line jsx-a11y/no-autofocus -- the case under test */}
+				<input aria-label="Rival" autoFocus {...fieldProps} />
+			</div>
+		);
+	}
+
+	test('is the visit that began with the mount, so leaving it edited publishes its commit', async () => {
+		const container = createTestContainer({
+			defaults: { rival: '' },
+			elements: [{ $type: 'input', name: 'rival', id: 'rival' }],
+		});
+		const events: FormFieldEvent[] = [];
+		container.subscribeFieldEvents((event) => events.push(event));
+		render(
+			<ContainerHarness container={container}>
+				<AutoFocused />
+				<Outside />
+			</ContainerHarness>,
+		);
+		expect(screen.getByLabelText('Rival')).toHaveFocus();
+		expect(events).toEqual([{ type: 'focus', path: 'rival', source: 'user' }]);
+
+		await userEvent.keyboard('x');
+		await userEvent.click(screen.getByLabelText('Outside'));
+
+		expect(events).toEqual([
+			{ type: 'focus', path: 'rival', source: 'user' },
+			{ type: 'commit', path: 'rival', value: 'x', previous: '', source: 'user' },
+		]);
+		expect(container.getSnapshot().touched).toEqual({ rival: true });
+	});
+});

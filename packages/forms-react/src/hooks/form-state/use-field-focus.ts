@@ -10,6 +10,23 @@ export interface FieldFocusHandlers {
 }
 
 /**
+ * What a field tells its application about a visit, as the one object that is the field's identity.
+ *
+ * @remarks The same object for the life of the field, whatever its path or handlers are, so the registry follows the field to its new path when its row moves, and finds the field again at mount.
+ */
+export function useFieldVisitListener(handlers: FieldFocusHandlers): FieldVisitListener {
+	const heard = useRef(handlers);
+	useEffect(() => {
+		heard.current = handlers;
+	});
+	const [listener] = useState<FieldVisitListener>(() => ({
+		onFocus: () => heard.current.onFocus?.(),
+		onBlur: () => heard.current.onBlur?.(),
+	}));
+	return listener;
+}
+
+/**
  * The focus and blur of one field, reported once per visit.
  *
  * @remarks
@@ -20,17 +37,8 @@ export interface FieldFocusHandlers {
  * listener it hands the registry is the field's identity and outlives a change of its path, so a field that
  * moves with its row is still the one the user is in.
  */
-export function useFieldFocus(path: string, handlers: FieldFocusHandlers): FieldFocusProps {
+export function useFieldFocus(path: string, listener: FieldVisitListener): FieldFocusProps {
 	const { fields } = useFormStateContext();
-	const heard = useRef(handlers);
-	useEffect(() => {
-		heard.current = handlers;
-	});
-
-	const [listener] = useState<FieldVisitListener>(() => ({
-		onFocus: () => heard.current.onFocus?.(),
-		onBlur: () => heard.current.onBlur?.(),
-	}));
 	return useMemo(
 		() => ({
 			onFocus: (event) => fields.claim(path, event.nativeEvent, listener),

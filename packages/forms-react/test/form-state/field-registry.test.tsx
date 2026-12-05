@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { createFieldRegistry } from '@/hooks/form-state/field-registry';
 import { createTestContainer } from '../utils/container-harness';
 
+const listener = { onFocus: () => undefined, onBlur: () => undefined };
 const registryOf = () => createFieldRegistry(createTestContainer({ defaults: {} }));
 
 const elements: HTMLElement[] = [];
@@ -18,8 +19,8 @@ describe('the field registry', () => {
 		const registry = registryOf();
 		const first = control();
 		const second = control();
-		registry.register('other', second, { mode: 'controlled' });
-		registry.register('contacts.0.email', first, { mode: 'controlled' });
+		registry.register('other', second, { mode: 'controlled' }, listener);
+		registry.register('contacts.0.email', first, { mode: 'controlled' }, listener);
 
 		registry.focusFirst(['other', 'contacts']);
 
@@ -30,8 +31,8 @@ describe('the field registry', () => {
 		const registry = registryOf();
 		const earlier = control();
 		const later = control();
-		registry.register('name', earlier, { mode: 'controlled' });
-		const release = registry.register('name', later, { mode: 'controlled' });
+		registry.register('name', earlier, { mode: 'controlled' }, listener);
+		const release = registry.register('name', later, { mode: 'controlled' }, listener);
 
 		release();
 		registry.focus('name');
@@ -58,7 +59,7 @@ describe('the field registry', () => {
 			element.addEventListener('focusout', (event) =>
 				registry.release(path, (event as FocusEvent).relatedTarget, listener),
 			);
-			registry.register(path, element, { mode: 'controlled' });
+			registry.register(path, element, { mode: 'controlled' }, listener);
 		}
 
 		registry.focus('name');
