@@ -1,0 +1,662 @@
+import { StrictMode, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { describe, expect, test, vi } from 'vitest';
+import { act, render, screen } from '@testing-library/react';
+import { userEvent } from 'vitest/browser';
+import type { FormFieldEvent } from '@schema-engine/forms/state-container';
+import { useFieldArray, useFormContext, useFormField } from '@/hooks/form-state';
+import { createFormEngine } from '@schema-engine/forms';
+import { ArrayElementRegistration } from '@/components/schema-engine/forms/inputs/form-array-elements.registration';
+import { InputElementRegistration } from '@/components/schema-engine/forms/inputs/form-input.registration';
+import { ContainerHarness, createTestContainer } from '../utils/container-harness';
+
+const engine = createFormEngine({ elements: [InputElementRegistration, ArrayElementRegistration] });
+
+/** A field of two controls and a popup rendered in a portal, under one root that holds the field's `focusProps`. */
+function Cluster({ onFocus, onBlur }: { onFocus?: () => void; onBlur?: () => void }) {
+	const { focusProps, fieldProps } = useFormField(
+		{ $type: 'input', name: 'topics', id: 'topics' },
+		{ controlled: true, onFocus, onBlur },
+	);
+	return (
+		<fieldset {...focusProps}>
+			<legend>Topics</legend>
+			<input aria-label="First" {...fieldProps} />
+			<input aria-label="Second" />
+			{createPortal(<button type="button">In the popup</button>, document.body)}
+		</fieldset>
+	);
+}
+
+/** A second field, so a test can move between two fields of the form. */
+function Rival({ shown = true }: { shown?: boolean }) {
+	const { focusProps, fieldProps } = useFormField(
+		{ $type: 'input', name: 'rival', id: 'rival' },
+		{ controlled: true },
+	);
+	return shown ? (
+		<div {...focusProps}>
+			<input aria-label="Rival" {...fieldProps} />
+		</div>
+	) : null;
+}
+
+function Outside() {
+	return <input aria-label="Outside" />;
+}
+
+function FocusButtons() {
+	const { setFocus } = useFormContext();
+	return (
+		<button type="button" onClick={() => setFocus('topics')}>
+			Focus topics
+		</button>
+	);
+}
+
+function mount(children = <Cluster />) {
+	const container = createTestContainer({
+		defaults: { topics: [] },
+		elements: [{ $type: 'input', name: 'topics', id: 'topics' }],
+	});
+	const focus = vi.spyOn(container, 'focus');
+	const blur = vi.spyOn(container, 'blur');
+	const events: FormFieldEvent[] = [];
+	container.subscribeFieldEvents((event) => events.push(event));
+	render(
+		<ContainerHarness container={container}>
+			{children}
+			<FocusButtons />
+			<Outside />
+		</ContainerHarness>,
+	);
+	return { container, focus, blur, events };
+}
+
+const mountTwo = (rival = <Rival />) => {
+	const container = createTestContainer({
+		defaults: { topics: [], rival: '' },
+		elements: [
+			{ $type: 'input', name: 'topics', id: 'topics' },
+			{ $type: 'input', name: 'rival', id: 'rival' },
+		],
+	});
+	const order: string[] = [];
+	container.subscribe(() => undefined);
+	const focus = container.focus.bind(container);
+	const blur = container.blur.bind(container);
+	container.focus = (path, options) => (order.push(`focus ${path}`), focus(path, options));
+	container.blur = (path) => (order.push(`blur ${path}`), blur(path));
+	render(
+		<ContainerHarness container={container}>
+			<Cluster />
+			{rival}
+		</ContainerHarness>,
+	);
+	return order;
+};
+
+describe('useFormField focusProps', () => {
+	test('moving between the controls of a field is neither a blur nor a second focus', async () => {
+		const { focus, blur } = mount();
+
+		await userEvent.click(screen.getByLabelText('First'));
+		await userEvent.tab();
+		expect(screen.getByLabelText('Second')).toHaveFocus();
+
+		expect(focus).toHaveBeenCalledTimes(1);
+		expect(blur).not.toHaveBeenCalled();
+	});
+
+	test('leaving the field is one blur', async () => {
+		const { focus, blur } = mount();
+
+		await userEvent.click(screen.getByLabelText('First'));
+		await userEvent.tab();
+		await userEvent.click(screen.getByLabelText('Outside'));
+
+		expect(focus).toHaveBeenCalledTimes(1);
+		expect(blur).toHaveBeenCalledTimes(1);
+		expect(blur).toHaveBeenCalledWith('topics');
+	});
+
+	test('focus that moves into a popup the field renders in a portal stays inside, and leaving the popup is the blur', async () => {
+		const { focus, blur } = mount();
+
+		await userEvent.click(screen.getByLabelText('First'));
+		await userEvent.click(screen.getByRole('button', { name: 'In the popup' }));
+		expect(screen.getByRole('button', { name: 'In the popup' })).toHaveFocus();
+		expect(blur).not.toHaveBeenCalled();
+
+		await userEvent.click(screen.getByLabelText('Outside'));
+
+		expect(focus).toHaveBeenCalledTimes(1);
+		expect(blur).toHaveBeenCalledTimes(1);
+	});
+
+	test('focus that moves to an element another field owns is a blur', async () => {
+		const { blur } = mount();
+
+		await userEvent.click(screen.getByLabelText('First'));
+		await userEvent.click(screen.getByRole('button', { name: 'Focus topics' }));
+
+		expect(blur).toHaveBeenCalledTimes(1);
+	});
+
+	test('a blur is reported although the form never heard the focus, as when the control was focused before hydration', async () => {
+		const { blur } = mount();
+		const first = screen.getByLabelText('First');
+		first.focus();
+		blur.mockClear();
+
+		await userEvent.click(screen.getByLabelText('Outside'));
+
+		expect(blur).toHaveBeenCalledTimes(1);
+	});
+
+	test('tells the application once per visit, after the form', async () => {
+		const onFocus = vi.fn();
+		const onBlur = vi.fn();
+		mount(<Cluster onFocus={onFocus} onBlur={onBlur} />);
+
+		await userEvent.click(screen.getByLabelText('First'));
+		await userEvent.tab();
+		expect(onFocus).toHaveBeenCalledTimes(1);
+		expect(onBlur).not.toHaveBeenCalled();
+
+		await userEvent.click(screen.getByLabelText('Outside'));
+		expect(onBlur).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('moving from one field to another', () => {
+	test.each(['pointer', 'keyboard'] as const)(
+		'is the blur of the first before the focus of the second, by the %s',
+		async (device) => {
+			const order = mountTwo();
+
+			await userEvent.click(screen.getByLabelText('First'));
+			if (device === 'pointer') await userEvent.click(screen.getByLabelText('Rival'));
+			else {
+				for (let tabs = 0; tabs < 6 && document.activeElement !== screen.getByLabelText('Rival'); tabs += 1) {
+					await userEvent.tab();
+				}
+			}
+
+			expect(order).toEqual(['focus topics', 'blur topics', 'focus rival']);
+		},
+	);
+
+	test('leaves a field whose focused element was removed when focus next reaches another field', async () => {
+		const order = mountTwo(<Rival />);
+		await userEvent.click(screen.getByLabelText('First'));
+		screen.getByLabelText('First').remove();
+		await userEvent.click(screen.getByLabelText('Rival'));
+
+		expect(order).toEqual(['focus topics', 'blur topics', 'focus rival']);
+	});
+});
+
+describe('the identity of focusProps', () => {
+	test('is the same object on every render of the field, so a memoized widget below it is not re-rendered by it', async () => {
+		const seen = new Set<unknown>();
+		function Probe() {
+			const { focusProps } = useFormField({ $type: 'input', name: 'topics', id: 'topics' }, { controlled: true });
+			const [, rerender] = useState(0);
+			seen.add(focusProps);
+			return (
+				<button type="button" onClick={() => rerender((count) => count + 1)}>
+					Render again
+				</button>
+			);
+		}
+		mount(<Probe />);
+
+		await userEvent.click(screen.getByRole('button', { name: 'Render again' }));
+		await userEvent.click(screen.getByRole('button', { name: 'Render again' }));
+
+		expect(seen.size).toBe(1);
+	});
+});
+
+describe('the source of a focus', () => {
+	test('is the user when the user moves into the field', async () => {
+		const { events } = mount();
+
+		await userEvent.click(screen.getByLabelText('First'));
+
+		expect(events).toEqual([{ type: 'focus', path: 'topics', source: 'user' }]);
+	});
+
+	test('is the program when setFocus moves focus', async () => {
+		const { events } = mount();
+
+		await userEvent.click(screen.getByRole('button', { name: 'Focus topics' }));
+
+		expect(events).toEqual([{ type: 'focus', path: 'topics', source: 'program' }]);
+	});
+
+	test('is the user again once the program has moved focus', async () => {
+		const { events } = mount();
+
+		await userEvent.click(screen.getByRole('button', { name: 'Focus topics' }));
+		await userEvent.click(screen.getByLabelText('Outside'));
+		await userEvent.click(screen.getByLabelText('Second'));
+		await userEvent.click(screen.getByLabelText('First'));
+
+		expect(events.map((event) => (event.type === 'focus' ? event.source : event.type))).toEqual([
+			'program',
+			'user',
+		]);
+	});
+
+	test('a value typed in a visit is a commit when the user leaves', async () => {
+		const { container, events } = mount();
+
+		await userEvent.click(screen.getByLabelText('First'));
+		container.setValue('topics', ['a']);
+		await userEvent.click(screen.getByLabelText('Outside'));
+
+		expect(events).toEqual([
+			{ type: 'focus', path: 'topics', source: 'user' },
+			{ type: 'commit', path: 'topics', value: ['a'], previous: [], source: 'user' },
+		]);
+	});
+});
+
+/** A row of a list, keyed by its row id, so its control stays while the row's path changes. */
+function ContactRow({ path }: { path: string }) {
+	const { fieldProps, focusProps } = useFormField({ $type: 'input', name: path, id: path }, { controlled: true });
+	return (
+		<div {...focusProps}>
+			<input aria-label={path} {...fieldProps} />
+		</div>
+	);
+}
+
+function Contacts() {
+	const { fields } = useFieldArray('contacts');
+	return (
+		<>
+			{fields.map((field, index) => (
+				<ContactRow key={field.id} path={`contacts.${index}.email`} />
+			))}
+		</>
+	);
+}
+
+describe('a field whose row moved while the user was in it', () => {
+	test("is left by its current path, so the blur and the commit are the survivor's", async () => {
+		const container = createTestContainer({
+			defaults: { contacts: [{ email: 'a@a.a' }, { email: 'b@b.b' }] },
+			elements: [
+				engine.validateElement({
+					$type: 'arrayElements',
+					name: 'contacts',
+					elements: [{ $type: 'input', name: 'email' }],
+				}),
+			],
+		});
+		const events: FormFieldEvent[] = [];
+		container.subscribeFieldEvents((event) => events.push(event));
+		render(
+			<ContainerHarness container={container}>
+				<Contacts />
+				<Outside />
+			</ContainerHarness>,
+		);
+
+		await userEvent.click(screen.getByLabelText('contacts.1.email'));
+		await act(async () => container.fieldArray('contacts').remove(0));
+		expect(screen.getByLabelText('contacts.0.email')).toHaveFocus();
+		container.setValue('contacts.0.email', 'b@b.bb');
+		await userEvent.click(screen.getByLabelText('Outside'));
+
+		expect(events).toEqual([
+			{ type: 'focus', path: 'contacts.1.email', source: 'user' },
+			{ type: 'commit', path: 'contacts.0.email', value: 'b@b.bb', previous: 'b@b.b', source: 'user' },
+		]);
+		expect(container.getSnapshot().touched).toEqual({ 'contacts.0.email': true });
+	});
+});
+
+describe('a focus a field redirected before it settled', () => {
+	test('is not closed by the native event of the field it left', async () => {
+		const container = createTestContainer({
+			defaults: { topics: [], rival: '' },
+			elements: [
+				{ $type: 'input', name: 'topics', id: 'topics' },
+				{ $type: 'input', name: 'rival', id: 'rival' },
+			],
+		});
+		const order: string[] = [];
+		const focus = container.focus.bind(container);
+		const blur = container.blur.bind(container);
+		container.focus = (path, options) => (order.push(`focus ${path}`), focus(path, options));
+		container.blur = (path) => (order.push(`blur ${path}`), blur(path));
+		render(
+			<ContainerHarness container={container}>
+				<div
+					onFocus={(event) => {
+						if (event.target === screen.getByLabelText('First')) screen.getByLabelText('Rival').focus();
+					}}
+				>
+					<Cluster />
+				</div>
+				<Rival />
+				<Outside />
+			</ContainerHarness>,
+		);
+
+		await userEvent.click(screen.getByLabelText('First'));
+
+		expect(screen.getByLabelText('Rival')).toHaveFocus();
+		expect(order).toEqual(['blur topics', 'focus rival']);
+
+		await userEvent.click(screen.getByLabelText('Outside'));
+		expect(order).toEqual(['blur topics', 'focus rival', 'blur rival']);
+	});
+});
+
+describe('a form that unmounts', () => {
+	test('hears nothing more of focus, and tells no field of it', async () => {
+		const onBlur = vi.fn();
+		const container = createTestContainer({
+			defaults: { topics: [] },
+			elements: [{ $type: 'input', name: 'topics', id: 'topics' }],
+		});
+		const blur = vi.spyOn(container, 'blur');
+		const view = render(
+			<ContainerHarness container={container}>
+				<Cluster onBlur={onBlur} />
+			</ContainerHarness>,
+		);
+		const outside = document.createElement('input');
+		document.body.append(outside);
+
+		await userEvent.click(screen.getByLabelText('First'));
+		view.unmount();
+		outside.focus();
+
+		expect(onBlur).not.toHaveBeenCalled();
+		expect(blur).not.toHaveBeenCalled();
+		outside.remove();
+	});
+});
+
+describe('a field whose row a reset removed while the user was in it', () => {
+	test('leaves nothing for the next field to blur, so the next field is entered', async () => {
+		const container = createTestContainer({
+			defaults: { contacts: [{ email: 'a@a.a' }], rival: '' },
+			elements: [
+				engine.validateElement({
+					$type: 'arrayElements',
+					name: 'contacts',
+					elements: [{ $type: 'input', name: 'email' }],
+				}),
+				{ $type: 'input', name: 'rival', id: 'rival' },
+			],
+		});
+		const events: FormFieldEvent[] = [];
+		container.subscribeFieldEvents((event) => events.push(event));
+		render(
+			<ContainerHarness container={container}>
+				<Contacts />
+				<Rival />
+			</ContainerHarness>,
+		);
+
+		await userEvent.click(screen.getByLabelText('contacts.0.email'));
+		await act(async () => container.reset({ contacts: [], rival: '' }));
+		await userEvent.click(screen.getByLabelText('Rival'));
+
+		expect(events).toEqual([
+			{ type: 'focus', path: 'contacts.0.email', source: 'user' },
+			{ type: 'focus', path: 'rival', source: 'user' },
+		]);
+		expect(container.getSnapshot().touched).toEqual({});
+	});
+
+	test('and one whose row code removed leaves the registry no old path to blur when the next field is entered', async () => {
+		const container = createTestContainer({
+			defaults: { contacts: [{ email: 'a@a.a' }, { email: 'b@b.b' }], rival: '' },
+			elements: [
+				engine.validateElement({
+					$type: 'arrayElements',
+					name: 'contacts',
+					elements: [{ $type: 'input', name: 'email' }],
+				}),
+				{ $type: 'input', name: 'rival', id: 'rival' },
+			],
+		});
+		const events: FormFieldEvent[] = [];
+		container.subscribeFieldEvents((event) => events.push(event));
+		render(
+			<ContainerHarness container={container}>
+				<Contacts />
+				<Rival />
+			</ContainerHarness>,
+		);
+
+		await userEvent.click(screen.getByLabelText('contacts.0.email'));
+		await act(async () => container.fieldArray('contacts').remove(0));
+		await userEvent.click(screen.getByLabelText('Rival'));
+
+		expect(events).toEqual([
+			{ type: 'focus', path: 'contacts.0.email', source: 'user' },
+			{ type: 'focus', path: 'rival', source: 'user' },
+		]);
+		expect(container.getSnapshot().touched).toEqual({});
+	});
+});
+
+describe('a field that takes focus while the form mounts', () => {
+	function AutoFocused() {
+		const { focusProps, fieldProps } = useFormField({ $type: 'input', name: 'rival', id: 'rival' });
+		return (
+			<div {...focusProps}>
+				{/* oxlint-disable-next-line jsx-a11y/no-autofocus -- the case under test */}
+				<input aria-label="Rival" autoFocus {...fieldProps} />
+			</div>
+		);
+	}
+
+	test('is the visit that began with the mount, so leaving it edited publishes its commit', async () => {
+		const container = createTestContainer({
+			defaults: { rival: '' },
+			elements: [{ $type: 'input', name: 'rival', id: 'rival' }],
+		});
+		const events: FormFieldEvent[] = [];
+		container.subscribeFieldEvents((event) => events.push(event));
+		render(
+			<ContainerHarness container={container}>
+				<AutoFocused />
+				<Outside />
+			</ContainerHarness>,
+		);
+		expect(screen.getByLabelText('Rival')).toHaveFocus();
+		expect(events).toEqual([{ type: 'focus', path: 'rival', source: 'user' }]);
+
+		await userEvent.keyboard('x');
+		await userEvent.click(screen.getByLabelText('Outside'));
+
+		expect(events).toEqual([
+			{ type: 'focus', path: 'rival', source: 'user' },
+			{ type: 'commit', path: 'rival', value: 'x', previous: '', source: 'user' },
+		]);
+		expect(container.getSnapshot().touched).toEqual({ rival: true });
+	});
+});
+
+describe('an application that moves focus while it hears a field was left', () => {
+	test('is the owner of that move: the field focus was moving to is not entered', async () => {
+		const container = createTestContainer({
+			defaults: { topics: [], rival: '' },
+			elements: [
+				{ $type: 'input', name: 'topics', id: 'topics' },
+				{ $type: 'input', name: 'rival', id: 'rival' },
+			],
+		});
+		const focus = vi.spyOn(container, 'focus');
+		const blur = vi.spyOn(container, 'blur');
+		render(
+			<ContainerHarness container={container}>
+				<Cluster onBlur={() => screen.getByLabelText('Outside').focus()} />
+				<Rival />
+				<Outside />
+			</ContainerHarness>,
+		);
+
+		await userEvent.click(screen.getByLabelText('First'));
+		await userEvent.click(screen.getByLabelText('Rival'));
+
+		expect(screen.getByLabelText('Outside')).toHaveFocus();
+		expect(focus.mock.calls.map(([path]) => path)).toEqual(['topics']);
+		expect(blur.mock.calls.map(([path]) => path)).toEqual(['topics']);
+	});
+});
+
+describe('a field whose row a reset removed in the handler that moves focus on', () => {
+	test('skips the blur of the removed row and enters the field focus moved to', async () => {
+		const container = createTestContainer({
+			defaults: { contacts: [{ email: 'a@a.a' }], rival: '' },
+			elements: [
+				engine.validateElement({
+					$type: 'arrayElements',
+					name: 'contacts',
+					elements: [{ $type: 'input', name: 'email' }],
+				}),
+				{ $type: 'input', name: 'rival', id: 'rival' },
+			],
+		});
+		const events: FormFieldEvent[] = [];
+		container.subscribeFieldEvents((event) => events.push(event));
+		function ResetThenFocus() {
+			const { setFocus } = useFormContext();
+			return (
+				<button
+					type="button"
+					onClick={() => {
+						container.reset({ contacts: [], rival: '' });
+						setFocus('rival');
+					}}
+				>
+					Reset then focus
+				</button>
+			);
+		}
+		render(
+			<ContainerHarness container={container}>
+				<Contacts />
+				<Rival />
+				<ResetThenFocus />
+			</ContainerHarness>,
+		);
+
+		await userEvent.click(screen.getByLabelText('contacts.0.email'));
+		await act(async () => screen.getByRole('button', { name: 'Reset then focus' }).click());
+
+		expect(screen.getByLabelText('Rival')).toHaveFocus();
+		expect(events).toEqual([
+			{ type: 'focus', path: 'contacts.0.email', source: 'user' },
+			{ type: 'focus', path: 'rival', source: 'program' },
+		]);
+		expect(container.getFocusedPath()).toBe('rival');
+	});
+});
+
+describe('a field entered while the field left removes its row in its onBlur', () => {
+	test('is discarded without a throw, since its row is gone although its input is still focused', async () => {
+		const container = createTestContainer({
+			defaults: { contacts: [{ email: 'a@a.a' }], name: '' },
+			elements: [
+				{ $type: 'input', name: 'name', id: 'name' },
+				engine.validateElement({
+					$type: 'arrayElements',
+					name: 'contacts',
+					elements: [{ $type: 'input', name: 'email' }],
+				}),
+			],
+		});
+		const events: FormFieldEvent[] = [];
+		container.subscribeFieldEvents((event) => events.push(event));
+		function Name() {
+			const { focusProps, fieldProps } = useFormField(
+				{ $type: 'input', name: 'name', id: 'name' },
+				{ controlled: true, onBlur: () => container.reset({ contacts: [], name: '' }) },
+			);
+			return (
+				<div {...focusProps}>
+					<input aria-label="Name" {...fieldProps} />
+				</div>
+			);
+		}
+		render(
+			<ContainerHarness container={container}>
+				<Name />
+				<Contacts />
+			</ContainerHarness>,
+		);
+
+		await userEvent.click(screen.getByLabelText('Name'));
+		await userEvent.click(screen.getByLabelText('contacts.0.email'));
+
+		expect(events).toEqual([{ type: 'focus', path: 'name', source: 'user' }]);
+		expect(container.getFocusedPath()).toBeUndefined();
+	});
+});
+
+/** A field that spreads `focusProps` on a wrapper and `fieldProps` on its first control, with `autoFocus` on its second. */
+function Wrapped({ onFocus }: { onFocus?: () => void }) {
+	const { focusProps, fieldProps } = useFormField({ $type: 'input', name: 'rival', id: 'rival' }, { onFocus });
+	return (
+		<div {...focusProps}>
+			<input aria-label="First" {...fieldProps} />
+			{/* oxlint-disable-next-line jsx-a11y/no-autofocus -- the case under test */}
+			<input aria-label="Second" autoFocus />
+		</div>
+	);
+}
+
+describe('a field that holds focus while the form mounts, through a control the field did not register', () => {
+	test('is entered through the focusProps root that contains it', async () => {
+		const container = createTestContainer({
+			defaults: { rival: '' },
+			elements: [{ $type: 'input', name: 'rival', id: 'rival' }],
+		});
+		const events: FormFieldEvent[] = [];
+		container.subscribeFieldEvents((event) => events.push(event));
+		render(
+			<ContainerHarness container={container}>
+				<Wrapped />
+				<Outside />
+			</ContainerHarness>,
+		);
+		expect(screen.getByLabelText('Second')).toHaveFocus();
+		expect(events).toEqual([{ type: 'focus', path: 'rival', source: 'user' }]);
+
+		await userEvent.click(screen.getByLabelText('Outside'));
+		expect(container.getSnapshot().touched).toEqual({ rival: true });
+	});
+
+	test('is entered once, and its onFocus runs once, when StrictMode runs the form effects twice', async () => {
+		const onFocus = vi.fn();
+		const container = createTestContainer({
+			defaults: { rival: '' },
+			elements: [{ $type: 'input', name: 'rival', id: 'rival' }],
+		});
+		const events: FormFieldEvent[] = [];
+		container.subscribeFieldEvents((event) => events.push(event));
+		render(
+			<StrictMode>
+				<ContainerHarness container={container}>
+					<Wrapped onFocus={onFocus} />
+				</ContainerHarness>
+			</StrictMode>,
+		);
+
+		expect(screen.getByLabelText('Second')).toHaveFocus();
+		expect(events).toEqual([{ type: 'focus', path: 'rival', source: 'user' }]);
+		expect(onFocus).toHaveBeenCalledTimes(1);
+	});
+});

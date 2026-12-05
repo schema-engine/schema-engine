@@ -10,15 +10,16 @@ is `FormStateContainer`, its factory `createFormStateContainer` and its snapshot
 
 ## Ownership
 
-| Owns                                                           | Does not own                                                                                                                   |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| The nested value tree and the defaults                         | Submission state: `isSubmitting`, `submitCount`, guards (the runtime's); the container only captures what `submit()` validated |
-| Field state: errors, warnings, touched, dirty, pending, checks | Control registration: a host bridges a control with `setValue`/`blur` and reports its native validity with `reportNative`      |
-| Native facts, tied to the value they describe                  | Focus and native submit: the host supplies them                                                                                |
-| Row ids of field arrays                                        | Operational status (a service that is down): the runtime's                                                                     |
-| Which paths take part in validation, skipped steps included    | Wizard steps, the submission state and every action dispatch: the [runtime](../runtime/README.md)'s                            |
-| The reset, and the `generation` that counts it                 |                                                                                                                                |
-| Atomic updates: one command, one notification                  |                                                                                                                                |
+| Owns                                                                | Does not own                                                                                                                      |
+| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| The nested value tree and the defaults                              | Submission state: `isSubmitting`, `submitCount`, guards (the runtime's); the container only captures what `submit()` validated    |
+| Field state: errors, warnings, touched, dirty, pending, checks      | Control registration: a host bridges a control with `setValue`/`focus`/`blur` and reports its native validity with `reportNative` |
+| Native facts, tied to the value they describe                       | Moving focus and native submit: the host supplies them; the container only keeps which field is in focus                          |
+| Row ids of field arrays                                             | Operational status (a service that is down): the runtime's                                                                        |
+| Which paths take part in validation, skipped steps included         | Wizard steps, the submission state and every action dispatch: the [runtime](../runtime/README.md)'s                               |
+| The reset, and the `generation` that counts it                      |                                                                                                                                   |
+| Field visits: the field in focus, its value at focus and the commit |                                                                                                                                   |
+| Atomic updates: one command, one notification                       |                                                                                                                                   |
 
 ## Paths and field state
 
@@ -244,7 +245,7 @@ defaults with new row ids. Without `snapshot` the container starts from `default
 ## Contract
 
 [types.ts](./types.ts) is the contract: `subscribe`, a stable immutable `getSnapshot`, a stable
-`getServerSnapshot` and the commands `getValue`, `setValue`, `blur`, `reportNative`, `reset`,
+`getServerSnapshot`, `subscribeFieldEvents` and the commands `getValue`, `getFocusedPath`, `setValue`, `focus`, `blur`, `reportNative`, `reset`,
 `validate`, `checkValidity`, `submit` and `fieldArray`. No member depends on how it is called.
 
 Reads are pure selectors over the snapshot, memoized per snapshot and path, so they are safe as selectors
@@ -298,6 +299,33 @@ the review that motivated freshness, provenance, native facts and participation.
 and two files mock the run tracker and the row anchors to show the late-result cases fail without them.
 `test/state-container/form-state-container-interface.test.ts` checks the container against a local copy of
 the interface a bridge host needs; it checks the copy, so the host's own declaration has to match it.
+
+## Field visits and commits
+
+The container knows which field the user is in. A host reports `focus(path, { source })` when focus enters a field
+(`source` is `'program'` when the form moved focus itself, to the first error, for `setFocus` or into a row it just
+added, and `'user'` otherwise) and `blur(path)` when it leaves. The container keeps the focused path and the value
+the field held then, and `blur` compares that value with the one now by the comparison `dirty` makes: a different
+value is a **commit**, the same value (a list put back, a text typed and deleted) is none. `subscribeFieldEvents(listener)`
+publishes `{ type: 'focus', path, source }` and `{ type: 'commit', path, value, previous, source }`, so a runtime
+reacts without comparing snapshots. They are not state: `getSnapshot` and `subscribe` never see them, `focus`
+changes no state except that it ends the visit before it, and a commit is published after the blur has marked the path touched and started its validation (an async rule may still be running).
+
+A write that is not a visit is never an event: `setValue` from code, a reset, a row operation, `sync` and hydration.
+A reset or row operation inside a visit starts the visit over from the value it left (a reset that leaves no row for the visit's path ends the visit, with no commit; a row operation on the array that holds the visit's path also moves the visit with its row, and ends one in a row it removes, with no commit; an operation on another array leaves the visit alone), and focusing a second path
+ends the first visit exactly as its `blur` does (touched, validation started as the mode says, then its commit). A `setValue` inside a visit is the visit's, whoever
+wrote it. There is no event for a blur alone: a visit that ends where it began is no commit, and `touched` is the
+state that says a field was left. `getFocusedPath()` is where the open visit is now, or none, so a host that mirrors the visit learns that a reset or a row operation ended it.
+
+A command finishes its whole state change, the visit included, before it notifies anyone: the snapshot subscribers
+and then the field events hear a state that is final. A `blur` closes the visit and captures its commit first, so a
+subscriber that resets or writes when it sees the path touched cannot erase the commit. A `focus` or `blur` a listener issues, of either kind, is a new
+command that runs once the delivery it was issued from is over, so a visit that was published stays the open one until
+it ends the usual way, and a `focus` a commit listener makes comes after the `focus` of the same command. Until it runs, the command
+follows its row as the open visit does: a row operation on its array moves its path with the row, and removing the row
+(a row command or a reset) drops it, so it never lands on the row that took the index. It is checked again when it
+runs, and again after the implicit blur of the previous field, whose notifications can remove the row: a `focus` of a
+row that is gone ends the previous visit and opens none.
 
 ## Reference container
 

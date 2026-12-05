@@ -188,6 +188,8 @@ interface FieldGroupProps {
 	style?: React.CSSProperties;
 	errorLabelColor?: boolean;
 	showDescriptionWithError?: boolean;
+	/** The field's `focusProps` from `useFormField`: the root holds every control and popup of the field, so one pair reports its focus and blur. */
+	focusProps?: Pick<React.ComponentProps<'div'>, 'onFocus' | 'onBlur'>;
 }
 
 export function FieldGroup({
@@ -202,12 +204,13 @@ export function FieldGroup({
 	style,
 	errorLabelColor = false,
 	showDescriptionWithError = false,
+	focusProps,
 }: FieldGroupProps) {
 	const display = showDescriptionWithError ? 'both' : 'alternate';
 	const hasError = !!error;
 
 	return (
-		<FieldGroupRoot className={className} style={style} hasError={hasError}>
+		<FieldGroupRoot className={className} style={style} hasError={hasError} {...focusProps}>
 			<FieldLabel
 				htmlFor={htmlFor}
 				hiddenLabel={hiddenLabel}
