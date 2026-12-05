@@ -3,8 +3,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { onTestFinished, test } from 'vitest';
-import { findPlanProblems, type PlannedRelease } from './canary-plan.ts';
+import { onTestFinished, test, vi } from 'vitest';
+import { findPlanProblems, lookupPublishedVersion, type PlannedRelease } from './canary-plan.ts';
 
 const root = resolve(import.meta.dirname, '..');
 const version = '0.7.1-canary-20261204221742-2e6bfd4';
@@ -31,17 +31,18 @@ const cleanGitEnv = Object.fromEntries(Object.entries(process.env).filter(([key]
  * @remarks
  * `canary:check` asks the registry whether each package is published. Pointing it at a closed port makes that read fail,
  * which is the case the command must refuse, and keeps the tests independent of the network.
- */
-/**
- * Either command can be the one that meets the closed registry, so the refusal test accepts both causes.
  *
- * @remarks
- * `changeset publish-plan` asks `pnpm info` for each package and the per-package check asks `npm view`. pnpm 10 passes
- * `npm_config_registry` through to npm, so there the plan fails first, as it does in CI. pnpm 11 reads the registry from
- * its own configuration, so there the plan succeeds and the `npm view` check is the one that fails. The cause is in
- * stderr for `npm view` and in stdout for `changeset publish-plan`, so the test looks at both.
+ * `changeset publish-plan` asks `pnpm info` for each package. pnpm 10 hands that to npm, which reads `npm_config_*`;
+ * pnpm 11 and later answer it themselves and read only `pnpm_config_*`, so without those they would ask the public
+ * registry. With both set, the plan is the step that meets the closed port on every pnpm version.
  */
-const hermeticEnv = { ...cleanGitEnv, npm_config_registry: 'http://127.0.0.1:9', npm_config_fetch_retries: '0' };
+const hermeticEnv = {
+	...cleanGitEnv,
+	npm_config_registry: 'http://127.0.0.1:9',
+	npm_config_fetch_retries: '0',
+	pnpm_config_registry: 'http://127.0.0.1:9',
+	pnpm_config_fetch_retries: '0',
+};
 
 test('a whole canary group has no problems', async () => {
 	assert.deepEqual(await findPlanProblems(platform, groups, published), []);
@@ -136,10 +137,26 @@ test('an unreadable registry fails the check closed', async () => {
 	]);
 });
 
+test('npm view throws, not answers unpublished, when the registry cannot be read', async () => {
+	vi.stubEnv('npm_config_registry', hermeticEnv.npm_config_registry);
+	vi.stubEnv('npm_config_fetch_retries', '0');
+	onTestFinished(() => {
+		vi.unstubAllEnvs();
+	});
+
+	await assert.rejects(
+		lookupPublishedVersion('@fixture/a'),
+		/npm view @fixture\/a version failed[\s\S]*127\.0\.0\.1:9/,
+	);
+});
+
 /**
  * Builds a workspace shaped like this repository's in a git repository and runs the repository's Changesets CLI in it.
+ *
+ * @param groupVersion - The version of the fixed group `@fixture/a` and `@fixture/b`, for a checkout that starts out
+ * versioned.
  */
-function snapshotWorkspace(changesets: Record<string, string>) {
+function snapshotWorkspace(changesets: Record<string, string>, groupVersion = '0.7.0') {
 	const dir = mkdtempSync(join(tmpdir(), 'canary-snapshot-'));
 	const write = (file: string, content: unknown) => {
 		mkdirSync(dirname(join(dir, file)), { recursive: true });
@@ -157,10 +174,10 @@ function snapshotWorkspace(changesets: Record<string, string>) {
 		updateInternalDependencies: 'patch',
 		snapshot: { useCalculatedVersion: true, prereleaseTemplate: '{tag}-{datetime}-{commit-short}' },
 	});
-	write('packages/a/package.json', { name: '@fixture/a', version: '0.7.0' });
+	write('packages/a/package.json', { name: '@fixture/a', version: groupVersion });
 	write('packages/b/package.json', {
 		name: '@fixture/b',
-		version: '0.7.0',
+		version: groupVersion,
 		peerDependencies: { '@fixture/a': 'workspace:^' },
 	});
 	write('packages/c/package.json', {
@@ -250,22 +267,22 @@ test('the canary:check command fails, and says why, when the checkout was not ve
 	assert.throws(
 		() => run('node', [join(root, 'scripts/check-canary-plan.ts')]),
 		(error: { status?: number; stderr?: string }) =>
-			error.status === 1 && /Refusing to publish a canary/.test(error.stderr ?? ''),
+			error.status === 1 &&
+			/Refusing to publish a canary:\n- no package is at a canary version/.test(error.stderr ?? ''),
 	);
 });
 
 test('the canary:check command refuses when the registry cannot be read, even for a versioned checkout', () => {
-	const { dir, changeset, run } = snapshotWorkspace({ pending: '---\n"@fixture/a": patch\n---\n\nA change.\n' });
+	const { dir, run } = snapshotWorkspace({}, version);
 	onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
-	changeset('version', '--snapshot', 'canary');
 
 	assert.throws(
 		() => run('node', [join(root, 'scripts/check-canary-plan.ts')]),
 		(error: { status?: number; stdout?: string; stderr?: string }) =>
 			error.status === 1 &&
 			/Refusing to publish a canary/.test(error.stderr ?? '') &&
-			/could not (read the publish plan|check whether @fixture\/a is published)/.test(error.stderr ?? '') &&
-			/ECONNREFUSED/.test(`${error.stdout}${error.stderr}`),
+			/could not read the publish plan/.test(error.stderr ?? '') &&
+			/127\.0\.0\.1:9/.test(`${error.stdout}${error.stderr}`),
 	);
 });
 
