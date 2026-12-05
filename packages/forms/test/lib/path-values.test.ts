@@ -10,41 +10,72 @@ import {
 } from '@/lib/path-values';
 
 describe('path-values', () => {
+	const contacts = new Set(['contacts']);
+
 	test('expands array templates against live values', () => {
-		expect(expandFieldTemplatePaths({ contacts: [{ name: 'Ada' }, { name: 'Grace' }] }, 'contacts.name')).toEqual([
-			'contacts.0.name',
-			'contacts.1.name',
-		]);
+		expect(
+			expandFieldTemplatePaths({ contacts: [{ name: 'Ada' }, { name: 'Grace' }] }, 'contacts.name', contacts),
+		).toEqual(['contacts.0.name', 'contacts.1.name']);
 	});
 
 	test('keeps missing child paths for each live array row', () => {
 		expect(
-			expandFieldTemplatePaths({ contacts: [{ email: 'ada@example.com' }, { name: 'Grace' }] }, 'contacts.email'),
+			expandFieldTemplatePaths(
+				{ contacts: [{ email: 'ada@example.com' }, { name: 'Grace' }] },
+				'contacts.email',
+				contacts,
+			),
 		).toEqual(['contacts.0.email', 'contacts.1.email']);
 	});
 
 	test('keeps own undefined child paths for each live array row', () => {
-		expect(expandFieldTemplatePaths({ contacts: [{ email: undefined }] }, 'contacts.email')).toEqual([
+		expect(expandFieldTemplatePaths({ contacts: [{ email: undefined }] }, 'contacts.email', contacts)).toEqual([
 			'contacts.0.email',
 		]);
 	});
 
 	test('does not expand child fields when a live array has no rows', () => {
-		expect(expandFieldTemplatePaths({ contacts: [] }, 'contacts.email')).toEqual([]);
+		expect(expandFieldTemplatePaths({ contacts: [] }, 'contacts.email', contacts)).toEqual([]);
 	});
 
 	test('preserves an array field path when the field has no rows', () => {
-		expect(expandFieldTemplatePaths({ languages: [] }, 'languages')).toEqual(['languages']);
-		expect(expandFieldTemplatePaths({ languages: ['en', 'es'] }, 'languages')).toEqual(['languages']);
+		expect(expandFieldTemplatePaths({ languages: [] }, 'languages', new Set(['languages']))).toEqual(['languages']);
+		expect(expandFieldTemplatePaths({ languages: ['en', 'es'] }, 'languages', new Set(['languages']))).toEqual([
+			'languages',
+		]);
 	});
 
 	test('expands a terminal parent array for nested container fields', () => {
-		expect(expandContainerParentPaths({ contacts: [{}, {}] }, 'contacts')).toEqual(['contacts.0', 'contacts.1']);
-		expect(expandContainerParentPaths({ contacts: [] }, 'contacts')).toEqual([]);
+		expect(expandContainerParentPaths({ contacts: [{}, {}] }, 'contacts', contacts)).toEqual([
+			'contacts.0',
+			'contacts.1',
+		]);
+		expect(expandContainerParentPaths({ contacts: [] }, 'contacts', contacts)).toEqual([]);
 	});
 
 	test('keeps the template when the value tree has no match yet', () => {
-		expect(expandFieldTemplatePaths({}, 'email')).toEqual(['email']);
+		expect(expandFieldTemplatePaths({}, 'email', new Set())).toEqual(['email']);
+	});
+
+	test('expands a list inside rows by each outer row, and gives an absent outer list no paths', () => {
+		const lists = new Set(['orders', 'orders.items']);
+
+		expect(expandFieldTemplatePaths({ orders: [{}, { items: [{}] }] }, 'orders.items.qty', lists)).toEqual([
+			'orders.1.items.0.qty',
+		]);
+		expect(expandFieldTemplatePaths({}, 'orders.items.qty', lists)).toEqual([]);
+	});
+
+	test('gives nothing below a list a path when the list holds no array, at any depth, and keeps a group path', () => {
+		const lists = new Set(['contacts', 'address.lines']);
+
+		expect(expandFieldTemplatePaths({}, 'contacts.email', lists)).toEqual([]);
+		expect(expandFieldTemplatePaths({ contacts: null }, 'contacts.email', lists)).toEqual([]);
+		expect(expandFieldTemplatePaths({}, 'address.lines.text', lists)).toEqual([]);
+		expect(expandFieldTemplatePaths({ address: {} }, 'address.lines.text', lists)).toEqual([]);
+		expect(expandFieldTemplatePaths({}, 'address.street', lists)).toEqual(['address.street']);
+		expect(expandFieldTemplatePaths({}, 'contacts', lists)).toEqual(['contacts']);
+		expect(expandContainerParentPaths({}, 'contacts', lists)).toEqual([]);
 	});
 
 	test('merges nested field defaults under composed paths', () => {

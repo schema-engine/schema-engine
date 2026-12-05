@@ -2,11 +2,13 @@ import * as z from 'zod/mini';
 import type { ValidationScope, ValidationRule, BaseValidationRule } from './types.js';
 import type { BaseField } from '../base-field.js';
 import type { ValidationRegistry } from './validation-registry.js';
-import { walkLeafFields } from '../../lib/field-scope.js';
+import { getListBounds, walkLeafFields } from '../../lib/field-scope.js';
+import { getElementContainerKind } from '../../lib/normalized-form-config.js';
 import { resolveFieldRef } from '../../lib/field-ref.js';
 import { getValueAtPath } from '../../lib/path-values.js';
 import { createDebounceScope } from '../../lib/debounce.js';
 import { isBlank } from './empty.js';
+import { logger } from '../../lib/logger.js';
 import type { DebounceScope } from '../../lib/debounce.js';
 
 type ValidationRuleType = ValidationRule | BaseValidationRule;
@@ -33,21 +35,111 @@ export function isFieldRequired(rules?: ReadonlyArray<{ readonly $type: string }
 }
 
 /**
- * Configured rules plus any `defaultFor` rules registered for the field `$type`.
+ * A rule an element derives from one of its attributes: a hard bound that no authored rule can loosen.
  *
- * @remarks Default rules are stored as `{ $type }` and asserted as `TRule` because
- * every validation rule in the union is identified by `$type` alone.
+ * @remarks `heldBy` says whether an authored rule of the same `$type` holds the value at least as tightly, so it
+ * stands in for the derived rule. Each derivation knows its own order: a lower bound is held by a greater or equal
+ * value, an upper bound by a smaller or equal one.
+ */
+export interface DerivedRule {
+	readonly rule: BaseValidationRule;
+	/** The attribute the rule comes from, as a warning names it. */
+	readonly attribute: string;
+	readonly heldBy: (authored: BaseValidationRule) => boolean;
+}
+
+/** The elements a looser authored rule was already reported for, so each is named once. */
+const reportedLooser = new WeakSet<object>();
+
+/**
+ * Authored rules with the rules an element derives from its attributes, which are blocking hard bounds.
+ *
+ * @remarks
+ * An authored blocking rule of the same `$type` that is equal or tighter subsumes a derived rule: one rule is left,
+ * with the author's message and id, and one issue is reported. A looser one cannot relax it: the derived rule is kept
+ * beside it, and a warning names the element and the attribute, once per element. A `warning` rule never subsumes a
+ * derived rule; it runs in addition.
+ */
+export function mergeDerivedRules<TRule extends BaseValidationRule>(
+	element: { readonly name?: string; readonly id?: string },
+	authored: readonly TRule[],
+	derived: readonly DerivedRule[],
+): TRule[] {
+	const merged = [...authored];
+	for (const { rule, attribute, heldBy } of derived) {
+		const rivals = authored.filter((other) => other.$type === rule.$type && other.severity !== 'warning');
+		if (rivals.some(heldBy)) continue;
+		if (rivals.length > 0 && !reportedLooser.has(element)) {
+			reportedLooser.add(element);
+			logger.warn(
+				`The '${rule.$type}' rule of '${element.name ?? element.id ?? '(unnamed)'}' is looser than its '${attribute}' attribute, which still holds.`,
+			);
+		}
+		merged.push(rule as TRule);
+	}
+	return merged;
+}
+
+/** Whether `authored` is a number rule whose `value` passes `holds`. */
+const valueHolds = (authored: BaseValidationRule, holds: (value: number) => boolean): boolean =>
+	typeof authored.value === 'number' && holds(authored.value);
+
+/**
+ * The rules a list container's `minItems` and `maxItems` attributes derive.
+ *
+ * @remarks A `minItems` of `0` bounds nothing, so it derives no rule.
+ */
+function listBoundRules(element: object): DerivedRule[] {
+	if (getElementContainerKind(element) !== 'array') return [];
+	const { minItems, maxItems } = getListBounds(element);
+	return [
+		...(minItems
+			? [
+					{
+						rule: { $type: 'minItems' as const, value: minItems },
+						attribute: 'minItems',
+						heldBy: (authored: BaseValidationRule) => valueHolds(authored, (value) => value >= minItems),
+					},
+				]
+			: []),
+		...(maxItems === undefined
+			? []
+			: [
+					{
+						rule: { $type: 'maxItems' as const, value: maxItems },
+						attribute: 'maxItems',
+						heldBy: (authored: BaseValidationRule) => valueHolds(authored, (value) => value <= maxItems),
+					},
+				]),
+	];
+}
+
+/**
+ * Configured rules plus any `defaultFor` rules registered for the field `$type`, and the rules derived from its
+ * attributes.
+ *
+ * @remarks
+ * A rule the element configures wins over a `defaultFor` rule of the same `$type`. The derived rules are the bounds
+ * of a list container (`containerKind: 'array'`, whatever its `$type`): its `minItems` and `maxItems` attributes,
+ * merged by {@link mergeDerivedRules}, so a rule can tighten or word them but never loosen them. The submission
+ * schema reads its bounds from here too, so it holds a list to the bound validation does.
+ *
+ * `defaultFor` rules are stored as `{ $type }` and asserted as `TRule` because every validation rule in the union is
+ * identified by `$type` alone.
  */
 export function getValidationRulesForElement<TRule extends BaseValidationRule>(
 	element: {
 		$type?: string;
+		name?: string;
+		id?: string;
 		rules?: readonly TRule[];
 	},
 	registry: ValidationRegistry,
 ): ReadonlyArray<TRule> | undefined {
 	const configured = element.rules;
 	const defaults = element.$type ? registry.getDefaultRulesForFieldType(element.$type) : [];
-	if (defaults.length === 0) {
+	const derived = listBoundRules(element);
+	if (defaults.length === 0 && derived.length === 0) {
 		return configured;
 	}
 
@@ -58,7 +150,7 @@ export function getValidationRulesForElement<TRule extends BaseValidationRule>(
 		}
 	}
 
-	return merged;
+	return mergeDerivedRules(element, merged, derived);
 }
 
 /**
