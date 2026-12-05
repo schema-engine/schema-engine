@@ -264,6 +264,72 @@ export function loadForm(json: unknown) {
 
 The `{ message, path }` shape is a Standard Schema issue, so a YAML loader or an editor can map each `path` to a line or a field. A renderer calls `validateForm`, so an invalid config thrown at render time shows the same lines in the error message.
 
+## Server use
+
+The [`async` rule](/docs/forms/validation-custom#the-built-in-async-rule) requests the `url` the form author wrote, with the submitted values, through the engine's `fetch`, which is the global one unless you pass your own. A server that validates a form config it did not write would then request any address the author chose. Build that server's engine in one of two ways.
+
+Pass a `fetch` that allows only the hosts you trust, or refuses every request. The `async` rule's request goes through it, and so does every action that uses its `context.fetch`, the `submit` action included unless `formSubmitPlugin` was given its own `request`.
+
+```ts title="allowlist-fetch.ts"
+import { createFormEngine } from '@schema-engine/forms';
+import { email, text } from './registrations';
+
+const allowed = new Set(['https://api.example.com']);
+
+export const engine = createFormEngine({
+	elements: [text, email],
+	fetch: async (input, init) => {
+		const url = new URL(input);
+		if (!allowed.has(url.origin)) throw new Error(`Refused a request to ${url.origin}`);
+		return fetch(url, { ...init, redirect: 'error' });
+	},
+});
+```
+
+`redirect: 'error'` keeps an allowed host from redirecting the request somewhere else. To refuse every request, pass `fetch: async () => { throw new Error('Refused'); }`.
+
+Or register an `async` rule of your own. A registration in `validations` with a built-in `$type` replaces the built-in rule, so this one refuses without making a request. It covers the rule only, not actions:
+
+```ts title="refuse-async.ts"
+import * as z from 'zod/mini';
+import {
+	AsyncRuleSchema,
+	createFormEngine,
+	ValidationUnavailable,
+	type AsyncRule,
+	type ValidationRegistration,
+} from '@schema-engine/forms';
+import { email, text } from './registrations';
+
+const refuseAsync: ValidationRegistration<AsyncRule> = {
+	$type: 'async',
+	schema: AsyncRuleSchema,
+	metadata: { name: 'Async' },
+	category: 'cross-field',
+	handler: () =>
+		z.unknown().check(
+			z.refine((value) => {
+				if (
+					value === undefined ||
+					value === null ||
+					value === '' ||
+					(Array.isArray(value) && value.length === 0)
+				)
+					return true;
+				throw new ValidationUnavailable();
+			}),
+		),
+};
+
+export const engine = createFormEngine({ elements: [text, email], validations: [refuseAsync] });
+```
+
+It leaves an empty field alone, as the built-in rule does, which requests nothing for an empty value. Keeping `AsyncRuleSchema` means a form config is checked as before: an `async` rule without a `url` is still a config error.
+
+When a request is refused, the rule could not run, so the field gets no error and the submission does not pass. `container.submit()` rejects with a `FormValidationFailure` whose `ruleType` is `'async'` and whose `reason` is `'unavailable'`: the built-in rule turns anything its `fetch` throws into a `ValidationUnavailable`, and an override that throws anything else reports `'error'`. On the last step, the form runtime's `submit()` returns `'failed'`, the submission's `status` is `'error'` with one `validationFailed` failure, `submitCount` does not move, and neither the submit actions nor `onSubmit` run. Before the last step, a `submit()`, `next()` or forward `goTo()` in `linear` navigation whose step check reaches the field returns `'failed'` and records no failure.
+
+Wherever you validate values yourself, pass the engine's registry, `validateFormValues({ registry: engine.validations, ... })`: a registry you build with `createValidationRegistry` or `createDefaultValidationRegistry` uses the global `fetch` unless you pass it one.
+
 ## The catalog
 
 The engine records a metadata entry for every element, recipe, action and axis it builds. An entry is `{ id, title, description, componentType, category }`, and its `id` is `<componentType>:<$type>`. `engine.getSchemaCatalog()` returns these entries: they are the metadata the JSON Schema export and the authoring catalog read, so an editor completes a registration you added. They are not the registrations. To list what the engine has registered, use `engine.elements.all()`, `engine.recipes.all()` and `engine.actions.all()`, and `engine.validations` for the rules.

@@ -1,6 +1,7 @@
 import * as z from 'zod/mini';
 import { BaseFieldSchema } from '../schemas/base-field.js';
 import { defineInputContract } from './define-contract.js';
+import { optionList } from './option-value.js';
 
 export const CheckboxGroupOptionSchema = z.object({
 	value: z.union([z.string(), z.number()]),
@@ -23,9 +24,9 @@ export type CheckboxGroupOption = z.infer<typeof CheckboxGroupOptionSchema>;
 export type CheckboxGroupFieldExtension = z.infer<typeof CheckboxGroupFieldExtensionSchema>;
 export type CheckboxGroupFieldConfig = z.infer<typeof CheckboxGroupFieldConfigSchema>;
 
-/** The value a checkbox group writes: the values of the checked options, as the options declare them. */
+/** The value a checkbox group writes: the values of the checked options, as the options declare them ({@link optionList}). */
 export const checkboxGroupFieldValue = (config: Pick<CheckboxGroupFieldConfig, 'options'>) =>
-	z.array(z.literal(config.options.map((option) => option.value)));
+	optionList(config.options);
 
 /** The contract of the `checkbox-group` element: what every renderer of it agrees on. */
 export const CheckboxGroupElementContract = defineInputContract({

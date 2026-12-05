@@ -148,8 +148,9 @@ const reset = formResetPlugin({
 ```
 
 The reset action accepts `confirmMessage` and `triggers`. It resets the form to its defaults, the one reset the container has. `confirmMessage` needs the `confirm` function of the registration (`createBrowserActionRegistrations` passes `window.confirm`): a `formResetPlugin({ storage })` without one refuses `confirmMessage` at parse, at that key, and does not cancel a reset for a user who was never asked.
-The factory requires an `AutoSaveStorage` port and removes the form's default
-auto-save key. It also accepts `clearDraft` and `resetForm` handlers. Operations on one key of a storage run in order,
+The factory requires an `AutoSaveStorage` port and removes the form's draft at `autosave_<formId>`, or at the key of its
+`getStorageKey(formId)`, which must be the function the `autoSavePlugin` of the form uses (`createBrowserActionRegistrations`
+passes one to both). It also accepts `clearDraft`, which replaces the removal, and `resetForm` handlers. Operations on one key of a storage run in order,
 so a save still writing, or still waiting for `shouldSave`, when the reset removes the draft ends first, and a storage that
 ignores the `AbortSignal` of its `save` cannot write the draft back after the reset. A save whose signal aborted while it
 waited for `shouldSave` writes nothing.
@@ -178,13 +179,13 @@ import { autoSavePlugin } from '@schema-engine/forms';
 
 const autoSave = autoSavePlugin({
 	storage: appDraftStorage,
-	getStorageKey: (context) => `form:${context.formId}`,
+	getStorageKey: (formId) => `form:${formId}`,
 	onSave: (data, context) => recordDraft(context.formId, data),
 	onError: (error, context) => reportDraftFailure(context.formId, error),
 });
 ```
 
-The auto-save action accepts `storageKey`, `includeSensitive`, and `triggers`. It answers `form_change` debounced by 800 ms, and `AutoSaveStorage.save(key, data, { signal })` receives the signal of the run, which aborts when a newer save supersedes it or the form is reset.
+The auto-save action accepts `includeSensitive` and `triggers` (a leftover `storageKey` is ignored). A form has one draft, at `autosave_<formId>` or at the key of `getStorageKey(formId)`. It answers `form_change` debounced by 800 ms, and `AutoSaveStorage.save(key, data, { signal })` receives the signal of the run, which aborts when a newer save supersedes it or the form is reset.
 The factory requires an `AutoSaveStorage` port rather than choosing browser
 storage. By default, password, secret, and token fields are excluded from saved
 data.

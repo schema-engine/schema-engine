@@ -105,10 +105,6 @@
 										"default": "Submit",
 										"type": "string"
 									},
-									"submitAriaLabel": {
-										"default": "Submit form",
-										"type": "string"
-									},
 									"submitting": {
 										"default": "Submitting...",
 										"type": "string"
@@ -189,10 +185,6 @@
 								"properties": {
 									"submit": {
 										"default": "Submit",
-										"type": "string"
-									},
-									"submitAriaLabel": {
-										"default": "Submit form",
 										"type": "string"
 									},
 									"submitting": {
@@ -331,10 +323,6 @@
 										"default": "Submit",
 										"type": "string"
 									},
-									"submitAriaLabel": {
-										"default": "Submit form",
-										"type": "string"
-									},
 									"submitting": {
 										"default": "Submitting...",
 										"type": "string"
@@ -381,24 +369,12 @@
 										"default": "Previous",
 										"type": "string"
 									},
-									"previousAriaLabel": {
-										"default": "Go to previous step",
-										"type": "string"
-									},
 									"next": {
 										"default": "Next",
 										"type": "string"
 									},
-									"nextAriaLabel": {
-										"default": "Go to next step",
-										"type": "string"
-									},
 									"submit": {
 										"default": "Submit",
-										"type": "string"
-									},
-									"submitAriaLabel": {
-										"default": "Submit form",
 										"type": "string"
 									},
 									"submitting": {
@@ -572,24 +548,12 @@
 										"default": "Previous",
 										"type": "string"
 									},
-									"previousAriaLabel": {
-										"default": "Go to previous step",
-										"type": "string"
-									},
 									"next": {
 										"default": "Next",
 										"type": "string"
 									},
-									"nextAriaLabel": {
-										"default": "Go to next step",
-										"type": "string"
-									},
 									"submit": {
 										"default": "Submit",
-										"type": "string"
-									},
-									"submitAriaLabel": {
-										"default": "Submit form",
 										"type": "string"
 									},
 									"submitting": {
@@ -759,24 +723,12 @@
 										"default": "Previous",
 										"type": "string"
 									},
-									"previousAriaLabel": {
-										"default": "Go to previous step",
-										"type": "string"
-									},
 									"next": {
 										"default": "Next",
 										"type": "string"
 									},
-									"nextAriaLabel": {
-										"default": "Go to next step",
-										"type": "string"
-									},
 									"submit": {
 										"default": "Submit",
-										"type": "string"
-									},
-									"submitAriaLabel": {
-										"default": "Submit form",
 										"type": "string"
 									},
 									"submitting": {
@@ -968,24 +920,12 @@
 										"default": "Previous",
 										"type": "string"
 									},
-									"previousAriaLabel": {
-										"default": "Go to previous step",
-										"type": "string"
-									},
 									"next": {
 										"default": "Next",
 										"type": "string"
 									},
-									"nextAriaLabel": {
-										"default": "Go to next step",
-										"type": "string"
-									},
 									"submit": {
 										"default": "Submit",
-										"type": "string"
-									},
-									"submitAriaLabel": {
-										"default": "Submit form",
 										"type": "string"
 									},
 									"submitting": {
@@ -1166,24 +1106,12 @@
 										"default": "Previous",
 										"type": "string"
 									},
-									"previousAriaLabel": {
-										"default": "Go to previous step",
-										"type": "string"
-									},
 									"next": {
 										"default": "Next",
 										"type": "string"
 									},
-									"nextAriaLabel": {
-										"default": "Go to next step",
-										"type": "string"
-									},
 									"submit": {
 										"default": "Submit",
-										"type": "string"
-									},
-									"submitAriaLabel": {
-										"default": "Submit form",
 										"type": "string"
 									},
 									"submitting": {
@@ -1389,24 +1317,12 @@
 										"default": "Previous",
 										"type": "string"
 									},
-									"previousAriaLabel": {
-										"default": "Go to previous step",
-										"type": "string"
-									},
 									"next": {
 										"default": "Next",
 										"type": "string"
 									},
-									"nextAriaLabel": {
-										"default": "Go to next step",
-										"type": "string"
-									},
 									"submit": {
 										"default": "Submit",
-										"type": "string"
-									},
-									"submitAriaLabel": {
-										"default": "Submit form",
 										"type": "string"
 									},
 									"submitting": {
@@ -1491,6 +1407,10 @@
 							"value": {
 								"type": "number"
 							},
+							"trim": {
+								"type": "boolean",
+								"description": "Count the text with leading and trailing whitespace removed. Off by default."
+							},
 							"message": {
 								"type": "string"
 							},
@@ -1513,6 +1433,10 @@
 							},
 							"value": {
 								"type": "number"
+							},
+							"trim": {
+								"type": "boolean",
+								"description": "Count the text with leading and trailing whitespace removed. Off by default."
 							},
 							"message": {
 								"type": "string"
@@ -2275,10 +2199,6 @@
 													"default": "Submit",
 													"type": "string"
 												},
-												"submitAriaLabel": {
-													"default": "Submit form",
-													"type": "string"
-												},
 												"submitting": {
 													"default": "Submitting...",
 													"type": "string"
@@ -2378,10 +2298,6 @@
 											"properties": {
 												"submit": {
 													"default": "Submit",
-													"type": "string"
-												},
-												"submitAriaLabel": {
-													"default": "Submit form",
 													"type": "string"
 												},
 												"submitting": {
@@ -2539,10 +2455,6 @@
 													"default": "Submit",
 													"type": "string"
 												},
-												"submitAriaLabel": {
-													"default": "Submit form",
-													"type": "string"
-												},
 												"submitting": {
 													"default": "Submitting...",
 													"type": "string"
@@ -2608,24 +2520,12 @@
 													"default": "Previous",
 													"type": "string"
 												},
-												"previousAriaLabel": {
-													"default": "Go to previous step",
-													"type": "string"
-												},
 												"next": {
 													"default": "Next",
 													"type": "string"
 												},
-												"nextAriaLabel": {
-													"default": "Go to next step",
-													"type": "string"
-												},
 												"submit": {
 													"default": "Submit",
-													"type": "string"
-												},
-												"submitAriaLabel": {
-													"default": "Submit form",
 													"type": "string"
 												},
 												"submitting": {
@@ -2818,24 +2718,12 @@
 													"default": "Previous",
 													"type": "string"
 												},
-												"previousAriaLabel": {
-													"default": "Go to previous step",
-													"type": "string"
-												},
 												"next": {
 													"default": "Next",
 													"type": "string"
 												},
-												"nextAriaLabel": {
-													"default": "Go to next step",
-													"type": "string"
-												},
 												"submit": {
 													"default": "Submit",
-													"type": "string"
-												},
-												"submitAriaLabel": {
-													"default": "Submit form",
 													"type": "string"
 												},
 												"submitting": {
@@ -3024,24 +2912,12 @@
 													"default": "Previous",
 													"type": "string"
 												},
-												"previousAriaLabel": {
-													"default": "Go to previous step",
-													"type": "string"
-												},
 												"next": {
 													"default": "Next",
 													"type": "string"
 												},
-												"nextAriaLabel": {
-													"default": "Go to next step",
-													"type": "string"
-												},
 												"submit": {
 													"default": "Submit",
-													"type": "string"
-												},
-												"submitAriaLabel": {
-													"default": "Submit form",
 													"type": "string"
 												},
 												"submitting": {
@@ -3252,24 +3128,12 @@
 													"default": "Previous",
 													"type": "string"
 												},
-												"previousAriaLabel": {
-													"default": "Go to previous step",
-													"type": "string"
-												},
 												"next": {
 													"default": "Next",
 													"type": "string"
 												},
-												"nextAriaLabel": {
-													"default": "Go to next step",
-													"type": "string"
-												},
 												"submit": {
 													"default": "Submit",
-													"type": "string"
-												},
-												"submitAriaLabel": {
-													"default": "Submit form",
 													"type": "string"
 												},
 												"submitting": {
@@ -3469,24 +3333,12 @@
 													"default": "Previous",
 													"type": "string"
 												},
-												"previousAriaLabel": {
-													"default": "Go to previous step",
-													"type": "string"
-												},
 												"next": {
 													"default": "Next",
 													"type": "string"
 												},
-												"nextAriaLabel": {
-													"default": "Go to next step",
-													"type": "string"
-												},
 												"submit": {
 													"default": "Submit",
-													"type": "string"
-												},
-												"submitAriaLabel": {
-													"default": "Submit form",
 													"type": "string"
 												},
 												"submitting": {
@@ -3711,24 +3563,12 @@
 													"default": "Previous",
 													"type": "string"
 												},
-												"previousAriaLabel": {
-													"default": "Go to previous step",
-													"type": "string"
-												},
 												"next": {
 													"default": "Next",
 													"type": "string"
 												},
-												"nextAriaLabel": {
-													"default": "Go to next step",
-													"type": "string"
-												},
 												"submit": {
 													"default": "Submit",
-													"type": "string"
-												},
-												"submitAriaLabel": {
-													"default": "Submit form",
 													"type": "string"
 												},
 												"submitting": {

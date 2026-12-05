@@ -15,11 +15,10 @@ import {
 } from '../engine/step-machine.js';
 import { runSubmissionLifecycle, type FormActionConfig, type SubmissionActionResult } from './submission-lifecycle.js';
 import { collectStepFieldPaths } from '../engine/value-validation.js';
-import { collectInitialValues, flattenStepElements } from '../lib/field-scope.js';
 import { loggableError, logger } from '../lib/logger.js';
-import { DEFAULT_NOT_CHECKED, issuePath, type SubmissionSchema } from '../engine/submission-schema.js';
+import { issuePath } from '../engine/submission-schema.js';
 import { matchesFields } from '../lib/field-pattern.js';
-import { omitPaths } from '../lib/omit-paths.js';
+import { collectStartValues } from './start-values.js';
 import { getNormalizedFormValues } from '../lib/normalized-form-config.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { createFormStateContainer } from '../state-container/create-form-state-container.js';
@@ -130,48 +129,6 @@ function actionsAt<TEntry extends object>(
 
 const errorMessage = (error: unknown): string | undefined => (error instanceof Error ? error.message : undefined);
 
-/**
- * The defaults with the default of every field whose value is not the one it declares dropped, so the field starts as if it had none.
- *
- * @remarks
- * A default is a start the application gave, not a submission: a mismatch is the application's, and a form that cannot
- * render until it is fixed would take the user's form down with it. The whole default of a field goes, never part of
- * it: a list is one field, and a leaf inside a group is its own. The warning names each dropped field. A default a
- * value schema cannot check (it throws, or is asynchronous) is dropped too, and an error names its field, because a
- * default never keeps the form from rendering. The
- * field's own rules (a required one, say) then ask the user for the value.
- */
-function withoutMismatchedDefaults(
-	schema: SubmissionSchema,
-	defaults: Readonly<Record<string, unknown>>,
-): Record<string, unknown> {
-	const { issues } = schema.partial['~standard'].validate(defaults);
-	if (!issues) return { ...defaults };
-	const unchecked = issues.filter((issue) => issue.message.startsWith(DEFAULT_NOT_CHECKED));
-	const mismatched = issues.filter((issue) => !unchecked.includes(issue));
-	const listed = (found: typeof issues) =>
-		Array.from(
-			new Map(found.map((issue) => [issuePath(issue) || '(form)', issue.message])),
-			([path, message]) => `'${path}': ${message}`,
-		);
-	if (unchecked.length) {
-		logger.error(
-			`The defaultValues of these fields could not be checked, so they start without a default: ${listed(unchecked).join(', ')}.`,
-		);
-	}
-	if (mismatched.length) {
-		logger.warn(
-			`The defaultValues do not match what the form declares, so those fields start without a default: ${listed(mismatched).join(', ')}.`,
-		);
-	}
-	return omitPaths(
-		defaults,
-		issues.map((issue) =>
-			(issue.path ?? []).map((segment) => (typeof segment === 'object' ? segment.key : segment)),
-		),
-	);
-}
-
 type Verdict = FormValidateResult['outcome'] | 'failed';
 
 /**
@@ -217,9 +174,11 @@ const sameSteps = (a: readonly FormStepState[], b: readonly FormStepState[]): bo
  * the application's own if the form was bound to one, after `container.submit()` passes and before the submit
  * actions: a mismatch is a broken element contract, so it fails the submission with a form-level `valueMismatch`
  * issue (`params.path`) and `onSubmit` never receives the values. That check is what makes `TValues`, the type of the
- * form's config, true of what the callbacks receive. `defaults` are checked against a partial of the same schema once:
- * a field whose default is not the value it declares, or cannot be checked, starts without one, and a warning or an error names its path, so a form
- * is never kept from rendering by what the application gave it.
+ * form's config, true of what the callbacks receive. `defaults` are checked against a partial of the same schema, and
+ * then again the values the form starts with, the config's own defaults merged under them: a field whose default is not
+ * the value it declares, or cannot be checked, starts without it, and a warning or an error names its path, so a form
+ * is never kept from rendering by what the application or the config gave it. A dropped `defaults` entry falls back to
+ * the config's default, and a dropped config default to the `defaults` entry.
  *
  * The values type is read from the config's brand ({@link ValuesBrand}), so only a normalized config can name one. A config
  * that is not normalized (the second signature) has none, its callbacks take {@link FormValues}, and naming a type for
@@ -249,11 +208,10 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	const { engine, config, host, onSubmit, onChange, onAction, onActionResults, navigate = defaultNavigate } = options;
 	const derivedSchema = engine.submissionSchema(config);
 	const appSchema = getNormalizedFormValues(config);
-	const defaults = withoutMismatchedDefaults(derivedSchema, options.defaults ?? {});
 	const container = createFormStateContainer({
 		config,
 		registry: engine.validations,
-		defaults: collectInitialValues(flattenStepElements(config.steps), defaults),
+		defaults: collectStartValues(engine, config, options.defaults),
 		snapshot: options.snapshot,
 	});
 	async function reportResults(

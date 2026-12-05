@@ -59,7 +59,7 @@ import {
 } from './types.js';
 import { createAsyncValidationHandler } from './async/handler.js';
 import { relateValidation } from './relations.js';
-import { isEmpty } from './empty.js';
+import { isBlank } from './empty.js';
 
 /** The options that are set, or `undefined` when none is. */
 function definedParams(options: Record<string, unknown>): Record<string, unknown> | undefined {
@@ -104,7 +104,7 @@ export const defaultValidations: readonly AnyValidationRegistration[] = [
 		category: 'generic',
 		handler: (rule: RequiredRule) =>
 			z.unknown().check(
-				z.refine((val) => !isEmpty(val), {
+				z.refine((val) => !isBlank(val), {
 					message: rule.message,
 				}),
 			),
@@ -112,18 +112,38 @@ export const defaultValidations: readonly AnyValidationRegistration[] = [
 	{
 		$type: 'minLength',
 		schema: MinLengthRuleSchema,
-		metadata: { name: 'Minimum length', description: 'The text has at least `value` characters.' },
+		metadata: {
+			name: 'Minimum length',
+			description: 'The text has at least `value` characters, counted after trimming when `trim` is set.',
+		},
 		category: 'string',
-		params: (rule: MinLengthRule) => ({ minLength: rule.value }),
-		handler: (rule: MinLengthRule) => z.string().check(z.minLength(rule.value, rule.message)),
+		params: (rule: MinLengthRule) => definedParams({ minLength: rule.value, trim: rule.trim }),
+		handler: (rule: MinLengthRule) =>
+			z
+				.string()
+				.check(
+					rule.trim
+						? z.refine((value) => value.trim().length >= rule.value, rule.message)
+						: z.minLength(rule.value, rule.message),
+				),
 	},
 	{
 		$type: 'maxLength',
 		schema: MaxLengthRuleSchema,
-		metadata: { name: 'Maximum length', description: 'The text has at most `value` characters.' },
+		metadata: {
+			name: 'Maximum length',
+			description: 'The text has at most `value` characters, counted after trimming when `trim` is set.',
+		},
 		category: 'string',
-		params: (rule: MaxLengthRule) => ({ maxLength: rule.value }),
-		handler: (rule: MaxLengthRule) => z.string().check(z.maxLength(rule.value, rule.message)),
+		params: (rule: MaxLengthRule) => definedParams({ maxLength: rule.value, trim: rule.trim }),
+		handler: (rule: MaxLengthRule) =>
+			z
+				.string()
+				.check(
+					rule.trim
+						? z.refine((value) => value.trim().length <= rule.value, rule.message)
+						: z.maxLength(rule.value, rule.message),
+				),
 	},
 	{
 		$type: 'email',

@@ -793,3 +793,86 @@ describe('accept and hasMatching', () => {
 		expect(seen).toEqual([{ trigger: 'commit', debounce: 5 }]);
 	});
 });
+
+describe('the logger and a cancelled run', () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	/** A `draft` action that stops with an `AbortError` when its signal aborts while it waits, as a save over `fetch` does. */
+	function setupAbortable() {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+		const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		const results: ActionDispatchResult[] = [];
+		const ended: string[] = [];
+		const draft: ActionRegistration<{ id: string; $type: 'draft' }, Context> = {
+			$type: 'draft',
+			schema: z.object({}),
+			metadata: { name: 'Draft' },
+			execute: ({ signal }) =>
+				new Promise((resolve, reject) => {
+					const timer = setTimeout(() => {
+						ended.push('saved');
+						resolve({ success: true });
+					}, 800);
+					signal.addEventListener(
+						'abort',
+						() => {
+							clearTimeout(timer);
+							ended.push('aborted');
+							reject(new DOMException('Aborted', 'AbortError'));
+						},
+						{ once: true },
+					);
+				}),
+		};
+		const registry = createRegistry('Action', [draft]);
+		const dispatcher = new ActionDispatcher<Context>(registry, {
+			onResults: (batch) => void results.push(...batch),
+		});
+		const parsed = parseActions(
+			registry,
+			[{ id: 'draft', $type: 'draft', triggers: [{ trigger: 'change', debounce: 100 }] }],
+			{
+				triggers,
+			},
+		);
+		if (!parsed.success) throw new Error('the entry did not parse');
+		const type = () => dispatcher.dispatch({ actions: parsed.data, trigger: 'change', context: {} });
+		return { dispatcher, results, ended, type, warn, error };
+	}
+
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	test('Scenario: a run a newer run of the same entry aborts is cancelled, and the logger reports no failure for it', async () => {
+		const { results, ended, type, warn, error } = setupAbortable();
+
+		await type();
+		await vi.advanceTimersByTimeAsync(400);
+		await type();
+		await vi.advanceTimersByTimeAsync(2000);
+
+		expect(ended).toEqual(['aborted', 'saved']);
+		expect(results.map((result) => result.status)).toEqual(['succeeded']);
+		expect(warn).not.toHaveBeenCalled();
+		expect(error).not.toHaveBeenCalled();
+	});
+
+	test('a run that cancel() aborts is cancelled, and the logger reports no failure for it', async () => {
+		const { dispatcher, results, ended, type, warn } = setupAbortable();
+
+		await type();
+		await vi.advanceTimersByTimeAsync(200);
+		dispatcher.cancel();
+		await vi.advanceTimersByTimeAsync(2000);
+
+		expect(ended).toEqual(['aborted']);
+		expect(results).toEqual([]);
+		expect(warn).not.toHaveBeenCalled();
+	});
+});

@@ -167,6 +167,36 @@ test('typing into a row survives a sibling being added', async () => {
 	expect(document.activeElement).toBe(first);
 });
 
+test('a row added on the client starts its field from the child default', async () => {
+	const host = document.createElement('div');
+	document.body.append(host);
+	const config = engine.validateForm({
+		id: 'roles',
+		steps: [
+			{
+				id: 'main',
+				title: 'Main',
+				elements: [
+					{
+						$type: 'arrayElements',
+						name: 'members',
+						label: 'Members',
+						elements: [
+							{ $type: 'input', name: 'name', label: 'Name' },
+							{ $type: 'input', name: 'role', label: 'Role', defaultValue: 'Viewer' },
+						],
+					},
+				],
+			},
+		],
+	});
+	createRoot(host).render(FormRenderer({ config, engine }));
+	const arrayHost = host.querySelector('se-form-array') as SeFormArray;
+	await expect.poll(() => new FormController(arrayHost).container).toBeTruthy();
+	host.querySelector<HTMLElement>('.se-form-array__add')!.click();
+	await expect.poll(() => host.querySelector<HTMLInputElement>('input[name="members.0.role"]')?.value).toBe('Viewer');
+});
+
 function createMeta(titles: string[]): FormMeta {
 	return { id: 'wizard', steps: titles.map((title, index) => ({ id: `step-${index}`, title })) };
 }

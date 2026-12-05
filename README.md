@@ -113,6 +113,8 @@ Each section of the docs starts with its installation and a quick start that run
 - [Forms React](https://schema-engine.com/docs/forms-react/getting-started): a form with widgets of your own.
 - [Forms Radiant](https://schema-engine.com/docs/forms-radiant/getting-started): a form with the Radiant elements.
 
+To try unreleased work, install a canary: every push to `next` with a pending changeset and a passing CI run publishes the packages under the `canary` dist-tag (`pnpm add @schema-engine/forms@canary`). See [CONTRIBUTING.md](./CONTRIBUTING.md#canary-builds).
+
 ---
 
 ## Documentation

@@ -29,11 +29,18 @@ describe('AutoSavePlugin', () => {
 		test('should validate auto-save action with all optional fields', () => {
 			const fullAction = {
 				description: 'Auto-save form data',
-				storageKey: 'custom_key',
 				includeSensitive: true,
 			};
 
 			expect(AutoSaveActionSchema.parse(fullAction)).toEqual(fullAction);
+		});
+
+		test('has no storageKey option: a form has one draft, at the key of the plugin', () => {
+			expect(Object.keys(AutoSaveActionSchema.shape)).toEqual(['description', 'includeSensitive']);
+		});
+
+		test('ignores a leftover storageKey: the draft goes to the form key', () => {
+			expect(AutoSaveActionSchema.parse({ storageKey: 'contact-draft' })).toEqual({ includeSensitive: false });
 		});
 
 		test('should default includeSensitive to false', () => {
@@ -206,42 +213,10 @@ describe('AutoSavePlugin', () => {
 			});
 		});
 
-		test('should use custom storage key', async () => {
-			const plugin = autoSavePlugin({ storage: mockStorage });
-
-			const action: AutoSaveAction = {
-				id: 'test-autosave',
-				$type: 'auto_save',
-				enabled: true,
-				storageKey: 'custom_storage_key',
-			};
-
-			const context = createMockBuilderContext(action, {
-				formData: {
-					field1: 'value1',
-					name: 'John',
-					email: 'john@example.com',
-					preferences: { theme: 'dark' },
-					password: 'secret123',
-				},
-			});
-
-			await plugin.execute(context);
-
-			const savedData = mockStorage.getStoredData('custom_storage_key');
-			expect(savedData).toEqual({
-				field1: 'value1',
-				name: 'John',
-				email: 'john@example.com',
-				preferences: { theme: 'dark' },
-			});
-			expect(mockStorage.getStoredData('autosave_test-form')).toBeUndefined();
-		});
-
 		test('should use custom storage key generator', async () => {
 			const plugin = autoSavePlugin({
 				storage: mockStorage,
-				getStorageKey: (context) => `generated_${context.formId}_${context.currentStep}`,
+				getStorageKey: (formId) => `generated_${formId}`,
 			});
 
 			const action: AutoSaveAction = {
@@ -262,48 +237,13 @@ describe('AutoSavePlugin', () => {
 
 			await plugin.execute(context);
 
-			const savedData = mockStorage.getStoredData('generated_test-form_0');
+			const savedData = mockStorage.getStoredData('generated_test-form');
 			expect(savedData).toEqual({
 				field1: 'value1',
 				name: 'John',
 				email: 'john@example.com',
 				preferences: { theme: 'dark' },
 			});
-		});
-
-		test('should prefer action storageKey over generator', async () => {
-			const plugin = autoSavePlugin({
-				storage: mockStorage,
-				getStorageKey: (context) => `generated_${context.formId}`,
-			});
-
-			const action: AutoSaveAction = {
-				id: 'test-autosave',
-				$type: 'auto_save',
-				enabled: true,
-				storageKey: 'action_key',
-			};
-
-			const context = createMockBuilderContext(action, {
-				formData: {
-					field1: 'value1',
-					name: 'John',
-					email: 'john@example.com',
-					preferences: { theme: 'dark' },
-					password: 'secret123',
-				},
-			});
-
-			await plugin.execute(context);
-
-			const savedData = mockStorage.getStoredData('action_key');
-			expect(savedData).toEqual({
-				field1: 'value1',
-				name: 'John',
-				email: 'john@example.com',
-				preferences: { theme: 'dark' },
-			});
-			expect(mockStorage.getStoredData('generated_test-form')).toBeUndefined();
 		});
 
 		test('should filter sensitive data by default', async () => {

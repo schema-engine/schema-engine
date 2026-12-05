@@ -177,7 +177,7 @@ describe('the forms example pages', () => {
 	test('a wizard blocks Next on an invalid step, keeps values across steps and submits from the last', async () => {
 		await open(wizardPath);
 		const form = react();
-		const next = form.getByRole('button', { name: 'Next' });
+		const next = form.getByRole('button', { name: 'Next', exact: true });
 
 		await next.click();
 		await pwExpect(form.locator('input[name="email"]')).toHaveAttribute('aria-invalid', 'true');
@@ -194,14 +194,14 @@ describe('the forms example pages', () => {
 		await next.click();
 		await pwExpect(form.locator('select[name="role"]')).toBeVisible();
 
-		await form.getByRole('button', { name: 'Previous' }).click();
+		await form.getByRole('button', { name: 'Previous', exact: true }).click();
 		await pwExpect(form.locator('input[name="email"]')).toHaveValue('ada@example.com');
 		await pwExpect(form.locator('input[name="password"]')).toHaveValue('correct horse battery');
 
 		await next.click();
 		await form.locator('input[name="name"]').fill('Ada Lovelace');
 		await form.locator('select[name="role"]').selectOption('designer');
-		await form.getByRole('button', { name: 'Submit' }).click();
+		await form.getByRole('button', { name: 'Submit', exact: true }).click();
 		await expectNotice('Account created. Welcome aboard.');
 		await pwExpect(form.locator('[aria-invalid="true"]')).toHaveCount(0);
 		await expectNoReload(wizardPath);
@@ -210,7 +210,7 @@ describe('the forms example pages', () => {
 	test('a branching survey skips its follow-up step for a good answer and opens it for a poor one', async () => {
 		await open(surveyPath);
 		const form = react();
-		const next = form.getByRole('button', { name: 'Next' });
+		const next = form.getByRole('button', { name: 'Next', exact: true });
 
 		await form.locator('input[name="name"]').fill('Ada Lovelace');
 		await form.locator('select[name="satisfaction"]').selectOption('great');
@@ -218,7 +218,7 @@ describe('the forms example pages', () => {
 		await pwExpect(form.locator('textarea[name="comments"]')).toBeVisible();
 		await pwExpect(form.locator('select[name="reason"]')).toHaveCount(0);
 
-		await form.getByRole('button', { name: 'Previous' }).click();
+		await form.getByRole('button', { name: 'Previous', exact: true }).click();
 		await form.locator('select[name="satisfaction"]').selectOption('poor');
 		await next.click();
 		await pwExpect(form.locator('select[name="reason"]')).toBeVisible();
@@ -289,7 +289,7 @@ describe('the forms example pages', () => {
 		await page.locator(`#docs-sidebar a[href="${wizardPath}"]:visible`).first().click();
 		await page.waitForURL(`**${wizardPath}`);
 		await waitForHydration(page);
-		await react().getByRole('button', { name: 'Next' }).click();
+		await react().getByRole('button', { name: 'Next', exact: true }).click();
 		await pwExpect(react().locator('input[name="email"]')).toHaveAttribute('aria-invalid', 'true');
 
 		await page.goBack();

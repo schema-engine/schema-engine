@@ -98,13 +98,15 @@ export const contact = engine.defineForm({
 | ------------------- | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
 | `submit`            | `endpoint` (required), `method` (`POST`, `PUT`, `PATCH`), `successMessage`, `errorMessage`, `redirectUrl`   | `form_submit`                                 |
 | `show_notification` | `message` (required), `variant` (`success`, `error`, `warning`, `info`), `duration` in ms (0 keeps it open) | `form_submit_success`, `form_submit_error`    |
-| `auto_save`         | `storageKey`, `includeSensitive`                                                                            | `form_change`, debounced by 800 ms            |
+| `auto_save`         | `includeSensitive`                                                                                          | `form_change`, debounced by 800 ms            |
 | `gtm_event`         | `eventName` (required), `eventData`, `includeFormData`                                                      | `form_submit`, `form_submit_success`          |
 | `reset`             | `confirmMessage` (needs a `confirm` function)                                                               | `form_submit_success`                         |
 
 Every entry also takes `id`, `description`, `enabled` and `triggers`. The engine checks `id`, `enabled` and `triggers` itself, so a registration's schema lists an action's own options only.
 
 The `submit` action returns its `redirectUrl` in its result. Once the whole submission succeeded (every submit action and `onSubmit`), the runtime calls `navigate` with the last `redirectUrl` a successful submit action set. It defaults to `location.assign` in a browser and does nothing on a server; pass `navigate` to the renderer to use your router instead. Auto-save writes the form's values to browser storage on each trigger it answers, with `form_change` here, debounced by 800 ms: it saves once the user stops changing values, with the newest values. Its storage's `save(key, data, { signal })` receives a signal that aborts when a newer save supersedes it or the form is reset, so a remote save can stop early. Saves of one entry never overlap, so the last change is the one stored whether or not the storage honours the signal. The `reset` action removes the draft under the default key, `autosave_<formId>`, which is where `auto_save` writes without a `storageKey`. An entry with a `storageKey` of its own writes elsewhere and a `reset` does not remove it, so leave the option out of a form that resets, or pass `clearDraft` to `formResetPlugin`.
+
+A form has one draft, at `autosave_<formId>`, and a `reset` removes it once any save still writing has finished. Another key is a registration option, not an entry option: `autoSavePlugin({ getStorageKey })` and `formResetPlugin({ getStorageKey })` take the same `(formId) => key` function, and `createBrowserActionRegistrations({ getStorageKey })` passes it to both so the reset cannot remove a different key than the auto-save writes. `formResetPlugin({ clearDraft })` replaces the removal as a whole.
 
 ## Triggers
 
