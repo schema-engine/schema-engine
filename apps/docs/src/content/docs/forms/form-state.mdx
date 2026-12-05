@@ -202,7 +202,7 @@ export function LoadedProfile({
 
 `onChange`, `useWatch` and live reads stay `FormValues`: live values hold excluded and unfinished data. `defaultValues` take `DefaultValuesOf` (exported by `@schema-engine/forms`): the values type with every key optional at every depth and an empty value allowed in place of any leaf field. The rows of a list are as the values type has them: an optional scalar row may be empty, and the rows of a field whose declared value is a list (a checkbox group) may not.
 
-The type of a choice field (select, combobox, radio, checkbox group) is the union its declaration returns, such as `string | number | Array<string | number>` for a select, not the literal values of its `options`: a registration declares one value type for every configuration, and a function of the config cannot be read back at the type level. The runtime check is exact; narrow it in the application, as the example above does for `stars`.
+The type of a choice field (select, combobox, radio, checkbox group) is the union its declaration returns, such as `string | number | Array<string | number>` for a select, not the literal values of its `options`: a registration declares one value type for every configuration, and a function of the config cannot be read back at the type level. The runtime check is exact; narrow it in the application, as the example above does for `stars`. It takes only an option that is not `disabled`: a submission with a disabled option fails, and a `defaultValues` entry naming one is dropped with a warning.
 
 ## Reset
 

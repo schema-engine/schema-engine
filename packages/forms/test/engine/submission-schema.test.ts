@@ -8,6 +8,12 @@ import { issuePath } from '@/engine/submission-schema';
 import { createFormStateContainer } from '@/state-container/create-form-state-container';
 import { defineInput, defineStatic } from '@/types';
 import { BaseFieldSchema } from '@/schemas/base-field';
+import {
+	CheckboxGroupElementContract,
+	ComboboxElementContract,
+	RadioElementContract,
+	SelectElementContract,
+} from '@/default-elements';
 
 const text = defineInput({
 	$type: 'text',
@@ -415,6 +421,56 @@ describe('engine.submissionSchema', () => {
 					properties: { children: { type: 'array', items: { $ref: '#/$defs/embedded-1/$defs/node' } } },
 				},
 			},
+		});
+	});
+});
+
+describe('the value of a choice field', () => {
+	const options = createFormEngine({
+		elements: [
+			SelectElementContract,
+			ComboboxElementContract,
+			RadioElementContract,
+			CheckboxGroupElementContract,
+		].map((contract) => ({ ...contract, render: () => null })),
+	});
+	const schemaOf = (element: Element) =>
+		options.submissionSchema(
+			options.validateForm({ id: 'f', steps: [{ id: 's', title: 'S', elements: [element] }] }),
+		);
+	/** The paths of the issues `schema` (the submission schema or its `partial`) reports for `value`, `[]` when it passes. */
+	const issuesAt = (schema: { '~standard': { validate: (value: unknown) => unknown } }, value: unknown) =>
+		((schema['~standard'].validate(value) as StandardSchemaV1.Result<unknown>).issues ?? []).map(issuePath);
+	const plan = [
+		{ value: 'a', label: 'A' },
+		{ value: 'b', label: 'B', disabled: true },
+	];
+
+	test.each([
+		{ element: 'select', chosen: (value: string) => value, at: 'plan' },
+		{ element: 'combobox', chosen: (value: string) => value, at: 'plan' },
+		{ element: 'radio', chosen: (value: string) => value, at: 'plan' },
+		{ element: 'checkbox-group', chosen: (value: string) => [value], at: 'plan.0' },
+	])('a disabled option is not a valid submitted value, nor an initial one ($element)', ({ element, chosen, at }) => {
+		const schema = schemaOf({ $type: element, name: 'plan', options: plan });
+
+		expect(issuesAt(schema, { plan: chosen('b') })).toEqual([at]);
+		expect(issuesAt(schema, { plan: chosen('a') })).toEqual([]);
+		expect(issuesAt(schema.partial, { plan: chosen('b') })).toEqual(['plan']);
+		expect(issuesAt(schema.partial, { plan: chosen('a') })).toEqual([]);
+	});
+
+	test('a select whose every option is disabled accepts no option, and only its empty value when optional', () => {
+		const schema = schemaOf({
+			$type: 'select',
+			name: 'plan',
+			options: [{ value: 'a', label: 'A', disabled: true }],
+		});
+
+		expect(issuesAt(schema, { plan: 'a' })).toEqual(['plan']);
+		expect(issuesAt(schema, { plan: '' })).toEqual([]);
+		expect(schema['~standard'].jsonSchema.input({ target: 'draft-2020-12' })).toMatchObject({
+			properties: { plan: { anyOf: expect.arrayContaining([{ not: {} }]) } },
 		});
 	});
 });

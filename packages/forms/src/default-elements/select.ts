@@ -1,6 +1,7 @@
 import * as z from 'zod/mini';
 import { BaseFieldSchema } from '../schemas/base-field.js';
 import { defineInputContract } from './define-contract.js';
+import { optionValue } from './option-value.js';
 
 export const SelectOptionSchema = z.object({
 	value: z.union([z.string(), z.number()]),
@@ -25,11 +26,11 @@ export type SelectOption = z.infer<typeof SelectOptionSchema>;
 export type SelectFieldExtension = z.infer<typeof SelectFieldExtensionSchema>;
 export type SelectFieldConfig = z.infer<typeof SelectFieldConfigSchema>;
 
-/** The value a select writes: the value of the chosen option, as the option declares it, or a list of them with `multiple`. */
+/** The value a select writes: the value of the chosen option, as the option declares it, or a list of them with `multiple` ({@link optionValue}). */
 export const selectFieldValue = (
 	config: Pick<SelectFieldConfig, 'options' | 'multiple'>,
 ): z.ZodMiniType<string | number | Array<string | number>> => {
-	const option = z.literal(config.options.map((choice) => choice.value));
+	const option = optionValue(config.options);
 	return config.multiple ? z.array(option) : option;
 };
 

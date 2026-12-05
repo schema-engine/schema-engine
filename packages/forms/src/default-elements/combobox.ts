@@ -1,6 +1,7 @@
 import * as z from 'zod/mini';
 import { BaseFieldSchema } from '../schemas/base-field.js';
 import { defineInputContract } from './define-contract.js';
+import { optionValue } from './option-value.js';
 
 export const ComboboxOptionSchema = z.object({
 	value: z.union([z.string(), z.number()]),
@@ -24,11 +25,11 @@ export type ComboboxOption = z.infer<typeof ComboboxOptionSchema>;
 export type ComboboxFieldExtension = z.infer<typeof ComboboxFieldExtensionSchema>;
 export type ComboboxFieldConfig = z.infer<typeof ComboboxFieldConfigSchema>;
 
-/** The value a combobox writes: the value of the chosen option, as the option declares it, or a list of them with `multiple`. */
+/** The value a combobox writes: the value of the chosen option, as the option declares it, or a list of them with `multiple` ({@link optionValue}). */
 export const comboboxFieldValue = (
 	config: Pick<ComboboxFieldConfig, 'options' | 'multiple'>,
 ): z.ZodMiniType<string | number | Array<string | number>> => {
-	const option = z.literal(config.options.map((choice) => choice.value));
+	const option = optionValue(config.options);
 	return config.multiple ? z.array(option) : option;
 };
 
