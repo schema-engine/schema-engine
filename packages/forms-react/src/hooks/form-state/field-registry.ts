@@ -133,6 +133,16 @@ interface Visit {
 	confirmed: boolean;
 }
 
+/**
+ * The element that is focused in the tree `node` belongs to, which is the shadow root's when the node is in one.
+ *
+ * @remarks `document.activeElement` is the shadow host there, so comparing a target with it never says the window lost focus.
+ */
+function activeIn(node: Node): Element | null {
+	const root = node.getRootNode();
+	return root instanceof Document || root instanceof ShadowRoot ? root.activeElement : null;
+}
+
 function firstInDocument(elements: readonly HTMLElement[]): HTMLElement | undefined {
 	return elements
 		.filter((element) => element.isConnected)
@@ -422,7 +432,7 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 			if (settling?.listener === listener) return;
 			if (visit ? visit.path !== path : dropped === listener) return;
 			const { relatedTarget: next, target } = event;
-			if (next === null && target instanceof Node && target.ownerDocument?.activeElement === target) return;
+			if (next === null && target instanceof Node && activeIn(target) === target) return;
 			const document = next instanceof Node ? next.ownerDocument : null;
 			const stays = document !== null && next instanceof Node && next.isConnected && next !== document.body;
 			if (!stays) return leave(visit ?? { path, listener, entered: false, confirmed: false });
