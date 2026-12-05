@@ -27,7 +27,8 @@ export interface DependencyIndex {
 	 *
 	 * @remarks
 	 * References come back as authored, because what they mean depends on where the field is: a bare name
-	 * is a sibling of the field and a dotted one is a position. Resolve them with `resolveFieldRef` against
+	 * is a sibling of the field, a dotted one is a position and one that starts with `$.` is anchored at
+	 * the root. Resolve them with `resolveFieldRef` against
 	 * the field's path as it is when the question is asked.
 	 */
 	referencesOf(path: string): readonly string[];

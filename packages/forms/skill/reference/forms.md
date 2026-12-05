@@ -100,7 +100,7 @@ Form-level keys: `view` (a registered recipe, optional for a one-step form), `va
 
 ## Constraints
 
-A constraint is `{ field, operator, value, $type }` on an element. `field` resolves against the carrying element: a bare name is a sibling in its parent (inside `contacts.0.email` it means `contacts.0.<field>`, inside group `address` it means `address.<field>`), a dotted name is a path from the root, and `$.name` anchors at the root, the one way a group or row child names a top-level field. `validateForm` warns once for a source where the form declares no field, and refuses a `value` the source's value schema could never hold (`equals: 'true'` on a checkbox, an option a select lacks).
+A constraint is `{ field, operator, value, $type }` on an element. `field` resolves against the element that declares it: a bare name is a sibling in its parent (inside `contacts.0.email` it means `contacts.0.<field>`, inside group `address` it means `address.<field>`), a dotted name is a path from the root, and `$.name` anchors at the root, the one way a group or row child names a top-level field. `validateForm` warns once for a source where the form declares no field, and refuses a `value` the source's value schema could never hold (`equals: 'true'` on a checkbox, an option a select lacks).
 
 - `operator`, each with one meaning; items compare strictly (`1` is not `'1'`) and each `not_` operator is the exact opposite of its positive one, so an absent source value holds for `not_equals`, `not_in` and `not_contains`:
     - `equals`, `not_equals`: same kind as the source; two lists are equal when they hold the same items in any order. No one-item unwrap: on a checkbox group or multiple select use `contains`.

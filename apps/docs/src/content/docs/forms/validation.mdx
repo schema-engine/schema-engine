@@ -165,12 +165,12 @@ The declaring field's own value comes first in the comparison, then each entry o
 | `exactlyOne`         | exactly one value is filled                           |
 | `allOrNone`          | all values are filled, or none are                    |
 
-| Option               | Default  | Description                                                                                                                                            |
-| -------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `fields`             | required | References to compare against, resolved relative to the declaring field. A dotted reference is absolute from the form root                             |
-| `includeSelf`        | `true`   | Whether the declaring field's value participates, first in the list                                                                                    |
-| `as`                 | `'auto'` | Comparison basis: `string`, `number`, `date`, `boolean` or `auto`                                                                                      |
-| `skipWhenIncomplete` | `true`   | Stay quiet while any participating value is empty. Ignored by `atLeastOne`, `exactlyOne` and `allOrNone`, which exist to fire on a partly filled group |
+| Option               | Default  | Description                                                                                                                                                |
+| -------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fields`             | required | References to compare against, resolved relative to the declaring field. A dotted reference is absolute from the form root, and `$.name` is anchored at it |
+| `includeSelf`        | `true`   | Whether the declaring field's value participates, first in the list                                                                                        |
+| `as`                 | `'auto'` | Comparison basis: `string`, `number`, `date`, `boolean` or `auto`                                                                                          |
+| `skipWhenIncomplete` | `true`   | Stay quiet while any participating value is empty. Ignored by `atLeastOne`, `exactlyOne` and `allOrNone`, which exist to fire on a partly filled group     |
 
 Ordering reads left to right with the declaring field first, so "this date must be after that one" is `descending`. A cross-field rule re-runs when a field it reads changes, not only when its own field is validated, so correcting a password clears the mismatch on the confirmation. The error surfaces once the dependent field has been touched or the form submitted, so typing a password does not light up a confirmation nobody has reached.
 

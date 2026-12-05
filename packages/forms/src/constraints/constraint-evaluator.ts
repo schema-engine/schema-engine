@@ -2,6 +2,7 @@ import type { ReadonlyConstraint } from '../schemas/index.js';
 import { getValueAtPath } from '../lib/path-values.js';
 import { resolveFieldRef } from '../lib/field-ref.js';
 import { isEmpty } from '../schemas/validation/empty.js';
+import { readsAsNumber } from '../schemas/base-field.js';
 
 /**
  * Result from evaluating constraint logic
@@ -91,7 +92,7 @@ function contains(watched: unknown, item: unknown): boolean {
  */
 function toNumber(value: unknown): number {
 	if (typeof value === 'number') return value;
-	if (typeof value === 'string' && value.trim() !== '') return Number(value);
+	if (typeof value === 'string' && readsAsNumber(value)) return Number(value);
 	return Number.NaN;
 }
 

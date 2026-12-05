@@ -54,8 +54,8 @@ Each operator has one meaning. What it reads of the source field, and the kind o
 
 | Operator                    | Source value | `value`                            | Holds when                                                                                                                                      |
 | --------------------------- | ------------ | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `equals`                    | any          | an item, `null` or a list of items | The two are strictly equal. Two lists are equal when they hold the same items, in any order                                                     |
-| `not_equals`                | any          | an item, `null` or a list of items | `equals` does not hold                                                                                                                          |
+| `equals`                    | as `value`   | an item, `null` or a list of items | The two are strictly equal. Two lists are equal when they hold the same items, in any order                                                     |
+| `not_equals`                | as `value`   | an item, `null` or a list of items | `equals` does not hold                                                                                                                          |
 | `in`                        | one value    | a list                             | The source value is one of the list                                                                                                             |
 | `not_in`                    | one value    | a list                             | `in` does not hold                                                                                                                              |
 | `contains`                  | text or list | an item                            | The source text contains `value` as a substring, or the source list holds `value` as an item                                                    |
@@ -103,26 +103,7 @@ The club field shows while sports is chosen, whatever else is. `contains_any: ['
 
 `validateForm` refuses a constraint whose operator does not read the kind of value its source field holds, when the field's registration says it: `equals` and `not_equals` with one value, `in`, `not_in` and the comparisons on a list field; `contains_any`, `contains_all`, and `equals` and `not_equals` with a list, on a one-value field; and `contains` and `not_contains` on a number or boolean field. The issue is at the constraint's `operator` and names the operator to use. It also refuses a `value` of the wrong kind for its operator, such as `in` with one value or `contains` with a list, at the constraint's `value`.
 
-Last, it refuses a `value` the source field could never hold, checked against the field's own value schema (the registration's `value`, as the [submission schema](/docs/forms/form-state) reads it): `equals: 'true'` on a checkbox, which holds `true` or `false`, or `in: ['golf']` on a select with no `golf` option. `equals` and `not_equals` check the value, `in` and `not_in` each item, and on a list field `contains`, `contains_any` and `contains_all` each item; `contains` on a text field takes text. `''` and `null` always pass, since an optional field may hold them. A field whose value schema cannot answer (it throws, or validates asynchronously) is not checked. The issue is at the `value`, or at the item, and names the operator and the field.
-
-## Migrating from 0.7
-
-The operators changed meaning in 0.8, so that each has one:
-
-| 0.7                                                         | 0.8                            |
-| ----------------------------------------------------------- | ------------------------------ |
-| `contains: ['sales', 'partnership']` (is one of)            | `in: ['sales', 'partnership']` |
-| `not_contains: ['admin']` (is not one of)                   | `not_in: ['admin']`            |
-| `equals: 'sports'` on a checkbox group holding `['sports']` | `contains: 'sports'`           |
-
-`validateForm` refuses the first two forms, and the third on a field whose registration says it holds a list. One change it cannot catch, since `contains` is valid on a list field: 0.7 read a one-item list as its item, so `contains: 'sp'` held for `['sports']` as a substring, and now asks for the item `'sp'`. Check `contains` on list fields for a substring.
-
-Edge results that changed:
-
-- `not_contains` holds for an object source value (it did not), and checks a source list of any length item by item (a list of two or more items never matched before).
-- `contains` no longer reads a number as text, so `contains: '2'` does not hold for `123`.
-- `greater_than` and `less_than` no longer read `''`, `null`, `[]` or `false` as `0`, so `less_than: 18` no longer holds for an empty field.
-- `equals: {...}`, `greater_than: 'abc'` and other values no source could match are refused.
+Last, it refuses a `value` the source field could never hold, checked against the field's own value schema (the registration's `value`, as the [submission schema](/docs/forms/form-state) reads it): `equals: 'true'` on a checkbox, which holds `true` or `false`, or `in: ['golf']` on a select with no `golf` option. `equals` and `not_equals` check the value, `in` and `not_in` each item, and on a list field `contains`, `not_contains`, `contains_any` and `contains_all` each item; `contains` and `not_contains` on a text field take text. `''` and `null` pass where they are compared with the field's whole value (`equals` and `not_equals`, and each item of `in` and `not_in`), since an optional field may hold them; an item asked of a list field is checked even when it is empty. A field whose value schema cannot answer (it throws, or validates asynchronously) is not checked. The issue is at the `value`, or at the item, and names the operator and the field.
 
 ## Effects
 
@@ -167,17 +148,36 @@ A step takes `constraints` too, restricted to `show` and `hide`: enabling, disab
 
 ## Which field `field` names
 
-`field` resolves against the element that carries the constraint, by three rules:
+`field` resolves against the element that declares the constraint, by three rules:
 
-| `field`           | Resolves to                                                                   | Written on `address.city` | Written on `contacts.0.email` |
-| ----------------- | ----------------------------------------------------------------------------- | ------------------------- | ----------------------------- |
-| `country` (bare)  | A sibling: the field of that name next to the carrying element, in its parent | `address.country`         | `contacts.0.country`          |
-| `billing.country` | A path from the form root, since it has a dot                                 | `billing.country`         | `billing.country`             |
-| `$.country`       | The root anchor: the path after `$.`, from the form root                      | `country`                 | `country`                     |
+| `field`           | Resolves to                                                                    | Written on `address.city` | Written on `contacts.0.email` |
+| ----------------- | ------------------------------------------------------------------------------ | ------------------------- | ----------------------------- |
+| `country` (bare)  | A sibling: the field of that name next to the declaring element, in its parent | `address.country`         | `contacts.0.country`          |
+| `billing.country` | A path from the form root, since it has a dot                                  | `billing.country`         | `billing.country`             |
+| `$.country`       | The root anchor: the path after `$.`, from the form root                       | `country`                 | `country`                     |
 
-A rule authored once in an array row applies to each row on its own row. A bare name never leaves the parent, so a top-level element reaches a field inside the group `address` only by its dotted path, `address.country`, and a field inside a group or a row reaches a top-level field only with the anchor: `$.country`. `$` is the root in JSONPath, and no field may be named `$`. Cross-field validation rules (`relate`) resolve names the same way.
+A rule authored once in an array row applies to each row on its own row. A bare name never leaves the parent, so a top-level element reaches a field inside the group `address` only by its dotted path, `address.country`, and a field inside a group or a row reaches a top-level field only with the anchor: `$.country`. `$` is the root in JSONPath, and `validateForm` refuses a field name with a `$` segment (`$`, `address.$`); a value may still hold a `$` key. Cross-field validation rules (`relate`) resolve names the same way.
 
 `validateForm` logs a warning, once per form, for a constraint whose `field` resolves to a path where the form declares no field: such a constraint reads no value. It is a warning and not an issue, since a host may render a field the config does not declare, such as one drawn with React's `useFormField`. On a step, where a constraint reads only fields of earlier steps, it is an issue.
+
+## Migrating from 0.7
+
+The operators changed meaning in 0.8, so that each has one:
+
+| 0.7                                                         | 0.8                            |
+| ----------------------------------------------------------- | ------------------------------ |
+| `contains: ['sales', 'partnership']` (is one of)            | `in: ['sales', 'partnership']` |
+| `not_contains: ['admin']` (is not one of)                   | `not_in: ['admin']`            |
+| `equals: 'sports'` on a checkbox group holding `['sports']` | `contains: 'sports'`           |
+
+`validateForm` refuses the first two forms, and the third on a field whose registration says it holds a list. One change it cannot catch, since `contains` is valid on a list field: 0.7 read a one-item list as its item, so `contains: 'sp'` held for `['sports']` as a substring, and now asks for the item `'sp'`. Check `contains` on list fields for a substring.
+
+Edge results that changed:
+
+- `not_contains` holds for an object source value (it did not), and checks a source list of any length item by item (a list of two or more items never matched before).
+- `contains` no longer reads a number as text, so `contains: '2'` does not hold for `123`.
+- `greater_than` and `less_than` no longer read `''`, `null`, `[]` or `false` as `0`, so `less_than: 18` no longer holds for an empty field.
+- `equals: {...}`, `greater_than: 'abc'` and other values no source could match are refused.
 
 ## Where to go next
 

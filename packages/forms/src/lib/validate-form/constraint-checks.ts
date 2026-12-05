@@ -10,7 +10,7 @@ import { walkNamedElements } from '../field-scope.js';
 import { issueAt, type FormValidationIssue, type Path } from './issues.js';
 import type { ValidateFormOptions } from './options.js';
 import { fromSchemaIssues } from './schema-issues.js';
-import type { RetainedElement } from './parse-elements.js';
+import type { RetainedElement, RetainedStep } from './parse-elements.js';
 
 const ConstraintListSchema = z.array(ConstraintLogicSchema);
 
@@ -39,11 +39,14 @@ const SCALAR_TYPES = new Set(['string', 'number', 'integer', 'boolean']);
  * `undefined` when the registration does not say: no value schema, one with no JSON Schema or one that cannot be
  * written as one (its converter throws), or a JSON Schema that is none of the three, such as a union with `null`.
  */
-function valueKindOf(element: object, registry: ValidateFormOptions['elements']): ValueKind | undefined {
+function valueKindOf(
+	element: object,
+	registry: ValidateFormOptions['elements'],
+	schema: StandardSchemaV1 | undefined,
+): ValueKind | undefined {
 	const registration =
 		'$type' in element && typeof element.$type === 'string' ? registry.get(element.$type) : undefined;
 	if (containerKindOf(registration) === 'array') return 'list';
-	const schema = valueSchemaOf(element, registry);
 	let json: Record<string, unknown> | undefined;
 	try {
 		json = schema && valueJsonSchema(schema, 'input', { target: 'draft-2020-12' });
@@ -85,11 +88,6 @@ function kindMismatch({ field, operator, value }: ReadonlyConstraint, kind: Valu
 	return undefined;
 }
 
-interface CheckedStep {
-	readonly elements: readonly RetainedElement[];
-	readonly constraints?: readonly ReadonlyConstraint[];
-}
-
 /** Whether `schema` accepts `candidate`, or `undefined` when it cannot say synchronously (it throws, or is async). */
 function accepts(schema: StandardSchemaV1, candidate: unknown): boolean | undefined {
 	try {
@@ -113,8 +111,10 @@ const isEmptyValue = (value: unknown) => value === '' || value === null;
  *
  * @remarks
  * `equals` and `not_equals` check the value itself, `in` and `not_in` each item, and on a list field `contains`,
- * `contains_any` and `contains_all` each item, as a one-item list the field's schema accepts. Text `contains` takes
- * text. `''` and `null` always pass, since every optional field may hold them. A schema that cannot answer is skipped.
+ * `not_contains`, `contains_any` and `contains_all` each item, as a one-item list the field's schema accepts. On a text
+ * field `contains` and `not_contains` take text. `''` and `null` pass where they are compared with the field's whole
+ * value (`equals`, `not_equals`, and each item of `in` and `not_in`), since every optional field may hold them; an item
+ * asked of a list field is checked even when it is empty. A schema that cannot answer is skipped.
  */
 function valueIssues(
 	{ field, operator, value }: ReadonlyConstraint,
@@ -128,7 +128,7 @@ function valueIssues(
 			`Constraint '${operator}' reads '${field}', which can never hold ${JSON.stringify(candidate)}, so it never matches.`,
 		);
 	const check = (candidate: unknown, path: Path, wrap = false) =>
-		isEmptyValue(candidate) || accepts(schema, wrap ? [candidate] : candidate) !== false
+		(!wrap && isEmptyValue(candidate)) || accepts(schema, wrap ? [candidate] : candidate) !== false
 			? []
 			: [never(candidate, path)];
 	const items = (list: readonly unknown[], wrap: boolean) =>
@@ -174,29 +174,31 @@ const withoutRowIndexes = (path: string) =>
 		.filter((segment) => !/^\d+$/.test(segment))
 		.join('.');
 
+const configsOf = (step: RetainedStep) => step.elements.map(({ config }) => config);
+
+/** A constraint's source field as the checks read it: the kind of value it holds and its value schema. */
+interface SourceField {
+	readonly kind: ValueKind | undefined;
+	readonly schema: StandardSchemaV1 | undefined;
+}
+
 /**
- * The constraints that read no field, whose operator does not read the kind of value their source field holds, or
- * whose `value` the source field could never hold.
+ * The issues of constraints whose operator does not read the kind of value their source field holds
+ * ({@link kindMismatch}), or whose `value` the source field could never hold ({@link valueIssues}).
  *
  * @remarks
- * A source resolves as at run time ({@link resolveFieldRef}): a bare name is a sibling of the element that carries the
- * constraint, and a dotted name is absolute from the form root. Paths are read without row indexes, so a row's
- * constraint reads its own row's sibling, and `$.` anchors a name at the root. A source the config declares no field
- * for is a warning, logged once per form and message, not an issue: a host may render a field the config does not
- * declare (React's `useFormField`), and the constraint then reads it. A step constraint's is left to the step check,
- * which refuses it, since a step reads only fields of earlier steps. Then, where the registration says it: a list field (a checkbox group, a
- * multiple select, an array of rows) never answers `equals` or `not_equals` with one value, `in`, `not_in` or the
- * comparisons; a one-value field never answers `contains_any`, `contains_all`, or `equals` and `not_equals` with a
- * list; a number or boolean field never answers `contains` or `not_contains`. That is an issue at `operator`, and the
- * value is checked only when the operator fits ({@link valueIssues}). A constraint that fails its own schema is
- * skipped ({@link constraintSchemaIssues} reports it). Kinds and value schemas are read only for the fields a
- * constraint reads.
+ * A source resolves with {@link resolveFieldRef}, as at run time, and is looked up without row indexes, so a row's
+ * constraint finds its own row's sibling. One exception: the static walk gives a scalar array's item element the array's
+ * own path, so a bare name on it resolves beside the array, not inside the row. A source the config declares no field
+ * for is a warning, logged once per owner, form and message, not an issue: a host may render a field the config does
+ * not declare (React's `useFormField`), and the constraint then reads it. A step constraint's missing source is left to
+ * the step check, which refuses it. A constraint that fails its own schema is skipped ({@link constraintSchemaIssues}
+ * reports it), and kinds and value schemas are read only for the fields a constraint reads.
  */
 export function constraintSourceIssues(
-	form: { readonly id: string; readonly steps: readonly CheckedStep[] },
+	form: { readonly id: string; readonly steps: readonly RetainedStep[] },
 	{ elements: registry, owner }: Pick<ValidateFormOptions, 'elements' | 'owner'>,
 ): FormValidationIssue[] {
-	const { steps } = form;
 	const warned = warnedSources.get(owner) ?? new Set<string>();
 	warnedSources.set(owner, warned);
 	const warn = (message: string) => {
@@ -210,25 +212,20 @@ export function constraintSourceIssues(
 		documentPaths.set(config, path);
 		children.forEach(remember);
 	};
-	const walks = steps.map((step) => {
-		step.elements.forEach(remember);
-		return walkNamedElements(
-			step.elements.map(({ config }) => config),
-			'',
-			true,
-		);
-	});
 
 	const fields = new Map<string, object>();
-	for (const { path, element } of walkNamedElements(
-		steps.flatMap((step) => step.elements.map(({ config }) => config)),
-	)) {
+	for (const { path, element } of walkNamedElements(form.steps.flatMap(configsOf))) {
 		if (!fields.has(path)) fields.set(path, element);
 	}
-	const kinds = new Map<object, ValueKind | undefined>();
-	const kindOf = (element: object): ValueKind | undefined => {
-		if (!kinds.has(element)) kinds.set(element, valueKindOf(element, registry));
-		return kinds.get(element);
+	const sources = new Map<object, SourceField>();
+	const sourceOf = (element: object): SourceField => {
+		let source = sources.get(element);
+		if (!source) {
+			const schema = valueSchemaOf(element, registry);
+			source = { schema, kind: valueKindOf(element, registry, schema) };
+			sources.set(element, source);
+		}
+		return source;
 	};
 
 	const issues: FormValidationIssue[] = [];
@@ -240,28 +237,32 @@ export function constraintSourceIssues(
 			const constraint = parsed.data;
 			const at = [...carrier, 'constraints', index];
 			const sourcePath = resolveFieldRef(constraint.field, fieldPath);
-			const source = fields.get(withoutRowIndexes(sourcePath));
-			if (!source) {
+			const element = fields.get(withoutRowIndexes(sourcePath));
+			if (!element) {
 				if (!onStep) {
+					const nested = !constraint.field.includes('.') && sourcePath !== constraint.field;
+					const hint = nested
+						? ` A bare name is a sibling of the element that declares the constraint; '$.${constraint.field}' names a top-level field.`
+						: '';
 					warn(
-						`${formatIssuePath([...at, 'field'])}: Constraint '${constraint.operator}' reads '${constraint.field}', which resolves to '${sourcePath}', and the form declares no field there, so it reads no value unless the host renders that field itself. A bare name is a sibling of the element that carries the constraint, a dotted name is a path from the form root, and '$.' anchors a name at the root ('$.${constraint.field}').`,
+						`${formatIssuePath([...at, 'field'])}: Constraint '${constraint.operator}' reads '${constraint.field}', which resolves to '${sourcePath}', and the form declares no field there, so it reads no value unless the host renders that field itself.${hint}`,
 					);
 				}
 				return;
 			}
-			const kind = kindOf(source);
+			const { kind, schema } = sourceOf(element);
 			const mismatch = kind && kindMismatch(constraint, kind);
 			if (mismatch) {
 				issues.push(issueAt([...at, 'operator'], mismatch));
 				return;
 			}
-			const schema = valueSchemaOf(source, registry);
 			if (schema) issues.push(...valueIssues(constraint, schema, kind, at));
 		});
 	};
-	steps.forEach((step, index) => {
+	form.steps.forEach((step, index) => {
 		check(step.constraints, undefined, ['steps', index], true);
-		for (const { path, element } of walks[index] ?? []) {
+		step.elements.forEach(remember);
+		for (const { path, element } of walkNamedElements(configsOf(step), '', true)) {
 			const at = documentPaths.get(element);
 			if (at && 'constraints' in element) check(element.constraints, path, at, false);
 		}

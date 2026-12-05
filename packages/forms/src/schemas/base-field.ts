@@ -91,7 +91,7 @@ function constraintSchema<const Types extends readonly [string, ...string[]]>(ty
 			.string()
 			.check(
 				z.describe(
-					"The source field. A bare name is a sibling of the element that carries the constraint, a dotted name is a path from the form root, and a name that starts with '$.' is anchored at the root.",
+					"The source field. A bare name is a sibling of the element that declares the constraint, a dotted name is a path from the form root, and a name that starts with '$.' is anchored at the root.",
 				),
 			),
 		$type: z.enum(types),

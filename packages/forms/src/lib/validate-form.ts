@@ -26,10 +26,9 @@ import {
 	parseElementList,
 	parseElementNode,
 	placedFromRetained,
-	type RetainedElement,
+	type RetainedStep,
 } from './validate-form/parse-elements.js';
 import { constraintSourceIssues } from './validate-form/constraint-checks.js';
-import type { StepConstraint } from '../schemas/base-field.js';
 import { parseOwnerActions } from './validate-form/parse-owner-actions.js';
 import { parseView } from './validate-form/parse-view.js';
 import { stepStructureIssues } from './validate-form/step-checks.js';
@@ -121,7 +120,7 @@ export function safeValidateFormConfig(
 	issues.push(...formAppearance.issues);
 
 	const placed: PlacedElement[][] = [];
-	const retainedSteps: Array<{ id: string; elements: RetainedElement[]; constraints?: StepConstraint[] }> = [];
+	const retainedSteps: RetainedStep[] = [];
 	const steps = envelope.steps.map((step, stepIndex) => {
 		const stepPath: Path = ['steps', stepIndex];
 		const stepAppearance = resolveAppearance(step.appearance, formAppearance.childScope, {
@@ -220,7 +219,7 @@ function payloadIssues(
 			return [
 				issueAt(
 					['payload', key],
-					`Payload key '${key}' is reserved: a key cannot start with '${ENGINE_KEY_PREFIX}' or be one of $, __proto__, constructor and prototype.`,
+					`Payload key '${key}' is reserved: a key cannot start with '${ENGINE_KEY_PREFIX}' or be one of __proto__, constructor and prototype.`,
 				),
 			];
 		}

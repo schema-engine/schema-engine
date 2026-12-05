@@ -36,6 +36,10 @@ describe('evaluateResolvedConstraints', () => {
 			['equals', ['sports'], 'sports', false],
 			['not_equals', 'sports', ['sports'], true],
 			['not_equals', ['a', 'b'], ['b', 'a'], false],
+			['equals', null, null, true],
+			['equals', null, undefined, false],
+			['not_equals', null, null, false],
+			['not_equals', null, undefined, true],
 		])('%s %j against %j is %s', (operator, value, watched, expected) => {
 			expect(holds(operator, value, watched)).toBe(expected);
 		});
@@ -113,6 +117,7 @@ describe('evaluateResolvedConstraints', () => {
 			['greater_than', '', 5, false],
 			['less_than', '', -1, false],
 			['less_than', [], -1, false],
+			['greater_than', 1, 'Infinity', false],
 		])('%s %j against %j is %s', (operator, value, watched, expected) => {
 			expect(holds(operator, value, watched)).toBe(expected);
 		});

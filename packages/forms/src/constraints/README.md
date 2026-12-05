@@ -7,14 +7,14 @@ constraints. The schema is `ConstraintLogicSchema` in `schemas/base-field.ts`, a
 
 ## Which field `field` names
 
-`resolveConstraintPath(field, fieldPath)` resolves `field` against the element that carries the constraint, at
+`resolveConstraintPath(field, fieldPath)` resolves `field` against the element that declares the constraint, at
 `fieldPath`. It is `resolveFieldRef` from `lib/field-ref.ts`, which cross-field validation (`relate`) uses too:
 
-- A bare name is a sibling, in the carrying element's parent: `country` on `address.city` is `address.country`, and on
+- A bare name is a sibling, in the declaring element's parent: `country` on `address.city` is `address.country`, and on
   `contacts.0.email` it is `contacts.0.country`.
 - A dotted name is a path from the form root: `billing.country` means the same field everywhere.
 - A name that starts with `$.` is anchored at the root: `$.country` is the top-level `country` from inside a group or
-  a row, which a bare name cannot reach. No field may be named `$`, a reserved path segment.
+  a row, which a bare name cannot reach. `validateForm` refuses a field name with a `$` segment.
 
 `resolveConstraintPaths` lists the paths a set of constraints reads, for a renderer that subscribes to them.
 

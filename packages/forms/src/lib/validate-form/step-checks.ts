@@ -4,15 +4,9 @@ import { getElementName } from '../field-scope.js';
 import { resolveFieldRef } from '../field-ref.js';
 import { issueAt, type FormValidationIssue } from './issues.js';
 import type { ValidateFormOptions } from './options.js';
-import type { RetainedElement } from './parse-elements.js';
+import type { RetainedStep } from './parse-elements.js';
 
 const isObject = (value: unknown): value is object => typeof value === 'object' && value !== null;
-
-interface CheckedStep {
-	readonly id: string;
-	readonly elements: readonly RetainedElement[];
-	readonly constraints?: ReadonlyArray<{ readonly field: string }>;
-}
 
 /**
  * The paths of the named fields outside array rows: what a step constraint may read.
@@ -47,7 +41,7 @@ function readablePaths(
  * is deterministic, at least one step is active and the constraints cannot form a cycle.
  */
 export function stepStructureIssues(
-	steps: readonly CheckedStep[],
+	steps: readonly RetainedStep[],
 	elementRegistry: ValidateFormOptions['elements'],
 ): FormValidationIssue[] {
 	const issues: FormValidationIssue[] = [];

@@ -23,13 +23,15 @@ const loose = defineInput({
 	render: () => null,
 });
 
-/** An element whose value schema throws when asked for its JSON Schema. */
+/** An element whose value schema throws when asked for its JSON Schema, or to validate. */
 const opaque = defineInput({
 	value: () => ({
 		'~standard': {
 			version: 1 as const,
 			vendor: 'test',
-			validate: (value: unknown) => ({ value }),
+			validate: () => {
+				throw new Error('cannot validate');
+			},
 			jsonSchema: {
 				input: () => {
 					throw new Error('no JSON Schema');
@@ -46,13 +48,15 @@ const opaque = defineInput({
 	render: () => null,
 });
 
-/** An element whose value schema validates asynchronously. */
+/** An element whose value schema validates asynchronously, and rejects. */
 const pending = defineInput({
 	value: () => ({
 		'~standard': {
 			version: 1 as const,
 			vendor: 'test',
-			validate: async (value: unknown) => ({ value }),
+			validate: async () => {
+				throw new Error('cannot validate');
+			},
 		},
 	}),
 	$type: 'pending',
@@ -158,6 +162,8 @@ describe('a constraint value of the wrong kind for its operator', () => {
 		['equals', { a: 1 }],
 		['equals', [['sports']]],
 		['greater_than', 'abc'],
+		['greater_than', ''],
+		['greater_than', '  '],
 		['less_than', null],
 	])("refuses '%s' with %j, which no source value can match", (operator, value) => {
 		const issues = issuesOf([plan, watching({ field: 'plan', operator, value })]);
@@ -347,6 +353,14 @@ const inRow = (field: string) => ({
 	elements: [watching({ field, operator: 'is_empty' })],
 });
 
+/** A second step shown when `$.plan` equals `value`. */
+const planStep = (value: string) => ({
+	id: 't',
+	title: 'T',
+	constraints: [{ field: '$.plan', operator: 'equals', value, $type: 'show' }],
+	elements: [email],
+});
+
 describe('a constraint source that is no field the config declares', () => {
 	let formCount = 0;
 	/** The issues and the warnings of a form, under an id of its own, since a warning is logged once per form. */
@@ -360,7 +374,7 @@ describe('a constraint source that is no field the config declares', () => {
 			});
 			return {
 				issues: result.success ? [] : result.issues.map(({ path }) => path),
-				warnings: warn.mock.calls.map(([message]) => String(message)),
+				warnings: warn.mock.calls.map(([message]) => message),
 			};
 		} finally {
 			warn.mockRestore();
@@ -386,12 +400,16 @@ describe('a constraint source that is no field the config declares', () => {
 			engine.safeValidateForm(form);
 			engine.safeValidateForm(form);
 			expect(warn).toHaveBeenCalledTimes(1);
+
+			engine.safeValidateForm({ ...form, id: 'another' });
+			createFormEngine({ elements: [{ ...InputElementContract, render: () => null }] }).safeValidateForm(form);
+			expect(warn).toHaveBeenCalledTimes(3);
 		} finally {
 			warn.mockRestore();
 		}
 	});
 
-	test('resolves a bare name next to the carrying element, so a top-level element reaches a group child only by its dotted path', () => {
+	test('resolves a bare name next to the declaring element, so a top-level element reaches a group child only by its dotted path', () => {
 		const address = { $type: 'fieldSet', name: 'address', elements: [{ ...plan }] };
 
 		expect(
@@ -410,16 +428,43 @@ describe('a constraint source that is no field the config declares', () => {
 		expect(reportOf([plan, inRow('$.plan')])).toEqual({ issues: [], warnings: [] });
 	});
 
-	test('checks the value of a $. source against the root field it anchors to', () => {
-		const address = {
-			$type: 'fieldSet',
-			name: 'address',
-			elements: [watching({ field: '$.plan', operator: 'equals', value: 'golf' })],
-		};
+	test('suggests $. only for a bare name inside a group or a row', () => {
+		const [nested] = reportOf([plan, inGroup('plans')]).warnings;
+		const [anchored] = reportOf([plan, inGroup('$.plans')]).warnings;
+		const [dotted] = reportOf([plan, watching({ field: 'address.plan', operator: 'is_empty' })]).warnings;
+		const [top] = reportOf([plan, watching({ field: 'plans', operator: 'is_empty' })]).warnings;
 
-		expect(reportOf([plan, address]).issues).toEqual([
+		expect(nested).toContain("'$.plans' names a top-level field");
+		expect(anchored).toContain("reads '$.plans', which resolves to 'plans'");
+		for (const warning of [anchored, dotted, top]) expect(warning).not.toContain('names a top-level field');
+	});
+
+	test.each([
+		[
+			'a group',
+			(field: string) => ({
+				...inGroup(field),
+				elements: [watching({ field, operator: 'equals', value: 'golf' })],
+			}),
+		],
+		[
+			'a row',
+			(field: string) => ({
+				...inRow(field),
+				elements: [watching({ field, operator: 'equals', value: 'golf' })],
+			}),
+		],
+	])('checks the value of a $. source in %s against the root field it anchors to', (_, container) => {
+		expect(reportOf([plan, container('$.plan')]).issues).toEqual([
 			['steps', 0, 'elements', 1, 'elements', 0, 'constraints', 0, 'value'],
 		]);
+	});
+
+	test('resolves a $. source of a step constraint at the root, and checks its value', () => {
+		const accepted = reportOf([plan], [planStep('sports')]);
+		expect(accepted.issues).toEqual([]);
+		expect(accepted.warnings.filter((message) => message.includes('constraints'))).toEqual([]);
+		expect(reportOf([plan], [planStep('golf')]).issues).toEqual([['steps', 1, 'constraints', 0, 'value']]);
 	});
 
 	test('accepts a dotted source that names one row of an array', () => {
@@ -453,8 +498,12 @@ describe('a constraint source that is no field the config declares', () => {
 		expect(report.warnings.filter((message) => message.includes('constraints'))).toEqual([]);
 	});
 
-	test('refuses a field named $, the root anchor', () => {
+	test('refuses a field name with a $ segment, the root anchor', () => {
 		expect(reportOf([{ ...email, name: '$' }]).issues).toEqual([['steps', 0, 'elements', 0, 'name']]);
+		expect(reportOf([{ ...email, name: 'address.$' }]).issues).toEqual([['steps', 0, 'elements', 0, 'name']]);
+		expect(reportOf([{ $type: 'fieldSet', name: '$', elements: [email] }]).issues).toEqual([
+			['steps', 0, 'elements', 0, 'name'],
+		]);
 	});
 });
 
@@ -468,6 +517,8 @@ describe('a constraint value its source field could never hold', () => {
 		[plan, 'in', ['sports', 'golf'], ['value', 1]],
 		[plan, 'not_in', ['golf'], ['value', 0]],
 		[interests, 'contains', 'golf', ['value']],
+		[interests, 'contains', '', ['value']],
+		[interests, 'contains_any', [''], ['value', 0]],
 		[interests, 'contains_any', ['sports', 'golf'], ['value', 1]],
 		[interests, 'contains_all', ['golf'], ['value', 0]],
 		[interests, 'equals', ['sports', 'golf'], ['value']],

@@ -17,7 +17,8 @@ import { fromSchemaIssues, schemaIssuePath } from './schema-issues.js';
 import { containerKindOf } from '../container-kind-of.js';
 import { constraintSchemaIssues } from './constraint-checks.js';
 import type { AnyElementRegistration } from '../../types/registration.js';
-import { ENGINE_KEY_PREFIX, isReservedPathKey } from '../reserved-path-keys.js';
+import type { ReadonlyConstraint } from '../../schemas/base-field.js';
+import { ENGINE_KEY_PREFIX, isReservedNameSegment } from '../reserved-path-keys.js';
 
 /**
  * Holds each rule of an element to its registration, and replaces it with the rule as the registration parses it.
@@ -56,7 +57,7 @@ function checkElementRules(
 
 /** The first segment of an element's name that the engine reserves. */
 function reservedNameSegment(item: FormTaggedConfig): string | undefined {
-	return typeof item.name === 'string' ? item.name.split('.').find(isReservedPathKey) : undefined;
+	return typeof item.name === 'string' ? item.name.split('.').find(isReservedNameSegment) : undefined;
 }
 
 /**
@@ -72,6 +73,13 @@ export interface RetainedElement {
 	config: FormTaggedConfig;
 	path: Path;
 	children: RetainedElement[];
+}
+
+/** A step as the checks that read a whole step see it: its retained elements and its own constraints. */
+export interface RetainedStep {
+	readonly id: string;
+	readonly elements: readonly RetainedElement[];
+	readonly constraints?: readonly ReadonlyConstraint[];
 }
 
 /** What {@link parseElementNode} returns: the issues found, the element when it has none, and what parsed. */

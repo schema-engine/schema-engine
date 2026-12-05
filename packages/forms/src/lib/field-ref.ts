@@ -1,5 +1,5 @@
 /** The prefix that anchors a field reference at the form root. */
-export const ROOT_ANCHOR = '$.';
+const ROOT_ANCHOR = '$.';
 
 /**
  * Resolves a field reference written on `fieldPath` to an absolute value path.
@@ -11,8 +11,8 @@ export const ROOT_ANCHOR = '$.';
  * `billing.country` means the same field wherever it is written. A reference
  * that starts with `$.` is anchored at the root: `$.country` is the top-level
  * `country` from anywhere, which a bare name inside a group or a row cannot say.
- * `$` is the JSONPath root; no field can be named `$` (it is a reserved path
- * segment), so the anchor is never a field.
+ * `$` is the JSONPath root; `validateForm` refuses a field name with a `$`
+ * segment, so the anchor is never a field.
  *
  * Constraints and cross-field validation ask the same question of an authored
  * name, so they share one answer here; two implementations drifted once already.
