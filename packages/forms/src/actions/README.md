@@ -116,13 +116,10 @@ const submit = formSubmitPlugin({
 
 The submit action accepts `endpoint`, `method` (`POST`, `PUT`, or `PATCH`),
 optional `successMessage`, `errorMessage`, `redirectUrl`, and `triggers`.
-Submission data is sent as `FormData` in the form's one wire format, `formDataEntries`, the same one the Forms
-Radiant native post sends: a nested value has a dotted name (`address.street`), a row of an array an indexed one
-(`contacts.0.email`), an array of plain values or of files (a drop zone) repeats its name, `true` is `'on'`, and
-`false`, `null`, `undefined` and an empty array or object send nothing, since `FormData` cannot carry them. A
-cleared value of that kind therefore reaches the server as a missing name, like an untouched one. On a 2xx response,
-`onSuccess` and the result's `data` get the parsed body when its content type is JSON, its text otherwise, and
-`undefined` when there is no body (a 204).
+Submission data is sent as `FormData` in the form's one wire format, `formDataEntries`, the one the Forms Radiant
+native post sends. It cannot carry `null` or an empty list or object, so such a cleared value reaches the server as a
+missing name, like an untouched one. On a 2xx response, `onSuccess` and the result's `data` get the parsed body when its
+content type is JSON, its text otherwise, and `undefined` when there is no body.
 
 ### `formResetPlugin`
 

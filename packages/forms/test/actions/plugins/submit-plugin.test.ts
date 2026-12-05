@@ -2,6 +2,14 @@ import { test, expect, describe, beforeEach, afterEach } from 'vitest';
 import { formSubmitPlugin, FormSubmitActionSchema, type FormSubmitAction } from '@/actions/plugins/form-submit.plugin';
 import { createMockBuilderContext, setupTestEnvironment, createMockFetch, createFailingMockFetch } from '../__tools';
 
+const submitAction: FormSubmitAction = {
+	id: 'test-submit',
+	$type: 'submit',
+	enabled: true,
+	endpoint: '/api/submit',
+	method: 'POST',
+};
+
 describe('SubmitPlugin', () => {
 	let originalFetch: typeof fetch;
 
@@ -416,14 +424,6 @@ describe('SubmitPlugin', () => {
 	});
 
 	describe('Wire format', () => {
-		const action: FormSubmitAction = {
-			id: 'test-submit',
-			$type: 'submit',
-			enabled: true,
-			endpoint: '/api/submit',
-			method: 'POST',
-		};
-
 		async function sentEntries(formData: Record<string, unknown>): Promise<Array<[string, FormDataEntryValue]>> {
 			let body: FormData | undefined;
 			const plugin = formSubmitPlugin({
@@ -436,7 +436,7 @@ describe('SubmitPlugin', () => {
 					return values;
 				},
 			});
-			const result = await plugin.execute(createMockBuilderContext(action, { formData }));
+			const result = await plugin.execute(createMockBuilderContext(submitAction, { formData }));
 			expect(result.success).toBe(true);
 			const entries: Array<[string, FormDataEntryValue]> = [];
 			body!.forEach((value, name) => entries.push([name, value]));
@@ -453,26 +453,14 @@ describe('SubmitPlugin', () => {
 			]);
 		});
 
-		test('sends a nested group with dotted names', async () => {
-			expect(await sentEntries({ address: { street: 'Main', city: 'Rome' } })).toEqual([
-				['address.street', 'Main'],
-				['address.city', 'Rome'],
-			]);
-		});
-
-		test('sends an array of scalars by repeating its name', async () => {
-			expect(await sentEntries({ interests: ['sports', 'music'] })).toEqual([
-				['interests', 'sports'],
-				['interests', 'music'],
-			]);
-		});
-
-		test('sends a mix of files, rows, scalars and booleans in one body', async () => {
+		test('sends a mix of files, groups, rows, lists and booleans in one body', async () => {
 			const file = new File(['x'], 'cv.pdf');
 			const entries = await sentEntries({
 				name: 'Ada',
 				cv: [file],
+				address: { street: 'Main' },
 				contacts: [{ email: 'a@x.co' }],
+				interests: ['sports', 'music'],
 				agreed: true,
 				newsletter: false,
 				nickname: null,
@@ -480,28 +468,23 @@ describe('SubmitPlugin', () => {
 			expect(entries.map(([name, value]) => [name, value instanceof File ? value.name : value])).toEqual([
 				['name', 'Ada'],
 				['cv', 'cv.pdf'],
+				['address.street', 'Main'],
 				['contacts.0.email', 'a@x.co'],
+				['interests', 'sports'],
+				['interests', 'music'],
 				['agreed', 'on'],
 			]);
 		});
 	});
 
 	describe('Success response', () => {
-		const action: FormSubmitAction = {
-			id: 'test-submit',
-			$type: 'submit',
-			enabled: true,
-			endpoint: '/api/submit',
-			method: 'POST',
-		};
-
 		async function submitWith(response: Response) {
 			const received: unknown[] = [];
 			const plugin = formSubmitPlugin({
 				request: async () => response,
 				onSuccess: (data) => received.push(data),
 			});
-			const result = await plugin.execute(createMockBuilderContext(action, { formData: { name: 'Ada' } }));
+			const result = await plugin.execute(createMockBuilderContext(submitAction, { formData: { name: 'Ada' } }));
 			return { result, received };
 		}
 
@@ -517,6 +500,13 @@ describe('SubmitPlugin', () => {
 			);
 			expect(result).toMatchObject({ success: true, data: 'Thanks' });
 			expect(received).toEqual(['Thanks']);
+		});
+
+		test('a JSON content type whose body does not parse is a success with its text as data', async () => {
+			const { result } = await submitWith(
+				new Response('not json', { status: 200, headers: { 'content-type': 'application/json' } }),
+			);
+			expect(result).toMatchObject({ success: true, data: 'not json' });
 		});
 
 		test('a JSON 200 is a success with its parsed body as data', async () => {

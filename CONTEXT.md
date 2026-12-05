@@ -238,7 +238,7 @@ The **values** a form submits are typed by its config, and the runtime checks th
 - **Absent value.** A hidden or disabled field, a field of a skipped step and a field never written are missing keys. A
   key is required (in the schema and in the type) only when the field has a `required` rule and neither it, a
   container around it nor its step has `constraints` or `disabled`. An optional leaf field's empty value (`''` or `null`)
-  is submitted as it is, so a PATCH can tell "cleared" from "untouched", and its type allows it. The built-in `submit` action's `FormData` body (`formDataEntries`) cannot carry `null`, so there a `null` is a missing name; a server that must tell the two apart reads the values as JSON. A list or a group has no such value: its empty value is its empty list or object.
+  is submitted as it is, so a PATCH can tell "cleared" from "untouched", and its type allows it. The built-in `submit` action's `FormData` body (`formDataEntries`) cannot carry `null` or an empty list or object, so there a cleared value of that kind is a missing name; telling the two apart needs a JSON body, sent from `onSubmit` or an action of its own. A list or a group has no such value: its empty value is its empty list or object.
 - **`valueMismatch`.** After `container.submit()` passes and before the submit actions, the runtime parses the values
   with the submission schema, and then with the application's own if the form was bound to one. A mismatch is a broken
   element contract, not a user error: the submission fails with a form-level `FormSubmissionIssue` of type

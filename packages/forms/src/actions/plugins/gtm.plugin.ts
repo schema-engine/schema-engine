@@ -39,7 +39,7 @@ export const GTMEventActionSchema = z.object({
 	 * - false: No form data included
 	 * - true: All form data included
 	 * - string[]: Only the named fields, keyed by the name as written; a dotted name (`address.street`) is a path
-	 *   into the nested values, and a name that holds no value is left out
+	 *   into the nested values, and a name with nothing (`undefined`) at its path is left out
 	 */
 	includeFormData: z._default(
 		z.union([z.boolean(), z.array(z.string().check(z.minLength(1, 'Field name cannot be empty')))]),

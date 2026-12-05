@@ -16,6 +16,8 @@ test('names nested values with dots, rows of records with indexes and plain arra
 			none: [],
 			blank: '',
 			at: new Date('2026-01-02T03:04:05.000Z'),
+			days: [new Date('2026-01-03T00:00:00.000Z')],
+			nothing: {},
 		}),
 	).toEqual([
 		['name', 'Ada'],
@@ -31,6 +33,7 @@ test('names nested values with dots, rows of records with indexes and plain arra
 		['agreed', 'on'],
 		['blank', ''],
 		['at', '2026-01-02T03:04:05.000Z'],
+		['days', '2026-01-03T00:00:00.000Z'],
 	]);
 });
 
