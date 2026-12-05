@@ -59,21 +59,13 @@ import {
 } from './types.js';
 import { createAsyncValidationHandler } from './async/handler.js';
 import { relateValidation } from './relations.js';
-import { isEmpty } from './empty.js';
+import { isBlank } from './empty.js';
 
 /** The options that are set, or `undefined` when none is. */
 function definedParams(options: Record<string, unknown>): Record<string, unknown> | undefined {
 	const set = Object.fromEntries(Object.entries(options).filter(([, value]) => value !== undefined));
 	return Object.keys(set).length === 0 ? undefined : set;
 }
-
-/**
- * Whether the `required` rule finds no answer.
- *
- * @remarks Whitespace-only text counts as empty here, and only here: the `is_empty` constraint operator and
- * relations keep {@link isEmpty}, and the submitted value is never trimmed.
- */
-const isBlank = (value: unknown): boolean => isEmpty(value) || (typeof value === 'string' && value.trim() === '');
 
 const ipv6ZonePattern = /^[0-9a-zA-Z]+$/;
 

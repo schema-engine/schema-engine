@@ -64,7 +64,7 @@ The property is `rules`, not `validation`. Every rule accepts three optional key
 | `id`       | An identifier for the rule, to tell two rules of one `$type` apart                                                             |
 | `severity` | `'error'` (default) blocks the submission. `'warning'` reports advice that never blocks, with the shape and timing of an error |
 
-An empty value passes every rule except `required`, so `email` on an optional field accepts a blank. Text of only whitespace is empty to `required` alone: the other rules still check it, so `email` rejects it. No rule changes the submitted value. A rule's `message` is the fallback of the engine's formatter, and a rule without one shows nothing unless the formatter words it: [Issue text](/docs/forms/issue-text) has the order. Where an issue is stored is in [Form state](/docs/forms/form-state).
+An empty value passes every rule except `required`, so `email` on an optional field accepts a blank. Text of only whitespace is empty to `required`, so on a required field holding only spaces the format rules (the `string` and `date` categories, such as `email`, `pattern` or `minLength`) report nothing beside `required`, whatever the order of the rules. On a field without `required` the other rules still check it, so `email` rejects it. No rule changes the submitted value. A rule's `message` is the fallback of the engine's formatter, and a rule without one shows nothing unless the formatter words it: [Issue text](/docs/forms/issue-text) has the order. Where an issue is stored is in [Form state](/docs/forms/form-state).
 
 ## Built-in rules
 
