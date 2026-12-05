@@ -70,14 +70,16 @@ function mismatchedFields(
  * default the application overrides is never used, so it is never reported. A list without an entry starts with no
  * rows, not `minItems` of them, since the rows it would be padded with are made from the defaults that were refused.
  * A field's path is its dotted name, so the keys of a refused field join into the path the entry is read at.
+ * `defaults` of `null` is no defaults, as `undefined` is: an element property that was never set holds `null`.
  */
 export function collectStartValues(
 	engine: Pick<FormEngineRuntime, 'submissionSchema'>,
 	config: SubmissionSchemaConfig,
-	defaults: Readonly<Record<string, unknown>> = {},
+	defaults?: Readonly<Record<string, unknown>> | null,
 ): Record<string, unknown> {
 	const schema = engine.submissionSchema(config);
-	const given = omitPaths(defaults, mismatchedFields(schema, defaults, 'defaultValues'));
+	const source = defaults ?? {};
+	const given = omitPaths(source, mismatchedFields(schema, source, 'defaultValues'));
 	const merged = collectInitialValues(flattenStepElements(config.steps), given);
 	const refused = mismatchedFields(schema, merged, 'defaultValue or initialValues');
 	if (!refused.length) return merged;

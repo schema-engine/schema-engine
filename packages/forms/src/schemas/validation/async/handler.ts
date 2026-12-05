@@ -110,18 +110,46 @@ function handleValidationFailure(ctx: z.core.$RefinementCtx, text: string | unde
 	});
 }
 
+/** The leaves of `data` as `[dotted path, text]` pairs, arrays keyed by index. */
+function* queryEntries(data: unknown, path = ''): Generator<[string, string]> {
+	if (typeof data !== 'object' || data === null) {
+		yield [path, String(data)];
+		return;
+	}
+	for (const [key, item] of Object.entries(data)) yield* queryEntries(item, path ? `${path}.${key}` : key);
+}
+
 /**
- * Sends `request` through `fetch` and returns the endpoint's answer. A failed request, a non-ok status or a
- * non-JSON body throws `ValidationUnavailable`.
+ * `url` with `body`, the JSON payload, set in its query: each leaf under its dotted path, so `value=ada` and
+ * `dependsOn.email=a@b.c`, replacing a parameter of the same name the URL already has.
+ *
+ * @remarks
+ * The leaves come from the JSON body, so a `Date` is its ISO text and an `undefined` is dropped; an empty object or
+ * array has no leaf and sends nothing. Keys are joined by `.` unescaped, so a dotted dependency reference reads like
+ * a nested key. The URL is split by hand rather than parsed with `URL`, which needs a base and would rewrite a
+ * path-relative URL: the path stays as authored, for `fetch` to resolve, while the query the URL already has is
+ * re-serialized by `URLSearchParams`. The fragment is dropped, as `fetch` never sends it.
+ */
+function withQuery(url: string, body: string): string {
+	const [target] = url.split('#', 1);
+	const queryAt = target.indexOf('?');
+	const params = new URLSearchParams(queryAt === -1 ? '' : target.slice(queryAt + 1));
+	for (const [key, text] of queryEntries(JSON.parse(body))) params.set(key, text);
+	return `${queryAt === -1 ? target : target.slice(0, queryAt)}?${params}`;
+}
+
+/**
+ * Sends `request` through `fetch` and returns the endpoint's answer: a GET carries the payload in the URL's
+ * query, any other method as a JSON body. A failed request, a non-ok status or a non-JSON body throws
+ * `ValidationUnavailable`.
  */
 async function fetchAnswer(fetch: FormFetch, { method, url, headers, payload }: AsyncValidationRequest) {
-	const hasBody = method !== 'GET';
 	try {
-		const response = await fetch(url, {
-			method,
-			headers: { ...(hasBody ? { 'Content-Type': 'application/json' } : {}), ...headers },
-			...(hasBody ? { body: JSON.stringify(payload) } : {}),
-		});
+		const body = JSON.stringify(payload);
+		const response =
+			method === 'GET'
+				? await fetch(withQuery(url, body), { method, headers })
+				: await fetch(url, { method, headers: { 'Content-Type': 'application/json', ...headers }, body });
 		if (!response.ok) throw new Error(`HTTP ${response.status}`);
 		return (await response.json()) as unknown;
 	} catch (cause) {
