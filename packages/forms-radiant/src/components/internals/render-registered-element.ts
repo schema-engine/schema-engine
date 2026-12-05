@@ -2,9 +2,6 @@ import { jsx, type JsxRenderable } from '@ecopages/jsx/jsx-runtime';
 import {
 	type FormEngineRuntime as CoreFormEngine,
 	applyFieldOverlay,
-	getElementChildren,
-	seedArrayRows,
-	usesScalarArrayItem,
 	getElementContainerKind,
 	type NormalizedElementConfig,
 	type FieldOverlay,
@@ -41,23 +38,15 @@ export interface ConstraintEvaluationContext {
 
 function addArrayInitialValues(
 	config: NormalizedElementConfig,
-	values: Record<string, unknown> | undefined,
 	initialValues: Record<string, unknown> | undefined,
 	rowIds: Readonly<Record<string, readonly string[]>> | undefined,
 ): NormalizedElementConfig & {
-	ssrInitialRows: readonly unknown[];
 	ssrRowIds?: readonly string[];
 	initialFormValues: Record<string, unknown>;
 } {
 	const path = 'name' in config ? config.name : '';
-	const formValues = values ?? initialValues ?? {};
-	const configuredValues = getValueAtPath(formValues, path);
-	const defaultValues = 'defaultValue' in config ? config.defaultValue : undefined;
-	const rows = [configuredValues, defaultValues].find(Array.isArray);
-	const children = (getElementChildren(config) ?? []) as object[];
 	return {
 		...config,
-		ssrInitialRows: seedArrayRows(config, rows, usesScalarArrayItem(config, children)),
 		ssrRowIds: rowIds?.[path],
 		initialFormValues: initialValues ?? {},
 	};
@@ -66,7 +55,9 @@ function addArrayInitialValues(
 /**
  * @remarks
  * The form's start values replace the field's own `defaultValue`, an absent one included: a field the start values
- * leave out had its default refused (see `collectStartValues`), so it renders without one.
+ * leave out had its default refused (see `collectStartValues`), so it renders without one. A field of a row appended on
+ * the client is left out too, since a row's values cover only the rows the form started with; it renders without its
+ * default until the container, which created the row with it, seeds the control.
  */
 function addFieldInitialValue(
 	config: NormalizedElementConfig,
@@ -133,7 +124,6 @@ export function renderRegisteredElement(
 		getElementContainerKind(config) === 'array'
 			? addArrayInitialValues(
 					enhancedConfig,
-					constraintContext?.values,
 					constraintContext?.initialValues,
 					constraintContext?.rowIds ?? peekOwningRowIds(),
 				)

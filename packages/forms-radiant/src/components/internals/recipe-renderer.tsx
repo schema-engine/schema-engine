@@ -87,11 +87,11 @@ export function RecipeRenderer({
 									<FormElements
 										elements={step.elements}
 										engine={engine}
-										initialValues={initialValues}
+										initialValues={values}
 										values={values}
 										constraintContext={{
 											values,
-											initialValues,
+											initialValues: values,
 											rowIds,
 											participation: participation.skippedSteps.includes(step.id)
 												? resolveParticipation(config.steps, values, { shownStep: step.id })

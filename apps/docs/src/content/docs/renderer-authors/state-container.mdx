@@ -156,7 +156,7 @@ export function hydrateOnClient(payload: string) {
 }
 ```
 
-`toHydration` returns the `values` and `rowIds`, which are plain and serializable. The client starts from those values and adopts those row ids, so a row the server rendered keeps its identity. A hydration whose ids do not match its own values throws an `Error`: it cannot come from a real snapshot, so there is nothing to catch. The row ids a container makes are deterministic, so a client built from the same defaults matches the server without a snapshot.
+`toHydration` returns the `values` and `rowIds`, which are plain and serializable. The client starts from those values and adopts those row ids, so a row the server rendered keeps its identity. A renderer whose client builds its form with [`createFormRuntime`](/docs/renderer-authors/runtime) builds the server container from `collectStartValues(engine, config, defaults)` instead of the raw `defaults`, so the snapshot holds only what the runtime keeps. A hydration whose ids do not match its own values throws an `Error`: it cannot come from a real snapshot, so there is nothing to catch. The row ids a container makes are deterministic, so a client built from the same defaults matches the server without a snapshot.
 
 ## Write a binding
 

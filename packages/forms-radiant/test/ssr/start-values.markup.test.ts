@@ -9,16 +9,16 @@ await import('@/components/form-instance.script');
 
 const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
 
-const plan = {
+const plan = (defaultValue: string) => ({
 	$type: 'select',
 	id: 'plan',
 	name: 'plan',
-	defaultValue: 'b',
+	defaultValue,
 	options: [
 		{ value: 'a', label: 'A' },
 		{ value: 'b', label: 'B', disabled: true },
 	],
-};
+});
 
 function renderServer(elements: unknown[]): string {
 	const config = engine.validateForm({ id: 'plans', steps: [{ id: 'main', title: 'Main', elements }] });
@@ -32,20 +32,31 @@ function hydrationOf(html: string): { values: Record<string, unknown>; rowIds: R
 	return JSON.parse(payload.replaceAll('&quot;', '"'));
 }
 
+const shownValue = (html: string) => /data-select-value="true">([^<]*)</.exec(html)?.[1];
+
+test('the server render shows a select default the runtime keeps', () => {
+	const html = renderServer([plan('a')]);
+
+	expect(hydrationOf(html).values).toEqual({ plan: 'a' });
+	expect(shownValue(html)).toBe('A');
+	expect(html).toContain('aria-selected="true"');
+});
+
 test('the server render starts from the values the runtime checks', () => {
-	const html = renderServer([plan]);
+	const html = renderServer([plan('b')]);
 
 	expect(hydrationOf(html).values).not.toHaveProperty('plan');
-	const controls = html.match(/<(se-field|se-select|rui-select)\b[^>]*>/g) ?? [];
-	expect(controls).toHaveLength(3);
-	for (const tag of controls) expect(tag).not.toMatch(/(value|data-default-value)="(&quot;)?b(&quot;)?"/);
+	expect(shownValue(html) ?? '').toBe('');
+	expect(html).not.toContain('aria-selected="true"');
 });
 
 test('the server render seeds no row from a refused child default', () => {
-	const html = renderServer([{ $type: 'arrayElements', id: 'plans', name: 'plans', minItems: 1, elements: [plan] }]);
+	const html = renderServer([
+		{ $type: 'arrayElements', id: 'plans', name: 'plans', minItems: 1, elements: [plan('b')] },
+	]);
 
 	const { values, rowIds } = hydrationOf(html);
 	expect(values).not.toHaveProperty('plans');
 	expect(rowIds.plans ?? []).toEqual([]);
-	expect(html).not.toContain('name="plans.0.plan"');
+	expect(html).not.toContain('se-form-array__item');
 });
