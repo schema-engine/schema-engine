@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { describe, expect, test } from 'vitest';
+import { beforeAll, describe, expect, test } from 'vitest';
 import * as entry from '@schema-engine/forms-react/primitives';
 import {
 	entryExportNames,
@@ -20,6 +20,10 @@ test('a container element lays out its children with ChildGrid alone', () => {
 });
 
 describe('the renderer entry layout', () => {
+	beforeAll(() => {
+		entryExportNames(packageDir, '.');
+	});
+
 	test('the exports map holds the shared entries and ./hooks, nothing else', () => {
 		expect(exportsKeys(packageDir).toSorted()).toEqual([...SHARED_RENDERER_ENTRIES, './hooks'].toSorted());
 	});
