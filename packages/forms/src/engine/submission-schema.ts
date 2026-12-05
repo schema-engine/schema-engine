@@ -113,11 +113,11 @@ function requiredOf(shape: SubmissionShape, source: SubmissionSchemaSource, insi
 }
 
 /**
- * The bounds of a list as validation holds it to them: its blocking `minItems` and `maxItems` rules, which are its
- * attributes of those names unless a rule of the list replaces one.
+ * The bounds of a list as validation holds it to them: the strictest of its blocking `minItems` and `maxItems` rules,
+ * which always include its attributes' bound unless a rule at least as strict stands in for it.
  *
  * @remarks Read from the same rules validation runs, so a list that passes validation passes here. A `warning` rule
- * blocks nothing and bounds nothing; of several blocking rules of one `$type`, the strictest holds.
+ * blocks nothing and bounds nothing.
  */
 function boundsOf(element: ShapeElement, source: SubmissionSchemaSource): ListBounds {
 	const blocking = (

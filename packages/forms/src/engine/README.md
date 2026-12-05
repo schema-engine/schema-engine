@@ -128,8 +128,8 @@ children) has no key in the schema, and neither has an object none of whose fiel
 named `meta.send`, a named group of only static elements) or an array whose rows hold none (such as one whose only child is static):
 the schema drops what a submission puts at that name, as it
 drops any key no field declares, and its JSON Schema has no property for it. A submitted list holds between the
-bounds of its blocking `minItems` and `maxItems` rules, the ones validation runs (its attributes unless a rule of the
-list replaces one), and a list outside them is an issue at the list; its JSON Schema says both. A list with no value is
+bounds of its blocking `minItems` and `maxItems` rules, the ones validation runs (its attributes, which a rule can
+tighten but never loosen), and a list outside them is an issue at the list; its JSON Schema says both. A list with no value is
 the `required` rule's matter, as for any key. `partial` leaves the row count alone, since the form pads a short default
 and the user trims a long one. `builder/form-values.ts` (`ValuesOf`) is its type-level twin: it reads the literal config
 and the engine's value entries (`TOutputs['values']`), and `defineForm` returns the normalized config carrying the

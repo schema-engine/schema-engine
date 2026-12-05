@@ -94,7 +94,7 @@ An empty value passes every rule except `required`, so `email` on an optional fi
 | `minItems` | `value` | has at least `value` items                 |
 | `maxItems` | `value` | has at most `value` items, or has no value |
 
-A list container (an `arrayElements`, or any element whose registration says `containerKind: 'array'`) checks its `minItems` and `maxItems` attributes as these rules, with the issue at the list. A rule of the same `$type` on the list replaces the attribute's, with its own `value`, `message` and `severity`, and the [submission schema](/docs/forms/form-state#submitted-values) holds the list to the same rules. A list with no rows, an empty array or no value, has no row fields, so a `required` rule inside a row reports nothing until a row exists: `minItems: 1` asks for one.
+A list container (an `arrayElements`, or any element whose registration says `containerKind: 'array'`) checks its `minItems` and `maxItems` attributes as these rules, with the issue at the list. The attribute is the hard bound, which no rule loosens. A blocking rule of the same `$type` that is equal or tighter stands in for it, with its own `message` and `id`, so the list reports one issue. A looser one cannot relax it: the attribute still blocks, and the console warns once, naming the list. A `warning` rule adds a warning while the attribute still blocks. The [submission schema](/docs/forms/form-state#submitted-values) holds the list to the same bound. A list with no rows, an empty array or no value, has no row fields, so a `required` rule inside a row reports nothing until a row exists: `minItems: 1` asks for one.
 
 ### Network and encodings
 

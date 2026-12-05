@@ -625,8 +625,8 @@ describe('the bounds of a list', () => {
 		});
 	});
 
-	test('reads the bounds from the blocking rules validation runs: a warning bounds nothing, and the strictest rule holds', () => {
-		const schemaWith = (rules: Record<string, unknown>[]) =>
+	test('holds a list to its attribute, which a warning rule or a looser rule leaves in place and the strictest blocking rule tightens', () => {
+		const schemaWith = (rules: Record<string, unknown>[], bounds: Record<string, number> = { minItems: 3 }) =>
 			lists.submissionSchema(
 				lists.validateForm({
 					id: 'f',
@@ -638,7 +638,7 @@ describe('the bounds of a list', () => {
 								{
 									$type: 'arrayElements',
 									name: 'tags',
-									minItems: 3,
+									...bounds,
 									rules,
 									elements: [{ $type: 'input', name: 'tag' }],
 								},
@@ -647,16 +647,24 @@ describe('the bounds of a list', () => {
 					],
 				}),
 			);
-		const advised = schemaWith([{ $type: 'minItems', value: 2, severity: 'warning' }]);
+		const advised = schemaWith([{ $type: 'minItems', value: 5, severity: 'warning' }]);
+		const loosened = schemaWith([{ $type: 'minItems', value: 1 }]);
 		const strictest = schemaWith([
 			{ $type: 'minItems', value: 2 },
 			{ $type: 'minItems', value: 4 },
 		]);
 
-		expect(issuesAt(advised['~standard'].validate, { tags: ['a'] })).toEqual([]);
-		expect(advised['~standard'].jsonSchema.input({ target: 'draft-2020-12' })).not.toHaveProperty(
-			'properties.tags.minItems',
-		);
+		expect(issuesAt(advised['~standard'].validate, { tags: ['a', 'b'] })).toEqual(['tags']);
+		expect(issuesAt(advised['~standard'].validate, { tags: ['a', 'b', 'c'] })).toEqual([]);
+		expect(advised['~standard'].jsonSchema.input({ target: 'draft-2020-12' })).toMatchObject({
+			properties: { tags: { minItems: 3 } },
+		});
+		expect(issuesAt(loosened['~standard'].validate, { tags: ['a', 'b'] })).toEqual(['tags']);
+		const capped = (value: number) =>
+			schemaWith([{ $type: 'maxItems', value }], { maxItems: 3 })['~standard'].validate;
+		expect(issuesAt(capped(5), { tags: ['a', 'b', 'c', 'd'] })).toEqual(['tags']);
+		expect(issuesAt(capped(2), { tags: ['a', 'b', 'c'] })).toEqual(['tags']);
+		expect(issuesAt(capped(2), { tags: ['a', 'b'] })).toEqual([]);
 		expect(issuesAt(strictest['~standard'].validate, { tags: ['a', 'b', 'c'] })).toEqual(['tags']);
 		expect(issuesAt(strictest['~standard'].validate, { tags: ['a', 'b', 'c', 'd'] })).toEqual([]);
 	});

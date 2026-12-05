@@ -998,31 +998,73 @@ describe('required on a boolean and the bounds of a list', () => {
 		expect(await submit([people({})], { people: [] })).toEqual({ outcome: 'passed', errors: {} });
 	});
 
-	test('a minItems rule on the list replaces its attribute, and the submission schema holds the list to the same bound', async () => {
+	describe('the attribute is the hard bound of the list, and the submission schema holds the list to the same bound', () => {
 		const row = { who: 'Ada', age: '' };
-		const config = engine.validateForm({
-			id: 'f',
-			steps: [
-				{
-					id: 's',
-					title: 'S',
-					elements: [
-						{ ...people({ minItems: 3 }), rules: [{ $type: 'minItems', value: 2, message: 'Two please' }] },
-					],
-				},
-			],
-		});
-		const store = createFormStateContainer({ config, registry: engine.validations, defaults: { people: [row] } });
-		const issuesOf = (value: unknown) =>
-			(engine.submissionSchema(config)['~standard'].validate(value) as { issues?: unknown[] }).issues;
+		/** A form whose list has `minItems` as its attribute and `rules` beside it, started with `rows` rows. */
+		const bounded = async (minItems: number, rules: Record<string, unknown>[], rows: number) => {
+			const config = engine.validateForm({
+				id: 'f',
+				steps: [{ id: 's', title: 'S', elements: [{ ...people({ minItems }), rules }] }],
+			});
+			const store = createFormStateContainer({
+				config,
+				registry: engine.validations,
+				defaults: { people: Array.from({ length: rows }, () => row) },
+			});
+			const { outcome } = await store.submit();
+			const { errors, warnings } = store.getSnapshot();
+			const values = { people: Array.from({ length: rows }, () => row) };
+			const schemaIssues =
+				(engine.submissionSchema(config)['~standard'].validate(values) as { issues?: unknown[] }).issues ?? [];
+			return { outcome, error: errors.people, warning: warnings.people, schemaIssues };
+		};
 
-		expect((await store.submit()).outcome).toBe('invalid');
-		expect(store.getSnapshot().errors.people).toMatchObject({
-			type: 'minItems',
-			params: { minItems: 2 },
-			message: 'Two please',
+		test('a looser rule cannot relax it: the attribute still blocks, and a warning names the list once', async () => {
+			const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+			try {
+				const { outcome, error, schemaIssues } = await bounded(3, [{ $type: 'minItems', value: 2 }], 2);
+
+				expect(outcome).toBe('invalid');
+				expect(error).toMatchObject({ type: 'minItems', params: { minItems: 3 } });
+				expect(schemaIssues).toHaveLength(1);
+				const named = warn.mock.calls.filter((call) => call.some((part) => String(part).includes("'people'")));
+				expect(named).toHaveLength(1);
+				expect(String(named[0])).toContain("'minItems' attribute");
+			} finally {
+				warn.mockRestore();
+			}
 		});
-		expect(issuesOf({ people: [row] })).toHaveLength(1);
-		expect(issuesOf({ people: [row, row] })).toBeUndefined();
+
+		test('a tighter rule subsumes it: its bound and message hold, in one issue where both would fail', async () => {
+			const { outcome, error, schemaIssues } = await bounded(
+				2,
+				[{ $type: 'minItems', value: 3, message: 'Three please' }],
+				1,
+			);
+
+			expect(outcome).toBe('invalid');
+			expect(error).toMatchObject({ type: 'minItems', params: { minItems: 3 }, message: 'Three please' });
+			expect(error?.all).toHaveLength(1);
+			expect(schemaIssues).toHaveLength(1);
+		});
+
+		test('an equal rule subsumes it: one issue, with the rule message and id', async () => {
+			const { error } = await bounded(2, [{ $type: 'minItems', value: 2, id: 'two', message: 'Two please' }], 1);
+
+			expect(error).toMatchObject({ params: { minItems: 2 }, message: 'Two please', ruleId: 'two' });
+			expect(error?.all).toHaveLength(1);
+		});
+
+		test('a warning rule adds a warning and leaves the attribute blocking', async () => {
+			const advice = [{ $type: 'minItems', value: 4, severity: 'warning', message: 'Four is better' }];
+			const enough = await bounded(3, advice, 3);
+			const short = await bounded(3, advice, 2);
+
+			expect(enough).toMatchObject({ outcome: 'passed', error: undefined, schemaIssues: [] });
+			expect(enough.warning).toMatchObject({ type: 'minItems', message: 'Four is better' });
+			expect(short.outcome).toBe('invalid');
+			expect(short.error).toMatchObject({ type: 'minItems', params: { minItems: 3 } });
+			expect(short.schemaIssues).toHaveLength(1);
+		});
 	});
 });
