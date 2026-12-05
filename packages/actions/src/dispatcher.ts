@@ -40,13 +40,7 @@ function isCancellation(error: unknown, signal: AbortSignal): boolean {
 	return signal.aborted && isAbortError(error);
 }
 
-type ActionMatch<TBaseContext, TTrigger> =
-	| { runs: false }
-	| {
-			runs: true;
-			registration: AnyActionRegistration<TBaseContext, TTrigger> | undefined;
-			item: TriggerItem;
-	  };
+type ActionMatch = { runs: false } | { runs: true; item: TriggerItem };
 
 /** What the dispatcher tells its owner about the runs it detached from their dispatch. */
 export interface ActionDispatcherOptions<TTrigger = string> {
@@ -114,8 +108,9 @@ interface DebouncedRun<TBaseContext, TTrigger> {
  * @remarks
  * The registry is any {@link NodeLookup}: a `createRegistry` or `createMutableRegistry` result from
  * `@schema-engine/registry`, or `{ get }` over a store of your own. The context and trigger types are inferred from the
- * registrations, which fix them through `defineAction<Context, Trigger>()`. The dispatcher calls only `get`, at
- * dispatch time, so a mutable registry may gain registrations after the dispatcher is built.
+ * registrations, which fix them through `defineAction<Context, Trigger>()`. The dispatcher calls only `get`, when
+ * each run starts, so a mutable registry may gain or replace registrations after the dispatcher is built, also by an
+ * earlier action of the same sequence.
  *
  * The dispatcher holds state for the one reason that order needs it. Each parsed entry has a serial lane, and so has each
  * `lane` key a caller passes beside it: runs in one lane never overlap and start in the order they were asked for, so a
@@ -171,13 +166,14 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 		for (const [sequenceIndex, entry] of actions.entries()) {
 			if (isGroup(entry)) continue;
 			const match = matches[sequenceIndex]![0]!;
-			if (!match.runs || !match.registration || match.item.debounce === undefined) continue;
+			const registration = this.registry.get(entry.$type);
+			if (!match.runs || !registration || match.item.debounce === undefined) continue;
 			detached.add(sequenceIndex);
 			this.arm(
 				this.laneOf(entry, laneKey),
 				{
 					action: entry,
-					registration: match.registration,
+					registration,
 					trigger,
 					context: enhancedContext,
 					triggeredBy,
@@ -199,7 +195,7 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 			): Promise<ActionDispatchResult | undefined> => {
 				const match = matches[sequenceIndex]![groupIndex ?? 0]!;
 				if (!match.runs) return undefined;
-				const { registration } = match;
+				const registration = this.registry.get(action.$type);
 				if (!registration) {
 					const error = `No handler registered for action type: ${action.$type}`;
 					logger.error(error, {
@@ -301,14 +297,11 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 	/**
 	 * @remarks
 	 * A parsed entry carries its own trigger items, so only they are matched. An action of an unregistered type that lists
-	 * no triggers always matches, so `dispatch` can report the missing handler. The
-	 * registration it looked up comes back so `dispatch` does not look it up again, and so does the item that matched.
+	 * no triggers always matches, so `dispatch` can report the missing handler. The item that matched comes back so
+	 * `dispatch` does not ask `accept` again. The registration does not: it is looked up when the run starts, since an
+	 * earlier action of the sequence may have replaced it in a mutable registry.
 	 */
-	private match(
-		action: ParsedAction,
-		trigger: TTrigger,
-		accept?: (item: TriggerItem) => boolean,
-	): ActionMatch<TBaseContext, TTrigger> {
+	private match(action: ParsedAction, trigger: TTrigger, accept?: (item: TriggerItem) => boolean): ActionMatch {
 		if (action.enabled === false) return { runs: false };
 		const registration = this.registry.get(action.$type);
 		const item =
@@ -316,7 +309,7 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 				? { trigger: String(trigger) }
 				: action.triggers.find((candidate) => candidate.trigger === trigger);
 		if (!item || (accept && !accept(item))) return { runs: false };
-		return { runs: true, registration, item };
+		return { runs: true, item };
 	}
 
 	private laneOf(action: object, key: string): Lane {

@@ -1002,4 +1002,38 @@ describe('ActionDispatcher', () => {
 
 		expect(receivedTriggeredBy).toEqual(triggerAction);
 	});
+
+	test('looks up the handler of a plain entry when its turn comes, so an earlier action may replace it', async () => {
+		const handler = (name: string) => ({
+			$type: 'plain',
+			schema: z.any(),
+			metadata: { name, defaultTriggers: ['submit' as const] },
+			execute: async () => {
+				executionLog.push(name);
+				return { success: true };
+			},
+		});
+		registry.register(handler('old'));
+		registry.register({
+			$type: 'swap',
+			schema: z.any(),
+			metadata: { name: 'Swap', defaultTriggers: ['submit'] },
+			execute: async () => {
+				registry.register(handler('new'));
+				executionLog.push('swap');
+				return { success: true };
+			},
+		});
+
+		await new ActionDispatcher(registry).dispatch({
+			actions: parsed(registry, [
+				{ id: 'first', $type: 'swap', name: 'first' },
+				{ id: 'second', $type: 'plain', name: 'second' },
+			]),
+			trigger: 'submit',
+			context: createContext(),
+		});
+
+		expect(executionLog).toEqual(['swap', 'new']);
+	});
 });
