@@ -1115,16 +1115,19 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 	}
 
 	/**
-	 * Marks `path` touched and starts the validation the mode asks of a blur, then ends the visit if it is the path's.
+	 * Ends the visit if it is the path's, then marks `path` touched and starts the validation the mode asks of a blur.
+	 *
+	 * @remarks The visit is over, and its commit is captured, before any subscriber is notified, so a subscriber that writes or resets on seeing the path touched cannot change what the visit committed.
 	 *
 	 * @returns The events of the end of the visit, to publish once the whole command is done.
 	 */
 	function leave(path: string): FormFieldEvent[] {
+		const events = visit?.path === path ? endVisit() : [];
 		batch(() => {
 			commit({ touched: markAt(state.touched, path, isArrayNow) });
 			afterChange(state.values, path, false, { change: false, blur: true });
 		});
-		return visit?.path === path ? endVisit() : [];
+		return events;
 	}
 
 	/** Delivers field events to the listeners, in order, as one delivery. */

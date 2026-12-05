@@ -301,6 +301,22 @@ describe('field events', () => {
 		expect(container.getSnapshot().touched).toEqual({});
 	});
 
+	test('a subscriber that resets when it sees the path touched cannot erase the commit the blur ends', () => {
+		const { container, events } = form();
+		container.focus('email', { source: 'user' });
+		container.setValue('email', 'typed');
+		const stop = container.subscribe(() => {
+			if (container.getSnapshot().touched.email !== true) return;
+			stop();
+			container.reset({ email: 'fresh', name: '', topics: [], contacts: [] });
+		});
+		container.blur('email');
+
+		expect(commits(events)).toEqual([
+			{ type: 'commit', path: 'email', value: 'typed', previous: 'a@b.c', source: 'user' },
+		]);
+	});
+
 	test('refuses a path a field cannot have, as blur does', () => {
 		const { container } = form();
 		const asContainer: FormStateContainer = container;

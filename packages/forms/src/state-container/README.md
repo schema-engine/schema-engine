@@ -318,7 +318,8 @@ wrote it. There is no event for a blur alone: a visit that ends where it began i
 state that says a field was left.
 
 A command finishes its whole state change, the visit included, before it notifies anyone: the snapshot subscribers
-and then the field events hear a state that is final. A `focus` or `blur` a listener issues, of either kind, is a new
+and then the field events hear a state that is final. A `blur` closes the visit and captures its commit first, so a
+subscriber that resets or writes when it sees the path touched cannot erase the commit. A `focus` or `blur` a listener issues, of either kind, is a new
 command that runs once the delivery it was issued from is over, so a visit that was published stays the open one until
 it ends the usual way, and a `focus` a commit listener makes comes after the `focus` of the same command.
 
