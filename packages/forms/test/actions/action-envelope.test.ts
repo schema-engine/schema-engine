@@ -52,6 +52,46 @@ describe('the keys every action entry carries', () => {
 		});
 	});
 
+	test.each(['field_focus', 'field_commit'])('lets %s take fields beside its debounce', (trigger) => {
+		const item = { trigger, debounce: 300, fields: ['email', 'contacts.*.email'] };
+		const result = validate({ id: 'save', triggers: [item] });
+
+		if (!result.success) throw new Error('expected the form to validate');
+		expect(result.data.actions?.[0]).toMatchObject({ triggers: [item] });
+	});
+
+	test('lets form_change take fields beside its debounce', () => {
+		const item = { trigger: 'form_change', debounce: 300, fields: ['email'] };
+		const result = validate({ id: 'save', triggers: [item] });
+
+		if (!result.success) throw new Error('expected the form to validate');
+		expect(result.data.actions?.[0]).toMatchObject({ triggers: [item] });
+	});
+
+	test.each(['any', 'valid'])('lets field_commit take validity %s', (validity) => {
+		const result = validate({ id: 'save', triggers: [{ trigger: 'field_commit', validity }] });
+
+		if (!result.success) throw new Error('expected the form to validate');
+		expect(result.data.actions?.[0]).toMatchObject({ triggers: [{ trigger: 'field_commit', validity }] });
+	});
+
+	test.each([
+		[{ trigger: 'field_commit', validity: 'maybe' }, 'validity'],
+		[{ trigger: 'field_focus', validity: 'valid' }, 'validity'],
+		[{ trigger: 'form_change', validity: 'valid' }, 'validity'],
+		[{ trigger: 'field_commit', fields: [] }, 'fields'],
+		[{ trigger: 'field_commit', fields: ['contacts..email'] }, 'fields'],
+		[{ trigger: 'field_focus', fields: ['.email'] }, 'fields'],
+		[{ trigger: 'form_change', fields: 'email' }, 'fields'],
+		[{ trigger: 'form_submit', fields: ['email'] }, 'fields'],
+	])('refuses %j, at the option %s', (item, option) => {
+		const result = validate({ id: 'save', triggers: [item] });
+
+		expect(result.success).toBe(false);
+		if (result.success) return;
+		expect(result.issues.map((issue) => issue.path?.slice(0, 5))).toEqual([['actions', 0, 'triggers', 0, option]]);
+	});
+
 	test('refuses a debounce that is not a delay, at the option', () => {
 		const result = validate({ id: 'save', triggers: [{ trigger: 'form_change', debounce: -5 }] });
 

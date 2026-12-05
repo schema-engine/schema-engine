@@ -18,6 +18,7 @@ import { collectStepFieldPaths } from '../engine/value-validation.js';
 import { collectInitialValues, flattenStepElements } from '../lib/field-scope.js';
 import { loggableError, logger } from '../lib/logger.js';
 import { DEFAULT_NOT_CHECKED, issuePath, type SubmissionSchema } from '../engine/submission-schema.js';
+import { matchesFields } from '../lib/field-pattern.js';
 import { omitPaths } from '../lib/omit-paths.js';
 import { getNormalizedFormValues } from '../lib/normalized-form-config.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
@@ -445,7 +446,8 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	 * @remarks
 	 * The context's `field.valid` answers for the value of the commit, so the dispatch waits for `container.checkValidity` of the path,
 	 * which waits for a rule still pending (a debounced or asynchronous one) and records and shows nothing, whatever the form's
-	 * validation mode. A newer commit of the same field, a reset or an unmount ends the wait without a run. A rule that could not run is
+	 * validation mode. The entries of `fields` that do not name the field are left alone before the wait, and the entries of
+	 * `validity: 'valid'` run only when the value is valid. A newer commit of the same field, a reset or an unmount ends the wait without a run. A rule that could not run is
 	 * logged and the value is not valid, since nothing says it passed. The lane is the field's path, so fields never wait on each other.
 	 */
 	async function dispatchCommit({
@@ -456,7 +458,8 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	}: Extract<FormFieldEvent, { type: 'commit' }>): Promise<void> {
 		if (!mounted) return;
 		const { signal } = triggerAbort;
-		if (!dispatcher.hasMatching(collectStepActions(config, progress.current), 'field_commit')) return;
+		const ofField = (item: TriggerItem): boolean => matchesFields(item.fields, [path]);
+		if (!dispatcher.hasMatching(collectStepActions(config, progress.current), 'field_commit', ofField)) return;
 		const turn = Symbol(path);
 		checking.set(path, turn);
 		try {
@@ -467,7 +470,11 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 				logger.error(`The rules of '${path}' could not run for its field_commit`, loggableError(error));
 			}
 			if (signal.aborted || checking.get(path) !== turn) return;
-			await dispatchTrigger('field_commit', { field: { path, value, previous, valid, source } }, { lane: path });
+			await dispatchTrigger(
+				'field_commit',
+				{ field: { path, value, previous, valid, source } },
+				{ lane: path, accept: (item) => ofField(item) && (item.validity !== 'valid' || valid) },
+			);
 		} finally {
 			if (checking.get(path) === turn) checking.delete(path);
 		}
@@ -483,7 +490,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		void dispatchTrigger(
 			'field_focus',
 			{ field: { path: event.path, value, previous: value, valid: undefined, source: event.source } },
-			{ lane: event.path },
+			{ lane: event.path, accept: (item) => matchesFields(item.fields, [event.path]) },
 		);
 	}
 
@@ -821,7 +828,8 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		if (Object.is(previousValues, values)) return;
 		const changed = changedPaths(previousValues, values);
 		previousValues = values;
-		if (!reset) void dispatchTrigger('form_change', { changed });
+		if (!reset)
+			void dispatchTrigger('form_change', { changed }, { accept: (item) => matchesFields(item.fields, changed) });
 		onChange?.(values);
 	}
 

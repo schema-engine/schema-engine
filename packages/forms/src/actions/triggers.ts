@@ -87,20 +87,58 @@ export const FormDebounceSchema = z
 		),
 	);
 
+const FieldPattern = z
+	.string()
+	.check(
+		z.regex(/^[^.]+(\.[^.]+)*$/, 'A field is a dotted path with no empty segment.'),
+		z.describe(
+			'A dotted field path, keyed like errors and touched, with * for a row index: contacts.*.email. It covers the field and everything below it.',
+		),
+	);
+
+/**
+ * The `fields` option: the dotted paths a field trigger or `form_change` answers.
+ *
+ * @remarks A path matches the field it names and the fields below it, and `*` stands for one segment, a row index.
+ */
+const FormFieldsSchema = z
+	.array(FieldPattern)
+	.check(
+		z.minLength(1),
+		z.describe('The fields this trigger answers; an event on any other field leaves the entry alone.'),
+	);
+
+/**
+ * The `validity` option of `field_commit`: `'any'` runs for every commit, `'valid'` only for a commit whose value passed the
+ * field's rules, after a rule still pending at the commit has settled.
+ */
+const FormValiditySchema = z
+	.enum(['any', 'valid'])
+	.check(
+		z.describe(
+			"'valid' runs only when the committed value passes the field's rules, after a rule still pending has settled. Defaults to 'any'.",
+		),
+	);
+
 /**
  * Each form trigger with the schema of its options, or `null` for a trigger that takes none.
  *
  * @remarks
  * The one definition of what a trigger item may carry in a form: `parseOwnerActions` hands it to `parseActions`, which
  * checks each item against its trigger's schema, and the JSON Schema export writes the items of `triggers` from the same
- * value. A trigger takes an option by listing it here. Only `form_change` and the two field triggers take one: `debounce`.
+ * value. A trigger takes an option by listing it here: `debounce` on `form_change` and the two field triggers, `fields`
+ * on those three, and `validity` on `field_commit` alone.
  */
 export const FormActionTriggerOptions: Readonly<Record<FormActionTrigger, z.ZodMiniObject | null>> = {
 	form_mount: null,
 	form_unmount: null,
-	form_change: z.object({ debounce: z.optional(FormDebounceSchema) }),
-	field_focus: z.object({ debounce: z.optional(FormDebounceSchema) }),
-	field_commit: z.object({ debounce: z.optional(FormDebounceSchema) }),
+	form_change: z.object({ debounce: z.optional(FormDebounceSchema), fields: z.optional(FormFieldsSchema) }),
+	field_focus: z.object({ debounce: z.optional(FormDebounceSchema), fields: z.optional(FormFieldsSchema) }),
+	field_commit: z.object({
+		debounce: z.optional(FormDebounceSchema),
+		fields: z.optional(FormFieldsSchema),
+		validity: z.optional(FormValiditySchema),
+	}),
 	form_reset: null,
 	form_submit: null,
 	form_submit_invalid: null,
