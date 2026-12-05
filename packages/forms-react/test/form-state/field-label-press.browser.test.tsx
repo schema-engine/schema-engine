@@ -98,11 +98,22 @@ async function useTouch(): Promise<void> {
 	});
 	await settle();
 	await tap(document.body);
-	await settle();
 }
 
+/**
+ * Taps `element` and resolves once the tap is over: its `click` has been handled and one task has run after it.
+ *
+ * @remarks
+ * The browser sends the mouse events of a tap after the command that sent the tap has resolved, and how long after
+ * depends on the machine, so a test cannot read the form until the tap's own `click` has come. The listener is added
+ * after the registry's, so the task it waits is queued after the one the registry settles the press in.
+ */
 async function tap(element: Element): Promise<void> {
+	const clicked = new Promise<void>((resolve) =>
+		document.addEventListener('click', () => setTimeout(resolve), { capture: true, once: true }),
+	);
 	await cdp().send('Input.synthesizeTapGesture', { ...pagePoint(element), gestureSourceType: 'touch' });
+	await clicked;
 }
 
 async function mouse(type: 'mousePressed' | 'mouseReleased', element: Element): Promise<void> {
@@ -125,13 +136,12 @@ describe('pressing the label of the control the user is in', () => {
 		expect(focused('text')).toBe(1);
 
 		await tap(label);
-		await expect.poll(() => document.activeElement).toBe(field);
-		await settle();
+		expect(document.activeElement, 'the label gave focus back to its control').toBe(field);
 		expect(blurred('text'), 'a tap that gives focus back is not a blur').toBe(0);
 		expect(focused('text'), 'nor a second focus').toBe(1);
 
-		await tap(after);
-		await expect.poll(() => document.activeElement).toBe(after);
+		await userEvent.tab();
+		expect(document.activeElement).toBe(after);
 		expect(blurred('text')).toBe(1);
 		expect(focused('text')).toBe(1);
 	});
@@ -141,8 +151,10 @@ describe('pressing the label of the control the user is in', () => {
 		field.focus();
 
 		await mouse('mousePressed', label);
+		await expect
+			.poll(() => document.activeElement, { message: 'the press took focus off the control' })
+			.not.toBe(field);
 		await settle();
-		expect(document.activeElement, 'the press took focus off the control').not.toBe(field);
 		expect(blurred('text'), 'a press that has not ended yet is not a leave').toBe(0);
 
 		await mouse('mousePressed', after);
@@ -159,6 +171,9 @@ describe('pressing the label of the control the user is in', () => {
 		field.focus();
 
 		await mouse('mousePressed', label);
+		await expect
+			.poll(() => document.activeElement, { message: 'the press took focus off the control' })
+			.not.toBe(field);
 		await settle();
 		expect(blurred('text')).toBe(0);
 
