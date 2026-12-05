@@ -8,6 +8,8 @@ The `reset` action no longer lists `resetToDefaults`, and a `confirmMessage` tha
 
 `formResetPlugin` defaulted `confirm` to `() => false`, so an entry with a `confirmMessage` was cancelled as "Reset cancelled by user" although no user was asked. Without a `confirm`, the registration's schema now refuses `confirmMessage`: parsing reports an issue at `confirmMessage`, and the JSON Schema export lists the key as forbidden. `createBrowserActionRegistrations` still passes `window.confirm`.
 
+A config whose `confirm` is only known at run time (`confirm: options.confirm`, a function or `undefined`) is accepted too and returns a registration of either schema; a config that names `confirm` as a function or leaves it out keeps its one schema.
+
 Before:
 
 ```ts

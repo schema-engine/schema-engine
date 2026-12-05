@@ -1,4 +1,4 @@
-import { describe, test, expect, beforeEach } from 'vitest';
+import { describe, test, expect, expectTypeOf, beforeEach } from 'vitest';
 import type { BuilderActionRuntimeContext } from '@/types';
 import * as z from 'zod/mini';
 import {
@@ -25,6 +25,29 @@ function createConfirmingResetPlugin(
 ) {
 	return createFormResetPlugin({ storage, confirm, ...config });
 }
+
+describe('formResetPlugin overloads', () => {
+	test('a config whose confirm may be undefined is accepted, and its registration is one of the two', () => {
+		const config: FormResetPluginConfig = { storage: new MockAutoSaveStorage(), confirm: undefined };
+		const registration = createFormResetPlugin(config);
+
+		expectTypeOf(registration.schema).toEqualTypeOf<
+			typeof FormResetActionSchema | typeof FormResetWithoutConfirmActionSchema
+		>();
+		expect(registration.$type).toBe('reset');
+	});
+
+	test('a config with a confirm keeps the schema that takes a confirmMessage, and one without it the schema that refuses it', () => {
+		const storage = new MockAutoSaveStorage();
+
+		expectTypeOf(createFormResetPlugin({ storage, confirm: () => true }).schema).toEqualTypeOf<
+			typeof FormResetActionSchema
+		>();
+		expectTypeOf(createFormResetPlugin({ storage }).schema).toEqualTypeOf<
+			typeof FormResetWithoutConfirmActionSchema
+		>();
+	});
+});
 
 describe('ResetPlugin', () => {
 	beforeEach(() => {

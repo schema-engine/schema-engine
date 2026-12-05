@@ -60,14 +60,20 @@ function defaultResetForm(context: BuilderActionRuntimeContext<FormResetAction>)
  * @remarks
  * Given a `confirm`, an entry may carry a `confirmMessage`, and the reset runs once `confirm` returns true. Without
  * one the registration's schema refuses `confirmMessage`: nothing can show it, and cancelling the reset for a user who
- * was never asked would be a failure that nobody caused.
+ * was never asked would be a failure that nobody caused. A config whose `confirm` is only known at run time
+ * (`confirm: options.confirm`, a function or `undefined`) has a registration of either schema.
  */
 export function formResetPlugin(
 	config: FormResetPluginConfig & { confirm: NonNullable<FormResetPluginConfig['confirm']> },
 ): BuilderActionRegistration<'reset', typeof FormResetActionSchema>;
 export function formResetPlugin(
-	config: Omit<FormResetPluginConfig, 'confirm'>,
+	config: Omit<FormResetPluginConfig, 'confirm'> & { confirm?: undefined },
 ): BuilderActionRegistration<'reset', typeof FormResetWithoutConfirmActionSchema>;
+export function formResetPlugin(
+	config: FormResetPluginConfig,
+):
+	| BuilderActionRegistration<'reset', typeof FormResetActionSchema>
+	| BuilderActionRegistration<'reset', typeof FormResetWithoutConfirmActionSchema>;
 export function formResetPlugin(
 	config: FormResetPluginConfig,
 ):
