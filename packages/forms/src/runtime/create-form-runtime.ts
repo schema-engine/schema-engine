@@ -599,9 +599,17 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	 * element in the DOM, a mount is followed by an unmount and a mount before the first dispatch ends. A dispatch a reset
 	 * aborted counts as settled, since a reset is not the form going away, and so does one whose results callback unmounts
 	 * the form.
+	 *
+	 * Until it settled, `form_change` waits (see {@link reportValues}): a step with no `form_mount` actions settles it at
+	 * once, without a dispatch.
 	 */
 	function dispatchMount(): void {
 		if (mountState !== 'pending') return;
+		const stepActions = collectStepActions(config, progress.current);
+		if (!dispatcher.hasMatching(mountOwed ? keepActions(stepActions, mountOwed) : stepActions, 'form_mount')) {
+			mountState = 'done';
+			return;
+		}
 		mountState = 'running';
 		const run = ++mountRun;
 		mountSignal = triggerAbort.signal;
@@ -613,6 +621,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			mountOwed = cutOff ? owed : undefined;
 			mountState = cutOff ? 'pending' : 'done';
 			if (cutOff && mounted) dispatchMount();
+			else if (!cutOff && mounted) reportValues();
 		};
 		void dispatchTrigger('form_mount', undefined, { onDispatched: settle, only: mountOwed }).then(() => settle());
 	}
@@ -949,13 +958,20 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	 * Reports a change of the values to the `form_change` actions, with the paths that changed since the last report, and to `onChange`.
 	 *
 	 * @remarks
+	 * The `form_change` actions wait until the `form_mount` actions of the runtime have settled, as a store waits for its
+	 * rehydration: an action that restores a draft on `form_mount` reads it before `auto_save` can write over it. A change
+	 * made meanwhile is not lost: the baseline stays where it was, and once `form_mount` settled one `form_change` reports
+	 * every path that changed since, with the values current then. A `form_mount` cut by an unmount keeps the wait until
+	 * its retry on a later mount settled, and a form removed for good before then reports nothing to `form_change`.
+	 * `onChange` does not wait.
+	 *
 	 * `onChange` gets the values the container holds when it is called, read after the actions were started: an action
 	 * that resets the form synchronously has already announced the reset to `onChange`, and the values it was about to
 	 * report are the discarded edit.
 	 */
 	function reportValues(): void {
 		const { values } = container.getSnapshot();
-		if (!Object.is(changeBaseline, values)) {
+		if (mountState === 'done' && !Object.is(changeBaseline, values)) {
 			const changed = changedPaths(changeBaseline, values);
 			changeBaseline = values;
 			void dispatchTrigger('form_change', { changed }, { accept: (item) => matchesFields(item.fields, changed) });
@@ -989,6 +1005,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			publish();
 			reconcile();
 			dispatchMount();
+			if (mountState === 'done') reportValues();
 			let stopped = false;
 			return () => {
 				if (stopped) return;

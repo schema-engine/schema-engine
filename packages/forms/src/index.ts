@@ -10,7 +10,7 @@
  * (`/state-container`, `/recipes`, `/csrf`, `/server-errors`, `/browser`, `/testing`, `/agent-tool`).
  */
 
-export { autoSavePlugin, getAutoSaveDraftStorageKey } from './actions/plugins/auto-save.plugin.js';
+export { autoSavePlugin, getAutoSaveDraftStorageKey, loadDraft } from './actions/plugins/auto-save.plugin.js';
 export type { AutoSaveAction, AutoSavePluginConfig, AutoSaveStorage } from './actions/plugins/auto-save.plugin.js';
 export { formResetPlugin } from './actions/plugins/form-reset.plugin.js';
 export type { FormResetAction, FormResetPluginConfig } from './actions/plugins/form-reset.plugin.js';
