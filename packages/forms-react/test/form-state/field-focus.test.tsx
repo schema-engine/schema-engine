@@ -334,7 +334,7 @@ function PressableRow({ path }: { path: string }) {
 }
 
 describe('a press inside a field that has held back its leave while its row moved', () => {
-	test('leaves the field at the path its row has when the press settles', async () => {
+	function mountContacts() {
 		const container = createTestContainer({
 			defaults: { contacts: [{ email: 'a@a.a' }, { email: 'b@b.b' }] },
 			elements: [
@@ -352,16 +352,29 @@ describe('a press inside a field that has held back its leave while its row move
 		render(
 			<ContainerHarness container={container}>
 				<PressableContacts />
+				<button type="button">Elsewhere</button>
 			</ContainerHarness>,
 		);
-		const blur = vi.spyOn(container, 'blur');
+		return { container, blur: vi.spyOn(container, 'blur') };
+	}
+
+	test.each([
+		['the next key', () => userEvent.keyboard('a')],
+		[
+			'a focus elsewhere before the press ends',
+			async () => {
+				await act(async () => screen.getByRole('button', { name: 'Elsewhere' }).focus());
+			},
+		],
+	])('leaves the field at the path its row has when the press settles at %s', async (_name, settle) => {
+		const { container, blur } = mountContacts();
 
 		await userEvent.click(screen.getByLabelText('contacts.0.email'));
 		await mouse('mousePressed', screen.getByText('Note of contacts.0.email'));
 		await expect.poll(() => document.activeElement).toBe(document.body);
 		expect(blur, 'the press holds the leave back').not.toHaveBeenCalled();
 		await act(async () => container.fieldArray('contacts').move(0, 1));
-		await userEvent.keyboard('a');
+		await settle();
 
 		await expect.poll(() => blur.mock.calls).toEqual([['contacts.1.email']]);
 		expect(container.getFocusedPath()).toBeUndefined();

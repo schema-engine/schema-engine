@@ -264,9 +264,21 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 	};
 
 	/**
+	 * Moves the visit to the path the container has it at, when that is the row the visit began in by `identity`.
+	 *
+	 * @remarks A row operation moves the container's visit with its row while the visit here, which only the field's own events update, still names the old path. A leave that waits for something, a press or the focus event of another field, would blur the row that moved there.
+	 */
+	const followRow = (moving: Visit): void => {
+		const focused = container.getFocusedPath();
+		if (focused !== undefined && identityOf(focused) === moving.identity) moving.path = focused;
+	};
+
+	/**
 	 * Ends the visit: reports the validity of the field's controls, then that focus left it, and tells the application.
 	 */
-	const leave = ({ path, listener }: Visit): void => {
+	const leave = (leaving: Visit): void => {
+		if (visit === leaving) followRow(leaving);
+		const { path, listener } = leaving;
 		if (visit?.path === path) visit = undefined;
 		reportNative(path);
 		container.blur(path);
@@ -434,8 +446,6 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 	 *
 	 * @remarks
 	 * A press settles one task after its click, or earlier at the next `pointerdown`, `keydown`, `focusin` or window blur, as the press of Radiant UI's `FocusWithinController` does. No timer settles it: a press that gets no click, as a touch that turns into a scroll, keeps the visit open until one of those, and `pointerup` does not end it, since on a touch screen it comes before the mouse events of the tap. Focus coming back to the field from outside it or from nothing is a `focusin` that ends the press and drops the leave through `settleFocus`, but a move between two controls of the field keeps the press, so a control that gives its focus up before the click is still held until the click, as in Radiant UI.
-	 *
-	 * The leave is at the path the container's visit has when the press settles, which is where a row operation moved the field to, when that is the held visit's row by `identity`: the field cannot say, since it heard nothing of the move.
 	 */
 	const settlePress = (): void => {
 		clearTimeout(clickTimer);
@@ -444,10 +454,7 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 		const waiting = held;
 		held = undefined;
 		followContainer();
-		if (!waiting || visit !== waiting) return;
-		const focused = container.getFocusedPath();
-		if (focused !== undefined && identityOf(focused) === waiting.identity) waiting.path = focused;
-		leave(waiting);
+		if (waiting && visit === waiting) leave(waiting);
 	};
 
 	/** The fields that are mounted now, by the object that is each one's identity. */
