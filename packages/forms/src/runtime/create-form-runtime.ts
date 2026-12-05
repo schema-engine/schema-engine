@@ -809,7 +809,14 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		changeBaseline = snapshot.values;
 	});
 
-	/** Reports a change of the values to the `form_change` actions, with the paths that changed since the last report, and to `onChange`. */
+	/**
+	 * Reports a change of the values to the `form_change` actions, with the paths that changed since the last report, and to `onChange`.
+	 *
+	 * @remarks
+	 * `onChange` gets the values the container holds when it is called, read after the actions were started: an action
+	 * that resets the form synchronously has already announced the reset to `onChange`, and the values it was about to
+	 * report are the discarded edit.
+	 */
 	function reportValues(): void {
 		const { values } = container.getSnapshot();
 		if (!Object.is(changeBaseline, values)) {
@@ -817,9 +824,10 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			changeBaseline = values;
 			void dispatchTrigger('form_change', { changed });
 		}
-		if (Object.is(reportedValues, values)) return;
-		reportedValues = values;
-		onChange?.(values);
+		const { values: current } = container.getSnapshot();
+		if (Object.is(reportedValues, current)) return;
+		reportedValues = current;
+		onChange?.(current);
 	}
 
 	function onContainerChange(): void {

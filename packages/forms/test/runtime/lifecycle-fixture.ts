@@ -115,6 +115,15 @@ export function setup({
 				},
 			},
 			{
+				$type: 'reset_now',
+				schema: z.object({}),
+				metadata: { name: 'Reset now' },
+				execute: (context: { form: { reset: () => void } }) => {
+					context.form.reset();
+					return { success: true };
+				},
+			},
+			{
 				$type: 'hold',
 				schema: z.object({}),
 				metadata: { name: 'Hold' },

@@ -80,6 +80,22 @@ describe('form_reset', () => {
 		expect(onChange).not.toHaveBeenCalled();
 	});
 
+	test('onChange never reports an edit that a form_change action discarded by resetting synchronously', async () => {
+		const onChange = vi.fn();
+		const { runtime } = setup({
+			actions: [{ $type: 'reset_now', id: 'undo', triggers: ['form_change'] }],
+			defaults: { name: 'Ada', contacts: [{ email: 'a' }] },
+			onChange,
+		});
+
+		runtime.container.setValue('name', 'Grace');
+		await tick();
+
+		const reported = onChange.mock.calls.map(([values]) => (values as { name: string }).name);
+		expect(reported).not.toContain('Grace');
+		expect(runtime.container.getValue('name')).toBe('Ada');
+	});
+
 	test('a runtime subscriber that blurs a field while the reset is announced does not make the reset a form_change', async () => {
 		const onChange = vi.fn();
 		const { runtime, ran } = setup({
