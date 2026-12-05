@@ -50,18 +50,70 @@ export const supportRequest = engine.defineForm({
 
 ## Operators
 
-| Operator       | Holds when                                                                                                                                                           |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `equals`       | The source value is strictly equal to `value`                                                                                                                        |
-| `not_equals`   | It is not                                                                                                                                                            |
-| `contains`     | `value` is an array and holds the source value, or `value` is text and the source text contains it                                                                   |
-| `not_contains` | The opposite of `contains`. It does not hold when either side cannot be read as text                                                                                 |
-| `greater_than` | The source value, as a number, is greater than `value` as a number                                                                                                   |
-| `less_than`    | It is less                                                                                                                                                           |
-| `is_empty`     | The source value is `null`, `undefined`, an empty string or an empty array. Text of only whitespace is not empty here, though the `required` rule counts it as empty |
-| `is_not_empty` | It is anything else                                                                                                                                                  |
+Each operator has one meaning. What it reads of the source field, and the kind of `value` it takes, are fixed:
 
-A source value that is a one-element array compares as its element, so a single-selection control that holds `['sports']` matches `equals: 'sports'`.
+| Operator                    | Source value | `value`       | Holds when                                                                                                                                      |
+| --------------------------- | ------------ | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `equals`                    | any          | the same kind | The two are strictly equal. Two lists are equal when they hold the same items, in any order                                                     |
+| `not_equals`                | any          | the same kind | `equals` does not hold                                                                                                                          |
+| `in`                        | one value    | a list        | The source value is one of the list                                                                                                             |
+| `not_in`                    | one value    | a list        | `in` does not hold                                                                                                                              |
+| `contains`                  | text or list | one value     | The source text contains `value` as a substring, or the source list holds `value` as an item                                                    |
+| `not_contains`              | text or list | one value     | `contains` does not hold                                                                                                                        |
+| `contains_any`              | list         | a list        | The source list holds at least one item of `value`                                                                                              |
+| `contains_all`              | list         | a list        | The source list holds every item of `value`                                                                                                     |
+| `greater_than`, `less_than` | a number     | a number      | The source number is greater, or less, than `value`. Text that reads as a number counts as one                                                  |
+| `is_empty`                  | any          | none          | The source value is `undefined`, `null`, `''` or `[]`. Text of only whitespace is not empty here, though the `required` rule counts it as empty |
+| `is_not_empty`              | any          | none          | `is_empty` does not hold                                                                                                                        |
+
+A list item, and the `value` of `contains`, is text, a number or a boolean. The operators follow SQL, Postgres arrays and MongoDB: `in` is SQL `IN`, `contains_any` is the Postgres `&&` overlap, `contains_all` is the Postgres `@>` and MongoDB `$all`.
+
+The rules at the edges:
+
+- **Items compare strictly.** `1` is not `'1'` for any operator, as for `equals`. `contains` on text needs text on both sides, so `contains: '2'` does not hold for the number `123`.
+- **Each `not_` operator is the opposite of its positive operator**, for every source value. So an absent source value (`undefined` or `null`, such as a field not filled yet) holds for `not_equals`, `not_in` and `not_contains`, and for no positive operator except `is_empty`. SQL would answer unknown there; a constraint answers yes or no, and the complement keeps a `show` and a `hide` with opposite operators from both failing at once. Use `is_empty` to test for an absent value.
+- **An operator reads only its own kind of source value.** `in` against a list, `contains_any` or `contains_all` against text or one value, and `contains` against a number or an object do not hold, and their `not_` operators do.
+- **Empty lists follow set logic.** `in: []` and `contains_any: []` never hold, and `contains_all: []` holds for every list.
+- **Two lists are equal as multisets.** They hold the same items the same number of times, so `['a', 'a']` does not equal `['a']`, and equal lists always have the same length. A choice field never repeats an option, so for its value this is the same as set equality; to compare as sets, write `contains_all` both ways.
+- **A comparison needs numbers.** An empty field, a list or a boolean is not a number, so `greater_than` and `less_than` do not hold for it.
+
+## Lists
+
+A checkbox group and a multiple select hold a list of the chosen options, and an array of rows holds a list of rows. Ask what such a list holds with `contains`, `contains_any` or `contains_all`, and compare it whole with `equals` and a list:
+
+```ts title="interests.ts"
+const interests = {
+	$type: 'checkbox-group',
+	name: 'interests',
+	options: [
+		{ value: 'sports', label: 'Sports' },
+		{ value: 'music', label: 'Music' },
+		{ value: 'art', label: 'Art' },
+	],
+};
+
+const club = {
+	$type: 'input',
+	name: 'club',
+	constraints: [{ field: 'interests', operator: 'contains', value: 'sports', $type: 'show' }],
+};
+```
+
+The club field shows while sports is chosen, whatever else is. `contains_any: ['sports', 'art']` would show it for either, `contains_all: ['sports', 'music']` only for both, and `equals: ['music', 'sports']` only for exactly those two.
+
+`validateForm` refuses a constraint whose operator does not read the kind of value its source field holds, when the field's registration says it: `equals` with one value, `in`, `not_in` and the comparisons on a list field, and `contains_any`, `contains_all` and `equals` with a list on a one-value field. The issue is at the constraint's `operator` and names the operator to use. It also refuses a `value` of the wrong kind for its operator, such as `in` with one value or `contains` with a list, at the constraint's `value`.
+
+## Migrating from 0.7
+
+The operators changed meaning in 0.8, so that each has one:
+
+| 0.7                                                         | 0.8                            |
+| ----------------------------------------------------------- | ------------------------------ |
+| `contains: ['sales', 'partnership']` (is one of)            | `in: ['sales', 'partnership']` |
+| `not_contains: ['admin']` (is not one of)                   | `not_in: ['admin']`            |
+| `equals: 'sports'` on a checkbox group holding `['sports']` | `contains: 'sports'`           |
+
+`validateForm` refuses the first two forms, and the third on a field whose registration says it holds a list, so none changes meaning in silence. Three edge results changed too: `not_contains` now holds for an absent source value, `contains` no longer reads a number as text, and `greater_than` no longer holds for an empty field (`''` was read as `0`).
 
 ## Effects
 
