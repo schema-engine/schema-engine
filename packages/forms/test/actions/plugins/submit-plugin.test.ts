@@ -10,6 +10,35 @@ const submitAction: FormSubmitAction = {
 	method: 'POST',
 };
 
+async function sentEntries(formData: Record<string, unknown>): Promise<Array<[string, FormDataEntryValue]>> {
+	let body: FormData | undefined;
+	const plugin = formSubmitPlugin({
+		request: async (_url, options) => {
+			body = options.body as FormData;
+			return Response.json({});
+		},
+		transformData: (data) => {
+			const { metadata: _metadata, ...values } = data;
+			return values;
+		},
+	});
+	const result = await plugin.execute(createMockBuilderContext(submitAction, { formData }));
+	expect(result.success).toBe(true);
+	const entries: Array<[string, FormDataEntryValue]> = [];
+	body!.forEach((value, name) => entries.push([name, value]));
+	return entries;
+}
+
+async function submitWith(response: Response) {
+	const received: unknown[] = [];
+	const plugin = formSubmitPlugin({
+		request: async () => response,
+		onSuccess: (data) => received.push(data),
+	});
+	const result = await plugin.execute(createMockBuilderContext(submitAction, { formData: { name: 'Ada' } }));
+	return { result, received };
+}
+
 describe('SubmitPlugin', () => {
 	let originalFetch: typeof fetch;
 
@@ -424,25 +453,6 @@ describe('SubmitPlugin', () => {
 	});
 
 	describe('Wire format', () => {
-		async function sentEntries(formData: Record<string, unknown>): Promise<Array<[string, FormDataEntryValue]>> {
-			let body: FormData | undefined;
-			const plugin = formSubmitPlugin({
-				request: async (_url, options) => {
-					body = options.body as FormData;
-					return Response.json({});
-				},
-				transformData: (data) => {
-					const { metadata: _metadata, ...values } = data;
-					return values;
-				},
-			});
-			const result = await plugin.execute(createMockBuilderContext(submitAction, { formData }));
-			expect(result.success).toBe(true);
-			const entries: Array<[string, FormDataEntryValue]> = [];
-			body!.forEach((value, name) => entries.push([name, value]));
-			return entries;
-		}
-
 		test('sends each file of a drop zone as a file entry', async () => {
 			const a = new File(['a'], 'a.pdf');
 			const b = new File(['b'], 'b.pdf');
@@ -478,16 +488,6 @@ describe('SubmitPlugin', () => {
 	});
 
 	describe('Success response', () => {
-		async function submitWith(response: Response) {
-			const received: unknown[] = [];
-			const plugin = formSubmitPlugin({
-				request: async () => response,
-				onSuccess: (data) => received.push(data),
-			});
-			const result = await plugin.execute(createMockBuilderContext(submitAction, { formData: { name: 'Ada' } }));
-			return { result, received };
-		}
-
 		test('a 204 is a success with no data', async () => {
 			const { result, received } = await submitWith(new Response(null, { status: 204 }));
 			expect(result).toMatchObject({ success: true, data: undefined });
