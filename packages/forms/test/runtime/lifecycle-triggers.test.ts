@@ -621,6 +621,24 @@ describe('form_mount after an unmount', () => {
 		expect(runs.map((run) => run.id)).toEqual(['a', 'b', 'c']);
 	});
 
+	test('runs again only the second of two form_mount actions that share an id, when the unmount came after the first returned', async () => {
+		const { runtime, runs, hooks } = setup({
+			actions: [
+				{ $type: 'unmount_now', id: 'shared', triggers: ['form_mount'] },
+				probe('shared', ['form_mount']),
+			],
+			mount: false,
+		});
+		hooks.unmount = runtime.mount();
+		await tick();
+		expect(runs).toHaveLength(1);
+
+		runtime.mount();
+		await tick();
+
+		expect(runs).toHaveLength(2);
+	});
+
 	test('does not run again an action whose handler returned before the unmount was processed', async () => {
 		const { runtime, runs, hooks } = setup({
 			actions: [probe('a', ['form_mount']), { $type: 'unmount_now', id: 'b', triggers: ['form_mount'] }],

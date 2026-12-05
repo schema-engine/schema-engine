@@ -89,16 +89,41 @@ function isGroup<TEntry>(entry: TEntry | readonly TEntry[]): entry is readonly T
 	return Array.isArray(entry);
 }
 
-/** The entries of `actions` that still hold an action whose id is in `ids`, groups keeping only those members. */
-function keepActions<TEntry extends { readonly id: string }>(
+/**
+ * The entries of `actions` that still hold an action in `owed`, groups keeping only those members and their shape.
+ *
+ * @remarks
+ * Actions are told apart by identity and never by `id`, which a config does not keep unique.
+ */
+function keepActions<TEntry extends object>(
 	actions: ReadonlyArray<TEntry | readonly TEntry[]>,
-	ids: ReadonlySet<string>,
+	owed: ReadonlySet<object>,
 ): Array<TEntry | readonly TEntry[]> {
 	return actions.flatMap<TEntry | readonly TEntry[]>((entry) => {
-		if (!isGroup(entry)) return ids.has(entry.id) ? [entry] : [];
-		const members = entry.filter((member) => ids.has(member.id));
+		if (!isGroup(entry)) return owed.has(entry) ? [entry] : [];
+		const members = entry.filter((member) => owed.has(member));
 		return members.length > 0 ? [members] : [];
 	});
+}
+
+/**
+ * The actions of `dispatched` that `results` report at their `sequenceIndex` and `groupIndex`.
+ *
+ * @remarks
+ * The positions are those of the sequence the dispatch was given, which a retry that kept only some entries shortens, so
+ * they are turned into the actions themselves before the next dispatch.
+ */
+function actionsAt<TEntry extends object>(
+	dispatched: ReadonlyArray<TEntry | readonly TEntry[]>,
+	results: ReadonlyArray<{ sequenceIndex?: number; groupIndex?: number }>,
+): Set<object> {
+	const found = new Set<object>();
+	for (const { sequenceIndex, groupIndex } of results) {
+		const entry = sequenceIndex === undefined ? undefined : dispatched[sequenceIndex];
+		const action = isGroup(entry) ? (groupIndex === undefined ? undefined : entry[groupIndex]) : entry;
+		if (action) found.add(action);
+	}
+	return found;
 }
 
 const errorMessage = (error: unknown): string | undefined => (error instanceof Error ? error.message : undefined);
@@ -252,7 +277,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	let mountRun = 0;
 	let mountSignal: AbortSignal | undefined;
 	let mountCut: number | undefined;
-	let mountOwed: ReadonlySet<string> | undefined;
+	let mountOwed: ReadonlySet<object> | undefined;
 	let mounted = false;
 	let lifecycleAbort = new AbortController();
 	let triggerAbort = new AbortController();
@@ -417,14 +442,17 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		},
 	};
 
+	type DispatchedActions = ActionDispatchInput<TAction, BuilderActionBaseContext, FormActionTrigger>['actions'];
+	type OnDispatched = (results: readonly SubmissionActionResult[], dispatched: DispatchedActions) => void;
+
 	async function dispatchActions(
 		input: Omit<ActionDispatchInput<TAction, BuilderActionBaseContext, FormActionTrigger>, 'signal'>,
 		signal: AbortSignal,
 		reportSubmit = true,
-		onDispatched?: (results: readonly SubmissionActionResult[]) => void,
+		onDispatched?: OnDispatched,
 	): Promise<SubmissionActionResult[]> {
 		const results = await dispatcher.dispatch({ ...input, signal });
-		onDispatched?.(results);
+		onDispatched?.(results, input.actions);
 		if (results.length && !signal.aborted && (reportSubmit || input.trigger !== 'form_submit')) {
 			await reportResults(results, input.trigger);
 		}
@@ -444,8 +472,8 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		trigger: FormActionTrigger,
 		detail?: TriggerDetail,
 		context?: BuilderActionBaseContext,
-		onDispatched?: (results: readonly SubmissionActionResult[]) => void,
-		only?: ReadonlySet<string>,
+		onDispatched?: OnDispatched,
+		only?: ReadonlySet<object>,
 	): Promise<void> {
 		if (!mounted) return;
 		const { signal } = triggerAbort;
@@ -488,7 +516,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	 * It runs once per runtime, and it is settled when its dispatch ended, before the results are reported. An unmount
 	 * that aborted it before it ended puts back the actions the dispatcher reported as `skipped` (never started) or
 	 * `cancelled` (threw an `AbortError`), and only those: an action whose handler returned is done, however late the
-	 * abort was processed, and an action that stopped the run on purpose leaves what follows unrun. The retry runs once the
+	 * abort was processed, and an action that stopped the run on purpose leaves what follows unrun. The actions put back are the ones at the `sequenceIndex` and `groupIndex` of those results, and not those with the same `id`, which a config does not keep unique. The retry runs once the
 	 * cut run ended while the form is mounted, or on the next mount: under React's StrictMode, and when Radiant moves the
 	 * element in the DOM, a mount is followed by an unmount and a mount before the first dispatch ends. A dispatch a reset
 	 * aborted counts as settled, since a reset is not the form going away, and so does one whose results callback unmounts
@@ -499,11 +527,12 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		mountState = 'running';
 		const run = ++mountRun;
 		mountSignal = triggerAbort.signal;
-		const settle = (results: readonly SubmissionActionResult[] = []): void => {
+		const settle = (results: readonly SubmissionActionResult[] = [], dispatched: DispatchedActions = []): void => {
 			if (mountRun !== run || mountState !== 'running') return;
 			const unfinished = results.filter((result) => result.status === 'skipped' || result.status === 'cancelled');
-			const cutOff = mountCut === run && unfinished.length > 0;
-			mountOwed = cutOff ? new Set(unfinished.map((result) => result.actionId)) : undefined;
+			const owed = mountCut === run ? actionsAt(dispatched, unfinished) : new Set<object>();
+			const cutOff = owed.size > 0;
+			mountOwed = cutOff ? owed : undefined;
 			mountState = cutOff ? 'pending' : 'done';
 			if (cutOff && mounted) dispatchMount();
 		};
