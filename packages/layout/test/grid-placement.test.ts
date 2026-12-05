@@ -1,5 +1,28 @@
 import { describe, expect, test } from 'vitest';
-import { areaClaimIssues, areaTemplateIssues, elementIsSubgrid, subgridPlacementIssue } from '@/index';
+import * as z from 'zod/mini';
+import {
+	areaClaimIssues,
+	areaTemplateIssues,
+	ElementGridConfigSchema,
+	elementIsSubgrid,
+	subgridPlacementIssue,
+} from '@/index';
+
+const accepts = (grid: Record<string, unknown>) => z.safeParse(ElementGridConfigSchema, grid).success;
+
+describe('grid line numbers', () => {
+	test('column and row take a whole line number other than 0, or a CSS line value as text, at every breakpoint', () => {
+		for (const key of ['column', 'row'] as const) {
+			for (const line of [2, -1, '1 / 3', 'span 2']) {
+				expect(accepts({ [key]: line }), `${key} ${line}`).toBe(true);
+			}
+			for (const line of [1.5, 0, -0.5]) {
+				expect(accepts({ [key]: line }), `${key} ${line}`).toBe(false);
+				expect(accepts({ responsive: { md: { [key]: line } } }), `responsive ${key} ${line}`).toBe(false);
+			}
+		}
+	});
+});
 
 describe('subgrid placement', () => {
 	test('elementIsSubgrid reads only the top-level flag', () => {

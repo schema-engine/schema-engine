@@ -145,6 +145,7 @@ export {
 	MinLengthRuleSchema,
 	MinRuleSchema,
 	PatternRuleSchema,
+	StepRuleSchema,
 	PhoneRuleSchema,
 	RelateRuleSchema,
 	RequiredRuleSchema,
@@ -180,6 +181,7 @@ export type {
 	RelateRule,
 	RelationAssert,
 	RequiredRule,
+	StepRule,
 	TimeRule,
 	UlidRule,
 	UrlRule,
@@ -191,6 +193,7 @@ export type {
 	ValidationScope,
 } from './schemas/validation/types.js';
 export { createValidationContext, getValidationRulesForElement, isFieldRequired } from './schemas/validation/utils.js';
+export type { DerivedRule } from './schemas/validation/utils.js';
 export type { ValidationContextInput } from './schemas/validation/utils.js';
 export { createDefaultValidationRegistry, createValidationRegistry } from './schemas/validation/validation-registry.js';
 export type {
@@ -211,6 +214,7 @@ export type {
 	ContainerKind,
 	ElementChildPaths,
 	ElementKind,
+	DerivedRules,
 	InputRegistration,
 	RecipeRegistration,
 	StaticRegistration,

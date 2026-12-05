@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { createDefaultValidationRegistry, createDebounceScope, validateFormValues } from '@schema-engine/forms';
 import { createRadiantFormEngine } from '@/registries/builder-registry';
 import { schemaFormRegistrations } from '@/registrations';
@@ -28,9 +28,17 @@ test('headless validation rejects an incomplete code, for the issue formatter to
 	expect(await errorFor(code, '123456')).toBeUndefined();
 });
 
-test('the incomplete-code message is configurable and an authored length rule replaces the default', async () => {
+test('the incomplete-code message is configurable, an authored minLength as long replaces the rule, and a shorter one cannot', async () => {
 	expect((await errorFor({ ...code, incompleteMessage: 'Finish the code' }))?.message).toBe('Finish the code');
-	expect(
-		await errorFor({ ...code, rules: [{ $type: 'minLength', value: 2, message: 'Too short' }] }),
-	).toBeUndefined();
+	expect(await errorFor({ ...code, rules: [{ $type: 'minLength', value: 6, message: 'Too short' }] })).toEqual({
+		type: 'minLength',
+		params: { minLength: 6 },
+		message: 'Too short',
+		severity: 'error',
+	});
+	vi.spyOn(console, 'warn').mockImplementation(() => {});
+	expect(await errorFor({ ...code, rules: [{ $type: 'minLength', value: 2 }] })).toMatchObject({
+		ruleId: 'complete-code',
+	});
+	vi.restoreAllMocks();
 });

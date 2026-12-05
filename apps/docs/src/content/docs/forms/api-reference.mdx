@@ -97,6 +97,13 @@ Schema (`value: ({ options }) => z.literal(options.map((option) => option.value)
 on a container (an input that declares `childPaths: [{ keys: ['elements'], list: true }]`, with `accepts` to limit its children; `containerKind` may sit beside it), whose value is its children's, and `createFormEngine` rejects an input that has neither `value` nor `childPaths`. `defineStatic` has none. The two helpers set a `kind` (`'input'` or `'static'`) on the registration, which is what the engine reads, not the element's `metadata.category`; a registration written by hand states its `kind`.
 See [Submitted values](/docs/forms/form-state#submitted-values).
 
+An input may also declare `derivedRules`, a function of the configured element that returns the rules it derives from its
+own keys, each a `DerivedRule` (`{ rule, attribute, heldBy }`: the rule, the key it comes from, and whether an authored
+rule of its `$type` holds the value at least as tightly). `validateForm` merges them into the element's `rules` as it
+merges a list's bounds: the derived rule is a hard bound that an authored rule can tighten or word but not loosen
+([Validation](/docs/forms/validation#numbers-and-lists)). `NumberElementContract`, `SliderElementContract` and
+`InputOTPElementContract` declare theirs, so a registration that spreads one keeps them with a schema of its own.
+
 `defineInput` keeps the concrete schema type. A container schema declares `elements` with
 `elementChildrenSchema`, and the registration declares `childPaths`; the engine validates those children
 against its registrations, as authored, with the registry's `safeParseTree`
@@ -107,7 +114,7 @@ normalized children, not authoring JSON. `defineInput` also applies the registry
 
 `@schema-engine/forms/default-elements` holds the contract of each of the 18 default elements (`input`, `textarea`, `number`, `select`, `checkbox`, `checkbox-group`, `switch`, `radio`, `slider`, `combobox`, `drop-zone`, `fieldSet`, `input-otp`, `phone-input`, `masked-input`, `arrayElements`, `submit` and `submission-alert`): its schema (`CheckboxFieldConfigSchema`), the types and the `xFieldValue` declaration that go with it, and the contract itself (`CheckboxElementContract`). A contract is a registration without `render` and `validations`, the part of an element that belongs to one renderer, so every renderer of an element agrees on its schema and on the value its control writes. `defaultElementContracts` is the registry of all of them, built with `createRegistry` and `duplicates: 'error'`. The value of `select`, `combobox`, `radio` and `checkbox-group` holds only options that are not `disabled`, and a list of them holds each option once, so a control that writes a disabled option or a repeat fails the submission with `valueMismatch`.
 
-A count in a contract is a whole number: `input-otp` `length`, `arrayElements` `minItems` and `maxItems`, `textarea` `rows` and `cols`, `drop-zone` `maxFiles`, `maxSize` and `minSize` (bytes) and `select` `size`; a fraction, or a number below the least that makes sense (1, or 0 for `minItems` and the sizes), fails the form config. The `step` of `number` and `slider` is above 0. Their values hold to the `min`, `max` and `step` they declare, as a native number or range input does: the step grid starts at `min`, else at a `number`'s numeric `defaultValue` (the input's `value` attribute), else at 0, and allows the rounding of a decimal step (0.3 is on a step of 0.1). A `number` without `step` checks none. The value of `input-otp` is at most `length` characters, and its schema adds the complete-code rule ([Issue text](/docs/forms/issue-text#what-gets-formatted)). The `autoDismiss` of `submission-alert` is in milliseconds: a success alert hides after it, 0 keeps it, and an error or submitting alert never hides by itself.
+A count in a contract is a whole number: `input-otp` `length`, `arrayElements` `minItems` and `maxItems`, `textarea` `rows` and `cols`, `drop-zone` `maxFiles`, `maxSize` and `minSize` (bytes) and `select` `size`; a fraction, or a number below the least that makes sense (1, or 0 for `minItems` and the sizes), fails the form config. The `step` of `number` and `slider` is above 0. Their values hold to the `min`, `max` and `step` they declare, as a native number or range input does: the step grid starts at `min`, else at a `number`'s numeric `defaultValue` (the input's `value` attribute), else at 0, and allows the rounding of a decimal step (0.3 is on a step of 0.1). A `number` without `step` checks none. `number` and `slider` also derive `min`, `max` and `step` rules from these attributes, so a typed value off them gets a field issue before any submission ([Validation](/docs/forms/validation#numbers-and-lists)). The value of `input-otp` is at most `length` characters, and the element derives the complete-code rule ([Issue text](/docs/forms/issue-text#what-gets-formatted)). The `autoDismiss` of `submission-alert` is in milliseconds: a success alert hides after it, unset or 0 keeps it, and an error or submitting alert never hides by itself, in every renderer.
 
 A renderer binds `render` to a contract. For one element, spread the contract into `defineInput`, which checks `render` against the schema output as it does for any element:
 
@@ -191,8 +198,8 @@ for the paths and a copy-pasteable example.
 
 Use `io: 'input'` for authoring input (where defaulted fields are optional) or
 `io: 'output'` for parsed output. Every generator defaults to `'input'`, since the export describes
-what authors write. An element whose schema pipes a transform (`input-otp`) has no
-JSON Schema for its output side, so `io: 'output'` throws for an engine that registers one.
+what authors write. An element whose schema pipes a transform has no JSON Schema for its
+output side, so `io: 'output'` throws for an engine that registers one; none of the elements Schema Engine ships does.
 
 `target` is a Standard JSON Schema name, one of `'draft-2020-12'` (the default), `'draft-07'`, `'draft-04'` and
 `'openapi-3.0'`; the type is `JSONSchemaTarget` from `@schema-engine/registry`. Any other value, including Zod's older

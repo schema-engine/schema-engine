@@ -1686,6 +1686,35 @@
 						"properties": {
 							"$type": {
 								"type": "string",
+								"const": "step"
+							},
+							"value": {
+								"type": "number",
+								"exclusiveMinimum": 0,
+								"description": "The step: the number is a whole number of steps from `base`."
+							},
+							"base": {
+								"type": "number",
+								"description": "Where the steps start. 0 when absent."
+							},
+							"message": {
+								"type": "string"
+							},
+							"id": {
+								"type": "string"
+							},
+							"severity": {
+								"type": "string",
+								"enum": ["error", "warning"]
+							}
+						},
+						"required": ["$type", "value"]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"$type": {
+								"type": "string",
 								"const": "minItems"
 							},
 							"value": {

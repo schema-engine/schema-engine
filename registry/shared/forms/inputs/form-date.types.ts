@@ -1,5 +1,5 @@
 import * as z from 'zod/mini';
-import { BaseFieldSchema, BaseValidationRuleSchema, type BaseValidationRule } from '@schema-engine/forms';
+import { BaseFieldSchema, type DerivedRule } from '@schema-engine/forms';
 
 export const DateFieldExtensionSchema = z.object({
 	placeholder: z.optional(z.string()),
@@ -12,21 +12,9 @@ export const DateFieldExtensionSchema = z.object({
 export const DateFieldSchema = z.extend(BaseFieldSchema, {
 	$type: z.literal('date'),
 	...DateFieldExtensionSchema.shape,
-	rules: z.pipe(
-		z.optional(z.array(BaseValidationRuleSchema)),
-		z.transform((rules) => {
-			if (rules?.some((rule) => rule.$type === 'date')) {
-				return rules;
-			}
-
-			return [...(rules ?? []), { $type: 'date' as const }];
-		}),
-	),
 });
 
-export type DateFieldConfig = Omit<z.infer<typeof DateFieldSchema>, 'rules'> & {
-	rules?: BaseValidationRule[];
-};
+export type DateFieldConfig = z.infer<typeof DateFieldSchema>;
 
 export type DateFieldProps = DateFieldConfig & {
 	onChange?: (value: string) => void;
@@ -44,3 +32,8 @@ export const dateFieldExample: DateFieldConfig = {
 
 /** The value a date field writes: an ISO date. */
 export const dateFieldValue = () => z.string();
+
+/** The rule a date field derives: `{ $type: 'date' }`, which any blocking `date` rule the author writes takes the place of. */
+export const dateFieldRules = (): DerivedRule[] => [
+	{ rule: { $type: 'date' }, attribute: '$type', heldBy: () => true },
+];

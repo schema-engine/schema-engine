@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { userEvent } from 'vitest/browser';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import {
 	createFormEngine,
 	validateFormValues,
@@ -60,13 +60,18 @@ test('headless validation rejects an incomplete code, for the issue formatter to
 	expect(await check('123456')).toEqual({});
 });
 
-test('the incomplete-code message is configurable and an authored length rule replaces the default', async () => {
+test('the incomplete-code message is configurable, an authored minLength as long replaces the rule, and a shorter one cannot', async () => {
 	expect((await incompleteCodeError({ ...code, incompleteMessage: 'Finish the code' }))?.message).toBe(
 		'Finish the code',
 	);
 	expect(
-		await incompleteCodeError({ ...code, rules: [{ $type: 'minLength', value: 2, message: 'Too short' }] }),
-	).toBeUndefined();
+		await incompleteCodeError({ ...code, rules: [{ $type: 'minLength', value: 6, message: 'Too short' }] }),
+	).toEqual({ type: 'minLength', params: { minLength: 6 }, message: 'Too short', severity: 'error' });
+	vi.spyOn(console, 'warn').mockImplementation(() => {});
+	expect(await incompleteCodeError({ ...code, rules: [{ $type: 'minLength', value: 2 }] })).toMatchObject({
+		ruleId: 'complete-code',
+	});
+	vi.restoreAllMocks();
 });
 
 test('the React OTP shows the incomplete-code error on submit, worded by the issue formatter', async () => {

@@ -236,7 +236,7 @@ when a chips-based multi-selection is needed.
 }
 ```
 
-The field schema adds the rule `{ $type: 'minLength', id: 'complete-code', value: length }`, which accepts an empty code or one with every slot filled, unless you write a `minLength` rule; the value holds at most `length` characters. Headless `validateFormValues` and the renderer apply the same rule.
+The element derives the rule `{ $type: 'minLength', id: 'complete-code', value: length }`, which accepts an empty code or one with every slot filled; a `minLength` rule you write at least as long replaces it, and a shorter one cannot relax it; the value holds at most `length` characters. Headless `validateFormValues` and the renderer apply the same rule.
 
 ## Features
 

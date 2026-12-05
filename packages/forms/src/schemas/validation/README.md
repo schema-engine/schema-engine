@@ -175,10 +175,15 @@ const only = createValidationRegistry([postalCode]);
 
 ### Number Validations
 
-| Type  | Parameters                | Description   | Zod Mini implementation        |
-| ----- | ------------------------- | ------------- | ------------------------------ |
-| `min` | `value: number, message?` | Minimum value | `z.number().check(z.gte(...))` |
-| `max` | `value: number, message?` | Maximum value | `z.number().check(z.lte(...))` |
+| Type   | Parameters                                   | Description                                                                                     | Zod Mini implementation                |
+| ------ | -------------------------------------------- | ----------------------------------------------------------------------------------------------- | -------------------------------------- |
+| `min`  | `value: number, message?`                    | Minimum value                                                                                   | `z.number().check(z.gte(...))`         |
+| `max`  | `value: number, message?`                    | Maximum value                                                                                   | `z.number().check(z.lte(...))`         |
+| `step` | `value: number > 0, base?: number, message?` | A whole number of `value`s from `base` (0 when absent), allowing the rounding of a decimal step | `z.number().check(z.refine(isOnStep))` |
+
+The number rules are format rules: they pass an optional field left blank, as HTML skips the range and step checks of an empty number input.
+
+An element's registration can derive rules from its own keys (`derivedRules`, returning `DerivedRule`s): `validateForm` merges them into its `rules` by `mergeDerivedRules`, the same hard-bound merge as a list's bounds below. `number` and `slider` derive `min`, `max` and `step` rules, the steps from `min`, else a `number`'s numeric `defaultValue`, else 0, with the step predicate their value schemas use; `input-otp` derives its complete-code `minLength`. `validateForm` also reports a lower bound above its upper one (`min`/`max`, `minLength`/`maxLength`, `minItems`/`maxItems`, `minSize`/`maxSize`) at the lower bound.
 
 ### Array Validations
 
@@ -259,7 +264,7 @@ The issue of an `async` rule has no `params`: its url, headers and dependencies 
 
 The core `phone` rule checks E.164 numbers. The phone-input registration can replace that handler with its region-aware validator and applies `{ $type: 'phone' }` to `phone-input` fields when the author omitted it. Pair the field with `required` when a number is mandatory. The forms package does not depend on a phone-number library.
 
-Format rules skip an empty value. A rule of the `string` or `date` category (`email`, `url`, `pattern`, `minLength`, `phone`, and a consumer's registrations in those categories) passes `undefined`, `null` and `''`, so an optional field can be left blank; `required` is the rule that rejects it, and it reports alone for an empty value. Whitespace-only text is empty to `required`, so on a required field format rules skip it too and report nothing beside `required`, whatever the authored order. That includes a field a `require` constraint makes required. On a field without `required`, format rules check it, and `minLength` and `maxLength` count its spaces unless the rule sets `trim` (off by default, since spaces count in a password), so a trimming `minLength` rejects ten spaces. No rule changes the submitted value. `createZodSchemaFromRules` wraps those rules, re-raising a filled value's issues unchanged. Rules of other categories (`minItems`, `min`, `async`, `relate`) are not wrapped, so `async` and `relate` still check whitespace-only text.
+Format rules skip an empty value. A rule of the `string`, `date` or `number` category (`email`, `url`, `pattern`, `minLength`, `phone`, `min`, `max`, `step`, and a consumer's registrations in those categories) passes `undefined`, `null` and `''`, so an optional field can be left blank; `required` is the rule that rejects it, and it reports alone for an empty value. Whitespace-only text is empty to `required`, so on a required field format rules skip it too and report nothing beside `required`, whatever the authored order. That includes a field a `require` constraint makes required. On a field without `required`, format rules check it, and `minLength` and `maxLength` count its spaces unless the rule sets `trim` (off by default, since spaces count in a password), so a trimming `minLength` rejects ten spaces. No rule changes the submitted value. `createZodSchemaFromRules` wraps those rules, re-raising a filled value's issues unchanged. Rules of other categories (`minItems`, `async`, `relate`) are not wrapped, so `async` and `relate` still check whitespace-only text.
 
 `relate` emptiness assertions, constraint `is_empty` and `is_not_empty`, and async validation skips share one definition of empty: `undefined`, `null`, `''`, and `[]`. The `required` rule, and the format rules of a required field, use the same definition and add whitespace-only text and `false`, so a required checkbox or switch must be ticked, as a native required checkbox must. `0` is present, and so is `false` everywhere else. `validateForm` and `validateElement` reject a rule without a registered handler, or one its handler cannot build (an invalid `pattern`), with a `FormValidationError` that identifies the field and rule type, at the path of that rule's `$type` (for example `['steps', 0, 'elements', 2, 'rules', 1, '$type']`).
 
@@ -305,7 +310,7 @@ const creditCard = {
 const engine = createFormEngine({ validations: [creditCard] });
 ```
 
-`category` decides what the rule does with an empty value: a `string` or `date` rule, like `creditCard`, skips it as the format rules above do, and a rule of any other category (`number`, `boolean`, `array`, `generic`, `cross-field`) is checked against every value, empty ones included.
+`category` decides what the rule does with an empty value: a `string`, `date` or `number` rule, like `creditCard`, skips it as the format rules above do, and a rule of any other category (`boolean`, `array`, `generic`, `cross-field`) is checked against every value, empty ones included.
 
 ### Several Validations
 

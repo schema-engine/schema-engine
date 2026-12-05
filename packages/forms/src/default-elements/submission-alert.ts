@@ -11,7 +11,7 @@ export const SubmissionAlertExtensionSchema = z.object({
 			.check(
 				z.gte(0),
 				z.describe(
-					'Milliseconds the success alert stays before it hides; 0 keeps it. An error or submitting alert never hides by itself.',
+					'Milliseconds the success alert stays before it hides. Unset or 0 keeps it. An error or submitting alert never hides by itself.',
 				),
 			),
 	),

@@ -65,7 +65,7 @@ A `$type` nothing registers is rejected when the form is validated, with the typ
 
 ### Empty values
 
-The `category` decides what the rule does with an empty value. A rule in the `string` or `date` category passes `undefined`, `null` and `''` without checking them against the schema its handler returns, so an optional field can be left blank: `required` is the rule that rejects a blank field. On a required field it also passes whitespace-only text, which `required` reports alone. The `postalCode` rule above is a `string` rule, so the `z.string()` schema it returns never sees an empty value. A rule of any other category (`number`, `boolean`, `array`, `generic`, `cross-field`) is checked against every value, empty ones included, so the schema its handler returns decides what an empty value means.
+The `category` decides what the rule does with an empty value. A rule in the `string`, `date` or `number` category passes `undefined`, `null` and `''` without checking them against the schema its handler returns, so an optional field can be left blank: `required` is the rule that rejects a blank field. On a required field it also passes whitespace-only text, which `required` reports alone. The `postalCode` rule above is a `string` rule, so the `z.string()` schema it returns never sees an empty value. A rule of any other category (`boolean`, `array`, `generic`, `cross-field`) is checked against every value, empty ones included, so the schema its handler returns decides what an empty value means.
 
 ## What the form shows
 

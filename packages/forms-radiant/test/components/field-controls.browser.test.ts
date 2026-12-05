@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
+import { selectFieldState } from '@schema-engine/forms/state-container';
 import { containerOf, mountField as mount } from './mount-field';
 
 afterEach(() => document.body.replaceChildren());
@@ -210,6 +211,21 @@ test('a drop zone fires input and change once for a pick and nothing for a reset
 	containerOf(field).reset();
 	await expect.poll(() => input.files?.length).toBe(0);
 	expect(seen).toEqual(['input', 'change']);
+});
+
+test('a typed number off its step grid gets the step rule issue, first among the field issues', async () => {
+	const { host, field } = await mount({ $type: 'number', id: 'qty', name: 'qty', min: 0, step: 1 });
+	const input = host.querySelector<HTMLInputElement>('se-field input[type="number"]')!;
+
+	await userEvent.type(input, '2.5');
+	await userEvent.tab();
+
+	await expect(containerOf(field).validate()).resolves.toEqual({ outcome: 'invalid' });
+	expect(selectFieldState(containerOf(field).getSnapshot(), 'qty').error).toMatchObject({
+		type: 'step',
+		source: 'validation',
+		params: { step: 1, base: 0 },
+	});
 });
 
 test('a number with a default and no min takes its step base from the default, so the untouched field submits', async () => {

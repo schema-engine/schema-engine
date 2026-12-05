@@ -169,6 +169,13 @@ export const MaxRuleSchema = z.object({
 	...ruleFields,
 });
 
+export const StepRuleSchema = z.object({
+	$type: z.literal('step'),
+	value: z.number().check(z.positive(), z.describe('The step: the number is a whole number of steps from `base`.')),
+	base: z.optional(z.number().check(z.describe('Where the steps start. 0 when absent.'))),
+	...ruleFields,
+});
+
 export const MinItemsRuleSchema = z.object({
 	$type: z.literal('minItems'),
 	value: z.int().check(z.gte(0)),
@@ -269,6 +276,7 @@ export const ValidationRuleSchema = z.union([
 	MaxLengthRuleSchema,
 	MinRuleSchema,
 	MaxRuleSchema,
+	StepRuleSchema,
 	MinItemsRuleSchema,
 	MaxItemsRuleSchema,
 	EmailRuleSchema,
@@ -299,6 +307,7 @@ export type MinLengthRule = z.infer<typeof MinLengthRuleSchema>;
 export type MaxLengthRule = z.infer<typeof MaxLengthRuleSchema>;
 export type MinRule = z.infer<typeof MinRuleSchema>;
 export type MaxRule = z.infer<typeof MaxRuleSchema>;
+export type StepRule = z.infer<typeof StepRuleSchema>;
 export type MinItemsRule = z.infer<typeof MinItemsRuleSchema>;
 export type MaxItemsRule = z.infer<typeof MaxItemsRuleSchema>;
 export type EmailRule = z.infer<typeof EmailRuleSchema>;
