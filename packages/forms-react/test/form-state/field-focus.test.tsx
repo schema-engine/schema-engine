@@ -8,6 +8,7 @@ import { useFieldArray, useFormContext, useFormField } from '@/hooks/form-state'
 import { createFormEngine } from '@schema-engine/forms';
 import { ArrayElementRegistration } from '@/components/schema-engine/forms/inputs/form-array-elements.registration';
 import { InputElementRegistration } from '@/components/schema-engine/forms/inputs/form-input.registration';
+import { createFieldRegistry } from '@/hooks/form-state/field-registry';
 import { ContainerHarness, createTestContainer } from '../utils/container-harness';
 
 const engine = createFormEngine({ elements: [InputElementRegistration, ArrayElementRegistration] });
@@ -812,27 +813,36 @@ describe('a field that unmounts in the middle of a visit', () => {
 		expect(blur).not.toHaveBeenCalled();
 	});
 
-	test('is not a leave when React unmounts and mounts the field again, as StrictMode does', async () => {
+	test('is not a leave when the field mounts again in the commit that unmounted it, as StrictMode and a move with its row do, and is one when it does not', async () => {
 		const container = createTestContainer({
-			defaults: { topics: [], rival: '' },
-			elements: [
-				{ $type: 'input', name: 'topics', id: 'topics' },
-				{ $type: 'input', name: 'rival', id: 'rival' },
-			],
+			defaults: { rival: '' },
+			elements: [{ $type: 'input', name: 'rival', id: 'rival' }],
 		});
 		const blur = vi.spyOn(container, 'blur');
-		render(
-			<StrictMode>
-				<ContainerHarness container={container}>
-					<Rival />
-				</ContainerHarness>
-			</StrictMode>,
-		);
+		const fields = createFieldRegistry(container);
+		const listener = { onFocus: () => undefined, onBlur: () => undefined };
+		const input = document.createElement('input');
+		document.body.append(input);
+		input.addEventListener('focusin', (event) => fields.claim('rival', event, listener));
+		const stopListening = fields.mount(document);
+		try {
+			const unmount = fields.mountField(listener);
+			input.focus();
+			expect(container.getFocusedPath()).toBe('rival');
 
-		await userEvent.click(screen.getByLabelText('Rival'));
-		await act(async () => undefined);
+			unmount();
+			const unmountAgain = fields.mountField(listener);
+			await act(async () => undefined);
+			expect(blur).not.toHaveBeenCalled();
+			expect(container.getFocusedPath()).toBe('rival');
 
-		expect(blur).not.toHaveBeenCalled();
-		expect(container.getFocusedPath()).toBe('rival');
+			unmountAgain();
+			await act(async () => undefined);
+			expect(blur).toHaveBeenCalledWith('rival');
+			expect(container.getFocusedPath()).toBeUndefined();
+		} finally {
+			stopListening();
+			input.remove();
+		}
 	});
 });
