@@ -76,6 +76,20 @@ export function getAutoSaveDraftStorageKey(formId: string): string {
 }
 
 /**
+ * Reads the draft at `key` from `storage` once every save and removal of that key started earlier has settled.
+ *
+ * @remarks
+ * For code that restores a draft itself, such as an action on `form_mount`: a read that starts while a save or a reset
+ * of the key is still writing sees what it wrote, and a later save of the key waits for the read. Pass the storage
+ * object `autoSavePlugin` was given, since the order is kept per storage object, and the key it writes:
+ * `getAutoSaveDraftStorageKey(formId)`, or the result of the `getStorageKey` it was given. A synchronous `load` runs at
+ * once when nothing is pending; the result always comes as a promise.
+ */
+export function loadDraft(storage: AutoSaveStorage, key: string): Promise<unknown> {
+	return inStorageOrder(storage, key, () => storage.load(key));
+}
+
+/**
  * Resolves the key of a form's draft for both `auto_save` and `reset`.
  *
  * @remarks

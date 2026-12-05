@@ -31,6 +31,7 @@ test('the draft form saves once, about 800 ms after the last key', async () => {
 	const problems: string[] = [];
 	try {
 		const { page, log } = await openDemo(browser, 'draft', problems);
+		await pwExpect(page.locator(log).filter({ hasText: 'GET /api/drafts/autosave_draft answered' })).toHaveCount(1);
 		await page
 			.locator('[data-live-save="draft"] textarea[name="message"]')
 			.pressSequentially('hello', { delay: 80 });

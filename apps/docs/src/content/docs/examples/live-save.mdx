@@ -81,7 +81,7 @@ export const draftForm: FormConfig = {
 
 `auto_save` and `reset` take the storage the draft lives in. Here it is the server behind `fetch`: `save` receives a `signal` that aborts when a newer save replaces the run or the form is reset, and passes it on, so a slow save stops. Saves of one entry never overlap. The mock server is slow only on the first save, so to see it on a page just loaded with no draft, type a letter, wait for the `PUT` and type another within a second: the first save is still on its way when the second run starts, so the log shows it aborted and only then the second one sent, and the last change is the one the server keeps.
 
-`load` is for the app: nothing in the runtime reads a draft back. `restore_draft` is an action of the form's own, on `form_mount`, that puts the saved values into the fields the visitor has not filled in yet. Setting values from code is a `form_change`, so `auto_save` writes the restored draft once more, with the same values, 800 ms later.
+`load` is for the app: nothing in the runtime reads a draft back. `restore_draft` is an action of the form's own, on `form_mount`, that reads the draft with `loadDraft` and puts the saved values into the fields the visitor has not filled in yet. `auto_save`, like every `form_change` action, waits until the `form_mount` actions have settled, so a visitor who types while the draft is on its way cannot have it overwritten: once the draft is in, one `form_change` carries the restored and the typed values, and `auto_save` saves them 800 ms later. `loadDraft` also waits for a save of the draft still writing, such as the one a form removed a moment ago started.
 
 ```ts title="draft-actions.ts"
 import * as z from 'zod/mini';
@@ -90,6 +90,7 @@ import {
 	autoSavePlugin,
 	formResetPlugin,
 	getAutoSaveDraftStorageKey,
+	loadDraft,
 	type AutoSaveStorage,
 	type BuilderActionBaseContext,
 	type FormActionTrigger,
@@ -124,8 +125,10 @@ export function createDraftStorage(fetch: FormFetch): AutoSaveStorage {
  * The `restore_draft` action: puts the values of the saved draft back into the form.
  *
  * @remarks
- * A field the visitor has already filled keeps what they typed while the draft was on its way. The values are set from
- * code, which is a `form_change`, so `auto_save` writes the restored draft once more, 800 ms later. When the form
+ * A field the visitor has already filled keeps what they typed while the draft was on its way. `auto_save` waits for
+ * this action, as every `form_change` action waits for `form_mount`, so it cannot write over the draft before it is
+ * read; then one `form_change` carries the restored and the typed values, and `auto_save` saves them 800 ms later.
+ * `loadDraft` reads in order with the saves of the same storage, so a save still writing finishes first. When the form
  * unmounts before the draft arrived, as a DOM move does, it throws the `AbortError` of its signal, so the runtime
  * reports it cancelled and runs it again on the next mount.
  */
@@ -135,7 +138,7 @@ const restoreDraftAction = (storage: AutoSaveStorage) =>
 		schema: z.object({}),
 		metadata: { name: 'Restore the draft', defaultTriggers: ['form_mount'] },
 		execute: async ({ formId, form, signal }) => {
-			const draft = await storage.load(getAutoSaveDraftStorageKey(formId));
+			const draft = await loadDraft(storage, getAutoSaveDraftStorageKey(formId));
 			signal.throwIfAborted();
 			if (typeof draft !== 'object' || draft === null) return { success: true };
 			for (const [name, value] of Object.entries(draft)) {
@@ -404,7 +407,7 @@ export function createLiveSaveEngine(fetch: FormFetch) {
 
 The example's tests render the three forms in a browser, and the page's end-to-end tests run the demos on this page.
 
-- The draft form saves one draft about 800 ms after the last key, brings it back when it is mounted again, loads it again when a move of the form cut the first load off, removes it on a successful send without writing it back, and aborts a slow save that a newer one replaces.
+- The draft form saves one draft about 800 ms after the last key, brings it back when it is mounted again, loads it again when a move of the form cut the first load off, keeps what the visitor typed while it loaded and saves only once it is in, removes it on a successful send without writing it back, and aborts a slow save that a newer one replaces.
 - The profile form sends no save for an invalid email, sends the valid one only after the check answered, never saves the name, and keeps two commits of the email in order.
 - The signup form saves before it leaves the first step and before it submits, saves the newest values once when it is removed with a change pending, and sends nothing when nobody touched it.
 
