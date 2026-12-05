@@ -105,6 +105,22 @@ describe('the draft form', () => {
 		expect(requests(second.log, `GET ${draft}`)).toHaveLength(1);
 	});
 
+	test('loads the draft again when a move of the form cut the first load off', async () => {
+		const store = memoryStore();
+		store.setItem('live-save:draft:autosave_draft', JSON.stringify({ name: 'Ada' }));
+		const { host, log } = await mount('draft', {
+			store,
+			ready: 'textarea',
+			delay: ({ method }) => (method === 'GET' ? 300 : 100),
+		});
+		expect(requests(log, `GET ${draft}`)).toHaveLength(1);
+		expect(indexOf(log, `GET ${draft} answered`)).toBe(-1);
+
+		document.body.append(host.firstElementChild!);
+		await until(log, () => requests(log, `GET ${draft}`).length === 2);
+		await expect.poll(() => document.querySelector<HTMLInputElement>('[name="name"]')!.value).toBe('Ada');
+	});
+
 	test('keeps what the visitor typed while the draft was on its way', async () => {
 		const store = memoryStore();
 		store.setItem('live-save:draft:autosave_draft', JSON.stringify({ name: 'Ada', message: 'old' }));

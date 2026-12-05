@@ -127,7 +127,9 @@ const draftKey = (formId: string) => `autosave_${formId}`;
  *
  * @remarks
  * A field the visitor has already filled keeps what they typed while the draft was on its way. The values are set from
- * code, which is a `form_change`, so `auto_save` writes the restored draft once more, 800 ms later.
+ * code, which is a `form_change`, so `auto_save` writes the restored draft once more, 800 ms later. When the form
+ * unmounts before the draft arrived, as a DOM move does, it throws the `AbortError` of its signal, so the runtime
+ * reports it cancelled and runs it again on the next mount.
  */
 const restoreDraftAction = (storage: AutoSaveStorage) =>
 	defineFormAction<ActionConfigBase<'restore_draft'>>({
@@ -136,7 +138,8 @@ const restoreDraftAction = (storage: AutoSaveStorage) =>
 		metadata: { name: 'Restore the draft', defaultTriggers: ['form_mount'] },
 		execute: async ({ formId, form, signal }) => {
 			const draft = await storage.load(draftKey(formId));
-			if (signal.aborted || typeof draft !== 'object' || draft === null) return { success: true };
+			signal.throwIfAborted();
+			if (typeof draft !== 'object' || draft === null) return { success: true };
 			for (const [name, value] of Object.entries(draft)) {
 				const typed = form.getValue(name);
 				if (typed === undefined || typed === '') form.setValue(name, value);
@@ -401,7 +404,7 @@ export function createLiveSaveEngine(fetch: FormFetch) {
 
 The example's tests render the three forms in a browser, and the page's end-to-end tests run the demos on this page.
 
-- The draft form saves one draft about 800 ms after the last key, brings it back when it is mounted again, removes it on a successful send without writing it back, and aborts a slow save that a newer one replaces.
+- The draft form saves one draft about 800 ms after the last key, brings it back when it is mounted again, loads it again when a move of the form cut the first load off, removes it on a successful send without writing it back, and aborts a slow save that a newer one replaces.
 - The profile form sends no save for an invalid email, sends the valid one only after the check answered, never saves the name, and keeps two commits of the email in order.
 - The signup form saves before it leaves the first step and before it submits, saves the newest values once when it is removed with a change pending, and sends nothing when nobody touched it.
 

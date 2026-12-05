@@ -41,7 +41,9 @@ const draftKey = (formId: string) => `autosave_${formId}`;
  *
  * @remarks
  * A field the visitor has already filled keeps what they typed while the draft was on its way. The values are set from
- * code, which is a `form_change`, so `auto_save` writes the restored draft once more, 800 ms later.
+ * code, which is a `form_change`, so `auto_save` writes the restored draft once more, 800 ms later. When the form
+ * unmounts before the draft arrived, as a DOM move does, it throws the `AbortError` of its signal, so the runtime
+ * reports it cancelled and runs it again on the next mount.
  */
 const restoreDraftAction = (storage: AutoSaveStorage) =>
 	defineFormAction<ActionConfigBase<'restore_draft'>>({
@@ -50,7 +52,8 @@ const restoreDraftAction = (storage: AutoSaveStorage) =>
 		metadata: { name: 'Restore the draft', defaultTriggers: ['form_mount'] },
 		execute: async ({ formId, form, signal }) => {
 			const draft = await storage.load(draftKey(formId));
-			if (signal.aborted || typeof draft !== 'object' || draft === null) return { success: true };
+			signal.throwIfAborted();
+			if (typeof draft !== 'object' || draft === null) return { success: true };
 			for (const [name, value] of Object.entries(draft)) {
 				const typed = form.getValue(name);
 				if (typed === undefined || typed === '') form.setValue(name, value);
