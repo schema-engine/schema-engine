@@ -114,10 +114,8 @@ throws anything else reports `'error'`. On the last step, `runtime.submit()` ret
 `onSubmit` run. Before the last step, a `submit()`, `next()` or forward `goTo()` in `linear` navigation whose step check reaches the field
 returns `'failed'` and records no failure (see [Outcomes](../runtime/README.md#outcomes)).
 
-The built-in rule caches answers for the whole process, keyed by `url` and payload, not by engine: an answer another
-engine fetched for the same `url` and value is served without calling this engine's `fetch`. The override makes no
-request and reads no cache. A registry built by `createValidationRegistry` or `createDefaultValidationRegistry`
-without its own `fetch` uses the global one, so pass `validateFormValues` the engine's registry:
+A registry built by `createValidationRegistry` or `createDefaultValidationRegistry` without its own `fetch` uses the
+global one, so pass `validateFormValues` the engine's registry:
 `validateFormValues({ registry: engine.validations, ... })`.
 
 ## Submission schema

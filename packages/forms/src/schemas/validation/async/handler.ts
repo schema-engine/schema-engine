@@ -1,5 +1,5 @@
 import * as z from 'zod/mini';
-import { asyncValidationCache } from './cache.js';
+import { asyncValidationCacheFor } from './cache.js';
 import type { AsyncRule, ValidationContext } from '../types.js';
 import { isEmpty } from '../empty.js';
 import { REPORTED_TEXT, ValidationSuperseded, ValidationUnavailable } from '../errors.js';
@@ -158,10 +158,11 @@ export function createAsyncValidationHandler(rule: AsyncRule, context: Validatio
 			}
 
 			const payload = createValidationPayload(value, dependsOn, rule.extraPayload);
+			const cache = asyncValidationCacheFor(context.fetch);
 
 			/** Check cache first to avoid unnecessary delays for cached results */
 			if (!rule.disableCache) {
-				const cachedResult = asyncValidationCache.get(rule.url, payload) as CachedValidationResult | null;
+				const cachedResult = cache.get(rule.url, payload) as CachedValidationResult | null;
 				if (cachedResult !== null) {
 					if (!cachedResult.valid) {
 						handleValidationFailure(ctx, cachedResult.message);
@@ -203,7 +204,7 @@ export function createAsyncValidationHandler(rule: AsyncRule, context: Validatio
 				};
 
 				if (!rule.disableCache) {
-					asyncValidationCache.set(rule.url, payload, cacheResult, rule.cacheTTL);
+					cache.set(rule.url, payload, cacheResult, rule.cacheTTL);
 				}
 
 				return cacheResult;
