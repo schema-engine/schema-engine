@@ -101,6 +101,11 @@ describe('path-values', () => {
 		expect(() => setValueAtPath({}, 'constructor', true)).toThrow(/constructor/);
 		expect(getValueAtPath({ __proto__: { polluted: true } }, '__proto__.polluted')).toBeUndefined();
 	});
+
+	test('keeps a $ key in a value, since only field names reserve the root anchor', () => {
+		expect(setValueAtPath({}, 'query.$', 1)).toEqual({ query: { $: 1 } });
+		expect(getValueAtPath({ query: { $: 1 } }, 'query.$')).toBe(1);
+	});
 });
 
 test('deep merges preserve non-plain values by reference', () => {

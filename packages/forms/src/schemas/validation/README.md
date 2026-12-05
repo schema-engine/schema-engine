@@ -445,9 +445,11 @@ constraints use, so one authored name cannot mean two different fields:
 | `accountType`     | `contacts.0.email` | `contacts.0.accountType` |
 | `country`         | `address.street`   | `address.country`        |
 | `billing.country` | `contacts.0.email` | `billing.country`        |
+| `$.country`       | `contacts.0.email` | `country`                |
 
 A bare name is a sibling; a name containing a dot is absolute from the form
-root. The rule lives in `@schema-engine/forms` as `resolveFieldRef`
+root, and a name that starts with `$.` is anchored at the root, the one way a
+field in a group or a row names a top-level field. The rule lives in `@schema-engine/forms` as `resolveFieldRef`
 and is shared with constraints.
 
 The array-row case is the reason the reference is scoped rather than literal: a

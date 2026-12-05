@@ -44,16 +44,55 @@ describe('the JSON Schema export of a constraint', () => {
 		render: () => null,
 	});
 
-	type JsonSchema = { properties?: Record<string, { enum?: string[] }>; required?: string[] };
+	type JsonSchema = {
+		properties?: Record<string, { enum?: string[]; const?: string; type?: unknown; items?: unknown }>;
+		required?: string[];
+	};
+
+	const branches = () => {
+		const document = createFormEngine({ elements: [field] }).generateFormConfigSchema() as unknown as {
+			$defs: Record<string, { properties: { constraints: { items: { oneOf: JsonSchema[] } } } }>;
+		};
+		return document.$defs['element:field']?.properties.constraints.items.oneOf ?? [];
+	};
 
 	test('names the behaviour `$type` and has no `action`', () => {
-		const document = createFormEngine({ elements: [field] }).generateFormConfigSchema() as unknown as {
-			$defs: Record<string, { properties: { constraints: { items: JsonSchema } } }>;
-		};
-		const constraint = document.$defs['element:field']?.properties.constraints.items;
+		expect(branches()).not.toHaveLength(0);
+		for (const constraint of branches()) {
+			expect(constraint.properties?.$type?.enum).toEqual(['show', 'hide', 'enable', 'disable', 'require']);
+			expect(constraint.properties).not.toHaveProperty('action');
+			expect(constraint.required).toContain('$type');
+		}
+	});
 
-		expect(constraint?.properties?.$type?.enum).toEqual(['show', 'hide', 'enable', 'disable', 'require']);
-		expect(constraint?.properties).not.toHaveProperty('action');
-		expect(constraint?.required).toContain('$type');
+	const valueOf = (operator: string) =>
+		branches().find(
+			({ properties }) =>
+				properties?.operator?.const === operator || properties?.operator?.enum?.includes(operator),
+		)?.properties?.value;
+
+	test('takes a list for the list operators and one value for contains', () => {
+		const item = { type: ['string', 'number', 'boolean'] };
+
+		for (const operator of ['in', 'not_in', 'contains_any', 'contains_all']) {
+			expect(valueOf(operator)).toEqual({ type: 'array', items: item });
+		}
+		expect(valueOf('contains')).toEqual(item);
+		expect(valueOf('not_contains')).toEqual(item);
+		expect(valueOf('equals')).toEqual({ anyOf: [item, { type: 'null' }, { type: 'array', items: item }] });
+		expect(valueOf('greater_than')).toEqual({ type: ['number', 'string'] });
+	});
+
+	test('describes how the source field resolves, the $. root anchor included', () => {
+		for (const constraint of branches()) {
+			const source = constraint.properties?.field as { description?: string } | undefined;
+			expect(source?.description).toContain("'$.'");
+		}
+	});
+
+	test('does not require a value for the empty checks', () => {
+		const empty = branches().find(({ properties }) => properties?.operator?.enum?.includes('is_empty'));
+
+		expect(empty?.required).not.toContain('value');
 	});
 });

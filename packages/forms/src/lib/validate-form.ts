@@ -26,7 +26,9 @@ import {
 	parseElementList,
 	parseElementNode,
 	placedFromRetained,
+	type RetainedStep,
 } from './validate-form/parse-elements.js';
+import { constraintSourceIssues } from './validate-form/constraint-checks.js';
 import { parseOwnerActions } from './validate-form/parse-owner-actions.js';
 import { parseView } from './validate-form/parse-view.js';
 import { stepStructureIssues } from './validate-form/step-checks.js';
@@ -118,7 +120,7 @@ export function safeValidateFormConfig(
 	issues.push(...formAppearance.issues);
 
 	const placed: PlacedElement[][] = [];
-	const retainedSteps: Array<{ id: string; elements: object[]; constraints?: ReadonlyArray<{ field: string }> }> = [];
+	const retainedSteps: RetainedStep[] = [];
 	const steps = envelope.steps.map((step, stepIndex) => {
 		const stepPath: Path = ['steps', stepIndex];
 		const stepAppearance = resolveAppearance(step.appearance, formAppearance.childScope, {
@@ -136,11 +138,7 @@ export function safeValidateFormConfig(
 		const actions = parseOwnerActions(step.actions, options, stepPath);
 		issues.push(...elements.issues, ...actions.issues);
 		placed.push(elements.retained.map(placedFromRetained));
-		retainedSteps.push({
-			id: step.id,
-			elements: elements.retained.map(({ config }) => config),
-			constraints: step.constraints,
-		});
+		retainedSteps.push({ id: step.id, elements: elements.retained, constraints: step.constraints });
 		return {
 			...withAppearance(step, stepAppearance.selection),
 			elements: elements.items,
@@ -149,10 +147,11 @@ export function safeValidateFormConfig(
 	});
 
 	issues.push(...stepStructureIssues(retainedSteps, options.elements));
+	issues.push(...constraintSourceIssues({ id: envelope.id, steps: retainedSteps }, options));
 	issues.push(
 		...payloadIssues(
 			envelope.payload,
-			retainedSteps.flatMap((step) => step.elements),
+			retainedSteps.flatMap((step) => step.elements.map((element) => element.config)),
 		),
 	);
 

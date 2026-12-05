@@ -1449,7 +1449,9 @@ export function rendererConformance(
 						elements: [
 							{
 								...input('tag', 'Tag'),
-								constraints: [{ field: 'note', operator: 'not_equals', value: 'hide', $type: 'show' }],
+								constraints: [
+									{ field: '$.note', operator: 'not_equals', value: 'hide', $type: 'show' },
+								],
 							},
 						],
 					},

@@ -372,7 +372,7 @@ profileForm(engine.validateForm({}));
 
 /** What can leave a key out: an element's own constraints or disabled, a parent's, a step's, and a wide list or boolean. */
 declare const wide: {
-	constraints: Array<{ field: string; operator: 'equals'; value: unknown; $type: 'show' }>;
+	constraints: Array<{ field: string; operator: 'equals'; value: string; $type: 'show' }>;
 	disabled: boolean;
 };
 const conditional = engine.defineForm({

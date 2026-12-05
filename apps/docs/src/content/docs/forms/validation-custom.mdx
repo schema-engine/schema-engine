@@ -106,7 +106,7 @@ export const engine = createFormEngine({ validations: [iban] });
 
 ## Rules that read other fields
 
-Every handler receives a `ValidationContext` as its second argument. Read other fields through `context.resolve`, which resolves a reference relative to the field being validated: a bare name is a sibling, a dotted name is absolute from the form root. `context.values` holds the whole form as a nested tree when a rule needs more than one reference.
+Every handler receives a `ValidationContext` as its second argument. Read other fields through `context.resolve`, which resolves a reference relative to the field being validated: a bare name is a sibling, a dotted name is absolute from the form root, and a name that starts with `$.` is anchored at the root. `context.values` holds the whole form as a nested tree when a rule needs more than one reference.
 
 ```typescript
 import * as z from 'zod/mini';
@@ -169,7 +169,7 @@ With `debounce`, a newer validation of the same field and request (method, URL, 
 
 ### Dependencies
 
-`dependencies` are field references and resolve exactly like `relate`'s `fields`: a bare name is a sibling, including a sibling inside the declaring array row, and a dotted name is absolute from the form root. The payload carries a `dependsOn` object keyed by the reference as authored (for `GET`, as `dependsOn.<reference>` parameters):
+`dependencies` are field references and resolve exactly like `relate`'s `fields`: a bare name is a sibling, including a sibling inside the declaring array row, a dotted name is absolute from the form root, and `$.name` is anchored at the root. The payload carries a `dependsOn` object keyed by the reference as authored (for `GET`, as `dependsOn.<reference>` parameters):
 
 ```json
 {
