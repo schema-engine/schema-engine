@@ -194,7 +194,7 @@ describe('the form_change actions wait for the form_mount actions of the mount',
 		remote.releaseLoad();
 		await vi.advanceTimersByTimeAsync(800);
 		expect(remote.pendingLoads()).toBe(0);
-		expect(remote.saves).toEqual([{ message: 'new', other: undefined, name: undefined }]);
+		expect(remote.saves).toEqual([{ message: 'new' }]);
 	});
 
 	test('a form removed before its form_mount actions settled saves nothing of what changed meanwhile', async () => {
@@ -217,7 +217,7 @@ describe('the form_change actions wait for the form_mount actions of the mount',
 		const unmount = runtime.mount();
 		runtime.container.setValue('message', 'new');
 		unmount();
-		expect(remote.saves).toEqual([{ name: undefined, other: undefined, message: 'new' }]);
+		expect(remote.saves).toEqual([{ message: 'new' }]);
 	});
 
 	test('a form_mount action that fails still lets form_change run', async () => {
@@ -229,7 +229,7 @@ describe('the form_change actions wait for the form_mount actions of the mount',
 		remote.failLoad();
 		await vi.advanceTimersByTimeAsync(800);
 		expect(runtime.container.getValue('name')).toBeUndefined();
-		expect(remote.saves).toEqual([{ message: 'new', name: undefined, other: undefined }]);
+		expect(remote.saves).toEqual([{ message: 'new' }]);
 	});
 
 	test('a reset while form_mount runs ends the wait and reports no change of its own', async () => {
@@ -264,7 +264,7 @@ describe('loadDraft', () => {
 		const unmountFirst = first.mount();
 		first.container.setValue('message', 'typed');
 		unmountFirst();
-		expect(remote.saves).toEqual([{ name: undefined, message: 'typed' }]);
+		expect(remote.saves).toEqual([{ message: 'typed' }]);
 
 		const second = createForm(remote.storage);
 		second.mount();
