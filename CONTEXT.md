@@ -82,7 +82,7 @@ fresh runtime and container with its defaults and step state. The container is t
 read it with `useSyncExternalStore` through the engine's pure selectors, so a field re-renders only
 for its own value, error or flags. A field binds in one of two modes: `useFormField(config)` is
 uncontrolled (the DOM holds what the user types, a keystroke renders nothing, `fieldProps` carries `ref`, `name` and
-the change handler and `defaultValue` starts the control; `focusProps` is spread once per field, on the element that holds the field's controls, never nested in another field's, and reports one focus and one blur per visit to the field, moves inside it and into a popup it renders being neither) and `useFormField(config, { controlled: true })` is for a component
+the change handler and `defaultValue` starts the control; `focusProps` is spread once per field, on the element that holds the field's controls, never nested in another field's, and reports one focus and one blur per visit to the field, moves inside it and into a popup it renders being neither, and so is a window or tab focus loss, which leaves the visit open; a field that unmounts while the container holds its visit tells the container it was left) and `useFormField(config, { controlled: true })` is for a component
 that takes only `value` and `onChange(value)`, and renders with its value. The runtime's change watch compares the container's
 `values`, so a parent render by itself does not call `onChange` or dispatch a `form_change` action. A reset is not a `form_change`: the values it changed reach `onChange` and it fires `form_reset` once.
 
@@ -142,6 +142,12 @@ React reads them through `useSyncExternalStore` and Radiant through `FormControl
   code, reset, row commands, `sync`, hydration) is never a focus or a commit. There is no blur event: `touched` says a
   field was left. A `focus` or `blur` issued from a listener runs after the delivery it was issued from, on a state
   that is final, and does nothing if its row is gone by then. `getFocusedPath()` is where the open visit is now.
+  The form runtime turns them into the **field triggers** `field_focus` and `field_commit`, fired for the whole form and
+  never attached to an element, with `field: { path, value, previous, valid, source }` on the action context (`valid` is
+  known once a rule pending at the commit settled, through `checkValidity(paths)`, and is `undefined` on focus) and the
+  field path as the lane. An entry limits them, and `form_change`, with `fields` (dotted paths, `*` for a row index) and
+  `validity: 'valid'`, applied before any timer. A window or tab focus loss is no leave, and a field that unmounts in a
+  visit tells the container it was left.
 - **Issue.** What is wrong with a path, as data: `{ type, source, ruleId?, params?, message? }`. `source` is
   `validation`, `native` or `server` (and `submission` for a failure of the form as a whole, which the snapshot never
   holds). An error is an issue plus every issue of its path in `all`: what the server said, then each rule in
@@ -203,7 +209,7 @@ registered, `validateForm` warns once per form id and every step renders on one 
 `createFormRuntime` (`@schema-engine/forms`) is one framework-free instance per rendered form, shared by
 every renderer, so no renderer keeps its own copy of the lifecycle. It builds the **container** from the
 normalized config, the engine's validation registry and the defaults, and owns what is around it: the
-**submission** (`status`, `failures`, `submitCount`), the one lock, `form_mount` (once per runtime, again when an unmount aborted it), `form_unmount`, `form_change` (with the paths it changed, `changed`), `form_reset`, `form_submit_invalid` and `step_invalid` (with the failing paths, `invalid`) and
+**submission** (`status`, `failures`, `submitCount`), the one lock, `form_mount` (once per runtime, again when an unmount aborted it), `form_unmount`, `form_change` (with the paths it changed, `changed`), `field_focus` and `field_commit` (with the `field` the user visited), `form_reset`, `form_submit_invalid` and `step_invalid` (with the failing paths, `invalid`) and
 `onChange` (only when the values change, a reset included), every action dispatch, the wizard's step state and navigation,
 the action context and submit as Next. The container owns values, field state, validation, participation
 (including skipped steps), the captured submission and `reset()`. The renderer owns the element and its

@@ -1,0 +1,7 @@
+---
+'@schema-engine/forms-react': minor
+---
+
+A window or tab focus loss is no longer a leave: tabbing away from the browser and back is one visit to the field, with no blur and no second focus, so blur validation and a `field_commit` action wait until the user really leaves. A `focusout` with no `relatedTarget` while its target is still the document's active element is the window losing focus, which is how Radiant UI's focus-within controller reads it too.
+
+A field that unmounts while the user is in it now tells the form it was left (a blur to the container, only when the container still has the visit), so the container never keeps a visit on a field that is gone and its commit is published; a removed row is still skipped, because the container already dropped that visit.

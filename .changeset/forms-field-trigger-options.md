@@ -1,0 +1,17 @@
+---
+'@schema-engine/forms': minor
+---
+
+`field_focus`, `field_commit` and `form_change` take `fields`: dotted paths keyed like errors and touched, with `*` for a row index (`contacts.*.email`). A path matches itself and what is below it, and `form_change` matches by its `changed` paths. `field_commit` takes `validity`: `'any'` (the default) or `'valid'`, which runs the entry only when the committed value passes the field's rules, after a rule still pending at the commit has settled; a newer commit of the same field supersedes the wait.
+
+The runtime applies both through the dispatcher's `accept` predicate, before any timer, so an edit outside `fields` neither resets a `debounce` nor replaces the run of a matching edit. Before, every action filtered by hand, after the debounce:
+
+```ts
+// { $type: 'save', triggers: [{ trigger: 'form_change', debounce: 300 }] }
+// and the action ignored every context.changed that was not 'email', so a name edit restarted the 300 ms
+```
+
+```ts
+// { $type: 'save', triggers: [{ trigger: 'form_change', fields: ['email'], debounce: 300 }] }
+// { $type: 'save', triggers: [{ trigger: 'field_commit', fields: ['contacts.*.email'], validity: 'valid' }] }
+```

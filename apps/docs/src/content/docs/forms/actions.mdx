@@ -113,6 +113,8 @@ The `submit` action returns its `redirectUrl` in its result. Once the whole subm
 - `form_mount` - The form's runtime mounts, once per runtime. An unmount that aborted it before it settled lets the next mount run it again, so it survives React's StrictMode and a DOM move
 - `form_unmount` - The form's runtime unmounts, once per unmount
 - `form_change` - The form's values change, a reset aside. Its context lists the dotted paths the update changed in `changed`
+- `field_focus` - The user moved into a field, or the form moved focus itself (`context.field.source` says which). Once per visit: moving between the controls of a field, or into a popup it owns, is no second focus
+- `field_commit` - The user left a field whose value differs from the value it had on arrival. A visit that ends where it began fires nothing, and neither does a value written by code, a reset or a row command
 - `form_reset` - The form was reset, by the `reset` action, `useFormContext().reset`, a native reset or `container.reset()`
 - `form_submit` - The submit actions run, after validation passed
 - `form_submit_invalid` - A submit was refused before it started: validation found errors, could not run, or the values do not match what the form declares. Its context lists the failing paths in `invalid`
@@ -120,6 +122,49 @@ The `submit` action returns its `redirectUrl` in its result. Once the whole subm
 `form_unmount` is for what must happen when the form goes away, such as saving a draft or reporting an abandoned form. The runtime starts any pending debounced run first, then fires it before the unmount aborts the triggers in flight, and does not wait for it. Its actions get a signal the unmount does not abort, so a `fetch` with `keepalive` or a `sendBeacon` can finish, and their results are not reported to `onActionResults`, since the form is gone. It runs for the step that is current, takes no options, and under StrictMode also runs for the development-only unmount and mount, which the form's lifecycle cannot tell from a real one. A Radiant form that is moved in the DOM runs the same cleanup in production, so it fires `form_unmount` too; `form_mount` runs again after the move only if the move caught it before it settled. An entry that tracks abandoned forms can therefore report a form that is still on the page: treat the event as "may have been left", and do not read a single `form_unmount` as the form being gone for good. The page being closed or reloaded is not an unmount of the form: listen to `pagehide` for that.
 
 `form_change` means the values changed by something other than a reset: a field the user edited, a row command or code. Its context carries `changed`, the dotted paths whose value changed in that update (`['contacts.1.email']`), and an array whose rows were added or removed is listed itself (`contacts`). A move that keeps the row count lists only the paths inside the rows whose values changed, so `context.changed.some((path) => path === 'contacts' || path.startsWith('contacts.'))` asks whether a list changed. With `debounce`, `changed` lists the paths of every update of the wait, once each, and of every earlier run that this one replaced before it finished (a save still running or queued when the next one fires is aborted, and the next one reports its paths too); the next wait starts empty once a run has finished. A reset fires `form_reset` once, with the first step's actions, and no `form_change`; the `onChange` callback of a renderer still fires on a reset that changed the values, since it reports that they changed. A debounced `form_change` still waiting is dropped by the reset. That is why the auto-save and reset recipe above leaves no draft behind: the `reset` entry removes the draft, and the reset it makes does not save the defaults again.
+
+`field_focus` and `field_commit` are form triggers like the others: an entry answers them for the whole form, and none is attached to an element. Their context carries `field`, `{ path, value, previous, valid, source }`: `path` is the field's dotted path (`contacts.1.email`), `previous` the value when the user arrived, `source` `'user'` or `'program'` (focus the form moved itself: the first error after a failed submit, `setFocus`, a row that was just added), and `valid` whether the committed value passes the field's rules, `undefined` on `field_focus`, which waits for nothing. On `field_focus` `value` and `previous` are both the value at focus. `field_commit` waits until `valid` is known: a rule still pending at the commit (a debounced or asynchronous one) is waited for, whatever the form's `validationMode`, and nothing is recorded or shown for it. A newer commit of the same field, a reset or an unmount ends the wait. Each field has its own lane, so a slow save of one field never holds the commit of another, and a second commit of the same field waits for the first. There is no `field_blur`: `field_focus` and `field_commit` cover tracking where users spend time and where they stop.
+
+A field's `focus` and `commit` reach the runtime from the container, so a renderer must report focus to it (see [the renderer-author runtime page](/docs/renderer-authors/runtime)); Forms React does.
+
+#### Save a field to the server on commit
+
+```ts title="save-field.ts"
+import * as z from 'zod/mini';
+import { defineAction, type ActionConfigBase } from '@schema-engine/actions';
+import type { BuilderActionBaseContext, FormActionTrigger } from '@schema-engine/forms';
+
+const defineFormAction = defineAction<BuilderActionBaseContext, FormActionTrigger>();
+
+interface SaveFieldConfig extends ActionConfigBase<'save_field'> {
+	endpoint: string;
+}
+
+export const saveFieldAction = defineFormAction<SaveFieldConfig>({
+	$type: 'save_field',
+	schema: z.object({ endpoint: z.string() }),
+	metadata: { name: 'Save field', defaultTriggers: ['field_commit'] },
+	execute: async ({ config, field, fetch, signal }) => {
+		if (!field) return { success: true };
+		const response = await fetch(config.endpoint, {
+			method: 'PATCH',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ [field.path]: field.value }),
+			signal,
+		});
+		return response.ok ? { success: true } : { success: false, error: `The save returned ${response.status}.` };
+	},
+});
+
+export const saveEmail = {
+	id: 'save-email',
+	$type: 'save_field',
+	endpoint: '/api/profile',
+	triggers: [{ trigger: 'field_commit', fields: ['email', 'contacts.*.email'], validity: 'valid', debounce: 300 }],
+};
+```
+
+The entry runs once the user leaves `email` or an email of a row with a changed value, and only when that value passes its rules. The `fetch` is the engine's, so a same-origin request carries the CSRF token.
 
 ### Submit lifecycle
 
@@ -154,7 +199,9 @@ export const metadata = { name: 'Track', defaultTriggers: ['form_submit', 'form_
 export const perEntry = { id: 'custom-action', $type: 'submit', endpoint: '/api/forms', triggers: ['form_change'] };
 ```
 
-An item of `triggers` is a trigger name, or an object `{ "trigger": "form_submit" }` for a trigger that takes options. A name is shorthand for the object without options, and the parsed form holds objects only. `form_change` takes `debounce`: a delay in milliseconds, or `{ wait, maxWait }`, as in `{ "trigger": "form_change", "debounce": 300 }`. The run waits until the values stop changing, with only the newest run surviving, and runs with the values of the last change. The runtime starts a pending debounced run when the user moves on, before `step_leave`, before `form_submit_start` and when the form unmounts, and drops it on a reset. It does not wait for the run, so a slow save never blocks Next or the submit; the entry's lane keeps the order of the saves. Its result reaches `onActionResults` under `form_change`, and a debounced item cannot be in a group. A form trigger takes only the options its schema lists: an option it does not take, such as `debounce` on `form_submit`, is a validation issue at that item (`actions[0].triggers[1].debounce`). The JSON Schema export lists each item as a trigger name or an object with the options of that trigger.
+An item of `triggers` is a trigger name, or an object `{ "trigger": "form_submit" }` for a trigger that takes options. A name is shorthand for the object without options, and the parsed form holds objects only. `form_change`, `field_focus` and `field_commit` take `debounce`: a delay in milliseconds, or `{ wait, maxWait }`, as in `{ "trigger": "form_change", "debounce": 300 }`. The run waits until the values stop changing, with only the newest run surviving, and runs with the values of the last change. The runtime starts a pending debounced run when the user moves on, before `step_leave`, before `form_submit_start` and when the form unmounts, and drops it on a reset. It does not wait for the run, so a slow save never blocks Next or the submit; the entry's lane keeps the order of the saves. Its result reaches `onActionResults` under `form_change`, and a debounced item cannot be in a group. A form trigger takes only the options its schema lists: an option it does not take, such as `debounce` on `form_submit`, is a validation issue at that item (`actions[0].triggers[1].debounce`). The JSON Schema export lists each item as a trigger name or an object with the options of that trigger.
+
+`fields` limits `form_change`, `field_focus` and `field_commit` to some fields: dotted paths, keyed as errors and touched are, with `*` for a row index (`contacts.*.email`). A path covers the field it names and what is below it, so `contacts` covers every field of every row, while `contacts.*.email` does not match `contacts` itself, the array whose rows were added or removed. `form_change` matches by its `changed` paths: it answers when any of them matches. `validity` takes `'any'` (the default) or `'valid'` on `field_commit`: with `'valid'` the entry runs only when the committed value passes the field's rules, after a rule still pending at the commit has settled. Both are applied before any timer starts, so an edit outside `fields` neither resets a `debounce` nor replaces the run of a matching edit, and an entry that has several items checks each against its own options.
 
 ## Step Actions
 

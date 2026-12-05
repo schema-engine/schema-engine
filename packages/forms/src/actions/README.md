@@ -56,7 +56,7 @@ const formConfig = { id: 'contact', steps: [], actions };
 
 An action runs when one of its `triggers` names the current event: an item is a trigger name or an object
 `{ trigger, ...options }`, and a name is shorthand for the object without options. `triggers.ts` defines which options each
-trigger takes (`FormActionTriggerOptions`: `form_change` takes `debounce`), for both validation and the JSON Schema
+trigger takes (`FormActionTriggerOptions`: `form_change`, `field_focus` and `field_commit` take `debounce` and `fields`, and `field_commit` takes `validity`), for both validation and the JSON Schema
 export, and an option a trigger does not take is a validation issue at that item. When an action
 does not declare `triggers`, its parsed entry carries the registration's
 `metadata.defaultTriggers`, checked and normalized like its own, and the dispatcher reads only the entry.
@@ -70,6 +70,8 @@ The forms action trigger type contains these events:
 | `form_mount`           | The runtime mounts, once per runtime; run again when an unmount aborted it before it settled |
 | `form_unmount`         | The runtime unmounts, once per unmount, fire and forget                                      |
 | `form_change`          | The form's values change, a reset aside                                                      |
+| `field_focus`          | The user, or the form itself, moved into a field: once per visit                             |
+| `field_commit`         | The user left a field whose value differs from its value on arrival                          |
 | `form_reset`           | The form was reset                                                                           |
 | `form_submit`          | The submit actions run                                                                       |
 | `form_submit_invalid`  | A submit was refused before it started                                                       |
@@ -85,6 +87,8 @@ The forms action trigger type contains these events:
 `form_unmount` runs after the pending debounced runs were started and before the unmount aborts the triggers in flight. Its actions get a signal the unmount does not abort, nothing waits for them and their results are not reported. It also fires for React's StrictMode unmount in development and for a DOM move of a Radiant form in production, so it does not prove the form is gone. `form_mount` is dispatched once per runtime: when an unmount aborts it before it settled, the next mount dispatches it again.
 
 `form_change` is not fired by a reset, which fires `form_reset` once instead (the `onChange` callback still reports it). The `form_change` context carries `changed`, the dotted paths the update changed, merged across a `debounce` window and across the earlier runs a newer run replaced before they finished.
+
+`field_focus` and `field_commit` are fired by the runtime for the whole form from the container's field events, never attached to an element, and carry `context.field`: `{ path, value, previous, valid, source }`. `previous` is the value when the user arrived (on `field_focus`, `value` itself), `source` is `'user'` or `'program'` (focus the form moved itself), and `valid` is whether the committed value passes the field's rules, `undefined` on focus: the dispatch waits for a rule still pending at the commit, through the silent `container.checkValidity([path])`, and a newer commit of the same field, a reset or an unmount ends the wait. The lane of their runs is the field path. `fields` (dotted paths, `*` for a row index; a path matches itself and what is below it) limits `field_focus`, `field_commit` and `form_change` (by its `changed` paths), and `validity: 'valid'` limits `field_commit` to a valid value; both go through the dispatcher's `accept`, before any timer, so an edit outside `fields` neither resets a `debounce` nor replaces a matching run.
 
 `form_submit_invalid` (validation found errors, could not run, or the values do not match the form) and `step_invalid` (Next, a jump or submit on a step that is not the last was refused) carry the failing paths in `context.invalid`; no `form_submit_start` follows a refused submit. Radiant's `se-action-submit-invalid` event is fired on the same outcomes as `form_submit_invalid`.
 
