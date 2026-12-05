@@ -253,6 +253,14 @@ function missingRow(
 	return undefined;
 }
 
+/** Where the row `path` is in went when an operation on `array` put its rows in `order`, or none when the operation removed it. */
+function movedPath(path: string, array: string, order: ReadonlyArray<number | undefined>): string | undefined {
+	if (!path.startsWith(`${array}.`)) return path;
+	const [row = '', ...rest] = path.slice(array.length + 1).split('.');
+	const moved = order.indexOf(Number(row));
+	return moved === -1 ? undefined : [array, moved, ...rest].join('.');
+}
+
 /** The marks that belong to paths taking part. */
 function withoutExcluded(flat: NullMap<true>, excluded: readonly string[]): NullMap<true> {
 	if (excluded.length === 0) return flat;
@@ -1061,7 +1069,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 			dispatching -= 1;
 			if (dispatching === 0) {
 				if (completed) {
-					while (waiting.length > 0) start(waiting.shift());
+					while (waiting.length > 0) runCommand(waiting.shift());
 				} else {
 					waiting.length = 0;
 				}
@@ -1070,7 +1078,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 	}
 
 	/** Runs a command unless its row is gone, with the command listed as running so a row operation it provokes still moves it. */
-	function start(command: Command | undefined): void {
+	function runCommand(command: Command | undefined): void {
 		if (!command || command.path === undefined || missingRow(command.path, state.values)) return;
 		running.push(command);
 		try {
@@ -1092,7 +1100,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 	 */
 	function whenIdle(path: string, run: Command['run']): void {
 		const command: Command = { path, run };
-		if (dispatching === 0) return start(command);
+		if (dispatching === 0) return runCommand(command);
 		waiting.push(command);
 	}
 
@@ -1122,14 +1130,6 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 	function dropMissingRows(): void {
 		if (visit && missingRow(visit.path, state.values)) visit = undefined;
 		eachCommand((path) => (missingRow(path, state.values) ? undefined : path));
-	}
-
-	/** Where the row `path` is in went when an operation on `array` put its rows in `order`, or none when the operation removed it. */
-	function movedPath(path: string, array: string, order: ReadonlyArray<number | undefined>): string | undefined {
-		if (!path.startsWith(`${array}.`)) return path;
-		const [row = '', ...rest] = path.slice(array.length + 1).split('.');
-		const moved = order.indexOf(Number(row));
-		return moved === -1 ? undefined : [array, moved, ...rest].join('.');
 	}
 
 	/**

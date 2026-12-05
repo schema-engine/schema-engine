@@ -394,7 +394,7 @@ describe('field events', () => {
 			container.focus('contacts.0.email', { source: 'user' });
 		});
 		const clear = container.subscribe(() => {
-			if (container.getSnapshot().touched.name !== true) return;
+			if (!container.getSnapshot().touched.name) return;
 			clear();
 			container.reset({ email: 'a', name: '', topics: [], contacts: [] });
 		});
