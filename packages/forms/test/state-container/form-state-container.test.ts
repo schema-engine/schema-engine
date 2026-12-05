@@ -7,6 +7,13 @@ import { createDefaultValidationRegistry } from '@/schemas/validation';
 import { createFormStateContainer } from '@/state-container/create-form-state-container';
 import { selectFieldState } from '@/state-container/selectors';
 import type { FormStateContainer, FormStateContainerOptions } from '@/state-container/types';
+import { createFormEngine } from '@/engine/create-form-engine';
+import {
+	ArrayElementContract,
+	CheckboxElementContract,
+	InputElementContract,
+	SwitchElementContract,
+} from '@/default-elements';
 
 const registry = createDefaultValidationRegistry();
 const isValidating = (store: FormStateContainer): boolean => Object.keys(store.getSnapshot().validating).length > 0;
@@ -920,6 +927,144 @@ describe('createFormStateContainer', () => {
 				fetchSpy.mockRestore();
 				vi.useRealTimers();
 			}
+		});
+	});
+});
+
+describe('required on a boolean and the bounds of a list', () => {
+	const engine = createFormEngine({
+		elements: [InputElementContract, CheckboxElementContract, SwitchElementContract, ArrayElementContract].map(
+			(contract) => ({ ...contract, render: () => null }),
+		),
+	});
+	/** Submits a form of `elements` that starts from `defaults`, and returns the outcome and each error's type and params by path. */
+	const submit = async (elements: Record<string, unknown>[], defaults: Record<string, unknown>) => {
+		const config = engine.validateForm({ id: 'f', steps: [{ id: 's', title: 'S', elements }] });
+		const store = createFormStateContainer({ config, registry: engine.validations, defaults });
+		const { outcome } = await store.submit();
+		const errors = Object.fromEntries(
+			Object.entries(store.getSnapshot().errors).map(([path, { type, params }]) => [
+				path,
+				params ? { type, params } : { type },
+			]),
+		);
+		return { outcome, errors };
+	};
+	const people = (bounds: Record<string, unknown>) => ({
+		$type: 'arrayElements',
+		name: 'people',
+		...bounds,
+		elements: [
+			{ $type: 'input', name: 'who', rules: [{ $type: 'required' }] },
+			{ $type: 'input', name: 'age' },
+		],
+	});
+
+	test.each(['checkbox', 'switch'])(
+		'a required %s left unticked fails to submit, and passes ticked',
+		async ($type) => {
+			const consent = [{ $type, name: 'consent', rules: [{ $type: 'required' }] }];
+
+			expect(await submit(consent, { consent: false })).toEqual({
+				outcome: 'invalid',
+				errors: { consent: { type: 'required' } },
+			});
+			expect(await submit(consent, { consent: true })).toEqual({ outcome: 'passed', errors: {} });
+		},
+	);
+
+	test('a list below its minItems, or above its maxItems, fails to submit with the issue at the list', async () => {
+		const row = { who: 'Ada', age: '' };
+		const bounded = [people({ minItems: 2, maxItems: 3 })];
+
+		expect(await submit(bounded, { people: [row] })).toEqual({
+			outcome: 'invalid',
+			errors: { people: { type: 'minItems', params: { minItems: 2 } } },
+		});
+		expect(await submit(bounded, { people: [row, row, row, row] })).toEqual({
+			outcome: 'invalid',
+			errors: { people: { type: 'maxItems', params: { maxItems: 3 } } },
+		});
+		expect(await submit(bounded, { people: [row, row] })).toEqual({ outcome: 'passed', errors: {} });
+	});
+
+	test('a list with no rows reports its own issues at the list, never at a row field it does not hold', async () => {
+		expect(await submit([people({ minItems: 1 })], {})).toEqual({
+			outcome: 'invalid',
+			errors: { people: { type: 'minItems', params: { minItems: 1 } } },
+		});
+		expect(await submit([people({ maxItems: 3 })], {})).toEqual({ outcome: 'passed', errors: {} });
+		expect(await submit([people({ minItems: 0 })], {})).toEqual({ outcome: 'passed', errors: {} });
+		expect(await submit([people({})], { people: [] })).toEqual({ outcome: 'passed', errors: {} });
+	});
+
+	describe('the attribute is the hard bound of the list, and the submission schema holds the list to the same bound', () => {
+		const row = { who: 'Ada', age: '' };
+		/** A form whose list has `minItems` as its attribute and `rules` beside it, started with `rows` rows. */
+		const bounded = async (minItems: number, rules: Record<string, unknown>[], rows: number) => {
+			const config = engine.validateForm({
+				id: 'f',
+				steps: [{ id: 's', title: 'S', elements: [{ ...people({ minItems }), rules }] }],
+			});
+			const store = createFormStateContainer({
+				config,
+				registry: engine.validations,
+				defaults: { people: Array.from({ length: rows }, () => row) },
+			});
+			const { outcome } = await store.submit();
+			const { errors, warnings } = store.getSnapshot();
+			const values = { people: Array.from({ length: rows }, () => row) };
+			const schemaIssues =
+				(engine.submissionSchema(config)['~standard'].validate(values) as { issues?: unknown[] }).issues ?? [];
+			return { outcome, error: errors.people, warning: warnings.people, schemaIssues };
+		};
+
+		test('a looser rule cannot relax it: the attribute still blocks, and a warning names the list once', async () => {
+			const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+			try {
+				const { outcome, error, schemaIssues } = await bounded(3, [{ $type: 'minItems', value: 2 }], 2);
+
+				expect(outcome).toBe('invalid');
+				expect(error).toMatchObject({ type: 'minItems', params: { minItems: 3 } });
+				expect(schemaIssues).toHaveLength(1);
+				const named = warn.mock.calls.filter((call) => call.some((part) => String(part).includes("'people'")));
+				expect(named).toHaveLength(1);
+				expect(String(named[0])).toContain("'minItems' attribute");
+			} finally {
+				warn.mockRestore();
+			}
+		});
+
+		test('a tighter rule subsumes it: its bound and message hold, in one issue where both would fail', async () => {
+			const { outcome, error, schemaIssues } = await bounded(
+				2,
+				[{ $type: 'minItems', value: 3, message: 'Three please' }],
+				1,
+			);
+
+			expect(outcome).toBe('invalid');
+			expect(error).toMatchObject({ type: 'minItems', params: { minItems: 3 }, message: 'Three please' });
+			expect(error?.all).toHaveLength(1);
+			expect(schemaIssues).toHaveLength(1);
+		});
+
+		test('an equal rule subsumes it: one issue, with the rule message and id', async () => {
+			const { error } = await bounded(2, [{ $type: 'minItems', value: 2, id: 'two', message: 'Two please' }], 1);
+
+			expect(error).toMatchObject({ params: { minItems: 2 }, message: 'Two please', ruleId: 'two' });
+			expect(error?.all).toHaveLength(1);
+		});
+
+		test('a warning rule adds a warning and leaves the attribute blocking', async () => {
+			const advice = [{ $type: 'minItems', value: 4, severity: 'warning', message: 'Four is better' }];
+			const enough = await bounded(3, advice, 3);
+			const short = await bounded(3, advice, 2);
+
+			expect(enough).toMatchObject({ outcome: 'passed', error: undefined, schemaIssues: [] });
+			expect(enough.warning).toMatchObject({ type: 'minItems', message: 'Four is better' });
+			expect(short.outcome).toBe('invalid');
+			expect(short.error).toMatchObject({ type: 'minItems', params: { minItems: 3 } });
+			expect(short.schemaIssues).toHaveLength(1);
 		});
 	});
 });

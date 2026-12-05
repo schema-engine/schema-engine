@@ -194,6 +194,15 @@ function walkScopedElements<T extends object>(
 	return nodes;
 }
 
+/** The template paths of the list containers among `nodes`, which path expansion reads to give a list without rows no row paths. */
+export function listTemplatePaths(nodes: readonly NamedElementNode[]): ReadonlySet<string> {
+	return new Set(
+		nodes.flatMap(({ path, element, hasChildren }) =>
+			hasChildren && getElementContainerKind(element) === 'array' ? [path] : [],
+		),
+	);
+}
+
 export function walkLeafFields<T extends object>(elements: readonly T[], basePath = ''): NamedElementNode<T>[] {
 	return walkNamedElements(elements, basePath).filter((node) => !node.hasChildren);
 }
@@ -297,7 +306,7 @@ const pathDepth = (name: string) => name.split('.').length;
 const ROW = 'row';
 
 function seededRowCount(element: object, rows: readonly unknown[] | undefined): number {
-	const minItems = 'minItems' in element && typeof element.minItems === 'number' ? element.minItems : 0;
+	const { minItems = 0 } = getListBounds(element);
 	const children = (getElementChildren(element) ?? []) as object[];
 	return Math.max(rows?.length ?? 0, minItems, !rows && children.some(treeHasDefaultValue) ? 1 : 0);
 }
@@ -317,6 +326,21 @@ export function createArrayRowDefault(element: object, scalar: boolean): unknown
 	const rowPath = `${ROW}.0`;
 	collectRowDefaults(element, {}, found, arrayItemScope(ROW, 0, ROW, { scalar }), true, undefined);
 	return getValueAtPath(resolveFieldDefaults(found).values, rowPath) ?? (scalar ? '' : {});
+}
+
+/** How many rows a list may hold. */
+export interface ListBounds {
+	readonly minItems?: number;
+	readonly maxItems?: number;
+}
+
+/** The row bounds an element declares: its `minItems` and `maxItems` attributes, where they are numbers. */
+export function getListBounds(element: object): ListBounds {
+	const { minItems, maxItems } = element as { minItems?: unknown; maxItems?: unknown };
+	return {
+		...(typeof minItems === 'number' ? { minItems } : {}),
+		...(typeof maxItems === 'number' ? { maxItems } : {}),
+	};
 }
 
 /**

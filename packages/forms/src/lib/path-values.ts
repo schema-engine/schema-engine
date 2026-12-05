@@ -105,26 +105,44 @@ export function mergeDefaults(
  *
  * @remarks
  * An empty parent array produces no child paths; a field whose value is an empty array still returns its own path.
+ * A path whose value is missing is returned as written, so a field of an absent group is still validated, except
+ * below one of `lists`, the template paths of the list containers (`listTemplatePaths`): a list whose value is not
+ * an array has no rows, so nothing below it has a path.
  */
-export function expandFieldTemplatePaths(values: Record<string, unknown>, fieldTemplatePath: string): string[] {
-	return expandTemplatePaths(values, fieldTemplatePath, false);
+export function expandFieldTemplatePaths(
+	values: Record<string, unknown>,
+	fieldTemplatePath: string,
+	lists: ReadonlySet<string>,
+): string[] {
+	return expandTemplatePaths(values, fieldTemplatePath, false, lists);
 }
 
 /**
  * Expand a container's parent path through each live array row, including an array at the path's end.
+ *
+ * @remarks `lists` is read as in {@link expandFieldTemplatePaths}, a list at the path's end included.
  */
-export function expandContainerParentPaths(values: Record<string, unknown>, fieldTemplatePath: string): string[] {
-	return expandTemplatePaths(values, fieldTemplatePath, true);
+export function expandContainerParentPaths(
+	values: Record<string, unknown>,
+	fieldTemplatePath: string,
+	lists: ReadonlySet<string>,
+): string[] {
+	return expandTemplatePaths(values, fieldTemplatePath, true, lists);
 }
 
 function expandTemplatePaths(
 	values: Record<string, unknown>,
 	fieldTemplatePath: string,
 	expandTerminalArrays: boolean,
+	lists: ReadonlySet<string>,
 ): string[] {
 	const parts = fieldTemplatePath.split('.');
 	const paths: string[] = [];
-	let expandedArray = false;
+	let throughRows = false;
+	const rowsEnd = expandTerminalArrays ? parts.length : parts.length - 1;
+	/** Whether template part `index` is a list whose rows the path goes through. */
+	const isListAt = (index: number): boolean => index < rowsEnd && lists.has(parts.slice(0, index + 1).join('.'));
+	const listAtOrBelow = (index: number): boolean => parts.some((_, below) => below >= index && isListAt(below));
 
 	function traverse(obj: unknown, currentParts: string[], remainingParts: string[]): void {
 		if (remainingParts.length === 0) {
@@ -133,16 +151,19 @@ function expandTemplatePaths(
 		}
 
 		const [nextPart, ...rest] = remainingParts;
+		const at = parts.length - remainingParts.length;
 		if (isReservedPathKey(nextPart)) {
 			return;
 		}
 
-		if (obj === null || obj === undefined || typeof obj !== 'object' || !Object.hasOwn(obj, nextPart)) {
-			paths.push([...currentParts, ...remainingParts].join('.'));
+		const owned = typeof obj === 'object' && obj !== null && Object.hasOwn(obj, nextPart);
+		const nextValue = owned ? (obj as Record<string, unknown>)[nextPart] : undefined;
+
+		if (nextValue === undefined) {
+			if (listAtOrBelow(at)) throughRows = true;
+			else paths.push([...currentParts, ...remainingParts].join('.'));
 			return;
 		}
-
-		const nextValue = (obj as Record<string, unknown>)[nextPart];
 
 		if (Array.isArray(nextValue)) {
 			if (rest.length === 0 && !expandTerminalArrays) {
@@ -150,22 +171,19 @@ function expandTemplatePaths(
 				return;
 			}
 
-			expandedArray = true;
+			throughRows = true;
 			for (let index = 0; index < nextValue.length; index += 1) {
 				traverse(nextValue[index], [...currentParts, nextPart, String(index)], rest);
 			}
 			return;
 		}
 
-		if (nextValue !== undefined) {
-			traverse(nextValue, [...currentParts, nextPart], rest);
-		} else {
-			paths.push([...currentParts, nextPart, ...rest].join('.'));
-		}
+		if (isListAt(at)) throughRows = true;
+		else traverse(nextValue, [...currentParts, nextPart], rest);
 	}
 
 	traverse(values, [], parts);
-	return paths.length > 0 ? paths : expandedArray ? [] : [fieldTemplatePath];
+	return paths.length > 0 ? paths : throughRows ? [] : [fieldTemplatePath];
 }
 
 /** Deep copy of plain objects and arrays into null-prototype value maps, skipping reserved path keys. */

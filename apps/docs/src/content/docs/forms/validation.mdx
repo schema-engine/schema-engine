@@ -64,35 +64,37 @@ The property is `rules`, not `validation`. Every rule accepts three optional key
 | `id`       | An identifier for the rule, to tell two rules of one `$type` apart                                                             |
 | `severity` | `'error'` (default) blocks the submission. `'warning'` reports advice that never blocks, with the shape and timing of an error |
 
-An empty value passes every rule except `required`, so `email` on an optional field accepts a blank. Text of only whitespace is empty to `required`, so on a required field holding only spaces the format rules (the `string` and `date` categories, such as `email`, `pattern` or `minLength`) report nothing beside `required`, whatever the order of the rules. On a field without `required` the other rules still check it, so `email` rejects it. No rule changes the submitted value. A rule's `message` is the fallback of the engine's formatter, and a rule without one shows nothing unless the formatter words it: [Issue text](/docs/forms/issue-text) has the order. Where an issue is stored is in [Form state](/docs/forms/form-state).
+An empty value passes every rule except `required`, so `email` on an optional field accepts a blank. Text of only whitespace is empty to `required`, so on a required field holding only spaces the format rules (the `string` and `date` categories, such as `email`, `pattern` or `minLength`) report nothing beside `required`, whatever the order of the rules. On a field without `required` the other rules still check it, so `email` rejects it. `false` is empty to `required` too: a required boolean must be `true`, so a required checkbox or switch must be ticked, as a native required checkbox must. No rule changes the submitted value. A rule's `message` is the fallback of the engine's formatter, and a rule without one shows nothing unless the formatter words it: [Issue text](/docs/forms/issue-text) has the order. Where an issue is stored is in [Form state](/docs/forms/form-state).
 
 ## Built-in rules
 
 ### Strings
 
-| `$type`     | Options                                                                         | Holds when the value                                  |
-| ----------- | ------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| `required`  |                                                                                 | is not empty: text of only whitespace counts as empty |
-| `minLength` | `value`; `trim`: count without leading and trailing whitespace (off by default) | has at least `value` characters                       |
-| `maxLength` | `value`; `trim`: count without leading and trailing whitespace (off by default) | has at most `value` characters                        |
-| `pattern`   | `value`: a regular expression source                                            | matches the expression                                |
-| `email`     | `pattern`: an expression that replaces the default                              | is an email address                                   |
-| `url`       | `protocol`, `hostname`: expressions the URL must match                          | is a URL                                              |
-| `uuid`      | `version`: `v1` to `v5`                                                         | is a UUID, of that version when given                 |
-| `phone`     |                                                                                 | is a phone number                                     |
-| `cuid`      |                                                                                 | is a CUID                                             |
-| `cuid2`     |                                                                                 | is a CUID2                                            |
-| `ulid`      |                                                                                 | is a ULID                                             |
-| `hex`       |                                                                                 | is a hexadecimal string                               |
+| `$type`     | Options                                                                         | Holds when the value                                             |
+| ----------- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `required`  |                                                                                 | is not empty: text of only whitespace and `false` count as empty |
+| `minLength` | `value`; `trim`: count without leading and trailing whitespace (off by default) | has at least `value` characters                                  |
+| `maxLength` | `value`; `trim`: count without leading and trailing whitespace (off by default) | has at most `value` characters                                   |
+| `pattern`   | `value`: a regular expression source                                            | matches the expression                                           |
+| `email`     | `pattern`: an expression that replaces the default                              | is an email address                                              |
+| `url`       | `protocol`, `hostname`: expressions the URL must match                          | is a URL                                                         |
+| `uuid`      | `version`: `v1` to `v5`                                                         | is a UUID, of that version when given                            |
+| `phone`     |                                                                                 | is a phone number                                                |
+| `cuid`      |                                                                                 | is a CUID                                                        |
+| `cuid2`     |                                                                                 | is a CUID2                                                       |
+| `ulid`      |                                                                                 | is a ULID                                                        |
+| `hex`       |                                                                                 | is a hexadecimal string                                          |
 
 ### Numbers and lists
 
-| `$type`    | Options | Holds when the value       |
-| ---------- | ------- | -------------------------- |
-| `min`      | `value` | is at least `value`        |
-| `max`      | `value` | is at most `value`         |
-| `minItems` | `value` | has at least `value` items |
-| `maxItems` | `value` | has at most `value` items  |
+| `$type`    | Options | Holds when the value                       |
+| ---------- | ------- | ------------------------------------------ |
+| `min`      | `value` | is at least `value`                        |
+| `max`      | `value` | is at most `value`                         |
+| `minItems` | `value` | has at least `value` items                 |
+| `maxItems` | `value` | has at most `value` items, or has no value |
+
+A list container (an `arrayElements`, or any element whose registration says `containerKind: 'array'`) checks its `minItems` and `maxItems` attributes as these rules, with the issue at the list. The attribute is the hard bound, which no rule loosens. A blocking rule of the same `$type` that is equal or tighter stands in for it, with its own `message` and `id`, so the list reports one issue. A looser one cannot relax it: the attribute still blocks, and the console warns once, naming the list. A `warning` rule adds a warning while the attribute still blocks. The [submission schema](/docs/forms/form-state#submitted-values) holds the list to the same bound. A list with no rows, an empty array or no value, has no row fields, so a `required` rule inside a row reports nothing until a row exists: `minItems: 1` asks for one.
 
 ### Network and encodings
 
