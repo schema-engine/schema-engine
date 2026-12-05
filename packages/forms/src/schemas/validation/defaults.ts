@@ -249,10 +249,13 @@ export const defaultValidations: readonly AnyValidationRegistration[] = [
 	{
 		$type: 'maxItems',
 		schema: MaxItemsRuleSchema,
-		metadata: { name: 'Maximum items', description: 'The list has at most `value` items.' },
+		metadata: {
+			name: 'Maximum items',
+			description: 'The list has at most `value` items, or has no value.',
+		},
 		category: 'array',
 		params: (rule: MaxItemsRule) => ({ maxItems: rule.value }),
-		handler: (rule: MaxItemsRule) => z.array(z.unknown()).check(z.maxLength(rule.value, rule.message)),
+		handler: (rule: MaxItemsRule) => z.nullish(z.array(z.unknown()).check(z.maxLength(rule.value, rule.message))),
 	},
 	{
 		$type: 'jwt',

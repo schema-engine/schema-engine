@@ -1,8 +1,9 @@
 import * as z from 'zod/mini';
-import type { ValidationScope, ValidationRule, BaseValidationRule } from './types.js';
+import type { ValidationScope, ValidationRule, BaseValidationRule, MinItemsRule, MaxItemsRule } from './types.js';
 import type { BaseField } from '../base-field.js';
 import type { ValidationRegistry } from './validation-registry.js';
-import { walkLeafFields } from '../../lib/field-scope.js';
+import { getListBounds, walkLeafFields } from '../../lib/field-scope.js';
+import { getElementContainerKind } from '../../lib/normalized-form-config.js';
 import { resolveFieldRef } from '../../lib/field-ref.js';
 import { getValueAtPath } from '../../lib/path-values.js';
 import { createDebounceScope } from '../../lib/debounce.js';
@@ -33,9 +34,29 @@ export function isFieldRequired(rules?: ReadonlyArray<{ readonly $type: string }
 }
 
 /**
- * Configured rules plus any `defaultFor` rules registered for the field `$type`.
+ * The bound rules of a list container: `minItems` and `maxItems` rules from its attributes of the same names.
  *
- * @remarks Default rules are stored as `{ $type }` and asserted as `TRule` because
+ * @remarks A `minItems` of `0` bounds nothing, so it gives no rule.
+ */
+function listBoundRules(element: object): Array<MinItemsRule | MaxItemsRule> {
+	if (getElementContainerKind(element) !== 'array') return [];
+	const { minItems, maxItems } = getListBounds(element);
+	return [
+		...(minItems ? [{ $type: 'minItems' as const, value: minItems }] : []),
+		...(maxItems === undefined ? [] : [{ $type: 'maxItems' as const, value: maxItems }]),
+	];
+}
+
+/**
+ * Configured rules plus any `defaultFor` rules registered for the field `$type`, and the bound rules of a list.
+ *
+ * @remarks
+ * A rule the element configures wins over an implied one of the same `$type`, so an explicit `minItems` rule
+ * keeps its own value, message and severity. The bounds of a list container (`containerKind: 'array'`, whatever
+ * its `$type`) are its `minItems` and `maxItems` attributes; the submission schema reads them from here too, so it
+ * holds a list to the bound validation does.
+ *
+ * Implied rules are stored as `{ $type }` (and `value` for a bound) and asserted as `TRule` because
  * every validation rule in the union is identified by `$type` alone.
  */
 export function getValidationRulesForElement<TRule extends BaseValidationRule>(
@@ -46,7 +67,10 @@ export function getValidationRulesForElement<TRule extends BaseValidationRule>(
 	registry: ValidationRegistry,
 ): ReadonlyArray<TRule> | undefined {
 	const configured = element.rules;
-	const defaults = element.$type ? registry.getDefaultRulesForFieldType(element.$type) : [];
+	const defaults = [
+		...(element.$type ? registry.getDefaultRulesForFieldType(element.$type) : []),
+		...listBoundRules(element),
+	];
 	if (defaults.length === 0) {
 		return configured;
 	}

@@ -317,6 +317,12 @@ least one when any descendant declares a `defaultValue`; a supplied array is pad
 `minItems`. `collectInitialValues` applies both to a form's initial values.
 Every helper detects arrays by the registration's `containerKind: 'array'`,
 never by `$type`, so custom array widgets seed like `arrayElements`.
+The **list bounds** are the container's `minItems` and `maxItems` attributes
+(`getListBounds`): validation checks them as `minItems` and `maxItems` rules at
+the list (a rule of the same `$type` on the list replaces one, value and all),
+the submission schema and its JSON Schema hold a submitted list to the same
+rules, and the Radiant renderer's add and remove buttons follow the attributes. A list with no rows, an empty array or no value, gives no
+field inside it a path, so its issues are its own, at the list.
 A scalar row may hold `''`, `0` or `false`; both renderers keep it. Errors and
 touched state follow their row through every field-array operation, an operation
 naming a row that does not exist does nothing, and `remove` removes a repeated
