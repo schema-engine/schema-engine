@@ -411,15 +411,22 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	/**
 	 * Dispatches a trigger for the current step's actions, which never rejects: a failing trigger is logged and reported.
 	 *
-	 * @remarks It does nothing while the runtime is not mounted, and its actions are cancelled by an unmount or a reset.
+	 * @remarks
+	 * It does nothing while the runtime is not mounted, and its actions are cancelled by an unmount or a reset. A caller that
+	 * publishes a state before dispatching passes the `context` it built before publishing, since a listener of the
+	 * state may reset the form and change what the context would say.
 	 */
-	async function dispatchTrigger(trigger: FormActionTrigger, detail?: TriggerDetail): Promise<void> {
+	async function dispatchTrigger(
+		trigger: FormActionTrigger,
+		detail?: TriggerDetail,
+		context?: BuilderActionBaseContext,
+	): Promise<void> {
 		if (!mounted) return;
 		const { signal } = triggerAbort;
 		try {
 			const actions = collectStepActions(config, progress.current);
 			if (!dispatcher.hasMatching(actions, trigger)) return;
-			await dispatchActions({ actions, trigger, context: buildContext(undefined, detail) }, signal);
+			await dispatchActions({ actions, trigger, context: context ?? buildContext(undefined, detail) }, signal);
 		} catch (error) {
 			logger.error(`Form action trigger ${trigger} failed`, loggableError(error));
 		}
@@ -615,6 +622,18 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		}
 	}
 
+	/**
+	 * Records a refused submission and fires `form_submit_invalid` for it, once, whatever a listener of the new state does.
+	 *
+	 * @remarks The context is built before the state is published, because a listener may reset the form or clear its errors.
+	 */
+	function refuseSubmission(next: FormSubmissionState, invalid: readonly string[]): void {
+		submission = next;
+		const context = buildContext(undefined, { invalid });
+		publish();
+		void dispatchTrigger('form_submit_invalid', { invalid }, context);
+	}
+
 	async function submitLastStep(op: Operation): Promise<SubmitOutcome> {
 		host.sync?.();
 		setSubmission({ status: 'validating', failures: NO_FAILURES, submitCount: submission.submitCount });
@@ -624,12 +643,14 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		} catch (error) {
 			if (!live(op)) return 'cancelled';
 			logger.error('Form validation failed:', loggableError(error));
-			setSubmission({
-				status: 'error',
-				failures: [submissionIssue('validationFailed', { message: errorMessage(error) })],
-				submitCount: submission.submitCount,
-			});
-			void dispatchTrigger('form_submit_invalid', { invalid: [] });
+			refuseSubmission(
+				{
+					status: 'error',
+					failures: [submissionIssue('validationFailed', { message: errorMessage(error) })],
+					submitCount: submission.submitCount,
+				},
+				[],
+			);
 			return 'failed';
 		}
 		if (!live(op)) return 'cancelled';
@@ -638,8 +659,10 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			return 'overtaken';
 		}
 		if (result.outcome === 'invalid') {
-			setSubmission({ status: 'idle', failures: NO_FAILURES, submitCount: submission.submitCount + 1 });
-			void dispatchTrigger('form_submit_invalid', { invalid: Object.keys(container.getSnapshot().errors) });
+			refuseSubmission(
+				{ status: 'idle', failures: NO_FAILURES, submitCount: submission.submitCount + 1 },
+				Object.keys(container.getSnapshot().errors),
+			);
 			return (await landOnErrors(op)) ? 'invalid' : 'cancelled';
 		}
 
@@ -649,14 +672,16 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			logger.error('The submitted values do not match what the form declares:', {
 				issues: parsed.issues.map((issue) => `${issuePath(issue) || '(form)'}: ${issue.message}`),
 			});
-			setSubmission({
-				status: 'error',
-				failures: parsed.issues.map((issue) => submissionIssue('valueMismatch', { path: issuePath(issue) })),
-				submitCount: submission.submitCount,
-			});
-			void dispatchTrigger('form_submit_invalid', {
-				invalid: parsed.issues.map((issue) => issuePath(issue) || FORM_ROOT),
-			});
+			refuseSubmission(
+				{
+					status: 'error',
+					failures: parsed.issues.map((issue) =>
+						submissionIssue('valueMismatch', { path: issuePath(issue) }),
+					),
+					submitCount: submission.submitCount,
+				},
+				parsed.issues.map((issue) => issuePath(issue) || FORM_ROOT),
+			);
 			return 'failed';
 		}
 

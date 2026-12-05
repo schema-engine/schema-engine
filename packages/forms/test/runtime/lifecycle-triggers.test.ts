@@ -219,6 +219,22 @@ describe('form_submit_invalid', () => {
 		expect(ran('on-invalid').map((run) => run.invalid)).toEqual([['email']]);
 	});
 
+	test('fires once with the failing paths when a listener of the refusal resets the form', async () => {
+		const { runtime, ran } = setup({ actions: invalidActions, steps: lastStep, defaults: {} });
+		let reset = false;
+		runtime.subscribe(() => {
+			if (reset || runtime.getSnapshot().submission.submitCount === 0) return;
+			reset = true;
+			runtime.container.reset();
+		});
+
+		await runtime.submit();
+		await tick();
+
+		expect(reset).toBe(true);
+		expect(ran('on-invalid').map((run) => run.invalid)).toEqual([['email']]);
+	});
+
 	test('does not fire for a submit that passed, and fires again for each refused attempt', async () => {
 		const { runtime, ran } = setup({ actions: invalidActions, steps: lastStep, defaults: {} });
 
