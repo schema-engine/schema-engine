@@ -67,7 +67,7 @@ A `$type` nothing registers is rejected when the form is validated, with the typ
 
 The handler decides only whether the value passes. The text a schema carries, such as the message of a `z.regex`, is never shown. The engine reports an issue as data: the rule's `$type` as `type`, its `id` as `ruleId`, the `params` the registration exposes and the author's `message` when the rule has one. Words come from the [formatter](/docs/forms/issue-text), so a handler writes no message and never reads `rule.message` itself.
 
-`params` is how a registration shares its options with that formatter. The built-in `minLength` returns `{ minLength: rule.value }`, named like the native constraint, so a sentence can say "at least 8 characters". Return only serializable values, and nothing for a rule whose options are configuration. The optional `message` hook decides the fallback text when the author gave none; return `reported` only for text that comes from outside the engine, such as the answer of an endpoint.
+`params` is how a registration shares its options with that formatter. The built-in `minLength` returns `{ minLength: rule.value }`, with `trim` when the rule sets it, named like the native constraint, so a sentence can say "at least 8 characters". Return only serializable values, and nothing for a rule whose options are configuration. The optional `message` hook decides the fallback text when the author gave none; return `reported` only for text that comes from outside the engine, such as the answer of an endpoint.
 
 ## Check with an algorithm
 

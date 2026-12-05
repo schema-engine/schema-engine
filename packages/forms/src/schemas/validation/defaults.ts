@@ -67,6 +67,14 @@ function definedParams(options: Record<string, unknown>): Record<string, unknown
 	return Object.keys(set).length === 0 ? undefined : set;
 }
 
+/**
+ * Whether the `required` rule finds no answer.
+ *
+ * @remarks Whitespace-only text counts as empty here, and only here: the `is_empty` constraint operator and
+ * relations keep {@link isEmpty}, and the submitted value is never trimmed.
+ */
+const isBlank = (value: unknown): boolean => isEmpty(value) || (typeof value === 'string' && value.trim() === '');
+
 const ipv6ZonePattern = /^[0-9a-zA-Z]+$/;
 
 /**
@@ -104,7 +112,7 @@ export const defaultValidations: readonly AnyValidationRegistration[] = [
 		category: 'generic',
 		handler: (rule: RequiredRule) =>
 			z.unknown().check(
-				z.refine((val) => !isEmpty(val), {
+				z.refine((val) => !isBlank(val), {
 					message: rule.message,
 				}),
 			),
@@ -112,18 +120,38 @@ export const defaultValidations: readonly AnyValidationRegistration[] = [
 	{
 		$type: 'minLength',
 		schema: MinLengthRuleSchema,
-		metadata: { name: 'Minimum length', description: 'The text has at least `value` characters.' },
+		metadata: {
+			name: 'Minimum length',
+			description: 'The text has at least `value` characters, counted after trimming when `trim` is set.',
+		},
 		category: 'string',
-		params: (rule: MinLengthRule) => ({ minLength: rule.value }),
-		handler: (rule: MinLengthRule) => z.string().check(z.minLength(rule.value, rule.message)),
+		params: (rule: MinLengthRule) => definedParams({ minLength: rule.value, trim: rule.trim }),
+		handler: (rule: MinLengthRule) =>
+			z
+				.string()
+				.check(
+					rule.trim
+						? z.refine((value) => value.trim().length >= rule.value, rule.message)
+						: z.minLength(rule.value, rule.message),
+				),
 	},
 	{
 		$type: 'maxLength',
 		schema: MaxLengthRuleSchema,
-		metadata: { name: 'Maximum length', description: 'The text has at most `value` characters.' },
+		metadata: {
+			name: 'Maximum length',
+			description: 'The text has at most `value` characters, counted after trimming when `trim` is set.',
+		},
 		category: 'string',
-		params: (rule: MaxLengthRule) => ({ maxLength: rule.value }),
-		handler: (rule: MaxLengthRule) => z.string().check(z.maxLength(rule.value, rule.message)),
+		params: (rule: MaxLengthRule) => definedParams({ maxLength: rule.value, trim: rule.trim }),
+		handler: (rule: MaxLengthRule) =>
+			z
+				.string()
+				.check(
+					rule.trim
+						? z.refine((value) => value.trim().length <= rule.value, rule.message)
+						: z.maxLength(rule.value, rule.message),
+				),
 	},
 	{
 		$type: 'email',
