@@ -27,7 +27,7 @@ See [Engine and registrations](https://schema-engine.com/docs/forms/engine) for 
 ## Form configuration validation
 
 `validateForm` and `safeValidateForm` share one pipeline (`safeValidateFormConfig` in `lib/validate-form.ts`, which also re-exports the public pieces). The checks it
-runs live next to it in `lib/validate-form/`: `step-checks.ts` (unique step ids; a step constraint reads only non-row fields of earlier steps, so the first step has none), `issues.ts` (issue types and path helpers), `validation-error.ts`
+runs live next to it in `lib/validate-form/`: `step-checks.ts` (unique step ids; a step constraint reads only non-row fields of earlier steps, so the first step has none), `constraint-checks.ts` (every element's `constraints` against the constraint schema, whatever its own schema says, and each operator against the kind of value its source field's registration says it holds: a list or one value), `issues.ts` (issue types and path helpers), `validation-error.ts`
 (`FormValidationError`; `formatIssuePath` comes from `@schema-engine/registry`), `schema-issues.ts` (schema issues to form issues, including the
 closest-union-branch choice), `grid-checks.ts` (named placement, areas, template and `columns: 'tracks'` checks, the last against the engine's layout theme), `parse-elements.ts`
 (elements and actions) and `parse-view.ts` (the view recipe).

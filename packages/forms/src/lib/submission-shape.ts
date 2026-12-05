@@ -2,21 +2,21 @@ import { getElementContainerKind } from './normalized-form-config.js';
 import { getElementChildren } from './element-children.js';
 import { getElementName, usesScalarArrayItem } from './field-scope.js';
 import { isReservedPathKey } from './reserved-path-keys.js';
-import type { ConstraintLogic } from '../schemas/base-field.js';
+import type { ReadonlyConstraint } from '../schemas/base-field.js';
 
 /** What the shape reads of an element: its name, its children and what decides whether its key may be absent. */
 export interface ShapeElement {
 	readonly name?: string;
 	readonly $type?: string;
 	readonly elements?: readonly ShapeElement[];
-	readonly constraints?: readonly ConstraintLogic[];
+	readonly constraints?: readonly ReadonlyConstraint[];
 	readonly disabled?: boolean;
 }
 
 /** What the shape reads of a step. */
 export interface ShapeStep {
 	readonly elements: readonly ShapeElement[];
-	readonly constraints?: readonly ConstraintLogic[];
+	readonly constraints?: readonly ReadonlyConstraint[];
 }
 
 /** A field that holds its own value: a leaf element. */

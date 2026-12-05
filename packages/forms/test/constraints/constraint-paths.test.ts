@@ -69,14 +69,18 @@ describe('evaluateConstraints', () => {
 		expect(evaluateConstraints({ constraints: showWhenBusiness, values: {} }).shouldShow).toBe(false);
 	});
 
-	test('compares a single-selection value as its element', () => {
-		const constraints: ConstraintLogic[] = [
-			{ field: 'interests', operator: 'equals', value: 'sports', $type: 'show' },
+	test('reads a list field with contains, whatever else is chosen, and never unwraps one item for equals', () => {
+		const contains: ConstraintLogic[] = [
+			{ field: 'interests', operator: 'contains', value: 'sports', $type: 'show' },
 		];
+		const equals: ConstraintLogic[] = [{ field: 'interests', operator: 'equals', value: 'sports', $type: 'show' }];
 
-		expect(evaluateConstraints({ constraints, values: { interests: ['sports'] } }).shouldShow).toBe(true);
-		expect(evaluateConstraints({ constraints, values: { interests: ['music'] } }).shouldShow).toBe(false);
-		expect(evaluateConstraints({ constraints, values: { interests: ['sports', 'music'] } }).shouldShow).toBe(false);
+		expect(evaluateConstraints({ constraints: contains, values: { interests: ['sports'] } }).shouldShow).toBe(true);
+		expect(evaluateConstraints({ constraints: contains, values: { interests: ['music'] } }).shouldShow).toBe(false);
+		expect(
+			evaluateConstraints({ constraints: contains, values: { interests: ['sports', 'music'] } }).shouldShow,
+		).toBe(true);
+		expect(evaluateConstraints({ constraints: equals, values: { interests: ['sports'] } }).shouldShow).toBe(false);
 	});
 
 	test('reports disable and require alongside visibility', () => {

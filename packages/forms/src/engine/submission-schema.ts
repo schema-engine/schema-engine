@@ -1,5 +1,4 @@
 import type { StandardJSONSchemaV1, StandardSchemaV1 } from '@standard-schema/spec';
-import * as z from 'zod/mini';
 import { frozenCopy } from '../lib/frozen-copy.js';
 import { isPlainObject } from '../lib/is-plain-object.js';
 import {
@@ -9,14 +8,10 @@ import {
 	type ShapeStep,
 	type SubmissionShape,
 } from '../lib/submission-shape.js';
-import { isZodType } from '../lib/is-zod-type.js';
 import type { JSONSchemaTarget } from '@schema-engine/registry';
-import {
-	createJSONSchemaEmbedder,
-	readStandardJSONSchema,
-	type JSONSchemaEmbedder,
-} from '@schema-engine/registry/json-schema';
+import { createJSONSchemaEmbedder, type JSONSchemaEmbedder } from '@schema-engine/registry/json-schema';
 import type { JSONSchemaObject } from '../lib/standard-json-schema.js';
+import { valueJsonSchema } from '../lib/value-json-schema.js';
 import type { ValidationRegistry } from '../schemas/validation/validation-registry.js';
 import { getValidationRulesForElement, isFieldRequired } from '../schemas/validation/utils.js';
 import type { BaseValidationRule } from '../schemas/validation/types.js';
@@ -252,21 +247,11 @@ interface JsonContext {
 	readonly embedder: JSONSchemaEmbedder;
 }
 
-/**
- * The JSON Schema of a leaf's value schema, by the export's rule: Zod (classic or Mini) through the Zod converter,
- * any other schema by its own `~standard.jsonSchema`.
- *
- * @remarks
- * Zod comes first so a classic and a Mini value schema write the same JSON Schema, with an unrepresentable type (a
- * date) as `{}` rather than an error. Each result is embedded by the export's {@link JSONSchemaEmbedder}.
- */
+/** The JSON Schema of a leaf's value schema ({@link valueJsonSchema}), embedded by the export's {@link JSONSchemaEmbedder}. */
 function leafJsonSchema(name: string, schema: StandardSchemaV1, context: JsonContext): JSONSchemaObject {
 	const { io, target, options, embedder } = context;
-	if (isZodType(schema)) {
-		return embedder.embed(z.toJSONSchema(schema, { target, io, unrepresentable: 'any' }) as JSONSchemaObject);
-	}
-	const converter = readStandardJSONSchema(schema);
-	if (converter) return embedder.embed(converter[io](options));
+	const json = valueJsonSchema(schema, io, { ...options, target });
+	if (json) return embedder.embed(json);
 	throw new Error(`The value schema of '${name}' has no JSON Schema.`);
 }
 

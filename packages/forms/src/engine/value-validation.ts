@@ -7,7 +7,7 @@ import {
 } from '../lib/path-values.js';
 import { getElementName, walkNamedElements } from '../lib/field-scope.js';
 import { frozenCopy } from '../lib/frozen-copy.js';
-import type { ConstraintLogic } from '../schemas/base-field.js';
+import type { ReadonlyConstraint } from '../schemas/base-field.js';
 import {
 	createValidationContext,
 	createZodSchemaFromRules,
@@ -27,7 +27,7 @@ export interface ValidationElement {
 	readonly elements?: readonly ValidationElement[];
 	readonly $type?: string;
 	readonly rules?: readonly BaseValidationRule[];
-	readonly constraints?: readonly ConstraintLogic[];
+	readonly constraints?: readonly ReadonlyConstraint[];
 	/** Authored `disabled`: a disabled field takes no part in validation. */
 	readonly disabled?: boolean;
 }
@@ -37,7 +37,7 @@ export interface ValidationStep {
 	readonly id?: string;
 	readonly elements: readonly ValidationElement[];
 	/** `show` and `hide` constraints on earlier steps' fields: a step they hide is skipped. */
-	readonly constraints?: readonly ConstraintLogic[];
+	readonly constraints?: readonly ReadonlyConstraint[];
 }
 
 export interface EffectiveRulesInput {

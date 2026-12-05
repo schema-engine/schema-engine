@@ -102,7 +102,13 @@ Form-level keys: `view` (a registered recipe, optional for a one-step form), `va
 
 A constraint is `{ field, operator, value, $type }` on an element, where `field` names a sibling (resolved from where the element is rendered, so inside `contacts.0.email` it means `contacts.0.<field>`).
 
-- `operator`: `equals`, `not_equals`, `contains`, `not_contains`, `greater_than`, `less_than`, `is_empty`, `is_not_empty`.
+- `operator`, each with one meaning; items compare strictly (`1` is not `'1'`) and each `not_` operator is the exact opposite of its positive one, so an absent source value holds for `not_equals`, `not_in` and `not_contains`:
+    - `equals`, `not_equals`: same kind as the source; two lists are equal when they hold the same items in any order. No one-item unwrap: on a checkbox group or multiple select use `contains`.
+    - `in`, `not_in`: one source value, `value` a list (SQL `IN`). `in: []` never holds.
+    - `contains`, `not_contains`: source text (substring) or list (item), `value` one item. A list `value` is refused, naming `in`.
+    - `contains_any`, `contains_all`: source list, `value` a list. `contains_any: []` never holds, `contains_all: []` always does.
+    - `greater_than`, `less_than`: numbers, or text that reads as one; `is_empty`, `is_not_empty`: `undefined`, `null`, `''`, `[]`.
+    - `validateForm` refuses an operator that does not read the kind the source field's registration says it holds (`equals: 'x'` or `in` on a list field, `contains_any` on a one-value field).
 - `$type`: `show`, `hide`, `enable`, `disable`, `require`.
 
 A hidden or disabled field, and every field of a skipped step, takes no part: it is never validated and is left out of the submitted values. A step takes `show` and `hide` constraints on fields of earlier steps. A renderer never evaluates constraints itself: it reads them from the container (`selectFieldState(snapshot, path)` gives `hidden`, `disabled` and `required`).

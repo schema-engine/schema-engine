@@ -2,6 +2,7 @@ import * as z from 'zod/mini';
 import { HtmlAttributesSchema } from './html-attributes.js';
 import { AppearanceConfigSchema, ElementGridConfigSchema } from '@schema-engine/layout';
 import { BaseValidationRuleSchema } from './validation/index.js';
+import type { DeepReadonly } from '../lib/deep-readonly.js';
 
 /**
  * Inline style: CSS custom properties only, keyed `--name`, with string or number values.
@@ -53,24 +54,52 @@ export type RendererStyle = z.infer<typeof RendererStyleSchema>;
  */
 const ConstraintValueSchema = z.any();
 
+const ANY_VALUE_OPERATORS = ['equals', 'not_equals', 'greater_than', 'less_than', 'is_empty', 'is_not_empty'] as const;
+const LIST_OPERATORS = ['in', 'not_in', 'contains_any', 'contains_all'] as const;
+const OPERATORS = [...ANY_VALUE_OPERATORS, ...LIST_OPERATORS, 'contains', 'not_contains'];
+
+/** One item a constraint compares: what an option's value can be. */
+const constraintItem = (error: string) => z.union([z.string(), z.number(), z.boolean()], { error });
+
+/** The value of `contains` and `not_contains`: one item, with the list operator to use instead when it is a list. */
+const containedItem = (operator: string, listOperator: string) =>
+	constraintItem(
+		`Operator '${operator}' takes one value (text, a number or a boolean): an item of a list or a substring of text. For 'the value is one of these', use '${listOperator}' with the list.`,
+	);
+
+/**
+ * A constraint, discriminated by `operator`, which decides the kind of `value`.
+ *
+ * @remarks
+ * `in`, `not_in`, `contains_any` and `contains_all` take a list; `contains` and `not_contains` take one item, so the
+ * former `contains: [...]` ("is one of") is an authoring error naming `in` instead of a silent change of meaning.
+ * `equals` and `not_equals` take a value of the source field's own kind; the comparisons and the empty checks take
+ * any value, and the empty checks ignore it. The semantics are on `evaluateConstraint`.
+ */
+function constraintSchema<const Types extends readonly [string, ...string[]]>(types: Types) {
+	const base = { field: z.string(), $type: z.enum(types) };
+	return z.discriminatedUnion(
+		'operator',
+		[
+			z.object({ ...base, operator: z.enum(ANY_VALUE_OPERATORS), value: ConstraintValueSchema }),
+			z.object({
+				...base,
+				operator: z.enum(LIST_OPERATORS),
+				value: z.array(constraintItem('A list item is text, a number or a boolean.'), {
+					error: `Operators ${LIST_OPERATORS.map((operator) => `'${operator}'`).join(', ')} take a list of values.`,
+				}),
+			}),
+			z.object({ ...base, operator: z.literal('contains'), value: containedItem('contains', 'in') }),
+			z.object({ ...base, operator: z.literal('not_contains'), value: containedItem('not_contains', 'not_in') }),
+		],
+		{ error: `Expected one of ${OPERATORS.join(', ')}.` },
+	);
+}
+
 /**
  * Constraint logic configuration schema
  */
-export const ConstraintLogicSchema = z.object({
-	field: z.string(),
-	operator: z.enum([
-		'equals',
-		'not_equals',
-		'contains',
-		'not_contains',
-		'greater_than',
-		'less_than',
-		'is_empty',
-		'is_not_empty',
-	]),
-	value: ConstraintValueSchema,
-	$type: z.enum(['show', 'hide', 'enable', 'disable', 'require']),
-});
+export const ConstraintLogicSchema = constraintSchema(['show', 'hide', 'enable', 'disable', 'require']);
 
 /**
  * A step's constraint: the field constraint restricted to `show` and `hide`.
@@ -78,10 +107,7 @@ export const ConstraintLogicSchema = z.object({
  * @remarks
  * A step a constraint hides is skipped. Enabling, disabling and requiring apply to a field, not a step.
  */
-export const StepConstraintSchema = z.object({
-	...ConstraintLogicSchema.shape,
-	$type: z.enum(['show', 'hide']),
-});
+export const StepConstraintSchema = constraintSchema(['show', 'hide']);
 
 /**
  * Base field configuration schema that all field types extend
@@ -123,3 +149,5 @@ export type BaseField = z.infer<typeof BaseFieldSchema>;
 export type BaseFieldInput = z.input<typeof BaseFieldSchema>;
 export type ConstraintLogic = z.infer<typeof ConstraintLogicSchema>;
 export type StepConstraint = z.infer<typeof StepConstraintSchema>;
+/** A constraint as the engine reads it: an authored one, or one of a normalized (deeply read-only) config. */
+export type ReadonlyConstraint = DeepReadonly<ConstraintLogic>;

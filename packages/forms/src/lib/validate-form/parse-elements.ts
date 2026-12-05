@@ -15,6 +15,7 @@ import { childPath, issueAt, type FormValidationIssue, type Path } from './issue
 import type { ValidateFormOptions } from './options.js';
 import { fromSchemaIssues, schemaIssuePath } from './schema-issues.js';
 import { containerKindOf } from '../container-kind-of.js';
+import { constraintSchemaIssues } from './constraint-checks.js';
 import type { AnyElementRegistration } from '../../types/registration.js';
 import { ENGINE_KEY_PREFIX, isReservedPathKey } from '../reserved-path-keys.js';
 
@@ -215,7 +216,7 @@ function checkElementNode(
 	const own: FormTaggedConfig = holdsNone ? (withoutElementChildren(declared) as FormTaggedConfig) : declared;
 
 	const checkedRules = checkElementRules(own, pass.checkRule, path);
-	issues.push(...checkedRules.issues);
+	issues.push(...checkedRules.issues, ...constraintSchemaIssues(own, path));
 	const config = checkedRules.issues.length > 0 ? own : checkedRules.item;
 
 	const reserved = reservedNameSegment(config);
