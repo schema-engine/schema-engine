@@ -29,14 +29,14 @@ import type { ElementRegistry } from '../registries/index.js';
  * `~standard.validate` checks a submission: the values the container submits, whose keys are the fields' names
  * (dotted names nested), and returns them without any key a field does not declare. A mismatch is a broken
  * element contract, not a user error. `partial` is the same schema with every key optional at every depth and
- * every leaf allowed to be empty, for the defaults of a form not yet filled: its `defaultValues`, and the values it starts with. A value schema that cannot
+ * every leaf allowed to be empty, for the defaults of a form not yet filled: the config's own, which `validateForm` checks, and its `defaultValues`. A value schema that cannot
  * check a default (it throws, or is asynchronous) is reported there as an issue at its field, so one default that cannot
  * be checked never stops the others from being.
  *
  * @remarks
  * An issue of `partial` is at the field, because a default is kept or dropped as a whole: a leaf is a field, a group is
  * not (its fields are), and a list is one field, so an issue inside a row is at the list (`tags`, not `tags.0` or
- * `tags.0.name`). `createFormRuntime` drops the default of each field `partial` reports.
+ * `tags.0.name`). `createFormRuntime` drops the `defaultValues` entry of each field `partial` reports.
  */
 export interface SubmissionSchema<TValues = Readonly<Record<string, unknown>>>
 	extends StandardSchemaV1<unknown, TValues>, StandardJSONSchemaV1<unknown, TValues> {

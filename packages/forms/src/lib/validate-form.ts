@@ -26,10 +26,12 @@ import {
 	parseElementList,
 	parseElementNode,
 	placedFromRetained,
+	type RetainedElement,
 } from './validate-form/parse-elements.js';
 import { parseOwnerActions } from './validate-form/parse-owner-actions.js';
 import { parseView } from './validate-form/parse-view.js';
 import { stepStructureIssues } from './validate-form/step-checks.js';
+import { defaultIssues } from './validate-form/default-checks.js';
 import { fromSchemaIssues } from './validate-form/schema-issues.js';
 import { FormValidationError } from './validate-form/validation-error.js';
 
@@ -118,6 +120,7 @@ export function safeValidateFormConfig(
 	issues.push(...formAppearance.issues);
 
 	const placed: PlacedElement[][] = [];
+	const retainedElements: RetainedElement[] = [];
 	const retainedSteps: Array<{ id: string; elements: object[]; constraints?: ReadonlyArray<{ field: string }> }> = [];
 	const steps = envelope.steps.map((step, stepIndex) => {
 		const stepPath: Path = ['steps', stepIndex];
@@ -136,6 +139,7 @@ export function safeValidateFormConfig(
 		const actions = parseOwnerActions(step.actions, options, stepPath);
 		issues.push(...elements.issues, ...actions.issues);
 		placed.push(elements.retained.map(placedFromRetained));
+		retainedElements.push(...elements.retained);
 		retainedSteps.push({
 			id: step.id,
 			elements: elements.retained.map(({ config }) => config),
@@ -149,6 +153,7 @@ export function safeValidateFormConfig(
 	});
 
 	issues.push(...stepStructureIssues(retainedSteps, options.elements));
+	issues.push(...defaultIssues(retainedElements, options));
 	issues.push(
 		...payloadIssues(
 			envelope.payload,

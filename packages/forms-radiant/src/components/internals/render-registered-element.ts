@@ -54,10 +54,10 @@ function addArrayInitialValues(
 
 /**
  * @remarks
- * The form's start values replace the field's own `defaultValue`, an absent one included: a field the start values
- * leave out had its default refused (see `collectStartValues`), so it renders without one. A field of a row appended on
- * the client is left out too, since a row's values cover only the rows the form started with; it renders without its
- * default until the container, which created the row with it, seeds the control.
+ * The form's start values (see `collectStartValues`) replace the field's own `defaultValue`, an absent one included,
+ * so the markup holds what the container starts with. A field of a row appended on the client is left out of them,
+ * since a row's values cover only the rows the form started with; it renders without its default until the container,
+ * which created the row with it, seeds the control.
  */
 function addFieldInitialValue(
 	config: NormalizedElementConfig,

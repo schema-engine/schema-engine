@@ -188,125 +188,56 @@ describe('the check of submitted values', () => {
 		expect(warn).not.toHaveBeenCalled();
 	});
 
-	describe('a config default that the value declaration refuses is reported before submit', () => {
+	describe('a defaults entry over a config default its field declares', () => {
 		const own = createFormEngine({ elements: [stars, { ...SelectElementContract, render: () => null }] });
-		const start = (defaultValue: string, defaults?: Record<string, unknown>) =>
-			createFormRuntime({
-				engine: own,
-				config: own.validateForm({
-					id: 'signup',
-					steps: [
+		const config = own.validateForm({
+			id: 'signup',
+			steps: [
+				{
+					id: 'main',
+					title: 'Main',
+					elements: [
 						{
-							id: 'main',
-							title: 'Main',
-							elements: [
-								{
-									$type: 'select',
-									name: 'plan',
-									options: [
-										{ value: 'a', label: 'A' },
-										{ value: 'b', label: 'B', disabled: true },
-									],
-									defaultValue,
-								},
+							$type: 'select',
+							name: 'plan',
+							options: [
+								{ value: 'a', label: 'A' },
+								{ value: 'b', label: 'B', disabled: true },
 							],
+							defaultValue: 'a',
 						},
 					],
-				}),
-				defaults,
-				host: { focus: vi.fn() },
-			});
-
-		test.each(['b', 'c'])('a defaultValue %j is dropped with a warning that names its field', (defaultValue) => {
-			const warn = vi.spyOn(logger, 'warn').mockImplementation(() => logger);
-
-			const runtime = start(defaultValue);
-
-			expect(runtime.container.getValue('plan')).toBeUndefined();
-			expect(warn).toHaveBeenCalledOnce();
-			expect(warn.mock.calls[0]?.[0]).toMatch(
-				/defaultValue or initialValues of these fields do not match.*'plan'/,
-			);
+				},
+			],
 		});
+		const start = (defaults?: Record<string, unknown>) =>
+			createFormRuntime({ engine: own, config, defaults, host: { focus: vi.fn() } });
 
-		test('a matching defaultValue is kept without a warning', () => {
+		test('the config default is kept without a warning', () => {
 			const warn = vi.spyOn(logger, 'warn').mockImplementation(() => logger);
 
-			expect(start('a').container.getValue('plan')).toBe('a');
+			expect(start().container.getValue('plan')).toBe('a');
 			expect(warn).not.toHaveBeenCalled();
 		});
 
-		test('a matching defaultValue backs a dropped defaultValues entry', () => {
+		test('the config default backs a dropped defaults entry', () => {
 			const warn = vi.spyOn(logger, 'warn').mockImplementation(() => logger);
 
-			expect(start('a', { plan: 'c' }).container.getValue('plan')).toBe('a');
+			expect(start({ plan: 'b' }).container.getValue('plan')).toBe('a');
 			expect(warn).toHaveBeenCalledOnce();
 			expect(warn.mock.calls[0]?.[0]).toMatch(/defaultValues of these fields do not match.*'plan'/);
 		});
 
-		test('a defaultValues entry overrides a refused defaultValue, which is then never used or reported', () => {
+		test('the same defaults checked again for the same config, as a renderer and then its runtime do, warn once', () => {
 			const warn = vi.spyOn(logger, 'warn').mockImplementation(() => logger);
+			const defaults = { plan: 'b' };
 
-			expect(start('b', { plan: 'a' }).container.getValue('plan')).toBe('a');
-			expect(warn).not.toHaveBeenCalled();
-		});
+			expect(collectStartValues(own, config, defaults)).toEqual({ plan: 'a' });
+			expect(start(defaults).container.getValue('plan')).toBe('a');
+			expect(warn).toHaveBeenCalledOnce();
 
-		describe('a list whose child defaultValue is refused', () => {
-			const rows = defineInput({
-				childPaths: [{ keys: ['elements'], list: true }],
-				$type: 'rows',
-				containerKind: 'array',
-				schema: z.extend(BaseFieldSchema, {
-					$type: z.literal('rows'),
-					elements: z.optional(z.array(z.looseObject({ $type: z.string() }))),
-				}),
-				metadata: { name: 'Rows', category: 'input' },
-				render: () => null,
-			});
-			const lists = createFormEngine({ elements: [stars, rows] });
-			const build = (defaults?: Record<string, unknown>) =>
-				createFormRuntime({
-					engine: lists,
-					config: lists.validateForm({
-						id: 'ranks',
-						steps: [
-							{
-								id: 'main',
-								title: 'Main',
-								elements: [
-									{
-										$type: 'rows',
-										name: 'ranks',
-										defaultValue: [],
-										elements: [
-											{ $type: 'stars', name: 'rank', max: 3, defaultValue: 9 },
-											{ $type: 'stars', name: 'level', max: 3, defaultValue: 2 },
-										],
-									},
-								],
-							},
-						],
-					}),
-					defaults,
-					host: { focus: vi.fn() },
-				});
-
-			test('keeps the rows the application gave as it gave them, and a warning names the list', () => {
-				const warn = vi.spyOn(logger, 'warn').mockImplementation(() => logger);
-
-				expect(build({ ranks: [{ level: 1 }] }).container.getValue('ranks')).toEqual([{ level: 1 }]);
-				expect(warn).toHaveBeenCalledOnce();
-				expect(warn.mock.calls[0]?.[0]).toMatch(
-					/defaultValue or initialValues of these fields do not match.*'ranks'/,
-				);
-			});
-
-			test('keeps rows in which the application overrides the refused default, with the other defaults merged', () => {
-				const warn = vi.spyOn(logger, 'warn').mockImplementation(() => logger);
-
-				expect(build({ ranks: [{ rank: 1 }] }).container.getValue('ranks')).toEqual([{ rank: 1, level: 2 }]);
-				expect(warn).not.toHaveBeenCalled();
-			});
+			start({ ...defaults });
+			expect(warn).toHaveBeenCalledTimes(2);
 		});
 	});
 
@@ -431,6 +362,36 @@ describe('the check of submitted values', () => {
 
 		expect(build({ ranks: [1, 2, 3] }).container.getValue('ranks')).toEqual([1, 2, 3]);
 		expect(warn).not.toHaveBeenCalled();
+	});
+
+	test('a defaults entry blended into a record-valued config default it does not fit replaces it whole', () => {
+		const warn = vi.spyOn(logger, 'warn').mockImplementation(() => logger);
+		const route = defineInput({
+			$type: 'route',
+			schema: z.extend(BaseFieldSchema, { $type: z.literal('route') }),
+			metadata: { name: 'Route', category: 'input' },
+			value: () =>
+				z.union([
+					z.strictObject({ kind: z.literal('a'), a: z.string() }),
+					z.strictObject({ kind: z.literal('b'), b: z.string() }),
+				]),
+			render: () => null,
+		});
+		const own = createFormEngine({ elements: [route] });
+		const config = own.validateForm({
+			id: 'routes',
+			steps: [
+				{
+					id: 'main',
+					title: 'Main',
+					elements: [{ $type: 'route', name: 'r', defaultValue: { kind: 'a', a: 'x' } }],
+				},
+			],
+		});
+
+		expect(collectStartValues(own, config, { r: { kind: 'b', b: 'y' } })).toEqual({ r: { kind: 'b', b: 'y' } });
+		expect(warn).toHaveBeenCalledOnce();
+		expect(warn.mock.calls[0]?.[0]).toMatch(/start values of these fields do not match.*'r'/);
 	});
 
 	test('a default a value schema cannot check synchronously is dropped with an error, and the form still renders', () => {

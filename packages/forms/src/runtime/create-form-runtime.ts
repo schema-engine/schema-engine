@@ -114,11 +114,11 @@ const sameSteps = (a: readonly FormStepState[], b: readonly FormStepState[]): bo
  * the application's own if the form was bound to one, after `container.submit()` passes and before the submit
  * actions: a mismatch is a broken element contract, so it fails the submission with a form-level `valueMismatch`
  * issue (`params.path`) and `onSubmit` never receives the values. That check is what makes `TValues`, the type of the
- * form's config, true of what the callbacks receive. `defaults` are checked against a partial of the same schema, and
- * then again the values the form starts with, the config's own defaults merged under them: a field whose default is not
- * the value it declares, or cannot be checked, starts without it, and a warning or an error names its path, so a form
- * is never kept from rendering by what the application or the config gave it. A dropped `defaults` entry falls back to
- * the config's default, and a dropped config default to the `defaults` entry.
+ * form's config, true of what the callbacks receive. `defaults` are checked against a partial of the same schema
+ * (`collectStartValues`): an entry that is not the value its field declares, or cannot be checked, is dropped, the field
+ * starts from the config's default, and a warning or an error names its path, so a form is never kept from rendering by
+ * what the application gave it. `validateForm` already refused a config default its field does not declare; the values
+ * the form starts with are checked once more for what the merge itself can make.
  *
  * The values type is read from the config's brand ({@link ValuesBrand}), so only a normalized config can name one. A config
  * that is not normalized (the second signature) has none, its callbacks take {@link FormValues}, and naming a type for

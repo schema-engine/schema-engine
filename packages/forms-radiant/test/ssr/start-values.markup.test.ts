@@ -9,21 +9,21 @@ await import('@/components/form-instance.script');
 
 const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
 
-const plan = (defaultValue: string) => ({
+const plan = (defaultValue?: string) => ({
 	$type: 'select',
 	id: 'plan',
 	name: 'plan',
-	defaultValue,
+	...(defaultValue === undefined ? {} : { defaultValue }),
 	options: [
 		{ value: 'a', label: 'A' },
 		{ value: 'b', label: 'B', disabled: true },
 	],
 });
 
-function renderServer(elements: unknown[]): string {
+function renderServer(elements: unknown[], defaultValues?: Record<string, unknown>): string {
 	const config = engine.validateForm({ id: 'plans', steps: [{ id: 'main', title: 'Main', elements }] });
 	return withRadiantServerCustomElementRenderBridge(() =>
-		renderToString(FormInstance({ config, engine }), { mode: 'hydrate' }),
+		renderToString(FormInstance({ config, engine, defaultValues }), { mode: 'hydrate' }),
 	);
 }
 
@@ -43,20 +43,38 @@ test('the server render shows a select default the runtime keeps', () => {
 });
 
 test('the server render starts from the values the runtime checks', () => {
-	const html = renderServer([plan('b')]);
+	const html = renderServer([plan()], { plan: 'b' });
 
 	expect(hydrationOf(html).values).not.toHaveProperty('plan');
 	expect(shownValue(html) ?? '').toBe('');
 	expect(html).not.toContain('aria-selected="true"');
 });
 
-test('the server render seeds no row from a refused child default', () => {
-	const html = renderServer([
-		{ $type: 'arrayElements', id: 'plans', name: 'plans', minItems: 1, elements: [plan('b')] },
-	]);
+test('the server render starts a field whose entry is refused from its config default', () => {
+	const html = renderServer([plan('a')], { plan: 'b' });
+
+	expect(hydrationOf(html).values).toEqual({ plan: 'a' });
+	expect(shownValue(html)).toBe('A');
+});
+
+test('the server render seeds no row from a refused entry of a list of values', () => {
+	const html = renderServer([{ $type: 'arrayElements', id: 'plans', name: 'plans', elements: [plan()] }], {
+		plans: ['b'],
+	});
 
 	const { values, rowIds } = hydrationOf(html);
 	expect(values).not.toHaveProperty('plans');
 	expect(rowIds.plans ?? []).toEqual([]);
 	expect(html).not.toContain('se-form-array__item');
+});
+
+test('a list whose entry is refused starts from its config rows, minItems of them', () => {
+	const html = renderServer(
+		[{ $type: 'arrayElements', id: 'plans', name: 'plans', minItems: 1, elements: [plan('a')] }],
+		{ plans: ['b'] },
+	);
+
+	const { values, rowIds } = hydrationOf(html);
+	expect(values).toEqual({ plans: ['a'] });
+	expect(rowIds.plans).toHaveLength(1);
 });

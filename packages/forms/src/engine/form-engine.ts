@@ -259,6 +259,8 @@ export class FormEngine<
 			checkRule: (rule: { $type: string }) => this.validations.check(rule),
 			axes: this.layout.axes,
 			grid: this.layout.grid,
+			submissionSchema: (config: SubmissionSchemaConfig) =>
+				createSubmissionSchema(config, { elements: this.elements, validations: this.validations }),
 		};
 	}
 

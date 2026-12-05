@@ -226,12 +226,14 @@ A multi-step form is a wizard. A step may take `constraints` (`show` or `hide`, 
 
 Validation errors are about a field's _value_. A form's _configuration_ (a width that does not exist, a recipe that is not registered, a rule with no handler) is checked by `engine.validateForm`, which throws a `FormValidationError` listing the problems it found. `engine.safeValidateForm(json)` returns `{ success, data }` or `{ success: false, issues }` instead. Each issue has a `message` and the `path` of the config key it is about, so you can point at the mistake without parsing English:
 
-| Problem                                           | `path`                                                            |
-| ------------------------------------------------- | ----------------------------------------------------------------- |
-| The third field of step 1 has `grid.width: halve` | `['steps', 0, 'elements', 2, 'grid', 'width']`                    |
-| A fieldset child uses a rule with no handler      | `['steps', 0, 'elements', 1, 'elements', 0, 'rules', 0, '$type']` |
-| `view.$type` is not a registered recipe           | `['view', '$type']`                                               |
-| A problem with the whole form                     | `[]`                                                              |
+| Problem                                                 | `path`                                                            |
+| ------------------------------------------------------- | ----------------------------------------------------------------- |
+| The third field of step 1 has `grid.width: halve`       | `['steps', 0, 'elements', 2, 'grid', 'width']`                    |
+| A fieldset child uses a rule with no handler            | `['steps', 0, 'elements', 1, 'elements', 0, 'rules', 0, '$type']` |
+| A select's `defaultValue` names a disabled option       | `['steps', 0, 'elements', 2, 'defaultValue']`                     |
+| A list's `initialValues` hold a value its child refuses | `['steps', 0, 'elements', 0, 'initialValues']`                    |
+| `view.$type` is not a registered recipe                 | `['view', '$type']`                                               |
+| A problem with the whole form                           | `[]`                                                              |
 
 `error.message` has one line per issue, `<path>: <message>`, with array indexes in brackets and the `id` of each element or step the path passes:
 
@@ -241,6 +243,8 @@ view.$type: No registration for $type 'nope'. Register it with createFormEngine(
 ```
 
 An issue a schema reported also has a `code` and `params` (for example `too_small` with `{ minimum: 3 }`), so an editor can localize the diagnostic instead of showing the English `message`. An issue the registry finds (a `$type` nothing registers, a node that is not an object) has a namespaced `code`, such as `registry/unregistered-type`, with `params` that hold what it `received`; an issue the engine finds itself has neither. A union that fails is reported at the key that failed in the branch the value was closest to, or at the union when no branch is.
+
+A config default is checked against the value its field declares, the same declaration every submission is parsed with: each element's `defaultValue`, in a group or a list row too, and a list's `initialValues`, which every added row starts from. A default the field refuses (a select option that is disabled or does not exist, a slider value outside its `min` and `max`) is an issue at that key, and so is a default whose value schema cannot check it synchronously. An empty default (`''` or `null`) passes. The issue has a `message` and no `code`. The application's `defaultValues` are runtime data, not config: the form checks them when it is created (see [Form state](/docs/forms/form-state)).
 
 A malformed form envelope (its own shape, such as `steps` not being an array) stops the deeper checks and is reported alone. An unrecognized key is reported at the key itself, for example `['view', 'shell', 'bogus']`.
 
