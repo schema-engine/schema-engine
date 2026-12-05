@@ -185,7 +185,7 @@ const autoSave = autoSavePlugin({
 });
 ```
 
-The auto-save action accepts `includeSensitive` and `triggers` (a leftover `storageKey` is ignored). A form has one draft, at `autosave_<formId>` or at the key of `getStorageKey(formId)`. It answers `form_change` debounced by 800 ms, and `AutoSaveStorage.save(key, data, { signal })` receives the signal of the run, which aborts when a newer save supersedes it or the form is reset.
+The auto-save action accepts `includeSensitive` and `triggers` (a leftover `storageKey` is ignored). A form has one draft, at `autosave_<formId>` (`getAutoSaveDraftStorageKey(formId)`, for code that reads the draft itself) or at the key of `getStorageKey(formId)`. It answers `form_change` debounced by 800 ms, and `AutoSaveStorage.save(key, data, { signal })` receives the signal of the run, which aborts when a newer save supersedes it or the form is reset.
 The factory requires an `AutoSaveStorage` port rather than choosing browser
 storage. By default, password, secret, and token fields are excluded from saved
 data.
