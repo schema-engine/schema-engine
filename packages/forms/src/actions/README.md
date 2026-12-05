@@ -65,28 +65,28 @@ does not declare `triggers`, its parsed entry carries the registration's
 
 The forms action trigger type contains these events:
 
-| Trigger                | When it runs                                                                                 |
-| ---------------------- | -------------------------------------------------------------------------------------------- |
-| `form_mount`           | The runtime mounts, once per runtime; run again when an unmount aborted it before it settled |
-| `form_unmount`         | The runtime unmounts, once per unmount, fire and forget                                      |
-| `form_change`          | The form's values change, a reset aside                                                      |
-| `field_focus`          | The user, or the form itself, moved into a field: once per visit                             |
-| `field_commit`         | The user left a field whose value differs from its value on arrival                          |
-| `form_reset`           | The form was reset                                                                           |
-| `form_submit`          | The submit actions run                                                                       |
-| `form_submit_invalid`  | A submit was refused before it started                                                       |
-| `form_submit_start`    | Submission begins after validation                                                           |
-| `form_submit_success`  | Submission completes successfully                                                            |
-| `form_submit_error`    | Submission fails                                                                             |
-| `form_submit_complete` | Submission finishes with either result                                                       |
-| `step_change`          | The current step changes                                                                     |
-| `step_enter`           | A step becomes the current step                                                              |
-| `step_leave`           | The current step is about to change                                                          |
-| `step_invalid`         | Validation refused a move forward                                                            |
+| Trigger                | When it runs                                                                                                                                                                  |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `form_mount`           | The runtime mounts, once per runtime; an unmount that aborted it before it settled lets the next mount run again the actions it kept from starting or cancelled, and no other |
+| `form_unmount`         | The runtime unmounts, once per unmount, fire and forget                                                                                                                       |
+| `form_change`          | The form's values change, a reset aside                                                                                                                                       |
+| `field_focus`          | The user, or the form itself, moved into a field: once per visit                                                                                                              |
+| `field_commit`         | The user left a field whose value differs from its value on arrival                                                                                                           |
+| `form_reset`           | The form was reset                                                                                                                                                            |
+| `form_submit`          | The submit actions run                                                                                                                                                        |
+| `form_submit_invalid`  | A submit was refused before it started                                                                                                                                        |
+| `form_submit_start`    | Submission begins after validation                                                                                                                                            |
+| `form_submit_success`  | Submission completes successfully                                                                                                                                             |
+| `form_submit_error`    | Submission fails                                                                                                                                                              |
+| `form_submit_complete` | Submission finishes with either result                                                                                                                                        |
+| `step_change`          | The current step changes                                                                                                                                                      |
+| `step_enter`           | A step becomes the current step                                                                                                                                               |
+| `step_leave`           | The current step is about to change                                                                                                                                           |
+| `step_invalid`         | Validation refused a move forward                                                                                                                                             |
 
-`form_unmount` runs after the pending debounced runs were started and before the unmount aborts the triggers in flight. Its actions get a signal the unmount does not abort, nothing waits for them and their results are not reported. It also fires for React's StrictMode unmount in development and for a DOM move of a Radiant form in production, so it does not prove the form is gone. `form_mount` is dispatched once per runtime: when an unmount aborts it before it settled, the next mount dispatches it again.
+`form_unmount` runs after the pending debounced runs were started and before the unmount aborts the triggers in flight. Its actions get a signal the unmount does not abort, nothing waits for them and their results are not reported. It also fires for React's StrictMode unmount in development and for a DOM move of a Radiant form in production, so it does not prove the form is gone. `form_mount` is dispatched once per runtime: when an unmount aborts it before it settled, the next mount dispatches again the actions that never started or were cancelled with an `AbortError`, and never one whose handler returned.
 
-`form_change` is not fired by a reset, which fires `form_reset` once instead (the `onChange` callback still reports it). The `form_change` context carries `changed`, the dotted paths the update changed (an array is listed itself when its row count changes, an object key added or removed as its own leaf path, `address.line2`), merged across a `debounce` window and across the earlier runs a newer run replaced before they finished.
+`form_change` is not fired by a reset, which fires `form_reset` once instead (the `onChange` callback still reports it). The `form_change` context carries `changed`, the dotted paths the update changed (an array is listed itself when its row count changes, an object added or removed as a whole as itself, `address`, and a key added or removed in an object that exists before and after as its own leaf path, `address.line2`), merged across a `debounce` window and across the earlier runs a newer run replaced before they finished.
 
 `field_focus` and `field_commit` are fired by the runtime for the whole form from the container's field events, never attached to an element, and carry `context.field`: `{ path, value, previous, valid, source }`. `previous` is the value when the user arrived (on `field_focus`, `value` itself), `source` is `'user'` or `'program'` (focus the form moved itself), and `valid` is whether the committed value passes the field's rules, `undefined` on focus: the dispatch waits for a rule still pending at the commit, through the silent `container.checkValidity([path])`, and a newer commit of the same field, a reset or an unmount ends the wait. A commit whose value the field no longer holds when it is published (a subscriber of the container wrote another while the blur was delivered) is not checked: its `valid` is `false`, and no `validity` of `'valid'` or `'invalid'` runs for it. The lane of their runs is the field path. `fields` (dotted paths, `*` for a row index; a path matches when it and the pattern agree over the shorter of the two, so the field, what is below it and the paths that hold it match) limits `field_focus`, `field_commit` and `form_change` (by its `changed` paths), and `validity` limits `field_commit` to a value that is valid (`'valid'`) or invalid (`'invalid'`); both go through the dispatcher's `accept`, before any timer, so an edit outside `fields` neither resets a `debounce` nor replaces a matching run.
 
@@ -150,8 +150,9 @@ const reset = formResetPlugin({
 The reset action accepts `confirmMessage` and `triggers`. It resets the form to its defaults, the one reset the container has. `confirmMessage` needs the `confirm` function of the registration (`createBrowserActionRegistrations` passes `window.confirm`): a `formResetPlugin({ storage })` without one refuses `confirmMessage` at parse, at that key, and does not cancel a reset for a user who was never asked.
 The factory requires an `AutoSaveStorage` port and removes the form's default
 auto-save key. It also accepts `clearDraft` and `resetForm` handlers. Operations on one key of a storage run in order,
-so a save still writing when the reset removes the draft finishes first, and a storage that ignores the `AbortSignal` of
-its `save` cannot write the draft back after the reset.
+so a save still writing, or still waiting for `shouldSave`, when the reset removes the draft ends first, and a storage that
+ignores the `AbortSignal` of its `save` cannot write the draft back after the reset. A save whose signal aborted while it
+waited for `shouldSave` writes nothing.
 
 ### `notificationPlugin`
 

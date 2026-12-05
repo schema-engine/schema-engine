@@ -52,6 +52,11 @@ export const AutoSaveActionSchema = z.object({
 
 export type AutoSaveAction = BuilderActionConfig<'auto_save', typeof AutoSaveActionSchema>;
 
+/** What one save run ends with: the result to return as it is, or the data it saved. */
+type SaveOutcome =
+	| { result: { success: boolean; message?: string; error?: string; shouldContinue: boolean } }
+	| { saved: Record<string, unknown> };
+
 const autoSaveDraftKeyPrefix = 'autosave_';
 
 /** Builds the default storage key shared by auto-save and reset actions. */
@@ -68,42 +73,49 @@ export function autoSavePlugin(
 	const handler = async (context: BuilderActionRuntimeContext<AutoSaveAction>) => {
 		const action = context.config;
 		try {
-			if (config.shouldSave && !(await config.shouldSave())) {
-				return {
-					success: true,
-					message: 'Auto-save skipped because permission was not granted',
-					shouldContinue: true,
-				};
-			}
-
 			const storageKey =
 				action.storageKey || config.getStorageKey?.(context) || getAutoSaveDraftStorageKey(context.formId);
 
-			const formData = context.formData;
+			const outcome = await inStorageOrder<SaveOutcome>(storage, storageKey, async () => {
+				if (config.shouldSave && !(await config.shouldSave())) {
+					return {
+						result: {
+							success: true,
+							message: 'Auto-save skipped because permission was not granted',
+							shouldContinue: true,
+						},
+					};
+				}
+				if (context.signal.aborted) throw new DOMException('Auto-save cancelled', 'AbortError');
 
-			if (!formData || Object.keys(formData).length === 0) {
-				return {
-					success: false,
-					error: 'No form data available for auto-save',
-					shouldContinue: true,
-				};
-			}
+				const formData = context.formData;
 
-			let dataToSave = formData;
-			if (!action.includeSensitive) {
-				dataToSave = Object.fromEntries(
-					Object.entries(formData).filter(
-						([key]) =>
-							!key.toLowerCase().includes('password') &&
-							!key.toLowerCase().includes('secret') &&
-							!key.toLowerCase().includes('token'),
-					),
-				);
-			}
+				if (!formData || Object.keys(formData).length === 0) {
+					return {
+						result: {
+							success: false,
+							error: 'No form data available for auto-save',
+							shouldContinue: true,
+						},
+					};
+				}
 
-			await inStorageOrder(storage, storageKey, () =>
-				storage.save(storageKey, dataToSave, { signal: context.signal }),
-			);
+				const saved = action.includeSensitive
+					? formData
+					: Object.fromEntries(
+							Object.entries(formData).filter(
+								([key]) =>
+									!key.toLowerCase().includes('password') &&
+									!key.toLowerCase().includes('secret') &&
+									!key.toLowerCase().includes('token'),
+							),
+						);
+
+				await storage.save(storageKey, saved, { signal: context.signal });
+				return { saved };
+			});
+			if ('result' in outcome) return outcome.result;
+			const dataToSave = outcome.saved;
 
 			if (config.onSave) {
 				await config.onSave(dataToSave, context);

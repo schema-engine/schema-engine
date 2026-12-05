@@ -109,9 +109,9 @@ execute({
 
 A handler returns an `ActionExecutionResult`: `success`, and optionally `message`, `error`, `cause`, `data` and `shouldContinue`. The dispatcher turns a thrown error into a failed result with `shouldContinue: true`. It adds `actionId`, `sequenceIndex`, `groupIndex`, `status` and `cancellationRequested` and returns the list.
 
-| Field            | Meaning                                                                                             |
-| ---------------- | --------------------------------------------------------------------------------------------------- |
-| `status`         | `succeeded`, `failed`, or `cancelled` when an abort error was seen after cancellation was requested |
-| `shouldContinue` | `false` on a failed result stops the rest of the workflow. Omitted or `true` continues              |
+| Field            | Meaning                                                                                                                                                                    |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `status`         | `succeeded` or `failed` as the handler returned, `cancelled` when it threw an abort error after cancellation was requested, `skipped` when the abort kept it from starting |
+| `shouldContinue` | `false` on a failed result stops the rest of the workflow. Omitted or `true` continues                                                                                     |
 
 See [Sequences, parallel groups, cancellation](/docs/actions/sequences-and-cancellation) for what a stop does to a group.

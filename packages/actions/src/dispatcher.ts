@@ -218,8 +218,11 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 			);
 		}
 		for (const [sequenceIndex, entry] of actions.entries()) {
-			if (outer?.aborted) break;
 			if (detached.has(sequenceIndex)) continue;
+			if (outer?.aborted) {
+				results.push(...this.skippedMembers(entry, matches[sequenceIndex]!, sequenceIndex));
+				continue;
+			}
 			const controller = new AbortController();
 			const abortWithOuter = () => controller.abort(outer?.reason);
 			outer?.addEventListener('abort', abortWithOuter, { once: true });
@@ -249,7 +252,9 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 				}
 				const lane = this.laneOf(action, laneKey);
 				return this.enqueue(lane, async () => {
-					if (controller.signal.aborted) return undefined;
+					if (controller.signal.aborted) {
+						return outer?.aborted ? this.skipped(action, sequenceIndex, groupIndex) : undefined;
+					}
 					return this.within(lane, controller, undefined, () =>
 						this.execute(action, registration, {
 							trigger,
@@ -425,6 +430,31 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 		} finally {
 			lane.active = undefined;
 		}
+	}
+
+	/** The `skipped` results of the members of `entry` that answer the trigger, for an entry the aborted signal kept from starting. */
+	private skippedMembers(
+		entry: ActionSequenceEntry<ParsedAction>,
+		matched: readonly ActionMatch[],
+		sequenceIndex: number,
+	): ActionDispatchResult[] {
+		const members = isGroup(entry) ? entry : [entry];
+		return members.flatMap((action, index) =>
+			matched[index]!.runs ? [this.skipped(action, sequenceIndex, isGroup(entry) ? index : undefined)] : [],
+		);
+	}
+
+	private skipped(action: ParsedAction, sequenceIndex: number, groupIndex: number | undefined): ActionDispatchResult {
+		return {
+			actionId: action.id,
+			sequenceIndex,
+			...(groupIndex === undefined ? {} : { groupIndex }),
+			status: 'skipped',
+			cancellationRequested: true,
+			success: false,
+			error: 'The signal of the dispatch aborted before the action started',
+			shouldContinue: true,
+		};
 	}
 
 	/** Waits for quiet, then runs only the newest of the item's runs; `maxWait` caps the time since the first. */
