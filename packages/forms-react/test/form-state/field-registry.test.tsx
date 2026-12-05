@@ -56,7 +56,9 @@ describe('the field registry', () => {
 		] as const) {
 			const listener = { onFocus: () => undefined, onBlur: () => undefined };
 			element.addEventListener('focusin', (event) => registry.claim(path, event, listener));
-			element.addEventListener('focusout', (event) => registry.release(path, event as FocusEvent, listener));
+			element.addEventListener('focusout', (event) =>
+				registry.release(path, event as FocusEvent, listener, element),
+			);
 			registry.register(path, element, { mode: 'controlled' }, listener);
 		}
 

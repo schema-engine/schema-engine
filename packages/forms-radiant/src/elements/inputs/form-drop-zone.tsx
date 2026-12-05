@@ -106,8 +106,16 @@ export class SeDropZone extends RadiantElement {
 		this.applyFiles(Array.from(dataTransfer?.files ?? []));
 	};
 
+	/**
+	 * Opens the file chooser from a press on the surface, and puts focus on the file input first.
+	 *
+	 * @remarks A press on the surface lands on no focusable element, so without the focus the user would pick a file
+	 * without ever entering the field: the form would hear no focus, and the blur validation and `field_commit` that
+	 * follow a visit would never run.
+	 */
 	private readonly onSurfaceClick = () => {
 		if (!this.disabled) {
+			this.fileInput?.focus();
 			this.fileInput?.click();
 		}
 	};

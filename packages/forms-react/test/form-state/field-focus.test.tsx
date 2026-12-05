@@ -10,6 +10,7 @@ import { ArrayElementRegistration } from '@/components/schema-engine/forms/input
 import { InputElementRegistration } from '@/components/schema-engine/forms/inputs/form-input.registration';
 import { createFieldRegistry } from '@/hooks/form-state/field-registry';
 import { ContainerHarness, createTestContainer } from '../utils/container-harness';
+import { mouse } from '../../../../test-utils/pointer';
 
 const engine = createFormEngine({ elements: [InputElementRegistration, ArrayElementRegistration] });
 
@@ -318,6 +319,135 @@ describe('a field whose row moved while the user was in it', () => {
 			{ type: 'commit', path: 'contacts.0.email', value: 'b@b.bb', previous: 'b@b.b', source: 'user' },
 		]);
 		expect(container.getSnapshot().touched).toEqual({ 'contacts.0.email': true });
+	});
+});
+
+/** A row with a part that cannot take focus, which the browser takes focus off the row's control to press. */
+function PressableRow({ path }: { path: string }) {
+	const { fieldProps, focusProps, value, onChange } = useFormField(
+		{ $type: 'input', name: path, id: path },
+		{ controlled: true },
+	);
+	return (
+		<div {...focusProps}>
+			<input
+				aria-label={path}
+				type="email"
+				{...fieldProps}
+				value={String(value ?? '')}
+				onChange={(event) => onChange(event.target.value)}
+			/>
+			<span>{`Note of ${path}`}</span>
+		</div>
+	);
+}
+
+/** Enters the row at `contacts.0.email` and presses the part of it that cannot take focus, so its leave is held back. */
+async function holdFirstRow(blur: { mock: { calls: unknown[] } }) {
+	await userEvent.click(screen.getByLabelText('contacts.0.email'));
+	await mouse('mousePressed', screen.getByText('Note of contacts.0.email'));
+	await expect.poll(() => document.activeElement).toBe(document.body);
+	expect(blur.mock.calls, 'the press holds the leave back').toEqual([]);
+}
+
+describe('a press inside a field that has held back its leave while its row moved', () => {
+	function mountContacts(emails = ['a@a.a', 'b@b.b']) {
+		const container = createTestContainer({
+			defaults: { contacts: emails.map((email) => ({ email })) },
+			elements: [
+				engine.validateElement({
+					$type: 'arrayElements',
+					name: 'contacts',
+					elements: [{ $type: 'input', name: 'email' }],
+				}),
+			],
+		});
+		function PressableContacts() {
+			const { fields } = useFieldArray('contacts');
+			return fields.map((field, index) => <PressableRow key={field.id} path={`contacts.${index}.email`} />);
+		}
+		render(
+			<ContainerHarness container={container}>
+				<PressableContacts />
+				<button type="button">Elsewhere</button>
+			</ContainerHarness>,
+		);
+		const focus = vi.spyOn(container, 'focus');
+		const blur = vi.spyOn(container, 'blur');
+		const heard = () =>
+			[
+				...focus.mock.calls.map(([path], index) => ({
+					at: focus.mock.invocationCallOrder[index],
+					call: `focus ${path}`,
+				})),
+				...blur.mock.calls.map(([path], index) => ({
+					at: blur.mock.invocationCallOrder[index],
+					call: `blur ${path}`,
+				})),
+			]
+				.toSorted((first, second) => (first.at ?? 0) - (second.at ?? 0))
+				.map(({ call }) => call);
+		return { container, blur, heard };
+	}
+
+	test.each([
+		['the next key', () => userEvent.keyboard('a')],
+		[
+			'a focus elsewhere before the press ends',
+			async () => {
+				await act(async () => screen.getByRole('button', { name: 'Elsewhere' }).focus());
+			},
+		],
+	])('leaves the field at the path its row has when the press settles at %s', async (_name, settle) => {
+		const { container, blur } = mountContacts();
+
+		await holdFirstRow(blur);
+		await act(async () => container.fieldArray('contacts').move(0, 1));
+		await settle();
+
+		await expect.poll(() => blur.mock.calls).toEqual([['contacts.1.email']]);
+		expect(container.getFocusedPath()).toBeUndefined();
+		await mouse('mouseReleased', document.body);
+	});
+
+	test('is left at the path its row has, and the row now at its old path is entered, when focus moves to that row', async () => {
+		const { container, blur, heard } = mountContacts();
+		const held = screen.getByLabelText('contacts.0.email');
+		await holdFirstRow(blur);
+		await act(async () => container.fieldArray('contacts').move(0, 1));
+		const other = screen.getByLabelText('contacts.0.email');
+		expect(other, 'the other row took the old path of the held row').not.toBe(held);
+
+		await act(async () => other.focus());
+
+		expect(heard()).toEqual(['focus contacts.0.email', 'blur contacts.1.email', 'focus contacts.0.email']);
+		expect(container.getFocusedPath()).toBe('contacts.0.email');
+		await mouse('mouseReleased', document.body);
+	});
+
+	test('reports the native validity of its own control when it is left before React moves the rows, not that of the row at its new path', async () => {
+		const { container, blur } = mountContacts(['a@a.a', 'not an address']);
+		const reported = vi.spyOn(container, 'reportNative');
+		const atCommit: unknown[] = [];
+		container.subscribeFieldEvents((event) => {
+			if (event.type !== 'commit') return;
+			const ofPath = reported.mock.calls.map(([facts]) => facts).filter((facts) => event.path in facts);
+			atCommit.push(ofPath.at(-1)?.[event.path]);
+		});
+		await holdFirstRow(blur);
+		const other = screen.getByLabelText('contacts.1.email');
+		expect(other, 'the other row starts with a value its control finds invalid').toBeInvalid();
+
+		await act(async () => {
+			container.fieldArray('contacts').move(0, 1);
+			container.setValue('contacts.1.email', 'a@a.aa');
+			expect(screen.getByLabelText('contacts.1.email'), 'React has not moved the rows yet').toBe(other);
+			screen.getByRole('button', { name: 'Elsewhere' }).focus();
+		});
+
+		expect(blur.mock.calls).toEqual([['contacts.1.email']]);
+		expect(atCommit, 'the commit carries the fact of the control of its own row, which is valid').toEqual([null]);
+		await mouse('mouseReleased', document.body);
 	});
 });
 
