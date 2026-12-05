@@ -87,20 +87,22 @@ export interface FieldRegistry {
 	 */
 	claim(path: string, event: Event, listener: FieldVisitListener): void;
 	/**
-	 * Says that focus left an element of the field at `path`, as the field's blur event `event` reports it.
+	 * Says that focus left an element of the field at `path`, as the field's blur event `event` reports it; `root` is the element that holds the field's controls.
 	 *
 	 * @remarks
 	 * A window or tab focus loss is not a leave: a `focusout` with no `relatedTarget` while its target is still the document's
 	 * active element is the browser telling the element the window lost focus, so the visit goes on and coming back is no second
 	 * focus. Any other event with no `relatedTarget`, whose target is no longer active, is focus going nowhere.
 	 *
-	 * A next element that is none, the body or outside the document ends the visit at once. Any other element
+	 * A next element that is none, the body or outside the document ends the visit at once, unless the user is pressing a label whose control is inside
+	 * the field's `root`: the browser moves focus to nothing on the press and back to the control when it ends, so the leave waits for the
+	 * press to finish and is dropped if focus comes back to the field. Any other element
 	 * receives a `focusin` that decides whether it is still the field's, so the visit is left to that event: a
 	 * move between two controls of the field, or into a popup it renders in a portal, is not a blur. A blur
 	 * the form never heard the focus of, as when a control took focus before the form hydrated, is still a visit
 	 * the form learns the end of.
 	 */
-	release(path: string, event: FocusEvent, listener: FieldVisitListener): void;
+	release(path: string, event: FocusEvent, listener: FieldVisitListener, root: Element): void;
 	/** Reports the validity of the native controls of `path`. */
 	reportNative(path: string): void;
 	/** Whether something is registered for `path`, and whether any of it is an input, select or textarea. */
@@ -167,6 +169,10 @@ function isShadowRoot(target: EventTarget | null): target is ShadowRoot {
 	return isNode(target) && target.nodeType === Node.DOCUMENT_FRAGMENT_NODE && 'host' in target;
 }
 
+function isLabel(target: EventTarget): target is HTMLLabelElement {
+	return isNode(target) && target.nodeName === 'LABEL';
+}
+
 function firstInDocument(elements: readonly HTMLElement[]): HTMLElement | undefined {
 	return elements
 		.filter((element) => element.isConnected)
@@ -218,6 +224,9 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 	let settling: { readonly listener: FieldVisitListener } | undefined;
 	let claimed: { readonly path: string; readonly event: Event; readonly listener: FieldVisitListener } | undefined;
 	let listening: Document | undefined;
+	/** The label under the pointer while it is pressed, and the visit whose leave waits for the press to end. */
+	let pressedLabel: HTMLLabelElement | undefined;
+	let held: Visit | undefined;
 	/** The shadow roots a focus was claimed in, which hear the `focusin` of a move inside them that never reaches the document. */
 	const shadowRoots = new Set<ShadowRoot>();
 	let settled: Event | undefined;
@@ -358,6 +367,7 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 		if (event === settled) return;
 		settled = event;
 		if (!isActive(event.target)) return;
+		held = undefined;
 		const claim = claimed?.event === event ? claimed : undefined;
 		claimed = undefined;
 		followContainer();
@@ -368,6 +378,46 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 			settling = undefined;
 		}
 		if (claim && !visit?.entered && isActive(event.target)) enter(claim.path, claim.listener);
+	};
+
+	/** Stops every listener of the document the registry was mounted on, and forgets its shadow roots and the press in progress. */
+	const stopListening = (): void => {
+		listening?.removeEventListener('focusin', settleFocus);
+		listening?.removeEventListener('pointerdown', pressStart, true);
+		listening?.removeEventListener('pointerup', pressEnd, true);
+		listening?.removeEventListener('pointercancel', pressEnd, true);
+		shadowRoots.forEach((root) => root.removeEventListener('focusin', settleFocus));
+		shadowRoots.clear();
+		listening = undefined;
+		pressedLabel = undefined;
+		held = undefined;
+	};
+
+	/** Whether the press in progress is on a label whose control is inside `root`, the field's own. */
+	const isLabelOfField = (root: Element): boolean => {
+		const control = pressedLabel?.control;
+		return !!control && root.contains(control);
+	};
+
+	/**
+	 * Remembers the label a press starts on, since the browser takes focus off the field for as long as it lasts.
+	 *
+	 * @remarks The target is the first label of the event's path, which is the one inside the shadow root the press happened in.
+	 */
+	const pressStart = (event: Event): void => {
+		pressedLabel = event.composedPath().find(isLabel);
+	};
+
+	/**
+	 * Ends the press once its click has run, which is after the label has given focus back to its control, and leaves the field if that did not happen.
+	 */
+	const pressEnd = (): void => {
+		setTimeout(() => {
+			pressedLabel = undefined;
+			const waiting = held;
+			held = undefined;
+			if (waiting && visit === waiting) leave(waiting);
+		});
 	};
 
 	/** The fields that are mounted now, by the object that is each one's identity. */
@@ -430,18 +480,16 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 
 	return {
 		mount(document) {
-			listening?.removeEventListener('focusin', settleFocus);
-			shadowRoots.forEach((root) => root.removeEventListener('focusin', settleFocus));
-			shadowRoots.clear();
+			stopListening();
 			listening = document;
 			document.addEventListener('focusin', settleFocus);
+			document.addEventListener('pointerdown', pressStart, true);
+			document.addEventListener('pointerup', pressEnd, true);
+			document.addEventListener('pointercancel', pressEnd, true);
 			enterFocusedField(document);
 			return () => {
 				if (listening !== document) return;
-				document.removeEventListener('focusin', settleFocus);
-				shadowRoots.forEach((root) => root.removeEventListener('focusin', settleFocus));
-				shadowRoots.clear();
-				listening = undefined;
+				stopListening();
 				visit = undefined;
 				dropped = undefined;
 			};
@@ -494,7 +542,7 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 				}
 			}
 		},
-		release(path, event, listener) {
+		release(path, event, listener, root) {
 			followContainer();
 			follow(path, listener);
 			if (settling?.listener === listener) return;
@@ -503,6 +551,10 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 			if (next === null && target instanceof Node && activeIn(target) === target) return;
 			const document = next instanceof Node ? next.ownerDocument : null;
 			const stays = document !== null && next instanceof Node && next.isConnected && next !== document.body;
+			if (!stays && visit && isLabelOfField(root)) {
+				held = visit;
+				return;
+			}
 			if (!stays) return leave(visit ?? newVisit(path, listener, false));
 			if (visit) return;
 			visit = newVisit(path, listener, false);
