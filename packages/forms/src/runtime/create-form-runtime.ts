@@ -778,10 +778,10 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		mount() {
 			if (lifecycleAbort.signal.aborted) lifecycleAbort = new AbortController();
 			if (triggerAbort.signal.aborted) triggerAbort = new AbortController();
-			syncGeneration();
+			const reset = syncGeneration();
 			mounted = true;
 			const stopObserving = container.subscribe(onContainerChange);
-			reportValues(changedPaths(previousValues, container.getSnapshot().values), false);
+			reportValues(changedPaths(previousValues, container.getSnapshot().values), reset);
 			publish();
 			reconcile();
 			dispatchMount();

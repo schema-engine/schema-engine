@@ -44,6 +44,26 @@ describe('form_reset', () => {
 		expect(ran('on-reset')).toHaveLength(1);
 	});
 
+	test('a reset made while unmounted after an edit fires neither form_change nor form_reset when the runtime mounts again', async () => {
+		const onChange = vi.fn();
+		const { runtime, ran, stop } = setup({
+			actions: [probe('on-reset', ['form_reset']), probe('on-change', ['form_change'])],
+			onChange,
+		});
+		runtime.container.setValue('contacts.1.email', 'z');
+		await vi.waitFor(() => expect(ran('on-change')).toHaveLength(1));
+
+		stop();
+		runtime.container.reset();
+		onChange.mockClear();
+		runtime.mount();
+		await tick();
+
+		expect(ran('on-change')).toHaveLength(1);
+		expect(ran('on-reset')).toEqual([]);
+		expect(onChange).toHaveBeenCalledOnce();
+	});
+
 	test('keeps calling onChange for a reset that changed the values, and does not call it for one that did not', async () => {
 		const onChange = vi.fn();
 		const { runtime } = setup({ onChange });
