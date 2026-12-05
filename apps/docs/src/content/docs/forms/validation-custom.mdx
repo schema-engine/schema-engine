@@ -159,6 +159,8 @@ export const usernameRule = {
 | `disableCache`     | `boolean`  | Turn the cache off (default: false)                                   |
 | `message`          | `string`   | The text to show when the server says the value is not valid          |
 
+The request goes through the engine's `fetch`. A server that validates form configs it did not write should not let the author choose the address: see [Server use](/docs/forms/engine#server-use).
+
 With `debounce`, a newer validation of the same field replaces a pending one and only the latest request is sent. A replaced validation of the same value shares that request's result. One of a different value has no result, neither a pass nor an issue, so a submit-time check superseded by a later edit never passes. Nothing is shown for it while the user types: each renderer shows the result for the latest value. Debouncing replaces pending timers; it does not cancel a request that has already started.
 
 ### Dependencies
