@@ -66,6 +66,25 @@ export function logFetch(base: FormFetch, log: Log): FormFetch {
 
 const defineFormAction = defineAction<BuilderActionBaseContext, FormActionTrigger>();
 
+/** Writes the lines of `log` into `list`, an `<ol>` of the page, as they are added; the returned function stops it. */
+export function showLog(list: HTMLElement, log: Log): () => void {
+	const render = () => {
+		list.replaceChildren(
+			...log.entries.map((entry) => {
+				const line = document.createElement('li');
+				line.dataset.kind = entry.kind;
+				line.dataset.at = String(entry.at);
+				const time = document.createElement('time');
+				time.textContent = `${(entry.at / 1000).toFixed(2)} s`;
+				line.append(time, ' ', entry.text);
+				return line;
+			}),
+		);
+	};
+	render();
+	return log.subscribe(render);
+}
+
 /**
  * The `log_trigger` action: writes the trigger it answered, and the field or step it answered for, to `log`.
  *

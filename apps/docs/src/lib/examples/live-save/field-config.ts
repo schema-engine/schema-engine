@@ -4,9 +4,9 @@ import type { FormConfig } from '@schema-engine/forms';
  * A profile that saves the email when the visitor leaves it, and only if the address is valid.
  *
  * @remarks
- * `trace` answers every `field_commit` and writes it to the log. `save` answers the commit of `email` only (`fields`),
- * and only when the value passes the field's rules (`validity`), the `async` rule that asks the server whether the
- * address is taken included: the commit waits for its answer.
+ * `save` answers the commit of `email` only (`fields`), and only when the value passes the field's rules
+ * (`validity`), the `async` rule that asks the server whether the address is taken included: the commit waits for its
+ * answer.
  */
 export const profileForm: FormConfig = {
 	id: 'profile',
@@ -38,7 +38,6 @@ export const profileForm: FormConfig = {
 		},
 	],
 	actions: [
-		{ id: 'trace', $type: 'log_trigger', triggers: ['field_commit'] },
 		{
 			id: 'save',
 			$type: 'save_field',

@@ -1,9 +1,9 @@
 import { createRoot, type JsxRoot } from '@ecopages/jsx/client';
 import { afterEach, describe, expect, test } from 'vitest';
 import { userEvent } from 'vitest/browser';
-import { createLog, type Log, type LogEntry } from './log';
+import { createLog, showLog, type Log, type LogEntry } from './log';
 import { createMockServer, type MockRequest, type MockStore } from './mock-server.helper';
-import { DraftForm, ProfileForm, SignupForm, showLog, type LiveSaveProps } from './live-save.radiant';
+import { DemoForm, type LiveSaveFormName } from './live-save-demo.helper';
 
 const roots: JsxRoot[] = [];
 
@@ -26,22 +26,15 @@ interface Mounted {
 	host: HTMLElement;
 	list: HTMLElement;
 	log: Log;
-	/** The options of every request that reached the server, in the order they arrived. */
-	inits: RequestInit[];
 	unmount: () => void;
 }
 
 /** Renders one form of the example against a mock server, with a log of its own and the list that shows it. */
 async function mount(
-	form: (props: LiveSaveProps) => ReturnType<typeof DraftForm>,
+	name: LiveSaveFormName,
 	options: { delay?: (request: MockRequest) => number; store?: MockStore; ready: string },
 ): Promise<Mounted> {
 	const server = createMockServer({ store: options.store ?? memoryStore(), delay: options.delay ?? (() => 100) });
-	const inits: RequestInit[] = [];
-	const fetch: LiveSaveProps['fetch'] = (input, init) => {
-		inits.push(init ?? {});
-		return server.fetch(input, init);
-	};
 	const host = document.createElement('div');
 	const list = document.createElement('ol');
 	document.body.append(host, list);
@@ -49,9 +42,9 @@ async function mount(
 	showLog(list, log);
 	const root = createRoot(host);
 	roots.push(root);
-	root.render(form({ fetch, log }));
+	root.render(DemoForm({ name, fetch: server.fetch, log }));
 	await expect.poll(() => host.querySelector(options.ready)).toBeTruthy();
-	return { host, list, log, inits, unmount: () => root.unmount() };
+	return { host, list, log, unmount: () => root.unmount() };
 }
 
 const lines = (log: Log, kind?: LogEntry['kind']) => log.entries.filter((entry) => !kind || entry.kind === kind);
@@ -67,7 +60,7 @@ const stored = (store: MockStore) => store.getItem('live-save:draft:autosave_dra
 describe('the draft form', () => {
 	const draft = '/api/drafts/autosave_draft';
 	test('saves one draft about 800 ms after the last key, and not one for each key', async () => {
-		const { host, log } = await mount(DraftForm, { ready: 'textarea' });
+		const { host, log } = await mount('draft', { ready: 'textarea' });
 
 		await userEvent.type(field(host, 'message'), 'hello');
 		await expect.poll(() => requests(log, `PUT ${draft}`).length).toBe(1);
@@ -84,12 +77,12 @@ describe('the draft form', () => {
 
 	test('brings the saved draft back when the form is mounted again', async () => {
 		const store = memoryStore();
-		const first = await mount(DraftForm, { store, ready: 'textarea' });
+		const first = await mount('draft', { store, ready: 'textarea' });
 		await userEvent.type(field(first.host, 'message'), 'hello');
 		await expect.poll(() => stored(store)).toBe('{"message":"hello"}');
 		first.unmount();
 
-		const second = await mount(DraftForm, { store, ready: 'textarea' });
+		const second = await mount('draft', { store, ready: 'textarea' });
 		await expect.poll(() => field(second.host, 'message').value).toBe('hello');
 		expect(requests(second.log, `GET ${draft}`)).toHaveLength(1);
 	});
@@ -97,7 +90,7 @@ describe('the draft form', () => {
 	test('keeps what the visitor typed while the draft was on its way', async () => {
 		const store = memoryStore();
 		store.setItem('live-save:draft:autosave_draft', JSON.stringify({ name: 'Ada', message: 'old' }));
-		const { host, log } = await mount(DraftForm, {
+		const { host, log } = await mount('draft', {
 			store,
 			ready: 'textarea',
 			delay: ({ method }) => (method === 'GET' ? 400 : 100),
@@ -111,7 +104,7 @@ describe('the draft form', () => {
 
 	test('removes the draft once the note is sent, and does not write the empty form back', async () => {
 		const store = memoryStore();
-		const { host, log } = await mount(DraftForm, { store, ready: 'textarea' });
+		const { host, log } = await mount('draft', { store, ready: 'textarea' });
 		await userEvent.type(field(host, 'name'), 'Ada');
 		await userEvent.type(field(host, 'message'), 'hi');
 		await expect.poll(() => stored(store)).toBe('{"name":"Ada","message":"hi"}');
@@ -132,7 +125,7 @@ describe('the draft form', () => {
 
 	test('aborts a slow save that a newer one replaces, and sends the newer one after it', async () => {
 		const store = memoryStore();
-		const { host, log } = await mount(DraftForm, {
+		const { host, log } = await mount('draft', {
 			store,
 			ready: 'textarea',
 			delay: ({ method, count }) => (method === 'PUT' && count === 1 ? 1500 : 100),
@@ -157,7 +150,7 @@ const leave = (host: HTMLElement) => userEvent.click(field(host, 'name'));
 describe('the profile form', () => {
 	test('sends no save for an email that is not valid', async () => {
 		const store = memoryStore();
-		const { host, log } = await mount(ProfileForm, { store, ready: 'input[name="email"]' });
+		const { host, log } = await mount('profile', { store, ready: 'input[name="email"]' });
 
 		await userEvent.type(field(host, 'email'), 'not-an-email');
 		await leave(host);
@@ -170,7 +163,7 @@ describe('the profile form', () => {
 
 	test('waits for the check of the address, then sends the valid email', async () => {
 		const store = memoryStore();
-		const { host, log } = await mount(ProfileForm, { store, ready: 'input[name="email"]' });
+		const { host, log } = await mount('profile', { store, ready: 'input[name="email"]' });
 
 		await userEvent.type(field(host, 'email'), 'ada@example.com');
 		await leave(host);
@@ -185,7 +178,7 @@ describe('the profile form', () => {
 	});
 
 	test('an address the server says is taken is not valid, so it is not sent', async () => {
-		const { host, log } = await mount(ProfileForm, { ready: 'input[name="email"]' });
+		const { host, log } = await mount('profile', { ready: 'input[name="email"]' });
 
 		await userEvent.type(field(host, 'email'), 'taken@example.com');
 		await leave(host);
@@ -195,7 +188,7 @@ describe('the profile form', () => {
 	});
 
 	test('commits the name and never saves it, as fields names only the email', async () => {
-		const { host, log } = await mount(ProfileForm, { ready: 'input[name="email"]' });
+		const { host, log } = await mount('profile', { ready: 'input[name="email"]' });
 
 		await userEvent.type(field(host, 'name'), 'Ada');
 		await userEvent.click(field(host, 'email'));
@@ -206,7 +199,7 @@ describe('the profile form', () => {
 
 	test('keeps two commits of the email in order: the second is sent after the first was answered', async () => {
 		const store = memoryStore();
-		const { host, log } = await mount(ProfileForm, {
+		const { host, log } = await mount('profile', {
 			store,
 			ready: 'input[name="email"]',
 			delay: ({ method, count }) => (method === 'PATCH' && count === 1 ? 900 : 100),
@@ -239,7 +232,7 @@ async function fillAccount(host: HTMLElement) {
 
 describe('the signup form', () => {
 	test('saves before the step changes when Next is pressed straight after typing', async () => {
-		const { host, log, inits } = await mount(SignupForm, {
+		const { host, log } = await mount('signup', {
 			ready: 'input[name="email"]',
 			delay: slowFirstSave,
 		});
@@ -255,11 +248,10 @@ describe('the signup form', () => {
 		expect(requests(log, progress)[0]!.text).toContain('"step":"account"');
 		expect(requests(log, progress)[0]!.text).toContain('"email":"ada@example.com"');
 		expect(lines(log, 'response').filter((entry) => entry.text.startsWith(progress))).toEqual([]);
-		expect(inits[0]!.keepalive).toBe(false);
 	});
 
 	test('saves before the form is submitted when Join is pressed straight after typing', async () => {
-		const { host, log } = await mount(SignupForm, { ready: 'input[name="email"]', delay: () => 100 });
+		const { host, log } = await mount('signup', { ready: 'input[name="email"]', delay: () => 100 });
 		await fillAccount(host);
 		await userEvent.click(button(host, 'Next'));
 		await expect.poll(() => field(host, 'bio').checkVisibility()).toBe(true);
@@ -275,24 +267,23 @@ describe('the signup form', () => {
 		expect(log.entries.indexOf(saves[1]!)).toBeLessThan(indexOf(log, 'form_submit_start profile'));
 	});
 
-	test('starts the pending save when the form is removed, then runs form_unmount, which keeps its request alive', async () => {
-		const { host, log, inits, unmount } = await mount(SignupForm, { ready: 'input[name="email"]' });
+	test('saves the newest values, once, when a form with a pending change is removed', async () => {
+		const { host, log, unmount } = await mount('signup', { ready: 'input[name="email"]' });
 		await fillAccount(host);
 		expect(requests(log, progress)).toEqual([]);
 
 		unmount();
-		await expect.poll(() => requests(log, progress).length).toBe(2);
+		await expect.poll(() => requests(log, progress).length).toBe(1);
+		await expect.poll(() => lines(log, 'response').length).toBe(1);
+		await pause(400);
 
-		const [flushed, left] = requests(log, progress);
-		expect(log.entries.indexOf(flushed!)).toBeLessThan(indexOf(log, 'form_unmount account'));
-		expect(indexOf(log, 'form_unmount account')).toBeLessThan(log.entries.indexOf(left!));
-		expect(left!.text).toBe(flushed!.text);
-		expect(left!.text).toContain('"name":"Ada"');
-		expect(inits.map((init) => init.keepalive)).toEqual([false, true]);
+		expect(requests(log, progress)).toHaveLength(1);
+		expect(requests(log, progress)[0]!.text).toContain('"name":"Ada","email":"ada@example.com"');
+		expect(log.entries.indexOf(requests(log, progress)[0]!)).toBeLessThan(indexOf(log, 'form_unmount account'));
 	});
 
 	test('sends nothing when a form nobody touched is removed', async () => {
-		const { log, unmount } = await mount(SignupForm, { ready: 'input[name="email"]' });
+		const { log, unmount } = await mount('signup', { ready: 'input[name="email"]' });
 		unmount();
 		await expect.poll(() => indexOf(log, 'form_unmount account')).toBeGreaterThan(-1);
 		await pause(300);

@@ -3,7 +3,6 @@ import { defineAction, type ActionConfigBase } from '@schema-engine/actions';
 import {
 	autoSavePlugin,
 	formResetPlugin,
-	SubmitActionRegistration,
 	type AutoSaveStorage,
 	type BuilderActionBaseContext,
 	type FormActionTrigger,
@@ -70,10 +69,5 @@ const restoreDraftAction = (storage: AutoSaveStorage) =>
  */
 export function draftActions(fetch: FormFetch) {
 	const storage = createDraftStorage(fetch);
-	return [
-		SubmitActionRegistration,
-		autoSavePlugin({ storage }),
-		formResetPlugin({ storage }),
-		restoreDraftAction(storage),
-	];
+	return [autoSavePlugin({ storage }), formResetPlugin({ storage }), restoreDraftAction(storage)];
 }

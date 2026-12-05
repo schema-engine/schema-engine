@@ -1,9 +1,8 @@
 /** @jsxImportSource @ecopages/jsx */
 import { createRoot, type JsxRoot } from '@ecopages/jsx/client';
-import { createLog } from '@/lib/examples/live-save/log';
-import { DraftForm, ProfileForm, SignupForm, showLog } from '@/lib/examples/live-save/live-save.radiant';
+import { createLog, showLog } from '@/lib/examples/live-save/log';
+import { DemoForm, type LiveSaveFormName } from '@/lib/examples/live-save/live-save-demo.helper';
 import { createMockServer } from '@/lib/examples/live-save/mock-server.helper';
-import type { LiveSaveFormName } from './index';
 
 /**
  * @remarks
@@ -15,15 +14,15 @@ import type { LiveSaveFormName } from './index';
  * new mount; the log stays, and so does the server.
  */
 const DEMO_SELECTOR = '[data-live-save]';
-const FORMS = { draft: DraftForm, profile: ProfileForm, signup: SignupForm } as const;
+const NAMES: readonly string[] = ['draft', 'profile', 'signup'];
 const started = new WeakSet<Element>();
 
 function start(demo: HTMLElement): void {
 	if (started.has(demo)) return;
 	const stage = demo.querySelector<HTMLElement>('[data-stage]');
 	const list = demo.querySelector<HTMLElement>('[data-log]');
-	const form = FORMS[demo.dataset.liveSave as LiveSaveFormName];
-	if (!stage || !list || !form) return;
+	const name = demo.dataset.liveSave;
+	if (!stage || !list || !name || !NAMES.includes(name)) return;
 	started.add(demo);
 
 	const server = createMockServer();
@@ -31,12 +30,12 @@ function start(demo: HTMLElement): void {
 	showLog(list, log);
 	const root: JsxRoot = createRoot(stage);
 	let shown = true;
-	root.render(form({ fetch: server.fetch, log }));
+	root.render(<DemoForm name={name as LiveSaveFormName} fetch={server.fetch} log={log} />);
 
 	const toggle = demo.querySelector<HTMLButtonElement>('[data-toggle-form]');
 	toggle?.addEventListener('click', () => {
 		if (shown) root.unmount();
-		else root.render(form({ fetch: server.fetch, log }));
+		else root.render(<DemoForm name={name as LiveSaveFormName} fetch={server.fetch} log={log} />);
 		shown = !shown;
 		toggle.textContent = shown ? 'Remove the form' : 'Put the form back';
 	});

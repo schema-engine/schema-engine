@@ -6,8 +6,9 @@ import type { FormConfig } from '@schema-engine/forms';
  *
  * @remarks
  * The debounce is longer than a visitor's pause on purpose: what is saved when they press Next or Send straight
- * after typing is the run the runtime started for them, not one that timed out. `form_unmount` takes no options and
- * saves what is left when the form is removed.
+ * after typing is the run the runtime started for them, not one that timed out. The runtime starts a pending
+ * debounced run before `step_leave`, before `form_submit_start` and when the form unmounts, so the entry needs no
+ * `form_unmount` item to save what is left.
  */
 export const signupForm: FormConfig = {
 	id: 'signup',
@@ -48,15 +49,10 @@ export const signupForm: FormConfig = {
 	],
 	actions: [
 		{
-			id: 'trace',
-			$type: 'log_trigger',
-			triggers: ['step_leave', 'step_change', 'form_submit_start', 'form_unmount'],
-		},
-		{
 			id: 'progress',
 			$type: 'save_progress',
 			endpoint: '/api/progress',
-			triggers: [{ trigger: 'form_change', debounce: 3000 }, 'form_unmount'],
+			triggers: [{ trigger: 'form_change', debounce: 3000 }],
 		},
 		{ id: 'join', $type: 'submit', endpoint: '/api/signups', method: 'POST' },
 	],

@@ -8,11 +8,11 @@ import { LiveSaveDemo } from '@/components/live-save-demo';
 
 # Save a form as it is filled
 
-A form that saves itself needs to answer one question: when. This page runs three answers as live forms. Each form is a config plus the actions it names, and its log shows every request when the form sends it and when the server answers, next to the trigger that caused it. The triggers are the ones of [Actions in forms](/docs/forms/actions): `form_change` with a `debounce`, `field_commit` with `fields` and `validity`, and a debounced `form_change` that the runtime starts when the visitor moves on, with `form_unmount` for what is left.
+A form that saves itself needs to answer one question: when. This page runs three answers as live forms. Each form is a config plus the actions it names, and its log shows every request when the form sends it and when the server answers, next to the trigger that caused it. The triggers are the ones of [Actions in forms](/docs/forms/actions): `form_change` with a `debounce`, `field_commit` with `fields` and `validity`, and a debounced `form_change` that the runtime starts when the visitor moves on, sends or removes the form.
 
-The forms send to a mock server that takes a visible time to answer: a read 0.2 s, the check of an email 0.8 s, and a save 2 s the first time and 0.3 s after, so a newer save is ready while an older one is still on its way. Everything else is real: the form runtime dispatches the actions, the log shows what they sent, and a draft survives a reload, because the mock server keeps its documents in the browser's `localStorage`.
+The forms send to a mock server that takes a visible time to answer: a read 0.2 s, the check of an email 0.8 s, and a save 2 s the first time and 0.3 s after, so a newer save is ready while an older one is still on its way. Everything else is real: the form runtime dispatches the actions, the log shows what they sent, and a draft survives a reload, because the mock server keeps its documents in the browser's `localStorage`. The log is instrumentation of the demos and not part of the recipes: the demos send through a `fetch` that writes each request to it, and add one `trace` entry to each config that writes the triggers. [The last file](#the-log-demo-only) is that log.
 
-The configs and actions are renderer-neutral. They import nothing from a renderer, so a React form takes the same files and only builds its engine with its own renderer. Only `live-save.radiant.tsx`, the last file, is Radiant's.
+The configs and actions are renderer-neutral. They import nothing from a renderer, so a React form takes the same files and only builds its engine with its own renderer. Only `live-save-engine.ts` imports the Radiant package.
 
 ## Install
 
@@ -20,11 +20,394 @@ The configs and actions are renderer-neutral. They import nothing from a rendere
 pnpm add @schema-engine/forms @schema-engine/forms-radiant @schema-engine/layout @schema-engine/registry @schema-engine/actions @ecopages/radiant-ui @ecopages/radiant @ecopages/jsx @ecopages/signals zod
 ```
 
-Copy the files below into one folder. Radiant also needs its JSX setup and stylesheets: [Forms Radiant: installation and quick start](/docs/forms-radiant/getting-started). The page does not show `mock-server.helper.ts`, a fake server of about eighty lines that the demos and the tests send to. Each form takes the `fetch` it sends through, so your own server replaces it.
+Copy the files below into one folder. Radiant also needs its JSX setup and stylesheets: [Forms Radiant: installation and quick start](/docs/forms-radiant/getting-started). The page does not show `mock-server.helper.ts`, a fake server of about a hundred lines that the demos and the tests send to, nor `live-save-demo.helper.tsx`, which lays the log over the recipes. The engine takes the `fetch` it sends through, so your own server replaces the fake one.
 
-## The log
+## Draft while typing
 
-All three forms share one small log. `logFetch` wraps the `fetch` of an engine, so every request of a form, from an action or from a rule, is written when it starts and when it ends. `logTriggerAction` is an action that writes the trigger it answered, so the log also shows what a save was an answer to, such as a field that was left with an invalid value.
+The note saves a draft 800 ms after the last change. Type a word and watch the log: a `form_change` line for each key (the demo's trace), then one `PUT` once you stop. Type, wait for the save, then reload the page: the draft comes back. Send the note, and the draft is removed.
+
+<LiveSaveDemo form="draft" />
+
+### The config
+
+The `auto_save` entry answers `{ "trigger": "form_change", "debounce": 800 }`. That is also what it answers when `triggers` is left out. The run waits until the values stop changing and runs with the newest ones. `reset` answers `form_submit_success` and removes the draft before it clears the form, and the reset is no `form_change`, so nothing writes the empty form back over it. A form has one draft, kept under `autosave_<formId>`: `auto_save` writes it and `reset` removes it.
+
+```ts title="draft-config.ts"
+import type { FormConfig } from '@schema-engine/forms';
+
+/**
+ * A note that saves a draft while the visitor types, brings it back on the next visit and clears it once sent.
+ *
+ * @remarks
+ * `restore_draft` runs when the form mounts, `auto_save` 800 ms after the last change, and `reset` after a
+ * submission that succeeded: it removes the draft the form saved, and the form starts empty again.
+ */
+export const draftForm: FormConfig = {
+	id: 'draft',
+	title: 'Leave a note',
+	steps: [
+		{
+			id: 'note',
+			title: 'Leave a note',
+			elements: [
+				{
+					$type: 'input',
+					id: 'name',
+					name: 'name',
+					label: 'Name',
+					rules: [{ $type: 'required', message: 'Enter your name' }],
+				},
+				{
+					$type: 'textarea',
+					id: 'message',
+					name: 'message',
+					label: 'Message',
+					rules: [{ $type: 'required', message: 'Write a message' }],
+				},
+				{ $type: 'submit', id: 'send', name: 'send', label: 'Send' },
+			],
+		},
+	],
+	actions: [
+		{ id: 'restore', $type: 'restore_draft', triggers: ['form_mount'] },
+		{ id: 'draft', $type: 'auto_save', triggers: [{ trigger: 'form_change', debounce: 800 }] },
+		{ id: 'send', $type: 'submit', endpoint: '/api/messages', method: 'POST' },
+		{ id: 'clear', $type: 'reset', triggers: ['form_submit_success'] },
+	],
+};
+```
+
+### The actions
+
+`auto_save` and `reset` take the storage the draft lives in. Here it is the server behind `fetch`: `save` receives a `signal` that aborts when a newer save replaces the run or the form is reset, and passes it on, so a slow save stops. Saves of one entry never overlap. To see it, type a letter, wait for the `PUT` and type another within a second: the first save is still on its way when the second run starts, so the log shows it aborted and only then the second one sent, and the last change is the one the server keeps.
+
+`load` is for the app: nothing in the runtime reads a draft back. `restore_draft` is an action of the form's own, on `form_mount`, that puts the saved values into the fields the visitor has not filled in yet. Setting values from code is a `form_change`, so `auto_save` writes the restored draft once more, with the same values, 800 ms later.
+
+```ts title="draft-actions.ts"
+import * as z from 'zod/mini';
+import { defineAction, type ActionConfigBase } from '@schema-engine/actions';
+import {
+	autoSavePlugin,
+	formResetPlugin,
+	type AutoSaveStorage,
+	type BuilderActionBaseContext,
+	type FormActionTrigger,
+	type FormFetch,
+} from '@schema-engine/forms';
+
+const defineFormAction = defineAction<BuilderActionBaseContext, FormActionTrigger>();
+
+/** Where a form's draft lives: one document per key, on the server behind `fetch`. */
+export function createDraftStorage(fetch: FormFetch): AutoSaveStorage {
+	return {
+		save: async (key, data, options) => {
+			const response = await fetch(`/api/drafts/${key}`, {
+				method: 'PUT',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify(data),
+				signal: options?.signal,
+			});
+			if (!response.ok) throw new Error(`The draft was not saved (${response.status}).`);
+		},
+		load: async (key) => {
+			const response = await fetch(`/api/drafts/${key}`);
+			return response.ok ? response.json() : null;
+		},
+		remove: async (key) => {
+			await fetch(`/api/drafts/${key}`, { method: 'DELETE' });
+		},
+	};
+}
+
+/** The draft of a form, saved by `auto_save` and removed by `reset`: both use `autosave_<formId>`. */
+const draftKey = (formId: string) => `autosave_${formId}`;
+
+/**
+ * The `restore_draft` action: puts the values of the saved draft back into the form.
+ *
+ * @remarks
+ * A field the visitor has already filled keeps what they typed while the draft was on its way. The values are set from
+ * code, which is a `form_change`, so `auto_save` writes the restored draft once more, 800 ms later.
+ */
+const restoreDraftAction = (storage: AutoSaveStorage) =>
+	defineFormAction<ActionConfigBase<'restore_draft'>>({
+		$type: 'restore_draft',
+		schema: z.object({}),
+		metadata: { name: 'Restore the draft', defaultTriggers: ['form_mount'] },
+		execute: async ({ formId, form, signal }) => {
+			const draft = await storage.load(draftKey(formId));
+			if (signal.aborted || typeof draft !== 'object' || draft === null) return { success: true };
+			for (const [name, value] of Object.entries(draft)) {
+				const typed = form.getValue(name);
+				if (typed === undefined || typed === '') form.setValue(name, value);
+			}
+			return { success: true };
+		},
+	});
+
+/**
+ * The actions the draft form names, each registered by hand. The registrations ask the server through `fetch`, the
+ * engine's, so what they send goes where the rest of the form's requests go.
+ *
+ * @remarks
+ * `auto_save` keeps one draft for the form, under `autosave_<formId>`, and its storage gets a `signal` that aborts when
+ * a newer save replaces the run or the form is reset. `reset` removes that same draft before it clears the form.
+ */
+export function draftActions(fetch: FormFetch) {
+	const storage = createDraftStorage(fetch);
+	return [autoSavePlugin({ storage }), formResetPlugin({ storage }), restoreDraftAction(storage)];
+}
+```
+
+## Save each field on commit
+
+`field_commit` runs once the visitor leaves a field whose value changed. Type an invalid address in the email field and leave it: the log shows the commit with `not valid` and no save. The check of the address runs for it too, because every rule runs: the `async` rule is not skipped for a malformed value. Enter `taken@example.com` and leave it: the server says it is taken, so the commit is `not valid` and nothing is sent. Enter any other valid address and leave it: the log shows the check, and only after the server answered, the commit as `valid` and the `PATCH`. A change to the name is committed too, and never saved.
+
+<LiveSaveDemo form="profile" />
+
+### The config
+
+The `save` entry has one trigger item, `{ "trigger": "field_commit", "fields": ["email"], "validity": "valid" }`. `fields` keeps the name out of it, and `validity: "valid"` runs it only when the committed value passes the field's rules. A rule that is still pending at the commit, as the `async` rule asking whether the address is taken is, is waited for, whatever the form's `validationMode`.
+
+```ts title="field-config.ts"
+import type { FormConfig } from '@schema-engine/forms';
+
+/**
+ * A profile that saves the email when the visitor leaves it, and only if the address is valid.
+ *
+ * @remarks
+ * `save` answers the commit of `email` only (`fields`), and only when the value passes the field's rules
+ * (`validity`), the `async` rule that asks the server whether the address is taken included: the commit waits for its
+ * answer.
+ */
+export const profileForm: FormConfig = {
+	id: 'profile',
+	title: 'Your profile',
+	steps: [
+		{
+			id: 'profile',
+			title: 'Your profile',
+			elements: [
+				{ $type: 'input', id: 'name', name: 'name', label: 'Name' },
+				{
+					$type: 'input',
+					id: 'email',
+					name: 'email',
+					label: 'Email',
+					inputType: 'email',
+					rules: [
+						{ $type: 'required', message: 'Enter your email' },
+						{ $type: 'email', message: 'Enter a valid email address' },
+						{
+							$type: 'async',
+							url: '/api/check-email',
+							method: 'POST',
+							message: 'That address is taken',
+						},
+					],
+				},
+			],
+		},
+	],
+	actions: [
+		{
+			id: 'save',
+			$type: 'save_field',
+			endpoint: '/api/profile',
+			triggers: [{ trigger: 'field_commit', fields: ['email'], validity: 'valid' }],
+		},
+	],
+};
+```
+
+### The action
+
+`save_field` sends the committed field with `context.fetch`, the engine's, and its `signal`. Each field has its own lane: a second commit of the same field waits for the first save to finish, and a slow save of one field never holds the commit of another. Change the email to one valid address, leave it, change it to another at once and leave it again: the log shows the first save answered before the second one is sent.
+
+```ts title="field-actions.ts"
+import * as z from 'zod/mini';
+import { defineAction, type ActionConfigBase } from '@schema-engine/actions';
+import type { BuilderActionBaseContext, FormActionTrigger } from '@schema-engine/forms';
+
+const defineFormAction = defineAction<BuilderActionBaseContext, FormActionTrigger>();
+
+interface SaveFieldConfig extends ActionConfigBase<'save_field'> {
+	endpoint: string;
+}
+
+/**
+ * The `save_field` action: sends the field the visitor left, and its value, to `endpoint`.
+ *
+ * @remarks
+ * The request goes through `context.fetch`, the engine's, and carries the action's `signal`, so a reset or an unmount
+ * can stop it. Each field has its own lane: a second commit of the same field waits for the first save to finish.
+ */
+export const saveFieldAction = defineFormAction<SaveFieldConfig>({
+	$type: 'save_field',
+	schema: z.object({ endpoint: z.string() }),
+	metadata: { name: 'Save field', defaultTriggers: ['field_commit'] },
+	execute: async ({ config, field, fetch, signal }) => {
+		if (!field) return { success: true };
+		const response = await fetch(config.endpoint, {
+			method: 'PATCH',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ [field.path]: field.value }),
+			signal,
+		});
+		return response.ok ? { success: true } : { success: false, error: `The save returned ${response.status}.` };
+	},
+});
+```
+
+## Save when the user moves on
+
+The signup saves its progress 3 s after the last change. That is longer than you will pause on purpose: type a name and an email and press Next at once. The log shows the `PUT` before `step_leave` and `step_change`, so the save was started by the move and not by the timer, and the next step is on screen while the request is still on its way. Type in the second step and press Join at once, and the save goes out before `form_submit_start`. Remove the form from the page, and the runtime saves what is left.
+
+<LiveSaveDemo form="signup" />
+
+### The config
+
+The `progress` entry has one trigger item, the debounced `form_change`. The runtime starts a pending debounced run before `step_leave`, before `form_submit_start` and when the form unmounts, and does not wait for it: a slow save never holds Next or the submit, and the lane of the entry keeps the saves in order. A run it started is not aborted by the move, the submit or the unmount, so the entry needs no `form_unmount` item to save what is left: it would only send the same values a second time.
+
+```ts title="step-config.ts"
+import type { FormConfig } from '@schema-engine/forms';
+
+/**
+ * A two-step signup that saves its progress 3 s after the last change, when the visitor moves on and when the form
+ * goes away.
+ *
+ * @remarks
+ * The debounce is longer than a visitor's pause on purpose: what is saved when they press Next or Send straight
+ * after typing is the run the runtime started for them, not one that timed out. The runtime starts a pending
+ * debounced run before `step_leave`, before `form_submit_start` and when the form unmounts, so the entry needs no
+ * `form_unmount` item to save what is left.
+ */
+export const signupForm: FormConfig = {
+	id: 'signup',
+	title: 'Sign up',
+	steps: [
+		{
+			id: 'account',
+			title: 'Account',
+			elements: [
+				{
+					$type: 'input',
+					id: 'name',
+					name: 'name',
+					label: 'Name',
+					rules: [{ $type: 'required', message: 'Enter your name' }],
+				},
+				{
+					$type: 'input',
+					id: 'email',
+					name: 'email',
+					label: 'Email',
+					inputType: 'email',
+					rules: [
+						{ $type: 'required', message: 'Enter your email' },
+						{ $type: 'email', message: 'Enter a valid email address' },
+					],
+				},
+			],
+		},
+		{
+			id: 'profile',
+			title: 'Profile',
+			elements: [
+				{ $type: 'textarea', id: 'bio', name: 'bio', label: 'About you' },
+				{ $type: 'submit', id: 'join', name: 'join', label: 'Join' },
+			],
+		},
+	],
+	actions: [
+		{
+			id: 'progress',
+			$type: 'save_progress',
+			endpoint: '/api/progress',
+			triggers: [{ trigger: 'form_change', debounce: 3000 }],
+		},
+		{ id: 'join', $type: 'submit', endpoint: '/api/signups', method: 'POST' },
+	],
+};
+```
+
+### The actions
+
+`save_progress` passes its `signal` to `fetch`. A reset aborts it and a newer run replaces it, but a move to the next step, a submit or an unmount does not, so the save the runtime starts there finishes after the form is gone. A form nobody touched has nothing pending and sends nothing. A Radiant form that is moved in the DOM unmounts too, so treat a save on unmount as "may have been left". To do something else when the form goes away, such as reporting it as abandoned, add an entry on `form_unmount`: see [Actions in forms](/docs/forms/actions#report-an-abandoned-form-on-form_unmount).
+
+```ts title="step-actions.ts"
+import * as z from 'zod/mini';
+import { defineAction, type ActionConfigBase } from '@schema-engine/actions';
+import type { BuilderActionBaseContext, FormActionTrigger } from '@schema-engine/forms';
+
+const defineFormAction = defineAction<BuilderActionBaseContext, FormActionTrigger>();
+
+interface SaveProgressConfig extends ActionConfigBase<'save_progress'> {
+	endpoint: string;
+}
+
+/**
+ * The `save_progress` action: sends the step the visitor is on and the values so far to `endpoint`.
+ *
+ * @remarks
+ * The request carries the action's `signal`. A reset aborts it, and a newer run replaces it, but a move to the next
+ * step, a submit or an unmount does not: the runtime starts the pending run and lets it finish.
+ */
+export const saveProgressAction = defineFormAction<SaveProgressConfig>({
+	$type: 'save_progress',
+	schema: z.object({ endpoint: z.string() }),
+	metadata: { name: 'Save progress', defaultTriggers: [{ trigger: 'form_change', debounce: 3000 }] },
+	execute: async ({ config, stepId, formData, fetch, signal }) => {
+		const response = await fetch(config.endpoint, {
+			method: 'PUT',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ step: stepId, values: formData }),
+			signal,
+		});
+		return response.ok ? { success: true } : { success: false, error: `The save returned ${response.status}.` };
+	},
+});
+```
+
+## The engine
+
+One engine registers the actions the three configs name and the `fetch` they send through. That `fetch` is what actions receive as `context.fetch`, what the `async` rule uses and what `auto_save` and `reset` reach through the draft storage, so one function decides where every request goes. Render a form with the engine and a config: `<FormRenderer engine={engine} config={draftForm} />`.
+
+```ts title="live-save-engine.ts"
+import { SubmitActionRegistration, type FormFetch } from '@schema-engine/forms';
+import { createRadiantFormEngine, schemaFormRegistrations } from '@schema-engine/forms-radiant';
+import { draftActions } from './draft-actions';
+import { saveFieldAction } from './field-actions';
+import { saveProgressAction } from './step-actions';
+
+/**
+ * The engine of the three forms: the actions their configs name, and the `fetch` they send through.
+ *
+ * @remarks
+ * `fetch` is what actions receive as `context.fetch` and what the `async` rule uses, and what `auto_save` and `reset`
+ * reach through the draft storage, so one function decides where every request of the forms goes. Render a form with
+ * `<FormRenderer engine={engine} config={draftForm} />`, or with its own config in place of `draftForm`.
+ */
+export function createLiveSaveEngine(fetch: FormFetch) {
+	return createRadiantFormEngine({
+		elements: schemaFormRegistrations,
+		actions: [SubmitActionRegistration, ...draftActions(fetch), saveFieldAction, saveProgressAction],
+		fetch,
+	});
+}
+```
+
+## What the tests check
+
+The example's tests render the three forms in a browser, and the page's end-to-end tests run the demos on this page.
+
+- The draft form saves one draft about 800 ms after the last key, brings it back when it is mounted again, removes it on a successful send without writing it back, and aborts a slow save that a newer one replaces.
+- The profile form sends no save for an invalid email, sends the valid one only after the check answered, never saves the name, and keeps two commits of the email in order.
+- The signup form saves before it leaves the first step and before it submits, saves the newest values once when it is removed with a change pending, and sends nothing when nobody touched it.
+
+## The log (demo only)
+
+This file is not part of the recipes: it is what the demos on this page use to show what the forms did. `logFetch` wraps the `fetch` of the engine and writes each request when it starts and when it ends, `logTriggerAction` is an action that writes the trigger it answered, and `showLog` fills a list of the page. The demos add one entry, `{ "id": "trace", "$type": "log_trigger", "triggers": [...] }`, to the top of each config, and register the action on the engine with `engine.extend`.
 
 ```ts title="log.ts"
 import * as z from 'zod/mini';
@@ -95,6 +478,25 @@ export function logFetch(base: FormFetch, log: Log): FormFetch {
 
 const defineFormAction = defineAction<BuilderActionBaseContext, FormActionTrigger>();
 
+/** Writes the lines of `log` into `list`, an `<ol>` of the page, as they are added; the returned function stops it. */
+export function showLog(list: HTMLElement, log: Log): () => void {
+	const render = () => {
+		list.replaceChildren(
+			...log.entries.map((entry) => {
+				const line = document.createElement('li');
+				line.dataset.kind = entry.kind;
+				line.dataset.at = String(entry.at);
+				const time = document.createElement('time');
+				time.textContent = `${(entry.at / 1000).toFixed(2)} s`;
+				line.append(time, ' ', entry.text);
+				return line;
+			}),
+		);
+	};
+	render();
+	return log.subscribe(render);
+}
+
 /**
  * The `log_trigger` action: writes the trigger it answered, and the field or step it answered for, to `log`.
  *
@@ -115,452 +517,6 @@ export const logTriggerAction = (log: Log) =>
 		},
 	});
 ```
-
-## Draft while typing
-
-The note saves a draft 800 ms after the last change. Type a word and watch the log: a `form_change` line for each key, then one `PUT` once you stop. Type, wait for the save, then reload the page: the draft comes back. Send the note, and the draft is removed.
-
-<LiveSaveDemo form="draft" />
-
-### The config
-
-The `auto_save` entry answers `{ "trigger": "form_change", "debounce": 800 }`. That is also what it answers when `triggers` is left out. The run waits until the values stop changing and runs with the newest ones. `reset` answers `form_submit_success` and removes the draft before it clears the form, and the reset is no `form_change`, so nothing writes the empty form back over it. A form has one draft, kept under `autosave_<formId>`: `auto_save` writes it and `reset` removes it.
-
-```ts title="draft-config.ts"
-import type { FormConfig } from '@schema-engine/forms';
-
-/**
- * A note that saves a draft while the visitor types, brings it back on the next visit and clears it once sent.
- *
- * @remarks
- * `restore_draft` runs when the form mounts, `auto_save` 800 ms after the last change, and `reset` after a
- * submission that succeeded: it removes the draft the form saved, and the form starts empty again.
- */
-export const draftForm: FormConfig = {
-	id: 'draft',
-	title: 'Leave a note',
-	steps: [
-		{
-			id: 'note',
-			title: 'Leave a note',
-			elements: [
-				{
-					$type: 'input',
-					id: 'name',
-					name: 'name',
-					label: 'Name',
-					rules: [{ $type: 'required', message: 'Enter your name' }],
-				},
-				{
-					$type: 'textarea',
-					id: 'message',
-					name: 'message',
-					label: 'Message',
-					rules: [{ $type: 'required', message: 'Write a message' }],
-				},
-				{ $type: 'submit', id: 'send', name: 'send', label: 'Send' },
-			],
-		},
-	],
-	actions: [
-		{ id: 'restore', $type: 'restore_draft', triggers: ['form_mount'] },
-		{ id: 'trace', $type: 'log_trigger', triggers: ['form_change'] },
-		{ id: 'draft', $type: 'auto_save', triggers: [{ trigger: 'form_change', debounce: 800 }] },
-		{ id: 'send', $type: 'submit', endpoint: '/api/messages', method: 'POST' },
-		{ id: 'clear', $type: 'reset', triggers: ['form_submit_success'] },
-	],
-};
-```
-
-### The actions
-
-`auto_save` and `reset` take the storage the draft lives in. Here it is the server behind `fetch`: `save` receives a `signal` that aborts when a newer save replaces the run or the form is reset, and passes it on, so a slow save stops. Saves of one entry never overlap. To see it, type a letter, wait for the `PUT` and type another within a second: the first save is still on its way when the second run starts, so the log shows it aborted and only then the second one sent, and the last change is the one the server keeps.
-
-`load` is for the app: nothing in the runtime reads a draft back. `restore_draft` is an action of the form's own, on `form_mount`, that puts the saved values into the fields the visitor has not filled in yet. Setting values from code is a `form_change`, so `auto_save` writes the restored draft once more, with the same values, 800 ms later.
-
-```ts title="draft-actions.ts"
-import * as z from 'zod/mini';
-import { defineAction, type ActionConfigBase } from '@schema-engine/actions';
-import {
-	autoSavePlugin,
-	formResetPlugin,
-	SubmitActionRegistration,
-	type AutoSaveStorage,
-	type BuilderActionBaseContext,
-	type FormActionTrigger,
-	type FormFetch,
-} from '@schema-engine/forms';
-
-const defineFormAction = defineAction<BuilderActionBaseContext, FormActionTrigger>();
-
-/** Where a form's draft lives: one document per key, on the server behind `fetch`. */
-export function createDraftStorage(fetch: FormFetch): AutoSaveStorage {
-	return {
-		save: async (key, data, options) => {
-			const response = await fetch(`/api/drafts/${key}`, {
-				method: 'PUT',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify(data),
-				signal: options?.signal,
-			});
-			if (!response.ok) throw new Error(`The draft was not saved (${response.status}).`);
-		},
-		load: async (key) => {
-			const response = await fetch(`/api/drafts/${key}`);
-			return response.ok ? response.json() : null;
-		},
-		remove: async (key) => {
-			await fetch(`/api/drafts/${key}`, { method: 'DELETE' });
-		},
-	};
-}
-
-/** The draft of a form, saved by `auto_save` and removed by `reset`: both use `autosave_<formId>`. */
-const draftKey = (formId: string) => `autosave_${formId}`;
-
-/**
- * The `restore_draft` action: puts the values of the saved draft back into the form.
- *
- * @remarks
- * A field the visitor has already filled keeps what they typed while the draft was on its way. The values are set from
- * code, which is a `form_change`, so `auto_save` writes the restored draft once more, 800 ms later.
- */
-const restoreDraftAction = (storage: AutoSaveStorage) =>
-	defineFormAction<ActionConfigBase<'restore_draft'>>({
-		$type: 'restore_draft',
-		schema: z.object({}),
-		metadata: { name: 'Restore the draft', defaultTriggers: ['form_mount'] },
-		execute: async ({ formId, form, signal }) => {
-			const draft = await storage.load(draftKey(formId));
-			if (signal.aborted || typeof draft !== 'object' || draft === null) return { success: true };
-			for (const [name, value] of Object.entries(draft)) {
-				const typed = form.getValue(name);
-				if (typed === undefined || typed === '') form.setValue(name, value);
-			}
-			return { success: true };
-		},
-	});
-
-/**
- * The actions the draft form names, each registered by hand. The registrations ask the server through `fetch`, the
- * engine's, so what they send goes where the rest of the form's requests go.
- *
- * @remarks
- * `auto_save` keeps one draft for the form, under `autosave_<formId>`, and its storage gets a `signal` that aborts when
- * a newer save replaces the run or the form is reset. `reset` removes that same draft before it clears the form.
- */
-export function draftActions(fetch: FormFetch) {
-	const storage = createDraftStorage(fetch);
-	return [
-		SubmitActionRegistration,
-		autoSavePlugin({ storage }),
-		formResetPlugin({ storage }),
-		restoreDraftAction(storage),
-	];
-}
-```
-
-## Save each field on commit
-
-`field_commit` runs once the visitor leaves a field whose value changed. Type an invalid address in the email field and leave it: the log shows the commit with `not valid` and no save. Enter `taken@example.com`, or any valid address, and leave it again: the log shows the check of the address, and only after the server answered, the commit as `valid` and the `PATCH`. A change to the name is committed too, and never saved.
-
-<LiveSaveDemo form="profile" />
-
-### The config
-
-The `save` entry has one trigger item, `{ "trigger": "field_commit", "fields": ["email"], "validity": "valid" }`. `fields` keeps the name out of it, and `validity: "valid"` runs it only when the committed value passes the field's rules. A rule that is still pending at the commit, as the `async` rule asking whether the address is taken is, is waited for, whatever the form's `validationMode`. The `trace` entry has no `validity`, so it answers every commit and writes whether the value was valid.
-
-```ts title="field-config.ts"
-import type { FormConfig } from '@schema-engine/forms';
-
-/**
- * A profile that saves the email when the visitor leaves it, and only if the address is valid.
- *
- * @remarks
- * `trace` answers every `field_commit` and writes it to the log. `save` answers the commit of `email` only (`fields`),
- * and only when the value passes the field's rules (`validity`), the `async` rule that asks the server whether the
- * address is taken included: the commit waits for its answer.
- */
-export const profileForm: FormConfig = {
-	id: 'profile',
-	title: 'Your profile',
-	steps: [
-		{
-			id: 'profile',
-			title: 'Your profile',
-			elements: [
-				{ $type: 'input', id: 'name', name: 'name', label: 'Name' },
-				{
-					$type: 'input',
-					id: 'email',
-					name: 'email',
-					label: 'Email',
-					inputType: 'email',
-					rules: [
-						{ $type: 'required', message: 'Enter your email' },
-						{ $type: 'email', message: 'Enter a valid email address' },
-						{
-							$type: 'async',
-							url: '/api/check-email',
-							method: 'POST',
-							message: 'That address is taken',
-						},
-					],
-				},
-			],
-		},
-	],
-	actions: [
-		{ id: 'trace', $type: 'log_trigger', triggers: ['field_commit'] },
-		{
-			id: 'save',
-			$type: 'save_field',
-			endpoint: '/api/profile',
-			triggers: [{ trigger: 'field_commit', fields: ['email'], validity: 'valid' }],
-		},
-	],
-};
-```
-
-### The action
-
-`save_field` sends the committed field with `context.fetch`, the engine's, and its `signal`. Each field has its own lane: a second commit of the same field waits for the first save to finish, and a slow save of one field never holds the commit of another. Change the email to one valid address, leave it, change it to another at once and leave it again: the log shows the first save answered before the second one is sent.
-
-```ts title="field-actions.ts"
-import * as z from 'zod/mini';
-import { defineAction, type ActionConfigBase } from '@schema-engine/actions';
-import type { BuilderActionBaseContext, FormActionTrigger } from '@schema-engine/forms';
-
-const defineFormAction = defineAction<BuilderActionBaseContext, FormActionTrigger>();
-
-interface SaveFieldConfig extends ActionConfigBase<'save_field'> {
-	endpoint: string;
-}
-
-/**
- * The `save_field` action: sends the field the visitor left, and its value, to `endpoint`.
- *
- * @remarks
- * The request goes through `context.fetch`, the engine's, and carries the action's `signal`, so a reset or an unmount
- * can stop it. Each field has its own lane: a second commit of the same field waits for the first save to finish.
- */
-export const saveFieldAction = defineFormAction<SaveFieldConfig>({
-	$type: 'save_field',
-	schema: z.object({ endpoint: z.string() }),
-	metadata: { name: 'Save field', defaultTriggers: ['field_commit'] },
-	execute: async ({ config, field, fetch, signal }) => {
-		if (!field) return { success: true };
-		const response = await fetch(config.endpoint, {
-			method: 'PATCH',
-			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ [field.path]: field.value }),
-			signal,
-		});
-		return response.ok ? { success: true } : { success: false, error: `The save returned ${response.status}.` };
-	},
-});
-```
-
-## Save when the user moves on
-
-The signup saves its progress 3 s after the last change. That is longer than you will pause on purpose: type a name and an email and press Next at once. The log shows the `PUT` before `step_leave` and `step_change`, so the save was started by the move and not by the timer, and the next step is on screen while the request is still on its way. Type in the second step and press Join at once, and the save goes out before `form_submit_start`. Remove the form from the page, and the runtime saves what is left.
-
-<LiveSaveDemo form="signup" />
-
-### The config
-
-The `progress` entry has two trigger items: the debounced `form_change`, and `form_unmount`, which takes no options. The runtime starts a pending debounced run before `step_leave`, before `form_submit_start` and when the form unmounts, and does not wait for it: a slow save never holds Next or the submit, and the lane of the entry keeps the saves in order. The `trace` entry writes the triggers that tell it.
-
-```ts title="step-config.ts"
-import type { FormConfig } from '@schema-engine/forms';
-
-/**
- * A two-step signup that saves its progress 3 s after the last change, when the visitor moves on and when the form
- * goes away.
- *
- * @remarks
- * The debounce is longer than a visitor's pause on purpose: what is saved when they press Next or Send straight
- * after typing is the run the runtime started for them, not one that timed out. `form_unmount` takes no options and
- * saves what is left when the form is removed.
- */
-export const signupForm: FormConfig = {
-	id: 'signup',
-	title: 'Sign up',
-	steps: [
-		{
-			id: 'account',
-			title: 'Account',
-			elements: [
-				{
-					$type: 'input',
-					id: 'name',
-					name: 'name',
-					label: 'Name',
-					rules: [{ $type: 'required', message: 'Enter your name' }],
-				},
-				{
-					$type: 'input',
-					id: 'email',
-					name: 'email',
-					label: 'Email',
-					inputType: 'email',
-					rules: [
-						{ $type: 'required', message: 'Enter your email' },
-						{ $type: 'email', message: 'Enter a valid email address' },
-					],
-				},
-			],
-		},
-		{
-			id: 'profile',
-			title: 'Profile',
-			elements: [
-				{ $type: 'textarea', id: 'bio', name: 'bio', label: 'About you' },
-				{ $type: 'submit', id: 'join', name: 'join', label: 'Join' },
-			],
-		},
-	],
-	actions: [
-		{
-			id: 'trace',
-			$type: 'log_trigger',
-			triggers: ['step_leave', 'step_change', 'form_submit_start', 'form_unmount'],
-		},
-		{
-			id: 'progress',
-			$type: 'save_progress',
-			endpoint: '/api/progress',
-			triggers: [{ trigger: 'form_change', debounce: 3000 }, 'form_unmount'],
-		},
-		{ id: 'join', $type: 'submit', endpoint: '/api/signups', method: 'POST' },
-	],
-};
-```
-
-### The actions
-
-`form_unmount` is fire and forget. The unmount does not abort the `signal` of its actions and nothing waits for them, so `save_progress` sends `keepalive` on that trigger, and the request can finish after the form is gone. The result of a `form_unmount` entry never reaches `onActionResults`. On an unmount with changes pending, the runtime first starts the debounced run and `form_unmount` then runs the entry once more, so the log shows the same values sent twice, the second with `keepalive`. A form nobody touched sends nothing: the action reads `metadata.userInteractions`, the count of touched fields and submissions. A Radiant form that is moved in the DOM fires `form_unmount` too, so treat the save as "may have been left".
-
-```ts title="step-actions.ts"
-import * as z from 'zod/mini';
-import { defineAction, type ActionConfigBase } from '@schema-engine/actions';
-import { SubmitActionRegistration } from '@schema-engine/forms';
-import type { BuilderActionBaseContext, FormActionTrigger } from '@schema-engine/forms';
-
-const defineFormAction = defineAction<BuilderActionBaseContext, FormActionTrigger>();
-
-interface SaveProgressConfig extends ActionConfigBase<'save_progress'> {
-	endpoint: string;
-}
-
-/**
- * The `save_progress` action: sends the step the visitor is on and the values so far to `endpoint`.
- *
- * @remarks
- * On `form_unmount` nothing waits for the request, and the unmount does not abort its `signal`, so `keepalive` lets
- * it finish after the form is gone. A form nobody touched has nothing to save: `metadata.userInteractions` counts the
- * touched fields and the submissions.
- */
-export const saveProgressAction = defineFormAction<SaveProgressConfig>({
-	$type: 'save_progress',
-	schema: z.object({ endpoint: z.string() }),
-	metadata: { name: 'Save progress', defaultTriggers: [{ trigger: 'form_change', debounce: 3000 }] },
-	execute: async ({ config, trigger, stepId, formData, metadata, fetch, signal }) => {
-		if (trigger === 'form_unmount' && metadata.userInteractions === 0) return { success: true };
-		const response = await fetch(config.endpoint, {
-			method: 'PUT',
-			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ step: stepId, values: formData }),
-			keepalive: trigger === 'form_unmount',
-			signal,
-		});
-		return response.ok ? { success: true } : { success: false, error: `The save returned ${response.status}.` };
-	},
-});
-
-/** The actions the signup names: the progress save, and the submit that sends the values. */
-export const signupActions = [SubmitActionRegistration, saveProgressAction];
-```
-
-## The renderer
-
-Each form builds an engine with the actions it names and the `fetch` that writes to the log, and renders its config. The engine's `fetch` is what actions receive as `context.fetch` and what the `async` rule uses. `showLog` fills a list of your page with the lines of a log. Giving the engine a `fetch` and the form a log is all the example asks of a page: the demos on this page pass the mock server, and your app passes its own.
-
-```tsx title="live-save.radiant.tsx"
-import type { FormFetch } from '@schema-engine/forms';
-import { createRadiantFormEngine, FormRenderer, schemaFormRegistrations } from '@schema-engine/forms-radiant';
-import { draftActions } from './draft-actions';
-import { draftForm } from './draft-config';
-import { saveFieldAction } from './field-actions';
-import { profileForm } from './field-config';
-import { logFetch, logTriggerAction, type Log } from './log';
-import { signupActions } from './step-actions';
-import { signupForm } from './step-config';
-
-/** What a form of this example needs: the `fetch` it saves through, and the log that shows what it did. */
-export interface LiveSaveProps {
-	fetch: FormFetch;
-	log: Log;
-}
-
-/** The draft form: `auto_save` writes the draft while the visitor types, `reset` removes it after a send. */
-export function DraftForm({ fetch, log }: LiveSaveProps) {
-	const requests = logFetch(fetch, log);
-	const engine = createRadiantFormEngine({
-		elements: schemaFormRegistrations,
-		actions: [...draftActions(requests), logTriggerAction(log)],
-		fetch: requests,
-	});
-	return <FormRenderer engine={engine} config={draftForm} />;
-}
-
-/** The profile form: the email is saved when the visitor leaves it, if it is valid. */
-export function ProfileForm({ fetch, log }: LiveSaveProps) {
-	const engine = createRadiantFormEngine({
-		elements: schemaFormRegistrations,
-		actions: [saveFieldAction, logTriggerAction(log)],
-		fetch: logFetch(fetch, log),
-	});
-	return <FormRenderer engine={engine} config={profileForm} />;
-}
-
-/** The signup form: its progress is saved when the visitor moves on, sends it or removes the form. */
-export function SignupForm({ fetch, log }: LiveSaveProps) {
-	const engine = createRadiantFormEngine({
-		elements: schemaFormRegistrations,
-		actions: [...signupActions, logTriggerAction(log)],
-		fetch: logFetch(fetch, log),
-	});
-	return <FormRenderer engine={engine} config={signupForm} />;
-}
-
-/** Writes the lines of `log` into `list`, an `<ol>` of the page, as they are added; the returned function stops it. */
-export function showLog(list: HTMLElement, log: Log): () => void {
-	const render = () => {
-		list.replaceChildren(
-			...log.entries.map((entry) => {
-				const line = document.createElement('li');
-				line.dataset.kind = entry.kind;
-				line.dataset.at = String(entry.at);
-				const time = document.createElement('time');
-				time.textContent = `${(entry.at / 1000).toFixed(2)} s`;
-				line.append(time, ' ', entry.text);
-				return line;
-			}),
-		);
-	};
-	render();
-	return log.subscribe(render);
-}
-```
-
-## What the tests check
-
-The example's tests render the three forms in a browser, and the page's end-to-end tests run the demos on this page.
-
-- The draft form saves one draft about 800 ms after the last key, brings it back when it is mounted again, removes it on a successful send without writing it back, and aborts a slow save that a newer one replaces.
-- The profile form sends no save for an invalid email, sends the valid one only after the check answered, never saves the name, and keeps two commits of the email in order.
-- The signup form saves before it leaves the first step and before it submits, and saves what is left when it is removed.
 
 ## Take it further
 

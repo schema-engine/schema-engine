@@ -35,7 +35,6 @@ export const draftForm: FormConfig = {
 	],
 	actions: [
 		{ id: 'restore', $type: 'restore_draft', triggers: ['form_mount'] },
-		{ id: 'trace', $type: 'log_trigger', triggers: ['form_change'] },
 		{ id: 'draft', $type: 'auto_save', triggers: [{ trigger: 'form_change', debounce: 800 }] },
 		{ id: 'send', $type: 'submit', endpoint: '/api/messages', method: 'POST' },
 		{ id: 'clear', $type: 'reset', triggers: ['form_submit_success'] },
