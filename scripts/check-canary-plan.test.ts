@@ -32,6 +32,14 @@ const cleanGitEnv = Object.fromEntries(Object.entries(process.env).filter(([key]
  * `canary:check` asks the registry whether each package is published. Pointing it at a closed port makes that read fail,
  * which is the case the command must refuse, and keeps the tests independent of the network.
  */
+/**
+ * Either command can be the one that meets the closed registry, so the refusal test accepts both causes.
+ *
+ * @remarks
+ * `changeset publish-plan` asks `pnpm info` for each package and the per-package check asks `npm view`. pnpm 10 passes
+ * `npm_config_registry` through to npm, so there the plan fails first, as it does in CI. pnpm 11 reads the registry from
+ * its own configuration, so there the plan succeeds and the `npm view` check is the one that fails.
+ */
 const hermeticEnv = { ...cleanGitEnv, npm_config_registry: 'http://127.0.0.1:9', npm_config_fetch_retries: '0' };
 
 test('a whole canary group has no problems', async () => {
@@ -255,7 +263,8 @@ test('the canary:check command refuses when the registry cannot be read, even fo
 		(error: { status?: number; stderr?: string }) =>
 			error.status === 1 &&
 			/Refusing to publish a canary/.test(error.stderr ?? '') &&
-			/could not check whether @fixture\/a is published/.test(error.stderr ?? ''),
+			/could not (read the publish plan|check whether @fixture\/a is published)/.test(error.stderr ?? '') &&
+			/ECONNREFUSED/.test(error.stderr ?? ''),
 	);
 });
 

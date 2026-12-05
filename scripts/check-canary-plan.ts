@@ -53,7 +53,9 @@ async function findProblems(root: string): Promise<{ problems: string[]; release
 			execFileSync('pnpm', ['changeset', 'publish-plan', '--output', file], { cwd: root, stdio: 'inherit' });
 		} catch (error) {
 			return {
-				problems: [`could not read the publish plan: ${error instanceof Error ? error.message : error}`],
+				problems: [
+					`could not read the publish plan: ${error instanceof Error ? error.message : String(error)}`,
+				],
 				releases: [],
 			};
 		}

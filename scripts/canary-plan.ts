@@ -112,7 +112,7 @@ export async function findPlanProblems(
 			}
 		} catch (error) {
 			problems.push(
-				`could not check whether ${release.name} is published: ${error instanceof Error ? error.message : error}`,
+				`could not check whether ${release.name} is published: ${error instanceof Error ? error.message : String(error)}`,
 			);
 		}
 	}
