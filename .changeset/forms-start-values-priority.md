@@ -6,7 +6,7 @@ Config defaults that reach one field now resolve by one rule at every level, and
 
 `checkStartValues(engine, config, defaults)` is new: it returns `{ values, dropped, conflicts }`, the values a form starts with, each default dropped (its `path`, `origin`, `reason` and `message`) and each conflict (the field and the config keys `kept` and `dropped`), and logs nothing. `collectStartValues` is its `values`, with the warnings written from it.
 
-A default the field refuses is now dropped at the deepest path the check knows, never above it. A refused cell of a row goes alone and the rest of the row stays, where the whole list used to be dropped; a refused row of a list of values keeps its place with no value, so the other rows keep their indexes and row ids. The submission schema's partial reports each issue at that path (`tags.1`, not `tags`), and so does the agent tool.
+A default the field refuses is now dropped at the deepest path the check knows, never above it. A refused cell of a row goes alone and the rest of the row stays, where the whole list used to be dropped; a refused row of a list of values keeps its place with `''`, the value of a new row, so the other rows keep their indexes and row ids. The submission schema's partial reports each issue at that path (`tags.1`, not `tags`), and so does the agent tool.
 
 Other results this changes:
 

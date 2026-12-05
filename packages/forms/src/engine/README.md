@@ -188,7 +188,7 @@ normalization only. The envelope leaves a step's elements and the form's and ste
 element's `registry/missing-type` issue and a cycle is reported at its first repeat. An
 element without `childPaths` that holds `elements` is an issue at its `elements` key; its children are not checked, its other checks still run and its retained config has no `elements`.
 Normalization stores the container kind on the frozen element without adding JSON
-keys. `collectFieldDefaults`, `collectInitialValues`, `createArrayRowDefault`
+keys. `collectInitialValues`, `createArrayRowDefault`
 and `walkNamedElements` detect arrays by the metadata rather than a widget `$type`. A new row
 starts from `createArrayRowDefault`: the container's `initialValues` with each child's own
 `defaultValue` filling the keys it leaves out (see [CONTEXT.md](../../../../CONTEXT.md#array-rows)). A one-child array whose child is a leaf and whose seeds are not object-shaped

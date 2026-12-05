@@ -380,7 +380,7 @@ describe('the check of submitted values', () => {
 		const dropped = build({});
 		expect(warn).toHaveBeenCalledOnce();
 		expect(warn.mock.calls[0]?.[0]).toMatch(/defaultValues of these fields do not match.*'members\.0':/);
-		expect(dropped.container.getValue('members')).toEqual([undefined]);
+		expect(dropped.container.getValue('members')).toEqual(['']);
 
 		warn.mockClear();
 		const kept = build({ initialValues: { role: 1 } });
@@ -423,7 +423,7 @@ describe('the check of submitted values', () => {
 
 		const dropped = build({ ranks: [1, 'x', 3] });
 
-		expect(dropped.container.getValue('ranks')).toEqual([1, undefined, 3]);
+		expect(dropped.container.getValue('ranks')).toEqual([1, '', 3]);
 		expect(warn).toHaveBeenCalledOnce();
 		expect(warn.mock.calls[0]?.[0]).toMatch(/'ranks\.1':/);
 		warn.mockClear();

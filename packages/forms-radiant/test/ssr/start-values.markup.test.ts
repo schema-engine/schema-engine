@@ -56,7 +56,7 @@ test('the server render keeps a row whose child default is refused, with no valu
 	]);
 
 	const { values, rowIds } = hydrationOf(html);
-	expect(values).toEqual({ plans: [null] });
+	expect(values).toEqual({ plans: [''] });
 	expect(rowIds.plans).toHaveLength(1);
 	expect(html).toContain('se-form-array__item');
 	expect(shownValue(html) ?? '').toBe('');

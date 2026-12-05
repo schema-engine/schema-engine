@@ -39,6 +39,13 @@ const options = [
 const input = (name: string, extra: Record<string, unknown> = {}) => ({ $type: 'input', name, ...extra });
 const plan = (extra: Record<string, unknown> = {}) => ({ $type: 'select', name: 'plan', options, ...extra });
 const step = (id: string, elements: unknown[]) => ({ id, title: id, elements });
+/** A list of records of a `plan` and a `note`. */
+const plansList = (extra: Record<string, unknown> = {}) => ({
+	$type: 'arrayElements',
+	name: 'plans',
+	elements: [input('plan'), input('note')],
+	...extra,
+});
 const quietWarn = () => vi.spyOn(logger, 'warn').mockImplementation(() => logger);
 /** A validated form, without the warning `validateForm` gives a multi-step form that names no wizard recipe. */
 function form(...steps: ReturnType<typeof step>[]) {
@@ -74,14 +81,138 @@ describe('the priority of config defaults', () => {
 	});
 
 	test('a group beats a field with a dotted name inside it, whichever comes first', () => {
-		const config = form(
+		const field = input('billing.plan', { defaultValue: 'pro' });
+		const group = {
+			$type: 'fieldSet',
+			name: 'billing',
+			defaultValue: { plan: 'basic' },
+			elements: [input('seats')],
+		};
+
+		expect(checkStartValues(engine, form(step('main', [field, group]))).values).toEqual({
+			billing: { plan: 'basic' },
+		});
+		expect(checkStartValues(engine, form(step('main', [group, field]))).values).toEqual({
+			billing: { plan: 'basic' },
+		});
+	});
+
+	test("the rows an outer default gives a list set its row count over the list's own rows and an inner group's", () => {
+		const own = form(
 			step('main', [
-				input('billing.plan', { defaultValue: 'pro' }),
-				{ $type: 'fieldSet', name: 'billing', defaultValue: { plan: 'basic' }, elements: [input('seats')] },
+				{
+					$type: 'fieldSet',
+					name: 'billing',
+					defaultValue: { plans: [{ plan: 'g' }] },
+					elements: [plansList({ defaultValue: [{ plan: 'a', note: 'n' }, { plan: 'b' }] })],
+				},
+			]),
+		);
+		const inner = form(
+			step('main', [
+				{
+					$type: 'fieldSet',
+					name: 'billing',
+					defaultValue: { card: { plans: [{ plan: 'g' }] } },
+					elements: [
+						{
+							$type: 'fieldSet',
+							name: 'card',
+							defaultValue: { plans: [{ plan: 'a', note: 'n' }, { plan: 'b' }] },
+							elements: [plansList()],
+						},
+					],
+				},
 			]),
 		);
 
-		expect(checkStartValues(engine, config).values).toEqual({ billing: { plan: 'basic' } });
+		expect(checkStartValues(engine, own).values).toEqual({ billing: { plans: [{ plan: 'g', note: 'n' }] } });
+		expect(checkStartValues(engine, inner).values).toEqual({
+			billing: { card: { plans: [{ plan: 'g', note: 'n' }] } },
+		});
+	});
+
+	test('the rows an outer default gives a list reach it through a group with a default of its own', () => {
+		const config = form(
+			step('main', [
+				{
+					$type: 'fieldSet',
+					name: 'profile',
+					defaultValue: { card: { contacts: [{ email: 'a' }, { note: 'b' }] } },
+					elements: [
+						{
+							$type: 'fieldSet',
+							name: 'card',
+							defaultValue: { title: 't' },
+							elements: [
+								input('title'),
+								{
+									$type: 'arrayElements',
+									name: 'contacts',
+									elements: [input('email', { defaultValue: 'x' }), input('note')],
+								},
+							],
+						},
+					],
+				},
+			]),
+		);
+
+		expect(checkStartValues(engine, config).values).toEqual({
+			profile: { card: { title: 't', contacts: [{ email: 'a' }, { email: 'x', note: 'b' }] } },
+		});
+	});
+
+	test('a list in a seeded row starts with no rows', () => {
+		const contacts = {
+			$type: 'arrayElements',
+			name: 'contacts',
+			minItems: 1,
+			elements: [
+				input('name'),
+				{ $type: 'arrayElements', name: 'phones', elements: [input('num'), input('ext')] },
+			],
+		};
+
+		expect(checkStartValues(engine, form(step('main', [contacts]))).values).toEqual({
+			contacts: [{ name: '', phones: [] }],
+		});
+	});
+
+	test("a container's defaultValue of null is none, so its fields' own defaults apply", () => {
+		const group = {
+			$type: 'fieldSet',
+			name: 'g',
+			defaultValue: null,
+			elements: [input('a', { defaultValue: 'x' })],
+		};
+		const list = {
+			$type: 'arrayElements',
+			name: 'items',
+			minItems: 1,
+			defaultValue: null,
+			elements: [input('a', { defaultValue: 'x' }), input('b')],
+		};
+
+		expect(checkStartValues(engine, form(step('main', [group, list])))).toEqual({
+			values: { g: { a: 'x' }, items: [{ a: 'x', b: '' }] },
+			dropped: [],
+			conflicts: [],
+		});
+	});
+
+	test("a container's defaultValue of the wrong shape is dropped with a warning, not written over by a seeded row", () => {
+		const list = {
+			$type: 'arrayElements',
+			name: 'items',
+			defaultValue: 'oops',
+			elements: [input('a', { defaultValue: 'x' }), input('b')],
+		};
+
+		expect(checkStartValues(engine, form(step('main', [list])))).toMatchObject({
+			values: {},
+			dropped: [{ path: 'items', origin: 'config', reason: 'mismatch' }],
+		});
 	});
 
 	test("a list's initialValues beat a row child's own defaultValue, in seeded and added rows", () => {
@@ -169,6 +300,30 @@ describe('the priority of config defaults', () => {
 		]);
 	});
 
+	test('two defaults at one path that agree are no conflict', () => {
+		const config = form(
+			step('main', [input('plan', { defaultValue: 'x' })]),
+			step('extra', [input('plan', { defaultValue: 'x' })]),
+		);
+
+		expect(checkStartValues(engine, config)).toEqual({ values: { plan: 'x' }, dropped: [], conflicts: [] });
+	});
+
+	test("a conflict between two lists' initialValues names their initialValues keys", () => {
+		const config = form(
+			step('main', [plansList({ minItems: 1, initialValues: { plan: 'p' } })]),
+			step('extra', [plansList({ minItems: 1, initialValues: { plan: 'q' } })]),
+		);
+
+		expect(checkStartValues(engine, config).conflicts).toEqual([
+			{
+				field: 'plans.plan',
+				kept: 'steps.0.elements.0.initialValues',
+				dropped: 'steps.1.elements.0.initialValues',
+			},
+		]);
+	});
+
 	test('two defaults at one path combine key by key, and a conflict names the key they differ at', () => {
 		const billing = { $type: 'fieldSet', name: 'billing', elements: [input('plan'), input('seats')] };
 		const first = form(
@@ -225,6 +380,14 @@ describe('the priority of config defaults', () => {
 			dropped: [],
 			conflicts: [],
 		});
+
+		const billing = { $type: 'fieldSet', name: 'billing', elements: [plansList()] };
+		const fromGroup = form(
+			step('main', [{ ...billing, defaultValue: { plans: [{ plan: 'x' }, { plan: 'p' }] } }]),
+			step('extra', [{ ...billing, defaultValue: { plans: [{ plan: 'x' }, { plan: 'q' }] } }]),
+		);
+		expect(checkStartValues(engine, fromGroup).conflicts.map(({ field }) => field)).toEqual(['billing.plans.plan']);
+		expect(checkStartValues(engine, fromGroup, { billing: { plans: [{ plan: 'mine' }] } }).conflicts).toEqual([]);
 	});
 
 	test('the default that wins is still checked, and dropped when its field refuses it', () => {
@@ -239,6 +402,7 @@ describe('the priority of config defaults', () => {
 
 	test('the check lists a refused defaultValues entry and logs nothing', () => {
 		const warn = vi.mocked(logger.warn);
+		const error = vi.spyOn(logger, 'error');
 		const config = form(step('main', [plan({ defaultValue: 'a' })]));
 
 		expect(checkStartValues(engine, config, { plan: 'b' })).toEqual({
@@ -247,6 +411,7 @@ describe('the priority of config defaults', () => {
 			conflicts: [],
 		});
 		expect(warn).not.toHaveBeenCalled();
+		expect(error).not.toHaveBeenCalled();
 	});
 });
 
@@ -369,11 +534,11 @@ describe('one mismatched cell in a row of a list', () => {
 		});
 	});
 
-	test('a refused row of a list of values keeps its place with no value, so the rows keep their indexes', () => {
+	test("a refused row of a list of values keeps its place with '', the value of a new row, so the rows keep their indexes", () => {
 		const tags = { $type: 'arrayElements', name: 'tags', elements: [plan()] };
 		const config = form(step('main', [tags]));
 
-		expect(collectStartValues(engine, config, { tags: ['a', 'b', 'a'] })).toEqual({ tags: ['a', undefined, 'a'] });
+		expect(collectStartValues(engine, config, { tags: ['a', 'b', 'a'] })).toEqual({ tags: ['a', '', 'a'] });
 		const runtime = createFormRuntime({
 			engine,
 			config,

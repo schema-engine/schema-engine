@@ -32,7 +32,7 @@ function omit(value: unknown, paths: readonly Path[]): unknown {
  *
  * @remarks
  * A path that ends at a key of an object removes the key. One that ends at a row of a list leaves the row in its place
- * with no value, so the rows after it keep their indexes. Only the plain objects and arrays on a path are copied;
+ * with no value (`undefined`), so the rows after it keep their indexes. Only the plain objects and arrays on a path are copied;
  * every other value is reused. A path that names nothing is ignored, and an empty path removes everything.
  */
 export function omitPaths(value: Readonly<Record<string, unknown>>, paths: readonly Path[]): Record<string, unknown> {

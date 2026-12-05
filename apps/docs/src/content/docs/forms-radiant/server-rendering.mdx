@@ -64,7 +64,7 @@ document.addEventListener('eco:before-swap', (event) => {
 A form that is only rendered on the client passes `engine` to
 `FormRenderer` and needs none of this.
 
-A server-rendered form starts from the same checked values as the browser: a default its field refuses, such as a `defaultValue` naming a disabled option, is absent from the markup (a row of a list keeps its place, with no value), and where config defaults overlap the markup shows the value the runtime uses. Its warning is logged on the server as well as in the browser.
+A server-rendered form starts from the same checked values as the browser: a default its field refuses, such as a `defaultValue` naming a disabled option, is absent from the markup (a refused cell of a row goes alone, and a refused row of a list of values keeps its place, empty), and where config defaults overlap the markup shows the value the runtime uses. Its warning is logged on the server as well as in the browser.
 
 ## Text typed before hydration
 

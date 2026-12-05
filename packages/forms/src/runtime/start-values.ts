@@ -9,16 +9,22 @@ import { ELEMENT_CHILDREN_KEY, getElementChildren } from '../lib/element-childre
 import {
 	collectDefaultValues,
 	flattenStepElements,
+	usesScalarArrayItem,
+	walkNamedElements,
 	type DefaultConflict,
 	type DefaultSource,
 } from '../lib/field-scope.js';
 import { logger } from '../lib/logger.js';
+import { getElementContainerKind } from '../lib/normalized-form-config.js';
 import { omitPaths } from '../lib/omit-paths.js';
 import { clonePlainValue, getValueAtPath, setValueAtPath, templatePath } from '../lib/path-values.js';
 
 /** A default the form starts without, because its field refuses it or its value schema cannot check it. */
 export interface DroppedDefault {
-	/** The dotted path it was dropped at (`constraints.1.value`): the deepest the check knows, never above it. */
+	/**
+	 * The dotted path it was dropped at (`constraints.1.value`): the deepest the check knows, never above it. `(form)`
+	 * when the whole object is refused, such as `defaults` that are not an object.
+	 */
 	readonly path: string;
 	/** `defaultValues` for the application's, `config` for the config's own defaults merged under them. */
 	readonly origin: 'defaultValues' | 'config';
@@ -31,7 +37,10 @@ export interface DroppedDefault {
 export interface StartValuesConflict {
 	/** The field's template path, without row indexes (`plans.plan`). */
 	readonly field: string;
-	/** The config key of the default used, as `validateForm` names a location (`steps.0.elements.1.defaultValue`). */
+	/**
+	 * The config key of the default chosen over `dropped`, as `validateForm` names a location
+	 * (`steps.0.elements.1.defaultValue`). It is still checked, so the field may drop it too.
+	 */
 	readonly kept: string;
 	/** The config key of the default dropped for that field. */
 	readonly dropped: string;
@@ -102,7 +111,7 @@ function describeConflicts(
  * A default is a start the application or the config gave, not a submission: a mismatch is theirs, and a form that
  * cannot render until it is fixed would take the user's form down with it. A default is dropped at the deepest path the
  * check knows and nowhere above it: a leaf in a group or a row goes alone, and a row of a list of values keeps its place
- * with no value. A default a value schema cannot check (it throws, or is asynchronous) goes too, because a default never
+ * with `''`. A default a value schema cannot check (it throws, or is asynchronous) goes too, because a default never
  * keeps the form from rendering. The field's own rules (a required one, say) then ask the user for the value.
  */
 function refusals(
@@ -124,6 +133,38 @@ function refusals(
 	return { dropped: [...dropped.values()], keys };
 }
 
+/** What a new row of `list` holds with no default: `''` in a list of values (`[]` when its rows are lists), else `{}`. */
+function emptyRow(list: object): unknown {
+	const children = (getElementChildren(list) ?? []) as object[];
+	if (!usesScalarArrayItem(list, children)) return {};
+	return children[0] && getElementContainerKind(children[0]) === 'array' ? [] : '';
+}
+
+/**
+ * Puts {@link emptyRow} in each row of `values` a default was dropped from and nothing fell back to.
+ *
+ * @remarks
+ * The row keeps its place, so the other rows keep their indexes and row ids, and holds a value a form can serialize: a
+ * hole would reach a server-rendered form's browser as `null` (the JSON of a hole), and a form rendered only in the
+ * browser as `undefined`.
+ */
+function holdRowPlaces(config: SubmissionSchemaConfig, values: Record<string, unknown>, keys: PropertyKey[][]): void {
+	let lists: Map<string, object> | undefined;
+	for (const path of keys) {
+		if (typeof path.at(-1) !== 'number') continue;
+		const listPath = path.slice(0, -1).join('.');
+		const rowPath = path.join('.');
+		if (getValueAtPath(values, rowPath) !== undefined || !Array.isArray(getValueAtPath(values, listPath))) continue;
+		lists ??= new Map(
+			walkNamedElements(flattenStepElements(config.steps)).flatMap(({ path: name, element }) =>
+				getElementContainerKind(element) === 'array' ? [[name, element] as const] : [],
+			),
+		);
+		const list = lists.get(templatePath(listPath));
+		setValueAtPath(values, rowPath, list ? emptyRow(list) : '');
+	}
+}
+
 /**
  * The values a form starts with, and every default dropped on the way: `defaults` checked against a partial of
  * `engine.submissionSchema(config)`, merged over the config's own defaults (each field's `defaultValue`, its
@@ -134,15 +175,16 @@ function refusals(
  * Among config defaults the outer one wins: a group's record `defaultValue`, a list's own rows and a list's
  * `initialValues` (for a new row) beat a field's own `defaultValue` for what they give, and a field's own fills the
  * rest. That is not a conflict. Two defaults at the same level (one name in two steps) are: the first in document order
- * is used, key by key, and each is listed in `conflicts`. A conflict a `defaults` entry decides (a leaf, or a row past
- * the rows it gives) is not listed, since the dropped default would never be used.
+ * is used, key by key, and each is listed in `conflicts`. A conflict a `defaults` entry decides (it gives the field a
+ * value, or its rows end before a row a list's own `defaultValue` gives) is not listed, since the dropped default
+ * would never be used.
  *
  * A dropped `defaults` entry falls back to the config's default, and a dropped config default to the `defaults` entry:
  * `defaults` were checked before the merge, so a path the merge breaks was broken by the config, and its entry is still
  * good. A path is dropped as deep as the check knows: a cell of a row goes alone, and a row of a list of values keeps
- * its place with no value, so the rows keep their indexes. A list whose value is not a list at all starts with no rows,
- * not `minItems` of them. `defaults` of `null` is no defaults, as `undefined` is: an element property that was never
- * set holds `null`.
+ * its place with `''`, the value a new row holds with no default, so the rows keep their indexes. A list whose value is
+ * refused, with nothing to fall back to, starts with no rows, not `minItems` of them. `defaults` of `null` is no
+ * defaults, as `undefined` is: an element property that was never set holds `null`.
  */
 export function checkStartValues(
 	engine: Pick<FormEngineRuntime, 'submissionSchema'>,
@@ -160,6 +202,7 @@ export function checkStartValues(
 		const entry = getValueAtPath(given, path);
 		if (entry !== undefined) setValueAtPath(values, path, clonePlainValue(entry));
 	}
+	holdRowPlaces(config, values, [...application.keys, ...own.keys]);
 	return {
 		values,
 		dropped: [...application.dropped, ...own.dropped],
@@ -167,9 +210,10 @@ export function checkStartValues(
 	};
 }
 
+const listed = (found: readonly DroppedDefault[]) => found.map(({ path, message }) => `'${path}': ${message}`);
+
 /** Writes the warnings and errors of `check` to the console. */
 function report({ dropped, conflicts }: StartValuesCheck): void {
-	const listed = (found: readonly DroppedDefault[]) => found.map(({ path, message }) => `'${path}': ${message}`);
 	const of = (origin: DroppedDefault['origin'], reason: DroppedDefault['reason']) =>
 		dropped.filter((entry) => entry.origin === origin && entry.reason === reason);
 	const log = (origin: DroppedDefault['origin']) => {
