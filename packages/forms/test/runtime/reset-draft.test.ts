@@ -1,0 +1,31 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { setup } from './lifecycle-fixture';
+
+describe('a reset after submit leaves no draft', () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	test('auto_save on form_change and reset on form_submit_success store nothing after a successful submit', async () => {
+		const { runtime, memory } = setup({
+			actions: [
+				{ $type: 'auto_save', id: 'draft', triggers: ['form_change'] },
+				{ $type: 'reset', id: 'clear', triggers: ['form_submit_success'] },
+			],
+			defaults: { name: 'Ada', contacts: [{ email: 'a' }] },
+		});
+		runtime.container.setValue('name', 'Grace');
+		await vi.advanceTimersByTimeAsync(10);
+		expect(memory.get('autosave_lifecycle')).toMatchObject({ name: 'Grace' });
+
+		expect(await runtime.submit()).toBe('submitted');
+		await vi.advanceTimersByTimeAsync(2000);
+
+		expect(runtime.container.getSnapshot().generation).toBe(1);
+		expect(runtime.container.getValue('name')).toBe('Ada');
+		expect(memory.has('autosave_lifecycle')).toBe(false);
+	});
+});
