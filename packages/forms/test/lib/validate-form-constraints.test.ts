@@ -65,6 +65,15 @@ const pending = defineInput({
 	render: () => null,
 });
 
+/** An element whose value is a number or a boolean, written by Zod as a JSON Schema `type` list. */
+const numberOrFlag = defineInput({
+	value: () => z.union([z.number(), z.boolean()]),
+	$type: 'number-or-flag',
+	schema: z.looseObject({ $type: z.literal('number-or-flag'), name: z.string() }),
+	metadata: { name: 'Number or flag', category: 'input' },
+	render: () => null,
+});
+
 const engine = createFormEngine({
 	elements: [
 		...[
@@ -79,6 +88,7 @@ const engine = createFormEngine({
 		loose,
 		opaque,
 		pending,
+		numberOrFlag,
 	],
 });
 
@@ -532,6 +542,22 @@ describe('a constraint value its source field could never hold', () => {
 				path: ['steps', 0, 'elements', 1, 'constraints', 0, ...at],
 				message: expect.stringMatching(new RegExp(`'${operator}'.*'${field}'`)),
 			},
+		]);
+	});
+
+	test('reads the kind of a field whose JSON Schema type is a list of types', () => {
+		const field = { $type: 'number-or-flag', name: 'score' };
+
+		expect(issuesOf([field, watching({ field: 'score', operator: 'contains', value: 1 })])).toEqual([
+			expect.objectContaining({ path: ['steps', 0, 'elements', 1, 'constraints', 0, 'operator'] }),
+		]);
+	});
+
+	test('finds a field whose name is all digits, so its kind is checked', () => {
+		const year = { ...interests, name: '2024' };
+
+		expect(issuesOf([year, watching({ field: '$.2024', operator: 'equals', value: 'sports' })])).toEqual([
+			expect.objectContaining({ path: ['steps', 0, 'elements', 1, 'constraints', 0, 'operator'] }),
 		]);
 	});
 

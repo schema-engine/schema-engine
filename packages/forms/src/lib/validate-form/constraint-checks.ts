@@ -53,7 +53,7 @@ function valueKindOf(
 	} catch {
 		return undefined;
 	}
-	const types = Array.isArray(json?.enum) ? json.enum.map((item) => typeof item) : [json?.type];
+	const types = Array.isArray(json?.enum) ? json.enum.map((item) => typeof item) : [json?.type].flat();
 	if (types.length === 0) return undefined;
 	if (types.every((type) => type === 'array')) return 'list';
 	if (types.every((type) => type === 'string')) return 'text';
@@ -112,9 +112,9 @@ const isEmptyValue = (value: unknown) => value === '' || value === null;
  * @remarks
  * `equals` and `not_equals` check the value itself, `in` and `not_in` each item, and on a list field `contains`,
  * `not_contains`, `contains_any` and `contains_all` each item, as a one-item list the field's schema accepts. On a text
- * field `contains` and `not_contains` take text. `''` and `null` pass where they are compared with the field's whole
- * value (`equals`, `not_equals`, and each item of `in` and `not_in`), since every optional field may hold them; an item
- * asked of a list field is checked even when it is empty. A schema that cannot answer is skipped.
+ * field `contains` and `not_contains` take text. An empty value passes where it is compared with the field's whole
+ * value, since every optional field may hold it: `''` or `null` for `equals` and `not_equals`, and an `''` item of `in`
+ * and `not_in`. An item asked of a list field is checked even when it is empty. A schema that cannot answer is skipped.
  */
 function valueIssues(
 	{ field, operator, value }: ReadonlyConstraint,
@@ -167,7 +167,11 @@ function valueIssues(
  */
 const warnedSources = new WeakMap<object, Set<string>>();
 
-/** A value path without its row indexes (`contacts.0.email` is `contacts.email`), as the field walk keys fields. */
+/**
+ * A value path without its row indexes (`contacts.0.email` is `contacts.email`), as the field walk keys fields.
+ *
+ * @remarks A field named only with digits (`2024`) is looked up by its path as written first.
+ */
 const withoutRowIndexes = (path: string) =>
 	path
 		.split('.')
@@ -237,7 +241,7 @@ export function constraintSourceIssues(
 			const constraint = parsed.data;
 			const at = [...carrier, 'constraints', index];
 			const sourcePath = resolveFieldRef(constraint.field, fieldPath);
-			const element = fields.get(withoutRowIndexes(sourcePath));
+			const element = fields.get(sourcePath) ?? fields.get(withoutRowIndexes(sourcePath));
 			if (!element) {
 				if (!onStep) {
 					const nested = !constraint.field.includes('.') && sourcePath !== constraint.field;
