@@ -1,6 +1,6 @@
 import * as z from 'zod/mini';
-import type { JSONSchemaTarget } from '@schema-engine/registry';
-import { definitionRef, definitionsKeyword, idKeyword, startsResource } from '@schema-engine/registry/json-schema';
+import { RegistryError, type JSONSchemaTarget } from '@schema-engine/registry';
+import { definitionRef, definitionsKeyword, startsResource } from '@schema-engine/registry/json-schema';
 import type { JSONSchemaObject } from './standard-json-schema.js';
 import { isPlainObject } from './is-plain-object.js';
 import { FormActionTriggerOptions, FormActionTriggerSchema } from '../actions/triggers.js';
@@ -64,86 +64,52 @@ const NAMED_SCHEMA_KEYWORDS = new Set([
 	'dependentSchemas',
 	'dependencies',
 ]);
-const isDefinitionsKeyword = (keyword: string) => keyword === '$defs' || keyword === 'definitions';
+const ROOT_COMBINATORS = ['anyOf', 'oneOf', 'allOf', 'not', 'if'] as const;
+
+/** A JSON Pointer reference token, written for a URI fragment. */
+const pointerToken = (name: string): string => encodeURIComponent(name.replaceAll('~', '~0').replaceAll('/', '~1'));
 
 /**
- * A copy of a schema with `rewrite` applied to each string keyword of its root resource, which drops the keyword when it
- * returns `undefined`.
+ * A copy of a schema with each `$ref` that points at its root, `#` or a pointer other than into its definitions, passed
+ * through `moved`.
  *
  * @remarks
- * A subschema with an identifier of its own is another resource, whose references and anchors are relative to it, so it
- * is copied as it is. Keywords whose value is data (`const`, `enum`, `default`, `examples`) are copied as they are, and a
- * key of a keyword that maps names to schemas (`properties`) is a name, not a keyword.
+ * A subschema with an identifier of its own is another resource, whose `#` is its own root, so it is copied as it is.
+ * Keywords whose value is data (`const`, `enum`, `default`, `examples`) are copied as they are, and a key of a keyword
+ * that maps names to schemas (`properties`) is a name, not a keyword.
  */
-function mapKeywords(
+function movedReferences(
 	node: unknown,
 	target: JSONSchemaTarget,
-	rewrite: (keyword: string, value: string) => string | undefined,
+	moved: (ref: string) => string,
 	isRoot = true,
 ): unknown {
-	if (Array.isArray(node)) return node.map((item) => mapKeywords(item, target, rewrite, false));
+	if (Array.isArray(node)) return node.map((item) => movedReferences(item, target, moved, false));
 	if (!isPlainObject(node)) return node;
 	if (!isRoot && startsResource(node, target)) return structuredClone(node);
 	const copy: Record<string, unknown> = {};
 	for (const [key, value] of Object.entries(node)) {
-		if (typeof value === 'string') {
-			const written = rewrite(key, value);
-			if (written !== undefined) copy[key] = written;
-		} else if (DATA_KEYWORDS.has(key)) copy[key] = structuredClone(value);
+		if (key === '$ref' && typeof value === 'string') copy[key] = moved(value);
+		else if (DATA_KEYWORDS.has(key)) copy[key] = structuredClone(value);
 		else if (NAMED_SCHEMA_KEYWORDS.has(key) && isPlainObject(value)) {
 			copy[key] = Object.fromEntries(
-				Object.entries(value).map(([name, schema]) => [name, mapKeywords(schema, target, rewrite, false)]),
+				Object.entries(value).map(([name, schema]) => [name, movedReferences(schema, target, moved, false)]),
 			);
-		} else copy[key] = mapKeywords(value, target, rewrite, false);
+		} else copy[key] = movedReferences(value, target, moved, false);
 	}
 	return copy;
 }
 
-/** The names the root of a schema declares as anchors: `$anchor`, `$dynamicAnchor` and a fragment identifier. */
-function rootAnchors(root: JSONSchemaObject, target: JSONSchemaTarget): Set<string> {
-	const names = new Set<string>();
-	const identifier = root[idKeyword(target)];
-	if (typeof identifier === 'string' && identifier.startsWith('#')) names.add(identifier.slice(1));
-	for (const keyword of ['$anchor', '$dynamicAnchor']) {
-		if (typeof root[keyword] === 'string') names.add(root[keyword]);
-	}
-	return names;
+/** What the root of an action's schema is when it is not a plain object schema, for the message of the refusal. */
+function describeRoot(root: JSONSchemaObject, target: JSONSchemaTarget): string | undefined {
+	if (startsResource(root, target)) return 'a schema with an $id of its own';
+	if (root.$ref !== undefined) return 'a $ref';
+	const combinator = ROOT_COMBINATORS.find((keyword) => root[keyword] !== undefined);
+	if (combinator !== undefined) return `a schema with ${combinator} at its root`;
+	if (root.type !== undefined && root.type !== 'object') return `a schema of type ${JSON.stringify(root.type)}`;
+	if (root.type === undefined && !isPlainObject(root.properties)) return 'a schema with no type and no properties';
+	return undefined;
 }
-
-/**
- * Whether a `$ref` points at the root or into it, other than into its definitions: `#`, `#/properties/next`, or an
- * anchor the root declares. A pointer into `$defs` or `definitions` names a definition, which keeps its place.
- */
-function pointsAtRoot(ref: string, anchors: ReadonlySet<string>): boolean {
-	if (ref === '#') return true;
-	if (!ref.startsWith('#')) return false;
-	if (!ref.startsWith('#/')) return anchors.has(ref.slice(1));
-	const [head = ''] = ref.slice(2).split('/');
-	return !isDefinitionsKeyword(decodeURIComponent(head));
-}
-
-/** A copy of a schema without the anchors it declares, which a second copy of the schema must not declare again. */
-function withoutAnchors(schema: JSONSchemaObject, target: JSONSchemaTarget): JSONSchemaObject {
-	const identifier = idKeyword(target);
-	return mapKeywords(schema, target, (keyword, value) => {
-		if (keyword === '$anchor' || keyword === '$dynamicAnchor') return undefined;
-		return keyword === identifier && value.startsWith('#') ? undefined : value;
-	}) as JSONSchemaObject;
-}
-
-/** The schema a local JSON Pointer `$ref` names in `document`, when it names an object. */
-function resolveLocal(document: JSONSchemaObject, ref: string): JSONSchemaObject | undefined {
-	if (!ref.startsWith('#/')) return undefined;
-	let node: unknown = document;
-	for (const token of ref.slice(2).split('/')) {
-		if (!isPlainObject(node)) return undefined;
-		const key = decodeURIComponent(token).replaceAll('~1', '/').replaceAll('~0', '~');
-		node = Object.hasOwn(node, key) ? node[key] : undefined;
-	}
-	return isPlainObject(node) ? node : undefined;
-}
-
-const describesObject = (schema: JSONSchemaObject) => schema.type === 'object' || isPlainObject(schema.properties);
 
 /**
  * Adds the keys the engine owns to the JSON Schema an action's own schema wrote for itself, for any schema library.
@@ -151,24 +117,26 @@ const describesObject = (schema: JSONSchemaObject) => schema.type === 'object' |
  * @param own - What the action's `~standard.jsonSchema` returned for the conversion's `io` and `target`
  * @param type - The `$type` of the action
  * @param options - The `io` and `target` the schema was written for, which the envelope is written for too
+ * @throws {RegistryError} Code `'action-arguments-not-an-object'` when the root of `own` is not a plain object schema
  *
  * @remarks
  * The counterpart of {@link withActionEnvelope} for a schema that exports itself, since nothing can be composed around
  * it before it converts. The envelope is the same Zod schema, converted for the same `io` and `target`, so the two
  * cannot disagree.
  *
- * It never changes what `#` or a `$ref` of `own` points at: a schema that refers to its own root (`next: { $ref: '#' }`)
- * means the arguments there, which do not carry the envelope. Such a root moves, with the references into it rewritten,
- * to the definition `action-arguments` (a numbered name if the schema defines that one), and the new root is the entry
- * the engine reads. A root with no reference into it stays where it is.
+ * The root must be a plain object schema: `type: 'object'`, or `properties`, with no `$ref`, `anyOf`, `oneOf`,
+ * `allOf`, `not` or `if` and no `$id` of its own (moving it would change its base). Any other root is refused, since
+ * the keys cannot be added to it without guessing what it means; parsing and dispatching the action are unaffected.
  *
- * The new root is built from the arguments object, when there is one: the root, or the object a root `$ref` names. Its
- * keywords are copied with the envelope keys added to `properties` and `required`, so an object closed over its own
- * arguments (`additionalProperties: false`) admits the envelope and still refuses any other key, and an open one stays
- * open for `io: 'output'`, where the envelope itself is closed and so is not copied. A key the schema declares itself
- * keeps its own definition. Anything else (a union, a reference to one) is paired with the open envelope in `allOf`.
- * A root with an identifier of its own is a resource that resolves itself, so it is paired as it is; an object closed
- * over its keys, in a resource of its own, refuses the envelope keys.
+ * One path writes every supported schema. The root moves, as it is, to the definition `action-arguments` (a numbered
+ * name if the schema defines that one), the references into it are rewritten to the moved copy, and its own definitions
+ * stay where its references expect them. The new root holds the envelope keys and a `$ref` to each property of the
+ * moved copy (so a property that is a resource of its own is declared once), the `required` of both, and the
+ * `additionalProperties` and `patternProperties` of the original, as references when they are schemas, so a closed
+ * object stays closed and admits the envelope keys, and an open one stays open. A key the schema declares itself keeps
+ * its own definition. A reference to the root (`next: { $ref: '#' }`) then means the arguments, which carry no
+ * envelope, at every nested level. The other keywords of the root (`minProperties`, `unevaluatedProperties`) apply
+ * to those nested levels, not to the entry.
  */
 export function composeActionEnvelope(
 	own: JSONSchemaObject,
@@ -176,69 +144,67 @@ export function composeActionEnvelope(
 	options: { readonly io: 'input' | 'output'; readonly target: JSONSchemaTarget },
 ): JSONSchemaObject {
 	const { target } = options;
+	const { $schema, ...root } = own;
+	const what = describeRoot(root, target);
+	if (what !== undefined) {
+		throw new RegistryError(
+			'action-arguments-not-an-object',
+			`The arguments schema of action '${type}' exports as ${what}, so the export cannot add the keys the engine owns (id, $type, enabled, triggers) to it. To export it, make the root of the action's schema an object: an object schema with properties, with no $ref, anyOf, oneOf, allOf, not or if at its root and no $id of its own. Parsing and dispatching the action are unaffected.`,
+			{ kind: 'Action', $type: type },
+		);
+	}
 	const { $schema: _dialect, ...written } = z.toJSONSchema(z.object(actionEnvelopeShape(type)), {
 		...options,
 		unrepresentable: 'any',
 	}) as JSONSchemaObject;
-	const { additionalProperties: _closed, ...envelope } = written;
-	const { $schema, ...body } = own;
-	const dialect = $schema === undefined ? {} : { $schema };
-	if (startsResource(body, target)) return { ...dialect, allOf: [envelope, body] };
 
 	const keyword = definitionsKeyword(target);
-	const anchors = rootAnchors(body, target);
-	let moved = false;
-	mapKeywords(body, target, (name, value) => {
-		if (name === '$ref' && pointsAtRoot(value, anchors)) moved = true;
-		return value;
-	});
-	let root = body;
-	let reference: string | undefined;
-	if (moved) {
-		const taken = isPlainObject(body[keyword]) ? body[keyword] : {};
-		let name = ARGUMENTS_DEFINITION;
-		for (let count = 1; Object.hasOwn(taken, name); count += 1) name = `${ARGUMENTS_DEFINITION}-${count}`;
-		const place = definitionRef(target, name);
-		reference = place;
-		const rewritten = mapKeywords(body, target, (key, value) => {
-			if (key !== '$ref' || !value.startsWith('#')) return value;
-			if (value === '#') return place;
-			return value.startsWith('#/') && pointsAtRoot(value, anchors) ? `${place}${value.slice(1)}` : value;
-		}) as JSONSchemaObject;
-		const { $defs: _defs, definitions: _definitions, ...schema } = rewritten;
-		root = {
-			...rewritten,
-			[keyword]: { ...(isPlainObject(rewritten[keyword]) ? rewritten[keyword] : {}), [name]: schema },
-		};
-	}
 	const { $defs, definitions, ...schema } = root;
-	const definitionsOf = {
+	const defined = {
 		...($defs === undefined ? {} : { $defs }),
 		...(definitions === undefined ? {} : { definitions }),
 	};
-	const { $ref, ...siblings } = schema;
-	const named = typeof $ref === 'string' ? resolveLocal(root, $ref) : undefined;
-	const layers = $ref === undefined ? [siblings] : named === undefined ? [] : [named, siblings];
-	const isArguments = layers.some(describesObject) && !layers.some((layer) => startsResource(layer, target));
-	if (isArguments) {
-		const copies = moved || $ref !== undefined ? layers.map((layer) => withoutAnchors(layer, target)) : layers;
-		const properties: Record<string, unknown> = { ...envelope.properties };
-		const required = new Set<string>(envelope.required ?? []);
-		for (const layer of copies) {
-			Object.assign(properties, layer.properties);
-			for (const key of layer.required ?? []) required.add(key);
-		}
-		return {
-			...dialect,
-			...definitionsOf,
-			...Object.assign({}, ...copies),
-			properties,
-			required: Array.from(required),
-		};
-	}
+	const taken = isPlainObject(defined[keyword]) ? defined[keyword] : {};
+	let name = ARGUMENTS_DEFINITION;
+	for (let count = 1; Object.hasOwn(taken, name); count += 1) name = `${ARGUMENTS_DEFINITION}-${count}`;
+	const place = definitionRef(target, name);
+	const exported = movedReferences(schema, target, (ref) => {
+		if (ref === '#') return place;
+		if (!ref.startsWith('#/')) return ref;
+		const [head = ''] = ref.slice(2).split('/');
+		const decoded = decodeURIComponent(head);
+		return decoded === '$defs' || decoded === 'definitions' ? ref : `${place}${ref.slice(1)}`;
+	}) as JSONSchemaObject;
+
+	const reference = (path: string) => ({ $ref: `${place}/${path}` });
+	const properties = Object.fromEntries(
+		Object.keys(isPlainObject(exported.properties) ? exported.properties : {}).map((key) => [
+			key,
+			reference(`properties/${pointerToken(key)}`),
+		]),
+	);
+	const { additionalProperties, patternProperties } = exported;
 	return {
-		...dialect,
-		...definitionsOf,
-		allOf: [envelope, reference === undefined ? schema : { $ref: reference }],
+		...($schema === undefined ? {} : { $schema }),
+		...defined,
+		[keyword]: { ...taken, [name]: exported },
+		type: 'object',
+		properties: { ...written.properties, ...properties },
+		required: Array.from(new Set<string>([...(written.required ?? []), ...(exported.required ?? [])])),
+		...(isPlainObject(additionalProperties)
+			? { additionalProperties: reference('additionalProperties') }
+			: additionalProperties === undefined
+				? {}
+				: { additionalProperties }),
+		...(isPlainObject(patternProperties)
+			? {
+					patternProperties: Object.fromEntries(
+						Object.keys(patternProperties).map((pattern) => [
+							pattern,
+							reference(`patternProperties/${pointerToken(pattern)}`),
+						]),
+					),
+				}
+			: {}),
 	};
 }

@@ -230,10 +230,10 @@ describe('RegistryError', () => {
 			bindings: Readonly<Record<string, Record<string, unknown>>>,
 		) => ReadOnlyRegistry = bindRegistry;
 		/**
-		 * The codes this package throws itself: `'invalid-declaration'` is thrown by a domain package (forms), which
-		 * tests it where it is thrown.
+		 * The codes this package throws itself: `'invalid-declaration'` and `'action-arguments-not-an-object'` are
+		 * thrown by a domain package (forms), which tests them where they are thrown.
 		 */
-		type ThrownHere = Exclude<RegistryErrorCode, 'invalid-declaration'>;
+		type ThrownHere = Exclude<RegistryErrorCode, 'invalid-declaration' | 'action-arguments-not-an-object'>;
 		const templates: Record<ThrownHere, (error: RegistryError) => string> = {
 			'invalid-schema': (e) =>
 				`${e.kind} '${e.$type}' schema must implement Standard Schema (~standard.validate).`,

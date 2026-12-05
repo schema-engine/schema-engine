@@ -252,7 +252,8 @@ slot.
 2. Any other schema that provides Standard JSON Schema (`~standard.jsonSchema`) is exported as what its `input()` or
    `output()` returns for the `io` and `target` you ask for, embedded as described below. The export adds no
    `appearance` or rules to it, so state them in the schema. A container's children are typed after the conversion, as
-   for every other schema.
+   for every other schema. An action's schema is the exception to "nothing added": it gets the envelope, and its root
+   must be an object, see [An action's root](#an-actions-root).
 3. A schema that provides neither is listed by its shape: an element by its `$type`, its appearance axes and, for a
    container, an optional `elements` list; an action by its `$type` and the action envelope (it requires an `id` and
    allows `enabled` and `triggers`, as every Zod action does), so `generateActionConfigSchema(type)` answers for it too; a
@@ -263,7 +264,7 @@ How a rule 2 schema is embedded in the export:
 
 - Its `$schema` is dropped, because the document it is embedded in already declares the dialect.
 - A schema whose `$ref`s point into itself from its root (ArkType writes a recursive type as a root `$ref` with
-  `$defs`) is moved to a place where those references still resolve. In a document it goes under the document's
+  `$defs`; an action's root is never a `$ref`, see below) is moved to a place where those references still resolve. In a document it goes under the document's
   `$defs` (or `definitions`) as `embedded-1`, `embedded-2` and so on, with its references rewritten to that place. In
   `generateJSONSchemaCollection()` it becomes an entry of its own, referred to by its URI. A schema that is already the
   root of a collection entry, or that sets its own `$id` (`id` for draft-04), stays as it is. References stay `#/...` pointers, which AI
@@ -281,6 +282,23 @@ How a rule 2 schema is embedded in the export:
 - A converter that throws for the target you ask for (ArkType supports only `draft-2020-12` and `draft-07`, so it
   throws for `openapi-3.0`) does not stop the export. That schema is listed by its shape, as in rule 3, and a warning
   names its vendor and the target.
+
+#### An action's root
+
+The keys the engine owns (`id`, `$type`, `enabled`, `triggers`) are added to an action whose schema exports itself, so the
+root of what it returns must be a plain object schema: `type: 'object'`, or `properties`, with no `$ref`, `anyOf`,
+`oneOf`, `allOf`, `not` or `if` at the root and no `$id` of its own. The root then moves as it is to the definition
+`action-arguments` (`definitions` for draft-07; a numbered name if the schema defines that one) and the entry the
+engine reads is a new root that holds the envelope keys, a `$ref` to each property of the moved copy, and the original's
+`required`, `additionalProperties` and `patternProperties`. So a closed object stays closed and admits the envelope
+keys, an open one stays open, and a reference to the root (`next: { $ref: '#' }`) means the arguments at every nested
+level, without the envelope. The definitions of the root stay where its references expect them.
+
+Any other root throws a [`RegistryError`](/docs/registry/api-reference#registryerror) with code
+`'action-arguments-not-an-object'` when you export. The message names the action's `$type` and what the root is (a
+`$ref`, a union, a type that is not `object`, an `$id` of its own). Make the root of the action's schema an object. That
+is the one thing to change: parsing and dispatching the action do not read its JSON Schema, so they are unaffected.
+ArkType writes a recursive type as a root `$ref` with `$defs`, so such an action needs an object at the root.
 
 `submissionSchema(config)` reads each value schema by rules 1 and 2 and embeds it the same way. It throws for a value
 schema that has neither, rather than listing it by its shape.

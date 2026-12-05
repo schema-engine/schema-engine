@@ -32,6 +32,9 @@
  *   (`childPath`) accepts (`key`).
  * - `'definition-name-clash'`: {@link exportTreeSchema}, or the JSON Schema embedder it writes through, found that a
  *   definition a schema brought along (`key`, brought by `$type`) takes the name of a `$type` or of another definition.
+ * - `'action-arguments-not-an-object'`: a domain package (forms) refused to write the JSON Schema of an action
+ *   (`$type`) whose arguments schema does not export as an object at its root, which is where the keys the engine
+ *   owns are added.
  * - `'invalid-declaration'`: a domain package refuses a declaration of a registration other than its child paths.
  */
 export type RegistryErrorCode =
@@ -49,6 +52,7 @@ export type RegistryErrorCode =
 	| 'schema-without-json-schema'
 	| 'unknown-accepted-type'
 	| 'definition-name-clash'
+	| 'action-arguments-not-an-object'
 	| 'invalid-declaration';
 
 /** Where a {@link RegistryError} happened, and what its code needs to be described without the message. */
