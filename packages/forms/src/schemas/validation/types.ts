@@ -51,12 +51,16 @@ export const RequiredRuleSchema = z.object({
 });
 
 /**
- * Whether a length rule counts the text with its leading and trailing whitespace removed.
+ * Whether a length rule counts the text without the whitespace and invisible characters at either end.
  *
  * @remarks Off by default, since spaces count in a password.
  */
 const trimField = z.optional(
-	z.boolean().check(z.describe('Count the text with leading and trailing whitespace removed. Off by default.')),
+	z
+		.boolean()
+		.check(
+			z.describe('Count the text without the whitespace and invisible characters at either end. Off by default.'),
+		),
 );
 
 export const MinLengthRuleSchema = z.object({

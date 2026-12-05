@@ -3,12 +3,45 @@ export function isEmpty(value: unknown): boolean {
 }
 
 /**
+ * A character that shows no mark of its own: Unicode whitespace (`White_Space`) or a default-ignorable code point
+ * (`Default_Ignorable_Code_Point`), such as a zero-width space or joiner, a word joiner, a byte order mark, a soft
+ * hyphen, a bidi control, a variation selector or a Hangul filler.
+ *
+ * @remarks
+ * `Default_Ignorable_Code_Point` is Unicode's set of characters a renderer shows nothing for when it does not
+ * support them, so it holds the invisible format characters (`Cf`) and more (fillers, variation selectors), but
+ * not the `Cf` characters that do show a mark, such as U+0600 ARABIC NUMBER SIGN. `String.prototype.trim` strips
+ * whitespace and U+FEFF only, so a zero-width space passed as content.
+ */
+const INVISIBLE = /[\p{White_Space}\p{Default_Ignorable_Code_Point}]/u;
+
+/** A character that changes how the visible character before it shows: a variation selector or an emoji tag. */
+const MODIFIER = /[\p{Variation_Selector}\u{E0020}-\u{E007F}]/u;
+
+/**
+ * `text` without the invisible characters at either end: whitespace and default-ignorable code points.
+ *
+ * @remarks
+ * The characters inside the text stay, so a joiner inside an emoji sequence is content. At the end, the variation
+ * selectors and emoji tags that follow the last visible character stay too, as they are part of how it shows (the
+ * selector of `❤️`, the tags of a subdivision flag); one after an invisible character goes with it.
+ */
+export function trimInvisible(text: string): string {
+	const chars = Array.from(text);
+	const start = chars.findIndex((char) => !INVISIBLE.test(char));
+	if (start === -1) return '';
+	let end = chars.findLastIndex((char) => !INVISIBLE.test(char)) + 1;
+	while (end < chars.length && MODIFIER.test(chars[end])) end += 1;
+	return chars.slice(start, end).join('');
+}
+
+/**
  * Whether the `required` rule finds no answer.
  *
- * @remarks Whitespace-only text counts as empty here, and so does `false`: a required boolean must be `true`, as a
- * native required checkbox is `valueMissing` until it is ticked. Both hold only for `required` and the format rules
- * it lets skip: the `is_empty` constraint operator and relations keep {@link isEmpty}, so `false` is a value there,
- * and the submitted value is never trimmed.
+ * @remarks Text of only whitespace and invisible characters ({@link trimInvisible} leaves nothing) counts as empty
+ * here, and so does `false`: a required boolean must be `true`, as a native required checkbox is `valueMissing` until
+ * it is ticked. Both hold only for `required` and the format rules it lets skip: the `is_empty` constraint operator
+ * and relations keep {@link isEmpty}, so `false` is a value there, and the submitted value is never trimmed.
  */
 export const isBlank = (value: unknown): boolean =>
-	isEmpty(value) || value === false || (typeof value === 'string' && value.trim() === '');
+	isEmpty(value) || value === false || (typeof value === 'string' && trimInvisible(value) === '');

@@ -242,6 +242,66 @@ describe('whitespace-only text', () => {
 	});
 });
 
+describe('text of only whitespace and invisible characters', () => {
+	/** Zero-width space, non-joiner, joiner, BOM, word joiner, soft hyphen, Hangul filler, Mongolian vowel separator, next line. */
+	const invisible = ['​', '‌', '‍', '﻿', '⁠', '­', 'ㅤ', '᠎', '\u0085'];
+	const requiredName = [{ $type: 'input', name: 'name', rules: [{ $type: 'required' }, { $type: 'email' }] }];
+
+	test.each(invisible.map((char) => [`U+${char.codePointAt(0)?.toString(16).toUpperCase().padStart(4, '0')}`, char]))(
+		'is empty for the required rule: %s',
+		async (_, char) => {
+			const alone = await validateWith(requiredName, { name: char });
+			const mixed = await validateWith(requiredName, { name: ` ${char}\t${char} ` });
+
+			expect(alone.issues.name?.map((issue) => issue.type)).toEqual(['required']);
+			expect(mixed.issues.name?.map((issue) => issue.type)).toEqual(['required']);
+		},
+	);
+
+	test('is content for the required rule beside a visible character, as in an emoji sequence', async () => {
+		const required = [{ $type: 'input', name: 'name', rules: [{ $type: 'required' }] }];
+
+		const family = await validateWith(required, { name: '\u{1F468}‍\u{1F469}‍\u{1F467}' });
+		const padded = await validateWith(required, { name: '​x​' });
+
+		expect(family.issues).toEqual({});
+		expect(padded.issues).toEqual({});
+	});
+
+	test('a trimming length rule counts the text without invisible characters at either end', async () => {
+		const value = { bio: '​﻿ abc⁠ ‍' };
+
+		const tooShort = await validateWith(lengthField('bio', 'minLength', 4, true), value);
+		const fits = await validateWith(lengthField('bio', 'maxLength', 3, true), value);
+		const untrimmed = await validateWith(lengthField('bio', 'maxLength', 3), value);
+
+		expect(tooShort.issues.bio?.map((issue) => issue.type)).toEqual(['minLength']);
+		expect(fits.issues).toEqual({});
+		expect(untrimmed.issues.bio?.map((issue) => issue.type)).toEqual(['maxLength']);
+	});
+
+	test('a trimming length rule keeps a joiner inside an emoji sequence and the variation selector that ends one', async () => {
+		const family = '\u{1F468}‍\u{1F469}';
+		const heart = '❤️';
+		const text = { bio: `‍ ${family}${heart} ​` };
+		const length = family.length + heart.length;
+
+		const atMin = await validateWith(lengthField('bio', 'minLength', length, true), text);
+		const atMax = await validateWith(lengthField('bio', 'maxLength', length, true), text);
+
+		expect(atMin.issues).toEqual({});
+		expect(atMax.issues).toEqual({});
+	});
+
+	test('a trimming length rule drops a variation selector that follows only invisible characters', async () => {
+		const text = { bio: 'ab ️' };
+
+		const result = await validateWith(lengthField('bio', 'maxLength', 2, true), text);
+
+		expect(result.issues).toEqual({});
+	});
+});
+
 describe('the trim option of maxLength', () => {
 	test('counts the trimmed text only when the rule trims', async () => {
 		const padded = { code: '  abc  ' };
