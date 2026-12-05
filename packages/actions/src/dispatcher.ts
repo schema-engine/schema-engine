@@ -30,10 +30,17 @@ function isGroup<T extends ActionConfigBase>(entry: ActionSequenceEntry<T>): ent
  * @remarks
  * Read by `name` on any object and never by `instanceof Error`, which is false for an error created in another realm
  * (an iframe, a `vm` context). A dispatcher reports an action that throws one after its signal aborted as `cancelled`; an
- * action that catches errors itself calls this to rethrow that one, so it is cancelled and not a failure.
+ * action that catches errors itself calls this to rethrow that one, so it is cancelled and not a failure. A `name` that
+ * throws when it is read (an accessor, a proxy) makes the error no `AbortError`, so a hostile rejection is reported as the
+ * failure it is and never rejects the dispatch.
  */
 export function isAbortError(error: unknown): boolean {
-	return typeof error === 'object' && error !== null && 'name' in error && error.name === 'AbortError';
+	if (typeof error !== 'object' || error === null) return false;
+	try {
+		return 'name' in error && error.name === 'AbortError';
+	} catch {
+		return false;
+	}
 }
 
 function isCancellation(error: unknown, signal: AbortSignal): boolean {

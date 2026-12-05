@@ -2,7 +2,7 @@ import { runInNewContext } from 'node:vm';
 import { describe, expect, test, vi } from 'vitest';
 import * as z from 'zod/mini';
 import { parsed } from './parsed';
-import { ActionDispatcher } from '../src/dispatcher';
+import { ActionDispatcher, isAbortError } from '../src/dispatcher';
 import { createRegistry } from '@schema-engine/registry';
 import type { ActionConfigBase, ActionRegistration } from '../src/types';
 
@@ -155,6 +155,34 @@ describe('parallel action groups', () => {
 		controller.abort();
 
 		expect(await running).toMatchObject([{ actionId: 'wait', status: 'cancelled', cancellationRequested: true }]);
+	});
+
+	test('an error whose name throws when read is no AbortError, so the dispatch settles with a failed result', async () => {
+		const hostile = Object.defineProperty({}, 'name', {
+			get() {
+				throw new Error('name is unreadable');
+			},
+		});
+		const controller = new AbortController();
+		const { dispatcher, registry } = setup(
+			(_config, signal) =>
+				new Promise((_resolve, reject) => {
+					signal.addEventListener('abort', () => reject(hostile), { once: true });
+				}),
+		);
+
+		const running = dispatcher.dispatch({
+			actions: parsed(registry, [action('wait', 'wait')]),
+			trigger: 'submit',
+			context: {},
+			signal: controller.signal,
+		});
+		controller.abort();
+
+		expect(await running).toMatchObject([
+			{ actionId: 'wait', status: 'failed', cancellationRequested: true, cause: hostile },
+		]);
+		expect(isAbortError(hostile)).toBe(false);
 	});
 
 	test('filters disabled and mismatched actions within groups', async () => {

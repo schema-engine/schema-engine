@@ -214,7 +214,7 @@ occurred. Direct callers constructing `ActionRuntimeContext` must provide `signa
 declare function isAbortError(error: unknown): boolean;
 ```
 
-Whether `error` is an `AbortError`: an object whose `name` is `'AbortError'`, which is what `fetch` rejects with when its signal aborts. It reads the `name` and never `instanceof Error`, which is false for an error made in another realm (an iframe). The dispatcher uses it to give a handler that throws one after cancellation was requested the status `cancelled`. A handler that catches errors itself calls it to rethrow that one when `signal.aborted`, so the run is cancelled and not a failure.
+Whether `error` is an `AbortError`: an object whose `name` is `'AbortError'`, which is what `fetch` rejects with when its signal aborts. It reads the `name` and never `instanceof Error`, which is false for an error made in another realm (an iframe). The dispatcher uses it to give a handler that throws one after cancellation was requested the status `cancelled`. A handler that catches errors itself calls it to rethrow that one when `signal.aborted`, so the run is cancelled and not a failure. A `name` that throws when it is read makes the error no `AbortError`: that rejection is a failed result, and never rejects the dispatch.
 
 ## ActionSequenceEntry, ParsedAction and ParsedActionSequence
 
