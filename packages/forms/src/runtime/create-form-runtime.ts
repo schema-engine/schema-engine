@@ -138,7 +138,7 @@ type TriggerDetail = Pick<BuilderActionBaseContext, 'changed' | 'invalid' | 'fie
 
 /**
  * How a dispatch is narrowed and observed: the lane its runs wait in, which trigger items answer it, which of them it declines after superseding their earlier runs, a context built
- * earlier than the dispatch, and a callback for when its actions ended, before their results are reported.
+ * earlier than the dispatch, a callback for when its actions ended, before their results are reported, and the step whose actions answer.
  */
 interface TriggerScope {
 	readonly lane?: string;
@@ -146,6 +146,8 @@ interface TriggerScope {
 	readonly decline?: (item: TriggerItem) => boolean;
 	readonly context?: BuilderActionBaseContext;
 	readonly onDispatched?: () => void;
+	/** The step whose actions answer, when it is not the current one. */
+	readonly step?: string;
 }
 
 /** A command in flight, which a reset or an unmount revokes by replacing it. */
@@ -370,6 +372,18 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		return step ? collectStepFieldPaths(step, { ...container.getSnapshot().values }) : [];
 	}
 
+	/**
+	 * The id of the step that holds the field at `path`, or the current step when none does.
+	 *
+	 * @remarks
+	 * A field trigger answers for the step of the field, not the current one: a field that a step change unmounts leaves its
+	 * visit after the change, when the next step is current already.
+	 */
+	function stepOwning(path: string): string {
+		const values = { ...container.getSnapshot().values };
+		return config.steps.find((step) => collectStepFieldPaths(step, values).includes(path))?.id ?? progress.current;
+	}
+
 	function errorPaths(id: string): string[] {
 		const { errors } = container.getSnapshot();
 		return stepPaths(id).filter((path) => Object.hasOwn(errors, path));
@@ -438,12 +452,12 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	async function dispatchTrigger(
 		trigger: FormActionTrigger,
 		detail?: TriggerDetail,
-		{ lane, accept, decline, context, onDispatched }: TriggerScope = {},
+		{ lane, accept, decline, context, onDispatched, step }: TriggerScope = {},
 	): Promise<void> {
 		if (!mounted) return;
 		const { signal } = triggerAbort;
 		try {
-			const actions = collectStepActions(config, progress.current);
+			const actions = collectStepActions(config, step ?? progress.current);
 			if (!dispatcher.hasMatching(actions, trigger, accept)) return;
 			await dispatchActions(
 				{ actions, trigger, context: context ?? buildContext(undefined, detail), lane, accept, decline },
@@ -467,7 +481,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	 * which waits for a rule still pending (a debounced or asynchronous one) and records and shows nothing, whatever the form's
 	 * validation mode. The entries of `fields` that do not name the field are left alone before the wait, and the entries of
 	 * `validity: 'valid'` run only when the value is valid. A newer commit of the same field, a reset or an unmount ends the wait without a run. A rule that could not run is
-	 * logged and the value is not valid, since nothing says it passed. The lane is the field's path, so fields never wait on each other.
+	 * logged and the value is not valid, since nothing says it passed. The lane is the field's path, so fields never wait on each other. The actions are those of the step that holds the field, since a field that a step change unmounts commits after the change.
 	 */
 	async function dispatchCommit({
 		path,
@@ -478,7 +492,8 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		if (!mounted) return;
 		const { signal } = triggerAbort;
 		const ofField = (item: TriggerItem): boolean => matchesFields(item.fields, [path]);
-		if (!dispatcher.hasMatching(collectStepActions(config, progress.current), 'field_commit', ofField)) return;
+		const step = stepOwning(path);
+		if (!dispatcher.hasMatching(collectStepActions(config, step), 'field_commit', ofField)) return;
 		const turn = Symbol(path);
 		checking.set(path, turn);
 		try {
@@ -492,7 +507,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			await dispatchTrigger(
 				'field_commit',
 				{ field: { path, value, previous, valid, source } },
-				{ lane: path, accept: ofField, decline: (item) => item.validity === 'valid' && !valid },
+				{ lane: path, accept: ofField, decline: (item) => item.validity === 'valid' && !valid, step },
 			);
 		} finally {
 			if (checking.get(path) === turn) checking.delete(path);
@@ -509,7 +524,11 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		void dispatchTrigger(
 			'field_focus',
 			{ field: { path: event.path, value, previous: value, valid: undefined, source: event.source } },
-			{ lane: event.path, accept: (item) => matchesFields(item.fields, [event.path]) },
+			{
+				lane: event.path,
+				accept: (item) => matchesFields(item.fields, [event.path]),
+				step: stepOwning(event.path),
+			},
 		);
 	}
 

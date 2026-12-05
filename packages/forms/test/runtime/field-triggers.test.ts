@@ -354,3 +354,44 @@ describe('the validity of a commit', () => {
 		expect(ran('save')).toHaveLength(0);
 	});
 });
+
+describe('a field that a step change unmounts', () => {
+	const wizard = [
+		{
+			id: 'first',
+			title: 'First',
+			elements: [{ $type: 'text', name: 'name' }],
+			actions: [probe('first-save', ['field_commit'])],
+		},
+		{
+			id: 'second',
+			title: 'Second',
+			elements: [{ $type: 'text', name: 'nickname' }],
+			actions: [probe('second-save', ['field_commit'])],
+		},
+	];
+
+	test('commits to the actions of the step that owns it, not those of the step that is current by then', async () => {
+		const { runtime, ran } = setup({ steps: wizard, defaults: { name: '', nickname: '' } });
+
+		runtime.container.focus('name', { source: 'user' });
+		runtime.container.setValue('name', 'Ada');
+		expect(await runtime.next()).toBe('moved');
+		runtime.container.blur('name');
+		await vi.waitFor(() => expect(ran('first-save')).toHaveLength(1));
+		await tick();
+
+		expect(ran('second-save')).toHaveLength(0);
+		expect(ran('first-save')[0]?.field).toMatchObject({ path: 'name', value: 'Ada' });
+	});
+
+	test('a field of the current step still commits to its own step', async () => {
+		const { runtime, ran } = setup({ steps: wizard, defaults: { name: '', nickname: '' } });
+
+		visit(runtime, 'name', 'Ada');
+		await vi.waitFor(() => expect(ran('first-save')).toHaveLength(1));
+		await tick();
+
+		expect(ran('second-save')).toHaveLength(0);
+	});
+});
