@@ -171,6 +171,20 @@ describe('the changed paths of form_change', () => {
 		expect(ran('on-change')[0]?.changed).toContain('contacts.2');
 	});
 
+	test('an object key added or removed is listed as the leaf path, and its parent is not', async () => {
+		const { runtime, ran } = setup({
+			actions: [probe('on-change', ['form_change'])],
+			defaults: { address: { line1: 'a' }, contacts: [] },
+		});
+
+		runtime.container.setValue('address.line2', 'b');
+		await vi.waitFor(() => expect(ran('on-change')).toHaveLength(1));
+		runtime.container.setValue('address.line1', undefined);
+		await vi.waitFor(() => expect(ran('on-change')).toHaveLength(2));
+
+		expect(ran('on-change').map((run) => run.changed)).toEqual([['address.line2'], ['address.line1']]);
+	});
+
 	test('is absent from the context of every other trigger', async () => {
 		const { runtime, ran } = setup({ actions: [probe('on-reset', ['form_reset', 'form_mount'])] });
 
