@@ -376,14 +376,19 @@ describe('a press inside a field that has held back its leave while its row move
 		const blur = vi.spyOn(container, 'blur');
 		const heard = () =>
 			[
-				...focus.mock.calls.map(([path], index) => ({ at: focus.mock.invocationCallOrder[index], call: `focus ${path}` })),
-				...blur.mock.calls.map(([path], index) => ({ at: blur.mock.invocationCallOrder[index], call: `blur ${path}` })),
+				...focus.mock.calls.map(([path], index) => ({
+					at: focus.mock.invocationCallOrder[index],
+					call: `focus ${path}`,
+				})),
+				...blur.mock.calls.map(([path], index) => ({
+					at: blur.mock.invocationCallOrder[index],
+					call: `blur ${path}`,
+				})),
 			]
 				.toSorted((first, second) => (first.at ?? 0) - (second.at ?? 0))
 				.map(({ call }) => call);
 		return { container, blur, heard };
 	}
-
 
 	test.each([
 		['the next key', () => userEvent.keyboard('a')],
