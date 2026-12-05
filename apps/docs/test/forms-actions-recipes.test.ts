@@ -1,0 +1,270 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import * as actionsPackage from '@schema-engine/actions';
+import * as registryPackage from '@schema-engine/registry';
+import * as formsPackage from '@schema-engine/forms';
+import * as browserPackage from '@schema-engine/forms/browser';
+import * as radiantPackage from '@schema-engine/forms-radiant';
+import * as z from 'zod/mini';
+import { titledRunner } from './snippet-harness';
+
+const packages = {
+	'@schema-engine/actions': actionsPackage,
+	'@schema-engine/registry': registryPackage,
+	'@schema-engine/forms': formsPackage,
+	'@schema-engine/forms/browser': browserPackage,
+	'@schema-engine/forms-radiant': radiantPackage,
+	'zod/mini': z,
+};
+
+const pages = ['forms/getting-started', 'forms/actions'];
+
+interface Sent {
+	url: string;
+	method: string;
+	body: unknown;
+	signal: AbortSignal | undefined;
+}
+
+/**
+ * A `fetch` that records each request, answers `200` and rejects with an `AbortError` when the signal of a request aborts.
+ *
+ * @remarks A request for which `hold` is true never answers, so it stays in flight until its signal aborts.
+ */
+function recordFetch(hold: (request: Sent) => boolean = () => false) {
+	const sent: Sent[] = [];
+	const fetchMock = vi.fn((url: string, init: RequestInit = {}) => {
+		const request: Sent = {
+			url: String(url),
+			method: init.method ?? 'GET',
+			body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined,
+			signal: init.signal ?? undefined,
+		};
+		sent.push(request);
+		return new Promise<Response>((resolve, reject) => {
+			init.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), {
+				once: true,
+			});
+			if (!hold(request)) resolve(new Response(null, { status: 200 }));
+		});
+	});
+	vi.stubGlobal('fetch', fetchMock);
+	return { sent, to: (url: string) => sent.filter((request) => request.url === url) };
+}
+
+const mounted: Array<() => void> = [];
+
+/** The signup form of the page, mounted as a renderer would: the runtime, no host to draw it. */
+function mountSignup() {
+	const navigator = { sendBeacon: vi.fn((_url: string, _body: unknown) => true) };
+	const view = { show: vi.fn<(paths: readonly string[]) => void>(), hide: vi.fn<() => void>() };
+	type View = { show: (paths: readonly string[]) => void; hide: () => void };
+	const runner = titledRunner(pages, packages, { navigator, Blob });
+	const { createSignup } = runner.load('recipes-form.ts') as {
+		createSignup: (view: View) => {
+			engine: formsPackage.FormEngine;
+			signup: formsPackage.NormalizedFormConfig;
+		};
+	};
+	const { engine, signup } = createSignup(view);
+	const results: Array<{ trigger: string; actionIds: string[] }> = [];
+	const runtime = formsPackage.createFormRuntime({
+		engine,
+		config: signup,
+		host: { focus: () => {} },
+		onActionResults: (reported, trigger) => {
+			results.push({ trigger, actionIds: reported.map((result) => result.actionId) });
+		},
+	});
+	const unmount = runtime.mount();
+	mounted.push(unmount);
+	const visit = (path: string, value?: unknown, source: 'user' | 'program' = 'user') => {
+		runtime.container.focus(path, { source });
+		if (value !== undefined) runtime.container.setValue(path, value);
+		runtime.container.blur(path);
+	};
+	return { runtime, view, navigator, unmount, visit, results };
+}
+
+describe('forms/actions recipes', () => {
+	beforeEach(() => {
+		vi.useRealTimers();
+	});
+
+	afterEach(() => {
+		for (const unmount of mounted.splice(0)) unmount();
+		vi.unstubAllGlobals();
+	});
+
+	describe('track-field.ts', () => {
+		test('reports the field a user entered and the field a user committed, and never the value', async () => {
+			const { to } = recordFetch();
+			const { visit } = mountSignup();
+
+			visit('email', 'ada@example.com');
+
+			await vi.waitFor(() => expect(to('/api/analytics')).toHaveLength(2));
+			expect(to('/api/analytics').map((request) => request.body)).toEqual([
+				{ formId: 'signup', event: 'field_focus', field: 'email' },
+				{ formId: 'signup', event: 'field_commit', field: 'email', valid: true },
+			]);
+			expect(JSON.stringify(to('/api/analytics'))).not.toContain('ada@example.com');
+		});
+
+		test('says the committed value did not pass the rules of the field', async () => {
+			const { to } = recordFetch();
+			const { visit } = mountSignup();
+
+			visit('email', 'x');
+			await vi.waitFor(() => expect(to('/api/analytics')).toHaveLength(2));
+			visit('email', '');
+
+			await vi.waitFor(() => expect(to('/api/analytics')).toHaveLength(4));
+			expect(to('/api/analytics').at(-1)?.body).toEqual({
+				formId: 'signup',
+				event: 'field_commit',
+				field: 'email',
+				valid: false,
+			});
+		});
+
+		test('ignores focus the form moved itself, which is no signal about the user', async () => {
+			const { to } = recordFetch();
+			const { visit, results } = mountSignup();
+
+			visit('email', 'ada@example.com', 'program');
+
+			await vi.waitFor(() => expect(results.map((entry) => entry.trigger)).toContain('field_commit'));
+			expect(to('/api/analytics')).toEqual([]);
+		});
+	});
+
+	describe('save-field.ts', () => {
+		test('saves the value once, after the user left the field and it passed its rules', async () => {
+			const { to } = recordFetch();
+			const { visit } = mountSignup();
+
+			visit('email', 'a@example.com');
+			visit('email', 'ada@example.com');
+
+			await vi.waitFor(() => expect(to('/api/profile')).toHaveLength(1), { timeout: 2000 });
+			expect(to('/api/profile')[0]).toMatchObject({ method: 'PATCH', body: { email: 'ada@example.com' } });
+		});
+
+		test('saves nothing when the newest commit does not pass, and the earlier value is not saved either', async () => {
+			const { to } = recordFetch();
+			const { visit } = mountSignup();
+
+			visit('email', 'ada@example.com');
+			await vi.waitFor(() => expect(to('/api/analytics')).toHaveLength(2));
+			visit('email', '');
+			await vi.waitFor(() => expect(to('/api/analytics')).toHaveLength(4));
+			await new Promise((resolve) => setTimeout(resolve, 600));
+
+			expect(to('/api/profile')).toEqual([]);
+		});
+	});
+
+	describe('error-summary.ts', () => {
+		test('shows the failing paths when Next is refused, and hides the summary when the step changes', async () => {
+			recordFetch();
+			const { runtime, view } = mountSignup();
+
+			expect(await runtime.next()).toBe('invalid');
+			await vi.waitFor(() => expect(view.show).toHaveBeenCalledWith(['email']));
+			expect(view.hide).not.toHaveBeenCalled();
+
+			runtime.container.setValue('email', 'ada@example.com');
+			expect(await runtime.next()).toBe('moved');
+			await vi.waitFor(() => expect(view.hide).toHaveBeenCalledTimes(1));
+		});
+
+		test('shows the failing paths when a submit is refused, and hides the summary when one starts', async () => {
+			recordFetch();
+			const { runtime, view } = mountSignup();
+			runtime.container.setValue('email', 'ada@example.com');
+			expect(await runtime.next()).toBe('moved');
+			view.hide.mockClear();
+
+			expect(await runtime.submit()).toBe('invalid');
+			await vi.waitFor(() => expect(view.show).toHaveBeenCalledWith(['name']));
+			expect(view.hide).not.toHaveBeenCalled();
+
+			runtime.container.setValue('name', 'Ada');
+			expect(await runtime.submit()).toBe('submitted');
+			await vi.waitFor(() => expect(view.hide).toHaveBeenCalledTimes(1));
+		});
+	});
+
+	describe('clear-draft.ts', () => {
+		test('deletes the draft once when the form is reset', async () => {
+			const { to } = recordFetch();
+			const { runtime } = mountSignup();
+
+			runtime.container.reset();
+
+			await vi.waitFor(() => expect(to('/api/profile')).toHaveLength(1));
+			expect(to('/api/profile')[0]?.method).toBe('DELETE');
+			await new Promise((resolve) => setTimeout(resolve, 50));
+			expect(to('/api/profile')).toHaveLength(1);
+		});
+
+		test('drops the save that still waits for its debounce, so the draft is not written back', async () => {
+			const { to } = recordFetch();
+			const { runtime, visit } = mountSignup();
+
+			visit('email', 'ada@example.com');
+			runtime.container.reset();
+			await new Promise((resolve) => setTimeout(resolve, 600));
+
+			expect(to('/api/profile').map((request) => request.method)).toEqual(['DELETE']);
+		});
+
+		test('aborts the save in flight, which passes its signal to fetch, before the delete is sent', async () => {
+			const { to } = recordFetch((request) => request.method === 'PATCH');
+			const { runtime, visit } = mountSignup();
+
+			visit('email', 'ada@example.com');
+			await vi.waitFor(() => expect(to('/api/profile')).toHaveLength(1), { timeout: 2000 });
+			const patch = to('/api/profile')[0]!;
+			expect(patch.method).toBe('PATCH');
+			expect(patch.signal?.aborted).toBe(false);
+
+			runtime.container.reset();
+
+			expect(patch.signal?.aborted).toBe(true);
+			await vi.waitFor(() =>
+				expect(to('/api/profile').map((request) => request.method)).toEqual(['PATCH', 'DELETE']),
+			);
+		});
+	});
+
+	describe('report-abandoned.ts', () => {
+		test('sends a beacon when a form the user touched unmounts', async () => {
+			recordFetch();
+			const { navigator, unmount, visit } = mountSignup();
+			visit('email', 'ada@example.com');
+
+			unmount();
+
+			await vi.waitFor(() => expect(navigator.sendBeacon).toHaveBeenCalledTimes(1));
+			const [url, body] = navigator.sendBeacon.mock.calls[0]!;
+			expect(url).toBe('/api/abandoned');
+			expect(JSON.parse(await (body as Blob).text())).toEqual({
+				formId: 'signup',
+				stepId: 'account',
+				interactions: 1,
+			});
+		});
+
+		test('sends nothing for a form nobody used', async () => {
+			recordFetch();
+			const { navigator, unmount, results } = mountSignup();
+
+			unmount();
+			await new Promise((resolve) => setTimeout(resolve, 50));
+
+			expect(navigator.sendBeacon).not.toHaveBeenCalled();
+			expect(results.map((entry) => entry.trigger)).not.toContain('form_unmount');
+		});
+	});
+});

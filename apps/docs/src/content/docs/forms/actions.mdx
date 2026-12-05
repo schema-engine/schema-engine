@@ -127,44 +127,7 @@ The `submit` action returns its `redirectUrl` in its result. Once the whole subm
 
 A field's `focus` and `commit` reach the runtime from the container, so a renderer must report focus to it (see [the renderer-author runtime page](/docs/renderer-authors/runtime)); Forms React does.
 
-#### Save a field to the server on commit
-
-```ts title="save-field.ts"
-import * as z from 'zod/mini';
-import { defineAction, type ActionConfigBase } from '@schema-engine/actions';
-import type { BuilderActionBaseContext, FormActionTrigger } from '@schema-engine/forms';
-
-const defineFormAction = defineAction<BuilderActionBaseContext, FormActionTrigger>();
-
-interface SaveFieldConfig extends ActionConfigBase<'save_field'> {
-	endpoint: string;
-}
-
-export const saveFieldAction = defineFormAction<SaveFieldConfig>({
-	$type: 'save_field',
-	schema: z.object({ endpoint: z.string() }),
-	metadata: { name: 'Save field', defaultTriggers: ['field_commit'] },
-	execute: async ({ config, field, fetch, signal }) => {
-		if (!field) return { success: true };
-		const response = await fetch(config.endpoint, {
-			method: 'PATCH',
-			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ [field.path]: field.value }),
-			signal,
-		});
-		return response.ok ? { success: true } : { success: false, error: `The save returned ${response.status}.` };
-	},
-});
-
-export const saveEmail = {
-	id: 'save-email',
-	$type: 'save_field',
-	endpoint: '/api/profile',
-	triggers: [{ trigger: 'field_commit', fields: ['email', 'contacts.*.email'], validity: 'valid', debounce: 300 }],
-};
-```
-
-The entry runs once the user leaves `email` or an email of a row with a changed value, and only when that value passes its rules. The `fetch` is the engine's, so a same-origin request carries the CSRF token.
+The [recipes](#recipes) at the end of the page use each of these triggers.
 
 ### Submit lifecycle
 
@@ -292,3 +255,246 @@ export async function guard(context: BuilderActionBaseContext): Promise<ActionEx
 ```
 
 `context.isValid` is true while no validation error is recorded, so it is true on a pristine form even with an empty required field. `context.form.checkValidity()` validates the current values and resolves to whether the whole form passes. It records and shows no errors, and only the actions that call it pay for the validation. `context.form.validate()` validates, shows the errors and resolves `{ outcome: 'passed' | 'invalid' | 'overtaken' }`. See [Validity](/docs/forms/form-state#validity) for the three reads.
+
+## Recipes
+
+Each recipe is a custom action of the kind [Creating custom actions](#creating-custom-actions) shows, plus the entry that lists its triggers. They share one signup form, which the last recipe assembles and which a test of this page runs, so the snippets cannot drift from the API. Every request goes through `context.fetch`, the engine's, so a same-origin unsafe request carries the CSRF token.
+
+### Save a field on commit
+
+`field_commit` runs once the user leaves a field whose value changed. With `validity: 'valid'` the entry runs only for a value that passes the field's rules, and with `debounce` only for the last of several commits:
+
+```ts title="save-field.ts"
+import * as z from 'zod/mini';
+import { defineAction, type ActionConfigBase } from '@schema-engine/actions';
+import type { BuilderActionBaseContext, FormActionTrigger } from '@schema-engine/forms';
+
+const defineFormAction = defineAction<BuilderActionBaseContext, FormActionTrigger>();
+
+interface SaveFieldConfig extends ActionConfigBase<'save_field'> {
+	endpoint: string;
+}
+
+export const saveFieldAction = defineFormAction<SaveFieldConfig>({
+	$type: 'save_field',
+	schema: z.object({ endpoint: z.string() }),
+	metadata: { name: 'Save field', defaultTriggers: ['field_commit'] },
+	execute: async ({ config, field, fetch, signal }) => {
+		if (!field) return { success: true };
+		const response = await fetch(config.endpoint, {
+			method: 'PATCH',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ [field.path]: field.value }),
+			signal,
+		});
+		return response.ok ? { success: true } : { success: false, error: `The save returned ${response.status}.` };
+	},
+});
+
+export const saveEmail = {
+	id: 'save-email',
+	$type: 'save_field',
+	endpoint: '/api/profile',
+	triggers: [{ trigger: 'field_commit', fields: ['email', 'contacts.*.email'], validity: 'valid', debounce: 300 }],
+} as const;
+```
+
+The entry runs once the user leaves `email` or an email of a row with a changed value, and only when that value passes its rules.
+
+### Track fields with field_focus and field_commit
+
+An analytics entry answers both field triggers and reads `context.field`. `field.source` says whether the user chose to enter the field (`'user'`) or the form moved focus itself (`'program'`: the first error after a failed submit, `setFocus`, a row that was just added), and only the first is a signal about the user. `valid` is `undefined` on `field_focus` and says on `field_commit` whether the value passed the field's rules. The event names the field and never its value, so the collector holds no personal data:
+
+```ts title="track-field.ts"
+import * as z from 'zod/mini';
+import { defineAction, type ActionConfigBase } from '@schema-engine/actions';
+import type { BuilderActionBaseContext, FormActionTrigger } from '@schema-engine/forms';
+
+const defineFormAction = defineAction<BuilderActionBaseContext, FormActionTrigger>();
+
+interface TrackFieldConfig extends ActionConfigBase<'track_field'> {
+	endpoint: string;
+}
+
+export const trackFieldAction = defineFormAction<TrackFieldConfig>({
+	$type: 'track_field',
+	schema: z.object({ endpoint: z.string() }),
+	metadata: { name: 'Track field', defaultTriggers: ['field_focus', 'field_commit'] },
+	execute: async ({ config, trigger, field, formId, fetch, signal }) => {
+		if (!field || field.source === 'program') return { success: true };
+		const response = await fetch(config.endpoint, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ formId, event: trigger, field: field.path, valid: field.valid }),
+			keepalive: true,
+			signal,
+		});
+		return response.ok
+			? { success: true }
+			: { success: false, error: `The collector returned ${response.status}.` };
+	},
+});
+
+export const trackFields = {
+	id: 'track',
+	$type: 'track_field',
+	endpoint: '/api/analytics',
+	triggers: ['field_focus', 'field_commit'],
+} as const;
+```
+
+A field of a row has its row index in `field.path` (`contacts.1.email`), so a collector that counts fields by name groups them first. Each field has its own lane, so a slow collector never holds the event of another field. Add `fields` to the item to track some fields only, such as `{ trigger: 'field_commit', fields: ['email', 'contacts.*.email'] }`.
+
+### Show an error summary on form_submit_invalid and step_invalid
+
+A refused submit or Next runs no `form_submit_start` or `step_change`, so an entry that must react to the refusal answers `form_submit_invalid` or `step_invalid`. `context.invalid` lists the failing paths, and is empty when validation could not run. The summary itself is the app's: the action takes the functions that show and hide it, so the words and their translation stay with the app that owns them. A second entry of the same action hides it when a submit starts or the step changes:
+
+```ts title="error-summary.ts"
+import * as z from 'zod/mini';
+import { defineAction, type ActionConfigBase } from '@schema-engine/actions';
+import type { BuilderActionBaseContext, FormActionTrigger } from '@schema-engine/forms';
+
+const defineFormAction = defineAction<BuilderActionBaseContext, FormActionTrigger>();
+
+/** Where an app shows its summary: `show` gets the paths that failed, none when validation could not run. */
+export interface ErrorSummaryView {
+	show: (paths: readonly string[]) => void;
+	hide: () => void;
+}
+
+interface ErrorSummaryConfig extends ActionConfigBase<'error_summary'> {
+	hide?: boolean;
+}
+
+export const errorSummaryAction = (view: ErrorSummaryView) =>
+	defineFormAction<ErrorSummaryConfig>({
+		$type: 'error_summary',
+		schema: z.object({ hide: z.optional(z.boolean()) }),
+		metadata: { name: 'Error summary', defaultTriggers: ['form_submit_invalid', 'step_invalid'] },
+		execute: ({ config, invalid }) => {
+			if (config.hide) view.hide();
+			else view.show(invalid ?? []);
+			return { success: true };
+		},
+	});
+
+export const summaryEntries = [
+	{ id: 'summary', $type: 'error_summary', triggers: ['form_submit_invalid', 'step_invalid'] },
+	{ id: 'summary-hide', $type: 'error_summary', hide: true, triggers: ['form_submit_start', 'step_change'] },
+] as const;
+```
+
+Neither trigger is awaited, so a slow `show` never holds the form's lock. `se-action-submit-invalid` of the Radiant renderer fires on the same outcomes as `form_submit_invalid`, and Forms React has no such event: the trigger is the one way that works in both.
+
+### Clear a server draft on form_reset
+
+A reset fires `form_reset` once, whoever made it: the `reset` action, `useFormContext().reset`, a native reset button or `container.reset()`. The `reset` action removes the draft of the browser storage only when it runs, so a draft that lives on a server needs an entry of its own. The reset has already cancelled what was in flight: it drops a debounced `field_commit` or `form_change` that was still waiting and aborts the signal of the runs that had started. A save that passes its `signal` to `fetch`, as the recipe above does, therefore stops before the delete is sent:
+
+```ts title="clear-draft.ts"
+import * as z from 'zod/mini';
+import { defineAction, type ActionConfigBase } from '@schema-engine/actions';
+import type { BuilderActionBaseContext, FormActionTrigger } from '@schema-engine/forms';
+
+const defineFormAction = defineAction<BuilderActionBaseContext, FormActionTrigger>();
+
+interface ClearDraftConfig extends ActionConfigBase<'clear_draft'> {
+	endpoint: string;
+}
+
+export const clearDraftAction = defineFormAction<ClearDraftConfig>({
+	$type: 'clear_draft',
+	schema: z.object({ endpoint: z.string() }),
+	metadata: { name: 'Clear the server draft', defaultTriggers: ['form_reset'] },
+	execute: async ({ config, fetch, signal }) => {
+		const response = await fetch(config.endpoint, { method: 'DELETE', signal });
+		return response.ok ? { success: true } : { success: false, error: `The delete returned ${response.status}.` };
+	},
+});
+
+export const clearDraft = {
+	id: 'clear-draft',
+	$type: 'clear_draft',
+	endpoint: '/api/profile',
+	triggers: ['form_reset'],
+} as const;
+```
+
+A reset is no `form_change`, so an entry that saves on `form_change` never writes the defaults back over the draft this entry just deleted. A save that ignores its `signal` can still land after the delete: pass the signal on.
+
+### Report an abandoned form on form_unmount
+
+`form_unmount` runs when the form goes away, after the runtime started the debounced runs that were waiting and before the unmount aborts the triggers in flight. Its actions get a signal the unmount does not abort and nothing waits for them, so a request that must outlive the page goes through `navigator.sendBeacon`, which the browser sends after the page is gone. `metadata.userInteractions` counts the touched fields and the submissions, so a form nobody used reports nothing:
+
+```ts title="report-abandoned.ts"
+import * as z from 'zod/mini';
+import { defineAction, type ActionConfigBase } from '@schema-engine/actions';
+import type { BuilderActionBaseContext, FormActionTrigger } from '@schema-engine/forms';
+
+const defineFormAction = defineAction<BuilderActionBaseContext, FormActionTrigger>();
+
+interface ReportAbandonedConfig extends ActionConfigBase<'report_abandoned'> {
+	endpoint: string;
+}
+
+export const reportAbandonedAction = defineFormAction<ReportAbandonedConfig>({
+	$type: 'report_abandoned',
+	schema: z.object({ endpoint: z.string() }),
+	metadata: { name: 'Report an abandoned form', defaultTriggers: ['form_unmount'] },
+	execute: ({ config, formId, stepId, metadata }) => {
+		if (metadata.userInteractions === 0) return { success: true };
+		const body = new Blob([JSON.stringify({ formId, stepId, interactions: metadata.userInteractions })], {
+			type: 'application/json',
+		});
+		return navigator.sendBeacon(config.endpoint, body)
+			? { success: true }
+			: { success: false, error: 'The browser did not queue the beacon.' };
+	},
+});
+
+export const reportAbandoned = {
+	id: 'abandoned',
+	$type: 'report_abandoned',
+	endpoint: '/api/abandoned',
+	triggers: ['form_unmount'],
+} as const;
+```
+
+The results of a `form_unmount` entry never reach `onActionResults`, since the form is gone. React's StrictMode and a DOM move of a Radiant form also unmount, so the receiving end must read the report as "may have been left", and not as the form being gone for good. A closed or reloaded page is no unmount of the form: listen to `pagehide` for that.
+
+### Put them in a form
+
+The engine registers the actions and the form lists the entries. The summary view is an argument, so the app passes the one that writes into its own markup:
+
+```ts title="recipes-form.ts"
+import { engine as base } from './actions-engine';
+import { clearDraft, clearDraftAction } from './clear-draft';
+import { errorSummaryAction, summaryEntries, type ErrorSummaryView } from './error-summary';
+import { reportAbandoned, reportAbandonedAction } from './report-abandoned';
+import { saveEmail, saveFieldAction } from './save-field';
+import { trackFieldAction, trackFields } from './track-field';
+
+export function createSignup(view: ErrorSummaryView) {
+	const engine = base.extend({
+		actions: [saveFieldAction, trackFieldAction, errorSummaryAction(view), clearDraftAction, reportAbandonedAction],
+	});
+	const signup = engine.defineForm({
+		id: 'signup',
+		steps: [
+			{
+				id: 'account',
+				title: 'Account',
+				elements: [
+					{ $type: 'input', id: 'email', name: 'email', label: 'Email', rules: [{ $type: 'required' }] },
+				],
+			},
+			{
+				id: 'profile',
+				title: 'Profile',
+				elements: [{ $type: 'input', id: 'name', name: 'name', label: 'Name', rules: [{ $type: 'required' }] }],
+			},
+		],
+		actions: [saveEmail, trackFields, ...summaryEntries, clearDraft, reportAbandoned],
+	});
+	return { engine, signup };
+}
+```
