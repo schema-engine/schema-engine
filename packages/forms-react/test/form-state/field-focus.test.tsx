@@ -1,11 +1,16 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { describe, expect, test, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { userEvent } from 'vitest/browser';
 import type { FormFieldEvent } from '@schema-engine/forms/state-container';
-import { useFormContext, useFormField } from '@/hooks/form-state';
+import { useFieldArray, useFormContext, useFormField } from '@/hooks/form-state';
+import { createFormEngine } from '@schema-engine/forms';
+import { ArrayElementRegistration } from '@/components/schema-engine/forms/inputs/form-array-elements.registration';
+import { InputElementRegistration } from '@/components/schema-engine/forms/inputs/form-input.registration';
 import { ContainerHarness, createTestContainer } from '../utils/container-harness';
+
+const engine = createFormEngine({ elements: [InputElementRegistration, ArrayElementRegistration] });
 
 /** A field of two controls and a popup rendered in a portal, under one root that holds the field's `focusProps`. */
 function Cluster({ onFocus, onBlur }: { onFocus?: () => void; onBlur?: () => void }) {
@@ -256,5 +261,125 @@ describe('the source of a focus', () => {
 			{ type: 'focus', path: 'topics', source: 'user' },
 			{ type: 'commit', path: 'topics', value: ['a'], previous: [], source: 'user' },
 		]);
+	});
+});
+
+/** A row of a list, keyed by its row id, so its control stays while the row's path changes. */
+function ContactRow({ path }: { path: string }) {
+	const { fieldProps, focusProps } = useFormField({ $type: 'input', name: path, id: path }, { controlled: true });
+	return (
+		<div {...focusProps}>
+			<input aria-label={path} {...fieldProps} />
+		</div>
+	);
+}
+
+function Contacts() {
+	const { fields } = useFieldArray('contacts');
+	return (
+		<>
+			{fields.map((field, index) => (
+				<ContactRow key={field.id} path={`contacts.${index}.email`} />
+			))}
+		</>
+	);
+}
+
+describe('a field whose row moved while the user was in it', () => {
+	test("is left by its current path, so the blur and the commit are the survivor's", async () => {
+		const container = createTestContainer({
+			defaults: { contacts: [{ email: 'a@a.a' }, { email: 'b@b.b' }] },
+			elements: [
+				engine.validateElement({
+					$type: 'arrayElements',
+					name: 'contacts',
+					elements: [{ $type: 'input', name: 'email' }],
+				}),
+			],
+		});
+		const events: FormFieldEvent[] = [];
+		container.subscribeFieldEvents((event) => events.push(event));
+		render(
+			<ContainerHarness container={container}>
+				<Contacts />
+				<Outside />
+			</ContainerHarness>,
+		);
+
+		await userEvent.click(screen.getByLabelText('contacts.1.email'));
+		await act(async () => container.fieldArray('contacts').remove(0));
+		expect(screen.getByLabelText('contacts.0.email')).toHaveFocus();
+		container.setValue('contacts.0.email', 'b@b.bb');
+		await userEvent.click(screen.getByLabelText('Outside'));
+
+		expect(events).toEqual([
+			{ type: 'focus', path: 'contacts.1.email', source: 'user' },
+			{ type: 'commit', path: 'contacts.0.email', value: 'b@b.bb', previous: 'b@b.b', source: 'user' },
+		]);
+		expect(container.getSnapshot().touched).toEqual({ 'contacts.0.email': true });
+	});
+});
+
+describe('a focus a field redirected before it settled', () => {
+	test('is not closed by the native event of the field it left', async () => {
+		const container = createTestContainer({
+			defaults: { topics: [], rival: '' },
+			elements: [
+				{ $type: 'input', name: 'topics', id: 'topics' },
+				{ $type: 'input', name: 'rival', id: 'rival' },
+			],
+		});
+		const order: string[] = [];
+		const focus = container.focus.bind(container);
+		const blur = container.blur.bind(container);
+		container.focus = (path, options) => (order.push(`focus ${path}`), focus(path, options));
+		container.blur = (path) => (order.push(`blur ${path}`), blur(path));
+		render(
+			<ContainerHarness container={container}>
+				<div
+					onFocus={(event) => {
+						if (event.target === screen.getByLabelText('First')) screen.getByLabelText('Rival').focus();
+					}}
+				>
+					<Cluster />
+				</div>
+				<Rival />
+				<Outside />
+			</ContainerHarness>,
+		);
+
+		await userEvent.click(screen.getByLabelText('First'));
+
+		expect(screen.getByLabelText('Rival')).toHaveFocus();
+		expect(order).toEqual(['blur topics', 'focus rival']);
+
+		await userEvent.click(screen.getByLabelText('Outside'));
+		expect(order).toEqual(['blur topics', 'focus rival', 'blur rival']);
+	});
+});
+
+describe('a form that unmounts', () => {
+	test('hears nothing more of focus, and tells no field of it', async () => {
+		const onBlur = vi.fn();
+		const container = createTestContainer({
+			defaults: { topics: [] },
+			elements: [{ $type: 'input', name: 'topics', id: 'topics' }],
+		});
+		const blur = vi.spyOn(container, 'blur');
+		const view = render(
+			<ContainerHarness container={container}>
+				<Cluster onBlur={onBlur} />
+			</ContainerHarness>,
+		);
+		const outside = document.createElement('input');
+		document.body.append(outside);
+
+		await userEvent.click(screen.getByLabelText('First'));
+		view.unmount();
+		outside.focus();
+
+		expect(onBlur).not.toHaveBeenCalled();
+		expect(blur).not.toHaveBeenCalled();
+		outside.remove();
 	});
 });

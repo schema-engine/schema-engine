@@ -18,7 +18,11 @@ import {
 export type FieldBinding =
 	{ readonly mode: 'controlled' } | { readonly mode: 'uncontrolled'; readonly rendered: unknown };
 
-/** What a field tells its application about a visit: its `onFocus` and `onBlur` options, which the registry calls after the form has heard. */
+/**
+ * What a field tells its application about a visit: its `onFocus` and `onBlur` options, which the registry calls after the form has heard.
+ *
+ * @remarks The object is the field's identity: one per field, the same while the field's path changes with its row, so the registry follows the field to its new path.
+ */
 export interface FieldVisitListener {
 	onFocus: () => void;
 	onBlur: () => void;
@@ -29,6 +33,17 @@ export interface FieldVisitListener {
  * module that reads a native control, writes it back and reports what the browser says about it.
  */
 export interface FieldRegistry {
+	/**
+	 * Starts listening to the `focusin` of `document` for the form, which is the one listener it has; returns the function that stops it.
+	 *
+	 * @remarks
+	 * It is installed when the form mounts, before any focus, so the first focus of a form whose React root is
+	 * the document itself is settled too: a listener added during the dispatch of an event on the document is
+	 * not run for that event. Stopping drops the open visit without telling the form or its fields, which are
+	 * gone with it. Calling it again for the same registry replaces the earlier listening, so a mount that
+	 * StrictMode repeats is safe.
+	 */
+	mount(document: Document): () => void;
 	/**
 	 * Records a control of `path`; returns the function that removes that control.
 	 *
@@ -52,7 +67,9 @@ export interface FieldRegistry {
 	 * an element that is no field's. A move to another field leaves the one before (`blur`, and the field's
 	 * `onBlur`) and then enters the next (`focus`, `onFocus`), so the form always hears them in that order. The
 	 * source of the focus is `'program'` while the registry itself is moving focus (`focus`, `focusFirst`,
-	 * `focusWithin`), and `'user'` otherwise.
+	 * `focusWithin`), and `'user'` otherwise. An event that is not about the element focused when it reaches the
+	 * document is stale, as when an ancestor's `onFocus` moved focus on before the event got there, and settles
+	 * nothing.
 	 */
 	claim(path: string, event: Event, listener: FieldVisitListener): void;
 	/**
@@ -83,9 +100,13 @@ interface Registration {
 	readonly binding: FieldBinding;
 }
 
-/** The field React is in, and whether the form has heard it: a blur can be the first the form hears of a visit that began before it hydrated. */
+/**
+ * The field React is in, and whether the form has heard it: a blur can be the first the form hears of a visit that began before it hydrated.
+ *
+ * @remarks `path` is where the field is now: the field reports it with each event it hears, since a row operation by code moves the field with its row.
+ */
 interface Visit {
-	readonly path: string;
+	path: string;
 	readonly listener: FieldVisitListener;
 	readonly entered: boolean;
 }
@@ -186,31 +207,22 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 		listener.onFocus();
 	};
 
-	/** Decides where focus went, once every field it bubbled through has had its say. */
+	/**
+	 * Decides where focus went, once every field it bubbled through has had its say.
+	 *
+	 * @remarks The event is stale when its target is no longer the focused element, because a handler moved focus before the event reached the document: the move has settled, or will, with its own event.
+	 */
 	const settleFocus = (event: Event): void => {
+		if (event.target !== listening?.activeElement) return;
 		const claim = claimed?.event === event ? claimed : undefined;
 		claimed = undefined;
 		if (visit && visit.path !== claim?.path) leave(visit);
 		if (claim && !visit?.entered) enter(claim.path, claim.listener);
-		if (!visit) stopListening();
 	};
 
-	/**
-	 * Listens for the document's `focusin` while the form is in a field, which is the one listener of the form.
-	 *
-	 * @remarks The target is a node of the document that settles the event; it is attached while React is still handling the event, before the event reaches the document.
-	 */
-	const listenToDocument = (target: EventTarget | null): void => {
-		const document = target instanceof Node ? target.ownerDocument : null;
-		if (!document || listening === document) return;
-		stopListening();
-		listening = document;
-		document.addEventListener('focusin', settleFocus);
-	};
-
-	const stopListening = (): void => {
-		listening?.removeEventListener('focusin', settleFocus);
-		listening = undefined;
+	/** Follows the field to the path it reports, when it is the one the visit is in. */
+	const follow = (path: string, listener: FieldVisitListener): void => {
+		if (visit?.listener === listener) visit.path = path;
 	};
 
 	const writeBack = (): void => {
@@ -240,6 +252,18 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 	};
 
 	return {
+		mount(document) {
+			listening?.removeEventListener('focusin', settleFocus);
+			listening = document;
+			document.addEventListener('focusin', settleFocus);
+			return () => {
+				if (listening !== document) return;
+				document.removeEventListener('focusin', settleFocus);
+				listening = undefined;
+				visit = undefined;
+				claimed = undefined;
+			};
+		},
 		register(path, element, binding) {
 			const registration: Registration = { element, binding };
 			controls.set(path, [...(controls.get(path) ?? []), registration]);
@@ -268,17 +292,17 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 			reportNative(path);
 		},
 		claim(path, event, listener) {
+			follow(path, listener);
 			claimed = { path, event, listener };
-			listenToDocument(event.target);
 		},
 		release(path, next, listener) {
+			follow(path, listener);
 			if (visit && visit.path !== path) return;
 			const document = next instanceof Node ? next.ownerDocument : null;
 			const stays = document !== null && next instanceof Node && next.isConnected && next !== document.body;
 			if (!stays) return leave(visit ?? { path, listener, entered: false });
 			if (visit) return;
 			visit = { path, listener, entered: false };
-			listenToDocument(next);
 		},
 		reportNative,
 		inspect(path) {

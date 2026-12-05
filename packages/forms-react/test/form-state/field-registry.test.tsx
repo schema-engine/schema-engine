@@ -48,11 +48,12 @@ describe('the field registry', () => {
 		});
 		const name = control();
 		const email = control();
-		const listener = { onFocus: () => undefined, onBlur: () => undefined };
+		const stop = registry.mount(document);
 		for (const [path, element] of [
 			['name', name],
 			['email', email],
 		] as const) {
+			const listener = { onFocus: () => undefined, onBlur: () => undefined };
 			element.addEventListener('focusin', (event) => registry.claim(path, event, listener));
 			element.addEventListener('focusout', (event) =>
 				registry.release(path, (event as FocusEvent).relatedTarget, listener),
@@ -67,5 +68,6 @@ describe('the field registry', () => {
 		email.focus();
 
 		expect(sources).toEqual(['name:program', 'email:program', 'name:program', 'email:user']);
+		stop();
 	});
 });

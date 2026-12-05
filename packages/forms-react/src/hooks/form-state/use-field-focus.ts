@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFormStateContext } from './context.js';
 import type { FieldVisitListener } from './field-registry.js';
 import type { FieldFocusProps } from './types.js';
@@ -16,7 +16,9 @@ export interface FieldFocusHandlers {
  * Spread on the element that holds the field's controls, since React's `onFocus` and `onBlur` bubble. The field
  * only reports what it heard: the form's field registry owns which field React is in, so a move between two
  * fields is always the blur of the first and then the focus of the second, and a move between two controls of
- * one field, or into a popup it renders in a portal (whose events reach its React ancestors), is neither.
+ * one field, or into a popup it renders in a portal (whose events reach its React ancestors), is neither. The
+ * listener it hands the registry is the field's identity and outlives a change of its path, so a field that
+ * moves with its row is still the one the user is in.
  */
 export function useFieldFocus(path: string, handlers: FieldFocusHandlers): FieldFocusProps {
 	const { fields } = useFormStateContext();
@@ -25,14 +27,15 @@ export function useFieldFocus(path: string, handlers: FieldFocusHandlers): Field
 		heard.current = handlers;
 	});
 
-	return useMemo(() => {
-		const listener: FieldVisitListener = {
-			onFocus: () => heard.current.onFocus?.(),
-			onBlur: () => heard.current.onBlur?.(),
-		};
-		return {
+	const [listener] = useState<FieldVisitListener>(() => ({
+		onFocus: () => heard.current.onFocus?.(),
+		onBlur: () => heard.current.onBlur?.(),
+	}));
+	return useMemo(
+		() => ({
 			onFocus: (event) => fields.claim(path, event.nativeEvent, listener),
 			onBlur: (event) => fields.release(path, event.relatedTarget, listener),
-		};
-	}, [fields, path]);
+		}),
+		[fields, path, listener],
+	);
 }
