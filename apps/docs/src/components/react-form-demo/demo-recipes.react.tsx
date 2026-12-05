@@ -141,7 +141,6 @@ function DemoWizardActions() {
 				className={`rui-button rui-button--${variant === 'minimal' ? 'ghost' : 'outline'} rui-button--md`}
 				onClick={navigation.goToPreviousStep}
 				disabled={navigation.isFirstStep}
-				aria-label={labels.previousAriaLabel}
 			>
 				{labels.previous}
 			</button>
@@ -157,7 +156,6 @@ function DemoWizardActions() {
 						type="submit"
 						className="rui-button rui-button--filled rui-button--md"
 						disabled={form.isSubmitting}
-						aria-label={labels.submitAriaLabel}
 					>
 						{form.isSubmitting ? labels.submitting : labels.submit}
 					</button>
@@ -168,7 +166,6 @@ function DemoWizardActions() {
 						className="rui-button rui-button--filled rui-button--md"
 						onClick={navigation.goToNextStep}
 						disabled={!navigation.canGoNext}
-						aria-label={labels.nextAriaLabel}
 					>
 						{labels.next}
 					</button>
@@ -183,12 +180,7 @@ function DemoFormActions() {
 	const { labels, align } = useViewConfig('actions', FormActionsConfigSchema);
 	return (
 		<div className={`se-demo-actions se-demo-actions--${align}`}>
-			<button
-				type="submit"
-				className="rui-button rui-button--filled rui-button--md"
-				disabled={form.isSubmitting}
-				aria-label={labels.submitAriaLabel}
-			>
+			<button type="submit" className="rui-button rui-button--filled rui-button--md" disabled={form.isSubmitting}>
 				{form.isSubmitting ? labels.submitting : labels.submit}
 			</button>
 		</div>

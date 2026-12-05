@@ -136,9 +136,9 @@ describe('FormRenderer state boundaries', () => {
 			<FormRenderer config={firstConfig} defaultValues={{ first: 'old default' }} engine={engine} />,
 		);
 
-		await userEvent.click(screen.getByRole('button', { name: 'Go to next step' }));
+		await userEvent.click(screen.getByRole('button', { name: 'Next' }));
 		await waitFor(() => expect(screen.getByText('Step 2 of 3')).toBeInTheDocument());
-		await userEvent.click(screen.getByRole('button', { name: 'Go to next step' }));
+		await userEvent.click(screen.getByRole('button', { name: 'Next' }));
 		await waitFor(() => expect(screen.getByText('Step 3 of 3')).toBeInTheDocument());
 
 		view.rerender(<FormRenderer config={secondConfig} defaultValues={{ first: 'new default' }} engine={engine} />);

@@ -41,7 +41,7 @@ function Actions() {
 	const { form } = useViewContext();
 	const { labels } = useViewConfig('actions', FormActionsConfigSchema);
 	return (
-		<button type="submit" disabled={form.isSubmitting} aria-label={labels.submitAriaLabel}>
+		<button type="submit" disabled={form.isSubmitting}>
 			{form.isSubmitting ? labels.submitting : labels.submit}
 		</button>
 	);
