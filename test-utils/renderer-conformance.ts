@@ -927,6 +927,31 @@ export function rendererConformance(
 				expect(textbox(host, 'Last')).toHaveLength(0);
 				expect(submission()).toEqual({ status: 'idle', failures: [], submitCount: 0 });
 			});
+			test('a reset fires form_reset once and no form_change, and a change lists its path in changed', async () => {
+				const onChange = vi.fn();
+				const { host, container } = await setup({
+					config: {
+						...form([input('note', 'Note')]),
+						actions: [
+							{ $type: 'conformance', id: 'changed', triggers: ['form_change'] },
+							{ $type: 'conformance', id: 'reset', triggers: ['form_reset'] },
+						],
+					},
+					onChange,
+				});
+				await userEvent.type(getByRole(host, 'textbox', { name: 'Note' }), 'a');
+				await expect.poll(actionIds).toContain('changed');
+				expect(lastActionContext()?.changed).toEqual(['note']);
+				conformanceAction.execute.mockClear();
+				onChange.mockClear();
+
+				container()?.reset();
+
+				await expect.poll(actionIds).toEqual(['reset']);
+				await new Promise((resolve) => setTimeout(resolve, 100));
+				expect(actionIds()).toEqual(['reset']);
+				expect(onChange).toHaveBeenCalledTimes(1);
+			});
 			test('Next and submit cannot interleave: submit while Next validates does nothing more', async () => {
 				const release: Array<() => void> = [];
 				vi.stubGlobal(
