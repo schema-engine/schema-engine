@@ -535,6 +535,23 @@ describe('accept and hasMatching', () => {
 		expect(started.map((run) => run.value)).toEqual(['a']);
 	});
 
+	test('does not ask accept when the signal of the dispatch is already aborted, so a permit is kept', async () => {
+		const { parse, dispatch, started } = setup();
+		const actions = parse(entry('plain', [{ trigger: 'commit' }]), [
+			entry('first', [{ trigger: 'commit' }]),
+			entry('second', [{ trigger: 'commit' }]),
+		]);
+		let permits = 3;
+		const accept = () => permits-- > 0;
+		const aborted = AbortSignal.abort();
+
+		expect(await dispatch(actions, 'commit', { value: 'a' }, { accept, signal: aborted })).toEqual([]);
+		expect(permits).toBe(3);
+
+		await dispatch(actions, 'commit', { value: 'b' }, { accept });
+		expect(started.map((run) => run.value)).toEqual(['b', 'b', 'b']);
+	});
+
 	test('asks accept once per item across a plain entry, a debounced one and a group', async () => {
 		vi.useFakeTimers();
 		try {

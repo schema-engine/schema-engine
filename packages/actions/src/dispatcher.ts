@@ -163,7 +163,7 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 		accept,
 		signal: outer,
 	}: ActionDispatchInput<TConfig, TBaseContext, TTrigger>): Promise<ActionDispatchResult[]> {
-		if (!actions?.length) return [];
+		if (!actions?.length || outer?.aborted) return [];
 		const enhancedContext = metadata ? this.mergeMetadata(context, metadata) : context;
 		const results: ActionDispatchResult[] = [];
 		const detached = new Set<number>();

@@ -289,7 +289,7 @@ export interface ActionDispatchInput<
 	 * @remarks
 	 * For the options a domain owns (which field changed, say). An item it refuses neither runs nor restarts a debounce, and
 	 * the dispatcher does not know what the options mean. It sees the item that matched the trigger, an entry's own or a default. It runs once per item per dispatch, before
-	 * anything runs, so a predicate that is not pure (a permit it spends) sees each item once.
+	 * anything runs, so a predicate that is not pure (a permit it spends) sees each item once, and never sees one of a dispatch whose `signal` is already aborted.
 	 */
 	accept?: (item: TriggerItem) => boolean;
 	/**
