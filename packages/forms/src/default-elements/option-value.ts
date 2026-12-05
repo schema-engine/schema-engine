@@ -10,7 +10,9 @@ interface ValueOption {
  * The value of one chosen option: the value of an option that is not `disabled`, as the option declares it.
  *
  * @remarks
- * A disabled option is refused wherever it comes from, the initial values included, as a native `<select>` does not
+ * It is the value declaration of `select`, `combobox` and `radio`, for a custom choice element to reuse. The value is
+ * the option's own `value`, a number stays a number, so a control whose keys are text (React Aria's) maps a key back
+ * to the option it names before writing it. A disabled option is refused wherever it comes from, the initial values included, as a native `<select>` does not
  * submit a disabled option either. With every option disabled no value passes, and the JSON Schema is `{ not: {} }`.
  */
 export const optionValue = (options: readonly ValueOption[]) =>
@@ -20,7 +22,7 @@ export const optionValue = (options: readonly ValueOption[]) =>
  * The value of several chosen options: a list of {@link optionValue} in which no option repeats.
  *
  * @remarks
- * A repeat is an issue at the list. The JSON Schema says `uniqueItems: true` through `z.meta`, as Zod writes no
+ * It is the value declaration of `checkbox-group`, and of `select` and `combobox` with `multiple`. A repeat is an issue at the list. The JSON Schema says `uniqueItems: true` through `z.meta`, as Zod writes no
  * keyword for a refinement.
  */
 export const optionList = (options: readonly ValueOption[]) =>
