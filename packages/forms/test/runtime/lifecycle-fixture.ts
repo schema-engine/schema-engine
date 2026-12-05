@@ -154,16 +154,17 @@ export function setup({
 		],
 		actions,
 	};
+	const host = { focus: vi.fn(), sync: vi.fn() };
 	const runtime = createFormRuntime({
 		engine,
 		config: values ? engine.validateForm(raw, { values }) : engine.validateForm(raw),
 		defaults,
-		host: { focus: vi.fn(), sync: vi.fn() },
+		host,
 		...options,
 	});
 	const stop = mount ? runtime.mount() : () => {};
 	const ran = (id: string) => runs.filter((run) => run.id === id);
-	return { runtime, runs, ran, stop, memory, held };
+	return { runtime, runs, ran, stop, memory, held, host };
 }
 
 export const probe = (id: string, triggers: ReadonlyArray<string | Record<string, unknown>>) => ({

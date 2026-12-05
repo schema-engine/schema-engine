@@ -603,7 +603,8 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 				if (verdict === 'invalid') {
 					const invalid = errorPaths(step);
 					if (!(await move(op, step, passed))) return 'cancelled';
-					host.focus(invalid);
+					const stillInvalid = errorPaths(step);
+					if (stillInvalid.length > 0) host.focus(stillInvalid);
 					void dispatchTrigger('step_invalid', { invalid });
 					return 'invalid';
 				}

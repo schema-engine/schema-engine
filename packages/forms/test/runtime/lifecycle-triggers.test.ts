@@ -402,8 +402,8 @@ describe('step_invalid', () => {
 		expect(ran('on-invalid')).toEqual([]);
 	});
 
-	test('reports the paths that refused a jump even when an action of the step it lands on fixes them', async () => {
-		const { runtime, ran } = setup({
+	test('reports the paths that refused a jump, and focuses none of them, when an action of the step it lands on fixes them', async () => {
+		const { runtime, ran, host } = setup({
 			actions: [probe('on-step-invalid', ['step_invalid'])],
 			steps: [
 				{ id: 'one', title: 'One', elements: [{ $type: 'text', name: 'name' }] },
@@ -427,6 +427,7 @@ describe('step_invalid', () => {
 
 		expect(runtime.getSnapshot().current).toBe('two');
 		expect(ran('on-step-invalid').map((run) => run.invalid)).toEqual([['phone']]);
+		expect(host.focus).not.toHaveBeenCalled();
 	});
 
 	test('fires nothing for a move that validation allowed', async () => {
