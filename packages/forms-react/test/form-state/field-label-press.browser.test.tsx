@@ -5,6 +5,7 @@ import { getByLabelText, getByText } from '@testing-library/dom';
 import { createFormEngine } from '@schema-engine/forms';
 import { FormRenderer } from '@/components/internals/form-renderer';
 import { InputElementRegistration } from '@/components/schema-engine/forms/inputs/form-input.registration';
+import { mouse, pagePoint } from '../utils/pointer';
 import { useFormStateContext, type FormStateContextValue } from '@/hooks/form-state/context';
 
 const engine = createFormEngine({ elements: [InputElementRegistration] });
@@ -56,25 +57,6 @@ function mount() {
 }
 
 /**
- * The centre of `element` in the coordinates of the page the browser runs the test frame in, which is where a real input event lands.
- *
- * @remarks The test runs in an iframe of the page the provider drives, so the frame's offset and scale are applied.
- */
-function pagePoint(element: Element): { x: number; y: number } {
-	const rect = element.getBoundingClientRect();
-	const frame = window.frameElement;
-	const scale = frame ? frame.getBoundingClientRect().width / window.innerWidth : 1;
-	let x = 0;
-	let y = 0;
-	for (let current: Window = window; current !== current.parent; current = current.parent) {
-		const box = (current.frameElement as Element).getBoundingClientRect();
-		x += box.left;
-		y += box.top;
-	}
-	return { x: x + (rect.left + rect.width / 2) * scale, y: y + (rect.top + rect.height / 2) * scale };
-}
-
-/**
  * Turns the page into one a finger touches, with no mobile viewport.
  *
  * @remarks
@@ -114,15 +96,6 @@ async function tap(element: Element): Promise<void> {
 	);
 	await cdp().send('Input.synthesizeTapGesture', { ...pagePoint(element), gestureSourceType: 'touch' });
 	await clicked;
-}
-
-async function mouse(type: 'mousePressed' | 'mouseReleased', element: Element): Promise<void> {
-	await cdp().send('Input.dispatchMouseEvent', {
-		type,
-		...pagePoint(element),
-		button: 'left',
-		clickCount: 1,
-	});
 }
 
 const settle = () =>

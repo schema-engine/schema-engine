@@ -434,6 +434,8 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 	 *
 	 * @remarks
 	 * A press settles one task after its click, or earlier at the next `pointerdown`, `keydown`, `focusin` or window blur, as the press of Radiant UI's `FocusWithinController` does. No timer settles it: a press that gets no click, as a touch that turns into a scroll, keeps the visit open until one of those, and `pointerup` does not end it, since on a touch screen it comes before the mouse events of the tap. Focus coming back to the field is a `focusin`, which drops the leave through `settleFocus`.
+	 *
+	 * The leave is at the path the container's visit has when the press settles, which is where a row operation moved the field to, when that is the held visit's row by `identity`: the field cannot say, since it heard nothing of the move.
 	 */
 	const settlePress = (): void => {
 		clearTimeout(clickTimer);
@@ -441,7 +443,11 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 		press = undefined;
 		const waiting = held;
 		held = undefined;
-		if (waiting && visit === waiting) leave(waiting);
+		followContainer();
+		if (!waiting || visit !== waiting) return;
+		const focused = container.getFocusedPath();
+		if (focused !== undefined && identityOf(focused) === waiting.identity) waiting.path = focused;
+		leave(waiting);
 	};
 
 	/** The fields that are mounted now, by the object that is each one's identity. */
