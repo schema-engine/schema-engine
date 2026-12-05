@@ -35,8 +35,7 @@ test('the draft form saves once, about 800 ms after the last key', async () => {
 			.locator('[data-live-save="draft"] textarea[name="message"]')
 			.pressSequentially('hello', { delay: 80 });
 
-		await pwExpect(page.locator(log).filter({ hasText: 'PUT /api/drafts/autosave_draft {' })).toHaveCount(1);
-		await page.waitForTimeout(1000);
+		await pwExpect(page.locator(log).filter({ hasText: 'PUT /api/drafts/autosave_draft answered' })).toHaveCount(1);
 		const lines = await readLog(page, log);
 		const changes = lines.filter((line) => line.text.includes('form_change message'));
 		const saves = lines.filter((line) => line.text.includes('PUT /api/drafts/autosave_draft {'));
@@ -62,10 +61,6 @@ test('the profile form leaves an invalid email unsent and sends a valid one afte
 		await demo.locator('input[name="email"]').pressSequentially('not-an-email');
 		await demo.locator('input[name="name"]').click();
 		await pwExpect(page.locator(log).filter({ hasText: 'field_commit email (not valid)' })).toHaveCount(1);
-		await page.waitForTimeout(600);
-		expect(await readLog(page, log).then((lines) => lines.filter((line) => line.text.includes('PATCH')))).toEqual(
-			[],
-		);
 
 		await demo.locator('input[name="email"]').fill('ada@example.com');
 		await demo.locator('input[name="name"]').click();
@@ -74,6 +69,9 @@ test('the profile form leaves an invalid email unsent and sends a valid one afte
 			page.locator(log).filter({ hasText: 'PATCH /api/profile {"email":"ada@example.com"}' }),
 		).toHaveCount(1);
 		const texts = (await readLog(page, log)).map((line) => line.text);
+		expect(texts.filter((line) => line.includes('PATCH /api/profile {'))).toEqual([
+			expect.stringContaining('PATCH /api/profile {"email":"ada@example.com"}'),
+		]);
 		const order = [
 			'POST /api/check-email {"value":"ada@example.com"}',
 			'field_commit email (valid)',
