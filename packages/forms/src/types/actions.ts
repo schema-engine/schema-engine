@@ -18,7 +18,9 @@ export interface FormActionField {
 	/**
 	 * Whether the committed value passes the field's rules, and the rules of the fields below it, once every rule pending at the commit settled.
 	 *
-	 * @remarks `undefined` on `field_focus`, which waits for nothing. It answers for the value of the commit, as `form.checkValidity` does for the form, and records and shows no error.
+	 * @remarks
+	 * `undefined` on `field_focus`, which waits for nothing. It answers for the value of the commit, as `form.checkValidity` does for the form, and records and shows no error.
+	 * Getting it runs the field's rules once more for the commit: an asynchronous rule is called again and a debounced rule's delay applies before the action runs, whether or not the action reads it.
 	 */
 	valid: boolean | undefined;
 	/** `'program'` when the form moved focus itself (to the first error, `setFocus`, a row that was just added), `'user'` when the user did. */
