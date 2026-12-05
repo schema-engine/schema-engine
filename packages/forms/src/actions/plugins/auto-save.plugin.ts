@@ -41,7 +41,8 @@ export interface AutoSavePluginConfig {
 	 *
 	 * @remarks
 	 * A `reset` removes the draft at its own `getStorageKey`, so pass the same function to `formResetPlugin`. The two
-	 * disagree otherwise and a reset leaves the draft in storage.
+	 * disagree otherwise and a reset leaves the draft in storage. It is called as a plain function, with no receiver,
+	 * and an empty result falls back to the default key.
 	 */
 	getStorageKey?: (formId: string) => string;
 }
@@ -68,16 +69,27 @@ export function getAutoSaveDraftStorageKey(formId: string): string {
 	return `${autoSaveDraftKeyPrefix}${formId}`;
 }
 
+/**
+ * Resolves the key of a form's draft for both `auto_save` and `reset`.
+ *
+ * @remarks
+ * Both plugins resolve through this one function, so they call `getStorageKey` the same way, as a plain function, and
+ * an empty result falls back to the default key in both.
+ */
+export function resolveAutoSaveDraftStorageKey(formId: string, getStorageKey?: (formId: string) => string): string {
+	return getStorageKey?.(formId) || getAutoSaveDraftStorageKey(formId);
+}
+
 /** Creates a configured `auto_save` action registration. */
 export function autoSavePlugin(
 	config: AutoSavePluginConfig,
 ): BuilderActionRegistration<'auto_save', typeof AutoSaveActionSchema> {
-	const { storage } = config;
+	const { storage, getStorageKey } = config;
 
 	const handler = async (context: BuilderActionRuntimeContext<AutoSaveAction>) => {
 		const action = context.config;
 		try {
-			const storageKey = config.getStorageKey?.(context.formId) ?? getAutoSaveDraftStorageKey(context.formId);
+			const storageKey = resolveAutoSaveDraftStorageKey(context.formId, getStorageKey);
 
 			const outcome = await inStorageOrder<SaveOutcome>(storage, storageKey, async () => {
 				if (config.shouldSave && !(await config.shouldSave())) {

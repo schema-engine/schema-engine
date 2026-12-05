@@ -113,4 +113,60 @@ describe('browser action registrations', () => {
 		expect(resetResult.success).toBe(true);
 		expect(localStorage.getItem(draftKey)).toBeNull();
 	});
+
+	test('getStorageKey is called as a plain function, with no receiver, by both actions', async () => {
+		const localStorage = new MockLocalStorage();
+		const consent = createGDPRConsent(localStorage);
+		const storage = createLocalStorageAutoSaveStorage(localStorage);
+		function getStorageKey(this: unknown, formId: string) {
+			if (this !== undefined) throw new Error('getStorageKey was called with a receiver');
+			return `plain:${formId}`;
+		}
+		const registrations = createBrowserActionRegistrations({
+			storage,
+			consent,
+			confirm: () => true,
+			getStorageKey,
+		});
+		const context = createMockBuilderContext(
+			{ id: 'save', $type: 'auto_save' as const, enabled: true },
+			{ formData: { email: 'ada@example.com' } },
+		);
+		const draftKey = `plain:${context.formId}`;
+
+		consent.grantConsent();
+		await registrations.AutoSaveActionRegistration.execute(context);
+		expect(localStorage.getItem(draftKey)).not.toBeNull();
+
+		const resetContext = createMockBuilderContext({ id: 'reset', $type: 'reset' as const, enabled: true });
+		const resetResult = await registrations.ResetActionRegistration.execute(resetContext);
+		expect(resetResult.success).toBe(true);
+		expect(localStorage.getItem(draftKey)).toBeNull();
+	});
+
+	test('a getStorageKey that returns an empty string falls back to the default key in both actions', async () => {
+		const localStorage = new MockLocalStorage();
+		const consent = createGDPRConsent(localStorage);
+		const storage = createLocalStorageAutoSaveStorage(localStorage);
+		const registrations = createBrowserActionRegistrations({
+			storage,
+			consent,
+			confirm: () => true,
+			getStorageKey: () => '',
+		});
+		const context = createMockBuilderContext(
+			{ id: 'save', $type: 'auto_save' as const, enabled: true },
+			{ formData: { email: 'ada@example.com' } },
+		);
+		const draftKey = getAutoSaveDraftStorageKey(context.formId);
+
+		consent.grantConsent();
+		await registrations.AutoSaveActionRegistration.execute(context);
+		expect(localStorage.getItem(draftKey)).not.toBeNull();
+		expect(localStorage.getItem('')).toBeNull();
+
+		const resetContext = createMockBuilderContext({ id: 'reset', $type: 'reset' as const, enabled: true });
+		await registrations.ResetActionRegistration.execute(resetContext);
+		expect(localStorage.getItem(draftKey)).toBeNull();
+	});
 });

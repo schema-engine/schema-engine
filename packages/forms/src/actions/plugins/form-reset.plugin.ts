@@ -1,7 +1,7 @@
 import * as z from 'zod/mini';
 import type { BuilderActionRuntimeContext, BuilderActionRegistration, BuilderActionConfig } from '../../types/index.js';
 import { inStorageOrder } from './storage-order.js';
-import { getAutoSaveDraftStorageKey, type AutoSaveStorage } from './auto-save.plugin.js';
+import { resolveAutoSaveDraftStorageKey, type AutoSaveStorage } from './auto-save.plugin.js';
 
 /**
  * Reset Plugin Configuration
@@ -22,7 +22,7 @@ export interface FormResetPluginConfig {
 	 *
 	 * @remarks
 	 * It must be the `getStorageKey` of the `autoSavePlugin` that writes the draft, or the reset removes a key nothing
-	 * wrote. `createBrowserActionRegistrations` passes one function to both. `clearDraft` replaces the removal as a whole.
+	 * wrote. It is called as a plain function, with no receiver, and an empty result falls back to the default key, as in `autoSavePlugin`. `createBrowserActionRegistrations` passes one function to both. `clearDraft` replaces the removal as a whole.
 	 */
 	getStorageKey?: (formId: string) => string;
 	clearDraft?: (formId: string) => void | Promise<void>;
@@ -91,9 +91,9 @@ export function formResetPlugin(
 	const {
 		storage,
 		confirm,
-		getStorageKey = getAutoSaveDraftStorageKey,
+		getStorageKey,
 		clearDraft = (formId: string) => {
-			const key = getStorageKey(formId);
+			const key = resolveAutoSaveDraftStorageKey(formId, getStorageKey);
 			return inStorageOrder(storage, key, () => storage.remove(key));
 		},
 		resetForm = defaultResetForm,
