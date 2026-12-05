@@ -179,7 +179,7 @@ With `debounce`, a newer validation of the same field replaces a pending one and
 
 ### Caching and outages
 
-- Successful answers are cached for five minutes by default. The key is the URL and the request payload. Expired entries are evicted on cache reads and writes.
+- Successful answers are cached for five minutes by default. The key is the URL and the request payload, and each `fetch` has a cache of its own (engines on the global `fetch` share one), so an engine whose `fetch` refuses still calls it when another engine has answered the same request. Expired entries are evicted on cache reads and writes.
 - A non-ok response or a network failure is not an answer about the value. The rule throws `ValidationUnavailable`, which is reported as a failure to run (`validate()` rejects), and it is never cached.
 
 ## A custom async rule

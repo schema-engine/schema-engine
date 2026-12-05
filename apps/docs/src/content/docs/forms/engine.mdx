@@ -328,8 +328,6 @@ It leaves an empty field alone, as the built-in rule does, which requests nothin
 
 When a request is refused, the rule could not run, so the field gets no error and the submission does not pass. `container.submit()` rejects with a `FormValidationFailure` whose `ruleType` is `'async'` and whose `reason` is `'unavailable'`: the built-in rule turns anything its `fetch` throws into a `ValidationUnavailable`, and an override that throws anything else reports `'error'`. On the last step, the form runtime's `submit()` returns `'failed'`, the submission's `status` is `'error'` with one `validationFailed` failure, `submitCount` does not move, and neither the submit actions nor `onSubmit` run. Before the last step, a `submit()`, `next()` or forward `goTo()` in `linear` navigation whose step check reaches the field returns `'failed'` and records no failure.
 
-The built-in rule caches answers for the whole process, keyed by `url` and payload, not by engine, so an answer another engine fetched for the same `url` and value is served without calling your `fetch`. The override makes no request and reads no cache.
-
 Wherever you validate values yourself, pass the engine's registry, `validateFormValues({ registry: engine.validations, ... })`: a registry you build with `createValidationRegistry` or `createDefaultValidationRegistry` uses the global `fetch` unless you pass it one.
 
 ## The catalog

@@ -4,6 +4,8 @@
  * High-performance in-memory cache for async validation results
  */
 
+import type { FormFetch } from '../../../lib/form-fetch.js';
+
 interface CacheEntry<T = unknown> {
 	readonly result: T;
 	readonly timestamp: number;
@@ -124,8 +126,23 @@ class AsyncValidationCache {
 	}
 }
 
+const cachesByFetch = new WeakMap<FormFetch, AsyncValidationCache>();
+
 /**
- * Global cache instance for async validation.
- * Expired entries are evicted lazily on get/set; call cleanup() for explicit sweeps.
+ * The answer cache of the rules whose requests go through `fetch`.
+ * Expired entries are evicted lazily on get/set.
+ *
+ * @remarks
+ * Keyed by the request function, so an answer is served only to a rule whose `fetch` produced it: an engine whose
+ * `fetch` refuses or allowlists never reads what another engine's `fetch` answered. Engines given the same `fetch`, or
+ * none (the global one), share a cache, as they share the function; a CSRF policy wraps the `fetch` per engine, so each
+ * such engine has its own.
  */
-export const asyncValidationCache = new AsyncValidationCache();
+export function asyncValidationCacheFor(fetch: FormFetch): AsyncValidationCache {
+	let cache = cachesByFetch.get(fetch);
+	if (!cache) {
+		cache = new AsyncValidationCache();
+		cachesByFetch.set(fetch, cache);
+	}
+	return cache;
+}
