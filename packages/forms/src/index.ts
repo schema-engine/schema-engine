@@ -97,7 +97,8 @@ export type { FormValidationIssue, FormValidationResult } from './lib/validate-f
 export { FormValidationError } from './lib/validate-form/validation-error.js';
 export type { ActionRegistry, ElementRegistry, RecipeRegistry } from './registries/index.js';
 export { createFormRuntime, defaultNavigate } from './runtime/create-form-runtime.js';
-export { collectStartValues } from './runtime/start-values.js';
+export { checkStartValues, collectStartValues } from './runtime/start-values.js';
+export type { DroppedDefault, StartValuesCheck, StartValuesConflict } from './runtime/start-values.js';
 export type { SubmissionActionResult } from './runtime/submission-lifecycle.js';
 export { isSubmissionBusy } from './runtime/types.js';
 export type {

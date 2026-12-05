@@ -1,11 +1,9 @@
-import { normalizeContainerFixture } from './container-fixture';
 import { describe, expect, test } from 'vitest';
-import { collectFieldDefaults } from '@/lib/field-scope';
 import {
 	expandContainerParentPaths,
 	expandFieldTemplatePaths,
 	getValueAtPath,
-	mergePathValues,
+	mergeDefaults,
 	setValueAtPath,
 } from '@/lib/path-values';
 
@@ -78,99 +76,30 @@ describe('path-values', () => {
 		expect(expandContainerParentPaths({}, 'contacts', lists)).toEqual([]);
 	});
 
-	test('merges nested field defaults under composed paths', () => {
+	test('merges user defaults over the config values, keeping the keys they do not give', () => {
 		expect(
-			mergePathValues(
-				[
-					{ name: 'address.street', defaultValue: '1 Main' },
-					{ name: 'name', defaultValue: 'Ada' },
-				],
-				{ name: 'Grace' },
+			mergeDefaults(
+				{ name: 'Ada', profile: { name: 'Ada', email: 'ada@example.com' } },
+				{ name: 'Grace', profile: { email: 'override@example.com' } },
 			),
-		).toEqual({
-			name: 'Grace',
-			address: { street: '1 Main' },
-		});
+		).toEqual({ name: 'Grace', profile: { name: 'Ada', email: 'override@example.com' } });
 	});
 
-	test('clones frozen parent defaults before nested writes', () => {
-		const parentDefault = Object.freeze({ street: 'parent', city: 'Oslo' });
+	test('copies the user defaults, so the result can be written', () => {
+		const userDefaults = Object.freeze({ profile: Object.freeze({ email: 'a@example.com' }) });
 
-		const result = mergePathValues([
-			{ name: 'address', defaultValue: parentDefault },
-			{ name: 'address.street', defaultValue: 'child' },
-		]);
+		const result = mergeDefaults({}, userDefaults);
 
-		expect(result).toEqual({ address: { street: 'child', city: 'Oslo' } });
-		expect(parentDefault).toEqual({ street: 'parent', city: 'Oslo' });
 		expect(() => {
-			(result.address as Record<string, unknown>).street = 'mutated';
+			(result.profile as Record<string, unknown>).email = 'mutated';
 		}).not.toThrow();
-	});
-
-	test('materializes object and scalar array child defaults', () => {
-		const contacts = {
-			$type: 'arrayElements',
-			name: 'contacts',
-			elements: [
-				{ $type: 'input', name: 'name', defaultValue: 'Ada' },
-				{ $type: 'input', name: 'email' },
-			],
-		};
-		const tags = {
-			$type: 'arrayElements',
-			name: 'tags',
-			elements: [{ $type: 'input', name: 'tag', defaultValue: 'work' }],
-		};
-
-		expect(mergePathValues(collectFieldDefaults([contacts, tags].map(normalizeContainerFixture)))).toEqual({
-			contacts: [{ name: 'Ada', email: '' }],
-			tags: ['work'],
-		});
-	});
-
-	test('user defaults override one nested field default and keep its siblings', () => {
-		expect(
-			mergePathValues(
-				[
-					{ name: 'profile.name', defaultValue: 'Ada' },
-					{ name: 'profile.email', defaultValue: 'ada@example.com' },
-				],
-				{ profile: { email: 'override@example.com' } },
-			),
-		).toEqual({ profile: { name: 'Ada', email: 'override@example.com' } });
+		expect(userDefaults.profile.email).toBe('a@example.com');
 	});
 
 	test('rejects prototype-polluting path keys on write', () => {
 		expect(() => setValueAtPath({}, '__proto__.polluted', true)).toThrow(/__proto__/);
 		expect(() => setValueAtPath({}, 'constructor', true)).toThrow(/constructor/);
 		expect(getValueAtPath({ __proto__: { polluted: true } }, '__proto__.polluted')).toBeUndefined();
-	});
-
-	test('applies child defaults to every provider array item and keeps explicit values', () => {
-		const contacts = {
-			$type: 'arrayElements',
-			name: 'contacts',
-			elements: [
-				{ $type: 'input', name: 'name', defaultValue: 'Ada' },
-				{ $type: 'input', name: 'email' },
-			],
-		};
-		const userDefaults = {
-			contacts: [{ email: 'ada@example.com' }, { name: 'Grace', email: 'grace@example.com' }],
-		};
-
-		expect(
-			mergePathValues(
-				collectFieldDefaults([contacts].map(normalizeContainerFixture), userDefaults),
-				userDefaults,
-			),
-		).toEqual({
-			contacts: [
-				{ name: 'Ada', email: 'ada@example.com' },
-				{ name: 'Grace', email: 'grace@example.com' },
-			],
-		});
 	});
 });
 
@@ -179,7 +108,5 @@ test('deep merges preserve non-plain values by reference', () => {
 		constructor(readonly value: string) {}
 	}
 	const model = new Model('replacement');
-	expect(mergePathValues([{ name: 'profile', defaultValue: { previous: true } }], { profile: model }).profile).toBe(
-		model,
-	);
+	expect(mergeDefaults({ profile: { previous: true } }, { profile: model }).profile).toBe(model);
 });

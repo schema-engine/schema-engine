@@ -20,10 +20,10 @@ const plan = (defaultValue: string) => ({
 	],
 });
 
-function renderServer(elements: unknown[]): string {
+function renderServer(elements: unknown[], defaultValues?: Record<string, unknown>): string {
 	const config = engine.validateForm({ id: 'plans', steps: [{ id: 'main', title: 'Main', elements }] });
 	return withRadiantServerCustomElementRenderBridge(() =>
-		renderToString(FormInstance({ config, engine }), { mode: 'hydrate' }),
+		renderToString(FormInstance({ config, engine, defaultValues }), { mode: 'hydrate' }),
 	);
 }
 
@@ -50,13 +50,39 @@ test('the server render starts from the values the runtime checks', () => {
 	expect(html).not.toContain('aria-selected="true"');
 });
 
-test('the server render seeds no row from a refused child default', () => {
+test('the server render keeps a row whose child default is refused, with no value in it', () => {
 	const html = renderServer([
 		{ $type: 'arrayElements', id: 'plans', name: 'plans', minItems: 1, elements: [plan('b')] },
 	]);
 
 	const { values, rowIds } = hydrationOf(html);
-	expect(values).not.toHaveProperty('plans');
-	expect(rowIds.plans ?? []).toEqual([]);
-	expect(html).not.toContain('se-form-array__item');
+	expect(values).toEqual({ plans: [''] });
+	expect(rowIds.plans).toHaveLength(1);
+	expect(html).toContain('se-form-array__item');
+	expect(shownValue(html) ?? '').toBe('');
+});
+
+test('the server render starts a field whose defaultValues entry is refused from its config default', () => {
+	const html = renderServer([plan('a')], { plan: 'b' });
+
+	expect(hydrationOf(html).values).toEqual({ plan: 'a' });
+	expect(shownValue(html)).toBe('A');
+});
+
+test('a list whose defaultValues entry is refused starts from its config rows, minItems of them', () => {
+	const html = renderServer(
+		[{ $type: 'arrayElements', id: 'plans', name: 'plans', minItems: 1, elements: [plan('a')] }],
+		{ plans: ['b'] },
+	);
+
+	const { values, rowIds } = hydrationOf(html);
+	expect(values).toEqual({ plans: ['a'] });
+	expect(rowIds.plans).toHaveLength(1);
+});
+
+test('the server render shows the first of two config defaults of one field, as the runtime starts with', () => {
+	const html = renderServer([plan('a'), { ...plan('b'), id: 'again' }]);
+
+	expect(hydrationOf(html).values).toEqual({ plan: 'a' });
+	expect(shownValue(html)).toBe('A');
 });

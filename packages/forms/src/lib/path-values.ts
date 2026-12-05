@@ -87,25 +87,17 @@ export function withoutValueAt(values: unknown, path: string): unknown {
 }
 
 /**
- * Build adapter default values from field-level defaults and merge them with
- * consumer-provided defaults using nested path semantics.
+ * `configValues` with a copy of `userDefaults` deep-merged over them.
  *
  * @remarks
- * Config snapshots are frozen. Defaults are cloned into a mutable value tree
- * before nested writes so parent objects are never mutated in place.
+ * `configValues` must be a tree the caller owns (`resolveFieldDefaults` builds a fresh one): it is not copied, and the
+ * result shares its branches.
  */
-export function mergePathValues(
-	fields: readonly { name: string; defaultValue?: unknown }[],
+export function mergeDefaults(
+	configValues: Record<string, unknown>,
 	userDefaults: Record<string, unknown> = {},
 ): Record<string, unknown> {
-	const fieldDefaults = fields.reduce<Record<string, unknown>>((accumulator, field) => {
-		if (field.defaultValue !== undefined) {
-			setValueAtPath(accumulator, field.name, clonePlainValue(field.defaultValue));
-		}
-		return accumulator;
-	}, {});
-
-	return deepMerge(fieldDefaults, clonePlainValue(userDefaults)) as Record<string, unknown>;
+	return deepMerge(configValues, clonePlainValue(userDefaults)) as Record<string, unknown>;
 }
 
 /**
