@@ -108,7 +108,22 @@ describe('pressing the label of the control the user is in', () => {
 		field.focus();
 		expect(focused('text')).toBe(1);
 
+		const order: string[] = [];
+		document.addEventListener(
+			'pointerup',
+			(event) => {
+				if (event.pointerType !== 'touch') return;
+				order.push('pointerup');
+				setTimeout(() => order.push('task'));
+			},
+			{ capture: true, once: true },
+		);
+		field.addEventListener('focusout', () => order.push('focusout'), { once: true });
 		await tap(label);
+		expect(
+			order,
+			'the browser did not run a task between the pointerup of the tap and the focusout it causes, so this page cannot show the bug',
+		).toEqual(['pointerup', 'task', 'focusout']);
 		expect(document.activeElement, 'the label gave focus back to its control').toBe(field);
 		expect(blurred('text'), 'a tap that gives focus back is not a blur').toBe(0);
 		expect(focused('text'), 'nor a second focus').toBe(1);
