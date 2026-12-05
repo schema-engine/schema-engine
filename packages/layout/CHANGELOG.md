@@ -1,5 +1,16 @@
 # @schema-engine/layout
 
+## 0.8.0
+
+### Minor Changes
+
+- [#549](https://github.com/schema-engine/schema-engine/pull/549) [`87087fc`](https://github.com/schema-engine/schema-engine/commit/87087fc0f66518e44becee4ad719cb04e3a8d245) Thanks [@andeeplus](https://github.com/andeeplus)! - An item's `grid.column` and `grid.row` take a number only as a CSS grid line number: a whole number other than 0, negative to count from the end. A fraction such as `column: 1.5`, or `0`, now fails the config instead of writing a line CSS ignores; a CSS line value as text (`'1 / 3'`, `'span 2'`) is unchanged.
+
+### Patch Changes
+
+- Updated dependencies []:
+    - @schema-engine/registry@0.8.0
+
 ## 0.7.0
 
 ### Minor Changes

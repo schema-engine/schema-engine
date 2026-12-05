@@ -1,5 +1,143 @@
 # @schema-engine/forms
 
+## 0.8.0
+
+### Minor Changes
+
+- [#516](https://github.com/schema-engine/schema-engine/pull/516) [`0f33b3f`](https://github.com/schema-engine/schema-engine/commit/0f33b3f792b71c06ccbd394edd74522ac35387d1) Thanks [@andeeplus](https://github.com/andeeplus)! - Name the built-in action buttons by their visible text. The submit, next and previous buttons of the `actions` slot set an `aria-label`, so a screen reader heard "Submit form" while the button showed "Submitting...", and an author's `aria-label` that did not contain the visible text broke voice control ("click Send" found nothing; WCAG 2.5.3, label in name). Forms Radiant and the shadcn registry's `form-actions` and `wizard-actions` blocks now set no `aria-label` on these buttons, so their accessible name is the label you see, the submitting label included.
+
+    Breaking: `WizardActionsConfigSchema` drops the `previousAriaLabel`, `nextAriaLabel` and `submitAriaLabel` labels, and `FormActionsConfigSchema` drops `submitAriaLabel`. The schemas are strict, so a form that still sets them fails validation. Put the text you want read in the visible label instead. The progress region's `regionAriaLabel` stays, since no visible text names that region.
+
+    Before:
+
+    ```ts
+    view: {
+    	$type: 'card-wizard',
+    	actions: { labels: { next: 'Next', nextAriaLabel: 'Go to next step', submit: 'Send', submitAriaLabel: 'Send application' } },
+    }
+    ```
+
+    After:
+
+    ```ts
+    view: {
+    	$type: 'card-wizard',
+    	actions: { labels: { next: 'Next', submit: 'Send application' } },
+    }
+    ```
+
+    A recipe block you wrote or copied (a registry block, or one from the docs examples) that reads `labels.submitAriaLabel`, `labels.nextAriaLabel` or `labels.previousAriaLabel` no longer type-checks: delete those `aria-label` attributes, or run `shadcn add` again for the recipes item you installed (such as `schema-engine-form-recipes`).
+
+- [#549](https://github.com/schema-engine/schema-engine/pull/549) [`60f7941`](https://github.com/schema-engine/schema-engine/commit/60f7941a85a4d78b8f2c99e82b736140e0b28b82) Thanks [@andeeplus](https://github.com/andeeplus)! - Element contracts and rules take only counts and steps that make sense, and number fields hold to what they declare, as you type.
+
+    - Every count is a whole number: `input-otp` `length` (1 or more), `arrayElements` `minItems` (0 or more) and `maxItems` (1 or more), `textarea` `rows` and `cols`, `drop-zone` `maxFiles` (1 or more) and `maxSize`/`minSize` (bytes, 0 or more), `select` `size`, the `value` of the `minLength`, `maxLength`, `minItems` and `maxItems` rules (0 or more), and the `precision` of `datetime` and `time` (-1 or more). The `step` of `number` and `slider` is above 0, the `debounce` and `cacheTTL` of `async` and the `autoDismiss` of `submission-alert` are 0 or more. A form config with a value outside these ranges, or a fraction where a whole number is required, now fails validation; use a value in range.
+    - `validateForm` reports an element whose lower bound is above its upper one (`min` above `max`, `minLength` above `maxLength`, `minItems` above `maxItems`, `minSize` above `maxSize`, defaults included, so a slider's `min: 150` against its default `max` of 100) at the lower bound, since no value can meet both.
+    - The value of `number` and `slider` holds to its `min`, `max` and `step`, as a native input does: the step grid starts at `min`, else at a `number`'s numeric `defaultValue`, else at 0, and a decimal step allows its rounding (0.3 is on a step of 0.1). A submission off the grid, such as 3 with `step: 2`, now fails with `valueMismatch`, and such a default is dropped with a warning. A `number` without `step` checks none.
+    - `number` and `slider` derive `min`, `max` and `step` rules from those attributes, so a typed value out of range or off the grid gets a field issue before any submission, in every renderer: `{ type: 'step', params: { step, base } }`, `{ type: 'min', params: { min } }` or `{ type: 'max', params: { max } }`, with no English text, for `formatIssue` to word. `step` is a new built-in rule (`StepRuleSchema`: `value` above 0, `base` 0 when absent). A derived rule is the hard bound, merged as a list's `minItems` and `maxItems` are (`mergeDerivedRules`): an authored blocking rule as tight takes its place, with its own `message` and `id`, a looser one cannot relax it (both apply, and the console warns), and a `warning` rule adds advice on top.
+    - An input registration can declare the rules it derives from its own keys, `derivedRules: (config) => DerivedRule[]`, which `validateForm` merges into the element's `rules`; the `number`, `slider` and `input-otp` contracts declare theirs, so a registration that spreads one keeps them with a schema of its own.
+    - A `min`, `max` or `step` rule now passes an optional field left blank (`''`, `null` or no value), as HTML skips the range and step checks of an empty number input. Before, an authored `min` failed a blank optional field.
+    - The complete-code rule of `input-otp` is worded by the issue formatter like any other rule: the element derives `{ $type: 'minLength', id: 'complete-code', value: length }` (`completeCodeRule`), so a partly filled code reports `{ type: 'minLength', ruleId: 'complete-code', params: { minLength } }` and has no English text. An authored `minLength` at least as long replaces it; a shorter one no longer does, and both apply. An authored `maxLength` or `pattern` rule no longer drops it. `incompleteMessage` stays the author's fallback text; without it or a `formatIssue` the issue shows no text, so to keep a visible text set `incompleteMessage` or word `ruleId: 'complete-code'` in `formatIssue`. The value of `input-otp` is at most `length` characters, and `InputOTPFieldConfigSchema` is a plain object schema again, which `z.extend` accepts.
+    - `submission-alert` `autoDismiss` is milliseconds after a successful submission; unset or 0 keeps the alert.
+
+- [#551](https://github.com/schema-engine/schema-engine/pull/551) [`ac74199`](https://github.com/schema-engine/schema-engine/commit/ac7419951f1b0ece0d0317083a8828cc07c9cbb3) Thanks [@andeeplus](https://github.com/andeeplus)! - A list's `minItems` and `maxItems` attributes are now checked, on `arrayElements` and on any container with `containerKind: 'array'`. Before, only explicit `minItems` and `maxItems` rules were checked, so a form whose list was below `minItems` submitted. Now validation reports `minItems` or `maxItems` at the list, and `engine.submissionSchema` rejects such a list, with `minItems` and `maxItems` in its JSON Schema. The attribute is the hard bound, which no rule loosens. A blocking rule of the same `$type` that is equal or tighter stands in for it, with its own `message` and `id`, so the list reports one issue. A looser one cannot relax it: the attribute still blocks, and the console warns once, naming the list. A `warning` rule adds a warning while the attribute still blocks. The submission schema holds the list to the same bound. A `maxItems` rule now passes a list that has no value.
+
+    A list with no value now has no row fields, as an empty list already had none. Before, a required field inside the rows of such a list reported `required` at a path like `people.who`, which no control renders, so the form could not submit and showed nothing. Now nothing is reported inside it. To ask for at least one row, set `minItems: 1`, which reports at the list.
+
+- [#514](https://github.com/schema-engine/schema-engine/pull/514) [`a8ea338`](https://github.com/schema-engine/schema-engine/commit/a8ea338904a5e6d8914c645eb1542b989caa91e0) Thanks [@andeeplus](https://github.com/andeeplus)! - The `required` rule counts whitespace-only text as empty, so `'   '` no longer passes a required field. There is no option to turn this off; an application that needs the old check can register its own `required` rule, since the last registration of a `$type` wins.
+
+    `minLength` and `maxLength` take an optional `trim` that counts the text without its leading and trailing whitespace. It is off by default, since spaces matter in a password. No rule changes the submitted value.
+
+    ```ts
+    const bio = {
+    	$type: 'textarea',
+    	name: 'bio',
+    	rules: [{ $type: 'required' }, { $type: 'minLength', value: 10, trim: true }],
+    };
+    ```
+
+- [#551](https://github.com/schema-engine/schema-engine/pull/551) [`ac74199`](https://github.com/schema-engine/schema-engine/commit/ac7419951f1b0ece0d0317083a8828cc07c9cbb3) Thanks [@andeeplus](https://github.com/andeeplus)! - `required` on a boolean value now means `true`, as on a native required checkbox. Before, a required `checkbox` or `switch` left unticked (`false`) passed, so a required consent box could be submitted unticked. Now the field reports `required` and the form does not submit until it is ticked. This holds for every `false` a `required` field holds, so a custom input whose answer can be `false` (a yes or no toggle with boolean values) can no longer answer `required` with `false`: give it string or number values, or drop `required`. `false` is still a value for the `is_empty` and `is_not_empty` constraint operators and for `relate`.
+
+- [#553](https://github.com/schema-engine/schema-engine/pull/553) [`5c060ce`](https://github.com/schema-engine/schema-engine/commit/5c060ce3be377fe7d58264e548782e61afc8dfb2) Thanks [@andeeplus](https://github.com/andeeplus)! - Send the `submit` action's metadata under `__metadata`, not `metadata`. The action added the context's `metadata` to the values under the key `metadata`, so a field named `metadata` was overwritten and never reached the server. Names that start with `__` are reserved for the engine (a field name or `payload` key cannot take one), so the two can no longer collide.
+
+    Breaking: a server that read the action's timing reads `__metadata` instead, and a `transformData` that read `data.metadata` reads `data.__metadata`.
+
+    Before:
+
+    ```
+    metadata.stepStartTime=1764950400000
+    metadata.totalFormTime=1000
+    metadata.userInteractions=5
+    ```
+
+    After:
+
+    ```
+    __metadata.stepStartTime=1764950400000
+    __metadata.totalFormTime=1000
+    __metadata.userInteractions=5
+    ```
+
+- [#552](https://github.com/schema-engine/schema-engine/pull/552) [`855fcb1`](https://github.com/schema-engine/schema-engine/commit/855fcb160d08d24870da11352f0a4b1086046cd7) Thanks [@andeeplus](https://github.com/andeeplus)! - Send files and nested values from the built-in `submit` action. It turned every non-file object into JSON text, so a drop zone's files arrived as `"[{}]"` and were lost. The action now sends the form's one wire format, `formDataEntries` (exported from `@schema-engine/forms`), the same entries the Forms Radiant native post sends: a nested value has a dotted name, a row an indexed one, a list of plain values or files repeats its name, and a `Date` is its ISO text. A boolean follows the native checkbox: `true` is `'on'` and `false` sends nothing. `null` and an empty list or object send nothing, since `FormData` cannot carry them.
+
+    Breaking: a server that parsed the JSON text reads the entries instead. Before, `{ address: { street: 'Main' }, interests: ['a', 'b'], agreed: true }` was sent as the multipart fields:
+
+    ```
+    address={"street":"Main"}
+    interests=["a","b"]
+    agreed=true
+    ```
+
+    After:
+
+    ```
+    address.street=Main
+    interests=a
+    interests=b
+    agreed=on
+    ```
+
+    The action's `metadata` object follows the same rule: `metadata.totalFormTime` and the rest, not one JSON entry.
+
+    A 2xx answer is now a success whatever its body. The action read every success as JSON, so a 204 or a text answer failed the submission. `onSuccess` and the result's `data` get the parsed body when its content type is JSON, its text otherwise, and `undefined` when there is none.
+
+    A failed submission also reads `application/problem+json` and any other `+json` error body: its message is the body's `error`, `message` or `detail` (the RFC 9457 explanation, as `fromProblemDetails` reads it), else the HTTP status. Only `application/json` was read before.
+
+    Forms Radiant's native post now sends a `Date` value as its ISO text; it sent nothing for one before.
+
+### Patch Changes
+
+- [#537](https://github.com/schema-engine/schema-engine/pull/537) [`cba9997`](https://github.com/schema-engine/schema-engine/commit/cba9997df77aade300d8d5d55ad921c1c27302d4) Thanks [@andeeplus](https://github.com/andeeplus)! - Fix two `async` rules on the same URL reading each other's verdict. The cache held a verdict keyed by `url` and payload only, so a rule with another `expectedResponse` or `message` was served the verdict the first rule's options produced, and rules with another `method` or `headers` shared an answer to a request they never made. The cache now holds the endpoint's answer, keyed by method, URL, headers and payload, and each rule reads it by its own options, so a rule whose request was already answered reuses that answer instead of asking again. A rule's `cacheTTL` is now the oldest cached answer it accepts, whichever rule cached it. Debounced rules of one field that replace each other share the answer the same way.
+
+- [#528](https://github.com/schema-engine/schema-engine/pull/528) [`4d37a60`](https://github.com/schema-engine/schema-engine/commit/4d37a60eea7ca3a596260a92aa0f077c11dc70dc) Thanks [@andeeplus](https://github.com/andeeplus)! - Fix the `async` rule serving one engine's cached answer to another. The answer cache was one per process, keyed by `url` and payload, so an engine whose `fetch` refuses or allowlists was served an answer another engine's `fetch` produced, without calling its own. Each `fetch` now has a cache of its own: an engine built with `createFormEngine({ fetch })` or a CSRF policy reads only answers its `fetch` produced, and engines on the global `fetch` share one cache.
+
+- [#542](https://github.com/schema-engine/schema-engine/pull/542) [`93750c8`](https://github.com/schema-engine/schema-engine/commit/93750c8c28e611c817e9258f82766b287be5a34b) Thanks [@andeeplus](https://github.com/andeeplus)! - Fix an `async` rule with `method: 'GET'` never sending the value. A GET request had no body and nothing in its URL, so the endpoint never received `value`, `dependsOn` or `extraPayload` and answered the same for every input. A GET rule now sends the value in the URL: the payload becomes query parameters on its `url` (`value=ada`, `dependsOn.email=...`, nested objects and arrays flattened to dotted keys), merged with the query the URL already has, where a payload key replaces a parameter of the same name. Other methods still send a JSON body.
+
+- [#527](https://github.com/schema-engine/schema-engine/pull/527) [`539423d`](https://github.com/schema-engine/schema-engine/commit/539423d374dd511653d48e503064d43171d47ef2) Thanks [@andeeplus](https://github.com/andeeplus)! - On a required field that holds only whitespace, format rules (the `string` and `date` categories, such as `email` or a trimming `minLength`) skip that text, as they skip an empty field, so they report nothing beside `required`, whatever the order of the rules. Rules of other categories, such as `async`, still check it. A field without `required` still checks it, so `email` rejects `'   '` and a `minLength` with `trim` rejects ten spaces.
+
+- [#530](https://github.com/schema-engine/schema-engine/pull/530) [`5a41371`](https://github.com/schema-engine/schema-engine/commit/5a4137158c0ae0a88703f8b45ad41f63ab26edea) Thanks [@andeeplus](https://github.com/andeeplus)! - The form runtime checks the values a form starts with, a field's own `defaultValue` and the rows a list starts with included, against what the form declares, as it already checked `defaultValues`. A config default the field refuses (a disabled option, or one it does not offer) is dropped with a warning that names the field, instead of starting the field with it and failing the submission with a `valueMismatch`. A dropped default of either source falls back to the other's when that one matches, and a list keeps its `defaultValues` rows as given; a list left without rows starts with none, not `minItems` of them. The warnings now read "The <source> of these fields do not match what the form declares and are dropped", and the error for a default that cannot be checked "could not be checked and are dropped".
+
+- [#512](https://github.com/schema-engine/schema-engine/pull/512) [`e5f0604`](https://github.com/schema-engine/schema-engine/commit/e5f060409e25b98825d954d4fae2f2d4f9f9d55b) Thanks [@andeeplus](https://github.com/andeeplus)! - The value of a `select`, `combobox`, `radio` and `checkbox-group` holds only options that are not `disabled`, as a native select does not submit one: `engine.submissionSchema` refuses a disabled option, so a submission with one fails and a `defaultValues` entry naming one is dropped with a warning. A field whose every option is disabled accepts no option.
+
+- [#529](https://github.com/schema-engine/schema-engine/pull/529) [`5ba3cb9`](https://github.com/schema-engine/schema-engine/commit/5ba3cb90807951d49918647c3c41f7fb5fc05a22) Thanks [@andeeplus](https://github.com/andeeplus)! - `submissionSchema` and `ValuesOf` leave out an object with nothing to submit: the `meta` of a static element named `meta.send` no longer comes back as `meta: {}`, and a named group of only static elements is dropped instead of kept as an empty object. A named container with no children holds no value: `ValuesOf` no longer types it as an empty object. The JSON Schema, and so the agent tool's input schema, has no property for the `meta` object or the group.
+
+- [#552](https://github.com/schema-engine/schema-engine/pull/552) [`e9da839`](https://github.com/schema-engine/schema-engine/commit/e9da83981d600bcb831b37cdb399d9502cb984a0) Thanks [@andeeplus](https://github.com/andeeplus)! - Read the dotted names of a `gtm_event` action's `includeFormData` as paths. A name such as `address.street` was looked up as a top-level key of the nested values and silently left out; it now sends the value at that path, keyed by the name as written.
+
+- [#538](https://github.com/schema-engine/schema-engine/pull/538) [`70aaa7e`](https://github.com/schema-engine/schema-engine/commit/70aaa7e19b14c1fe0b2e306562f430b910abc01d) Thanks [@andeeplus](https://github.com/andeeplus)! - A Forms Radiant form rendered on the server no longer shows a default that the browser then drops: a field's `defaultValue` naming a disabled option, a `defaultValues` entry the field refuses, or the `minItems` rows seeded from such a child default. The server render and its hydration payload start from the same checked values as the form runtime. `@schema-engine/forms` exports `collectStartValues(engine, config, defaults)`, the values `createFormRuntime` starts its container with, for a renderer that renders a form before its runtime exists.
+
+- [#515](https://github.com/schema-engine/schema-engine/pull/515) [`4e98530`](https://github.com/schema-engine/schema-engine/commit/4e98530647551db5728b507e740a277ed8e354a9) Thanks [@andeeplus](https://github.com/andeeplus)! - Document how a server keeps the `async` rule from requesting the URL a form author wrote: pass `createFormEngine({ fetch })` a function that allowlists hosts or refuses every request, or register an `async` rule of your own in `validations`, which replaces the built-in one. A refused request means the rule could not run, so the submission does not pass: `container.submit()` rejects with a `FormValidationFailure` (`reason: 'unavailable'`) and on the last step the runtime's `submit()` returns `'failed'` with a `validationFailed` failure. No code change.
+
+- [#541](https://github.com/schema-engine/schema-engine/pull/541) [`59acf52`](https://github.com/schema-engine/schema-engine/commit/59acf5242217eabba089918b91b6b6316e17a85c) Thanks [@andeeplus](https://github.com/andeeplus)! - `collectStartValues(engine, config, defaults)` treats `defaults` of `null` as no defaults, as it does `undefined`. Forms Radiant passes its `defaultValues` element property, which is `null` when unset, and every form rendered without `defaultValues` logged "The defaultValues of these fields do not match what the form declares and are dropped: '(form)': Expected an object."
+
+- [#529](https://github.com/schema-engine/schema-engine/pull/529) [`5c1893d`](https://github.com/schema-engine/schema-engine/commit/5c1893d98a0f0a68802909fb3debd77f37137b9f) Thanks [@andeeplus](https://github.com/andeeplus)! - `submissionSchema` leaves out an array whose rows hold no value, such as one whose only child is a static element, whose children are all static or that has none: it no longer accepts any row and returns it as submitted, and its JSON Schema has no property for it. `ValuesOf`, which typed those rows `never`, leaves it out too.
+
+- [#513](https://github.com/schema-engine/schema-engine/pull/513) [`f4ecb29`](https://github.com/schema-engine/schema-engine/commit/f4ecb290eab7e2f3539a1f53b968513556b51457) Thanks [@andeeplus](https://github.com/andeeplus)! - `submissionSchema` leaves out a named element whose registration declares no `value`, such as a submit button made with `defineStatic`: `onSubmit` no longer receives a value posted at that name, which is dropped like any key no field declares. The JSON Schema, and so the agent tool's input schema, has no property for it. This matches `ValuesOf`, which already left such an element out.
+
+- [#512](https://github.com/schema-engine/schema-engine/pull/512) [`9316fa7`](https://github.com/schema-engine/schema-engine/commit/9316fa7d88a1f6a3b2135eed5c83053f5aa9a810) Thanks [@andeeplus](https://github.com/andeeplus)! - The value of a `select` or `combobox` with `multiple`, and of a `checkbox-group`, holds each option once: `engine.submissionSchema` refuses a list that repeats a value with an issue at the list, and its JSON Schema says `uniqueItems: true`.
+- Updated dependencies [[`87087fc`](https://github.com/schema-engine/schema-engine/commit/87087fc0f66518e44becee4ad719cb04e3a8d245)]:
+    - @schema-engine/layout@0.8.0
+    - @schema-engine/actions@0.8.0
+    - @schema-engine/registry@0.8.0
+
 ## 0.7.0
 
 ### Minor Changes
