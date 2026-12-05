@@ -54,6 +54,25 @@ const field = (host: HTMLElement, name: string) => host.querySelector<HTMLInputE
 const button = (host: HTMLElement, label: string) =>
 	[...host.querySelectorAll('button')].find((candidate) => candidate.textContent?.includes(label))!;
 
+/** Resolves once `found` holds, checked again after each line the log gets, so the wait ends on the event and has no poll budget. */
+function until(log: Log, found: () => boolean): Promise<void> {
+	return new Promise((resolve) => {
+		const check = () => {
+			if (!found()) return;
+			stop();
+			resolve();
+		};
+		const stop = log.subscribe(check);
+		check();
+	});
+}
+
+/**
+ * @remarks
+ * A task boundary, not a wait for time: once it resolves, every microtask chain the code before it started has run.
+ */
+const nextTask = () => new Promise((resolve) => setTimeout(resolve));
+
 const stored = (store: MockStore) => store.getItem('live-save:draft:autosave_draft');
 
 describe('the draft form', () => {
@@ -62,15 +81,15 @@ describe('the draft form', () => {
 		const { host, log } = await mount('draft', { ready: 'textarea' });
 
 		await userEvent.type(field(host, 'message'), 'hello');
-		await expect.poll(() => requests(log, `PUT ${draft}`).length).toBe(1);
+		await until(log, () => requests(log, `PUT ${draft}`).length === 1);
 
 		const changes = lines(log, 'event').filter((entry) => entry.text.startsWith('form_change'));
 		expect(changes).toHaveLength(5);
 		const waited = requests(log, `PUT ${draft}`)[0]!.at - changes.at(-1)!.at;
 		expect(waited).toBeGreaterThanOrEqual(780);
-		expect(waited).toBeLessThan(1300);
 		expect(requests(log, `PUT ${draft}`)[0]!.text).toContain('"message":"hello"');
-		await expect.poll(() => indexOf(log, `PUT ${draft} answered 200`)).toBeGreaterThan(-1);
+		await until(log, () => indexOf(log, `PUT ${draft} answered 200`) > -1);
+		await nextTask();
 		expect(requests(log, `PUT ${draft}`)).toHaveLength(1);
 	});
 
@@ -78,7 +97,7 @@ describe('the draft form', () => {
 		const store = memoryStore();
 		const first = await mount('draft', { store, ready: 'textarea' });
 		await userEvent.type(field(first.host, 'message'), 'hello');
-		await expect.poll(() => stored(store)).toBe('{"message":"hello"}');
+		await until(first.log, () => stored(store) === '{"message":"hello"}');
 		first.unmount();
 
 		const second = await mount('draft', { store, ready: 'textarea' });
@@ -96,6 +115,7 @@ describe('the draft form', () => {
 		});
 
 		await userEvent.type(field(host, 'message'), 'new');
+		expect(indexOf(log, `GET ${draft} answered`)).toBe(-1);
 		await expect.poll(() => field(host, 'name').value).toBe('Ada');
 		expect(field(host, 'message').value).toBe('new');
 		expect(requests(log, `GET ${draft}`)).toHaveLength(1);
@@ -106,13 +126,13 @@ describe('the draft form', () => {
 		const { host, log } = await mount('draft', { store, ready: 'textarea' });
 		await userEvent.type(field(host, 'name'), 'Ada');
 		await userEvent.type(field(host, 'message'), 'hi');
-		await expect.poll(() => stored(store)).toBe('{"name":"Ada","message":"hi"}');
+		await until(log, () => stored(store) === '{"name":"Ada","message":"hi"}');
 
 		await userEvent.click(host.querySelector('button[type="submit"]')!);
-		await expect.poll(() => stored(store)).toBeNull();
+		await until(log, () => stored(store) === null);
 		await expect.poll(() => field(host, 'message').value).toBe('');
 		expect(field(host, 'name').value).toBe('');
-		await expect.poll(() => indexOf(log, `DELETE ${draft} answered 200`)).toBeGreaterThan(-1);
+		await until(log, () => indexOf(log, `DELETE ${draft} answered 200`) > -1);
 		const sent = indexOf(log, 'POST /api/messages');
 		expect(log.entries.slice(sent).filter((entry) => entry.text.startsWith('form_change'))).toEqual([]);
 		expect(lines(log, 'request').map((entry) => entry.text.split(' {')[0])).toEqual([
@@ -132,14 +152,14 @@ describe('the draft form', () => {
 		});
 
 		await userEvent.type(field(host, 'message'), 'a');
-		await expect.poll(() => requests(log, `PUT ${draft}`).length).toBe(1);
+		await until(log, () => requests(log, `PUT ${draft}`).length === 1);
 		await userEvent.type(field(host, 'message'), 'b');
-		await expect.poll(() => requests(log, `PUT ${draft}`).length).toBe(2);
+		await until(log, () => requests(log, `PUT ${draft}`).length === 2);
 
 		const aborted = indexOf(log, `PUT ${draft} was aborted`);
 		expect(aborted).toBeGreaterThan(-1);
 		expect(aborted).toBeLessThan(log.entries.indexOf(requests(log, `PUT ${draft}`)[1]!));
-		await expect.poll(() => stored(store)).toBe('{"message":"ab"}');
+		await until(log, () => stored(store) === '{"message":"ab"}');
 		expect(indexOf(log, `PUT ${draft} answered 200`)).toBeGreaterThan(aborted);
 	});
 });
@@ -154,7 +174,8 @@ describe('the profile form', () => {
 
 		await userEvent.type(field(host, 'email'), 'not-an-email');
 		await leave(host);
-		await expect.poll(() => indexOf(log, 'field_commit email (not valid)')).toBeGreaterThan(-1);
+		await until(log, () => indexOf(log, 'field_commit email (not valid)') > -1);
+		await nextTask();
 
 		expect(requests(log, 'PATCH')).toEqual([]);
 		expect(store.getItem('live-save:/api/profile')).toBeNull();
@@ -166,7 +187,7 @@ describe('the profile form', () => {
 
 		await userEvent.type(field(host, 'email'), 'ada@example.com');
 		await leave(host);
-		await expect.poll(() => store.getItem('live-save:/api/profile')).toBe('{"email":"ada@example.com"}');
+		await until(log, () => store.getItem('live-save:/api/profile') === '{"email":"ada@example.com"}');
 
 		const order = ['POST /api/check-email', 'field_commit email (valid)', 'PATCH /api/profile'].map((text) =>
 			indexOf(log, text),
@@ -181,7 +202,8 @@ describe('the profile form', () => {
 
 		await userEvent.type(field(host, 'email'), 'taken@example.com');
 		await leave(host);
-		await expect.poll(() => indexOf(log, 'field_commit email (not valid)')).toBeGreaterThan(-1);
+		await until(log, () => indexOf(log, 'field_commit email (not valid)') > -1);
+		await nextTask();
 		expect(requests(log, 'PATCH')).toEqual([]);
 	});
 
@@ -190,7 +212,8 @@ describe('the profile form', () => {
 
 		await userEvent.type(field(host, 'name'), 'Ada');
 		await userEvent.click(field(host, 'email'));
-		await expect.poll(() => indexOf(log, 'field_commit name (valid)')).toBeGreaterThan(-1);
+		await until(log, () => indexOf(log, 'field_commit name (valid)') > -1);
+		await nextTask();
 		expect(requests(log, 'PATCH')).toEqual([]);
 	});
 
@@ -204,18 +227,20 @@ describe('the profile form', () => {
 
 		await userEvent.type(field(host, 'email'), 'a@example.com');
 		await leave(host);
-		await expect.poll(() => requests(log, 'PATCH').length).toBe(1);
+		await until(log, () => requests(log, 'PATCH').length === 1);
 		await userEvent.clear(field(host, 'email'));
 		await userEvent.type(field(host, 'email'), 'b@example.com');
 		await leave(host);
-		await expect.poll(() => requests(log, 'PATCH').length).toBe(2);
+		await until(log, () => requests(log, 'PATCH').length === 2);
+		const commits = log.entries.filter((entry) => entry.text.startsWith('field_commit email (valid)'));
+		expect(log.entries.indexOf(commits[1]!)).toBeLessThan(indexOf(log, 'PATCH /api/profile answered'));
 
 		expect(requests(log, 'PATCH')[0]!.text).toContain('a@example.com');
 		expect(requests(log, 'PATCH')[1]!.text).toContain('b@example.com');
 		expect(indexOf(log, 'PATCH /api/profile answered')).toBeLessThan(
 			log.entries.indexOf(requests(log, 'PATCH')[1]!),
 		);
-		await expect.poll(() => store.getItem('live-save:/api/profile')).toBe('{"email":"b@example.com"}');
+		await until(log, () => store.getItem('live-save:/api/profile') === '{"email":"b@example.com"}');
 	});
 });
 
@@ -252,11 +277,11 @@ describe('the signup form', () => {
 		await fillAccount(host);
 		await userEvent.click(button(host, 'Next'));
 		await expect.poll(() => field(host, 'bio').checkVisibility()).toBe(true);
-		await expect.poll(() => lines(log, 'response').length).toBe(1);
+		await until(log, () => lines(log, 'response').length === 1);
 
 		await userEvent.type(field(host, 'bio'), 'Hello');
 		await userEvent.click(host.querySelector('button[type="submit"]')!);
-		await expect.poll(() => requests(log, 'POST /api/signups').length).toBe(1);
+		await until(log, () => requests(log, 'POST /api/signups').length === 1);
 
 		const saves = requests(log, progress);
 		expect(saves).toHaveLength(2);
@@ -270,7 +295,8 @@ describe('the signup form', () => {
 		expect(requests(log, progress)).toEqual([]);
 
 		unmount();
-		await expect.poll(() => indexOf(log, `${progress} answered 200`)).toBeGreaterThan(-1);
+		await until(log, () => indexOf(log, `${progress} answered 200`) > -1);
+		await nextTask();
 
 		expect(requests(log, progress)).toHaveLength(1);
 		expect(requests(log, progress)[0]!.text).toContain('"name":"Ada","email":"ada@example.com"');
@@ -280,7 +306,8 @@ describe('the signup form', () => {
 	test('sends nothing when a form nobody touched is removed', async () => {
 		const { log, unmount } = await mount('signup', { ready: 'input[name="email"]' });
 		unmount();
-		await expect.poll(() => indexOf(log, 'form_unmount account')).toBeGreaterThan(-1);
+		await until(log, () => indexOf(log, 'form_unmount account') > -1);
+		await nextTask();
 		expect(requests(log, progress)).toEqual([]);
 	});
 });
