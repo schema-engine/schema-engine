@@ -15,3 +15,16 @@ interface ValueOption {
  */
 export const optionValue = (options: readonly ValueOption[]) =>
 	z.literal(options.flatMap((option) => (option.disabled ? [] : [option.value])));
+
+/**
+ * The value of several chosen options: a list of {@link optionValue} in which no option repeats.
+ *
+ * @remarks
+ * A repeat is an issue at the list. The JSON Schema says `uniqueItems: true` through `z.meta`, as Zod writes no
+ * keyword for a refinement.
+ */
+export const optionList = (options: readonly ValueOption[]) =>
+	z.array(optionValue(options)).check(
+		z.refine((list) => new Set(list).size === list.length, 'An option can be chosen only once'),
+		z.meta({ uniqueItems: true }),
+	);

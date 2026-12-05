@@ -473,6 +473,25 @@ describe('the value of a choice field', () => {
 			properties: { plan: { anyOf: expect.arrayContaining([{ not: {} }]) } },
 		});
 	});
+
+	const tags = [
+		{ value: 'a', label: 'A' },
+		{ value: 'b', label: 'B' },
+	];
+
+	test.each([
+		{ $type: 'select', multiple: true },
+		{ $type: 'combobox', multiple: true },
+		{ $type: 'checkbox-group' },
+	])('a repeated value in a multiple option field is refused, and its JSON Schema says so ($$type)', (element) => {
+		const schema = schemaOf({ ...element, name: 'tags', options: tags, rules: [{ $type: 'required' }] });
+
+		expect(issuesAt(schema, { tags: ['a', 'a'] })).toEqual(['tags']);
+		expect(issuesAt(schema, { tags: ['a', 'b'] })).toEqual([]);
+		expect(schema['~standard'].jsonSchema.input({ target: 'draft-2020-12' })).toMatchObject({
+			properties: { tags: { type: 'array', items: { enum: ['a', 'b'] }, uniqueItems: true } },
+		});
+	});
 });
 
 /** The error `createFormEngine` throws for this element, which a test branches on by `code`. */
