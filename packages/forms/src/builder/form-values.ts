@@ -184,22 +184,28 @@ type ContainerMode<E, TConditional extends boolean, TInside extends boolean> =
 
 type HasRequiredKey<T> = {} extends T ? false : true;
 
+type ArrayRows<E, TEntries extends Record<string, unknown>, TConditional extends boolean> = ListOf<
+	ArrayRow<E, TEntries, TConditional>
+>;
+
 /**
  * A one-child array has scalar rows, unless its `initialValues` or the child's default is a record, or the child is a
  * container that is not an array (a group or a fieldset), which makes each row an object of the array's children.
  *
  * @remarks The static twin of `usesScalarArrayItem`, which decides the same from the config.
  */
-type ArrayRows<E, TEntries extends Record<string, unknown>, TConditional extends boolean> =
+type ArrayRow<E, TEntries extends Record<string, unknown>, TConditional extends boolean> =
 	ChildrenOf<E> extends readonly [infer Only]
-		? E extends { readonly initialValues: object }
-			? ListOf<ObjectValue<E, TEntries, TConditional>>
-			: Only extends { readonly defaultValue: object }
-				? ListOf<ObjectValue<E, TEntries, TConditional>>
-				: IsObjectContainer<Only, TEntries> extends true
-					? ListOf<ObjectValue<E, TEntries, TConditional>>
-					: ListOf<RowValue<Only, TEntries, TConditional>>
-		: ListOf<ObjectValue<E, TEntries, TConditional>>;
+		? HasObjectRows<E, Only, TEntries> extends true
+			? ObjectValue<E, TEntries, TConditional>
+			: RowValue<Only, TEntries, TConditional>
+		: ObjectValue<E, TEntries, TConditional>;
+
+type HasObjectRows<E, Only, TEntries extends Record<string, unknown>> = E extends { readonly initialValues: object }
+	? true
+	: Only extends { readonly defaultValue: object }
+		? true
+		: IsObjectContainer<Only, TEntries>;
 
 /** Whether an element holds children that make an object: a container that is not an array and is not empty. */
 type IsObjectContainer<E, TEntries extends Record<string, unknown>> = E extends {

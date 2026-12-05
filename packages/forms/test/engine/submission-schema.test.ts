@@ -225,7 +225,7 @@ describe('engine.submissionSchema', () => {
 		expect(Object.keys(schema.properties)).toEqual(['email']);
 	});
 
-	test('an array whose rows hold no value is left out, and takes no row data', () => {
+	test('an array of static children submits no row data', () => {
 		const config = form([
 			{ $type: 'text', name: 'email' },
 			{ $type: 'rows', name: 'r', elements: [{ $type: 'note', name: 'n' }] },
@@ -239,8 +239,22 @@ describe('engine.submissionSchema', () => {
 			},
 			{ $type: 'rows', name: 'none', elements: [] },
 			{ $type: 'rows', name: 'boxes', elements: [{ $type: 'fieldSet', name: 'box', elements: [] }] },
+			{
+				$type: 'rows',
+				name: 'asides',
+				elements: [{ $type: 'fieldSet', name: 'aside', elements: [{ $type: 'note', name: 'hint' }] }],
+			},
+			{ $type: 'rows', name: 'seeded', initialValues: {}, elements: [{ $type: 'note', name: 'n' }] },
 		]);
-		const posted = { email: 'a@x.io', r: [{ evil: 1 }, 'x'], pairs: [{ a: 1 }], none: [{}], boxes: [{ box: {} }] };
+		const posted = {
+			email: 'a@x.io',
+			r: [{ evil: 1 }, 'x'],
+			pairs: [{ a: 1 }],
+			none: [{}],
+			boxes: [{ box: {} }],
+			asides: [{ aside: { hint: 'x' } }],
+			seeded: [{ n: 1 }],
+		};
 		expect(parse(config, posted).value).toEqual({ email: 'a@x.io' });
 		const schema = engine.submissionSchema(config)['~standard'].jsonSchema.input({ target: 'draft-2020-12' }) as {
 			properties: Record<string, unknown>;

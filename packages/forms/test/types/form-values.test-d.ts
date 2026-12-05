@@ -285,6 +285,12 @@ const noRows = engine.defineForm({
 				},
 				{ $type: 'rows', name: 'none', elements: [] },
 				{ $type: 'rows', name: 'boxes', elements: [{ $type: 'group', name: 'box', elements: [] }] },
+				{
+					$type: 'rows',
+					name: 'asides',
+					elements: [{ $type: 'group', name: 'aside', elements: [{ $type: 'note', name: 'hint' }] }],
+				},
+				{ $type: 'rows', name: 'seeded', initialValues: {}, elements: [{ $type: 'note', name: 'n' }] },
 			],
 		},
 	],

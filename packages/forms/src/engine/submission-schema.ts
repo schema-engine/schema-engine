@@ -312,8 +312,8 @@ function treeJsonSchema(tree: Node, io: 'input' | 'output', options: StandardJSO
  * become objects, `containerKind: 'array'` becomes an array, a one-child row is a list of values (unless its child is a container of its own, which makes the rows objects) and the `payload`
  * keys are added as they are. A named element whose registration declares no `value` (a static one, or a container with
  * no children) is left out, as `ValuesOf` leaves it out, and so is an object none of whose fields holds a value (the
- * `meta` of a static named `meta.send`, a named group of only static elements), or an array whose rows hold none (its
- * only child is static): the schema drops what a submission puts
+ * `meta` of a static named `meta.send`, a named group of only static elements), or an array whose rows hold none (such
+ * as one whose only child is static): the schema drops what a submission puts
  * at that name, like any key no field declares, and the JSON Schema has no property for it. An optional
  * leaf field accepts its empty value (`''` or `null`) as well as its declared one, because a submission keeps what the
  * user cleared; a required field is held to its declaration. Its JSON Schema describes each field by its label, then its help text. A value schema is read once, when this is called.
