@@ -150,18 +150,18 @@ export const usernameRule = {
 } satisfies AsyncRule;
 ```
 
-| Property           | Type       | Description                                                            |
-| ------------------ | ---------- | ---------------------------------------------------------------------- |
-| `url`              | `string`   | API endpoint for validation                                            |
-| `method`           | `string`   | `GET`, `POST` (default), `PUT`, `PATCH` or `DELETE`                    |
-| `headers`          | `object`   | Optional HTTP headers                                                  |
-| `extraPayload`     | `object`   | Extra request fields. `value` and `dependsOn` are added automatically  |
-| `expectedResponse` | `object`   | The response body that means the value is valid                        |
-| `dependencies`     | `string[]` | Fields that trigger re-validation when they change                     |
-| `debounce`         | `number`   | Delay in ms before the request is made (0 or more)                     |
-| `cacheTTL`         | `number`   | Oldest cached answer the rule reads, in ms, 0 or more (default: 5 min) |
-| `disableCache`     | `boolean`  | Turn the cache off (default: false)                                    |
-| `message`          | `string`   | The text to show when the server says the value is not valid           |
+| Property           | Type       | Description                                                                                                |
+| ------------------ | ---------- | ---------------------------------------------------------------------------------------------------------- |
+| `url`              | `string`   | API endpoint for validation                                                                                |
+| `method`           | `string`   | `GET`, `POST` (default), `PUT`, `PATCH` or `DELETE`                                                        |
+| `headers`          | `object`   | Optional HTTP headers                                                                                      |
+| `extraPayload`     | `object`   | Extra request fields. Must not name `value`, `dependsOn` or a dotted name under them: the rule sends those |
+| `expectedResponse` | `object`   | The response body that means the value is valid                                                            |
+| `dependencies`     | `string[]` | Fields that trigger re-validation when they change                                                         |
+| `debounce`         | `number`   | Delay in ms before the request is made (0 or more)                                                         |
+| `cacheTTL`         | `number`   | Oldest cached answer the rule reads, in ms, 0 or more (default: 5 min)                                     |
+| `disableCache`     | `boolean`  | Turn the cache off (default: false)                                                                        |
+| `message`          | `string`   | The text to show when the server says the value is not valid                                               |
 
 The request goes through the engine's `fetch`. A server that validates form configs it did not write should not let the author choose the address: see [Server use](/docs/forms/engine#server-use).
 
@@ -183,9 +183,9 @@ With `debounce`, a newer validation of the same field and request (method, URL, 
 
 ### GET requests
 
-A `GET` rule has no body: it sends the payload as query parameters on its `url`, merged with any query the URL already has. Each value of the body becomes a parameter named by its dotted path, and a nested object or array is flattened the same way, an array by index; an empty object or array sends nothing. Keys are joined by `.` without escaping, so the dependency `billing.country` arrives as `dependsOn.billing.country`, as a nested key would. Numbers, booleans and `null` are written as text. A payload key replaces a parameter of the same name already in the URL, and an `extraPayload` key replaces `value` or `dependsOn`, as it does in the body. A relative `url` stays relative and the fragment is dropped.
+A `GET` rule has no body: it sends the payload as query parameters on its `url`, merged with any query the URL already has. The parameters are the entries the [`submit` action](/docs/forms/actions) sends (`formDataEntries`), the form's one wire format: a nested key has a dotted name, a row of a list of objects an indexed one (`contacts.0.email`), and a list of plain values repeats its name. Keys are joined by `.` without escaping, so the dependency `billing.country` arrives as `dependsOn.billing.country`, as a nested key would. A number or a `Date` is its text, `true` is `on`, and `false`, `null` and an empty object or list send nothing; an endpoint that must tell those apart uses another method, which sends JSON. The payload owns the names of its keys: a parameter the URL already has under a payload key, or a dotted name under one, is replaced, even when that key sends nothing. A relative `url` stays relative and the fragment is dropped.
 
-For example, a rule with `url: '/api/check-username?lang=en'`, `dependencies: ['email']` and `extraPayload: { tags: ['a', 'b'] }` checks `ada`, with `email` set to `ada@example.com`, by requesting `/api/check-username?lang=en&value=ada&dependsOn.email=ada%40example.com&tags.0=a&tags.1=b`.
+For example, a rule with `url: '/api/check-username?lang=en'`, `dependencies: ['email']` and `extraPayload: { tags: ['a', 'b'], filter: { active: true } }` checks `ada`, with `email` set to `ada@example.com`, by requesting `/api/check-username?lang=en&value=ada&dependsOn.email=ada%40example.com&tags=a&tags=b&filter.active=on`.
 
 ### Caching and outages
 
@@ -308,7 +308,7 @@ export const schema = testRegistry.createSchema({ $type: 'testOnly' }, createVal
 
 ## The endpoint
 
-The endpoint of the built-in rule receives `value`, `dependsOn` when the rule has `dependencies`, and every key of `extraPayload`. A `GET` rule's endpoint reads them from the query instead, as text under dotted keys (see [GET requests](#get-requests)). It answers with the `expectedResponse` body when the value is valid, and `message` can carry the text to show when it is not:
+The endpoint of the built-in rule receives `value`, `dependsOn` when the rule has `dependencies`, and every other key of `extraPayload`. A `GET` rule's endpoint reads them from the query instead, in the submit body's format (see [GET requests](#get-requests)). It answers with the `expectedResponse` body when the value is valid, and `message` can carry the text to show when it is not:
 
 ```ts title="check-username-endpoint.ts"
 const unavailable = new Set(['admin', 'root']);

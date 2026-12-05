@@ -207,12 +207,32 @@ export const TimeRuleSchema = z.object({
 	...ruleFields,
 });
 
+/**
+ * Whether `key` names a part of the payload an `async` rule fills itself: `value`, `dependsOn`, or a dotted name
+ * under either, which a `GET` query would send under the same name.
+ */
+export const isOwnAsyncPayloadKey = (key: string): boolean =>
+	['value', 'dependsOn'].some((own) => key === own || key.startsWith(`${own}.`));
+
 export const AsyncRuleSchema = z.object({
 	$type: z.literal('async'),
 	url: z.string(),
 	method: z.optional(z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'])),
 	headers: z.optional(z.record(z.string(), z.string())),
-	extraPayload: z.optional(z.record(z.string(), z.unknown())),
+	extraPayload: z.optional(
+		z.record(z.string(), z.unknown()).check(
+			z.superRefine((payload, ctx) => {
+				for (const key of Object.keys(payload).filter(isOwnAsyncPayloadKey)) {
+					ctx.addIssue({
+						code: 'custom',
+						path: [key],
+						input: payload[key],
+						message: `extraPayload must not name '${key}': the rule sends 'value' and 'dependsOn' itself.`,
+					});
+				}
+			}),
+		),
+	),
 	expectedResponse: z.optional(
 		z.object({
 			valid: z.optional(z.boolean()),
