@@ -17,7 +17,10 @@ import {
  */
 const packageDir = path.resolve(import.meta.dirname, '../..');
 
-describe('a consumer of the published package', () => {
+/** Each case imports the built package in a fresh Node process, which can outlast the default 5s on a loaded CI runner. */
+const CONSUMER_PROCESS_TIMEOUT = 30_000;
+
+describe('a consumer of the published package', { timeout: CONSUMER_PROCESS_TIMEOUT }, () => {
 	test.each(scriptEntryKeys(packageDir))('imports %s and gets the names the source entry exports', (key) => {
 		expect(consumerImport(packageDir, specifierOf(packageDir, key))).toEqual({
 			exports: entryExportNames(packageDir, key, 'values'),
