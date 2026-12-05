@@ -3,6 +3,7 @@ import type { BuilderActionRuntimeContext, BuilderActionRegistration, BuilderAct
 import { loggableError, logger } from '../../lib/logger.js';
 import { formDataEntries } from '../../lib/form-data-entries.js';
 import { isPlainObject } from '../../lib/is-plain-object.js';
+import { ENGINE_KEY_PREFIX } from '../../lib/reserved-path-keys.js';
 
 /**
  * Form Submit Plugin Configuration
@@ -10,7 +11,12 @@ import { isPlainObject } from '../../lib/is-plain-object.js';
 export interface FormSubmitPluginConfig {
 	/** Custom request adapter (axios, etc.); the engine's `context.fetch` by default. */
 	request?: (url: string, options: RequestInit) => Promise<Response>;
-	/** Transform data before sending */
+	/**
+	 * Transform data before sending.
+	 *
+	 * @remarks `data` is the form's values plus the context's `metadata` under `__metadata`, an engine-reserved key
+	 * that no field or payload key can take.
+	 */
 	transformData?: (
 		data: Record<string, unknown>,
 		context: BuilderActionRuntimeContext<FormSubmitAction>,
@@ -92,7 +98,7 @@ export function formSubmitPlugin(
 			const transformedData = transformData(
 				{
 					...context.formData,
-					metadata: context.metadata,
+					[`${ENGINE_KEY_PREFIX}metadata`]: context.metadata,
 				},
 				context,
 			);

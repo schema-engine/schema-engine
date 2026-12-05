@@ -18,7 +18,7 @@ async function sentEntries(formData: Record<string, unknown>): Promise<Array<[st
 			return Response.json({});
 		},
 		transformData: (data) => {
-			const { metadata: _metadata, ...values } = data;
+			const { __metadata: _metadata, ...values } = data;
 			return values;
 		},
 	});
@@ -257,8 +257,8 @@ describe('SubmitPlugin', () => {
 			expect(requestBody!.get('email')).toBe('john@example.com');
 			expect(requestBody!.get('timestamp')).toBe('2024-01-01T00:00:00Z');
 			expect(requestBody!.get('formId')).toBe('test-form');
-			expect(requestBody!.get('metadata.totalFormTime')).toBe('1000');
-			expect(requestBody!.get('metadata.userInteractions')).toBe('5');
+			expect(requestBody!.get('__metadata.totalFormTime')).toBe('1000');
+			expect(requestBody!.get('__metadata.userInteractions')).toBe('5');
 		});
 
 		test('should use custom request adapter', async () => {
@@ -461,6 +461,10 @@ describe('SubmitPlugin', () => {
 				['attachments', 'a.pdf'],
 				['attachments', 'b.pdf'],
 			]);
+		});
+
+		test('sends a field named metadata as the field, not the action metadata', async () => {
+			expect(await sentEntries({ metadata: 'mine' })).toEqual([['metadata', 'mine']]);
 		});
 
 		test('sends a mix of files, groups, rows, lists and booleans in one body', async () => {
