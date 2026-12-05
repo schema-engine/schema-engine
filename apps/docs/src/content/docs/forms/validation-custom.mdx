@@ -63,6 +63,10 @@ export const form = engine.defineForm({
 
 A `$type` nothing registers is rejected when the form is validated, with the types that are registered: `No registration for $type 'postalcode'. Register it with createFormEngine({ validations: [...] }). Registered rules: required, minLength, ...`. The issue is at `steps[0].elements[0].rules[0].$type`. An option the registration's `schema` refuses is reported at its key, such as `steps[0].elements[0].rules[0].country`.
 
+### Empty values
+
+The `category` decides what the rule does with an empty value. A rule in the `string` or `date` category passes `undefined`, `null` and `''` without running its handler, so an optional field can be left blank: `required` is the rule that rejects a blank field. On a required field it also passes whitespace-only text, which `required` reports alone. The `postalCode` rule above is a `string` rule, so its `z.string()` handler never sees an empty value. A rule of any other category (`number`, `boolean`, `array`, `generic`, `cross-field`) receives every value, empty ones included, and its handler decides what an empty value means.
+
 ## What the form shows
 
 The handler decides only whether the value passes. The text a schema carries, such as the message of a `z.regex`, is never shown. The engine reports an issue as data: the rule's `$type` as `type`, its `id` as `ruleId`, the `params` the registration exposes and the author's `message` when the rule has one. Words come from the [formatter](/docs/forms/issue-text), so a handler writes no message and never reads `rule.message` itself.
