@@ -1,5 +1,5 @@
 import * as z from 'zod/mini';
-import { defineAction } from '@schema-engine/actions';
+import { defineAction, isAbortError } from '@schema-engine/actions';
 import type { BuilderActionBaseContext, FormActionTrigger, FormFetch } from '@schema-engine/forms';
 
 /** One line of the log: what happened, and when, in milliseconds since the log began. */
@@ -34,8 +34,6 @@ export function createLog(): Log {
 	};
 }
 
-const isAbort = (error: unknown): boolean => error instanceof DOMException && error.name === 'AbortError';
-
 /**
  * A `fetch` that writes each request and how it ended to `log`, then hands them on to `base`.
  *
@@ -58,7 +56,7 @@ export function logFetch(base: FormFetch, log: Log): FormFetch {
 			);
 			return response;
 		} catch (error) {
-			if (isAbort(error)) log.add('response', `${target} was aborted`);
+			if (isAbortError(error)) log.add('response', `${target} was aborted`);
 			throw error;
 		}
 	};

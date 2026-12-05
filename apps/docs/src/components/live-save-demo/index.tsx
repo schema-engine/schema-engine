@@ -1,10 +1,8 @@
 import { eco } from '@ecopages/core';
 import type { JsxRenderable } from '@ecopages/jsx';
 import { RuiButton } from '@ecopages/radiant-ui/button';
+import type { LiveSaveFormName } from '@/lib/examples/live-save/live-save-demo.helper';
 import './live-save-demo.css';
-
-/** The forms of the Live save example, by the name its page gives them. */
-export type LiveSaveFormName = 'draft' | 'profile' | 'signup';
 
 /**
  * One form of the Live save example, running in the visitor's browser, with the log of what it sent under it.
@@ -12,7 +10,7 @@ export type LiveSaveFormName = 'draft' | 'profile' | 'signup';
  * @remarks
  * The server renders only the frame. `live-save-demo.script.tsx` renders the form from the example's own files, against
  * their mock server, once the page has loaded, and writes each request and trigger into the log. The signup form also gets a
- * button that removes the form from the page and one that puts it back, which is how a visitor makes `form_unmount` run.
+ * button that removes the form from the page and, pressed again, puts it back, which is how a visitor makes `form_unmount` run.
  */
 export const LiveSaveDemo = eco.component<{ form: LiveSaveFormName }, JsxRenderable>({
 	dependencies: {

@@ -5,7 +5,7 @@ export interface MockRequest {
 	method: string;
 	/** The path, such as `/api/profile`; a draft's key is part of it. */
 	path: string;
-	/** How many requests the server has answered for this method and route, this one included. */
+	/** How many requests the server has received for this method and route, this one included. */
 	count: number;
 }
 
@@ -24,7 +24,7 @@ export interface MockServerOptions {
  * asked and 0.3 s after, so a newer save is ready to land while an older one is still on its way, and anything that
  * overtook it would show.
  */
-export function visibleDelay({ method, path, count }: MockRequest): number {
+function visibleDelay({ method, path, count }: MockRequest): number {
 	if (method === 'GET') return 200;
 	if (path === '/api/check-email') return 800;
 	return count === 1 ? 2000 : 300;
@@ -66,7 +66,7 @@ async function readBody(init: RequestInit | undefined): Promise<Record<string, u
  * Drafts, saved fields and saved progress are kept in the `store` and only written once the delay has passed, so a
  * request that is aborted on its way leaves nothing behind. The routes are the ones of the three examples.
  */
-export function createMockServer(options: MockServerOptions = {}): { fetch: FormFetch; read(key: string): unknown } {
+export function createMockServer(options: MockServerOptions = {}): { fetch: FormFetch } {
 	const { delay = visibleDelay, store = globalThis.localStorage } = options;
 	const counts = new Map<string, number>();
 
@@ -103,5 +103,5 @@ export function createMockServer(options: MockServerOptions = {}): { fetch: Form
 		return json({ error: `No route for ${method} ${path}` }, 404);
 	};
 
-	return { fetch: mockFetch, read };
+	return { fetch: mockFetch };
 }

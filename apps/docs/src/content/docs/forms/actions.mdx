@@ -423,7 +423,7 @@ A reset is no `form_change`, so an entry that saves on `form_change` never write
 
 ### Report an abandoned form on form_unmount
 
-`form_unmount` runs when the form goes away, after the runtime started the debounced runs that were waiting, which the unmount does not abort. Its actions get a signal the unmount does not abort and nothing waits for them, so a request they start finishes after the form is gone. This recipe sends with `navigator.sendBeacon`, which the browser also delivers when the page is closing, the one case an unmount does not cover: listen to `pagehide` for that. `metadata.userInteractions` counts the touched fields and the submissions, so a form nobody used reports nothing:
+`form_unmount` runs when the form goes away, after the runtime started the debounced runs that were waiting, which the unmount does not abort. Its actions get a signal the unmount does not abort and nothing waits for them, so a request they start finishes after the form is gone. This recipe sends with `navigator.sendBeacon`, which the browser still delivers when the page navigates away straight after the unmount. `metadata.userInteractions` counts the touched fields and the submissions, so a form nobody used reports nothing:
 
 ```ts title="report-abandoned.ts"
 import * as z from 'zod/mini';

@@ -2,7 +2,7 @@ import { FormRenderer } from '@schema-engine/forms-radiant';
 import type { FormConfig, FormFetch } from '@schema-engine/forms';
 import { draftForm } from './draft-config';
 import { profileForm } from './field-config';
-import { logFetch, logTriggerAction, type Log } from './log';
+import { logFetch, logTriggerAction, type Log } from './log.helper';
 import { createLiveSaveEngine } from './live-save-engine';
 import { signupForm } from './step-config';
 
@@ -17,6 +17,8 @@ const FORMS: Record<LiveSaveFormName, { config: FormConfig; traced: readonly str
 		traced: ['step_leave', 'step_change', 'form_submit_start', 'form_unmount'],
 	},
 };
+
+export const isLiveSaveFormName = (name: string): name is LiveSaveFormName => Object.hasOwn(FORMS, name);
 
 /**
  * One form of the example as the page shows it: the recipe's engine and config, with the demo's instrumentation laid

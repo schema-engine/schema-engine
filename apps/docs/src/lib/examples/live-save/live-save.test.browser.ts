@@ -1,7 +1,7 @@
 import { createRoot, type JsxRoot } from '@ecopages/jsx/client';
 import { afterEach, describe, expect, test } from 'vitest';
 import { userEvent } from 'vitest/browser';
-import { createLog, showLog, type Log, type LogEntry } from './log';
+import { createLog, showLog, type Log, type LogEntry } from './log.helper';
 import { createMockServer, type MockRequest, type MockStore } from './mock-server.helper';
 import { DemoForm, type LiveSaveFormName } from './live-save-demo.helper';
 
