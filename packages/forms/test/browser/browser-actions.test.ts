@@ -74,7 +74,7 @@ describe('browser action registrations', () => {
 		const storage = createLocalStorageAutoSaveStorage(localStorage);
 		const registrations = createBrowserActionRegistrations({ storage, consent, confirm: () => true });
 		const saveAction = { id: 'save', $type: 'auto_save' as const, enabled: true };
-		const resetAction = { id: 'reset', $type: 'reset' as const, enabled: true, resetToDefaults: true };
+		const resetAction = { id: 'reset', $type: 'reset' as const, enabled: true };
 		const context = createMockBuilderContext(saveAction, { formData: { email: 'ada@example.com' } });
 		const draftKey = getAutoSaveDraftStorageKey(context.formId);
 

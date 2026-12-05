@@ -100,7 +100,7 @@ export const contact = engine.defineForm({
 | `show_notification` | `message` (required), `variant` (`success`, `error`, `warning`, `info`), `duration` in ms (0 keeps it open) | `form_submit_success`, `form_submit_error`    |
 | `auto_save`         | `storageKey`, `includeSensitive`                                                                            | `form_change`, debounced by 800 ms            |
 | `gtm_event`         | `eventName` (required), `eventData`, `includeFormData`                                                      | `form_submit`, `form_submit_success`          |
-| `reset`             | `confirmMessage`, `resetToDefaults`                                                                         | `form_submit_success`                         |
+| `reset`             | `confirmMessage` (needs a `confirm` function)                                                               | `form_submit_success`                         |
 
 Every entry also takes `id`, `description`, `enabled` and `triggers`. The engine checks `id`, `enabled` and `triggers` itself, so a registration's schema lists an action's own options only.
 

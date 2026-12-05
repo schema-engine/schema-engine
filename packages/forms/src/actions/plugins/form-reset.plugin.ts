@@ -8,17 +8,41 @@ import { getAutoSaveDraftStorageKey, type AutoSaveStorage } from './auto-save.pl
 export interface FormResetPluginConfig {
 	/** Storage used to remove a form's auto-saved draft. */
 	storage: AutoSaveStorage;
+	/**
+	 * Asks the user to confirm a reset, with the entry's `confirmMessage`.
+	 *
+	 * @remarks
+	 * Without it nothing can ask, so the registration's schema refuses `confirmMessage` instead of cancelling the reset
+	 * for a user who was never asked.
+	 */
 	confirm?: (message: string) => boolean | Promise<boolean>;
 	clearDraft?: (formId: string) => void | Promise<void>;
-	resetForm?: (context: BuilderActionRuntimeContext<FormResetAction>, resetToDefaults: boolean) => void;
+	resetForm?: (context: BuilderActionRuntimeContext<FormResetAction>) => void;
 	onReset?: (context: BuilderActionRuntimeContext<FormResetAction>) => void;
 }
 
-/** Schema for the `reset` action configuration. */
+/**
+ * Schema for the `reset` action configuration of a registration that has a `confirm`.
+ *
+ * @remarks The container has one reset, back to the defaults, so there is no option to reset to anything else.
+ */
 export const FormResetActionSchema = z.object({
 	description: z.optional(z.string()),
 	confirmMessage: z.optional(z.string()),
-	resetToDefaults: z._default(z.boolean(), true),
+});
+
+/**
+ * Schema for the `reset` action configuration of a registration without a `confirm`, which refuses `confirmMessage`.
+ *
+ * @remarks
+ * A `confirmMessage` nothing can show is a configuration error reported at `confirmMessage` when the form is
+ * parsed, and the JSON Schema export lists the key as forbidden.
+ */
+export const FormResetWithoutConfirmActionSchema = z.object({
+	description: z.optional(z.string()),
+	confirmMessage: z.optional(
+		z.never({ error: 'confirmMessage needs a confirm function: pass one to formResetPlugin' }),
+	),
 });
 
 export type FormResetAction = BuilderActionConfig<'reset', typeof FormResetActionSchema>;
@@ -26,37 +50,51 @@ export type FormResetAction = BuilderActionConfig<'reset', typeof FormResetActio
 /**
  * Default form reset implementation using the form container methods
  */
-function defaultResetForm(context: BuilderActionRuntimeContext<FormResetAction>, _resetToDefaults: boolean) {
+function defaultResetForm(context: BuilderActionRuntimeContext<FormResetAction>) {
 	context.form.reset();
 }
 
-/** Creates a configured `reset` action registration. */
+/**
+ * Creates a configured `reset` action registration.
+ *
+ * @remarks
+ * Given a `confirm`, an entry may carry a `confirmMessage`, and the reset runs once `confirm` returns true. Without
+ * one the registration's schema refuses `confirmMessage`: nothing can show it, and cancelling the reset for a user who
+ * was never asked would be a failure that nobody caused.
+ */
+export function formResetPlugin(
+	config: FormResetPluginConfig & { confirm: NonNullable<FormResetPluginConfig['confirm']> },
+): BuilderActionRegistration<'reset', typeof FormResetActionSchema>;
+export function formResetPlugin(
+	config: Omit<FormResetPluginConfig, 'confirm'>,
+): BuilderActionRegistration<'reset', typeof FormResetWithoutConfirmActionSchema>;
 export function formResetPlugin(
 	config: FormResetPluginConfig,
-): BuilderActionRegistration<'reset', typeof FormResetActionSchema> {
+):
+	| BuilderActionRegistration<'reset', typeof FormResetActionSchema>
+	| BuilderActionRegistration<'reset', typeof FormResetWithoutConfirmActionSchema> {
 	const {
 		storage,
-		confirm = () => false,
+		confirm,
 		clearDraft = (formId: string) => storage.remove(getAutoSaveDraftStorageKey(formId)),
 		resetForm = defaultResetForm,
 		onReset = () => {},
 	} = config;
 
-	return {
-		$type: 'reset',
-		schema: FormResetActionSchema,
+	const registration = {
+		$type: 'reset' as const,
 		metadata: {
 			name: 'Reset Form',
 			description: 'Reset form to initial state or defaults',
 			icon: 'refresh',
-			defaultTriggers: ['form_submit_success'],
+			defaultTriggers: ['form_submit_success' as const],
 		},
 		execute: async (context: BuilderActionRuntimeContext<FormResetAction>) => {
 			const action = context.config;
 			try {
 				if (action.confirmMessage) {
-					const confirmed = await confirm(action.confirmMessage);
-					if (!confirmed) {
+					if (!confirm) throw new Error('A confirmMessage needs the confirm function of formResetPlugin');
+					if (!(await confirm(action.confirmMessage))) {
 						return {
 							success: false,
 							error: 'Reset cancelled by user',
@@ -66,7 +104,7 @@ export function formResetPlugin(
 				}
 
 				await clearDraft(context.formId);
-				resetForm(context, action.resetToDefaults);
+				resetForm(context);
 				onReset(context);
 
 				return {
@@ -83,4 +121,8 @@ export function formResetPlugin(
 			}
 		},
 	};
+
+	return confirm
+		? { ...registration, schema: FormResetActionSchema }
+		: { ...registration, schema: FormResetWithoutConfirmActionSchema };
 }

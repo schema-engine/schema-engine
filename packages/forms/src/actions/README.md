@@ -136,7 +136,7 @@ const reset = formResetPlugin({
 });
 ```
 
-The reset action accepts `confirmMessage`, `resetToDefaults`, and `triggers`.
+The reset action accepts `confirmMessage` and `triggers`. It resets the form to its defaults, the one reset the container has. `confirmMessage` needs the `confirm` function of the registration (`createBrowserActionRegistrations` passes `window.confirm`): a `formResetPlugin({ storage })` without one refuses `confirmMessage` at parse, at that key, and does not cancel a reset for a user who was never asked.
 The factory requires an `AutoSaveStorage` port and removes the form's default
 auto-save key. It also accepts `clearDraft` and `resetForm` handlers.
 
