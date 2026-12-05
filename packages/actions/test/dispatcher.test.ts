@@ -315,6 +315,67 @@ describe('Scenario: Diagnostics never carry the values an action passes through'
 		for (const spy of spies) spy.mockRestore();
 	});
 
+	test('Scenario: a real failure is still logged: a handler that returns success false makes the logger warn that the action failed', async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+		const registry = createMutableRegistry<AnyActionRegistration<TestContext, TestTrigger>>('Action');
+		registry.register({
+			$type: 'rejects',
+			schema: z.unknown(),
+			metadata: { name: 'Rejects', defaultTriggers: ['submit'] },
+			execute: () => ({ success: false, error: 'nope' }),
+		});
+
+		const results = await new ActionDispatcher(registry).dispatch({
+			actions: parsed(registry, [{ id: 'rejects', $type: 'rejects' }]),
+			trigger: 'submit',
+			context: { id: 'form' },
+		});
+
+		expect(results).toMatchObject([{ actionId: 'rejects', status: 'failed' }]);
+		expect(warn).toHaveBeenCalledTimes(1);
+		expect(warn).toHaveBeenCalledWith('[schema-engine/actions]', 'Action rejects failed', {
+			actionId: 'rejects',
+			$type: 'rejects',
+			error: 'nope',
+		});
+		warn.mockRestore();
+	});
+
+	test('a dispatch its signal aborts reports a cancelled and a skipped result, and the logger warns for neither', async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+		const outer = new AbortController();
+		const registry = createMutableRegistry<AnyActionRegistration<TestContext, TestTrigger>>('Action');
+		registry.register({
+			$type: 'waits',
+			schema: z.unknown(),
+			metadata: { name: 'Waits', defaultTriggers: ['submit'] },
+			execute: ({ signal }) =>
+				new Promise((_resolve, reject) => {
+					signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), {
+						once: true,
+					});
+				}),
+		});
+
+		const running = new ActionDispatcher(registry).dispatch({
+			actions: parsed(registry, [
+				{ id: 'first', $type: 'waits' },
+				{ id: 'second', $type: 'waits' },
+			]),
+			trigger: 'submit',
+			context: { id: 'form' },
+			signal: outer.signal,
+		});
+		outer.abort();
+
+		expect(await running).toMatchObject([
+			{ actionId: 'first', status: 'cancelled' },
+			{ actionId: 'second', status: 'skipped' },
+		]);
+		expect(warn).not.toHaveBeenCalled();
+		warn.mockRestore();
+	});
+
 	test('a handler that throws an Error has that Error logged', async () => {
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 		const failure = new Error('boom');
