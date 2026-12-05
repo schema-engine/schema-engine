@@ -6,7 +6,7 @@ A reset fires its own trigger, `form_reset`, once, and is no longer reported as 
 
 This fixes the documented auto-save plus reset recipe: `reset` on `form_submit_success` removes the draft and resets the form, and the reset's own `form_change` made `auto_save` write the defaults back under the same key.
 
-The `form_change` context carries `changed`, the dotted paths whose value changed in that update (`['contacts.1.email']`), and an array whose rows were added, removed or moved is listed itself (`contacts`). With `debounce`, `changed` lists the paths of every update of the wait, once each. The runtime compares the container's values itself, so a container of your own needs nothing more than `subscribe(listener: () => void)`.
+The `form_change` context carries `changed`, the dotted paths whose value changed in that update (`['contacts.1.email']`), and an array whose rows were added, removed or moved is listed itself (`contacts`). With `debounce`, `changed` lists the paths of every update of the wait, once each, and of every earlier run that the run replaced before it finished. The runtime compares the container's values itself, so a container of your own needs nothing more than `subscribe(listener: () => void)`.
 
 Before:
 

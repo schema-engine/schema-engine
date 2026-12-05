@@ -44,8 +44,8 @@ export interface BuilderActionBaseContext {
 	 * The dotted paths the update changed, such as `contacts.1.email`, on a `form_change` action.
 	 *
 	 * @remarks
-	 * Present only when the trigger is `form_change`. A debounced `form_change` lists the paths changed since its wait
-	 * began, once each. An array or object whose rows or keys were added or removed is listed itself, so
+	 * Present only when the trigger is `form_change`. A debounced `form_change` lists the paths changed since the last run that
+	 * finished, once each: the paths of every run that a newer one replaced before it finished, and of the updates of its wait. An array or object whose rows or keys were added or removed is listed itself, so
 	 * `changed.some((path) => path === 'contacts' || path.startsWith('contacts.'))` asks whether a list of rows changed.
 	 */
 	changed?: readonly string[];

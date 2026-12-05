@@ -2,7 +2,7 @@
 '@schema-engine/actions': minor
 ---
 
-`ActionDispatcher` takes `mergeContext(pending, next)`, which combines the context of a pending debounced run with the context of the dispatch that replaces it. A debounced item kept only the newest dispatch's context, so what the dispatches of its wait carried was lost; with `mergeContext` a domain can add them up. A run in flight is not pending, and the dispatch that supersedes it starts a new wait with its own context. Without the option the newest context is used, as before.
+`ActionDispatcher` takes `mergeContext(replaced, next)`, which combines the context of a debounced run replaced before it finished with the context of the run that replaces it. A debounced item kept only the newest dispatch's context, so what the runs before it carried was lost; with `mergeContext` a domain can add them up. One rule: a run still waiting, a run that fired and is queued behind an earlier run of its lane, and a run in flight that a newer run aborts pass their context on. A run that finished, and one that a `cancel()` aborted, pass nothing on, and the next run starts with its own context. Without the option the newest context is used, as before.
 
 `ActionDispatcherOptions` now takes the context type first, as `ActionDispatcher` does.
 
@@ -17,6 +17,6 @@ After:
 ```ts
 const options: ActionDispatcherOptions<Context, 'save'> = {
 	onResults,
-	mergeContext: (pending, next) => ({ ...next, paths: [...pending.paths, ...next.paths] }),
+	mergeContext: (replaced, next) => ({ ...next, paths: [...replaced.paths, ...next.paths] }),
 };
 ```

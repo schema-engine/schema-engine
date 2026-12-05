@@ -116,6 +116,65 @@ describe('debounce', () => {
 		expect(merged).toEqual(['a+b', 'ab+c']);
 	});
 
+	describe('a run replaced before it finished passes its context to the run that replaces it', () => {
+		const join = (pending: Context, next: Context): Context => ({
+			...next,
+			value: `${pending.value}${next.value}`,
+		});
+
+		test('a run in flight that a newer run aborts: the debounce is 500, the save takes 800, edit A, pause, edit B', async () => {
+			const { parse, dispatch, started } = setup(undefined, join);
+			const actions = parse(entry('draft', [{ trigger: 'change', debounce: 500 }]));
+
+			const saveEnds = new Promise<void>((resolve) => setTimeout(resolve, 500 + 800));
+			await dispatch(actions, 'change', { value: 'A', gate: saveEnds });
+			await vi.advanceTimersByTimeAsync(600);
+			expect(started.map((run) => run.value)).toEqual(['A']);
+			await dispatch(actions, 'change', { value: 'B' });
+			await vi.advanceTimersByTimeAsync(2000);
+
+			expect(started.map((run) => run.value)).toEqual(['A', 'AB']);
+			expect(started[0]?.signal.aborted).toBe(true);
+			expect(started[1]?.signal.aborted).toBe(false);
+		});
+
+		test('a fired run still queued behind the run in flight that a newer fire supersedes', async () => {
+			const first = deferred();
+			const { parse, dispatch, started } = setup(undefined, join);
+			const actions = parse(entry('draft', [{ trigger: 'change', debounce: 100 }]));
+
+			await dispatch(actions, 'change', { value: 'A', gate: first.gate });
+			await vi.advanceTimersByTimeAsync(100);
+			await dispatch(actions, 'change', { value: 'B' });
+			await vi.advanceTimersByTimeAsync(100);
+			await dispatch(actions, 'change', { value: 'C' });
+			await vi.advanceTimersByTimeAsync(100);
+			expect(started.map((run) => run.value)).toEqual(['A']);
+			first.release();
+			await vi.advanceTimersByTimeAsync(0);
+
+			expect(started.map((run) => run.value)).toEqual(['A', 'ABC']);
+		});
+
+		test('not a run that finished, and not one that a cancel aborted', async () => {
+			const held = deferred();
+			const { dispatcher, parse, dispatch, started } = setup(undefined, join);
+			const actions = parse(entry('draft', [{ trigger: 'change', debounce: 100 }]));
+
+			await dispatch(actions, 'change', { value: 'A' });
+			await vi.advanceTimersByTimeAsync(100);
+			await dispatch(actions, 'change', { value: 'B', gate: held.gate });
+			await vi.advanceTimersByTimeAsync(100);
+			dispatcher.cancel();
+			await dispatch(actions, 'change', { value: 'C' });
+			await vi.advanceTimersByTimeAsync(100);
+			held.release();
+			await vi.advanceTimersByTimeAsync(0);
+
+			expect(started.map((run) => run.value)).toEqual(['A', 'B', 'C']);
+		});
+	});
+
 	test('does not merge into a plain run, which has no wait to merge with', async () => {
 		const merge = vi.fn((pending: Context, next: Context) => ({ ...next, value: `${pending.value}${next.value}` }));
 		const { parse, dispatch, started } = setup(undefined, merge);

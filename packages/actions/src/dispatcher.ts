@@ -60,17 +60,20 @@ export interface ActionDispatcherOptions<TBaseContext = unknown, TTrigger = stri
 	 */
 	onResults?: (results: ActionDispatchResult[], trigger: TTrigger) => void | Promise<void>;
 	/**
-	 * Combines the context of a pending debounced run with the context of the dispatch that replaces it.
+	 * Combines the context of a debounced run that was replaced before it finished with the context of the run that replaces it.
 	 *
 	 * @remarks
 	 * A debounced item keeps only its newest run, which runs with the context of the newest dispatch, so what the
-	 * dispatches before it carried would be lost. This receives the context of the run being replaced and the context of
-	 * the new one and returns the context the surviving run uses, so a context that lists what happened during the wait
-	 * can add the lists up. It is called only for a run whose wait had not ended: a run in flight is not pending, and the
-	 * run that supersedes it starts a new wait with its own context. Without it the newest context is used as it is. A
-	 * throw rejects the dispatch that replaced the run.
+	 * runs before it carried would be lost. This receives the context of the run being replaced and the context of
+	 * the new one and returns the context the surviving run uses, so a context that lists what happened meanwhile
+	 * can add the lists up. One rule decides when: a run replaced before it finished passes its context on, whether it
+	 * was still waiting (a newer dispatch arrived), had fired and was queued behind an earlier run of its lane (a newer
+	 * run fired), or was in flight (a newer run fired and aborted it). A run that finished, and a run that a cancel or the
+	 * signal of its dispatch had already aborted, passes nothing on: the next run starts with its own context. Without
+	 * this option the newest context is used as it is. A throw rejects the dispatch that replaced a waiting run; it
+	 * cannot reject anything when a run fires, so it is logged there and the newest context is used as it is.
 	 */
-	mergeContext?: (pending: TBaseContext, next: TBaseContext) => TBaseContext;
+	mergeContext?: (replaced: TBaseContext, next: TBaseContext) => TBaseContext;
 }
 
 /**
@@ -86,16 +89,21 @@ interface Lane<TBaseContext, TTrigger> {
 	readonly key: string;
 	readonly queue: Array<() => Promise<void>>;
 	running: boolean;
-	/** The run in flight; `source` names the debounced item that started it, and is undefined for a plain run. */
-	active?: { readonly controller: AbortController; readonly source: string | undefined };
+	/** The run in flight; `source` names the debounced item that started it, and is undefined for a plain run, which has no `context` to pass on. */
+	active?: {
+		readonly controller: AbortController;
+		readonly source: string | undefined;
+		readonly context: TBaseContext | undefined;
+	};
 	/** Debounced runs that fired and wait their turn, by source: a newer fire supersedes the older. */
-	readonly queued: Map<string, QueuedRun>;
+	readonly queued: Map<string, QueuedRun<TBaseContext>>;
 	/** Debounced runs whose wait has not ended, by source. */
 	readonly pending: Map<string, PendingRun<TBaseContext, TTrigger>>;
 }
 
-interface QueuedRun {
+interface QueuedRun<TBaseContext> {
 	readonly controller: AbortController;
+	readonly context: TBaseContext;
 	/** Frees the run from the signal of the dispatch that armed it. */
 	detach: () => void;
 }
@@ -237,7 +245,7 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 				const lane = this.laneOf(action, laneKey);
 				return this.enqueue(lane, async () => {
 					if (controller.signal.aborted) return undefined;
-					return this.within(lane, controller, undefined, () =>
+					return this.within(lane, controller, undefined, undefined, () =>
 						this.execute(action, registration, {
 							trigger,
 							context: enhancedContext,
@@ -389,9 +397,10 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 		lane: Lane<TBaseContext, TTrigger>,
 		controller: AbortController,
 		source: string | undefined,
+		context: TBaseContext | undefined,
 		work: () => Promise<T>,
 	): Promise<T> {
-		lane.active = { controller, source };
+		lane.active = { controller, source, context };
 		try {
 			return await work();
 		} finally {
@@ -444,13 +453,45 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 		this.waiting.add(pending);
 	}
 
+	/**
+	 * Gives the run that is about to start the context of the run of the same item it replaces, when that run was replaced before it finished.
+	 *
+	 * @remarks
+	 * A queued run is the newest of the item, and it already carries the context of the run in flight that it aborted, so it
+	 * is read before that run. A run that is already aborted was cancelled, not replaced, and carries nothing.
+	 */
+	private carryOver(
+		lane: Lane<TBaseContext, TTrigger>,
+		source: string,
+		run: DebouncedRun<TBaseContext, TTrigger>,
+	): DebouncedRun<TBaseContext, TTrigger> {
+		const { mergeContext } = this.options;
+		if (!mergeContext) return run;
+		const { queued, active } = lane;
+		const replaced = queued.get(source);
+		const earlier =
+			replaced && !replaced.controller.signal.aborted
+				? replaced.context
+				: active?.source === source && !active.controller.signal.aborted
+					? active.context
+					: undefined;
+		if (earlier === undefined) return run;
+		try {
+			return { ...run, context: mergeContext(earlier, run.context) };
+		} catch (error) {
+			logger.error('mergeContext failed:', loggableError(error));
+			return run;
+		}
+	}
+
 	/** Starts a debounced run in its lane, superseding the run of the same item in flight or queued, and reports its result. */
 	private async start(
 		lane: Lane<TBaseContext, TTrigger>,
 		source: string,
-		run: DebouncedRun<TBaseContext, TTrigger>,
+		fired: DebouncedRun<TBaseContext, TTrigger>,
 		detach: boolean,
 	): Promise<void> {
+		const run = this.carryOver(lane, source, fired);
 		const { outer, trigger } = run;
 		const controller = new AbortController();
 		const abortWithOuter = () => controller.abort(outer?.reason);
@@ -462,7 +503,7 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 			}
 			outer.addEventListener('abort', abortWithOuter, { once: true });
 		}
-		const queued: QueuedRun = { controller, detach: detachFromOuter };
+		const queued: QueuedRun<TBaseContext> = { controller, context: run.context, detach: detachFromOuter };
 		lane.queued.get(source)?.controller.abort();
 		lane.queued.set(source, queued);
 		if (lane.active?.source === source) lane.active.controller.abort();
@@ -471,7 +512,7 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 			result = await this.enqueue(lane, async () => {
 				if (lane.queued.get(source) === queued) lane.queued.delete(source);
 				if (controller.signal.aborted) return undefined;
-				return this.within(lane, controller, source, () =>
+				return this.within(lane, controller, source, run.context, () =>
 					this.execute(run.action, run.registration, { ...run, controller }),
 				);
 			});

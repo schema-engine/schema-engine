@@ -19,7 +19,7 @@ import * as z from 'zod/mini';
  *
  * A reset is its own trigger, `form_reset`, and is never reported as `form_change`: `form_change` means the values
  * changed by a command other than a reset (a value written by the user, a row command, code). The `form_change`
- * context lists the dotted paths the update changed in `changed`, merged across a `debounce` window.
+ * context lists the dotted paths the update changed in `changed`, merged across a `debounce` window and across the runs a newer run replaced before they finished.
  *
  * @form_mount - When the form's runtime mounts, once per runtime; an unmount that aborted it before it settled lets the next mount run it again
  * @form_unmount - When the form's runtime unmounts, once per unmount: fire and forget, so its actions are not aborted by the unmount and their results are not reported
