@@ -1,5 +1,6 @@
 import * as z from 'zod/mini';
 import type { BuilderActionRuntimeContext, BuilderActionRegistration, BuilderActionConfig } from '../../types/index.js';
+import { getValueAtPath } from '../../lib/path-values.js';
 
 /**
  * GTM Tracker Interface for GTM Plugin
@@ -37,7 +38,8 @@ export const GTMEventActionSchema = z.object({
 	 * Form data inclusion strategy:
 	 * - false: No form data included
 	 * - true: All form data included
-	 * - string[]: Only specified field names included
+	 * - string[]: Only the named fields, keyed by the name as written; a dotted name (`address.street`) is a path
+	 *   into the nested values, and a name that holds no value is left out
 	 */
 	includeFormData: z._default(
 		z.union([z.boolean(), z.array(z.string().check(z.minLength(1, 'Field name cannot be empty')))]),
@@ -79,9 +81,8 @@ export function gtmPlugin(
 				} else if (Array.isArray(action.includeFormData)) {
 					const selectedData: Record<string, unknown> = {};
 					for (const fieldName of action.includeFormData) {
-						if (fieldName in context.formData) {
-							selectedData[fieldName] = context.formData[fieldName];
-						}
+						const value = getValueAtPath(context.formData, fieldName);
+						if (value !== undefined) selectedData[fieldName] = value;
 					}
 					eventData.form_data = selectedData;
 				}

@@ -188,7 +188,8 @@ const analytics = gtmPlugin({
 
 The GTM action accepts `eventName`, `eventData`, `includeFormData`, and
 `triggers`. Set `includeFormData` to `true` to include all fields or to an
-array of field names to select specific values. The factory requires a tracker
+array of field names to select specific values; a dotted name (`address.street`) is a path into the nested values,
+and the value is keyed by the name as written. The factory requires a tracker
 port; the browser data-layer tracker is available from
 `@schema-engine/forms/browser`.
 
