@@ -201,14 +201,13 @@ function entrySchema(
 		const entry = value as Record<PropertyKey, unknown>;
 		const checked = checkBase(entry, type, defaultTriggersOf(registration), options, inGroup);
 		const { issues } = checked;
-		const base: Record<string, unknown> = {};
-		const rest: Record<string, unknown> = {};
-		if (checked.items) base.triggers = checked.items;
-		for (const [key, field] of Object.entries(entry)) {
-			if (key === 'triggers') continue;
-			if ((BASE_KEYS as readonly string[]).includes(key)) base[key] = field;
-			else rest[key] = field;
-		}
+		const entries = Object.entries(entry).filter(([key]) => key !== 'triggers');
+		const isBase = ([key]: [string, unknown]) => (BASE_KEYS as readonly string[]).includes(key);
+		const base: Record<string, unknown> = {
+			...(checked.items ? { triggers: checked.items } : {}),
+			...Object.fromEntries(entries.filter(isBase)),
+		};
+		const rest = Object.fromEntries(entries.filter((pair) => !isBase(pair)));
 		const result = safeParseStandardSchema(own, rest);
 		if (!result.success) return { issues: [...issues, ...result.error.issues] };
 		const { data } = result;

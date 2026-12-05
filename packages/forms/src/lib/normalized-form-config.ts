@@ -1,5 +1,6 @@
 import type { ContainerKind } from '../types/registration.js';
 import { isPlainObject } from './is-plain-object.js';
+import { defineOwnValue } from './reserved-path-keys.js';
 import type { DeepReadonly } from './deep-readonly.js';
 import type { FormActionConfig, FormConfig, FormStep, FormValidationModes } from '../schemas/form-config.js';
 import type { ElementConfig } from '../schemas/field-config.js';
@@ -143,7 +144,7 @@ function cloneFormValue(value: unknown, seen: WeakMap<object, unknown>): unknown
 	const copy: Record<string, unknown> = {};
 	seen.set(value, copy);
 	for (const key of Object.keys(value)) {
-		copy[key] = cloneFormValue(value[key], seen);
+		defineOwnValue(copy, key, cloneFormValue(value[key], seen));
 	}
 	return copy;
 }

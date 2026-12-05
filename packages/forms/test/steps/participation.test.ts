@@ -15,7 +15,7 @@ import {
 const registry = createDefaultValidationRegistry();
 const element = (config: Record<string, unknown>) => markNormalizedElementConfig(config as unknown as ElementConfig);
 const input = (name: string, extra: Record<string, unknown> = {}) => element({ $type: 'input', name, ...extra });
-const when = (field: string, value: unknown, $type: 'show' | 'hide' | 'require') => ({
+const when = (field: string, value: string | boolean, $type: 'show' | 'hide' | 'require') => ({
 	field,
 	operator: 'equals' as const,
 	value,

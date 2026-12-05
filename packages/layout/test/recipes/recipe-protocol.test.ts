@@ -276,6 +276,15 @@ describe('mergeSlotDefaults', () => {
 		).toEqual({ content: { nested: { a: 1, b: 2 }, list: [3] } });
 	});
 
+	test('copies an own __proto__ key of a JSON view as a key, never as the prototype of the merged slot', () => {
+		const view = JSON.parse('{"content":{"__proto__":{"evil":1},"b":2}}') as Record<string, unknown>;
+		const merged = mergeSlotDefaults(view, { content: { a: 1 } }) as { content: object };
+
+		expect(Object.getPrototypeOf(merged.content)).toBe(Object.prototype);
+		expect(Object.hasOwn(merged.content, '__proto__')).toBe(true);
+		expect(merged.content).toMatchObject({ a: 1, b: 2 });
+	});
+
 	test('keeps the default for a key the author sets to undefined, and returns the view when there are no defaults', () => {
 		expect(mergeSlotDefaults({ content: { columns: undefined } }, { content: { columns: 2 } })).toEqual({
 			content: { columns: 2 },

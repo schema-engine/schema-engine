@@ -185,7 +185,7 @@ The input schema is the JSON Schema of `engine.submissionSchema(config)`, so it 
 
 When the agent calls the tool:
 
-1. The input is checked against the same schema, with every key optional. A value of the wrong type is refused with a list of the keys, and nothing is written.
+1. The input is checked against the same schema, with every key optional. A value of the wrong type is refused with a list of the paths (`tags.1`), and nothing is written.
 2. The values are written into the form's container, as a person's edits arrive, so the controls show them.
 3. With `autoSubmit`, the runtime submits: the same validation, constraints, value check, actions and `onSubmit` as a submit by a person.
 

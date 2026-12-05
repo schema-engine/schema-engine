@@ -45,13 +45,16 @@ function deferred() {
 	return { promise, resolve, reject };
 }
 
-async function mount(onSubmit: () => Promise<void>, options: { actions?: boolean; steps?: number } = {}) {
+async function mount(
+	onSubmit: () => Promise<void>,
+	options: { actions?: boolean; steps?: number; autoDismiss?: number } = {},
+) {
 	const host = document.createElement('div');
 	document.body.append(host);
 	const steps = Array.from({ length: options.steps ?? 1 }, (_, index) => ({
 		id: `step-${index}`,
 		title: `Step ${index}`,
-		elements: index === (options.steps ?? 1) - 1 ? [alert] : [],
+		elements: index === (options.steps ?? 1) - 1 ? [{ ...alert, autoDismiss: options.autoDismiss }] : [],
 	}));
 	const config = {
 		id: 'submission-state',
@@ -131,6 +134,44 @@ test('the alert reports an error for a rejected submission and never reports suc
 	await expect.poll(() => alertElement.textContent).toContain('Failed');
 	await expect.poll(() => events).toEqual(['start', 'complete:false']);
 	expect(seen.some((text) => text.includes('Sent'))).toBe(false);
+});
+
+test('with autoDismiss the success alert hides by itself', async () => {
+	const { host, submit } = await mount(async () => {}, { autoDismiss: 1 });
+	const alertElement = host.querySelector('se-submission-alert')!;
+	const seen: string[] = [];
+	new MutationObserver(() => seen.push(alertElement.textContent ?? '')).observe(alertElement, {
+		childList: true,
+		subtree: true,
+		characterData: true,
+	});
+
+	submit().click();
+
+	await expect.poll(() => seen.some((text) => text.includes('Sent'))).toBe(true);
+	await expect.poll(() => alertElement.textContent).toBe('');
+});
+
+test('with autoDismiss only the success alert schedules its dismissal, never the submitting or error alert', async () => {
+	vi.spyOn(console, 'error').mockImplementation(() => {});
+	const timers = vi.spyOn(globalThis, 'setTimeout');
+	const dismissals = () => timers.mock.calls.filter(([, delay]) => delay === 4321).length;
+	let outcome = deferred();
+	const { host, submit } = await mount(() => outcome.promise, { autoDismiss: 4321 });
+	const alertElement = host.querySelector('se-submission-alert')!;
+
+	submit().click();
+	await expect.poll(() => alertElement.textContent).toContain('Sending');
+	outcome.reject(new Error('500'));
+	await expect.poll(() => alertElement.textContent).toContain('Failed');
+	expect(dismissals()).toBe(0);
+
+	outcome = deferred();
+	submit().click();
+	await expect.poll(() => alertElement.textContent).toContain('Sending');
+	outcome.resolve();
+	await expect.poll(() => alertElement.textContent).toContain('Sent');
+	expect(dismissals()).toBe(1);
 });
 
 test('se-action-submit-complete carries the failure of a rejected onSubmit', async () => {

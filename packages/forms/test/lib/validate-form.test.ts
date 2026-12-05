@@ -11,6 +11,8 @@ import { ElementGridConfigSchema } from '@schema-engine/layout';
 import { elementChildrenSchema } from '@/lib/element-children';
 import { logger } from '@/lib/logger';
 import { anyValue } from '../lib/any-value';
+import { FieldSetContract, InputElementContract } from '@/default-elements';
+import { collectStartValues, createFormRuntime } from '@/runtime';
 
 const cardRecipe = defineFormRecipe(
 	defineRecipeSpec({
@@ -970,5 +972,36 @@ describe('validateFormConfig', () => {
 				],
 			}),
 		).toThrow(/must implement Standard Schema/i);
+	});
+});
+
+describe('an own __proto__ key of a JSON config', () => {
+	const engine = createFormEngine({
+		elements: [
+			{ ...InputElementContract, render: () => null },
+			{ ...FieldSetContract, render: () => null },
+		],
+	});
+	const json =
+		'{"id":"f","steps":[{"id":"m","title":"M","elements":[{"$type":"fieldSet","name":"g","defaultValue":{"__proto__":{"polluted":"yes"},"a":"x","rows":[{"__proto__":{"b":1}}]},"elements":[{"$type":"input","name":"a"}]}]}]}';
+
+	test('stays a key of the normalized config and never becomes a prototype', () => {
+		const config = engine.validateForm(JSON.parse(json) as unknown);
+		const defaultValue = (config.steps[0]!.elements[0] as unknown as { defaultValue: { rows: object[] } })
+			.defaultValue;
+
+		expect(Object.getPrototypeOf(defaultValue)).toBe(Object.prototype);
+		expect(Object.hasOwn(defaultValue, '__proto__')).toBe(true);
+		expect(Object.getPrototypeOf(defaultValue.rows[0])).toBe(Object.prototype);
+		expect(Object.hasOwn(defaultValue.rows[0]!, '__proto__')).toBe(true);
+		expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+	});
+
+	test('is not a value the form starts with, and the rest of the default is', () => {
+		const config = engine.validateForm(JSON.parse(json) as unknown);
+		const runtime = createFormRuntime({ engine, config, host: { focus: vi.fn() } });
+
+		expect(collectStartValues(engine, config)).toEqual({ g: { a: 'x', rows: [{}] } });
+		expect(runtime.container.getValue('g')).toEqual({ a: 'x', rows: [{}] });
 	});
 });

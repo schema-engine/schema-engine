@@ -126,7 +126,7 @@ test('a constrained child inside a constrained fieldset keeps the fieldset disab
 				$type: 'input',
 				id: 'city',
 				name: 'city',
-				constraints: [{ field: 'mode', operator: 'equals', value: 'never', $type: 'hide' }],
+				constraints: [{ field: '$.mode', operator: 'equals', value: 'never', $type: 'hide' }],
 			},
 		],
 	});

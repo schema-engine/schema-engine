@@ -27,7 +27,7 @@ See [Engine and registrations](https://schema-engine.com/docs/forms/engine) for 
 ## Form configuration validation
 
 `validateForm` and `safeValidateForm` share one pipeline (`safeValidateFormConfig` in `lib/validate-form.ts`, which also re-exports the public pieces). The checks it
-runs live next to it in `lib/validate-form/`: `step-checks.ts` (unique step ids; a step constraint reads only non-row fields of earlier steps, so the first step has none), `issues.ts` (issue types and path helpers), `validation-error.ts`
+runs live next to it in `lib/validate-form/`: `step-checks.ts` (unique step ids; a step constraint reads only non-row fields of earlier steps, so the first step has none), `constraint-checks.ts` (every element's `constraints` against the constraint schema, whatever its own schema says, and each operator against the kind of value its source field's registration says it holds: a list of values or of records, text, a boolean, or a number; each value against the source field's value schema; and a warning for a source where the form declares no field), `issues.ts` (issue types and path helpers), `validation-error.ts`
 (`FormValidationError`; `formatIssuePath` comes from `@schema-engine/registry`), `schema-issues.ts` (schema issues to form issues, including the
 closest-union-branch choice), `grid-checks.ts` (named placement, areas, template and `columns: 'tracks'` checks, the last against the engine's layout theme), `parse-elements.ts`
 (elements and actions) and `parse-view.ts` (the view recipe).
@@ -127,9 +127,13 @@ its submitted values with. A named element whose registration declares no `value
 children) has no key in the schema, and neither has an object none of whose fields holds a value (the `meta` of a static
 named `meta.send`, a named group of only static elements) or an array whose rows hold none (such as one whose only child is static):
 the schema drops what a submission puts at that name, as it
-drops any key no field declares, and its JSON Schema has no property for it. `builder/form-values.ts` (`ValuesOf`) is its type-level twin: it reads the literal config
+drops any key no field declares, and its JSON Schema has no property for it. A submitted list holds between the
+bounds of its blocking `minItems` and `maxItems` rules, the ones validation runs (its attributes, which a rule can
+tighten but never loosen), and a list outside them is an issue at the list; its JSON Schema says both. A list with no value is
+the `required` rule's matter, as for any key. `partial` leaves the row count alone, since the form pads a short default
+and the user trims a long one. `builder/form-values.ts` (`ValuesOf`) is its type-level twin: it reads the literal config
 and the engine's value entries (`TOutputs['values']`), and `defineForm` returns the normalized config carrying the
-result. Its `~standard.jsonSchema` `input()` and `output()` throw for a value schema that has no JSON Schema. `validateForm(json, { values })` binds an application schema, which the normalized config carries for the runtime.
+result. `ValuesOf` types a list as an array of any length. Its `~standard.jsonSchema` `input()` and `output()` throw for a value schema that has no JSON Schema. `validateForm(json, { values })` binds an application schema, which the normalized config carries for the runtime.
 
 ## Action context form state
 
@@ -175,19 +179,19 @@ child path, for more than one and for one on a `static` element) and, for rows, 
 one call per top-level element over an internal lookup that runs each schema without the element's `appearance`, so children are read
 as authored with the registry's slot rules (a parent schema that drops, renames, resizes or defaults `elements` to a non-empty list is a
 `RegistryError` `'schema-breaks-child-path'`, a reorder is ignored, and `accepts` gives `registry/not-accepted`). A pass over the returned tree
-then runs the checks forms adds: reserved names, rules, grid and appearance, which it reads from the authored node at `ParsedNode.path`.
+then runs the checks forms adds: reserved names, rules, constraints, grid and appearance, which it reads from the authored node at `ParsedNode.path`.
 The pass runs on the tree from either branch of the result (`data` on success, the partial tree's `output` on failure), so one call reports every
-issue: the registry's first, then forms' (rules, name, grid, appearance), parent before children, document order, and a node's children are
-checked whether or not it had an issue. Placement, step constraints and the payload check read a retained tree built from the registry's `children`
+issue: the registry's first, then forms' (rules, constraints, name, grid, appearance), parent before children, document order, and a node's children are
+checked whether or not it had an issue. Placement, step constraints, constraint sources and the payload check read a retained tree built from the registry's `children`
 only (`RetainedElement`), which keeps an element with an issue of its own and cannot hold a cycle or a rejected node; `items` is the clean trees, for
 normalization only. The envelope leaves a step's elements and the form's and steps' actions as they arrived (`z.unknown()`), so a top-level element without a `$type` is that
 element's `registry/missing-type` issue and a cycle is reported at its first repeat. An
 element without `childPaths` that holds `elements` is an issue at its `elements` key; its children are not checked, its other checks still run and its retained config has no `elements`.
 Normalization stores the container kind on the frozen element without adding JSON
-keys. `collectFieldDefaults`, `collectInitialValues`, `createArrayRowDefault`
+keys. `collectInitialValues`, `createArrayRowDefault`
 and `walkNamedElements` detect arrays by the metadata rather than a widget `$type`. A new row
-starts from `createArrayRowDefault`: child `defaultValue`s with the container's
-`initialValues` merged over them (see [CONTEXT.md](../../../../CONTEXT.md#array-rows)). A one-child array whose child is a leaf and whose seeds are not object-shaped
+starts from `createArrayRowDefault`: the container's `initialValues` with each child's own
+`defaultValue` filling the keys it leaves out (see [CONTEXT.md](../../../../CONTEXT.md#array-rows)). A one-child array whose child is a leaf and whose seeds are not object-shaped
 uses scalar item paths (`usesScalarArrayItem`); other arrays join child names
 onto each item. Validation expands scalar child rules to each
 live item path (`tags.0`, `tags.1`) while keeping the container path (`tags`)

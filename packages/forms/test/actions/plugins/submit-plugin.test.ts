@@ -2,6 +2,43 @@ import { test, expect, describe, beforeEach, afterEach } from 'vitest';
 import { formSubmitPlugin, FormSubmitActionSchema, type FormSubmitAction } from '@/actions/plugins/form-submit.plugin';
 import { createMockBuilderContext, setupTestEnvironment, createMockFetch, createFailingMockFetch } from '../__tools';
 
+const submitAction: FormSubmitAction = {
+	id: 'test-submit',
+	$type: 'submit',
+	enabled: true,
+	endpoint: '/api/submit',
+	method: 'POST',
+};
+
+async function sentEntries(formData: Record<string, unknown>): Promise<Array<[string, FormDataEntryValue]>> {
+	let body: FormData | undefined;
+	const plugin = formSubmitPlugin({
+		request: async (_url, options) => {
+			body = options.body as FormData;
+			return Response.json({});
+		},
+		transformData: (data) => {
+			const { __metadata: _metadata, ...values } = data;
+			return values;
+		},
+	});
+	const result = await plugin.execute(createMockBuilderContext(submitAction, { formData }));
+	expect(result.success).toBe(true);
+	const entries: Array<[string, FormDataEntryValue]> = [];
+	body!.forEach((value, name) => entries.push([name, value]));
+	return entries;
+}
+
+async function submitWith(response: Response) {
+	const received: unknown[] = [];
+	const plugin = formSubmitPlugin({
+		request: async () => response,
+		onSuccess: (data) => received.push(data),
+	});
+	const result = await plugin.execute(createMockBuilderContext(submitAction, { formData: { name: 'Ada' } }));
+	return { result, received };
+}
+
 describe('SubmitPlugin', () => {
 	let originalFetch: typeof fetch;
 
@@ -220,11 +257,8 @@ describe('SubmitPlugin', () => {
 			expect(requestBody!.get('email')).toBe('john@example.com');
 			expect(requestBody!.get('timestamp')).toBe('2024-01-01T00:00:00Z');
 			expect(requestBody!.get('formId')).toBe('test-form');
-			expect(JSON.parse(requestBody!.get('metadata') as string)).toEqual({
-				stepStartTime: expect.any(Number),
-				totalFormTime: 1000,
-				userInteractions: 5,
-			});
+			expect(requestBody!.get('__metadata.totalFormTime')).toBe('1000');
+			expect(requestBody!.get('__metadata.userInteractions')).toBe('5');
 		});
 
 		test('should use custom request adapter', async () => {
@@ -415,6 +449,113 @@ describe('SubmitPlugin', () => {
 			expect(requestBody).toBeInstanceOf(FormData);
 			expect(requestBody!.get('name')).toBe('John');
 			expect(requestBody!.get('document')).toBeInstanceOf(Blob);
+		});
+	});
+
+	describe('Wire format', () => {
+		test('sends each file of a drop zone as a file entry', async () => {
+			const a = new File(['a'], 'a.pdf');
+			const b = new File(['b'], 'b.pdf');
+			const entries = await sentEntries({ attachments: [a, b] });
+			expect(entries.map(([name, value]) => [name, (value as File).name])).toEqual([
+				['attachments', 'a.pdf'],
+				['attachments', 'b.pdf'],
+			]);
+		});
+
+		test('sends a field named metadata as the field, not the action metadata', async () => {
+			expect(await sentEntries({ metadata: 'mine' })).toEqual([['metadata', 'mine']]);
+		});
+
+		test('sends a mix of files, groups, rows, lists and booleans in one body', async () => {
+			const file = new File(['x'], 'cv.pdf');
+			const entries = await sentEntries({
+				name: 'Ada',
+				cv: [file],
+				address: { street: 'Main' },
+				contacts: [{ email: 'a@x.co' }],
+				interests: ['sports', 'music'],
+				agreed: true,
+				newsletter: false,
+				nickname: null,
+			});
+			expect(entries.map(([name, value]) => [name, value instanceof File ? value.name : value])).toEqual([
+				['name', 'Ada'],
+				['cv', 'cv.pdf'],
+				['address.street', 'Main'],
+				['contacts.0.email', 'a@x.co'],
+				['interests', 'sports'],
+				['interests', 'music'],
+				['agreed', 'on'],
+			]);
+		});
+	});
+
+	describe('Error response', () => {
+		test('a Problem Details error fails with its detail', async () => {
+			const problem = {
+				type: 'https://example.com/taken',
+				title: 'Conflict',
+				status: 409,
+				detail: 'Email is taken',
+			};
+			const { result } = await submitWith(
+				new Response(JSON.stringify(problem), {
+					status: 409,
+					statusText: 'Conflict',
+					headers: { 'content-type': 'application/problem+json' },
+				}),
+			);
+			expect(result).toMatchObject({ success: false, error: 'Email is taken' });
+		});
+
+		test('a Problem Details error with only a title fails with the status', async () => {
+			const { result } = await submitWith(
+				new Response(JSON.stringify({ title: 'Conflict', status: 409 }), {
+					status: 409,
+					statusText: 'Conflict',
+					headers: { 'content-type': 'application/problem+json' },
+				}),
+			);
+			expect(result).toMatchObject({ success: false, error: 'HTTP 409: Conflict' });
+		});
+	});
+
+	describe('Success response', () => {
+		test('a 204 is a success with no data', async () => {
+			const { result, received } = await submitWith(new Response(null, { status: 204 }));
+			expect(result).toMatchObject({ success: true, data: undefined });
+			expect(received).toEqual([undefined]);
+		});
+
+		test('a text/plain 200 is a success with its text as data', async () => {
+			const { result, received } = await submitWith(
+				new Response('Thanks', { status: 200, headers: { 'content-type': 'text/plain' } }),
+			);
+			expect(result).toMatchObject({ success: true, data: 'Thanks' });
+			expect(received).toEqual(['Thanks']);
+		});
+
+		test('a JSON content type whose body does not parse is a success with its text as data', async () => {
+			const { result } = await submitWith(
+				new Response('not json', { status: 200, headers: { 'content-type': 'application/json' } }),
+			);
+			expect(result).toMatchObject({ success: true, data: 'not json' });
+		});
+
+		test('a +json 200 is a success with its parsed body as data', async () => {
+			const { result } = await submitWith(
+				new Response('{"id":"8"}', {
+					status: 200,
+					headers: { 'content-type': 'application/vnd.api+json; charset=utf-8' },
+				}),
+			);
+			expect(result).toMatchObject({ success: true, data: { id: '8' } });
+		});
+
+		test('a JSON 200 is a success with its parsed body as data', async () => {
+			const { result } = await submitWith(Response.json({ id: '7' }));
+			expect(result).toMatchObject({ success: true, data: { id: '7' } });
 		});
 	});
 

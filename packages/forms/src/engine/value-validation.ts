@@ -5,9 +5,9 @@ import {
 	getValueAtPath,
 	withoutValueAt,
 } from '../lib/path-values.js';
-import { getElementName, walkNamedElements } from '../lib/field-scope.js';
+import { getElementName, listTemplatePaths, walkNamedElements } from '../lib/field-scope.js';
 import { frozenCopy } from '../lib/frozen-copy.js';
-import type { ConstraintLogic } from '../schemas/base-field.js';
+import type { ReadonlyConstraint } from '../schemas/base-field.js';
 import {
 	createValidationContext,
 	createZodSchemaFromRules,
@@ -27,7 +27,7 @@ export interface ValidationElement {
 	readonly elements?: readonly ValidationElement[];
 	readonly $type?: string;
 	readonly rules?: readonly BaseValidationRule[];
-	readonly constraints?: readonly ConstraintLogic[];
+	readonly constraints?: readonly ReadonlyConstraint[];
 	/** Authored `disabled`: a disabled field takes no part in validation. */
 	readonly disabled?: boolean;
 }
@@ -37,7 +37,7 @@ export interface ValidationStep {
 	readonly id?: string;
 	readonly elements: readonly ValidationElement[];
 	/** `show` and `hide` constraints on earlier steps' fields: a step they hide is skipped. */
-	readonly constraints?: readonly ConstraintLogic[];
+	readonly constraints?: readonly ReadonlyConstraint[];
 }
 
 export interface EffectiveRulesInput {
@@ -154,7 +154,11 @@ interface FieldElementPath {
 	readonly hasChildren: boolean;
 }
 
-function expandContainerTemplatePaths(values: Record<string, unknown>, templatePath: string): string[] {
+function expandContainerTemplatePaths(
+	values: Record<string, unknown>,
+	templatePath: string,
+	lists: ReadonlySet<string>,
+): string[] {
 	const segments = templatePath.split('.');
 	if (segments.length === 1) {
 		return [templatePath];
@@ -166,11 +170,16 @@ function expandContainerTemplatePaths(values: Record<string, unknown>, templateP
 		return [templatePath];
 	}
 
-	return expandContainerParentPaths(values, parentPath).map((fieldPath) => `${fieldPath}.${containerName}`);
+	return expandContainerParentPaths(values, parentPath, lists).map((fieldPath) => `${fieldPath}.${containerName}`);
 }
 
-function expandArrayItemPaths(values: Record<string, unknown>, templatePath: string, depth: number): string[] {
-	let paths = expandContainerTemplatePaths(values, templatePath);
+function expandArrayItemPaths(
+	values: Record<string, unknown>,
+	templatePath: string,
+	depth: number,
+	lists: ReadonlySet<string>,
+): string[] {
+	let paths = expandContainerTemplatePaths(values, templatePath, lists);
 	for (let level = 0; level < depth; level += 1) {
 		paths = paths.flatMap((path) => {
 			const value = getValueAtPath<unknown[]>(values, path);
@@ -188,17 +197,25 @@ function pathIsRequested(path: string, names?: readonly string[], exact = false)
 	return names.some((name) => path === name || (!exact && path.startsWith(`${name}.`)));
 }
 
+/**
+ * The rendered paths of the named elements, each template expanded over the live rows of the lists above it.
+ *
+ * @remarks A list with no rows, whose value is an empty array or not an array at all, gives nothing below it a path,
+ * so its own path is the only one it reports at.
+ */
 function fieldElementPathsFor(
 	elements: ValidationElementTree,
 	values: Record<string, unknown>,
 	fallbackToId = false,
 ): FieldElementPath[] {
-	return walkNamedElements(elements, '', fallbackToId).flatMap(({ path, element, hasChildren, arrayItemDepth }) => {
+	const nodes = walkNamedElements(elements, '', fallbackToId);
+	const lists = listTemplatePaths(nodes);
+	return nodes.flatMap(({ path, element, hasChildren, arrayItemDepth }) => {
 		const paths = arrayItemDepth
-			? expandArrayItemPaths(values, path, arrayItemDepth)
+			? expandArrayItemPaths(values, path, arrayItemDepth, lists)
 			: hasChildren
-				? expandContainerTemplatePaths(values, path)
-				: expandFieldTemplatePaths(values, path);
+				? expandContainerTemplatePaths(values, path, lists)
+				: expandFieldTemplatePaths(values, path, lists);
 		return paths.map((fieldPath) => ({ element, fieldPath, hasChildren }));
 	});
 }

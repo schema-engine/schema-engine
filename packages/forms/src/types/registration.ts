@@ -10,6 +10,7 @@ import type {
 	AnyActionRegistration as ActionsAnyActionRegistration,
 } from '@schema-engine/actions';
 import type { ValidationRegistrationConstraint } from '../schemas/validation/types.js';
+import type { DerivedRule } from '../schemas/validation/utils.js';
 import type { AppearanceAxisList, RecipeMetadata, SlotAppearanceAxes } from '@schema-engine/layout';
 
 /**
@@ -66,7 +67,20 @@ export type InputRegistration<
 	 * and `createFormEngine` rejects an input that has none. See {@link ValueDeclaration}.
 	 */
 	value?: ValueDeclaration<WithNormalizedChildren<StandardSchemaV1.InferOutput<TSchema>>, TValue>;
+	/** The rules the element derives from its own keys, such as a number's `min`, `max` and `step`. See {@link DerivedRules}. */
+	derivedRules?: DerivedRules<WithNormalizedChildren<StandardSchemaV1.InferOutput<TSchema>>>;
 };
+
+/**
+ * The rules a configured element derives from its own keys, which `validateForm` merges into its `rules`.
+ *
+ * @remarks
+ * Each is an ordinary rule with no text of its own, so the issue formatter words it like an authored one, and a hard
+ * bound, merged by `mergeDerivedRules` as a list's `minItems` and `maxItems` are: an authored blocking rule of its
+ * `$type` that `heldBy` accepts takes its place, a looser one cannot relax it (both apply, with a warning), and a
+ * `warning` rule adds advice on top. Merged once, into the validated config, so every check reads the same rules.
+ */
+export type DerivedRules<TConfig = never> = (config: TConfig) => readonly DerivedRule[];
 
 /**
  * The value schema of one configured element: the Standard Schema of what its control writes.

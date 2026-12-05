@@ -1,6 +1,8 @@
 import type { FormTaggedConfig } from '../../schemas/form-config.js';
 import type { ElementConfig } from '../../schemas/field-config.js';
 import { safeParseTree, type NodeLookup, type ParsedNode, type PartialNode } from '@schema-engine/registry';
+import { mergeDerivedRules } from '../../schemas/validation/utils.js';
+import type { BaseValidationRule } from '../../schemas/validation/types.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { markNormalizedElementConfig, type NormalizedElementConfig } from '../normalized-form-config.js';
 import {
@@ -15,8 +17,10 @@ import { childPath, issueAt, type FormValidationIssue, type Path } from './issue
 import type { ValidateFormOptions } from './options.js';
 import { fromSchemaIssues, schemaIssuePath } from './schema-issues.js';
 import { containerKindOf } from '../container-kind-of.js';
+import { constraintSchemaIssues } from './constraint-checks.js';
 import type { AnyElementRegistration } from '../../types/registration.js';
-import { ENGINE_KEY_PREFIX, isReservedPathKey } from '../reserved-path-keys.js';
+import type { ReadonlyConstraint } from '../../schemas/base-field.js';
+import { ENGINE_KEY_PREFIX, isReservedNameSegment } from '../reserved-path-keys.js';
 
 /**
  * Holds each rule of an element to its registration, and replaces it with the rule as the registration parses it.
@@ -53,9 +57,54 @@ function checkElementRules(
 	return { issues, item: { ...item, rules } };
 }
 
+/** The pairs of attributes that bound one quantity from below and from above. */
+const BOUND_PAIRS = [
+	['min', 'max'],
+	['minLength', 'maxLength'],
+	['minItems', 'maxItems'],
+	['minSize', 'maxSize'],
+] as const;
+
+/**
+ * The first pair of numeric bounds whose lower bound is above its upper one, which no value can meet.
+ *
+ * @remarks Read from the attributes, defaults applied, so a slider's `min: 150` contradicts its default `max` of 100.
+ */
+function contradictoryBounds(config: FormTaggedConfig): { key: string; message: string } | undefined {
+	for (const [lower, upper] of BOUND_PAIRS) {
+		const low = config[lower];
+		const high = config[upper];
+		if (typeof low === 'number' && typeof high === 'number' && low > high) {
+			return {
+				key: lower,
+				message: `Element '${config.$type}' has ${lower} ${low} above its ${upper} ${high}, so no value can meet both.`,
+			};
+		}
+	}
+	return undefined;
+}
+
+/**
+ * The config with the rules its registration derives from it (its `derivedRules`) merged into its
+ * `rules` by `mergeDerivedRules`.
+ *
+ * @remarks Merged into the validated config, so every check reads one set of rules. Validating it again merges nothing
+ * twice: each derived rule is already there, and holds itself.
+ */
+function withDerivedRules(config: FormTaggedConfig, registration: AnyElementRegistration): FormTaggedConfig {
+	const derived = registration.kind === 'input' ? registration.derivedRules?.(config) : undefined;
+	if (!derived?.length) return config;
+	const authored = Array.isArray(config.rules) ? (config.rules as BaseValidationRule[]) : [];
+	const element = {
+		name: typeof config.name === 'string' ? config.name : undefined,
+		id: typeof config.id === 'string' ? config.id : undefined,
+	};
+	return { ...config, rules: mergeDerivedRules(element, authored, derived) };
+}
+
 /** The first segment of an element's name that the engine reserves. */
 function reservedNameSegment(item: FormTaggedConfig): string | undefined {
-	return typeof item.name === 'string' ? item.name.split('.').find(isReservedPathKey) : undefined;
+	return typeof item.name === 'string' ? item.name.split('.').find(isReservedNameSegment) : undefined;
 }
 
 /**
@@ -71,6 +120,13 @@ export interface RetainedElement {
 	config: FormTaggedConfig;
 	path: Path;
 	children: RetainedElement[];
+}
+
+/** A step as the checks that read a whole step see it: its retained elements and its own constraints. */
+export interface RetainedStep {
+	readonly id: string;
+	readonly elements: readonly RetainedElement[];
+	readonly constraints?: readonly ReadonlyConstraint[];
 }
 
 /** What {@link parseElementNode} returns: the issues found, the element when it has none, and what parsed. */
@@ -215,18 +271,21 @@ function checkElementNode(
 	const own: FormTaggedConfig = holdsNone ? (withoutElementChildren(declared) as FormTaggedConfig) : declared;
 
 	const checkedRules = checkElementRules(own, pass.checkRule, path);
-	issues.push(...checkedRules.issues);
-	const config = checkedRules.issues.length > 0 ? own : checkedRules.item;
+	issues.push(...checkedRules.issues, ...constraintSchemaIssues(own, path));
+	const config = checkedRules.issues.length > 0 ? own : withDerivedRules(checkedRules.item, node.registration);
 
 	const reserved = reservedNameSegment(config);
 	if (reserved) {
 		issues.push(
 			issueAt(
 				[...path, 'name'],
-				`Field name '${String(config.name)}' uses the reserved segment '${reserved}': a name cannot start with '${ENGINE_KEY_PREFIX}' or be one of __proto__, constructor and prototype.`,
+				`Field name '${String(config.name)}' uses the reserved segment '${reserved}': a name cannot start with '${ENGINE_KEY_PREFIX}' or be one of $, __proto__, constructor and prototype.`,
 			),
 		);
 	}
+
+	const bounds = contradictoryBounds(config);
+	if (bounds) issues.push(issueAt([...path, bounds.key], bounds.message));
 
 	const grid = gridIssue(config, nested, node.registration);
 	if (grid) issues.push(issueAt([...path, ...grid.path], grid.message));

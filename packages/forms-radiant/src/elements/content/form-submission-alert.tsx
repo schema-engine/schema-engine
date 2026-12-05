@@ -22,7 +22,7 @@ export class SeSubmissionAlert extends RadiantElement {
 			this.dismissTimer = undefined;
 		}
 		const config = this.config;
-		if (config?.autoDismiss && next !== 'idle') {
+		if (config?.autoDismiss && next === 'success') {
 			this.dismissTimer = setTimeout(() => {
 				this.status = 'idle';
 			}, config.autoDismiss);
