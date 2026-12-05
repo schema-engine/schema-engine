@@ -1476,8 +1476,8 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		validate: async (paths) => ({
 			outcome: await runValidation(paths, { record: true, markFailed: true, retry: true, reject: true }),
 		}),
-		checkValidity: async () =>
-			(await runValidation(undefined, { record: false, markFailed: false, reject: true })) === 'passed',
+		checkValidity: async (paths) =>
+			(await runValidation(paths, { record: false, markFailed: false, reject: true })) === 'passed',
 		submit,
 		fieldArray,
 	};

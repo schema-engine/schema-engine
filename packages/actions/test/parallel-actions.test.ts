@@ -251,6 +251,29 @@ describe('an outer signal', () => {
 		]);
 	});
 
+	test('does not report an entry that accept superseded as skipped, since it was never to run', async () => {
+		const outer = new AbortController();
+		const release = deferred<void>();
+		const started: string[] = [];
+		const { dispatcher, registry } = setup(async (config) => {
+			started.push(config.id);
+			await release.promise;
+			return { success: true };
+		});
+		const running = dispatcher.dispatch({
+			actions: parsed(registry, [action('a', 'wait'), action('b', 'wait'), action('c', 'wait')]),
+			trigger: 'submit',
+			context: {},
+			signal: outer.signal,
+			accept: () => 'supersede',
+		});
+		outer.abort();
+		release.resolve();
+
+		expect(await running).toEqual([]);
+		expect(started).toEqual([]);
+	});
+
 	test('reports the entries after the one in flight that the abort kept from starting as skipped, and not the members that ran', async () => {
 		const outer = new AbortController();
 		const release = deferred<void>();

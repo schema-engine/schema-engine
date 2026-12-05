@@ -24,6 +24,8 @@ import * as z from 'zod/mini';
  * @form_mount - When the form's runtime mounts, once per runtime; an unmount that aborted it before it settled lets the next mount run again the actions that never started or threw an `AbortError`, and none that returned
  * @form_unmount - When the form's runtime unmounts, once per unmount (React's StrictMode and a DOM move of a Radiant form in production unmount too, so it does not prove the form is gone): fire and forget, so its actions are not aborted by the unmount and their results are not reported
  * @form_change - When the form's values change, a reset aside
+ * @field_focus - When the user moves into a field: once per visit, however many controls the field has, and also when the form moves focus itself (the context's `field.source` says which)
+ * @field_commit - When the user leaves a field whose value differs from the one it had on arrival: a visit that ends where it began fires nothing. `field.valid` says whether the committed value passed the field's rules
  * @form_reset - When the form was reset, whoever reset it
  * @form_submit - When the submit actions run, after validation passed
  * @step_change - When the current step has changed
@@ -40,6 +42,8 @@ export const FormActionTriggerSchema = z.enum([
 	'form_mount',
 	'form_unmount',
 	'form_change',
+	'field_focus',
+	'field_commit',
 	'form_reset',
 	'form_submit',
 	'form_submit_invalid',
@@ -83,18 +87,58 @@ export const FormDebounceSchema = z
 		),
 	);
 
+const FieldPattern = z
+	.string()
+	.check(
+		z.regex(/^[^.]+(\.[^.]+)*$/, 'A field is a dotted path with no empty segment.'),
+		z.describe(
+			'A dotted field path, keyed like errors and touched, with * for a row index: contacts.*.email. It matches the field, what is below it, and the paths above it that hold it.',
+		),
+	);
+
+/**
+ * The `fields` option: the dotted paths a field trigger or `form_change` answers.
+ *
+ * @remarks A path matches when it and the pattern agree over the shorter of the two: the field it names, the fields below it, and the paths above it that hold the field (`contacts` and `contacts.1` for `contacts.*.email`). `*` stands for one segment, a row index.
+ */
+const FormFieldsSchema = z
+	.array(FieldPattern)
+	.check(
+		z.minLength(1),
+		z.describe('The fields this trigger answers; an event on any other field leaves the entry alone.'),
+	);
+
+/**
+ * The `validity` option of `field_commit`: `'any'` runs for every commit, `'valid'` only for a commit whose value passed the
+ * field's rules and `'invalid'` only for one that failed them, after a rule still pending at the commit has settled.
+ */
+const FormValiditySchema = z
+	.enum(['any', 'valid', 'invalid'])
+	.check(
+		z.describe(
+			"'valid' runs only when the committed value passes the field's rules and 'invalid' only when it fails them, after a rule still pending has settled. Defaults to 'any'.",
+		),
+	);
+
 /**
  * Each form trigger with the schema of its options, or `null` for a trigger that takes none.
  *
  * @remarks
  * The one definition of what a trigger item may carry in a form: `parseOwnerActions` hands it to `parseActions`, which
  * checks each item against its trigger's schema, and the JSON Schema export writes the items of `triggers` from the same
- * value. A trigger takes an option by listing it here. Only `form_change` takes one: `debounce`.
+ * value. A trigger takes an option by listing it here: `debounce` on `form_change` and the two field triggers, `fields`
+ * on those three, and `validity` on `field_commit` alone.
  */
 export const FormActionTriggerOptions: Readonly<Record<FormActionTrigger, z.ZodMiniObject | null>> = {
 	form_mount: null,
 	form_unmount: null,
-	form_change: z.object({ debounce: z.optional(FormDebounceSchema) }),
+	form_change: z.object({ debounce: z.optional(FormDebounceSchema), fields: z.optional(FormFieldsSchema) }),
+	field_focus: z.object({ debounce: z.optional(FormDebounceSchema), fields: z.optional(FormFieldsSchema) }),
+	field_commit: z.object({
+		debounce: z.optional(FormDebounceSchema),
+		fields: z.optional(FormFieldsSchema),
+		validity: z.optional(FormValiditySchema),
+	}),
 	form_reset: null,
 	form_submit: null,
 	form_submit_invalid: null,

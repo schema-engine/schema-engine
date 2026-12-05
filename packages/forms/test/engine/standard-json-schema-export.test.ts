@@ -801,6 +801,24 @@ describe('an action that exports itself carries the envelope the engine owns', (
 		expect(compileDocument(document)({ ...authored, extra: 1 })).toBe(false);
 	});
 
+	test.each([
+		[{ trigger: 'field_commit', fields: ['contacts.*.email'], validity: 'valid', debounce: 300 }, true],
+		[{ trigger: 'field_commit', validity: 'invalid' }, true],
+		[{ trigger: 'field_focus', fields: ['name'] }, true],
+		[{ trigger: 'form_change', fields: ['name'], debounce: 300 }, true],
+		[{ trigger: 'field_commit', validity: 'maybe' }, false],
+		[{ trigger: 'field_focus', validity: 'valid' }, false],
+		[{ trigger: 'field_commit', fields: [] }, false],
+		[{ trigger: 'field_commit', fields: ['a..b'] }, false],
+		[{ trigger: 'form_submit', fields: ['name'] }, false],
+	])('the field options of %j are accepted: %s, as validateForm judges them', (item, accepted) => {
+		const document = custom.generateActionConfigSchema('custom') as unknown as {
+			$defs: Record<string, JSONSchema>;
+		};
+
+		expect(compileDocument(document)({ ...authored, triggers: [item] })).toBe(accepted);
+	});
+
 	test('as an entry of the collection', () => {
 		const written = custom.generateJSONSchemaCollection({ uri: actionUri }) as unknown as {
 			schemas: Record<string, JSONSchema>;

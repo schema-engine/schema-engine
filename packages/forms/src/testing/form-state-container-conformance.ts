@@ -934,6 +934,24 @@ const cases: FormStateContainerCase[] = [
 		},
 	},
 	{
+		rule: 'silent validity check',
+		name: 'checkValidity of paths answers for those fields and below, ignores the rest, and changes nothing',
+		async run(createStore) {
+			const store = createStore(fixture().options);
+			store.setValue('name', 'Ada');
+			store.setValue('nickname', '');
+			store.setValue('contacts', [{ email: '', label: '' }]);
+			const before = store.getSnapshot();
+			assertSame(await store.checkValidity(['name']), true);
+			assertSame(await store.checkValidity(['nickname']), false);
+			assertSame(await store.checkValidity(['contacts']), false);
+			assertSame(await store.checkValidity(['contacts.0.label']), true);
+			assertSame(await store.checkValidity(['name', 'nickname']), false);
+			assertSame(await store.checkValidity([]), true);
+			assertSame(store.getSnapshot(), before);
+		},
+	},
+	{
 		rule: 'touched and dirty',
 		name: 'touched is set by a blur, not by a change, and cleared by reset',
 		run(createStore) {

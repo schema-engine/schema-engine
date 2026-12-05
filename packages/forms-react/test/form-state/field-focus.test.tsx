@@ -1,4 +1,4 @@
-import { StrictMode, useState } from 'react';
+import { StrictMode, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { describe, expect, test, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
@@ -8,6 +8,7 @@ import { useFieldArray, useFormContext, useFormField } from '@/hooks/form-state'
 import { createFormEngine } from '@schema-engine/forms';
 import { ArrayElementRegistration } from '@/components/schema-engine/forms/inputs/form-array-elements.registration';
 import { InputElementRegistration } from '@/components/schema-engine/forms/inputs/form-input.registration';
+import { createFieldRegistry } from '@/hooks/form-state/field-registry';
 import { ContainerHarness, createTestContainer } from '../utils/container-harness';
 
 const engine = createFormEngine({ elements: [InputElementRegistration, ArrayElementRegistration] });
@@ -658,5 +659,285 @@ describe('a field that holds focus while the form mounts, through a control the 
 		expect(screen.getByLabelText('Second')).toHaveFocus();
 		expect(events).toEqual([{ type: 'focus', path: 'rival', source: 'user' }]);
 		expect(onFocus).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('a window or tab focus loss', () => {
+	const windowFocusLoss = (element: HTMLElement) =>
+		element.dispatchEvent(new FocusEvent('focusout', { bubbles: true, composed: true, relatedTarget: null }));
+	const windowFocusReturn = (element: HTMLElement) =>
+		element.dispatchEvent(new FocusEvent('focusin', { bubbles: true, composed: true }));
+
+	test('is not a leave: tabbing away and back is one visit, with no blur and no second focus', async () => {
+		const { focus, blur, events, container } = mount();
+		await userEvent.click(screen.getByLabelText('First'));
+		const first = screen.getByLabelText('First');
+
+		windowFocusLoss(first);
+		windowFocusReturn(first);
+
+		expect(focus).toHaveBeenCalledTimes(1);
+		expect(blur).not.toHaveBeenCalled();
+		expect(container.getFocusedPath()).toBe('topics');
+
+		container.setValue('topics', ['a']);
+		await userEvent.click(screen.getByLabelText('Outside'));
+
+		expect(events.map((event) => event.type)).toEqual(['focus', 'commit']);
+	});
+
+	test('is not a leave while the window is away, so the field is still the one the user is in', async () => {
+		const { blur } = mount();
+		await userEvent.click(screen.getByLabelText('First'));
+
+		windowFocusLoss(screen.getByLabelText('First'));
+
+		expect(blur).not.toHaveBeenCalled();
+	});
+
+	test('an element that blurs with nowhere to go, while another element is no longer the active one, is still a leave', async () => {
+		const { blur } = mount();
+		await userEvent.click(screen.getByLabelText('First'));
+
+		screen.getByLabelText('First').blur();
+
+		expect(blur).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('a field named by a number', () => {
+	function Year({ name }: { name: string }) {
+		const { focusProps, fieldProps } = useFormField({ $type: 'input', name, id: 'year' }, { controlled: true });
+		return (
+			<div {...focusProps}>
+				<input aria-label="Year" {...fieldProps} />
+			</div>
+		);
+	}
+
+	test.each([
+		['2026', { '2026': '' }],
+		['years.2026', { years: { '2026': '' } }],
+	])('%s is an object key and not a row, so its visit begins and its commit is published', async (name, defaults) => {
+		const container = createTestContainer({ defaults, elements: [{ $type: 'input', name, id: 'year' }] });
+		const events: FormFieldEvent[] = [];
+		container.subscribeFieldEvents((event) => events.push(event));
+		render(
+			<ContainerHarness container={container}>
+				<Year name={name} />
+				<Outside />
+			</ContainerHarness>,
+		);
+
+		await userEvent.click(screen.getByLabelText('Year'));
+		container.setValue(name, 'x');
+		await userEvent.click(screen.getByLabelText('Outside'));
+
+		expect(events).toEqual([
+			{ type: 'focus', path: name, source: 'user' },
+			{ type: 'commit', path: name, value: 'x', previous: '', source: 'user' },
+		]);
+	});
+});
+
+describe('a field that unmounts in the middle of a visit', () => {
+	function Visited({ shown, field }: { shown: boolean; field: ReactNode }) {
+		return shown ? field : null;
+	}
+
+	/** A controlled widget that renders its own input and never puts the field's `ref` on anything. */
+	function Unwired() {
+		const { focusProps, value, onChange } = useFormField(
+			{ $type: 'input', name: 'rival', id: 'rival' },
+			{ controlled: true },
+		);
+		return (
+			<div {...focusProps}>
+				<input
+					aria-label="Rival"
+					value={String(value ?? '')}
+					onChange={(event) => onChange(event.target.value)}
+				/>
+			</div>
+		);
+	}
+
+	function mountVisited(field: ReactNode = <Rival />) {
+		const container = createTestContainer({
+			defaults: { topics: [], rival: '' },
+			elements: [
+				{ $type: 'input', name: 'topics', id: 'topics' },
+				{ $type: 'input', name: 'rival', id: 'rival' },
+			],
+		});
+		const blur = vi.spyOn(container, 'blur');
+		const events: FormFieldEvent[] = [];
+		container.subscribeFieldEvents((event) => events.push(event));
+		const view = render(
+			<ContainerHarness container={container}>
+				<Visited shown field={field} />
+			</ContainerHarness>,
+		);
+		const hide = () =>
+			view.rerender(
+				<ContainerHarness container={container}>
+					<Visited shown={false} field={field} />
+				</ContainerHarness>,
+			);
+		return { container, blur, events, hide };
+	}
+
+	test('tells the container it was left, so the container never keeps a visit on a field that is gone', async () => {
+		const { container, blur, events, hide } = mountVisited();
+		await userEvent.click(screen.getByLabelText('Rival'));
+		container.setValue('rival', 'x');
+		expect(container.getFocusedPath()).toBe('rival');
+
+		await act(async () => hide());
+
+		expect(container.getFocusedPath()).toBeUndefined();
+		expect(blur).toHaveBeenCalledTimes(1);
+		expect(blur).toHaveBeenCalledWith('rival');
+		expect(events.map((event) => event.type)).toEqual(['focus', 'commit']);
+	});
+
+	test('is left although its widget never forwarded the ref, since the field is the focusProps root and not its controls', async () => {
+		const { container, blur, events, hide } = mountVisited(<Unwired />);
+		await userEvent.click(screen.getByLabelText('Rival'));
+		container.setValue('rival', 'x');
+		expect(container.getFocusedPath()).toBe('rival');
+
+		await act(async () => hide());
+
+		expect(container.getFocusedPath()).toBeUndefined();
+		expect(blur).toHaveBeenCalledWith('rival');
+		expect(events.map((event) => event.type)).toEqual(['focus', 'commit']);
+	});
+
+	test('says nothing for a field that was not in the visit', async () => {
+		const { blur, hide } = mountVisited();
+
+		await act(async () => hide());
+
+		expect(blur).not.toHaveBeenCalled();
+	});
+
+	test('does not tell the container about a field the visit already left, nor a row it already dropped', async () => {
+		const container = createTestContainer({
+			defaults: { contacts: [{ email: 'a@a.a' }, { email: 'b@b.b' }] },
+			elements: [
+				engine.validateElement({
+					$type: 'arrayElements',
+					name: 'contacts',
+					elements: [{ $type: 'input', name: 'email' }],
+				}),
+			],
+		});
+		const blur = vi.spyOn(container, 'blur');
+		render(
+			<ContainerHarness container={container}>
+				<Contacts />
+				<Outside />
+			</ContainerHarness>,
+		);
+
+		await userEvent.click(screen.getByLabelText('contacts.1.email'));
+		await act(async () => container.fieldArray('contacts').remove(1));
+
+		expect(container.getFocusedPath()).toBeUndefined();
+		expect(blur).not.toHaveBeenCalled();
+	});
+
+	test('is left at the path its row has now, when the row moved after the visit began', async () => {
+		const container = createTestContainer({
+			defaults: { contacts: [{ email: 'a@a.a' }, { email: 'b@b.b' }] },
+			elements: [
+				engine.validateElement({
+					$type: 'arrayElements',
+					name: 'contacts',
+					elements: [{ $type: 'input', name: 'email' }],
+				}),
+			],
+		});
+		const events: FormFieldEvent[] = [];
+		container.subscribeFieldEvents((event) => events.push(event));
+		const tree = (shown: boolean) => (
+			<ContainerHarness container={container}>{shown ? <Contacts /> : null}</ContainerHarness>
+		);
+		const view = render(tree(true));
+
+		await userEvent.click(screen.getByLabelText('contacts.1.email'));
+		await act(async () => container.fieldArray('contacts').remove(0));
+		container.setValue('contacts.0.email', 'b@b.bb');
+		await act(async () => view.rerender(tree(false)));
+
+		expect(container.getFocusedPath()).toBeUndefined();
+		expect(events).toEqual([
+			{ type: 'focus', path: 'contacts.1.email', source: 'user' },
+			{ type: 'commit', path: 'contacts.0.email', value: 'b@b.bb', previous: 'b@b.b', source: 'user' },
+		]);
+	});
+
+	test('reports the native validity of the value the user left, which the removal of its control would have withdrawn', async () => {
+		const container = createTestContainer({
+			defaults: { email: '' },
+			elements: [{ $type: 'input', name: 'email', id: 'email' }],
+		});
+		const verdicts: Array<Promise<boolean>> = [];
+		container.subscribeFieldEvents((event) => {
+			if (event.type === 'commit') verdicts.push(container.checkValidity(['email']));
+		});
+		function Email() {
+			const { focusProps, fieldProps } = useFormField({ $type: 'input', name: 'email', id: 'email' });
+			return (
+				<div {...focusProps}>
+					<input aria-label="Email" type="email" {...fieldProps} />
+				</div>
+			);
+		}
+		const tree = (shown: boolean) => (
+			<ContainerHarness container={container}>{shown ? <Email /> : null}</ContainerHarness>
+		);
+		const view = render(tree(true));
+
+		await userEvent.type(screen.getByLabelText('Email'), 'not an address');
+		await act(async () => view.rerender(tree(false)));
+
+		expect(verdicts).toHaveLength(1);
+		await expect(verdicts[0]).resolves.toBe(false);
+		expect(container.getSnapshot().values.email).toBe('not an address');
+	});
+
+	test('is not a leave when the field mounts again in the commit that unmounted it, as StrictMode and a move with its row do, and is one when it does not', async () => {
+		const container = createTestContainer({
+			defaults: { rival: '' },
+			elements: [{ $type: 'input', name: 'rival', id: 'rival' }],
+		});
+		const blur = vi.spyOn(container, 'blur');
+		const fields = createFieldRegistry(container);
+		const listener = { onFocus: () => undefined, onBlur: () => undefined };
+		const input = document.createElement('input');
+		document.body.append(input);
+		input.addEventListener('focusin', (event) => fields.claim('rival', event, listener));
+		const stopListening = fields.mount(document);
+		try {
+			const unmount = fields.mountField(listener);
+			input.focus();
+			expect(container.getFocusedPath()).toBe('rival');
+
+			unmount();
+			const unmountAgain = fields.mountField(listener);
+			await act(async () => undefined);
+			expect(blur).not.toHaveBeenCalled();
+			expect(container.getFocusedPath()).toBe('rival');
+
+			unmountAgain();
+			await act(async () => undefined);
+			expect(blur).toHaveBeenCalledWith('rival');
+			expect(container.getFocusedPath()).toBeUndefined();
+		} finally {
+			stopListening();
+			input.remove();
+		}
 	});
 });

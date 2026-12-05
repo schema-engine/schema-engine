@@ -4,6 +4,7 @@ import * as z from 'zod/mini';
 import type { FormActionConfig } from '@/actions/types';
 import type { FormAuthoringAction } from '@/builder/form-authoring';
 import type { BuilderActionConfig } from '@/types/registration';
+import type { BuilderActionBaseContext, FormActionField } from '@/index';
 
 const NoArguments = z.object({});
 const Endpoint = z.object({ endpoint: z.string() });
@@ -22,3 +23,5 @@ expectTypeOf<FormAuthoringAction<{ ping: Record<string, never> }>>().toEqualType
 expectTypeOf<{ $type: 'post'; id: string; endpoint: string }>().toExtend<
 	FormAuthoringAction<{ post: { endpoint: string } }>
 >();
+
+expectTypeOf<BuilderActionBaseContext['field']>().toEqualTypeOf<FormActionField | undefined>();
