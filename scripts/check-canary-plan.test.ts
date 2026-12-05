@@ -25,6 +25,15 @@ const platform = ['@schema-engine/registry', '@schema-engine/actions', '@schema-
  */
 const cleanGitEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
 
+/**
+ * `cleanGitEnv` plus a registry that refuses connections at once, so a child process never reaches npm and never retries.
+ *
+ * @remarks
+ * `canary:check` asks the registry whether each package is published. Pointing it at a closed port makes that read fail,
+ * which is the case the command must refuse, and keeps the tests independent of the network.
+ */
+const hermeticEnv = { ...cleanGitEnv, npm_config_registry: 'http://127.0.0.1:9', npm_config_fetch_retries: '0' };
+
 test('a whole canary group has no problems', async () => {
 	assert.deepEqual(await findPlanProblems(platform, groups, published), []);
 });
@@ -60,6 +69,52 @@ test('a package with no published version is refused, so its first publish is a 
 	assert.deepEqual(await findPlanProblems([release('@schema-engine/layout')], groups, lookup), [
 		'@schema-engine/layout has no published version; its first publish must be a release, not a canary',
 	]);
+});
+
+test('a publishConfig.tag is refused, since it would override the canary tag', async () => {
+	const problems = await findPlanProblems([release('@schema-engine/layout')], groups, published, {
+		'@schema-engine/layout': { publishConfig: { tag: 'latest' } },
+	});
+
+	assert.deepEqual(problems, ['@schema-engine/layout sets publishConfig.tag, which would override the canary tag']);
+});
+
+test('a package that publishes from a directory must have been built at the planned version', async () => {
+	const stale = { publishConfig: { directory: 'dist' }, publishedDirectoryVersion: '0.7.0' };
+	const missing = { publishConfig: { directory: 'dist' } };
+	const current = { publishConfig: { directory: 'dist' }, publishedDirectoryVersion: version };
+
+	assert.match(
+		(
+			await findPlanProblems([release('@schema-engine/registry')], groups, published, {
+				'@schema-engine/registry': stale,
+			})
+		)[0],
+		/publishes from dist, which holds 0\.7\.0, not 0\.7\.1-canary/,
+	);
+	assert.match(
+		(
+			await findPlanProblems([release('@schema-engine/registry')], groups, published, {
+				'@schema-engine/registry': missing,
+			})
+		)[0],
+		/which holds no package\.json/,
+	);
+	assert.deepEqual(
+		(await findPlanProblems(platform, groups, published, { '@schema-engine/registry': current })).filter(
+			(problem) => problem.includes('dist'),
+		),
+		[],
+	);
+});
+
+test('an empty answer from npm reads as unpublished', async () => {
+	const lookup = async () => undefined;
+
+	assert.match(
+		(await findPlanProblems([release('@schema-engine/layout')], groups, lookup))[0],
+		/has no published version/,
+	);
 });
 
 test('an unreadable registry fails the check closed', async () => {
@@ -131,14 +186,14 @@ function snapshotWorkspace(changesets: Record<string, string>) {
 			execFileSync('node', [join(root, 'node_modules/@changesets/cli/bin.js'), ...args], {
 				cwd: dir,
 				encoding: 'utf8',
-				env: cleanGitEnv,
+				env: hermeticEnv,
 				stdio: ['ignore', 'pipe', 'pipe'],
 			}),
 		run: (command: string, args: string[]) =>
 			execFileSync(command, args, {
 				cwd: dir,
 				encoding: 'utf8',
-				env: cleanGitEnv,
+				env: hermeticEnv,
 				stdio: ['ignore', 'pipe', 'pipe'],
 			}),
 		manifest: (pkg: string) => JSON.parse(readFileSync(join(dir, 'packages', pkg, 'package.json'), 'utf8')),
@@ -187,6 +242,20 @@ test('the canary:check command fails, and says why, when the checkout was not ve
 		() => run('node', [join(root, 'scripts/check-canary-plan.ts')]),
 		(error: { status?: number; stderr?: string }) =>
 			error.status === 1 && /Refusing to publish a canary/.test(error.stderr ?? ''),
+	);
+});
+
+test('the canary:check command refuses when the registry cannot be read, even for a versioned checkout', () => {
+	const { dir, changeset, run } = snapshotWorkspace({ pending: '---\n"@fixture/a": patch\n---\n\nA change.\n' });
+	onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+	changeset('version', '--snapshot', 'canary');
+
+	assert.throws(
+		() => run('node', [join(root, 'scripts/check-canary-plan.ts')]),
+		(error: { status?: number; stderr?: string }) =>
+			error.status === 1 &&
+			/Refusing to publish a canary/.test(error.stderr ?? '') &&
+			/could not check whether @fixture\/a is published/.test(error.stderr ?? ''),
 	);
 });
 
