@@ -440,6 +440,33 @@ describe('form_mount after an unmount', () => {
 		expect(held).toHaveLength(1);
 	});
 
+	test('does not run again when the form unmounts from the callback that reports the finished run', async () => {
+		let stop = () => {};
+		const { runtime, runs } = setup({
+			actions: [probe('prefill', ['form_mount'])],
+			onActionResults: () => stop(),
+			mount: false,
+		});
+		stop = runtime.mount();
+		await tick();
+		runtime.mount();
+		await tick();
+
+		expect(runs.map((run) => run.id)).toEqual(['prefill']);
+	});
+
+	test('does not run again when a reset aborted it before the unmount', async () => {
+		const { runtime, held, stop } = setup({ actions: holdMount });
+		await vi.waitFor(() => expect(held).toHaveLength(1));
+
+		runtime.container.reset();
+		stop();
+		runtime.mount();
+		await tick();
+
+		expect(held).toHaveLength(1);
+	});
+
 	test('runs again after each unmount that aborted it, and completes once', async () => {
 		const { runtime, held, stop } = setup({ actions: holdMount });
 		await vi.waitFor(() => expect(held).toHaveLength(1));

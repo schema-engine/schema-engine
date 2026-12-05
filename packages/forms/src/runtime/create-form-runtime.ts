@@ -232,6 +232,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	let previousValues = container.getServerSnapshot().values;
 	let mountState: 'pending' | 'running' | 'done' = 'pending';
 	let mountRun = 0;
+	let mountSignal: AbortSignal | undefined;
 	let mounted = false;
 	let lifecycleAbort = new AbortController();
 	let triggerAbort = new AbortController();
@@ -400,8 +401,10 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		input: Omit<ActionDispatchInput<TAction, BuilderActionBaseContext, FormActionTrigger>, 'signal'>,
 		signal: AbortSignal,
 		reportSubmit = true,
+		onDispatched?: () => void,
 	): Promise<SubmissionActionResult[]> {
 		const results = await dispatcher.dispatch({ ...input, signal });
+		onDispatched?.();
 		if (results.length && !signal.aborted && (reportSubmit || input.trigger !== 'form_submit')) {
 			await reportResults(results, input.trigger);
 		}
@@ -420,13 +423,19 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		trigger: FormActionTrigger,
 		detail?: TriggerDetail,
 		context?: BuilderActionBaseContext,
+		onDispatched?: () => void,
 	): Promise<void> {
 		if (!mounted) return;
 		const { signal } = triggerAbort;
 		try {
 			const actions = collectStepActions(config, progress.current);
 			if (!dispatcher.hasMatching(actions, trigger)) return;
-			await dispatchActions({ actions, trigger, context: context ?? buildContext(undefined, detail) }, signal);
+			await dispatchActions(
+				{ actions, trigger, context: context ?? buildContext(undefined, detail) },
+				signal,
+				true,
+				onDispatched,
+			);
 		} catch (error) {
 			logger.error(`Form action trigger ${trigger} failed`, loggableError(error));
 		}
@@ -453,17 +462,20 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	 * Dispatches `form_mount` unless it ran to its end, and settles it when it did.
 	 *
 	 * @remarks
-	 * It runs once per runtime. An unmount that aborted it before it settled puts it back, so the next mount runs it again:
-	 * under React's StrictMode, and when Radiant moves the element in the DOM, a mount is followed by an unmount and a mount
-	 * before the first dispatch ends. A dispatch the reset aborted counts as settled, since a reset is not the form going away.
+	 * It runs once per runtime, and it is settled when its actions ended, before their results are reported. An unmount that
+	 * aborted it before that puts it back, so the next mount runs it again: under React's StrictMode, and when Radiant moves
+	 * the element in the DOM, a mount is followed by an unmount and a mount before the first dispatch ends. A dispatch a
+	 * reset aborted counts as settled, since a reset is not the form going away, and so does one whose results callback unmounts the form.
 	 */
 	function dispatchMount(): void {
 		if (mountState !== 'pending') return;
 		mountState = 'running';
 		const run = ++mountRun;
-		void dispatchTrigger('form_mount').then(() => {
+		mountSignal = triggerAbort.signal;
+		const settle = (): void => {
 			if (mountRun === run && mountState === 'running') mountState = 'done';
-		});
+		};
+		void dispatchTrigger('form_mount', undefined, undefined, settle).then(settle);
 	}
 
 	/** Moves to `to`, marking `completed` steps complete: `step_leave`, then the new state, then `step_change` and `step_enter`. */
@@ -818,7 +830,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 				stopObserving();
 				void dispatcher.flush();
 				dispatchUnmount();
-				if (mountState === 'running') mountState = 'pending';
+				if (mountState === 'running' && !mountSignal?.aborted) mountState = 'pending';
 				lifecycleAbort.abort();
 				triggerAbort.abort();
 				revoke();
