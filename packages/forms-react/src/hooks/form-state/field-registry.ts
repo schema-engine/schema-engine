@@ -132,6 +132,8 @@ interface Visit {
 	path: string;
 	/** `path` with each row named by its id, which a row keeps when it moves. */
 	identity: string;
+	/** What the field's last native control said of the value, when that control left during the visit: the container no longer holds it by the time an unmount commits the visit. */
+	left?: NonNullable<ReturnType<typeof readFactSafely>>;
 	readonly listener: FieldVisitListener;
 	readonly entered: boolean;
 	confirmed: boolean;
@@ -378,16 +380,19 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 	 * It runs after the commit that removed the field, so a field that mounts again in that commit (its path
 	 * changed with its row, or StrictMode unmounted and mounted it) is still where the user is. It speaks only for the visit the
 	 * container still has: a reset or a row operation that dropped the visit ended it, and the container refuses a path with no
-	 * row. It leaves at the path the container's visit has, which the container moved with the row, when that is the field's row by `identity`: the field cannot report where its row went, since it is gone. The field's application is not told, since the field is gone with its handlers.
+	 * row. It leaves at the path the container's visit has, which the container moved with the row, when that is the field's row by `identity`: the field cannot report where its row went, since it is gone. What its last native control said of the value stays with the visit and is reported around that blur, since the control's removal withdrew it before this runs and the commit it publishes is checked as it is published. The field's application is not told, since the field is gone with its handlers.
 	 */
 	const leaveRemoved = (listener: FieldVisitListener): void => {
 		followContainer();
 		const focused = container.getFocusedPath();
 		if (visit?.listener !== listener || mounted.has(listener) || focused === undefined) return;
 		if (identityOf(focused) !== visit.identity) return;
+		const { left } = visit;
 		visit = undefined;
 		dropped = listener;
+		if (left) container.reportNative({ [focused]: left });
 		container.blur(focused);
+		if (left) container.reportNative({ [focused]: null });
 	};
 
 	/** Follows the field to the path it reports, when it is the one the visit is in. */
@@ -456,6 +461,7 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 				lastRowIds = container.getSnapshot().rowIds;
 				unsubscribe = container.subscribe(writeBack);
 			}
+			if (visit?.listener === listener) visit.left = undefined;
 			if (binding.mode === 'uncontrolled' && isNativeControl(element)) settle(path, element, binding.rendered);
 			reportNative(path);
 			return () => {
@@ -468,8 +474,9 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 					unsubscribe = undefined;
 				}
 				if (!isNativeControl(element)) return;
-				if (nativeControls(remaining).length > 0) reportNative(path);
-				else container.reportNative({ [path]: null });
+				if (nativeControls(remaining).length > 0) return reportNative(path);
+				if (visit?.listener === listener) visit.left = readFactSafely(element, path) ?? undefined;
+				container.reportNative({ [path]: null });
 			};
 		},
 		change(path, element) {

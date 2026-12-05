@@ -878,6 +878,36 @@ describe('a field that unmounts in the middle of a visit', () => {
 		]);
 	});
 
+	test('reports the native validity of the value the user left, which the removal of its control would have withdrawn', async () => {
+		const container = createTestContainer({
+			defaults: { email: '' },
+			elements: [{ $type: 'input', name: 'email', id: 'email' }],
+		});
+		const verdicts: Array<Promise<boolean>> = [];
+		container.subscribeFieldEvents((event) => {
+			if (event.type === 'commit') verdicts.push(container.checkValidity(['email']));
+		});
+		function Email() {
+			const { focusProps, fieldProps } = useFormField({ $type: 'input', name: 'email', id: 'email' });
+			return (
+				<div {...focusProps}>
+					<input aria-label="Email" type="email" {...fieldProps} />
+				</div>
+			);
+		}
+		const tree = (shown: boolean) => (
+			<ContainerHarness container={container}>{shown ? <Email /> : null}</ContainerHarness>
+		);
+		const view = render(tree(true));
+
+		await userEvent.type(screen.getByLabelText('Email'), 'not an address');
+		await act(async () => view.rerender(tree(false)));
+
+		expect(verdicts).toHaveLength(1);
+		await expect(verdicts[0]).resolves.toBe(false);
+		expect(container.getSnapshot().values.email).toBe('not an address');
+	});
+
 	test('is not a leave when the field mounts again in the commit that unmounted it, as StrictMode and a move with its row do, and is one when it does not', async () => {
 		const container = createTestContainer({
 			defaults: { rival: '' },
