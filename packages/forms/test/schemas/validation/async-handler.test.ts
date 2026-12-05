@@ -70,7 +70,7 @@ describe('createAsyncValidationHandler HTTP method', () => {
 		]);
 	});
 
-	test('a GET query carries the payload as the submit body entries do', async () => {
+	test('a GET query carries the payload as the submit body entries do, replacing the URL parameters it names', async () => {
 		const payload = {
 			address: { street: 'Main', city: 'Rome' },
 			tags: ['a', 'b'],
@@ -80,15 +80,22 @@ describe('createAsyncValidationHandler HTTP method', () => {
 			note: null,
 		};
 		const schema = createAsyncValidationHandler(
-			{ $type: 'async', url: '/api/check?tags=old', method: 'GET', extraPayload: payload, disableCache: true },
+			{
+				$type: 'async',
+				url: '/api/check?tags=old&ads=on&note=x&address.zip=1&lang=en',
+				method: 'GET',
+				extraPayload: payload,
+				disableCache: true,
+			},
 			contextWithFetch(),
 		);
 
 		await schema.parseAsync('ada');
 
 		const query = new URLSearchParams((fetchSpy.mock.calls[0][0] as string).split('?')[1]);
-		expect([...query]).toEqual(formDataEntries({ value: 'ada', ...payload }));
+		expect([...query].slice(1)).toEqual(formDataEntries({ value: 'ada', ...payload }));
 		expect([...query]).toEqual([
+			['lang', 'en'],
 			['value', 'ada'],
 			['address.street', 'Main'],
 			['address.city', 'Rome'],
@@ -99,40 +106,42 @@ describe('createAsyncValidationHandler HTTP method', () => {
 		]);
 	});
 
-	test.each(['GET', 'POST'] as const)(
-		'a %s request sends the field value and dependencies, never the extraPayload keys of the same name',
-		async (method) => {
-			const schema = createAsyncValidationHandler(
-				{
-					$type: 'async',
-					url: '/api/check',
-					method,
-					dependencies: ['email'],
-					extraPayload: {
-						value: 'fixed',
-						dependsOn: { email: 'fixed' },
-						'dependsOn.email': 'fixed',
-						tenant: 'acme',
-					},
-					disableCache: true,
-				},
-				contextWithFetch({ values: { email: 'a@b.c' }, fieldPath: 'username' }),
-			);
+	const ownKeys = {
+		value: 'fixed',
+		dependsOn: { email: 'fixed' },
+		'dependsOn.email': 'fixed',
+		tenant: 'acme',
+	};
+	const ownKeysRule = (method: 'GET' | 'POST') =>
+		createAsyncValidationHandler(
+			{
+				$type: 'async',
+				url: '/api/check',
+				method,
+				dependencies: ['email'],
+				extraPayload: ownKeys,
+				disableCache: true,
+			},
+			contextWithFetch({ values: { email: 'a@b.c' }, fieldPath: 'username' }),
+		);
 
-			await schema.parseAsync('typed');
+	test('a GET request sends the field value and dependencies, never the extraPayload keys naming them', async () => {
+		await ownKeysRule('GET').parseAsync('typed');
 
-			const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
-			const sent =
-				method === 'GET'
-					? Object.fromEntries(new URLSearchParams(url.split('?')[1]))
-					: (JSON.parse(init.body as string) as Record<string, unknown>);
-			expect(sent).toEqual(
-				method === 'GET'
-					? { value: 'typed', 'dependsOn.email': 'a@b.c', tenant: 'acme' }
-					: { value: 'typed', dependsOn: { email: 'a@b.c' }, tenant: 'acme' },
-			);
-		},
-	);
+		const [url] = fetchSpy.mock.calls[0] as [string];
+		expect([...new URLSearchParams(url.split('?')[1])]).toEqual([
+			['value', 'typed'],
+			['dependsOn.email', 'a@b.c'],
+			['tenant', 'acme'],
+		]);
+	});
+
+	test('a POST request sends the field value and dependencies, never the extraPayload keys naming them', async () => {
+		await ownKeysRule('POST').parseAsync('typed');
+
+		const [, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
+		expect(init.body).toBe(JSON.stringify({ value: 'typed', dependsOn: { email: 'a@b.c' }, tenant: 'acme' }));
+	});
 
 	test('an extraPayload dependsOn is not sent when the rule has no dependencies', async () => {
 		const schema = createAsyncValidationHandler(

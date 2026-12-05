@@ -227,7 +227,7 @@ export const AsyncRuleSchema = z.object({
 						code: 'custom',
 						path: [key],
 						input: payload[key],
-						message: `Must not name \`${key}\`: the rule sends \`value\` and \`dependsOn\` itself`,
+						message: `extraPayload must not name '${key}': the rule sends 'value' and 'dependsOn' itself.`,
 					});
 				}
 			}),

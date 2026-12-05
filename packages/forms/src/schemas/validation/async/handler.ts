@@ -35,7 +35,7 @@ function resolveDependencies(dependencies: string[] | undefined, context: Valida
  *
  * @remarks
  * `value` and `dependsOn` are the rule's own, so an `extraPayload` key that names them, or a dotted name under them
- * (keys `validateForm` already refuses), is dropped rather than replace them. `dependsOn` is absent with no
+ * (keys `validateForm` already refuses), is dropped rather than replacing them. `dependsOn` is absent with no
  * dependency value.
  */
 function createValidationPayload(
@@ -110,13 +110,13 @@ function handleValidationFailure(ctx: z.core.$RefinementCtx, text: string | unde
 
 /**
  * `url` with `body`, the JSON payload, set in its query as the entries of {@link formDataEntries}, the form's one
- * wire format: dotted names for nested keys (`dependsOn.email=a@b.c`), indexed ones for an array of records and a
- * repeated name for an array of plain values. Each name replaces the parameters of that name the URL already has.
+ * wire format, as the `submit` action sends them. The payload owns the names of its keys: a parameter the URL
+ * already has under a payload key, or a dotted name under one, is replaced, even when that key sends nothing.
  *
  * @remarks
- * The entries come from the JSON body, so a `Date` is its ISO text, a `File` sends nothing and an `undefined` is
- * dropped, and then follow the submit body: `true` sends `on`, while `false`, `null`, an empty object and an empty
- * array send nothing. The URL is split by hand rather than parsed with `URL`, which needs a base and would rewrite a
+ * The entries come from the parsed JSON body, so the query holds what the body would: a `Date` is its ISO text, and
+ * a `File` and an `undefined` send nothing; the string filter only narrows the entry type, as no `Blob` survives the
+ * round trip. The URL is split by hand rather than parsed with `URL`, which needs a base and would rewrite a
  * path-relative URL: the path stays as authored, for `fetch` to resolve, while the query the URL already has is
  * re-serialized by `URLSearchParams`. The fragment is dropped, as `fetch` never sends it.
  */
@@ -124,9 +124,12 @@ function withQuery(url: string, body: string): string {
 	const [target] = url.split('#', 1);
 	const queryAt = target.indexOf('?');
 	const params = new URLSearchParams(queryAt === -1 ? '' : target.slice(queryAt + 1));
-	const entries = formDataEntries(JSON.parse(body) as Record<string, unknown>);
-	for (const [name] of entries) params.delete(name);
-	for (const [name, text] of entries) if (typeof text === 'string') params.append(name, text);
+	const payload = JSON.parse(body) as Record<string, unknown>;
+	const keys = Object.keys(payload);
+	for (const name of new Set(params.keys())) {
+		if (keys.some((key) => name === key || name.startsWith(`${key}.`))) params.delete(name);
+	}
+	for (const [name, text] of formDataEntries(payload)) if (typeof text === 'string') params.append(name, text);
 	return `${queryAt === -1 ? target : target.slice(0, queryAt)}?${params}`;
 }
 

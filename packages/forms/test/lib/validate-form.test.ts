@@ -671,6 +671,33 @@ describe('validateFormConfig', () => {
 		},
 	);
 
+	test('accepts an async rule whose extraPayload keys only start like value or dependsOn', () => {
+		const field = defineInput({
+			value: anyValue,
+			$type: 'input',
+			schema: z.looseObject({ $type: z.literal('input'), name: z.string() }),
+			metadata: { name: 'Input', category: 'input' },
+			render: () => null,
+		});
+		const engine = createFormEngine({ elements: [field] });
+		const extraPayload = { values: 1, valueType: 'text', dependsOnField: 'x', 'valueish.a': 2 };
+
+		const result = engine.safeValidateForm({
+			id: 'async-payload',
+			steps: [
+				{
+					id: 'main',
+					title: 'Main',
+					elements: [
+						{ $type: 'input', name: 'handle', rules: [{ $type: 'async', url: '/check', extraPayload }] },
+					],
+				},
+			],
+		});
+
+		expect(result.success).toBe(true);
+	});
+
 	test.each(['__root__', '__proto__', 'constructor', 'address.__private', 'prototype'])(
 		'rejects the reserved field name %s',
 		(name) => {
