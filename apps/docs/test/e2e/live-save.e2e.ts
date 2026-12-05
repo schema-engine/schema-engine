@@ -35,7 +35,8 @@ test('the draft form saves once, about 800 ms after the last key', async () => {
 			.locator('[data-live-save="draft"] textarea[name="message"]')
 			.pressSequentially('hello', { delay: 80 });
 
-		await pwExpect(page.locator(log).filter({ hasText: 'PUT /api/drafts/autosave_draft' })).toHaveCount(1);
+		await pwExpect(page.locator(log).filter({ hasText: 'PUT /api/drafts/autosave_draft {' })).toHaveCount(1);
+		await page.waitForTimeout(1000);
 		const lines = await readLog(page, log);
 		const changes = lines.filter((line) => line.text.includes('form_change message'));
 		const saves = lines.filter((line) => line.text.includes('PUT /api/drafts/autosave_draft {'));
