@@ -111,11 +111,12 @@ describe('the draft form', () => {
 		const { host, log } = await mount('draft', {
 			store,
 			ready: 'textarea',
-			delay: ({ method }) => (method === 'GET' ? 400 : 100),
+			delay: ({ method }) => (method === 'GET' ? 600 : 100),
 		});
 
 		await userEvent.type(field(host, 'message'), 'new');
 		expect(indexOf(log, `GET ${draft} answered`)).toBe(-1);
+		await until(log, () => indexOf(log, `GET ${draft} answered`) > -1);
 		await expect.poll(() => field(host, 'name').value).toBe('Ada');
 		expect(field(host, 'message').value).toBe('new');
 		expect(requests(log, `GET ${draft}`)).toHaveLength(1);
@@ -222,7 +223,7 @@ describe('the profile form', () => {
 		const { host, log } = await mount('profile', {
 			store,
 			ready: 'input[name="email"]',
-			delay: ({ method, count }) => (method === 'PATCH' && count === 1 ? 900 : 100),
+			delay: ({ method, count }) => (method === 'PATCH' && count === 1 ? 2000 : 100),
 		});
 
 		await userEvent.type(field(host, 'email'), 'a@example.com');
@@ -233,6 +234,7 @@ describe('the profile form', () => {
 		await leave(host);
 		await until(log, () => requests(log, 'PATCH').length === 2);
 		const commits = log.entries.filter((entry) => entry.text.startsWith('field_commit email (valid)'));
+		expect(commits).toHaveLength(2);
 		expect(log.entries.indexOf(commits[1]!)).toBeLessThan(indexOf(log, 'PATCH /api/profile answered'));
 
 		expect(requests(log, 'PATCH')[0]!.text).toContain('a@example.com');
