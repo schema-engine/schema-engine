@@ -148,7 +148,7 @@ so they cannot go stale.
   `container.submit()` (every active step takes part), then the actions, then `onSubmit`. On `invalid` it moves
   to the first active step with an error, firing the step triggers, and focuses that step's error paths; an
   error at `FORM_ROOT` alone stays put. After `onSubmit`, a server error on another step moves there by the
-  same rule. A submit that ends before `submitting` (errors found, validation that could not run, values that do not match the form's schemas) fires `form_submit_invalid` with the failing paths in `invalid`, without waiting for it; a refused Next, jump or submit on an earlier step fires `step_invalid` the same way. Radiant derives `se-action-submit-invalid` from the same status changes.
+  same rule. A submit that ends before `submitting` (errors found, validation that could not run, values that do not match the form's schemas) fires `form_submit_invalid` with the failing paths in `invalid`, at the moment the submission status changes (before the runtime lands on the first error, so a reset during the landing cannot leave the trigger and Radiant's event disagreeing), without waiting for it; a refused Next, jump or submit on an earlier step fires `step_invalid` the same way. Radiant derives `se-action-submit-invalid` from the same status changes.
 - **Step triggers** fire `step_leave` before a change and `step_change`, `step_enter` after it, only when the
   current step changes. They cannot block a move; their failures go to `onActionResults`.
 - **Skipped steps.** A step's `show` / `hide` constraints skip it: passed over by `next` and `back`, refused by

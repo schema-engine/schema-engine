@@ -639,9 +639,8 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		}
 		if (result.outcome === 'invalid') {
 			setSubmission({ status: 'idle', failures: NO_FAILURES, submitCount: submission.submitCount + 1 });
-			if (!(await landOnErrors(op))) return 'cancelled';
 			void dispatchTrigger('form_submit_invalid', { invalid: Object.keys(container.getSnapshot().errors) });
-			return 'invalid';
+			return (await landOnErrors(op)) ? 'invalid' : 'cancelled';
 		}
 
 		const parsed = await checkSubmission(result.values);

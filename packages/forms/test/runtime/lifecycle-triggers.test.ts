@@ -195,6 +195,30 @@ describe('form_submit_invalid', () => {
 		expect(ran('on-step-invalid')).toEqual([]);
 	});
 
+	test('fires when the submission count goes up, even when a reset during the landing on the first error cancels the command', async () => {
+		const { runtime, ran, held } = setup({
+			actions: [...invalidActions, { $type: 'hold', id: 'on-leave-hold', triggers: ['step_leave'] }],
+			steps: wizardSteps,
+			navigation: 'free',
+			defaults: { other: 'x' },
+		});
+		const arrival = runtime.goTo('two');
+		await vi.waitFor(() => expect(held).toHaveLength(1));
+		held[0]?.release();
+		expect(await arrival).toBe('moved');
+		const seen: number[] = [];
+		runtime.subscribe(() => void seen.push(runtime.getSnapshot().submission.submitCount));
+
+		const outcome = runtime.submit();
+		await vi.waitFor(() => expect(held).toHaveLength(2));
+		runtime.container.reset();
+
+		expect(await outcome).toBe('cancelled');
+		await tick();
+		expect(seen).toContain(1);
+		expect(ran('on-invalid').map((run) => run.invalid)).toEqual([['email']]);
+	});
+
 	test('does not fire for a submit that passed, and fires again for each refused attempt', async () => {
 		const { runtime, ran } = setup({ actions: invalidActions, steps: lastStep, defaults: {} });
 

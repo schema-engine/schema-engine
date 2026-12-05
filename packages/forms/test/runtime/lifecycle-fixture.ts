@@ -21,6 +21,7 @@ export interface Run {
 export function setup({
 	actions = [],
 	steps,
+	navigation,
 	storage,
 	defaults = { contacts: [{ email: 'a' }, { email: 'b' }] },
 	mount = true,
@@ -29,6 +30,7 @@ export function setup({
 }: {
 	actions?: ReadonlyArray<Record<string, unknown>>;
 	steps?: ReadonlyArray<Record<string, unknown>>;
+	navigation?: 'linear' | 'free';
 	storage?: AutoSaveStorage;
 	defaults?: Record<string, unknown>;
 	mount?: boolean;
@@ -120,6 +122,7 @@ export function setup({
 	});
 	const raw = {
 		id: 'lifecycle',
+		...(navigation ? { navigation } : {}),
 		steps: steps ?? [
 			{
 				id: 'main',
