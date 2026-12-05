@@ -30,7 +30,15 @@ export interface AutoSaveStorage {
 export interface AutoSavePluginConfig {
 	/** Custom storage implementation */
 	storage: AutoSaveStorage;
-	/** Checks whether saving is currently allowed, for example by a consent tool. */
+	/**
+	 * Checks whether saving is currently allowed, for example by a consent tool.
+	 *
+	 * @remarks
+	 * It is asked inside the order of the draft's key, after every earlier operation on that key settled. A boolean
+	 * answer and the write run in one synchronous step, so a consent revoked meanwhile is never written past. A promise
+	 * leaves a gap before the write; for the `localStorage` adapters of `@schema-engine/forms/browser`,
+	 * `GDPRConsent.revokeConsent` closes it by removing the draft again once that write settled.
+	 */
 	shouldSave?: () => boolean | Promise<boolean>;
 	/** Called when auto-save succeeds */
 	onSave?: (data: unknown, context: BuilderActionRuntimeContext<AutoSaveAction>) => void | Promise<void>;
@@ -115,7 +123,8 @@ export function autoSavePlugin(
 			const storageKey = resolveAutoSaveDraftStorageKey(context.formId, getStorageKey);
 
 			const outcome = await inStorageOrder<SaveOutcome>(storage, storageKey, async () => {
-				if (config.shouldSave && !(await config.shouldSave())) {
+				const allowed = config.shouldSave?.() ?? true;
+				if (!(typeof allowed === 'boolean' ? allowed : await allowed)) {
 					return {
 						result: {
 							success: true,

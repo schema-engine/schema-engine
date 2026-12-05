@@ -11,9 +11,12 @@ consent before writing. Auto-save and reset use the shared
 of the factory, which both receive, and revoking consent removes those drafts.
 The localStorage adapter tracks every key it writes, so consent revocation
 removes drafts at a custom key as well.
-`GDPRConsent` drafts go through the same tracked adapter. Revocation removes
-only keys that adapter recorded; drafts written to storage directly, or by a
-custom `AutoSaveStorage`, are left in place.
+`GDPRConsent` stores consent only; drafts are written by `auto_save`, removed by
+`reset` and read with `loadDraft(storage, key)` from the package root.
+Revocation removes the keys the adapters over that storage recorded, and once
+more after a save of theirs still writing, so a save already past its consent
+check leaves no draft. Drafts written to storage directly, or by a custom
+`AutoSaveStorage`, are left in place.
 
 The action-registration factory accepts storage, consent, confirmation, and
 draft-key (`getStorageKey`) ports so hosts can use isolated adapters in tests or supply their own browser

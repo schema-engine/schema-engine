@@ -34,3 +34,8 @@ export function inStorageOrder<T>(storage: AutoSaveStorage, key: string, operati
 	void run.then(release, release);
 	return run;
 }
+
+/** Keys of `storage` with an operation still running or waiting in its order. */
+export function pendingStorageKeys(storage: AutoSaveStorage): string[] {
+	return [...(tails.get(storage)?.keys() ?? [])];
+}
