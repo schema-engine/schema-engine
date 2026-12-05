@@ -419,7 +419,8 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	 * @remarks
 	 * It does nothing while the runtime is not mounted, and its actions are cancelled by an unmount or a reset. A caller that
 	 * publishes a state before dispatching passes the `context` it built before publishing, since a listener of the
-	 * state may reset the form and change what the context would say.
+	 * state may reset the form and change what the context would say, and the actions are those of the step that context
+	 * is of, and not of the step the form is on by then.
 	 */
 	async function dispatchTrigger(
 		trigger: FormActionTrigger,
@@ -430,7 +431,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		if (!mounted) return;
 		const { signal } = triggerAbort;
 		try {
-			const actions = collectStepActions(config, progress.current);
+			const actions = collectStepActions(config, context?.stepId ?? progress.current);
 			if (!dispatcher.hasMatching(actions, trigger)) return;
 			await dispatchActions(
 				{ actions, trigger, context: context ?? buildContext(undefined, detail) },

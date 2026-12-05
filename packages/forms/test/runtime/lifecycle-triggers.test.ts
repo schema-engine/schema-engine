@@ -295,6 +295,41 @@ describe('form_submit_invalid', () => {
 		expect(ran('on-invalid').map((run) => run.invalid)).toEqual([['email']]);
 	});
 
+	test('runs the actions of the step that refused, with its own context, when a listener of the refusal resets the form to the first step', async () => {
+		const { runtime, ran } = setup({
+			actions: [],
+			steps: [
+				{
+					id: 'one',
+					title: 'One',
+					elements: [{ $type: 'text', name: 'email' }],
+					actions: [probe('first-invalid', ['form_submit_invalid'])],
+				},
+				{
+					id: 'two',
+					title: 'Two',
+					elements: [{ $type: 'text', name: 'other', rules: [{ $type: 'required' }] }],
+					actions: [probe('last-invalid', ['form_submit_invalid'])],
+				},
+			],
+			defaults: { email: 'a' },
+		});
+		expect(await runtime.next()).toBe('moved');
+		let reset = false;
+		runtime.subscribe(() => {
+			if (reset || runtime.getSnapshot().submission.submitCount === 0) return;
+			reset = true;
+			runtime.container.reset();
+		});
+
+		await runtime.submit();
+		await tick();
+
+		expect(reset).toBe(true);
+		expect(ran('first-invalid')).toEqual([]);
+		expect(ran('last-invalid').map((run) => run.invalid)).toEqual([['other']]);
+	});
+
 	test('does not fire for a submit that passed, and fires again for each refused attempt', async () => {
 		const { runtime, ran } = setup({ actions: invalidActions, steps: lastStep, defaults: {} });
 
