@@ -8,7 +8,7 @@ type NavigationEvent = CustomEvent<{ newDocument: Document }>;
 
 function bindEngine(root: ParentNode, engine: FormEngineRuntime): void {
 	for (const renderer of root.querySelectorAll<FormRendererElement>('se-form-renderer')) {
-		renderer.engine = engine;
+		renderer.engine ??= engine;
 	}
 }
 
@@ -23,6 +23,10 @@ function bindEngine(root: ParentNode, engine: FormEngineRuntime): void {
  * engine is set on its renderers in `eco:before-swap` and they upgrade with it,
  * because the router inserts those nodes themselves. If the engine cannot load, the
  * server markup stays as it is.
+ *
+ * A renderer that already has an engine keeps it: a demo that renders a form with an engine of its own, such as the
+ * Live save example, may be rendered before this module has loaded, and must not be given the docs engine, which does
+ * not know its actions.
  */
 export function installPreviewEngineBinding(): void {
 	if (isServer || typeof document === 'undefined' || PREVIEW_ENGINE_BINDING in document) return;
