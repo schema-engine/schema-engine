@@ -110,7 +110,10 @@ function handleValidationFailure(ctx: z.core.$RefinementCtx, text: string | unde
 	});
 }
 
-/** Sends `request` through `fetch` and returns the endpoint's answer; anything but an answer throws `ValidationUnavailable`. */
+/**
+ * Sends `request` through `fetch` and returns the endpoint's answer. A failed request, a non-ok status or a
+ * non-JSON body throws `ValidationUnavailable`.
+ */
 async function fetchAnswer(fetch: FormFetch, { method, url, headers, payload }: AsyncValidationRequest) {
 	const hasBody = method !== 'GET';
 	try {
@@ -133,7 +136,7 @@ async function fetchAnswer(fetch: FormFetch, { method, url, headers, payload }: 
  * A debounced request replaced by one of the same value shares that request's answer, which each rule reads by
  * its own options, as it does a cached one. An answer is cached only once the rule that requested it could read
  * it, so an outage or no answer for that rule is never cached; a rule that cannot read another rule's cached
- * answer reports it unavailable until the entry expires.
+ * answer reports it unavailable until that answer expires.
  */
 export function createAsyncValidationHandler(rule: AsyncRule, context: ValidationContext) {
 	return z.unknown().check(
