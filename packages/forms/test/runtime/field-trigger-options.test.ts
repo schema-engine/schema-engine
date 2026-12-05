@@ -29,8 +29,14 @@ describe('matchesFields', () => {
 		['email', 'name', false],
 		['contacts.*.email', 'contacts.1.email', true],
 		['contacts.*.email', 'contacts.1.label', false],
-		['contacts.*.email', 'contacts.email', false],
-		['contacts.*.email', 'contacts', false],
+		['contacts.*.email', 'contacts', true],
+		['contacts.*.email', 'contacts.2', true],
+		['contacts.*.email', 'contacts.2.email', true],
+		['contacts.*.email', 'contacts.2.label', false],
+		['contacts.*.email', 'address', false],
+		['address.city', 'address', true],
+		['address', 'address.city', true],
+		['address.city', 'address.line1', false],
 		['contacts', 'contacts.1.email', true],
 		['contacts.1', 'contacts.1.email', true],
 		['contacts.1', 'contacts.10.email', false],
@@ -86,6 +92,17 @@ describe('fields', () => {
 		await vi.waitFor(() => expect(ran('save')).toHaveLength(1));
 
 		expect(ran('save')[0]?.changed).toEqual(['contacts.0.email']);
+	});
+
+	test('form_change of a row that was added answers the pattern of the fields inside its rows', async () => {
+		const { runtime, ran } = form({
+			actions: [probe('save', [{ trigger: 'form_change', fields: ['contacts.*.email'] }])],
+		});
+
+		runtime.container.setValue('contacts', [{ email: 'a' }, { email: 'b' }, { email: 'c' }]);
+		await vi.waitFor(() => expect(ran('save')).toHaveLength(1));
+
+		expect(ran('save')[0]?.changed).toContain('contacts');
 	});
 
 	test('an entry with no fields answers every field, and an entry with an unmatched item still runs on its other trigger', async () => {

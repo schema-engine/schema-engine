@@ -92,14 +92,14 @@ const FieldPattern = z
 	.check(
 		z.regex(/^[^.]+(\.[^.]+)*$/, 'A field is a dotted path with no empty segment.'),
 		z.describe(
-			'A dotted field path, keyed like errors and touched, with * for a row index: contacts.*.email. It covers the field and everything below it.',
+			'A dotted field path, keyed like errors and touched, with * for a row index: contacts.*.email. It matches the field, what is below it, and the paths above it that hold it.',
 		),
 	);
 
 /**
  * The `fields` option: the dotted paths a field trigger or `form_change` answers.
  *
- * @remarks A path matches the field it names and the fields below it, and `*` stands for one segment, a row index.
+ * @remarks A path matches when it and the pattern agree over the shorter of the two: the field it names, the fields below it, and the paths above it that hold the field (`contacts` and `contacts.1` for `contacts.*.email`). `*` stands for one segment, a row index.
  */
 const FormFieldsSchema = z
 	.array(FieldPattern)
