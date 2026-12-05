@@ -1,47 +1,8 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import * as z from 'zod/mini';
-import { createFormEngine, type CreateFormEngineOptions } from '@/engine/create-form-engine';
 import type { FormFetch } from '@/lib/form-fetch';
-import { createFormRuntime } from '@/runtime';
-import { defineInput } from '@/types';
-import { anyValue } from '../lib/any-value';
+import { submitAsyncRules } from '../lib/async-rule-form';
 
-const input = defineInput({
-	value: anyValue,
-	$type: 'input',
-	schema: z.looseObject({ $type: z.literal('input'), name: z.string() }),
-	metadata: { name: 'Input', category: 'input' },
-	render: (_props: Record<string, unknown>) => null,
-});
-
-const config = {
-	id: 'signup',
-	steps: [
-		{
-			id: 'account',
-			title: 'Account',
-			elements: [
-				{ $type: 'input', name: 'handle', rules: [{ $type: 'async', url: 'https://example.test/check' }] },
-			],
-		},
-	],
-};
-
-/** Submits `handle: 'x'` through the runtime of an engine built with `options`. */
-async function submitWith(options: CreateFormEngineOptions) {
-	const engine = createFormEngine({ elements: [input], ...options });
-	const runtime = createFormRuntime({
-		engine,
-		config: engine.validateForm(config),
-		host: { focus: () => {} },
-		onSubmit: () => {},
-	});
-	const stop = runtime.mount();
-	runtime.container.setValue('handle', 'x');
-	const outcome = await runtime.submit();
-	stop();
-	return outcome;
-}
+const url = 'https://example.test/check';
 
 describe('the async rule cache', () => {
 	afterEach(() => {
@@ -53,17 +14,64 @@ describe('the async rule cache', () => {
 		const globalFetch = vi
 			.spyOn(globalThis, 'fetch')
 			.mockImplementation(async () => Response.json({ valid: true }));
-		const refuse = vi.fn<FormFetch>(async (url) => {
-			throw new Error(`Refused: ${String(url)}`);
+		const refuse = vi.fn<FormFetch>(async (requested) => {
+			throw new Error(`Refused: ${String(requested)}`);
 		});
 
-		expect(await submitWith({})).toBe('submitted');
+		expect((await submitAsyncRules({}, [{ url }])).outcome).toBe('submitted');
 		expect(globalFetch).toHaveBeenCalledOnce();
 
-		expect(await submitWith({ fetch: refuse })).toBe('failed');
-		expect(refuse).toHaveBeenCalledWith('https://example.test/check', expect.anything());
+		expect((await submitAsyncRules({ fetch: refuse }, [{ url }])).outcome).toBe('failed');
+		expect(refuse).toHaveBeenCalledWith(url, expect.anything());
 
-		expect(await submitWith({})).toBe('submitted');
+		expect((await submitAsyncRules({}, [{ url }])).outcome).toBe('submitted');
 		expect(globalFetch).toHaveBeenCalledOnce();
+	});
+
+	test("a rule never reads a verdict another rule's options produced", async () => {
+		const answer = vi.fn<FormFetch>(async () => Response.json({ success: true }));
+
+		const first = await submitAsyncRules({ fetch: answer }, [{ url, expectedResponse: { success: true } }]);
+		const second = await submitAsyncRules({ fetch: answer }, [
+			{ url, expectedResponse: { valid: true }, message: 'Handle taken' },
+		]);
+
+		expect(first.outcome).toBe('submitted');
+		expect(second.outcome).toBe('invalid');
+		expect(second.errors.handle).toMatchObject({ type: 'async', message: 'Handle taken' });
+		expect(answer).toHaveBeenCalledOnce();
+	});
+
+	test("a rule reports its own message for an answer another rule's request produced", async () => {
+		const answer = vi.fn<FormFetch>(async () => Response.json({ valid: false }));
+
+		await submitAsyncRules({ fetch: answer }, [{ url, message: 'First' }]);
+		const { errors } = await submitAsyncRules({ fetch: answer }, [{ url, message: 'Second' }]);
+
+		expect(errors.handle).toMatchObject({ message: 'Second' });
+		expect(answer).toHaveBeenCalledOnce();
+	});
+
+	test('debounced rules of one field share the request, and each reads the answer by its own options', async () => {
+		const answer = vi.fn<FormFetch>(async () => Response.json({ success: true }));
+
+		const { errors } = await submitAsyncRules({ fetch: answer }, [
+			{ url, debounce: 1, expectedResponse: { success: true } },
+			{ url, debounce: 1, expectedResponse: { valid: true }, message: 'Handle taken' },
+		]);
+
+		expect(errors.handle?.all).toEqual([expect.objectContaining({ message: 'Handle taken' })]);
+		expect(answer).toHaveBeenCalledOnce();
+	});
+
+	test('a different method or headers is a different request', async () => {
+		const answer = vi.fn<FormFetch>(async () => Response.json({ valid: true }));
+
+		await submitAsyncRules({ fetch: answer }, [{ url }]);
+		await submitAsyncRules({ fetch: answer }, [{ url, method: 'PUT' }]);
+		await submitAsyncRules({ fetch: answer }, [{ url, headers: { 'X-Tenant': 'a' } }]);
+		await submitAsyncRules({ fetch: answer }, [{ url, headers: { 'X-Tenant': 'a' } }]);
+
+		expect(answer).toHaveBeenCalledTimes(3);
 	});
 });

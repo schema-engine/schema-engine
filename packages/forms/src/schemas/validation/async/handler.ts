@@ -1,33 +1,13 @@
 import * as z from 'zod/mini';
-import { asyncValidationCacheFor } from './cache.js';
+import { asyncRequestKey, asyncValidationCacheFor, type AsyncValidationRequest } from './cache.js';
 import type { AsyncRule, ValidationContext } from '../types.js';
 import { isEmpty } from '../empty.js';
 import { REPORTED_TEXT, ValidationSuperseded, ValidationUnavailable } from '../errors.js';
 
 /**
- * HTTP methods supported for async validation requests
- */
-export type AsyncValidationMethod = NonNullable<AsyncRule['method']>;
-
-/**
  * Expected response format for validation success determination
  */
 export type AsyncValidationResponse = NonNullable<AsyncRule['expectedResponse']>;
-
-/**
- * Cached validation result structure
- */
-interface CachedValidationResult {
-	valid: boolean;
-	message?: string;
-}
-
-/**
- * Cache TTL for an answer of the service; an outage is never cached
- */
-export const CACHE_TTL = {
-	DEFAULT: 5 * 60 * 1000,
-} as const;
 
 /**
  * Resolves dependency values through the field's validation context.
@@ -132,6 +112,12 @@ function handleValidationFailure(ctx: z.core.$RefinementCtx, text: string | unde
 /**
  * Creates a Zod Mini async validation handler for server-side validation.
  * Includes debouncing, dependency resolution, and performance optimizations.
+ *
+ * @remarks
+ * The endpoint's answer, not the rule's verdict, is what the cache and a debounced request share; each rule reads
+ * it by its own `expectedResponse` and `message`. Rules that make the same request (method, url, headers,
+ * payload) share one answer, and a rule never reads a verdict another rule's options produced. An answer is cached
+ * only once the rule that requested it could read it, so an outage or no answer is never cached.
  */
 export function createAsyncValidationHandler(rule: AsyncRule, context: ValidationContext) {
 	return z.unknown().check(
@@ -158,33 +144,19 @@ export function createAsyncValidationHandler(rule: AsyncRule, context: Validatio
 			}
 
 			const payload = createValidationPayload(value, dependsOn, rule.extraPayload);
+			const request: AsyncValidationRequest = {
+				method: rule.method ?? 'POST',
+				url: rule.url,
+				headers: rule.headers,
+				payload,
+			};
 			const cache = asyncValidationCacheFor(context.fetch);
 
-			/** Check cache first to avoid unnecessary delays for cached results */
-			if (!rule.disableCache) {
-				const cachedResult = cache.get(rule.url, payload) as CachedValidationResult | null;
-				if (cachedResult !== null) {
-					if (!cachedResult.valid) {
-						handleValidationFailure(ctx, cachedResult.message);
-					}
-					return;
-				}
-			}
-
-			/**
-			 * Create unique debounce key excluding the changing value to ensure proper debouncing.
-			 */
-			const stablePayload = { dependsOn, ...rule.extraPayload };
-			const debounceKey = `async-validation:${context.fieldPath}:${rule.url}:${JSON.stringify(stablePayload)}`;
-
-			/** Core validation function that performs the HTTP request and processes the response */
-			const performValidation = async (): Promise<CachedValidationResult> => {
-				const method = rule.method ?? 'POST';
-				const hasBody = method !== 'GET';
-				let data: unknown;
+			const fetchAnswer = async (): Promise<unknown> => {
+				const hasBody = request.method !== 'GET';
 				try {
 					const response = await context.fetch(rule.url, {
-						method,
+						method: request.method,
 						headers: {
 							...(hasBody ? { 'Content-Type': 'application/json' } : {}),
 							...rule.headers,
@@ -192,42 +164,30 @@ export function createAsyncValidationHandler(rule: AsyncRule, context: Validatio
 						...(hasBody ? { body: JSON.stringify(payload) } : {}),
 					});
 					if (!response.ok) throw new Error(`HTTP ${response.status}`);
-					data = await response.json();
+					return await response.json();
 				} catch (cause) {
 					throw new ValidationUnavailable({ cause });
 				}
-
-				const isValid = isValidationSuccessful(data, rule.expectedResponse);
-				const cacheResult: CachedValidationResult = {
-					valid: isValid,
-					message: isValid ? undefined : getErrorMessage(data, rule.message),
-				};
-
-				if (!rule.disableCache) {
-					cache.set(rule.url, payload, cacheResult, rule.cacheTTL);
-				}
-
-				return cacheResult;
 			};
 
-			/** Execute validation with optional debouncing based on rule configuration */
-			let result: CachedValidationResult;
-			if (rule.debounce && rule.debounce > 0) {
+			const requestAnswer = async (): Promise<unknown> => {
+				if (!rule.debounce || rule.debounce <= 0) return fetchAnswer();
+				const valueless = asyncRequestKey({ ...request, payload: { dependsOn, ...rule.extraPayload } });
 				const outcome = await context.debounceScope.debounce(
-					performValidation,
+					fetchAnswer,
 					rule.debounce,
-					debounceKey,
+					`async-validation:${context.fieldPath}:${valueless}`,
 					JSON.stringify(value),
 				);
 				if (outcome.status !== 'completed') throw new ValidationSuperseded();
-				result = outcome.value;
-			} else {
-				result = await performValidation();
-			}
+				return outcome.value;
+			};
 
-			if (!result.valid) {
-				handleValidationFailure(ctx, result.message);
-			}
+			const cached = rule.disableCache ? undefined : cache.get(request);
+			const answer = cached === undefined ? await requestAnswer() : cached;
+			const valid = isValidationSuccessful(answer, rule.expectedResponse);
+			if (cached === undefined && !rule.disableCache) cache.set(request, answer, rule.cacheTTL);
+			if (!valid) handleValidationFailure(ctx, getErrorMessage(answer, rule.message));
 		}),
 	);
 }

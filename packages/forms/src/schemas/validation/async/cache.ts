@@ -1,128 +1,72 @@
-/**
- * Async Validation Cache
- *
- * High-performance in-memory cache for async validation results
- */
-
 import type { FormFetch } from '../../../lib/form-fetch.js';
 
-interface CacheEntry<T = unknown> {
-	readonly result: T;
+/** What makes two `async` rule requests the same request. */
+export interface AsyncValidationRequest {
+	readonly method: string;
+	readonly url: string;
+	readonly headers?: Readonly<Record<string, string>>;
+	readonly payload: Readonly<Record<string, unknown>>;
+}
+
+interface CacheEntry {
+	readonly answer: unknown;
 	readonly timestamp: number;
 	readonly ttl: number;
 }
 
-interface CacheStats {
-	readonly size: number;
-	readonly hits: number;
-	readonly misses: number;
-	readonly evictions: number;
-}
+const sortedKeys = (record: Readonly<Record<string, unknown>> = {}) =>
+	Object.fromEntries(
+		Object.keys(record)
+			.toSorted()
+			.map((key) => [key, record[key]]),
+	);
+
+/** Key of a request: its method, url, headers and payload, each record in key order at its top level. */
+export const asyncRequestKey = ({ method, url, headers, payload }: AsyncValidationRequest) =>
+	JSON.stringify([method, url, sortedKeys(headers), sortedKeys(payload)]);
 
 /**
- * High-performance in-memory cache for async validation results
+ * In-memory cache of the answers an `async` rule's endpoint gave, by request.
+ *
+ * @remarks
+ * It holds the answer, not a verdict: each rule reads it by its own `expectedResponse` and `message`, so rules
+ * that make the same request share one answer and never one another's verdict.
  */
 class AsyncValidationCache {
 	private readonly cache = new Map<string, CacheEntry>();
-	private readonly stats = { hits: 0, misses: 0, evictions: 0 };
 	private readonly defaultTTL = 5 * 60 * 1000;
 	private readonly maxSize = 1000;
 
-	/**
-	 * Generates cache key from validation parameters
-	 */
-	private generateCacheKey(url: string, payload: Record<string, unknown>): string {
-		const sortedKeys = Object.keys(payload).toSorted();
-		const normalizedPayload = sortedKeys.reduce(
-			(acc, key) => {
-				acc[key] = payload[key];
-				return acc;
-			},
-			{} as Record<string, unknown>,
-		);
-
-		return `${url}:${JSON.stringify(normalizedPayload)}`;
-	}
-
-	/**
-	 * Evicts expired entries and enforces size limits
-	 */
 	private evictStale(): void {
 		const now = Date.now();
-		let evicted = 0;
-
-		for (const [key, entry] of this.cache.entries()) {
-			if (now - entry.timestamp > entry.ttl) {
-				this.cache.delete(key);
-				evicted++;
-			}
+		for (const [key, entry] of this.cache) {
+			if (now - entry.timestamp > entry.ttl) this.cache.delete(key);
 		}
-
-		this.stats.evictions += evicted;
-
-		if (this.cache.size > this.maxSize) {
-			const excess = this.cache.size - this.maxSize;
-			const keys = Array.from(this.cache.keys());
-
-			for (let i = 0; i < excess; i++) {
-				this.cache.delete(keys[i]);
-				this.stats.evictions++;
-			}
+		const excess = this.cache.size - this.maxSize;
+		if (excess > 0) {
+			for (const key of Array.from(this.cache.keys()).slice(0, excess)) this.cache.delete(key);
 		}
 	}
 
-	get(url: string, payload: Record<string, unknown>): unknown {
-		const key = this.generateCacheKey(url, payload);
+	/** The answer to `request`, or `undefined` when none is cached or it expired. */
+	get(request: AsyncValidationRequest): unknown {
+		const key = asyncRequestKey(request);
 		const entry = this.cache.get(key);
-
-		if (!entry) {
-			this.stats.misses++;
-			return null;
-		}
-
-		const now = Date.now();
-		if (now - entry.timestamp > entry.ttl) {
+		if (!entry) return undefined;
+		if (Date.now() - entry.timestamp > entry.ttl) {
 			this.cache.delete(key);
-			this.stats.misses++;
-			this.stats.evictions++;
-			return null;
+			return undefined;
 		}
-
-		this.stats.hits++;
-		return entry.result;
+		return entry.answer;
 	}
 
-	set(url: string, payload: Record<string, unknown>, result: unknown, customTTL?: number): void {
+	set(request: AsyncValidationRequest, answer: unknown, customTTL?: number): void {
 		this.evictStale();
-
-		const key = this.generateCacheKey(url, payload);
-		const entry: CacheEntry = {
-			result,
+		this.cache.set(asyncRequestKey(request), {
+			answer,
 			timestamp: Date.now(),
 			ttl: customTTL || this.defaultTTL,
-		};
-
-		this.cache.set(key, entry);
-	}
-
-	clear(): void {
-		this.cache.clear();
-		this.stats.hits = 0;
-		this.stats.misses = 0;
-		this.stats.evictions = 0;
-	}
-
-	cleanup(): void {
-		this.evictStale();
-	}
-
-	getStats(): CacheStats {
-		return {
-			size: this.cache.size,
-			hits: this.stats.hits,
-			misses: this.stats.misses,
-			evictions: this.stats.evictions,
-		};
+		});
 	}
 }
 
