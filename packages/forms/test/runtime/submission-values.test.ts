@@ -291,13 +291,13 @@ describe('the check of submitted values', () => {
 					host: { focus: vi.fn() },
 				});
 
-			test('keeps the rows the application gave as it gave them, and a warning names the list', () => {
+			test('keeps the rows the application gave without the refused cell, and a warning names the cell', () => {
 				const warn = vi.spyOn(logger, 'warn').mockImplementation(() => logger);
 
 				expect(build({ ranks: [{ level: 1 }] }).container.getValue('ranks')).toEqual([{ level: 1 }]);
 				expect(warn).toHaveBeenCalledOnce();
 				expect(warn.mock.calls[0]?.[0]).toMatch(
-					/defaultValue or initialValues of these fields do not match.*'ranks'/,
+					/defaultValue or initialValues of these fields do not match.*'ranks\.0\.rank'/,
 				);
 			});
 
@@ -335,7 +335,7 @@ describe('the check of submitted values', () => {
 		expect(engine.validateForm(plain)).toBe(plain);
 	});
 
-	test('a one-child array with object-row defaults but no initialValues is a list of values, so its defaults are dropped', () => {
+	test('a one-child array with object-row defaults but no initialValues is a list of values, so each row loses its value', () => {
 		const warn = vi.spyOn(logger, 'warn').mockImplementation(() => logger);
 		const rows = defineInput({
 			childPaths: [{ keys: ['elements'], list: true }],
@@ -379,8 +379,8 @@ describe('the check of submitted values', () => {
 
 		const dropped = build({});
 		expect(warn).toHaveBeenCalledOnce();
-		expect(warn.mock.calls[0]?.[0]).toMatch(/defaultValues of these fields do not match.*'members':/);
-		expect(dropped.container.getValue('members')).toEqual(build({}, {}).container.getValue('members'));
+		expect(warn.mock.calls[0]?.[0]).toMatch(/defaultValues of these fields do not match.*'members\.0':/);
+		expect(dropped.container.getValue('members')).toEqual([undefined]);
 
 		warn.mockClear();
 		const kept = build({ initialValues: { role: 1 } });
@@ -388,7 +388,7 @@ describe('the check of submitted values', () => {
 		expect(kept.container.getValue('members')).toEqual([{ role: 2 }]);
 	});
 
-	test('one bad row of a list drops the default of the whole list, which a warning names', () => {
+	test('one bad row of a list of values loses only its value and keeps its place, which a warning names', () => {
 		const warn = vi.spyOn(logger, 'warn').mockImplementation(() => logger);
 		const rows = defineInput({
 			childPaths: [{ keys: ['elements'], list: true }],
@@ -423,10 +423,9 @@ describe('the check of submitted values', () => {
 
 		const dropped = build({ ranks: [1, 'x', 3] });
 
-		expect(dropped.container.getValue('ranks')).toEqual(build({}).container.getValue('ranks'));
+		expect(dropped.container.getValue('ranks')).toEqual([1, undefined, 3]);
 		expect(warn).toHaveBeenCalledOnce();
-		expect(warn.mock.calls[0]?.[0]).toMatch(/'ranks':/);
-		expect(warn.mock.calls[0]?.[0]).not.toMatch(/'ranks\.\d/);
+		expect(warn.mock.calls[0]?.[0]).toMatch(/'ranks\.1':/);
 		warn.mockClear();
 
 		expect(build({ ranks: [1, 2, 3] }).container.getValue('ranks')).toEqual([1, 2, 3]);

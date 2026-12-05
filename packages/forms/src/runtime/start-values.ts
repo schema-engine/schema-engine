@@ -5,7 +5,7 @@ import {
 	type SubmissionSchema,
 	type SubmissionSchemaConfig,
 } from '../engine/submission-schema.js';
-import { getElementChildren, ELEMENT_CHILDREN_KEY } from '../lib/element-children.js';
+import { ELEMENT_CHILDREN_KEY, getElementChildren } from '../lib/element-children.js';
 import {
 	collectDefaultValues,
 	flattenStepElements,
@@ -16,19 +16,43 @@ import { logger } from '../lib/logger.js';
 import { omitPaths } from '../lib/omit-paths.js';
 import { clonePlainValue, getValueAtPath, setValueAtPath, templatePath } from '../lib/path-values.js';
 
+/** A default the form starts without, because its field refuses it or its value schema cannot check it. */
+export interface DroppedDefault {
+	/** The dotted path it was dropped at (`constraints.1.value`): the deepest the check knows, never above it. */
+	readonly path: string;
+	/** `defaultValues` for the application's, `config` for the config's own defaults merged under them. */
+	readonly origin: 'defaultValues' | 'config';
+	/** `mismatch` when the field refuses the value, `unchecked` when its value schema throws or is asynchronous. */
+	readonly reason: 'mismatch' | 'unchecked';
+	readonly message: string;
+}
+
+/** Two config defaults at the same level that reach one field with different values. */
+export interface StartValuesConflict {
+	/** The field's template path, without row indexes (`plans.plan`). */
+	readonly field: string;
+	/** The config key of the default used, as `validateForm` names a location (`steps.0.elements.1.defaultValue`). */
+	readonly kept: string;
+	/** The config key of the default dropped for that field. */
+	readonly dropped: string;
+}
+
+/** The values a form starts with, and what was dropped on the way there. */
+export interface StartValuesCheck {
+	readonly values: Record<string, unknown>;
+	readonly dropped: readonly DroppedDefault[];
+	readonly conflicts: readonly StartValuesConflict[];
+}
+
 /**
  * The `defaults` objects already reported for each config, `NO_DEFAULTS` standing in for none.
  *
  * @remarks
  * A renderer may compute the start values for its markup and then start its runtime from the same `defaults` (Forms
- * Radiant rendered in the browser does), and each warning is given for the first of those computations only.
+ * Radiant rendered in the browser does), and the warnings are given for the first of those computations only.
  */
 const reported = new WeakMap<object, WeakSet<object>>();
 const NO_DEFAULTS = {};
-
-/** Where the warnings of a computation go: the logger the first time, nowhere when they were given already. */
-type Log = Pick<typeof logger, 'warn' | 'error'>;
-const SILENT: Log = { warn: () => undefined, error: () => undefined };
 
 function firstReport(config: object, defaults: object): boolean {
 	let seen = reported.get(config);
@@ -55,104 +79,140 @@ function configPaths(config: SubmissionSchemaConfig): Map<object, string> {
 	return paths;
 }
 
-/** Warns of every pair of config defaults that reach one field, the one used named first, once for all the rows. */
-function reportConflicts(config: SubmissionSchemaConfig, conflicts: readonly DefaultConflict[], log: Log): void {
-	if (!conflicts.length) return;
+/** Each conflict once for all the rows it reaches, with config keys for its two defaults. */
+function describeConflicts(
+	config: SubmissionSchemaConfig,
+	conflicts: readonly DefaultConflict[],
+): StartValuesConflict[] {
+	if (!conflicts.length) return [];
 	const paths = configPaths(config);
 	const configKey = ({ element, key }: DefaultSource) => `${paths.get(element) ?? '(element)'}.${key}`;
-	const listed = new Set(
-		conflicts.map(
-			({ name, kept, dropped }) => `'${templatePath(name)}': ${configKey(kept)} over ${configKey(dropped)}`,
-		),
-	);
-	log.warn(
-		`These fields have two config defaults, and the one closer to the field, or else the first in document order, is used: ${[...listed].join(', ')}.`,
-	);
+	const described = new Map<string, StartValuesConflict>();
+	for (const { name, kept, dropped } of conflicts) {
+		const conflict = { field: templatePath(name), kept: configKey(kept), dropped: configKey(dropped) };
+		described.set(`${conflict.field} ${conflict.kept} ${conflict.dropped}`, conflict);
+	}
+	return [...described.values()];
 }
 
-/** Where a checked default came from, as the warning names it: the application's `defaultValues`, or the config. */
-type DefaultOrigin = 'defaultValues' | 'defaultValue or initialValues';
-
 /**
- * The path of every field whose default is not the value it declares, each as the list of keys `omitPaths` takes; a
- * warning names them.
+ * What a partial parse of `values` refuses: each path once, and the keys `omitPaths` drops it by.
  *
  * @remarks
  * A default is a start the application or the config gave, not a submission: a mismatch is theirs, and a form that
- * cannot render until it is fixed would take the user's form down with it. The whole default of a field goes, never
- * part of it: a list is one field, and a leaf inside a group is its own. A default a value schema cannot check (it
- * throws, or is asynchronous) goes too, and an error names its field, because a default never keeps the form from
- * rendering. The field's own rules (a required one, say) then ask the user for the value.
+ * cannot render until it is fixed would take the user's form down with it. A default is dropped at the deepest path the
+ * check knows and nowhere above it: a leaf in a group or a row goes alone, and a row of a list of values keeps its place
+ * with no value. A default a value schema cannot check (it throws, or is asynchronous) goes too, because a default never
+ * keeps the form from rendering. The field's own rules (a required one, say) then ask the user for the value.
  */
-function mismatchedFields(
+function refusals(
 	schema: SubmissionSchema,
-	defaults: Readonly<Record<string, unknown>>,
-	origin: DefaultOrigin,
-	log: Log,
-): PropertyKey[][] {
-	const { issues } = schema.partial['~standard'].validate(defaults);
-	if (!issues) return [];
-	const unchecked = issues.filter((issue) => issue.message.startsWith(DEFAULT_NOT_CHECKED));
-	const mismatched = issues.filter((issue) => !unchecked.includes(issue));
-	const listed = (found: typeof issues) =>
-		Array.from(
-			new Map(found.map((issue) => [issuePath(issue) || '(form)', issue.message])),
-			([path, message]) => `'${path}': ${message}`,
-		);
-	if (unchecked.length) {
-		log.error(
-			`The ${origin} of these fields could not be checked and are dropped: ${listed(unchecked).join(', ')}.`,
-		);
+	values: Readonly<Record<string, unknown>>,
+	origin: DroppedDefault['origin'],
+): { dropped: DroppedDefault[]; keys: PropertyKey[][] } {
+	const { issues } = schema.partial['~standard'].validate(values);
+	if (!issues) return { dropped: [], keys: [] };
+	const dropped = new Map<string, DroppedDefault>();
+	for (const issue of issues) {
+		const path = issuePath(issue) || '(form)';
+		const reason = issue.message.startsWith(DEFAULT_NOT_CHECKED) ? 'unchecked' : 'mismatch';
+		if (!dropped.has(path)) dropped.set(path, { path, origin, reason, message: issue.message });
 	}
-	if (mismatched.length) {
-		log.warn(
-			`The ${origin} of these fields do not match what the form declares and are dropped: ${listed(mismatched).join(', ')}.`,
-		);
-	}
-	return issues.map((issue) =>
+	const keys = issues.map((issue) =>
 		(issue.path ?? []).map((segment) => (typeof segment === 'object' ? segment.key : segment)),
 	);
+	return { dropped: [...dropped.values()], keys };
 }
 
 /**
- * The values a form starts with: `defaults` checked against a partial of `engine.submissionSchema(config)`, merged
- * over the config's own defaults (each field's `defaultValue` and the rows a list starts with), and the merge checked
- * again. A field whose default is not the value it declares, or cannot be checked, starts without it, and a warning or
- * an error names its path. Of two config defaults that reach one field, the one closer to it is used, or else the first
- * in document order, and a warning names the field and both config keys.
+ * The values a form starts with, and every default dropped on the way: `defaults` checked against a partial of
+ * `engine.submissionSchema(config)`, merged over the config's own defaults (each field's `defaultValue`, its
+ * containers' defaults and the rows a list starts with), and the merge checked again. It logs nothing, so an authoring
+ * tool can show the result; `collectStartValues` is its `values`, with the warnings written from it.
+ *
+ * @remarks
+ * Among config defaults the outer one wins: a group's record `defaultValue`, a list's own rows and a list's
+ * `initialValues` (for a new row) beat a field's own `defaultValue` for what they give, and a field's own fills the
+ * rest. That is not a conflict. Two defaults at the same level (one name in two steps) are: the first in document order
+ * is used, key by key, and each is listed in `conflicts`. A conflict a `defaults` entry decides (a leaf, or a row past
+ * the rows it gives) is not listed, since the dropped default would never be used.
+ *
+ * A dropped `defaults` entry falls back to the config's default, and a dropped config default to the `defaults` entry:
+ * `defaults` were checked before the merge, so a path the merge breaks was broken by the config, and its entry is still
+ * good. A path is dropped as deep as the check knows: a cell of a row goes alone, and a row of a list of values keeps
+ * its place with no value, so the rows keep their indexes. A list whose value is not a list at all starts with no rows,
+ * not `minItems` of them. `defaults` of `null` is no defaults, as `undefined` is: an element property that was never
+ * set holds `null`.
+ */
+export function checkStartValues(
+	engine: Pick<FormEngineRuntime, 'submissionSchema'>,
+	config: SubmissionSchemaConfig,
+	defaults?: Readonly<Record<string, unknown>> | null,
+): StartValuesCheck {
+	const schema = engine.submissionSchema(config);
+	const source = defaults ?? {};
+	const application = refusals(schema, source, 'defaultValues');
+	const given = omitPaths(source, application.keys);
+	const { values: merged, conflicts } = collectDefaultValues(flattenStepElements(config.steps), given);
+	const own = refusals(schema, merged, 'config');
+	const values = own.keys.length ? omitPaths(merged, own.keys) : merged;
+	for (const path of own.keys.map((keys) => keys.join('.'))) {
+		const entry = getValueAtPath(given, path);
+		if (entry !== undefined) setValueAtPath(values, path, clonePlainValue(entry));
+	}
+	return {
+		values,
+		dropped: [...application.dropped, ...own.dropped],
+		conflicts: describeConflicts(config, conflicts),
+	};
+}
+
+/** Writes the warnings and errors of `check` to the console. */
+function report({ dropped, conflicts }: StartValuesCheck): void {
+	const listed = (found: readonly DroppedDefault[]) => found.map(({ path, message }) => `'${path}': ${message}`);
+	const of = (origin: DroppedDefault['origin'], reason: DroppedDefault['reason']) =>
+		dropped.filter((entry) => entry.origin === origin && entry.reason === reason);
+	const log = (origin: DroppedDefault['origin']) => {
+		const label = origin === 'defaultValues' ? 'defaultValues' : 'defaultValue or initialValues';
+		const unchecked = of(origin, 'unchecked');
+		const mismatched = of(origin, 'mismatch');
+		if (unchecked.length) {
+			logger.error(
+				`The ${label} of these fields could not be checked and are dropped: ${listed(unchecked).join(', ')}.`,
+			);
+		}
+		if (mismatched.length) {
+			logger.warn(
+				`The ${label} of these fields do not match what the form declares and are dropped: ${listed(mismatched).join(', ')}.`,
+			);
+		}
+	};
+	log('defaultValues');
+	if (conflicts.length) {
+		const pairs = conflicts.map(({ field, kept, dropped: lost }) => `'${field}': ${kept} over ${lost}`);
+		logger.warn(
+			`These fields have two config defaults at the same level, and the first in document order is used: ${pairs.join(', ')}.`,
+		);
+	}
+	log('config');
+}
+
+/**
+ * The values a form starts with: the `values` of {@link checkStartValues}, whose drops and conflicts are written to the
+ * console as warnings (an error for a default that cannot be checked).
  *
  * @remarks
  * `createFormRuntime` starts its container from these values, and a renderer that renders a form before or without a
- * runtime (a server render) starts from them too, so its markup holds what the runtime will. `collectInitialValues`
- * is the same merge without the checks and the warnings. The same `defaults` object (or none) computed again for the
- * same config is not reported again.
- *
- * A dropped `defaults` entry falls back to the config's default, and a dropped config default to the `defaults` entry:
- * `defaults` were checked before the merge, so a field the merge breaks was broken by the config, and its entry is
- * still good (a list keeps the rows the application gave, without the child defaults merged into them). A config
- * default the application overrides is never used, so it is never reported, nor is its conflict with another when the
- * entry replaces the field's value rather than merging into it. A list without an entry starts with no
- * rows, not `minItems` of them, since the rows it would be padded with are made from the defaults that were refused.
- * A field's path is its dotted name, so the keys of a refused field join into the path the entry is read at.
- * `defaults` of `null` is no defaults, as `undefined` is: an element property that was never set holds `null`.
+ * runtime (a server render) starts from them too, so its markup holds what the runtime will. `collectInitialValues` is
+ * the same merge without the checks and the warnings. The same `defaults` object (or none) computed again for the same
+ * config is not reported again.
  */
 export function collectStartValues(
 	engine: Pick<FormEngineRuntime, 'submissionSchema'>,
 	config: SubmissionSchemaConfig,
 	defaults?: Readonly<Record<string, unknown>> | null,
 ): Record<string, unknown> {
-	const schema = engine.submissionSchema(config);
-	const source = defaults ?? {};
-	const log = firstReport(config, defaults ?? NO_DEFAULTS) ? logger : SILENT;
-	const given = omitPaths(source, mismatchedFields(schema, source, 'defaultValues', log));
-	const { values: merged, conflicts } = collectDefaultValues(flattenStepElements(config.steps), given);
-	reportConflicts(config, conflicts, log);
-	const refused = mismatchedFields(schema, merged, 'defaultValue or initialValues', log);
-	if (!refused.length) return merged;
-	const values = omitPaths(merged, refused);
-	for (const path of refused.map((keys) => keys.join('.'))) {
-		const entry = getValueAtPath(given, path);
-		if (entry !== undefined) setValueAtPath(values, path, clonePlainValue(entry));
-	}
-	return values;
+	const check = checkStartValues(engine, config, defaults);
+	if (firstReport(config, defaults ?? NO_DEFAULTS)) report(check);
+	return check.values;
 }

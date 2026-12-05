@@ -367,7 +367,7 @@ describe('engine.submissionSchema', () => {
 		expect(check({ must: 4 }).issues).toHaveLength(1);
 	});
 
-	test('partial reports an issue at its field: a list is one field, a leaf inside a group is its own', () => {
+	test('partial reports an issue at the deepest path the parse knows: a leaf, in a group or a row', () => {
 		const config = form([
 			{ $type: 'fieldSet', name: 'group', elements: [{ $type: 'text', name: 'inner' }] },
 			{ $type: 'rows', name: 'tags', elements: [{ $type: 'text', name: 'tag' }] },
@@ -376,7 +376,7 @@ describe('engine.submissionSchema', () => {
 		const paths = (value: unknown) => (partial['~standard'].validate(value).issues ?? []).map(issuePath);
 
 		expect(paths({ group: { inner: 4 } })).toEqual(['group.inner']);
-		expect(paths({ tags: ['a', 4, 5] })).toEqual(['tags', 'tags']);
+		expect(paths({ tags: ['a', 4, 5] })).toEqual(['tags.1', 'tags.2']);
 		expect(paths({ tags: 'not a list' })).toEqual(['tags']);
 	});
 

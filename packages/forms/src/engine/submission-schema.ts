@@ -34,9 +34,11 @@ import type { ElementRegistry } from '../registries/index.js';
  * be checked never stops the others from being.
  *
  * @remarks
- * An issue of `partial` is at the field, because a default is kept or dropped as a whole: a leaf is a field, a group is
- * not (its fields are), and a list is one field, so an issue inside a row is at the list (`tags`, not `tags.0` or
- * `tags.0.name`). `createFormRuntime` drops the default of each field `partial` reports.
+ * An issue of `partial` is at the deepest path the parse knows, never above it, so a default is dropped there and
+ * nowhere else: a leaf is the smallest unit (the path inside its own value schema is left out, so a union reporting at
+ * itself changes nothing), in a row too (`tags.0.name`, or `tags.1` for a list of values), and an issue the parse raises
+ * itself stays where it is raised (`Expected a list` at the list, `Expected an object` at a group or a row).
+ * `createFormRuntime` drops the default at each path `partial` reports.
  */
 export interface SubmissionSchema<TValues = Readonly<Record<string, unknown>>>
 	extends StandardSchemaV1<unknown, TValues>, StandardJSONSchemaV1<unknown, TValues> {
@@ -157,13 +159,6 @@ const joined = (path: readonly Key[], key: Key): readonly Key[] => [...path, key
 
 /** What an issue of a partial parse says when a default could not be checked at all, which the runtime reads to tell it from a mismatch. */
 export const DEFAULT_NOT_CHECKED = 'The default could not be checked: ';
-
-/** An issue of a partial parse, moved to the field it is about: a list is one field, so a path inside a row is its list's. */
-function atField(issue: StandardSchemaV1.Issue): StandardSchemaV1.Issue {
-	const path = issue.path ?? [];
-	const row = path.findIndex((segment) => typeof segment === 'number');
-	return row === -1 ? issue : { ...issue, path: path.slice(0, row) };
-}
 
 /** What parsing a node found: the value it keeps (`undefined` leaves the key out) and every issue, under `path`. */
 function parse(node: Node, value: unknown, path: readonly Key[], partial: boolean, issues: Issues): unknown {
@@ -332,7 +327,7 @@ export function createSubmissionSchema(
 		(value: unknown): StandardSchemaV1.Result<Readonly<Record<string, unknown>>> => {
 			const issues: Issues = [];
 			const parsed = parse(tree, value, [], partial, issues);
-			if (issues.length) return { issues: partial ? issues.map(atField) : issues };
+			if (issues.length) return { issues };
 			return isPlainObject(parsed)
 				? { value: frozenCopy(parsed) }
 				: { issues: [{ message: 'Expected an object' }] };

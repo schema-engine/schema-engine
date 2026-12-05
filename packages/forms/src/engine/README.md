@@ -187,7 +187,7 @@ Normalization stores the container kind on the frozen element without adding JSO
 keys. `collectFieldDefaults`, `collectInitialValues`, `createArrayRowDefault`
 and `walkNamedElements` detect arrays by the metadata rather than a widget `$type`. A new row
 starts from `createArrayRowDefault`: the container's `initialValues` with each child's own
-`defaultValue` over its key (see [CONTEXT.md](../../../../CONTEXT.md#array-rows)). A one-child array whose child is a leaf and whose seeds are not object-shaped
+`defaultValue` filling the keys it leaves out (see [CONTEXT.md](../../../../CONTEXT.md#array-rows)). A one-child array whose child is a leaf and whose seeds are not object-shaped
 uses scalar item paths (`usesScalarArrayItem`); other arrays join child names
 onto each item. Validation expands scalar child rules to each
 live item path (`tags.0`, `tags.1`) while keeping the container path (`tags`)

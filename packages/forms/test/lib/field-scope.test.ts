@@ -196,25 +196,28 @@ describe('named element tree walk', () => {
 });
 
 describe('the priority of config defaults', () => {
-	test('a child default writes into a copy of a frozen group default, whose other keys stay', () => {
-		const parentDefault = Object.freeze({ street: 'parent', city: 'Oslo' });
+	test('a child default fills a copy of a frozen group default, which keeps the keys it gives', () => {
+		const parentDefault = Object.freeze({ street: 'parent' });
 		const address = normalizeContainerFixture({
 			$type: 'fieldSet',
 			name: 'address',
 			defaultValue: parentDefault,
-			elements: [{ $type: 'input', name: 'street', defaultValue: 'child' }],
+			elements: [
+				{ $type: 'input', name: 'street', defaultValue: 'child' },
+				{ $type: 'input', name: 'city', defaultValue: 'Oslo' },
+			],
 		});
 
 		const values = collectInitialValues([address]);
 
-		expect(values).toEqual({ address: { street: 'child', city: 'Oslo' } });
-		expect(parentDefault).toEqual({ street: 'parent', city: 'Oslo' });
+		expect(values).toEqual({ address: { street: 'parent', city: 'Oslo' } });
+		expect(parentDefault).toEqual({ street: 'parent' });
 		expect(() => {
 			(values.address as Record<string, unknown>).street = 'mutated';
 		}).not.toThrow();
 	});
 
-	test('a nested group default overrides its parent group default key by key, not whole', () => {
+	test('an outer group default beats a nested group default key by key, not whole', () => {
 		const outer = normalizeContainerFixture({
 			$type: 'fieldSet',
 			name: 'outer',
@@ -223,16 +226,17 @@ describe('the priority of config defaults', () => {
 				{
 					$type: 'fieldSet',
 					name: 'inner',
-					defaultValue: { b: 'inner' },
+					defaultValue: { b: 'inner', c: 'inner' },
 					elements: [
 						{ $type: 'input', name: 'a' },
 						{ $type: 'input', name: 'b' },
+						{ $type: 'input', name: 'c' },
 					],
 				},
 			],
 		});
 
-		expect(collectInitialValues([outer])).toEqual({ outer: { inner: { a: 'outer', b: 'inner' } } });
+		expect(collectInitialValues([outer])).toEqual({ outer: { inner: { a: 'outer', b: 'outer', c: 'inner' } } });
 	});
 
 	test('child defaults apply to every row the provider gives, and its explicit values win', () => {
@@ -257,12 +261,12 @@ describe('the priority of config defaults', () => {
 		});
 	});
 
-	test('child defaults apply to every row a closer default gives a list, as to its own rows', () => {
+	test("the rows an outer default gives a list beat its child defaults, which fill every row's missing keys", () => {
 		const contacts = normalizeContainerFixture({
 			$type: 'arrayElements',
 			name: 'contacts',
 			minItems: 1,
-			initialValues: { phones: [{ num: '1' }, { num: '1' }] },
+			initialValues: { phones: [{ num: '1' }, {}] },
 			elements: [
 				{
 					$type: 'arrayElements',
@@ -274,7 +278,7 @@ describe('the priority of config defaults', () => {
 				},
 			],
 		});
-		const row = { phones: [{ num: '2' }, { num: '2' }] };
+		const row = { phones: [{ num: '1' }, { num: '2' }] };
 
 		expect(createArrayRowDefault(contacts, false)).toEqual(row);
 		expect(collectInitialValues([contacts])).toEqual({ contacts: [row] });
@@ -284,7 +288,7 @@ describe('the priority of config defaults', () => {
 		const profile = normalizeContainerFixture({
 			$type: 'fieldSet',
 			name: 'profile',
-			defaultValue: { card: { contacts: [{ email: 'a' }, { email: 'b' }] } },
+			defaultValue: { card: { contacts: [{ email: 'a' }, { note: 'b' }] } },
 			elements: [
 				{
 					$type: 'fieldSet',
@@ -304,7 +308,7 @@ describe('the priority of config defaults', () => {
 		});
 
 		expect(collectInitialValues([profile])).toEqual({
-			profile: { card: { contacts: [{ email: 'x' }, { email: 'x' }] } },
+			profile: { card: { contacts: [{ email: 'a' }, { email: 'x', note: 'b' }] } },
 		});
 	});
 
@@ -380,7 +384,7 @@ describe('array row defaults', () => {
 		});
 	});
 
-	test("a child's own defaultValue beats the row initialValues key, whose other keys still apply", () => {
+	test("the row initialValues beat a child's own defaultValue for the keys they give, and child defaults fill the rest", () => {
 		const members = {
 			$type: 'arrayElements',
 			name: 'members',
@@ -393,7 +397,7 @@ describe('array row defaults', () => {
 			],
 		};
 
-		expect(createArrayRowDefault(members, false)).toEqual({ fullName: 'x', role: 'guest', email: 'e', phone: '' });
+		expect(createArrayRowDefault(members, false)).toEqual({ fullName: 'x', role: 'user', email: 'e', phone: '' });
 	});
 
 	test('uses the single child default as a scalar row', () => {

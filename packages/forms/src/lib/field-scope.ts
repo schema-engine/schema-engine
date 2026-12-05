@@ -257,15 +257,21 @@ function sameValue(a: unknown, b: unknown): boolean {
 }
 
 /**
- * `top` over `base`, record by record: a key of `top` replaces the same key of `base`, and the other keys of `base`
- * stay. `overridden` holds the path, relative to both, of every different value of `base` that `top` replaced (`''`
- * for the whole value).
- *
- * @remarks
- * A list is one field, so an array is replaced whole, never merged by row.
+ * `top` over `base`, record by record and row by row: a key or a row of `top` replaces the same one of `base`, and the
+ * others of `base` stay. `overridden` holds the path, relative to both, of every different value of `base` that `top`
+ * replaced (`''` for the whole value).
  */
 function layer(base: unknown, top: unknown): { value: unknown; overridden: string[] } {
 	if (top === undefined) return { value: base, overridden: [] };
+	if (Array.isArray(base) && Array.isArray(top)) {
+		const overridden: string[] = [];
+		const value = Array.from({ length: Math.max(base.length, top.length) }, (_, index) => {
+			const merged = layer(base[index], top[index]);
+			overridden.push(...merged.overridden.map((path) => joinPath(String(index), path)));
+			return merged.value;
+		});
+		return { value, overridden };
+	}
 	if (!isPlainObject(base) || !isPlainObject(top)) {
 		return { value: top, overridden: base !== undefined && !sameValue(base, top) ? [''] : [] };
 	}
@@ -300,11 +306,11 @@ function seededRowCount(element: object, rows: readonly unknown[] | undefined): 
  * Value of one new row of an array container.
  *
  * @remarks
- * The row follows the priority of {@link resolveFieldDefaults}: a named child's own `defaultValue` beats a key of the
- * container's record `initialValues`, and inside a group child a field's own `defaultValue` beats a key of the group's
- * `defaultValue`. A leaf no default reaches is `''`, and an array child starts with its {@link seedArrayRows}, or with
- * the rows a closer default gives it. A scalar row ({@link usesScalarArrayItem}) is the single child's default,
- * without `initialValues`.
+ * The row follows the priority of {@link resolveFieldDefaults}: the container's record `initialValues` beats a named
+ * child's own `defaultValue` for the keys it gives, and inside a group child the group's `defaultValue` beats a field's
+ * own. A child's `defaultValue` fills the rest, a leaf no default reaches is `''`, and an array child starts with the
+ * rows a default around it gives it, or else its {@link seedArrayRows}. A scalar row ({@link usesScalarArrayItem}) is
+ * the single child's default, without `initialValues`.
  */
 export function createArrayRowDefault(element: object, scalar: boolean): unknown {
 	const found: ConfigDefaults = { defaults: [], placeholders: [] };
@@ -333,10 +339,10 @@ export function seedArrayRows(element: object, rows: readonly unknown[] | undefi
  *
  * @remarks
  * Fieldsets join (`address.street`). Arrays seed item indices and follow the renderer scalar-item strategy (`tags.0`
- * vs `contacts.0.name`). Child defaults apply to every row a list is given: by provider `defaultValues`, by its own
- * `defaultValue`, or by a default that reaches it from a group or a row around it. A row seeded by
+ * vs `contacts.0.name`). Child defaults fill every row a list is given: by provider `defaultValues`, by a default that
+ * reaches it from a group or a row around it, or by its own `defaultValue`, in that order. A row seeded by
  * {@link seedArrayRows} also gets the container's `initialValues` and a placeholder for each field without a default.
- * A list's own rows are cut to the provider's rows, which set the row count. Validation still uses
+ * A list's own rows are cut to the rows it is given from outside, which set the row count. Validation still uses
  * {@link walkNamedElements} template paths without indices.
  */
 export function collectFieldDefaults(
@@ -397,9 +403,9 @@ function collectScopedDefaults(
 
 		if (getElementContainerKind(element) === 'array' && children?.length) {
 			const given = getValueAtPath(userDefaults, path);
-			const rows = [given, own, around].find(Array.isArray);
+			const rows = [given, around, own].find(Array.isArray);
 			if (own !== undefined) {
-				const defaultValue = Array.isArray(given) && Array.isArray(own) ? own.slice(0, given.length) : own;
+				const defaultValue = Array.isArray(own) && rows && rows !== own ? own.slice(0, rows.length) : own;
 				found.defaults.push({ name: path, defaultValue, source });
 			}
 			if (seeded) found.placeholders.push({ name: path, value: [] });
@@ -427,35 +433,16 @@ function collectScopedDefaults(
 }
 
 /**
- * The default whose own value placed what is at `path` before a default placed at `closer`, a shorter path: the
- * nearest default above `closer` that holds a value at `path`.
- */
-function ownerOf(
-	placed: ReadonlyMap<string, { readonly value: unknown; readonly source: DefaultSource }>,
-	path: string,
-	closer: string,
-): { source: DefaultSource; at: string } | undefined {
-	const segments = path.split('.');
-	for (let length = pathDepth(closer) - 1; length > 0; length -= 1) {
-		const at = segments.slice(0, length).join('.');
-		const entry = placed.get(at);
-		if (entry && getValueAtPath(entry.value, segments.slice(length).join('.')) !== undefined) {
-			return { source: entry.source, at };
-		}
-	}
-	return undefined;
-}
-
-/**
- * The value tree of `found`, with every pair of defaults that compete for one field.
+ * The value tree of `found`, with every pair of defaults at the same level that compete for one field.
  *
  * @remarks
- * Of two config defaults that reach one field, the closer to it wins: a default set at a longer path (a field's own
- * `defaultValue`) beats a key of one set at a shorter path (a group's record `defaultValue`, a list's own rows or its
- * `initialValues`), whose other keys still apply. Of two at the same path (one name in two steps), the first in
- * document order wins, key by key. Two that agree do not compete. Placeholders then fill the paths no default reached.
- * A config may come from a server the application does not control, so a conflict never refuses it: each one is
- * returned for a warning.
+ * The outer default wins, and a field's own `defaultValue` fills only what its containers do not say: a default set at
+ * a shorter path (a group's record `defaultValue`, a list's own rows, a list's `initialValues` for a new row) beats the
+ * keys and rows it gives over one set at a longer path, whose other keys and rows still apply. That is ordinary
+ * authoring, so it is not a conflict. Of two at the same path (one name in two steps), the first in document order wins,
+ * key by key and row by row, and each value it replaces is a conflict. Two that agree do not compete. Placeholders then
+ * fill the paths no default reached. A config may come from a server the application does not control, so a conflict
+ * never refuses it: each one is returned for a warning.
  */
 function resolveFieldDefaults(found: ConfigDefaults): {
 	values: Record<string, unknown>;
@@ -476,13 +463,8 @@ function resolveFieldDefaults(found: ConfigDefaults): {
 			conflicts.push({ name: joinPath(name, path), kept: first.source, dropped: source, droppedAt: name });
 		}
 	}
-	for (const [name, { value, source }] of [...placed].toSorted(([a], [b]) => pathDepth(a) - pathDepth(b))) {
-		const merged = layer(getValueAtPath(values, name), value);
-		for (const path of merged.overridden.map((relative) => joinPath(name, relative))) {
-			const owner = ownerOf(placed, path, name);
-			if (owner) conflicts.push({ name: path, kept: source, dropped: owner.source, droppedAt: owner.at });
-		}
-		setValueAtPath(values, name, clonePlainValue(merged.value));
+	for (const [name, { value }] of [...placed].toSorted(([a], [b]) => pathDepth(b) - pathDepth(a))) {
+		setValueAtPath(values, name, clonePlainValue(layer(getValueAtPath(values, name), value).value));
 	}
 	for (const { name, value } of found.placeholders) {
 		if (getValueAtPath(values, name) === undefined) setValueAtPath(values, name, clonePlainValue(value));
