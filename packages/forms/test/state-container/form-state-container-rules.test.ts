@@ -70,17 +70,6 @@ const brokenStores: Array<{ name: string; create: FormStateContainerFactory; cau
 		],
 	},
 	{
-		name: 'tells its listeners nothing about what changed',
-		create: withOverrides((inner) => ({
-			subscribe: (listener) => inner.subscribe(() => listener([])),
-		})),
-		caught: [
-			'tells the listener the paths the update changed, and none for an update that changed no value',
-			'reports a row command as one update that lists the array and the rows it changed',
-			'reports a reset as the paths that differ from the values before it, and none when nothing differed',
-		],
-	},
-	{
 		name: 'ignores the constraints of a step',
 		create: (options) =>
 			createFormStateContainer({

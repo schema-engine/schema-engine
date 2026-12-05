@@ -755,19 +755,20 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	}
 
 	/** Reports a change of the values to `onChange` and, unless it is a reset, to the `form_change` actions. */
-	function reportValues(changed: readonly string[], reset: boolean): void {
+	function reportValues(reset: boolean): void {
 		const { values } = container.getSnapshot();
 		if (Object.is(previousValues, values)) return;
+		const changed = changedPaths(previousValues, values);
 		previousValues = values;
 		if (!reset) void dispatchTrigger('form_change', { changed });
 		onChange?.(values);
 	}
 
-	function onContainerChange(changed: readonly string[]): void {
+	function onContainerChange(): void {
 		const reset = syncGeneration();
 		publish();
 		reconcile();
-		reportValues(changed, reset);
+		reportValues(reset);
 	}
 
 	return {
@@ -781,7 +782,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			const reset = syncGeneration();
 			mounted = true;
 			const stopObserving = container.subscribe(onContainerChange);
-			reportValues(changedPaths(previousValues, container.getSnapshot().values), reset);
+			reportValues(reset);
 			publish();
 			reconcile();
 			dispatchMount();

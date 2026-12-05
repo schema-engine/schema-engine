@@ -373,7 +373,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 	const elements = config.steps.flatMap((step) => step.elements);
 	const tracker = createRunTracker();
 	const debounceScope = createDebounceScope();
-	const listeners = new Set<(changed: readonly string[]) => void>();
+	const listeners = new Set<() => void>();
 	const participates = hasParticipationRules(config.steps);
 	let rowCounter = 0;
 	const adoptedIds = new Set<string>();
@@ -568,12 +568,8 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 	let batchDepth = 0;
 	let notifyAfterBatch = false;
 
-	let notifiedValues = snapshot.values;
-
 	function notify(): void {
-		const changed = listeners.size > 0 ? changedPaths(notifiedValues, snapshot.values) : [];
-		notifiedValues = snapshot.values;
-		for (const listener of listeners) listener(changed);
+		for (const listener of listeners) listener();
 	}
 
 	/**

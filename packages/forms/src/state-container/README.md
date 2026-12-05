@@ -289,7 +289,7 @@ it is a programming error, nothing to catch and match on.
   client built from the same defaults matches the server; the `snapshot` option is for a server that rendered
   other state (see Hydration).
 - A row operation validates the array's own rules, not its rows, and `reset` gives every row a new id.
-- A command notifies subscribers once, including when it starts a validation, and the listener receives the dotted paths the update changed (`[]` when it changed no value): the runtime reports them as the `changed` of a `form_change` action.
+- A command notifies subscribers once, including when it starts a validation.
 
 The rules are tests: `formStateContainerConformance(createStore, { describe, test })` in [testing/form-state-container-conformance.ts](../testing/form-state-container-conformance.ts),
 published as `@schema-engine/forms/testing`, registers them with the `describe` and `test` of the caller's runner (Vitest, Jest, Bun, `node:test`: the suite imports none, its helpers are in [testing/assert.ts](../testing/assert.ts)), with a case for each failure sequence of
