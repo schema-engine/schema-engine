@@ -1064,11 +1064,14 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 	 * @remarks
 	 * A command finishes its whole state change, the visit included, before it notifies anyone, so what a
 	 * listener sees is final. A listener that moves focus is a new command on that final state, run in order once
-	 * the delivery is over, so a visit that was published is the open one until it ends the usual way.
+	 * the delivery is over, so a visit that was published is the open one until it ends the usual way. It is checked
+	 * again when it runs, as a direct call is, and does nothing when the row its path names is gone by then.
 	 */
-	function whenIdle(run: () => void): void {
-		if (dispatching > 0) waiting.push(run);
-		else run();
+	function whenIdle(path: string, run: () => void): void {
+		if (dispatching === 0) return run();
+		waiting.push(() => {
+			if (!missingRow(path, state.values)) run();
+		});
 	}
 
 	/** The commit that ending the visit says, when its value is not the one the visit began with. */
@@ -1137,7 +1140,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 
 	function focus(path: string, { source }: { readonly source: FormFieldSource }): void {
 		assertWritable('focus', path);
-		whenIdle(() =>
+		whenIdle(path, () =>
 			dispatch(() => {
 				if (visit?.path === path) return;
 				const events = visit ? leave(visit.path) : [];
@@ -1149,7 +1152,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 
 	function blur(path: string): void {
 		assertWritable('blur', path);
-		whenIdle(() => dispatch(() => publish(leave(path))));
+		whenIdle(path, () => dispatch(() => publish(leave(path))));
 	}
 
 	/** The array at `path` as rows with their ids, minting an id for a row that has none. */

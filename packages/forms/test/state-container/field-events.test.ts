@@ -317,6 +317,34 @@ describe('field events', () => {
 		]);
 	});
 
+	test('a focus queued by a field-event listener finds the row gone when a reset removed it, and opens no visit', () => {
+		const { container, events } = form({ contacts: [{ email: 'a@a.a' }] });
+		const stop = container.subscribeFieldEvents((event) => {
+			if (event.type !== 'focus' || event.path !== 'name') return;
+			stop();
+			container.focus('contacts.0.email', { source: 'user' });
+			container.reset({ email: 'a', name: '', topics: [], contacts: [] });
+		});
+		container.focus('name', { source: 'user' });
+		container.focus('email', { source: 'user' });
+
+		expect(events.map(({ type, path }) => `${type} ${path}`)).toEqual(['focus name', 'focus email']);
+		expect(container.getSnapshot().touched).toEqual({ name: true });
+	});
+
+	test('a blur queued by a listener finds the row gone when a reset removed it, and does nothing', () => {
+		const { container } = form({ contacts: [{ email: 'a@a.a' }] });
+		container.focus('name', { source: 'user' });
+		const stop = container.subscribe(() => {
+			stop();
+			container.blur('contacts.0.email');
+			container.reset({ email: 'a', name: '', topics: [], contacts: [] });
+		});
+		container.setValue('name', 'Grace');
+
+		expect(container.getSnapshot().touched).toEqual({});
+	});
+
 	test('refuses a path a field cannot have, as blur does', () => {
 		const { container } = form();
 		const asContainer: FormStateContainer = container;
