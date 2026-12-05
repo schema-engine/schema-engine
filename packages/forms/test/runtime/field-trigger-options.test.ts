@@ -206,6 +206,28 @@ describe('validity', () => {
 		]);
 	});
 
+	test('a commit whose value was replaced before its check is judged for neither validity, and says it is not valid', async () => {
+		const { runtime, ran } = form({
+			actions: [
+				probe('valid', [{ trigger: 'field_commit', validity: 'valid' }]),
+				probe('invalid', [{ trigger: 'field_commit', validity: 'invalid' }]),
+				probe('track', ['field_commit']),
+			],
+		});
+		runtime.container.subscribe(() => {
+			const { touched, values } = runtime.container.getSnapshot();
+			if (touched.email && values.email === '') runtime.container.setValue('email', 'x@y.z');
+		});
+
+		visit(runtime, 'email', '');
+		await vi.waitFor(() => expect(ran('track')).toHaveLength(1));
+		await tick();
+
+		expect(ran('track')[0]?.field).toMatchObject({ path: 'email', value: '', valid: false });
+		expect(ran('valid')).toHaveLength(0);
+		expect(ran('invalid')).toHaveLength(0);
+	});
+
 	test('a rule that settles invalid after the wait does not run the entry', async () => {
 		const { runtime, ran, gate } = form({
 			actions: [probe('save', [{ trigger: 'field_commit', validity: 'valid' }])],

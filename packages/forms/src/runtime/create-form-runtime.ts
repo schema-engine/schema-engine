@@ -133,9 +133,16 @@ function withoutMismatchedDefaults(
 
 type Verdict = FormValidateResult['outcome'] | 'failed';
 
-/** Whether the `validity` option of a `field_commit` item lets a commit whose value is `valid` through. */
-function answersValidity(validity: unknown, valid: boolean): boolean {
-	return validity === 'valid' ? valid : validity === 'invalid' ? !valid : true;
+/**
+ * What the check of a commit could say of the value it carries: `'unknown'` when the check could not run, or when the field held another value by then.
+ *
+ * @remarks `field.valid` is `false` for it, since nothing says the value passed, and no `validity` of `'valid'` or `'invalid'` runs for it, since nothing says it failed either.
+ */
+type CommitVerdict = 'valid' | 'invalid' | 'unknown';
+
+/** Whether the `validity` option of a `field_commit` item lets a commit with this verdict through. */
+function answersValidity(validity: unknown, verdict: CommitVerdict): boolean {
+	return validity === 'valid' || validity === 'invalid' ? validity === verdict : true;
 }
 
 /** What a trigger adds to the action context: `changed` for `form_change`, `invalid` for the two invalid triggers, `field` for the two field triggers. */
@@ -486,8 +493,13 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	 * validation mode. The entries of `fields` that do not name the field are left alone before the wait. The commit ends the
 	 * debounced run of every entry that names the field, pending or queued, when it arrives, so the value it replaced is not saved while
 	 * the check is still pending, or when the check ends in no run; only then are the entries of `validity` kept
-	 * for the value that suits them. A newer commit of the same field, a reset or an unmount ends the wait without a run. A rule that could not run is
-	 * logged and the value is not valid, since nothing says it passed. The lane is the field's path, so fields never wait on each other. The actions are those of the step that holds the field, since a field that a step change unmounts commits after the change.
+	 * for the value that suits them. A newer commit of the same field, a reset or an unmount ends the wait without a run.
+	 *
+	 * The check reads the value the field holds, which is the commit's unless a subscriber of the container wrote another one while
+	 * the blur was published, so a commit whose value is no longer held is not checked: its verdict is `'unknown'`, like that of a
+	 * check whose rules could not run (logged), and the commit that carries the new value, if any, answers for it. The lane is the
+	 * field's path, so fields never wait on each other. The actions are those of the step that holds the field, since a field that a
+	 * step change unmounts commits after the change.
 	 */
 	async function dispatchCommit({
 		path,
@@ -512,17 +524,19 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		const turn = Symbol(path);
 		checking.set(path, turn);
 		try {
-			let valid = false;
-			try {
-				valid = await container.checkValidity([path]);
-			} catch (error) {
-				logger.error(`The rules of '${path}' could not run for its field_commit`, loggableError(error));
+			let verdict: CommitVerdict = 'unknown';
+			if (changedPaths(value, container.getValue(path)).length === 0) {
+				try {
+					verdict = (await container.checkValidity([path])) ? 'valid' : 'invalid';
+				} catch (error) {
+					logger.error(`The rules of '${path}' could not run for its field_commit`, loggableError(error));
+				}
 			}
 			if (signal.aborted || checking.get(path) !== turn) return;
 			await dispatchTrigger(
 				'field_commit',
-				{ field: { path, value, previous, valid, source } },
-				{ lane: path, accept: (item) => ofField(item) && answersValidity(item.validity, valid), step },
+				{ field: { path, value, previous, valid: verdict === 'valid', source } },
+				{ lane: path, accept: (item) => ofField(item) && answersValidity(item.validity, verdict), step },
 			);
 		} finally {
 			if (checking.get(path) === turn) checking.delete(path);
