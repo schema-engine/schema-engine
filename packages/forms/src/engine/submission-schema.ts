@@ -29,7 +29,7 @@ import type { ElementRegistry } from '../registries/index.js';
  * `~standard.validate` checks a submission: the values the container submits, whose keys are the fields' names
  * (dotted names nested), and returns them without any key a field does not declare. A mismatch is a broken
  * element contract, not a user error. `partial` is the same schema with every key optional at every depth and
- * every leaf allowed to be empty, for the `defaultValues` of a form that has not been filled. A value schema that cannot
+ * every leaf allowed to be empty, for the defaults of a form not yet filled: its `defaultValues`, and the values it starts with. A value schema that cannot
  * check a default (it throws, or is asynchronous) is reported there as an issue at its field, so one default that cannot
  * be checked never stops the others from being.
  *

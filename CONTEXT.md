@@ -233,8 +233,8 @@ The **values** a form submits are typed by its config, and the runtime checks th
   makes the rows objects of the array's children), and `payload` keys are added. A key no field declares is not submitted, and neither is one that holds no value: a static
   element, a container with no children or none that holds a value, and an array whose rows hold none. It
   strips what no field declares, exports JSON Schema where the value schemas can (its `input()` and `output()` throw for
-  a value schema that has no JSON Schema), and has a `partial` that `defaultValues` are checked against when the
-  runtime is created: a default that does not match its field is dropped whole (a list is one field, so one bad row drops the default of the list; a leaf inside a group is its own field), a warning names each field, and the form renders.
+  a value schema that has no JSON Schema), and has a `partial` that the runtime checks `defaultValues` against when it is created, and then the values the form starts with (the config's own
+  defaults, each field's `defaultValue` and the rows a list starts with, merged under them): a default that does not match its field is dropped whole, and the field falls back to the other source's default when that one matches (a list is one field, so one bad row drops the default of the list; a leaf inside a group is its own field), a warning names each field, and the form renders.
 - **Absent value.** A hidden or disabled field, a field of a skipped step and a field never written are missing keys. A
   key is required (in the schema and in the type) only when the field has a `required` rule and neither it, a
   container around it nor its step has `constraints` or `disabled`. An optional leaf field's empty value (`''` or `null`)
