@@ -3,7 +3,7 @@ import * as z from 'zod/mini';
 import { createFormEngine } from '@/engine/create-form-engine';
 import { logger } from '@/lib/logger';
 import { getNormalizedFormValues } from '@/lib/normalized-form-config';
-import { createFormRuntime } from '@/runtime';
+import { collectStartValues, createFormRuntime } from '@/runtime';
 import { BaseFieldSchema } from '@/schemas/base-field';
 import { SelectElementContract } from '@/default-elements';
 import { defineInput } from '@/types';
@@ -176,6 +176,15 @@ describe('the check of submitted values', () => {
 
 		setup({ defaults: { rating: 2, service: '', stray: true } });
 
+		expect(warn).not.toHaveBeenCalled();
+	});
+
+	test('no defaultValues, as undefined or as the null an unset element property holds, drops nothing', () => {
+		const warn = vi.spyOn(logger, 'warn').mockImplementation(() => logger);
+		const config = engine.validateForm({ id: 'review', steps: [{ id: 'main', title: 'Main', elements }] });
+
+		expect(collectStartValues(engine, config)).toEqual({});
+		expect(collectStartValues(engine, config, null)).toEqual({});
 		expect(warn).not.toHaveBeenCalled();
 	});
 

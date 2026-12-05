@@ -1,3 +1,4 @@
+import { type } from 'arktype';
 import * as v from 'valibot';
 import * as classic from 'zod';
 import { describe, expect, test, vi } from 'vitest';
@@ -151,23 +152,24 @@ describe('a schema that provides Standard JSON Schema is exported as exactly wha
 		expect(targets).toEqual(['draft-2020-12', 'draft-07', 'draft-04']);
 	});
 
-	test('a schema that is a function, as an ArkType type is', () => {
-		const callable = Object.assign(() => undefined, exporting(widgetInput));
-		const functional = createFormEngine({
+	test('an ArkType type, which is a function', () => {
+		const note = type({ $type: "'note'", id: 'string', name: type('string').default('untitled') });
+		const { $schema: _schema, ...own } = note['~standard'].jsonSchema.input({ target: 'draft-2020-12' });
+		const arktype = createFormEngine({
 			elements: [
 				{
-					$type: 'widget',
+					$type: 'note',
 					kind: 'input',
 					value: anyValue,
-					schema: callable,
-					metadata: { name: 'Widget', category: 'input' },
+					schema: note,
+					metadata: { name: 'Note', category: 'input' },
 					render: () => null,
 				},
 			],
 		});
 		expect(
-			entry((functional.generateJSONSchemaCollection() as unknown as Collection).schemas, 'element:widget'),
-		).toEqual(widgetInput);
+			entry((arktype.generateJSONSchemaCollection() as unknown as Collection).schemas, 'element:note'),
+		).toEqual(own);
 	});
 
 	test('does not change the object the schema returned', () => {
