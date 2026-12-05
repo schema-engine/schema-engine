@@ -1,48 +1,15 @@
 import { afterEach, beforeEach, describe, expect, test, vi, type MockInstance } from 'vitest';
 import * as z from 'zod/mini';
-import { createFormEngine, type CreateFormEngineOptions } from '@/engine/create-form-engine';
+import type { CreateFormEngineOptions } from '@/engine/create-form-engine';
 import type { FormFetch } from '@/lib/form-fetch';
 import { createFormRuntime } from '@/runtime';
 import { ValidationUnavailable } from '@/schemas/validation/errors';
 import { AsyncRuleSchema, type AsyncRule, type ValidationRegistration } from '@/schemas/validation/types';
-import { defineInput } from '@/types';
-import { anyValue } from '../lib/any-value';
+import { asyncRuleEngine, asyncRuleForm, submitAsyncRules } from '../lib/async-rule-form';
 
-const input = defineInput({
-	value: anyValue,
-	$type: 'input',
-	schema: z.looseObject({ $type: z.literal('input'), name: z.string() }),
-	metadata: { name: 'Input', category: 'input' },
-	render: (_props: Record<string, unknown>) => null,
-});
+const rules = (url: string) => [{ url, disableCache: true }];
 
-const config = (url: string) => ({
-	id: 'signup',
-	steps: [
-		{
-			id: 'account',
-			title: 'Account',
-			elements: [{ $type: 'input', name: 'handle', rules: [{ $type: 'async', url, disableCache: true }] }],
-		},
-	],
-});
-
-/** Submits `handle: 'ada'` through the runtime of an engine built with `options`. */
-async function submitWith(options: CreateFormEngineOptions, url: string) {
-	const engine = createFormEngine({ elements: [input], ...options });
-	const onSubmit = vi.fn();
-	const runtime = createFormRuntime({
-		engine,
-		config: engine.validateForm(config(url)),
-		host: { focus: () => {} },
-		onSubmit,
-	});
-	const stop = runtime.mount();
-	runtime.container.setValue('handle', 'ada');
-	const outcome = await runtime.submit();
-	stop();
-	return { outcome, snapshot: runtime.getSnapshot(), onSubmit };
-}
+const submitWith = (options: CreateFormEngineOptions, url: string) => submitAsyncRules(options, rules(url), 'ada');
 
 describe('a server keeps the async rule from requesting the URL the author wrote', () => {
 	let globalFetch: MockInstance<typeof globalThis.fetch>;
@@ -75,15 +42,14 @@ describe('a server keeps the async rule from requesting the URL the author wrote
 	});
 
 	test('the container rejects the submission with a FormValidationFailure whose reason is unavailable', async () => {
-		const engine = createFormEngine({
-			elements: [input],
+		const engine = asyncRuleEngine({
 			fetch: async () => {
 				throw new Error('Refused');
 			},
 		});
 		const runtime = createFormRuntime({
 			engine,
-			config: engine.validateForm(config('http://169.254.169.254/container')),
+			config: engine.validateForm(asyncRuleForm(rules('http://169.254.169.254/container'))),
 			host: { focus: () => {} },
 		});
 		runtime.container.setValue('handle', 'ada');

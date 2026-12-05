@@ -1,33 +1,14 @@
 import * as z from 'zod/mini';
-import { asyncValidationCacheFor } from './cache.js';
+import type { FormFetch } from '../../../lib/form-fetch.js';
+import { asyncRequestKey, asyncValidationCacheFor, type AsyncValidationRequest } from './cache.js';
 import type { AsyncRule, ValidationContext } from '../types.js';
 import { isEmpty } from '../empty.js';
 import { REPORTED_TEXT, ValidationSuperseded, ValidationUnavailable } from '../errors.js';
 
 /**
- * HTTP methods supported for async validation requests
- */
-export type AsyncValidationMethod = NonNullable<AsyncRule['method']>;
-
-/**
  * Expected response format for validation success determination
  */
 export type AsyncValidationResponse = NonNullable<AsyncRule['expectedResponse']>;
-
-/**
- * Cached validation result structure
- */
-interface CachedValidationResult {
-	valid: boolean;
-	message?: string;
-}
-
-/**
- * Cache TTL for an answer of the service; an outage is never cached
- */
-export const CACHE_TTL = {
-	DEFAULT: 5 * 60 * 1000,
-} as const;
 
 /**
  * Resolves dependency values through the field's validation context.
@@ -130,8 +111,32 @@ function handleValidationFailure(ctx: z.core.$RefinementCtx, text: string | unde
 }
 
 /**
+ * Sends `request` through `fetch` and returns the endpoint's answer. A failed request, a non-ok status or a
+ * non-JSON body throws `ValidationUnavailable`.
+ */
+async function fetchAnswer(fetch: FormFetch, { method, url, headers, payload }: AsyncValidationRequest) {
+	const hasBody = method !== 'GET';
+	try {
+		const response = await fetch(url, {
+			method,
+			headers: { ...(hasBody ? { 'Content-Type': 'application/json' } : {}), ...headers },
+			...(hasBody ? { body: JSON.stringify(payload) } : {}),
+		});
+		if (!response.ok) throw new Error(`HTTP ${response.status}`);
+		return (await response.json()) as unknown;
+	} catch (cause) {
+		throw new ValidationUnavailable({ cause });
+	}
+}
+
+/**
  * Creates a Zod Mini async validation handler for server-side validation.
- * Includes debouncing, dependency resolution, and performance optimizations.
+ *
+ * @remarks
+ * A debounced request replaced by one of the same value shares that request's answer, which each rule reads by
+ * its own options, as it does a cached one. An answer is cached only once the rule that requested it could read
+ * it, so an outage or no answer for that rule is never cached; a rule that cannot read another rule's cached
+ * answer reports it unavailable until that answer expires.
  */
 export function createAsyncValidationHandler(rule: AsyncRule, context: ValidationContext) {
 	return z.unknown().check(
@@ -158,76 +163,32 @@ export function createAsyncValidationHandler(rule: AsyncRule, context: Validatio
 			}
 
 			const payload = createValidationPayload(value, dependsOn, rule.extraPayload);
-			const cache = asyncValidationCacheFor(context.fetch);
-
-			/** Check cache first to avoid unnecessary delays for cached results */
-			if (!rule.disableCache) {
-				const cachedResult = cache.get(rule.url, payload) as CachedValidationResult | null;
-				if (cachedResult !== null) {
-					if (!cachedResult.valid) {
-						handleValidationFailure(ctx, cachedResult.message);
-					}
-					return;
-				}
-			}
-
-			/**
-			 * Create unique debounce key excluding the changing value to ensure proper debouncing.
-			 */
-			const stablePayload = { dependsOn, ...rule.extraPayload };
-			const debounceKey = `async-validation:${context.fieldPath}:${rule.url}:${JSON.stringify(stablePayload)}`;
-
-			/** Core validation function that performs the HTTP request and processes the response */
-			const performValidation = async (): Promise<CachedValidationResult> => {
-				const method = rule.method ?? 'POST';
-				const hasBody = method !== 'GET';
-				let data: unknown;
-				try {
-					const response = await context.fetch(rule.url, {
-						method,
-						headers: {
-							...(hasBody ? { 'Content-Type': 'application/json' } : {}),
-							...rule.headers,
-						},
-						...(hasBody ? { body: JSON.stringify(payload) } : {}),
-					});
-					if (!response.ok) throw new Error(`HTTP ${response.status}`);
-					data = await response.json();
-				} catch (cause) {
-					throw new ValidationUnavailable({ cause });
-				}
-
-				const isValid = isValidationSuccessful(data, rule.expectedResponse);
-				const cacheResult: CachedValidationResult = {
-					valid: isValid,
-					message: isValid ? undefined : getErrorMessage(data, rule.message),
-				};
-
-				if (!rule.disableCache) {
-					cache.set(rule.url, payload, cacheResult, rule.cacheTTL);
-				}
-
-				return cacheResult;
+			const request: AsyncValidationRequest = {
+				method: rule.method ?? 'POST',
+				url: rule.url,
+				headers: rule.headers,
+				payload,
 			};
+			const cache = rule.disableCache ? undefined : asyncValidationCacheFor(context.fetch);
 
-			/** Execute validation with optional debouncing based on rule configuration */
-			let result: CachedValidationResult;
-			if (rule.debounce && rule.debounce > 0) {
+			const requestAnswer = async (): Promise<unknown> => {
+				if (!rule.debounce || rule.debounce <= 0) return fetchAnswer(context.fetch, request);
+				const stablePayload = createValidationPayload(undefined, dependsOn, rule.extraPayload);
 				const outcome = await context.debounceScope.debounce(
-					performValidation,
+					() => fetchAnswer(context.fetch, request),
 					rule.debounce,
-					debounceKey,
+					`async-validation:${context.fieldPath}:${asyncRequestKey({ ...request, payload: stablePayload })}`,
 					JSON.stringify(value),
 				);
 				if (outcome.status !== 'completed') throw new ValidationSuperseded();
-				result = outcome.value;
-			} else {
-				result = await performValidation();
-			}
+				return outcome.value;
+			};
 
-			if (!result.valid) {
-				handleValidationFailure(ctx, result.message);
-			}
+			const cached = cache?.get(request, rule.cacheTTL);
+			const answer = cached === undefined ? await requestAnswer() : cached;
+			const valid = isValidationSuccessful(answer, rule.expectedResponse);
+			if (cached === undefined) cache?.set(request, answer, rule.cacheTTL);
+			if (!valid) handleValidationFailure(ctx, getErrorMessage(answer, rule.message));
 		}),
 	);
 }
