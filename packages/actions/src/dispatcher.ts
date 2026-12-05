@@ -105,8 +105,6 @@ interface Lane<TBaseContext, TTrigger> {
 interface QueuedRun<TBaseContext> {
 	readonly controller: AbortController;
 	readonly context: TBaseContext;
-	/** Frees the run from the signal of the dispatch that armed it. */
-	detach: () => void;
 }
 
 interface PendingRun<TBaseContext, TTrigger> {
@@ -154,6 +152,8 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 	private readonly busy = new Set<Lane<TBaseContext, TTrigger>>();
 	/** Every debounced run still waiting, so `flush` and `cancel` can reach them. */
 	private readonly waiting = new Set<PendingRun<TBaseContext, TTrigger>>();
+	/** Frees each debounced run, queued or in flight, that still follows the signal of the dispatch that armed it, so `flush` can reach it. */
+	private readonly attached = new Set<() => void>();
 
 	constructor(
 		private readonly registry: NodeLookup<AnyActionRegistration<TBaseContext, TTrigger>>,
@@ -288,12 +288,12 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 	 * caller awaits the promise: a caller that must not be blocked by a slow run calls it with `void`, and the entry's lane
 	 * still keeps the order of the runs. A flushed run no longer follows the signal of the dispatch
 	 * that armed it, so that signal's abort does not cut it off; {@link ActionDispatcher.cancel} still does. Each run starts
-	 * in its lane, so it waits for the run in flight there. The same holds for a debounced run that had already fired and
-	 * waits in its lane behind a run in flight: flush frees it from its dispatch signal too, so it is not lost when the
-	 * dispatch ends before the run in flight settles.
+	 * in its lane, so it waits for the run in flight there. The same holds for a debounced run that had already fired, whether
+	 * it waits in its lane behind a run in flight or is itself in flight: flush frees it from its dispatch signal too, so it
+	 * is not lost when the dispatch ends before it settles.
 	 */
 	flush(): Promise<void> {
-		for (const lane of this.busy) for (const queued of lane.queued.values()) queued.detach();
+		for (const detach of this.attached) detach();
 		return Promise.all(Array.from(this.waiting, (pending) => pending.fire(true))).then(() => undefined);
 	}
 
@@ -544,15 +544,19 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 		const { outer, trigger } = run;
 		const controller = new AbortController();
 		const abortWithOuter = () => controller.abort(outer?.reason);
-		const detachFromOuter = () => outer?.removeEventListener('abort', abortWithOuter);
+		const detachFromOuter = () => {
+			outer?.removeEventListener('abort', abortWithOuter);
+			this.attached.delete(detachFromOuter);
+		};
 		if (!detach && outer) {
 			if (outer.aborted) {
 				this.release(lane);
 				return;
 			}
 			outer.addEventListener('abort', abortWithOuter, { once: true });
+			this.attached.add(detachFromOuter);
 		}
-		const queued: QueuedRun<TBaseContext> = { controller, context: run.context, detach: detachFromOuter };
+		const queued: QueuedRun<TBaseContext> = { controller, context: run.context };
 		lane.queued.get(source)?.controller.abort();
 		lane.queued.set(source, queued);
 		if (lane.active?.debounced?.source === source) lane.active.controller.abort();

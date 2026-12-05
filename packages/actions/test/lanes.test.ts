@@ -599,6 +599,23 @@ describe('flush and cancel', () => {
 		await flushed;
 	});
 
+	test('flush frees a run its timer already started from the signal of the dispatch that armed it', async () => {
+		const { dispatcher, parse, dispatch, started } = setup();
+		const actions = parse(entry('draft', [{ trigger: 'change', debounce: 100 }]));
+		const controller = new AbortController();
+		const slow = deferred();
+
+		await dispatch(actions, 'change', { value: 'abc', gate: slow.gate }, { signal: controller.signal });
+		await vi.advanceTimersByTimeAsync(100);
+		expect(started.map((run) => run.value)).toEqual(['abc']);
+		const flushed = dispatcher.flush();
+		controller.abort();
+
+		expect(started[0]?.signal.aborted).toBe(false);
+		slow.release();
+		await flushed;
+	});
+
 	test('cancel drops pending runs and aborts the one in flight', async () => {
 		const { dispatcher, parse, dispatch, started } = setup();
 		const actions = parse(entry('draft', [{ trigger: 'change', debounce: 100 }]));
