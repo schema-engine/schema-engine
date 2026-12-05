@@ -21,6 +21,7 @@ export interface FormActionField {
 	 * @remarks
 	 * `undefined` on `field_focus`, which waits for nothing. It answers for the value of the commit, as `form.checkValidity` does for the form, and records and shows no error.
 	 * Getting it runs the field's rules once more for the commit: an asynchronous rule is called again and a debounced rule's delay applies before the action runs, whether or not the action reads it.
+	 * A commit whose value the field no longer holds when it is published, or whose rules could not run, is not checked: `valid` is `false`, and no entry with a `validity` of `'valid'` or `'invalid'` answers it.
 	 */
 	valid: boolean | undefined;
 	/** `'program'` when the form moved focus itself (to the first error, `setFocus`, a row that was just added), `'user'` when the user did. */
