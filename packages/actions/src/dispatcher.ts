@@ -49,8 +49,8 @@ function isCancellation(error: unknown, signal: AbortSignal): boolean {
 
 type ActionMatch = { runs: false } | { runs: true; item: TriggerItem };
 
-/** What the dispatcher tells its owner about the runs it detached from their dispatch. */
-export interface ActionDispatcherOptions<TTrigger = string> {
+/** What a dispatcher asks of its owner, and what it tells it about the runs it detached from their dispatch. */
+export interface ActionDispatcherOptions<TBaseContext = unknown, TTrigger = string> {
 	/**
 	 * Receives the result of each debounced run when it settles.
 	 *
@@ -59,6 +59,18 @@ export interface ActionDispatcherOptions<TTrigger = string> {
 	 * aborted before it settled (superseded, cancelled, or cut off by the signal of its dispatch) reports nothing.
 	 */
 	onResults?: (results: ActionDispatchResult[], trigger: TTrigger) => void | Promise<void>;
+	/**
+	 * Combines the context of a pending debounced run with the context of the dispatch that replaces it.
+	 *
+	 * @remarks
+	 * A debounced item keeps only its newest run, which runs with the context of the newest dispatch, so what the
+	 * dispatches before it carried would be lost. This receives the context of the run being replaced and the context of
+	 * the new one and returns the context the surviving run uses, so a context that lists what happened during the wait
+	 * can add the lists up. It is called only for a run whose wait had not ended: a run in flight is not pending, and the
+	 * run that supersedes it starts a new wait with its own context. Without it the newest context is used as it is. A
+	 * throw rejects the dispatch that replaced the run.
+	 */
+	mergeContext?: (pending: TBaseContext, next: TBaseContext) => TBaseContext;
 }
 
 /**
@@ -68,9 +80,9 @@ export interface ActionDispatcherOptions<TTrigger = string> {
  * A lane exists only while it has work: {@link ActionDispatcher} drops it from its entry's map once nothing is queued,
  * pending or in flight, so the map does not grow with every lane key a caller uses (field paths, array rows).
  */
-interface Lane {
+interface Lane<TBaseContext, TTrigger> {
 	/** The entry's map of lanes, and the key this lane has in it. */
-	readonly owner: Map<string, Lane>;
+	readonly owner: Map<string, Lane<TBaseContext, TTrigger>>;
 	readonly key: string;
 	readonly queue: Array<() => Promise<void>>;
 	running: boolean;
@@ -79,7 +91,7 @@ interface Lane {
 	/** Debounced runs that fired and wait their turn, by source: a newer fire supersedes the older. */
 	readonly queued: Map<string, QueuedRun>;
 	/** Debounced runs whose wait has not ended, by source. */
-	readonly pending: Map<string, PendingRun>;
+	readonly pending: Map<string, PendingRun<TBaseContext, TTrigger>>;
 }
 
 interface QueuedRun {
@@ -88,8 +100,10 @@ interface QueuedRun {
 	detach: () => void;
 }
 
-interface PendingRun {
+interface PendingRun<TBaseContext, TTrigger> {
 	readonly firstAt: number;
+	/** The run the wait ends with, which a newer dispatch of the same item replaces or merges into. */
+	readonly run: DebouncedRun<TBaseContext, TTrigger>;
 	/** Drops the run without running it, and lets its lane go when that was all it held. */
 	cancel: () => void;
 	/** Drops the run without running it and keeps its lane, for the caller that goes on to use it. */
@@ -126,15 +140,15 @@ interface DebouncedRun<TBaseContext, TTrigger> {
  * ending: a lane lives only while it has work, so when its owner ends the dispatcher calls `cancel` and is let go.
  */
 export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
-	private readonly lanes = new WeakMap<object, Map<string, Lane>>();
+	private readonly lanes = new WeakMap<object, Map<string, Lane<TBaseContext, TTrigger>>>();
 	/** The lanes that run or hold a queued run, so `cancel` can reach them. */
-	private readonly busy = new Set<Lane>();
+	private readonly busy = new Set<Lane<TBaseContext, TTrigger>>();
 	/** Every debounced run still waiting, so `flush` and `cancel` can reach them. */
-	private readonly waiting = new Set<PendingRun>();
+	private readonly waiting = new Set<PendingRun<TBaseContext, TTrigger>>();
 
 	constructor(
 		private readonly registry: NodeLookup<AnyActionRegistration<TBaseContext, TTrigger>>,
-		private readonly options: ActionDispatcherOptions<TTrigger> = {},
+		private readonly options: ActionDispatcherOptions<TBaseContext, TTrigger> = {},
 	) {}
 
 	/**
@@ -319,7 +333,7 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 		return { runs: true, item };
 	}
 
-	private laneOf(action: object, key: string): Lane {
+	private laneOf(action: object, key: string): Lane<TBaseContext, TTrigger> {
 		let byKey = this.lanes.get(action);
 		if (!byKey) {
 			byKey = new Map();
@@ -334,7 +348,7 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 	}
 
 	/** Queues `job` behind the lane's earlier runs, and starts it at once when the lane is idle. */
-	private enqueue<T>(lane: Lane, job: () => Promise<T>): Promise<T> {
+	private enqueue<T>(lane: Lane<TBaseContext, TTrigger>, job: () => Promise<T>): Promise<T> {
 		return new Promise<T>((resolve, reject) => {
 			lane.queue.push(async () => {
 				try {
@@ -347,7 +361,7 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 		});
 	}
 
-	private async drain(lane: Lane): Promise<void> {
+	private async drain(lane: Lane<TBaseContext, TTrigger>): Promise<void> {
 		if (lane.running) return;
 		lane.running = true;
 		this.busy.add(lane);
@@ -361,7 +375,7 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 	}
 
 	/** Forgets a lane that has no queued, pending or active run, so a later run makes a new one. */
-	private release(lane: Lane): void {
+	private release(lane: Lane<TBaseContext, TTrigger>): void {
 		const idle =
 			!lane.running &&
 			lane.active === undefined &&
@@ -372,7 +386,7 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 	}
 
 	private async within<T>(
-		lane: Lane,
+		lane: Lane<TBaseContext, TTrigger>,
 		controller: AbortController,
 		source: string | undefined,
 		work: () => Promise<T>,
@@ -386,18 +400,21 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 	}
 
 	/** Waits for quiet, then runs only the newest of the item's runs; `maxWait` caps the time since the first. */
-	private arm<TConfig extends ActionConfigBase>(
-		lane: Lane,
-		run: DebouncedRun<TBaseContext, TTrigger> & { action: ParsedAction<TConfig> },
+	private arm(
+		lane: Lane<TBaseContext, TTrigger>,
+		armed: DebouncedRun<TBaseContext, TTrigger>,
 		debounce: Debounce,
 	): void {
-		const { outer } = run;
+		const { outer } = armed;
 		if (outer?.aborted) {
 			this.release(lane);
 			return;
 		}
-		const source = String(run.trigger);
+		const source = String(armed.trigger);
 		const earlier = lane.pending.get(source);
+		const { mergeContext } = this.options;
+		const run =
+			earlier && mergeContext ? { ...armed, context: mergeContext(earlier.run.context, armed.context) } : armed;
 		const firstAt = earlier?.firstAt ?? Date.now();
 		earlier?.drop();
 		const { wait, maxWait } = resolveDebounce(debounce);
@@ -405,8 +422,9 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 		const timer = setTimeout(() => void pending.fire(false), delay);
 		const onAbort = () => pending.cancel();
 		outer?.addEventListener('abort', onAbort, { once: true });
-		const pending: PendingRun = {
+		const pending: PendingRun<TBaseContext, TTrigger> = {
 			firstAt,
+			run,
 			cancel: () => {
 				pending.drop();
 				this.release(lane);
@@ -428,7 +446,7 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 
 	/** Starts a debounced run in its lane, superseding the run of the same item in flight or queued, and reports its result. */
 	private async start(
-		lane: Lane,
+		lane: Lane<TBaseContext, TTrigger>,
 		source: string,
 		run: DebouncedRun<TBaseContext, TTrigger>,
 		detach: boolean,
