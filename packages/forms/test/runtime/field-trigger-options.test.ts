@@ -253,7 +253,7 @@ describe('validity', () => {
 			expect(
 				ran('save')
 					.map((run) => run.field?.path)
-					.sort(),
+					.sort((a, b) => String(a).localeCompare(String(b))),
 			).toEqual(['email', 'name']);
 		});
 	});
