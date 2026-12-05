@@ -66,9 +66,9 @@ async function perform(action: FieldFocusAction): Promise<void> {
  * How a case is run: entered with the keyboard or the pointer, and, for `label`, entered with the keyboard and then
  * pressed by its label.
  *
- * @remarks The label case enters by keyboard so that no popup the pointer press would open covers the label. The `press` case enters by keyboard, presses a second control of the field and has it give its focus up before the press ends.
+ * @remarks The label case enters by keyboard so that no popup the pointer press would open covers the label. The `unbound-label` case enters by keyboard and presses a label that focuses nothing, which is a leave once the press settles. The `press` case enters by keyboard, presses a second control of the field and has it give its focus up before the press ends.
  */
-type Device = 'keyboard' | 'pointer' | 'label' | 'press';
+type Device = 'keyboard' | 'pointer' | 'label' | 'press' | 'unbound-label';
 
 async function visit(mount: MountFocusForm, behaviour: FieldFocusCase, device: Device): Promise<void> {
 	const { container, cleanup } = await mount(formOf(behaviour.element));
@@ -125,8 +125,15 @@ async function visitMounted(container: FormStateContainer, behaviour: FieldFocus
 		expect(blursAtClick, 'and not before the click, which the control gave its focus up before').toBe(0);
 	}
 
+	if (device === 'unbound-label') {
+		await userEvent.click(find({ text: String(behaviour.element.label) }));
+		await expect
+			.poll(() => heard(blur), { message: 'a label that focuses nothing is a leave, once its click has settled' })
+			.toBe(1);
+	}
+
 	const inside =
-		device === 'press'
+		device === 'press' || device === 'unbound-label'
 			? []
 			: device === 'label'
 				? [{ click: { text: String(behaviour.element.label) } }]
@@ -171,17 +178,20 @@ export function describeFieldFocusBehaviour(
 			.filter((behaviour) => !adaptation.lacks?.includes(behaviour.name))
 			.map((behaviour): FieldFocusCase => ({ ...behaviour, ...adaptation.instead?.[behaviour.name] }))
 			.flatMap((behaviour) =>
-				(['keyboard', 'pointer', 'label', 'press'] as const)
+				(['keyboard', 'pointer', 'label', 'unbound-label', 'press'] as const)
 					.filter((device) => device !== 'label' || behaviour.labelRefocuses !== false)
+					.filter((device) => device !== 'unbound-label' || behaviour.labelRefocuses === false)
 					.filter((device) => device !== 'press' || behaviour.pressesAnotherControl === true)
 					.map(
 						(device) =>
 							[
 								device === 'label'
 									? `${behaviour.name} then a press of its label`
-									: device === 'press'
-										? `${behaviour.name} then a press of another control that gives its focus up`
-										: `${behaviour.name} by ${device}`,
+									: device === 'unbound-label'
+										? `${behaviour.name} then a press of its label, which focuses nothing`
+										: device === 'press'
+											? `${behaviour.name} then a press of another control that gives its focus up`
+											: `${behaviour.name} by ${device}`,
 								behaviour,
 								device,
 							] as const,
