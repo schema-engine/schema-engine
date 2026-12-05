@@ -196,9 +196,9 @@ export interface FormRuntime {
 	/** The engine's `formatIssue`, which a form without one of its own words its issues with. */
 	readonly formatIssue: FormIssueFormatter | undefined;
 	/**
-	 * Starts the runtime: dispatches `form_mount` the first time, and watches the values for `form_change` and `onChange`.
+	 * Starts the runtime: dispatches `form_mount` once per runtime, and watches the values for `form_change` and `onChange`.
 	 *
-	 * @remarks The returned function stops the watch and revokes any command in flight (`next`, `back`, `goTo`, `submit`), which ends `'cancelled'`. Mounting again is allowed and dispatches `form_mount` no more.
+	 * @remarks The returned function stops the watch, starts the pending debounced runs without aborting them, fires `form_unmount` without waiting for it or reporting its results, aborts the triggers in flight and revokes any command in flight (`next`, `back`, `goTo`, `submit`), which ends `'cancelled'`. Mounting again is allowed. When an unmount aborted `form_mount` before it settled (React's StrictMode, a DOM move of a Radiant form), the actions it reported as `skipped` or `cancelled`, and no other, run again once the cut dispatch has ended and the form is mounted; a `form_mount` that settled is not repeated.
 	 */
 	mount: () => () => void;
 	getSnapshot: () => FormRuntimeSnapshot;

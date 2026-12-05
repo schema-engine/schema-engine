@@ -573,8 +573,9 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	 * Dispatches `form_unmount` for the current step's actions and does not wait for them, as the cleanup of `mount()` asks.
 	 *
 	 * @remarks
-	 * It takes no signal, so nothing the unmount does aborts the actions and a request they started (`fetch` with `keepalive`,
-	 * `sendBeacon`) can finish, and nothing reports their results: the form is gone by then. A failure is logged.
+	 * It takes no signal, so nothing the unmount does aborts the actions and a request they started can finish, and nothing
+	 * reports their results: the form is gone by then. `keepalive` and `sendBeacon` matter only when the page itself
+	 * unloads, which is not an unmount. A failure is logged.
 	 */
 	function dispatchUnmount(): void {
 		try {

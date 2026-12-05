@@ -84,7 +84,7 @@ The forms action trigger type contains these events:
 | `step_leave`           | The current step is about to change                                                                                                                                           |
 | `step_invalid`         | Validation refused a move forward                                                                                                                                             |
 
-`form_unmount` runs after the pending debounced runs were started and before the unmount aborts the triggers in flight. Its actions get a signal the unmount does not abort, nothing waits for them and their results are not reported. It also fires for React's StrictMode unmount in development and for a DOM move of a Radiant form in production, so it does not prove the form is gone. `form_mount` is dispatched once per runtime: when an unmount aborts it before it settled, the next mount dispatches again the actions that never started or were cancelled with an `AbortError`, and never one whose handler returned.
+`form_unmount` runs after the pending debounced runs were started and before the unmount aborts the triggers in flight. The unmount does not abort the runs it started, so an entry that debounces `form_change` saves what is left without a `form_unmount` item. Its actions get a signal the unmount does not abort, nothing waits for them and their results are not reported; `keepalive` and `sendBeacon` matter only when the page itself unloads, which is not an unmount. It also fires for React's StrictMode unmount in development and for a DOM move of a Radiant form in production, so it does not prove the form is gone. `form_mount` is dispatched once per runtime: when an unmount aborts it before it settled, the next mount dispatches again the actions that never started or were cancelled with an `AbortError`, and never one whose handler returned.
 
 `form_change` is not fired by a reset, which fires `form_reset` once instead (the `onChange` callback still reports it). The `form_change` context carries `changed`, the dotted paths the update changed (an array is listed itself when its row count changes, an object added or removed as a whole as itself, `address`, and a key added or removed in an object that exists before and after as its own leaf path, `address.line2`), merged across a `debounce` window and across the earlier runs a newer run replaced before they finished.
 
@@ -185,7 +185,7 @@ const autoSave = autoSavePlugin({
 });
 ```
 
-The auto-save action accepts `includeSensitive` and `triggers` (a leftover `storageKey` is ignored). A form has one draft, at `autosave_<formId>` or at the key of `getStorageKey(formId)`. It answers `form_change` debounced by 800 ms, and `AutoSaveStorage.save(key, data, { signal })` receives the signal of the run, which aborts when a newer save supersedes it or the form is reset.
+The auto-save action accepts `includeSensitive` and `triggers` (a leftover `storageKey` is ignored). A form has one draft, at `autosave_<formId>` (`getAutoSaveDraftStorageKey(formId)`, for code that reads the draft itself) or at the key of `getStorageKey(formId)`. It answers `form_change` debounced by 800 ms, and `AutoSaveStorage.save(key, data, { signal })` receives the signal of the run, which aborts when a newer save supersedes it or the form is reset.
 The factory requires an `AutoSaveStorage` port rather than choosing browser
 storage. By default, password, secret, and token fields are excluded from saved
 data.

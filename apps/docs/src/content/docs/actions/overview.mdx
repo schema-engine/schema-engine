@@ -14,7 +14,7 @@ The package does not depend on any domain. A checkout flow, a support workflow a
 
 ## Action flow
 
-These playgrounds dispatch through `ActionDispatcher`. Run an action, or run the whole sequence. Interrupt or reset from the same control.
+These playgrounds dispatch through `ActionDispatcher`. Run an action, or run the whole sequence. Interrupt or reset from the same control. The last one fires a trigger at two entries while their runs are slow: the entry with a `debounce` on its trigger item aborts the run in flight and runs the newest after it settled, and the plain entry keeps every run, one at a time. See [Debounce](/docs/actions/concepts#debounce) and [Lanes and order](/docs/actions/concepts#lanes-and-order).
 
 <ActionFlow />
 

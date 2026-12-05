@@ -64,7 +64,13 @@ type SaveOutcome =
 
 const autoSaveDraftKeyPrefix = 'autosave_';
 
-/** Builds the default storage key shared by auto-save and reset actions. */
+/**
+ * Builds the default key of a form's draft, `autosave_<formId>`, which `auto_save` writes and `reset` removes.
+ *
+ * @remarks
+ * For code that reads the draft itself, such as an action that restores it on `form_mount`. A registration that passes
+ * `getStorageKey` uses that function's key instead.
+ */
 export function getAutoSaveDraftStorageKey(formId: string): string {
 	return `${autoSaveDraftKeyPrefix}${formId}`;
 }
