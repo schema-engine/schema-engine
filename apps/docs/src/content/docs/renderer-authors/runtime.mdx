@@ -105,7 +105,7 @@ The form config chooses how free the stepper is with `navigation`:
 | `'linear'` (default) | Reaches only visited steps, and validates the current step and every active step on the way, landing on the first that fails. |
 | `'free'`             | Reaches any active step without validating.                                                                                   |
 
-`next()` validates in both modes. Step triggers `step_leave`, `step_change` and `step_enter` fire when the current step changes and cannot block a move: the step's validation is the guard. Their failures are reported through `onActionResults`.
+`next()` validates in both modes. Step triggers `step_leave`, `step_change` and `step_enter` fire when the current step changes and cannot block a move: the step's validation is the guard. Their failures are reported through `onActionResults`. A move that validation refuses fires `step_invalid`, and a submit it refuses fires `form_submit_invalid`, each with the failing paths in the context's `invalid`.
 
 ## Skippable steps
 

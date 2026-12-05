@@ -50,6 +50,12 @@ export interface BuilderActionBaseContext {
 	 */
 	changed?: readonly string[];
 	/**
+	 * The dotted paths that failed validation, on a `form_submit_invalid` or `step_invalid` action.
+	 *
+	 * @remarks Present only for those triggers. It is empty when validation could not run, and `errors` then holds no error for it.
+	 */
+	invalid?: readonly string[];
+	/**
 	 * The engine's request function, with its CSRF policy applied.
 	 *
 	 * @remarks Use it for every request an action makes: a same-origin unsafe request then carries the token, and nothing else does.

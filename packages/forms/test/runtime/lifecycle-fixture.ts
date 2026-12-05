@@ -24,6 +24,7 @@ export function setup({
 	storage,
 	defaults = { contacts: [{ email: 'a' }, { email: 'b' }] },
 	mount = true,
+	values,
 	...options
 }: {
 	actions?: ReadonlyArray<Record<string, unknown>>;
@@ -31,6 +32,8 @@ export function setup({
 	storage?: AutoSaveStorage;
 	defaults?: Record<string, unknown>;
 	mount?: boolean;
+	/** The application's own schema for the submitted values. */
+	values?: z.ZodMiniType;
 } & Partial<Pick<CreateFormRuntimeOptions, 'onChange' | 'onActionResults' | 'onSubmit'>> = {}) {
 	const runs: Run[] = [];
 	const memory = new Map<string, unknown>();
@@ -40,6 +43,20 @@ export function setup({
 		remove: (key) => void memory.delete(key),
 	};
 	const engine = createFormEngine({
+		validations: [
+			{
+				$type: 'boom',
+				schema: z.object({ $type: z.literal('boom') }),
+				metadata: { name: 'Boom' },
+				category: 'generic',
+				handler: () =>
+					z.any().check(
+						z.refine(() => {
+							throw new Error('exploded');
+						}),
+					),
+			},
+		],
 		elements: [
 			defineInput({
 				value: anyValue,
@@ -82,26 +99,27 @@ export function setup({
 			formResetPlugin({ storage: draftStorage }),
 		],
 	});
+	const raw = {
+		id: 'lifecycle',
+		steps: steps ?? [
+			{
+				id: 'main',
+				title: 'Main',
+				elements: [
+					{ $type: 'text', name: 'name' },
+					{
+						$type: 'rows',
+						name: 'contacts',
+						elements: [{ $type: 'text', name: 'email', rules: [{ $type: 'required' }] }],
+					},
+				],
+			},
+		],
+		actions,
+	};
 	const runtime = createFormRuntime({
 		engine,
-		config: engine.validateForm({
-			id: 'lifecycle',
-			steps: steps ?? [
-				{
-					id: 'main',
-					title: 'Main',
-					elements: [
-						{ $type: 'text', name: 'name' },
-						{
-							$type: 'rows',
-							name: 'contacts',
-							elements: [{ $type: 'text', name: 'email', rules: [{ $type: 'required' }] }],
-						},
-					],
-				},
-			],
-			actions,
-		}),
+		config: values ? engine.validateForm(raw, { values }) : engine.validateForm(raw),
 		defaults,
 		host: { focus: vi.fn(), sync: vi.fn() },
 		...options,

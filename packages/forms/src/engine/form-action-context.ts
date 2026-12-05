@@ -33,7 +33,7 @@ interface StepTiming {
 
 interface BuildFormActionContextOptions<TForm extends BuilderActionBaseContext['form']> {
 	/** What the trigger adds to the context, beside what every context has. */
-	detail?: Pick<BuilderActionBaseContext, 'changed'>;
+	detail?: Pick<BuilderActionBaseContext, 'changed' | 'invalid'>;
 	config: { id?: string };
 	values: Record<string, unknown>;
 	formState: FormActionContextFormState;

@@ -1,3 +1,4 @@
+import * as z from 'zod/mini';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { probe, setup, tick } from './lifecycle-fixture';
 
@@ -137,5 +138,122 @@ describe('the changed paths of form_change', () => {
 				['contacts.1.email'],
 			]);
 		});
+	});
+});
+
+const wizardSteps = [
+	{
+		id: 'one',
+		title: 'One',
+		elements: [
+			{ $type: 'text', name: 'email', rules: [{ $type: 'required' }] },
+			{ $type: 'text', name: 'name' },
+		],
+	},
+	{ id: 'two', title: 'Two', elements: [{ $type: 'text', name: 'other', rules: [{ $type: 'required' }] }] },
+];
+const lastStep = [
+	{ id: 'only', title: 'Only', elements: [{ $type: 'text', name: 'email', rules: [{ $type: 'required' }] }] },
+];
+const invalidActions = [
+	probe('on-invalid', ['form_submit_invalid']),
+	probe('on-start', ['form_submit_start']),
+	probe('on-step-invalid', ['step_invalid']),
+	probe('on-leave', ['step_leave']),
+];
+
+describe('form_submit_invalid', () => {
+	test('a refused submit is reported with the failing paths, and no form_submit_start entry runs', async () => {
+		const { runtime, ran } = setup({ actions: invalidActions, steps: lastStep, defaults: {} });
+
+		expect(await runtime.submit()).toBe('invalid');
+		await tick();
+
+		expect(ran('on-invalid')).toHaveLength(1);
+		expect(ran('on-invalid')[0]?.invalid).toEqual(['email']);
+		expect(ran('on-start')).toEqual([]);
+		expect(ran('on-step-invalid')).toEqual([]);
+	});
+
+	test('does not fire for a submit that passed, and fires again for each refused attempt', async () => {
+		const { runtime, ran } = setup({ actions: invalidActions, steps: lastStep, defaults: {} });
+
+		await runtime.submit();
+		await runtime.submit();
+		runtime.container.setValue('email', 'a@b.c');
+		expect(await runtime.submit()).toBe('submitted');
+		await tick();
+
+		expect(ran('on-invalid')).toHaveLength(2);
+		expect(ran('on-start')).toHaveLength(1);
+	});
+
+	test('fires with no paths when validation could not run', async () => {
+		const { runtime, ran } = setup({
+			actions: invalidActions,
+			steps: [
+				{ id: 'only', title: 'Only', elements: [{ $type: 'text', name: 'email', rules: [{ $type: 'boom' }] }] },
+			],
+			defaults: { email: 'a' },
+		});
+
+		expect(await runtime.submit()).toBe('failed');
+		await tick();
+
+		expect(ran('on-invalid').map((run) => run.invalid)).toEqual([[]]);
+		expect(ran('on-start')).toEqual([]);
+	});
+
+	test('fires with the paths the values mismatch at when they do not match the application schema', async () => {
+		const { runtime, ran } = setup({
+			actions: invalidActions,
+			steps: [{ id: 'only', title: 'Only', elements: [{ $type: 'text', name: 'email' }] }],
+			defaults: { email: 'a' },
+			values: z.object({ email: z.string().check(z.minLength(5)) }),
+		});
+
+		expect(await runtime.submit()).toBe('failed');
+		await tick();
+
+		expect(ran('on-invalid').map((run) => run.invalid)).toEqual([['email']]);
+		expect(ran('on-start')).toEqual([]);
+	});
+});
+
+describe('step_invalid', () => {
+	test('Next refused by validation is reported with the failing paths, and the step is not left', async () => {
+		const { runtime, ran } = setup({ actions: invalidActions, steps: wizardSteps, defaults: {} });
+
+		expect(await runtime.next()).toBe('invalid');
+		await tick();
+
+		expect(ran('on-step-invalid').map((run) => run.invalid)).toEqual([['email']]);
+		expect(ran('on-leave')).toEqual([]);
+		expect(ran('on-invalid')).toEqual([]);
+	});
+
+	test('submit on a step that is not the last is a refused Next, and a jump forward over a failing step reports it', async () => {
+		const { runtime, ran } = setup({ actions: invalidActions, steps: wizardSteps, defaults: {} });
+
+		expect(await runtime.submit()).toBe('invalid');
+		runtime.container.setValue('email', 'a@b.c');
+		expect(await runtime.next()).toBe('moved');
+		expect(await runtime.back()).toBe('moved');
+		runtime.container.setValue('email', '');
+		expect(await runtime.goTo('two')).toBe('invalid');
+		await tick();
+
+		expect(ran('on-step-invalid').map((run) => run.invalid)).toEqual([['email'], ['email']]);
+		expect(ran('on-invalid')).toEqual([]);
+	});
+
+	test('fires nothing for a move that validation allowed', async () => {
+		const { runtime, ran } = setup({ actions: invalidActions, steps: wizardSteps, defaults: { email: 'a' } });
+
+		expect(await runtime.next()).toBe('moved');
+		await tick();
+
+		expect(ran('on-step-invalid')).toEqual([]);
+		expect(ran('on-leave')).toHaveLength(1);
 	});
 });

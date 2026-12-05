@@ -952,6 +952,29 @@ export function rendererConformance(
 				expect(actionIds()).toEqual(['reset']);
 				expect(onChange).toHaveBeenCalledTimes(1);
 			});
+			test('a refused submit fires form_submit_invalid with the failing paths and no form_submit_start', async () => {
+				const { host } = await setup({
+					config: {
+						...form([
+							{
+								...input('fullName', 'Name'),
+								rules: [{ $type: 'required', message: 'Name is required' }],
+							},
+						]),
+						actions: [
+							{ $type: 'conformance', id: 'invalid', triggers: ['form_submit_invalid'] },
+							{ $type: 'conformance', id: 'started', triggers: ['form_submit_start'] },
+						],
+					},
+				});
+
+				await userEvent.click(getByRole(host, 'button', { name: /submit/i }));
+
+				await expect.poll(actionIds).toEqual(['invalid']);
+				expect(lastActionContext()?.invalid).toEqual(['fullName']);
+				await new Promise((resolve) => setTimeout(resolve, 100));
+				expect(actionIds()).toEqual(['invalid']);
+			});
 			test('Next and submit cannot interleave: submit while Next validates does nothing more', async () => {
 				const release: Array<() => void> = [];
 				vi.stubGlobal(

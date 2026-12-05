@@ -71,6 +71,7 @@ The forms action trigger type contains these events:
 | `form_change`          | The form's values change, a reset aside |
 | `form_reset`           | The form was reset                      |
 | `form_submit`          | The submit actions run                  |
+| `form_submit_invalid`  | A submit was refused before it started  |
 | `form_submit_start`    | Submission begins after validation      |
 | `form_submit_success`  | Submission completes successfully       |
 | `form_submit_error`    | Submission fails                        |
@@ -78,8 +79,11 @@ The forms action trigger type contains these events:
 | `step_change`          | The current step changes                |
 | `step_enter`           | A step becomes the current step         |
 | `step_leave`           | The current step is about to change     |
+| `step_invalid`         | Validation refused a move forward       |
 
 `form_change` is not fired by a reset, which fires `form_reset` once instead (the `onChange` callback still reports it). The `form_change` context carries `changed`, the dotted paths the update changed, merged across a `debounce` window.
+
+`form_submit_invalid` (validation found errors, could not run, or the values do not match the form) and `step_invalid` (Next, a jump or submit on a step that is not the last was refused) carry the failing paths in `context.invalid`; no `form_submit_start` follows a refused submit. Radiant's `se-action-submit-invalid` event is fired on the same outcomes as `form_submit_invalid`.
 
 Actions execute sequentially in the order provided to the dispatcher, except that an inner array is a parallel group. The runtime dispatches the form's `actions` and then the current step's `actions`, so a step's
 `step_enter` action runs on entering that step and its `step_leave` action on leaving it.

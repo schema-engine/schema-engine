@@ -195,7 +195,7 @@ registered, `validateForm` warns once per form id and every step renders on one 
 `createFormRuntime` (`@schema-engine/forms`) is one framework-free instance per rendered form, shared by
 every renderer, so no renderer keeps its own copy of the lifecycle. It builds the **container** from the
 normalized config, the engine's validation registry and the defaults, and owns what is around it: the
-**submission** (`status`, `failures`, `submitCount`), the one lock, `form_mount`, `form_change` (with the paths it changed, `changed`), `form_reset` and
+**submission** (`status`, `failures`, `submitCount`), the one lock, `form_mount`, `form_change` (with the paths it changed, `changed`), `form_reset`, `form_submit_invalid` and `step_invalid` (with the failing paths, `invalid`) and
 `onChange` (only when the values change, a reset included), every action dispatch, the wizard's step state and navigation,
 the action context and submit as Next. The container owns values, field state, validation, participation
 (including skipped steps), the captured submission and `reset()`. The renderer owns the element and its

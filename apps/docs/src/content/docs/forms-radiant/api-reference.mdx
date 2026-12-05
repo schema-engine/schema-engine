@@ -58,6 +58,8 @@ A form announces what its actions and its submission did as bubbling, composed e
 | `se-action-submit-invalid`  | `{ failures }`: empty when the fields have errors               |
 | `se-action-submit-complete` | `{ succeeded, results, failures }` of the submit actions        |
 
+`se-action-submit-invalid` is fired on the same outcomes as the `form_submit_invalid` trigger, which the runtime fires for every renderer.
+
 `FormRendererElement` is the `se-form-renderer` custom element behind it. Assign `engine` to it, as a property, to bind a server-rendered form. `FormElement` from `@schema-engine/forms-radiant/primitives` is the view of one field.
 
 ## Registrations

@@ -28,6 +28,8 @@ import * as z from 'zod/mini';
  * @step_change - When the current step has changed
  * @step_enter - When a step has become the current step
  * @step_leave - When the current step is about to change
+ * @form_submit_invalid - When a submit is refused before it starts: validation found errors, could not run, or the values do not match what the form declares. The context lists the failing paths in `invalid`
+ * @step_invalid - When validation refuses a move forward off a step (Next, a jump or submit on a step that is not the last). The context lists the failing paths in `invalid`
  * @form_submit_start - When submit process begins (after validation, before the submit actions)
  * @form_submit_success - When submit completes successfully (internal lifecycle)
  * @form_submit_error - When submit fails (internal lifecycle)
@@ -38,6 +40,7 @@ export const FormActionTriggerSchema = z.enum([
 	'form_change',
 	'form_reset',
 	'form_submit',
+	'form_submit_invalid',
 	'form_submit_start',
 	'form_submit_success',
 	'form_submit_error',
@@ -45,6 +48,7 @@ export const FormActionTriggerSchema = z.enum([
 	'step_change',
 	'step_enter',
 	'step_leave',
+	'step_invalid',
 ]);
 
 export type FormActionTrigger = z.infer<typeof FormActionTriggerSchema>;
@@ -90,6 +94,7 @@ export const FormActionTriggerOptions: Readonly<Record<FormActionTrigger, z.ZodM
 	form_change: z.object({ debounce: z.optional(FormDebounceSchema) }),
 	form_reset: null,
 	form_submit: null,
+	form_submit_invalid: null,
 	form_submit_start: null,
 	form_submit_success: null,
 	form_submit_error: null,
@@ -97,4 +102,5 @@ export const FormActionTriggerOptions: Readonly<Record<FormActionTrigger, z.ZodM
 	step_change: null,
 	step_enter: null,
 	step_leave: null,
+	step_invalid: null,
 };

@@ -23,11 +23,12 @@ import { getNormalizedFormValues } from '../lib/normalized-form-config.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { createFormStateContainer } from '../state-container/create-form-state-container.js';
 import { changedPaths } from '../state-container/value-tree.js';
-import type {
-	FormStateSnapshot,
-	FormSubmissionIssue,
-	FormSubmitResult,
-	FormValidateResult,
+import {
+	FORM_ROOT,
+	type FormStateSnapshot,
+	type FormSubmissionIssue,
+	type FormSubmitResult,
+	type FormValidateResult,
 } from '../state-container/types.js';
 import type { BuilderActionBaseContext } from '../types/index.js';
 import {
@@ -130,8 +131,8 @@ function withoutMismatchedDefaults(
 
 type Verdict = FormValidateResult['outcome'] | 'failed';
 
-/** What a trigger adds to the action context: `changed` for `form_change`. */
-type TriggerDetail = Pick<BuilderActionBaseContext, 'changed'>;
+/** What a trigger adds to the action context: `changed` for `form_change`, `invalid` for the two invalid triggers. */
+type TriggerDetail = Pick<BuilderActionBaseContext, 'changed' | 'invalid'>;
 
 /** A command in flight, which a reset or an unmount revokes by replacing it. */
 interface Operation {
@@ -476,9 +477,12 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		const verdict = await validateStep(from);
 		if (!live(op)) return 'cancelled';
 		if (verdict === 'invalid') {
-			host.focus(errorPaths(from));
+			const invalid = errorPaths(from);
+			host.focus(invalid);
+			void dispatchTrigger('step_invalid', { invalid });
 			return 'invalid';
 		}
+		if (verdict === 'failed') void dispatchTrigger('step_invalid', { invalid: [] });
 		if (verdict === 'overtaken' || verdict === 'failed') return verdict;
 		const target = stepAfter(currentStates(), from);
 		if (target === undefined) {
@@ -537,10 +541,13 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			for (const step of [progress.current, ...order.slice(at + 1, to)]) {
 				const verdict = await validateStep(step);
 				if (!live(op)) return 'cancelled';
+				if (verdict === 'failed') void dispatchTrigger('step_invalid', { invalid: [] });
 				if (verdict === 'overtaken' || verdict === 'failed') return verdict;
 				if (verdict === 'invalid') {
 					if (!(await move(op, step, passed))) return 'cancelled';
-					host.focus(errorPaths(step));
+					const invalid = errorPaths(step);
+					host.focus(invalid);
+					void dispatchTrigger('step_invalid', { invalid });
 					return 'invalid';
 				}
 				passed.push(step);
@@ -587,6 +594,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 				failures: [submissionIssue('validationFailed', { message: errorMessage(error) })],
 				submitCount: submission.submitCount,
 			});
+			void dispatchTrigger('form_submit_invalid', { invalid: [] });
 			return 'failed';
 		}
 		if (!live(op)) return 'cancelled';
@@ -596,7 +604,9 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		}
 		if (result.outcome === 'invalid') {
 			setSubmission({ status: 'idle', failures: NO_FAILURES, submitCount: submission.submitCount + 1 });
-			return (await landOnErrors(op)) ? 'invalid' : 'cancelled';
+			if (!(await landOnErrors(op))) return 'cancelled';
+			void dispatchTrigger('form_submit_invalid', { invalid: Object.keys(container.getSnapshot().errors) });
+			return 'invalid';
 		}
 
 		const parsed = await checkSubmission(result.values);
@@ -609,6 +619,9 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 				status: 'error',
 				failures: parsed.issues.map((issue) => submissionIssue('valueMismatch', { path: issuePath(issue) })),
 				submitCount: submission.submitCount,
+			});
+			void dispatchTrigger('form_submit_invalid', {
+				invalid: parsed.issues.map((issue) => issuePath(issue) || FORM_ROOT),
 			});
 			return 'failed';
 		}
