@@ -579,8 +579,8 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 				if (verdict === 'failed') void dispatchTrigger('step_invalid', { invalid: [] });
 				if (verdict === 'overtaken' || verdict === 'failed') return verdict;
 				if (verdict === 'invalid') {
-					if (!(await move(op, step, passed))) return 'cancelled';
 					const invalid = errorPaths(step);
+					if (!(await move(op, step, passed))) return 'cancelled';
 					host.focus(invalid);
 					void dispatchTrigger('step_invalid', { invalid });
 					return 'invalid';

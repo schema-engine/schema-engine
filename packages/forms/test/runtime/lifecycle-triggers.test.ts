@@ -291,6 +291,33 @@ describe('step_invalid', () => {
 		expect(ran('on-invalid')).toEqual([]);
 	});
 
+	test('reports the paths that refused a jump even when an action of the step it lands on fixes them', async () => {
+		const { runtime, ran } = setup({
+			actions: [probe('on-step-invalid', ['step_invalid'])],
+			steps: [
+				{ id: 'one', title: 'One', elements: [{ $type: 'text', name: 'name' }] },
+				{
+					id: 'two',
+					title: 'Two',
+					elements: [{ $type: 'text', name: 'phone', rules: [{ $type: 'required' }] }],
+					actions: [{ $type: 'set', id: 'fix', triggers: ['step_enter'], name: 'phone', value: '123' }],
+				},
+				{ id: 'three', title: 'Three', elements: [{ $type: 'text', name: 'other' }] },
+			],
+			defaults: { phone: 'x' },
+		});
+		expect(await runtime.next()).toBe('moved');
+		expect(await runtime.next()).toBe('moved');
+		expect(await runtime.goTo('one')).toBe('moved');
+		runtime.container.setValue('phone', '');
+
+		expect(await runtime.goTo('three')).toBe('invalid');
+		await tick();
+
+		expect(runtime.getSnapshot().current).toBe('two');
+		expect(ran('on-step-invalid').map((run) => run.invalid)).toEqual([['phone']]);
+	});
+
 	test('fires nothing for a move that validation allowed', async () => {
 		const { runtime, ran } = setup({ actions: invalidActions, steps: wizardSteps, defaults: { email: 'a' } });
 

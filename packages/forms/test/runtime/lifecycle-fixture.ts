@@ -100,6 +100,18 @@ export function setup({
 				},
 			},
 			{
+				$type: 'set',
+				schema: z.object({ name: z.string(), value: z.string() }),
+				metadata: { name: 'Set' },
+				execute: (context: {
+					config: { name: string; value: string };
+					form: { setValue: (name: string, value: unknown) => void };
+				}) => {
+					context.form.setValue(context.config.name, context.config.value);
+					return { success: true };
+				},
+			},
+			{
 				$type: 'hold',
 				schema: z.object({}),
 				metadata: { name: 'Hold' },
