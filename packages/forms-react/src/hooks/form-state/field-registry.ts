@@ -75,16 +75,20 @@ export interface FieldRegistry {
 	 */
 	claim(path: string, event: Event, listener: FieldVisitListener): void;
 	/**
-	 * Says that focus left an element of the field at `path` for `next`, as the field's blur event reports it.
+	 * Says that focus left an element of the field at `path`, as the field's blur event `event` reports it.
 	 *
 	 * @remarks
-	 * A `next` that is none, the body or outside the document ends the visit at once. Any other element
+	 * A window or tab focus loss is not a leave: a `focusout` with no `relatedTarget` while its target is still the document's
+	 * active element is the browser telling the element the window lost focus, so the visit goes on and coming back is no second
+	 * focus. Any other event with no `relatedTarget`, whose target is no longer active, is focus going nowhere.
+	 *
+	 * A next element that is none, the body or outside the document ends the visit at once. Any other element
 	 * receives a `focusin` that decides whether it is still the field's, so the visit is left to that event: a
 	 * move between two controls of the field, or into a popup it renders in a portal, is not a blur. A blur
 	 * the form never heard the focus of, as when a control took focus before the form hydrated, is still a visit
 	 * the form learns the end of.
 	 */
-	release(path: string, next: EventTarget | null, listener: FieldVisitListener): void;
+	release(path: string, event: FocusEvent, listener: FieldVisitListener): void;
 	/** Reports the validity of the native controls of `path`. */
 	reportNative(path: string): void;
 	/** Whether something is registered for `path`, and whether any of it is an input, select or textarea. */
@@ -296,6 +300,29 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 		if (claim && !visit?.entered && event.target === listening?.activeElement) enter(claim.path, claim.listener);
 	};
 
+	const holds = (listener: FieldVisitListener): boolean =>
+		Array.from(controls.values()).some((registrations) =>
+			registrations.some((registration) => registration.listener === listener),
+		);
+
+	/**
+	 * Tells the container that the field of the visit is gone, when the field has no control left.
+	 *
+	 * @remarks
+	 * It runs after the commit that removed the field's last control, so a field that registers again in that commit (its path
+	 * changed with its row, or StrictMode unmounted and mounted it) is still where the user is. It speaks only for the visit the
+	 * container still has: a reset or a row operation that dropped the visit ended it, and the container refuses a path with no
+	 * row. The field's application is not told, since the field is gone with its handlers.
+	 */
+	const leaveRemoved = (listener: FieldVisitListener): void => {
+		followContainer();
+		if (visit?.listener !== listener || holds(listener) || container.getFocusedPath() !== visit.path) return;
+		const { path } = visit;
+		visit = undefined;
+		dropped = listener;
+		container.blur(path);
+	};
+
 	/** Follows the field to the path it reports, when it is the one the visit is in. */
 	const follow = (path: string, listener: FieldVisitListener): void => {
 		if (visit?.listener === listener) visit.path = path;
@@ -359,6 +386,7 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 					unsubscribe?.();
 					unsubscribe = undefined;
 				}
+				if (visit?.listener === listener && !holds(listener)) queueMicrotask(() => leaveRemoved(listener));
 				if (!isNativeControl(element)) return;
 				if (nativeControls(remaining).length > 0) reportNative(path);
 				else container.reportNative({ [path]: null });
@@ -373,11 +401,13 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 			follow(path, listener);
 			claimed = { path, event, listener };
 		},
-		release(path, next, listener) {
+		release(path, event, listener) {
 			followContainer();
 			follow(path, listener);
 			if (settling?.listener === listener) return;
 			if (visit ? visit.path !== path : dropped === listener) return;
+			const { relatedTarget: next, target } = event;
+			if (next === null && target instanceof Node && target.ownerDocument?.activeElement === target) return;
 			const document = next instanceof Node ? next.ownerDocument : null;
 			const stays = document !== null && next instanceof Node && next.isConnected && next !== document.body;
 			if (!stays) return leave(visit ?? { path, listener, entered: false, confirmed: false });

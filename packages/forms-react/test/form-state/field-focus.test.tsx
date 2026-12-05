@@ -660,3 +660,149 @@ describe('a field that holds focus while the form mounts, through a control the 
 		expect(onFocus).toHaveBeenCalledTimes(1);
 	});
 });
+
+describe('a window or tab focus loss', () => {
+	const windowFocusLoss = (element: HTMLElement) =>
+		element.dispatchEvent(new FocusEvent('focusout', { bubbles: true, composed: true, relatedTarget: null }));
+	const windowFocusReturn = (element: HTMLElement) =>
+		element.dispatchEvent(new FocusEvent('focusin', { bubbles: true, composed: true }));
+
+	test('is not a leave: tabbing away and back is one visit, with no blur and no second focus', async () => {
+		const { focus, blur, events, container } = mount();
+		await userEvent.click(screen.getByLabelText('First'));
+		const first = screen.getByLabelText('First');
+
+		windowFocusLoss(first);
+		windowFocusReturn(first);
+
+		expect(focus).toHaveBeenCalledTimes(1);
+		expect(blur).not.toHaveBeenCalled();
+		expect(container.getFocusedPath()).toBe('topics');
+
+		container.setValue('topics', ['a']);
+		await userEvent.click(screen.getByLabelText('Outside'));
+
+		expect(events.map((event) => event.type)).toEqual(['focus', 'commit']);
+	});
+
+	test('is not a leave while the window is away, so the field is still the one the user is in', async () => {
+		const { blur } = mount();
+		await userEvent.click(screen.getByLabelText('First'));
+
+		windowFocusLoss(screen.getByLabelText('First'));
+
+		expect(blur).not.toHaveBeenCalled();
+	});
+
+	test('an element that blurs with nowhere to go, while another element is no longer the active one, is still a leave', async () => {
+		const { blur } = mount();
+		await userEvent.click(screen.getByLabelText('First'));
+
+		screen.getByLabelText('First').blur();
+
+		expect(blur).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('a field that unmounts in the middle of a visit', () => {
+	function Visited({ shown }: { shown: boolean }) {
+		return shown ? <Rival /> : null;
+	}
+
+	function mountVisited() {
+		const container = createTestContainer({
+			defaults: { topics: [], rival: '' },
+			elements: [
+				{ $type: 'input', name: 'topics', id: 'topics' },
+				{ $type: 'input', name: 'rival', id: 'rival' },
+			],
+		});
+		const blur = vi.spyOn(container, 'blur');
+		const events: FormFieldEvent[] = [];
+		container.subscribeFieldEvents((event) => events.push(event));
+		const view = render(
+			<ContainerHarness container={container}>
+				<Visited shown />
+			</ContainerHarness>,
+		);
+		const hide = () =>
+			view.rerender(
+				<ContainerHarness container={container}>
+					<Visited shown={false} />
+				</ContainerHarness>,
+			);
+		return { container, blur, events, hide };
+	}
+
+	test('tells the container it was left, so the container never keeps a visit on a field that is gone', async () => {
+		const { container, blur, events, hide } = mountVisited();
+		await userEvent.click(screen.getByLabelText('Rival'));
+		container.setValue('rival', 'x');
+		expect(container.getFocusedPath()).toBe('rival');
+
+		await act(async () => hide());
+
+		expect(container.getFocusedPath()).toBeUndefined();
+		expect(blur).toHaveBeenCalledTimes(1);
+		expect(blur).toHaveBeenCalledWith('rival');
+		expect(events.map((event) => event.type)).toEqual(['focus', 'commit']);
+	});
+
+	test('says nothing for a field that was not in the visit', async () => {
+		const { blur, hide } = mountVisited();
+
+		await act(async () => hide());
+
+		expect(blur).not.toHaveBeenCalled();
+	});
+
+	test('does not tell the container about a field the visit already left, nor a row it already dropped', async () => {
+		const container = createTestContainer({
+			defaults: { contacts: [{ email: 'a@a.a' }, { email: 'b@b.b' }] },
+			elements: [
+				engine.validateElement({
+					$type: 'arrayElements',
+					name: 'contacts',
+					elements: [{ $type: 'input', name: 'email' }],
+				}),
+			],
+		});
+		const blur = vi.spyOn(container, 'blur');
+		render(
+			<ContainerHarness container={container}>
+				<Contacts />
+				<Outside />
+			</ContainerHarness>,
+		);
+
+		await userEvent.click(screen.getByLabelText('contacts.1.email'));
+		await act(async () => container.fieldArray('contacts').remove(1));
+
+		expect(container.getFocusedPath()).toBeUndefined();
+		expect(blur).not.toHaveBeenCalled();
+	});
+
+	test('is not a leave when React unmounts and mounts the field again, as StrictMode does', async () => {
+		const container = createTestContainer({
+			defaults: { topics: [], rival: '' },
+			elements: [
+				{ $type: 'input', name: 'topics', id: 'topics' },
+				{ $type: 'input', name: 'rival', id: 'rival' },
+			],
+		});
+		const blur = vi.spyOn(container, 'blur');
+		render(
+			<StrictMode>
+				<ContainerHarness container={container}>
+					<Rival />
+				</ContainerHarness>
+			</StrictMode>,
+		);
+
+		await userEvent.click(screen.getByLabelText('Rival'));
+		await act(async () => undefined);
+
+		expect(blur).not.toHaveBeenCalled();
+		expect(container.getFocusedPath()).toBe('rival');
+	});
+});
