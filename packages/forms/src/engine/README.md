@@ -123,9 +123,11 @@ global one, so pass `validateFormValues` the engine's registry:
 `FormEngine.submissionSchema(config)` returns the Standard Schema (and Standard JSON Schema, where the value schemas
 export one) of the values a submission of `config` holds. `submission-schema.ts` reads each leaf's schema from its
 registration's `value(element)`, and `lib/submission-shape.ts` supplies the structure, the same walk the container prunes
-its submitted values with. A named element whose registration declares no `value` (a static one) has no key in the schema:
-the schema drops what a submission puts at that name, as it drops any key no field declares, and its JSON Schema has no
-property for it. `builder/form-values.ts` (`ValuesOf`) is its type-level twin: it reads the literal config
+its submitted values with. A named element whose registration declares no `value` (a static one, or a container with no
+children) has no key in the schema, and neither has an object none of whose fields holds a value (the `meta` of a static
+named `meta.send`, a named group of only static elements) or an array whose rows hold none (such as one whose only child is static):
+the schema drops what a submission puts at that name, as it
+drops any key no field declares, and its JSON Schema has no property for it. `builder/form-values.ts` (`ValuesOf`) is its type-level twin: it reads the literal config
 and the engine's value entries (`TOutputs['values']`), and `defineForm` returns the normalized config carrying the
 result. Its `~standard.jsonSchema` `input()` and `output()` throw for a value schema that has no JSON Schema. `validateForm(json, { values })` binds an application schema, which the normalized config carries for the runtime.
 

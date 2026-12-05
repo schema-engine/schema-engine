@@ -230,7 +230,8 @@ The **values** a form submits are typed by its config, and the runtime checks th
   submits by (`lib/submission-shape.ts`, one walk for both): dotted names nest, a named container is an object of its
   children, a container of kind `array` is a list of rows, a one-child row is a list of values (unless `initialValues`
   or the child's default is a record, or the child is a container of its own that is not an array, such as a group, which
-  makes the rows objects of the array's children), and `payload` keys are added. A key no field declares is not submitted. It
+  makes the rows objects of the array's children), and `payload` keys are added. A key no field declares is not submitted, and neither is one that holds no value: a static
+  element, a container with no children or none that holds a value, and an array whose rows hold none. It
   strips what no field declares, exports JSON Schema where the value schemas can (its `input()` and `output()` throw for
   a value schema that has no JSON Schema), and has a `partial` that `defaultValues` are checked against when the
   runtime is created: a default that does not match its field is dropped whole (a list is one field, so one bad row drops the default of the list; a leaf inside a group is its own field), a warning names each field, and the form renders.
