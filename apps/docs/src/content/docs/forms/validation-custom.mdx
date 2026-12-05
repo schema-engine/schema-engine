@@ -159,13 +159,13 @@ export const usernameRule = {
 | `expectedResponse` | `object`   | The response body that means the value is valid                       |
 | `dependencies`     | `string[]` | Fields that trigger re-validation when they change                    |
 | `debounce`         | `number`   | Delay in ms before the request is made                                |
-| `cacheTTL`         | `number`   | Cache time-to-live in milliseconds (default: 5 minutes)               |
+| `cacheTTL`         | `number`   | Oldest cached answer the rule reads, in ms (default: 5 minutes)       |
 | `disableCache`     | `boolean`  | Turn the cache off (default: false)                                   |
 | `message`          | `string`   | The text to show when the server says the value is not valid          |
 
 The request goes through the engine's `fetch`. A server that validates form configs it did not write should not let the author choose the address: see [Server use](/docs/forms/engine#server-use).
 
-With `debounce`, a newer validation of the same field and request (method, URL, headers, `extraPayload` and dependencies) replaces a pending one and only the latest request is sent. A replaced validation of the same value shares that request's answer and reads it by its own options. One of a different value has no result, neither a pass nor an issue, so a submit-time check superseded by a later edit never passes. Nothing is shown for it while the user types: each renderer shows the result for the latest value. Debouncing replaces pending timers; it does not cancel a request that has already started.
+With `debounce`, a newer validation of the same field and request (method, URL, headers, `extraPayload` and dependency values) replaces a pending one and only the latest request is sent. A replaced validation of the same value shares that request's answer and reads it by its own options. One of a different value has no result, neither a pass nor an issue, so a submit-time check superseded by a later edit never passes. Nothing is shown for it while the user types: each renderer shows the result for the latest value. Debouncing replaces pending timers; it does not cancel a request that has already started.
 
 ### Dependencies
 
@@ -183,7 +183,7 @@ With `debounce`, a newer validation of the same field and request (method, URL, 
 
 ### Caching and outages
 
-- Answers are cached for five minutes by default. The key is the request: its method, URL, headers and payload. The cache holds the endpoint's answer, not a verdict, so rules that make the same request share one answer and each reads it by its own `expectedResponse` and `message`. Each `fetch` has a cache of its own, so an engine whose `fetch` refuses still calls it when another engine has answered the same request. Engines on the global `fetch` share one; a [CSRF policy](/docs/forms/csrf) wraps the `fetch` per engine, so it gives each engine its own. Expired entries are evicted on cache reads and writes.
+- Answers are cached for five minutes by default. The key is the request: its method, URL, headers and payload. The cache holds the endpoint's answer, not a verdict, so a rule whose request was already answered reuses that answer, read by its own `expectedResponse`, `message` and `cacheTTL`. Each `fetch` has a cache of its own, so an engine whose `fetch` refuses still calls it when another engine has answered the same request. Engines on the global `fetch` share one; a [CSRF policy](/docs/forms/csrf) wraps the `fetch` per engine, so it gives each engine its own. Expired entries are evicted on cache reads and writes.
 - A non-ok response or a network failure is not an answer about the value. The rule throws `ValidationUnavailable`, which is reported as a failure to run (`validate()` rejects), and it is never cached.
 
 ## A custom async rule

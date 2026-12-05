@@ -64,14 +64,57 @@ describe('the async rule cache', () => {
 		expect(answer).toHaveBeenCalledOnce();
 	});
 
-	test('a different method or headers is a different request', async () => {
+	test('debounced rules of one field with another method are another request', async () => {
+		const answer = vi.fn<FormFetch>(async () => Response.json({ valid: true }));
+
+		await submitAsyncRules({ fetch: answer }, [
+			{ url, debounce: 1 },
+			{ url, debounce: 1, method: 'PUT' },
+		]);
+
+		expect(answer).toHaveBeenCalledTimes(2);
+		expect(answer.mock.calls.map(([, init]) => init?.method)).toEqual(expect.arrayContaining(['POST', 'PUT']));
+	});
+
+	test('a different method or headers is a different request, whatever the order of the headers', async () => {
 		const answer = vi.fn<FormFetch>(async () => Response.json({ valid: true }));
 
 		await submitAsyncRules({ fetch: answer }, [{ url }]);
 		await submitAsyncRules({ fetch: answer }, [{ url, method: 'PUT' }]);
-		await submitAsyncRules({ fetch: answer }, [{ url, headers: { 'X-Tenant': 'a' } }]);
-		await submitAsyncRules({ fetch: answer }, [{ url, headers: { 'X-Tenant': 'a' } }]);
+		await submitAsyncRules({ fetch: answer }, [{ url, headers: { 'X-Tenant': 'a', 'X-Team': 'b' } }]);
+		await submitAsyncRules({ fetch: answer }, [{ url, headers: { 'X-Team': 'b', 'X-Tenant': 'a' } }]);
 
 		expect(answer).toHaveBeenCalledTimes(3);
+	});
+
+	test('a rule with disableCache neither reads nor writes the cache', async () => {
+		const answer = vi.fn<FormFetch>(async () => Response.json({ valid: true }));
+
+		await submitAsyncRules({ fetch: answer }, [{ url }]);
+		await submitAsyncRules({ fetch: answer }, [{ url, disableCache: true }]);
+		expect(answer).toHaveBeenCalledTimes(2);
+
+		const fresh = vi.fn<FormFetch>(async () => Response.json({ valid: true }));
+		await submitAsyncRules({ fetch: fresh }, [{ url, disableCache: true }]);
+		await submitAsyncRules({ fetch: fresh }, [{ url }]);
+		expect(fresh).toHaveBeenCalledTimes(2);
+	});
+
+	test('a rule reads a cached answer by its own cacheTTL, not the TTL of the rule that cached it', async () => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		try {
+			const answer = vi.fn<FormFetch>(async () => Response.json({ valid: true }));
+
+			await submitAsyncRules({ fetch: answer }, [{ url }]);
+			vi.setSystemTime(Date.now() + 500);
+			await submitAsyncRules({ fetch: answer }, [{ url, cacheTTL: 1000 }]);
+			expect(answer).toHaveBeenCalledOnce();
+
+			vi.setSystemTime(Date.now() + 1000);
+			await submitAsyncRules({ fetch: answer }, [{ url, cacheTTL: 1000 }]);
+			expect(answer).toHaveBeenCalledTimes(2);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });

@@ -29,44 +29,37 @@ export const asyncRequestKey = ({ method, url, headers, payload }: AsyncValidati
  * In-memory cache of the answers an `async` rule's endpoint gave, by request.
  *
  * @remarks
- * It holds the answer, not a verdict: each rule reads it by its own `expectedResponse` and `message`, so rules
- * that make the same request share one answer and never one another's verdict.
+ * It holds the answer, not a verdict: each rule reads it by its own `expectedResponse`, `message` and `cacheTTL`,
+ * so a rule whose request was already answered reuses that answer and never another rule's verdict. An entry's
+ * own TTL, that of the rule that wrote it, only decides when it is evicted.
  */
 class AsyncValidationCache {
 	private readonly cache = new Map<string, CacheEntry>();
 	private readonly defaultTTL = 5 * 60 * 1000;
 	private readonly maxSize = 1000;
 
-	private evictStale(): void {
+	/** The answer to `request` if it is younger than `ttl`, else `undefined`. */
+	get(request: AsyncValidationRequest, ttl?: number): unknown {
+		const key = asyncRequestKey(request);
+		const entry = this.cache.get(key);
+		if (!entry) return undefined;
+		const age = Date.now() - entry.timestamp;
+		if (age > entry.ttl) this.cache.delete(key);
+		return age > (ttl || this.defaultTTL) ? undefined : entry.answer;
+	}
+
+	set(request: AsyncValidationRequest, answer: unknown, ttl?: number): void {
 		const now = Date.now();
 		for (const [key, entry] of this.cache) {
 			if (now - entry.timestamp > entry.ttl) this.cache.delete(key);
 		}
-		const excess = this.cache.size - this.maxSize;
-		if (excess > 0) {
-			for (const key of Array.from(this.cache.keys()).slice(0, excess)) this.cache.delete(key);
-		}
-	}
-
-	/** The answer to `request`, or `undefined` when none is cached or it expired. */
-	get(request: AsyncValidationRequest): unknown {
 		const key = asyncRequestKey(request);
-		const entry = this.cache.get(key);
-		if (!entry) return undefined;
-		if (Date.now() - entry.timestamp > entry.ttl) {
-			this.cache.delete(key);
-			return undefined;
+		this.cache.delete(key);
+		this.cache.set(key, { answer, timestamp: now, ttl: ttl || this.defaultTTL });
+		if (this.cache.size > this.maxSize) {
+			const [oldest] = this.cache.keys();
+			this.cache.delete(oldest);
 		}
-		return entry.answer;
-	}
-
-	set(request: AsyncValidationRequest, answer: unknown, customTTL?: number): void {
-		this.evictStale();
-		this.cache.set(asyncRequestKey(request), {
-			answer,
-			timestamp: Date.now(),
-			ttl: customTTL || this.defaultTTL,
-		});
 	}
 }
 
