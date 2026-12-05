@@ -24,7 +24,7 @@ export interface FormResetPluginConfig {
 	 * It must be the `getStorageKey` of the `autoSavePlugin` that writes the draft, or the reset removes a key nothing
 	 * wrote. It is called as a plain function, with no receiver, and an empty result falls back to the default key, as in `autoSavePlugin`. `createBrowserActionRegistrations` passes one function to both. `clearDraft` replaces the removal as a whole.
 	 */
-	getStorageKey?: (formId: string) => string;
+	getStorageKey?: (this: void, formId: string) => string;
 	clearDraft?: (formId: string) => void | Promise<void>;
 	resetForm?: (context: BuilderActionRuntimeContext<FormResetAction>) => void;
 	onReset?: (context: BuilderActionRuntimeContext<FormResetAction>) => void;

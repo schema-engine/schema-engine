@@ -12,7 +12,7 @@ export interface BrowserActionRegistrationsOptions {
 	consent?: Pick<GDPRConsentTool, 'hasConsent'>;
 	confirm?: (message: string) => boolean | Promise<boolean>;
 	/** Builds the key of a form's draft; `auto_save` writes it and `reset` removes it. Defaults to `autosave_<formId>`. */
-	getStorageKey?: (formId: string) => string;
+	getStorageKey?: (this: void, formId: string) => string;
 }
 
 /**

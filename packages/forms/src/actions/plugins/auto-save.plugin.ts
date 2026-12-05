@@ -44,7 +44,7 @@ export interface AutoSavePluginConfig {
 	 * disagree otherwise and a reset leaves the draft in storage. It is called as a plain function, with no receiver,
 	 * and an empty result falls back to the default key.
 	 */
-	getStorageKey?: (formId: string) => string;
+	getStorageKey?: (this: void, formId: string) => string;
 }
 
 /** Schema for the `auto_save` action configuration. */
@@ -76,7 +76,10 @@ export function getAutoSaveDraftStorageKey(formId: string): string {
  * Both plugins resolve through this one function, so they call `getStorageKey` the same way, as a plain function, and
  * an empty result falls back to the default key in both.
  */
-export function resolveAutoSaveDraftStorageKey(formId: string, getStorageKey?: (formId: string) => string): string {
+export function resolveAutoSaveDraftStorageKey(
+	formId: string,
+	getStorageKey?: (this: void, formId: string) => string,
+): string {
 	return getStorageKey?.(formId) || getAutoSaveDraftStorageKey(formId);
 }
 
