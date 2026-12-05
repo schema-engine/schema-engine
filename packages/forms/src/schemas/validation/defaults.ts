@@ -11,6 +11,7 @@ import type {
 	PhoneRule,
 	MinRule,
 	MaxRule,
+	StepRule,
 	MinItemsRule,
 	MaxItemsRule,
 	Ipv4Rule,
@@ -46,6 +47,7 @@ import {
 	MaxItemsRuleSchema,
 	MaxLengthRuleSchema,
 	MaxRuleSchema,
+	StepRuleSchema,
 	MinItemsRuleSchema,
 	MinLengthRuleSchema,
 	MinRuleSchema,
@@ -60,6 +62,7 @@ import {
 import { createAsyncValidationHandler } from './async/handler.js';
 import { relateValidation } from './relations.js';
 import { isBlank } from './empty.js';
+import { isOnStep } from '../../lib/number-step.js';
 
 /** The options that are set, or `undefined` when none is. */
 function definedParams(options: Record<string, unknown>): Record<string, unknown> | undefined {
@@ -237,6 +240,18 @@ export const defaultValidations: readonly AnyValidationRegistration[] = [
 		category: 'number',
 		params: (rule: MaxRule) => ({ max: rule.value }),
 		handler: (rule: MaxRule) => z.number().check(z.lte(rule.value, rule.message)),
+	},
+	{
+		$type: 'step',
+		schema: StepRuleSchema,
+		metadata: {
+			name: 'Step',
+			description: 'The number is a whole number of `value` steps from `base` (0 when absent).',
+		},
+		category: 'number',
+		params: (rule: StepRule) => ({ step: rule.value, base: rule.base ?? 0 }),
+		handler: (rule: StepRule) =>
+			z.number().check(z.refine((value: number) => isOnStep(value, rule.value, rule.base ?? 0), rule.message)),
 	},
 	{
 		$type: 'minItems',

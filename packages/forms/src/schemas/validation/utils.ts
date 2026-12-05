@@ -81,7 +81,7 @@ export function mergeDerivedRules<TRule extends BaseValidationRule>(
 }
 
 /** Whether `authored` is a number rule whose `value` passes `holds`. */
-const valueHolds = (authored: BaseValidationRule, holds: (value: number) => boolean): boolean =>
+export const valueHolds = (authored: BaseValidationRule, holds: (value: number) => boolean): boolean =>
 	typeof authored.value === 'number' && holds(authored.value);
 
 /**
@@ -208,8 +208,13 @@ export function createValidationContext({
 	};
 }
 
-/** The categories of rule that judge the shape of a value rather than whether there is one. */
-const FORMAT_CATEGORIES: ReadonlySet<string> = new Set(['string', 'date']);
+/**
+ * The categories of rule that judge the shape of a value rather than whether there is one.
+ *
+ * @remarks `number` is one: as HTML skips the range and step checks of an empty number input, a `min`, `max` or `step`
+ * rule passes an optional field left blank.
+ */
+const FORMAT_CATEGORIES: ReadonlySet<string> = new Set(['string', 'date', 'number']);
 
 /**
  * Lets a format rule pass an empty value (`undefined`, `null` or `''`), and, when the field is required,

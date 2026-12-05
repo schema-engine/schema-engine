@@ -226,6 +226,12 @@ The **values** a form submits are typed by its config, and the runtime checks th
   rating's `max` is a bound). `defineInput` requires it and `defineStatic` has none. A container (an input that
   declares `childPaths: [{ keys: ['elements'], list: true }]`; `containerKind` may sit beside it, `'object'` being the default) declares none, since its value is its children's, and `createFormEngine` rejects an input that declares neither `value` nor `childPaths`, a container that declares a `value`, a `containerKind` without `childPaths` and a `static` element with `childPaths`. `value` is required exactly when there is no `childPaths`, for a schema of any Standard Schema library, and a schema that declares `elements` without `childPaths` does not compile (`elementsWithoutChildPaths`). `defineInput` and `defineStatic` set a runtime `kind` (`'input'` or `'static'`), the one thing the engine reads to tell the two apart: the element's `metadata.category` is for display and decides nothing, so a static element may have the category `input`, and an input without `value` is rejected whatever its category. A registration written by hand states its `kind`, and `createFormEngine` rejects one that does not. Each registration type has its own `kind` discriminant (elements: `input` | `static`; recipes: `single-step` | `wizard`). A control that writes a value
   its declaration rejects is a bug in the control, fixed in the control.
+- **Derived rule.** A validation rule an element derives from its own keys, a `DerivedRule` (`{ rule, attribute,
+heldBy }`): a list's `minItems` and `maxItems`, and what an input registration returns from `derivedRules(config)`
+  (`number` and `slider`: `min`, `max` and `step`; `input-otp`: its complete-code `minLength`). It is the hard bound,
+  merged by `mergeDerivedRules` (see **list bounds**), and an ordinary rule with no text of its own, so the issue
+  formatter words it. It checks a typed value before any submission, as the value declaration checks the submitted one
+  with the same logic.
 - **Submission schema.** `engine.submissionSchema(config)` composes the declarations along the rules the container
   submits by (`lib/submission-shape.ts`, one walk for both): dotted names nest, a named container is an object of its
   children, a container of kind `array` is a list of rows, a one-child row is a list of values (unless `initialValues`

@@ -4,6 +4,7 @@ import type { ElementMetadata } from './metadata.js';
 import type {
 	ContainerKind,
 	ElementChildPaths,
+	DerivedRules,
 	InputRegistration,
 	StaticRegistration,
 	ValueDeclaration,
@@ -116,6 +117,7 @@ type DefineInputRegistration<
 	TChildPaths extends ElementChildPaths | undefined,
 > = DefineElementRegistration<TType, TSchema, TProps> & {
 	validations?: readonly ValidationRegistrationConstraint[];
+	derivedRules?: DerivedRules<WithNormalizedChildren<InferOutput<TSchema>>>;
 } & InputValueDeclaration<TType, TSchema, TValue, TKind, TChildPaths>;
 
 /**

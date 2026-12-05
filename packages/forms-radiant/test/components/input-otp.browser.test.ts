@@ -69,7 +69,11 @@ test('an incomplete code is invalid by default and keeps its slots positional', 
 	await expect.poll(() => values()).toEqual(['1', '', '3', '4', '5', '6']);
 
 	await expect(containerOf(field).validate()).resolves.toEqual({ outcome: 'invalid' });
-	expect(selectFieldState(containerOf(field).getSnapshot(), 'code').error?.message).toBe('Enter all 6 characters');
+	expect(selectFieldState(containerOf(field).getSnapshot(), 'code').error).toMatchObject({
+		type: 'minLength',
+		ruleId: 'complete-code',
+		params: { minLength: 6 },
+	});
 	expect(values()).toEqual(['1', '', '3', '4', '5', '6']);
 
 	await userEvent.type(slots()[1]!, '2');

@@ -47,6 +47,7 @@ export function defineInputContract<
 	const TChildPaths extends ElementChildPaths | undefined = undefined,
 >(
 	contract: Omit<DefineElementRegistration<TType, TSchema, never>, 'render'> &
+		Pick<InputRegistration<TType, TSchema, never>, 'derivedRules'> &
 		InputValueDeclaration<TType, TSchema, TValue, TKind, TChildPaths> &
 		CheckedChildPaths<TType, TSchema, TChildPaths>,
 ): InputContract<TType, TSchema, TValue, TKind, TChildPaths> {
