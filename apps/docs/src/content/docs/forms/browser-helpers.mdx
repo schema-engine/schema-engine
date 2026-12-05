@@ -19,7 +19,9 @@ const draft = GDPRConsent.loadDraft('contact');
 ```
 
 Grant consent before saving a draft. Drafts use the `autosave_<formId>` key shared with the auto-save and reset
-actions. `GDPRConsent.revokeConsent()` clears drafts that the browser auto-save action
+actions. These calls read and write at once, outside the order the auto-save and reset actions keep, and ignore a
+custom `getStorageKey`: to restore a draft from a `form_mount` action, use `loadDraft` from `@schema-engine/forms` (see
+[Actions in forms](/docs/forms/actions)). `GDPRConsent.revokeConsent()` clears drafts that the browser auto-save action
 or `GDPRConsent.saveDraft` wrote, under the default key or at the key of a custom `getStorageKey`. Consent is browser storage
 state; applications provide their own subscriptions, disclosure and
 retention policy.

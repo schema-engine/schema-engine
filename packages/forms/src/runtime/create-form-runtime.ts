@@ -600,14 +600,14 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	 * aborted counts as settled, since a reset is not the form going away, and so does one whose results callback unmounts
 	 * the form.
 	 *
-	 * Until it settled, `form_change` waits (see {@link reportValues}): a step with no `form_mount` actions settles it at
-	 * once, without a dispatch.
+	 * Until it settled, `form_change` waits (see {@link reportValues}). With no `form_mount` action to run, in the form's
+	 * and the current step's actions or among the actions a cut run owes, it is settled at once, without a dispatch.
 	 */
 	function dispatchMount(): void {
 		if (mountState !== 'pending') return;
 		const stepActions = collectStepActions(config, progress.current);
 		if (!dispatcher.hasMatching(mountOwed ? keepActions(stepActions, mountOwed) : stepActions, 'form_mount')) {
-			mountState = 'done';
+			finishMount();
 			return;
 		}
 		mountState = 'running';
@@ -617,13 +617,22 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			if (mountRun !== run || mountState !== 'running') return;
 			const unfinished = results.filter((result) => result.status === 'skipped' || result.status === 'cancelled');
 			const owed = mountCut === run ? actionsAt(dispatched, unfinished) : new Set<object>();
-			const cutOff = owed.size > 0;
-			mountOwed = cutOff ? owed : undefined;
-			mountState = cutOff ? 'pending' : 'done';
-			if (cutOff && mounted) dispatchMount();
-			else if (!cutOff && mounted) reportValues();
+			if (owed.size === 0) {
+				finishMount();
+				return;
+			}
+			mountOwed = owed;
+			mountState = 'pending';
+			if (mounted) dispatchMount();
 		};
 		void dispatchTrigger('form_mount', undefined, { onDispatched: settle, only: mountOwed }).then(() => settle());
+	}
+
+	/** Settles `form_mount` and lets `form_change` report what changed while it ran. */
+	function finishMount(): void {
+		mountState = 'done';
+		mountOwed = undefined;
+		if (mounted) reportValues();
 	}
 
 	/** Moves to `to`, marking `completed` steps complete: `step_leave`, then the new state, then `step_change` and `step_enter`. */
@@ -958,12 +967,9 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	 * Reports a change of the values to the `form_change` actions, with the paths that changed since the last report, and to `onChange`.
 	 *
 	 * @remarks
-	 * The `form_change` actions wait until the `form_mount` actions of the runtime have settled, as a store waits for its
-	 * rehydration: an action that restores a draft on `form_mount` reads it before `auto_save` can write over it. A change
-	 * made meanwhile is not lost: the baseline stays where it was, and once `form_mount` settled one `form_change` reports
-	 * every path that changed since, with the values current then. A `form_mount` cut by an unmount keeps the wait until
-	 * its retry on a later mount settled, and a form removed for good before then reports nothing to `form_change`.
-	 * `onChange` does not wait.
+	 * Until `form_mount` settled, `form_change` is not dispatched and the baseline stays where it was, so the report that
+	 * {@link finishMount} makes then names every path that changed meanwhile, with the values current then. `onChange`
+	 * does not wait.
 	 *
 	 * `onChange` gets the values the container holds when it is called, read after the actions were started: an action
 	 * that resets the form synchronously has already announced the reset to `onChange`, and the values it was about to
@@ -1005,7 +1011,6 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			publish();
 			reconcile();
 			dispatchMount();
-			if (mountState === 'done') reportValues();
 			let stopped = false;
 			return () => {
 				if (stopped) return;
