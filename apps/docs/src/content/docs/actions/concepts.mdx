@@ -46,23 +46,46 @@ The schema lists the action's own arguments and nothing else: `parseActions` che
 
 An action entry is one object in a workflow, validated against the schema of the registration its `$type` names.
 
-| Field      | Meaning                                                                              |
-| ---------- | ------------------------------------------------------------------------------------ |
-| `id`       | Identifies this entry. Results carry it as `actionId`                                |
-| `$type`    | The registered action to run                                                         |
-| `enabled`  | `false` skips the entry. Omitted or `true` runs it                                   |
-| `triggers` | The triggers this entry answers. Omitted, the registration's `defaultTriggers` apply |
+| Field      | Meaning                                                                                                 |
+| ---------- | ------------------------------------------------------------------------------------------------------- |
+| `id`       | Identifies this entry. Results carry it as `actionId`                                                   |
+| `$type`    | The registered action to run                                                                            |
+| `enabled`  | `false` skips the entry. Omitted or `true` runs it                                                      |
+| `triggers` | The triggers this entry answers. Omitted, the parsed entry carries the registration's `defaultTriggers` |
 
-`parseActions` checks these four keys itself, so a registration's schema never lists them. `triggers` may be checked against a list of names the domain accepts, passed as `{ triggers }` to `parseActions`.
+`parseActions` checks these four keys itself, so a registration's schema never lists them.
+
+### Trigger items
+
+An item of `triggers` is a name, or an object `{ trigger, ...options }` when the entry says more than that it answers the trigger. A name is shorthand for an item without options, and `parseActions` returns every item as an object:
+
+```json
+"triggers": [{ "trigger": "change", "delay": 500 }, "submit"]
+```
+
+The options belong to the trigger, not to the entry, so one entry can answer two triggers differently, and an action's own arguments keep every name they have. The domain says which triggers exist and what options each takes: `parseActions(registry, input, { triggers: { submit: null, change: delaySchema } })` maps each trigger name to the Standard Schema of its options, or to `null` for a trigger without options. A name that is not a key is an issue, and so is an option the trigger's schema does not keep, at that item and option (`[0, 'triggers', 1, 'delay']`). The `defaultTriggers` of a registration are items too: when an entry has no `triggers`, they are checked against the same schemas and become the triggers of the parsed entry, so a parsed entry always carries its `triggers` as items (an empty list when its registration has no defaults). Without the option, any name is accepted and none takes options. An entry has one item per trigger name: a second item for the same trigger is an issue at that item, because the dispatcher runs the first match.
 
 ## Trigger matching
 
-An action runs when its trigger matches:
+An action runs when one of the `triggers` of its parsed entry names the current trigger. The entry's own `triggers` replace the registration's `defaultTriggers`; an entry that has none carries the defaults, copied when it was parsed, so the dispatcher reads the entry and not the registration. An entry whose `$type` has no registration and that lists no triggers always matches, so `dispatch` can report the missing handler as a failed result instead of skipping it silently. `hasMatching` answers whether any entry would run or be reported on a trigger, so a caller can skip building a context for a trigger no action answers.
 
-1. The entry defines `triggers` and the current trigger is in the list.
-2. Otherwise the registration's `metadata.defaultTriggers` includes the current trigger.
+## Debounce
 
-`triggers` on an entry override the defaults. An entry whose `$type` has no registration always matches, so `dispatch` can report the missing handler as a failed result instead of skipping it silently. `hasMatching` answers whether any entry would run or be reported on a trigger, so a caller can skip building a context for a trigger no action answers.
+A trigger item can wait for quiet before its run starts. `debounce` is a number of milliseconds, or `{ wait, maxWait }`; each delay is from 0 to 2147483647, the longest a timer takes, and a larger one is a parse issue:
+
+```json
+{ "id": "draft", "$type": "save", "triggers": [{ "trigger": "change", "debounce": 800 }] }
+```
+
+Each `dispatch` for `change` restarts the wait, and only the newest pending run survives, with the context of the last dispatch. `maxWait` caps the time since the first pending run, so a stream of changes still runs every `maxWait`; there is no separate throttle. The package owns what `debounce` means and exports `debounceSchema` for it, and a domain lets a trigger take it by including it in that trigger's options schema. A debounced item cannot be in a group, because the members of a group share one cancellation: `parseActions` reports it.
+
+A debounced run is detached from the sequence that armed it: its wait starts when the dispatch starts, without waiting for the entries before it, so a `flush` right after sees it even while an earlier entry is still running. The `dispatch` promise does not include it, and its `shouldContinue: false` stops only that run. Its result goes to the `onResults(results, trigger)` option of the dispatcher, unless the run was aborted before it settled. `flush()` starts the pending debounced runs now, for the moment the user moves on (its promise resolves when they settled, so a caller that must not wait for a slow run does not await it, and the entry's lane keeps the order of the runs); `cancel()` drops it and aborts the debounced runs that fired, for work that is thrown away (a plain run follows only the signal of its own dispatch). `cancel()` is also what an owner calls when it ends: the dispatcher holds nothing else to release.
+
+## Lanes and order
+
+The dispatcher keeps one serial lane for each parsed entry, and the runs in one lane never overlap. A plain run waits for the runs asked for before it and none is dropped, so an analytics entry on every change records every change, in order. An immediate item of an entry waits for that entry's run in flight. Lanes belong to the parsed entry object, not to its `id`, because ids are unique only inside one document. A lane exists only while it has work, so the dispatcher does not grow with every lane key. An action that awaits a dispatch reaching its own entry and lane deadlocks, because the inner run waits for the outer one: start such a dispatch with `void`, or give it another `lane`.
+
+A `lane` key passed to `dispatch` splits an entry's lane further: runs with the same key wait for each other and runs with different keys do not, so a domain can pass what a run is about, such as a field's path. A debounced run that fires while an earlier run of the same item is in flight aborts that run's signal, and starts only after it settled, so the order holds even when the action ignores its signal. `accept(item)` on `dispatch` lets a domain refuse a trigger item for its own options before any wait starts, so a refused item neither runs nor restarts a debounce.
 
 ## Context
 

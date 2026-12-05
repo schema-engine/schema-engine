@@ -16,7 +16,7 @@ function parseActions<TConfig extends ActionConfigBase = ActionConfigBase>(
 ): ParseActionsResult<TConfig>;
 
 interface ParseActionsOptions {
-	triggers?: readonly string[];
+	triggers?: Readonly<Record<string, StandardSchemaV1 | null>>;
 }
 
 type ParseActionsResult<TConfig> =
@@ -25,7 +25,7 @@ type ParseActionsResult<TConfig> =
 
 `registry` is a [`NodeLookup`](/docs/registry/api-reference#safeparsenode): a registry of either kind from `@schema-engine/registry` (`createRegistry('Action', [...])` or `createMutableRegistry`), or `{ get, hint? }` over a store of your own. `parseActions` reads only `get($type)` and `hint`.
 
-Validates each entry of a serialized sequence, inner arrays included. The engine checks the keys every entry carries: `id` (a non-empty string), `$type` (a registered one), `enabled` (a boolean when present) and `triggers` (an array of strings when present; each must be in `options.triggers` when that list is given). The remaining keys go to the schema of the registration its `$type` names, which lists the action's own arguments only. `data` holds the entry's base keys merged with what the schema returned, so defaults and transforms apply, and every entry is checked, so two bad entries report two issues.
+Validates each entry of a serialized sequence, inner arrays included. The engine checks the keys every entry carries: `id` (a non-empty string), `$type` (a registered one), `enabled` (a boolean when present) and `triggers` (an array of trigger names or items when present). Each item of `triggers` is checked against `options.triggers`, which maps every trigger name to the Standard Schema of its options, or to `null` for none: a name that is not a key is an issue, and so is an option the trigger's schema does not keep, at that item and option (`[0, 'triggers', 1, 'debounce']`). A name parses to the item `{ trigger }`, so `data` holds items only, and an item with `debounce` inside a group is an issue. Without `options.triggers`, any name is accepted and none takes options. When an entry has no `triggers`, the registration's `defaultTriggers` are checked against the same schemas and normalized the same way (a schema's option defaults and transforms apply), and the parsed entry gets them as its `triggers`; with no defaults it gets `[]`. A parsed entry therefore always has `triggers`, and the dispatcher matches only those. The remaining keys go to the schema of the registration its `$type` names, which lists the action's own arguments only. `data` holds the entry's base keys merged with what the schema returned, so defaults and transforms apply, and every entry is checked, so two bad entries report two issues.
 
 An issue is a Standard Schema issue whose `path` is the index of the entry, the index inside a group when the entry is one, then the path the issue reported: `[1, 0, 'endpoint']`. Each entry is checked with [`safeParseNode`](/docs/registry/api-reference#safeparsenode), so its issues sit where that function puts them: an entry that is not an object is an issue at its own path, and an entry without a string `$type` or with a `$type` no registration answers is an issue at `$type`. An empty group is an issue at its index.
 
@@ -39,7 +39,10 @@ An unregistered `$type` reads `No registration for $type '<type>'. Register it i
 
 ```typescript
 class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
-	constructor(registry: NodeLookup<AnyActionRegistration<TBaseContext, TTrigger>>);
+	constructor(
+		registry: NodeLookup<AnyActionRegistration<TBaseContext, TTrigger>>,
+		options?: ActionDispatcherOptions<TTrigger>,
+	);
 
 	dispatch<TConfig extends ActionConfigBase>(
 		input: ActionDispatchInput<TConfig, TBaseContext, TTrigger>,
@@ -47,11 +50,24 @@ class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 
 	dispatchSync<TConfig extends ActionConfigBase>(input: ActionDispatchInput<TConfig, TBaseContext, TTrigger>): void;
 
-	hasMatching<TConfig extends ActionConfigBase>(actions: ParsedActionSequence<TConfig>, trigger: TTrigger): boolean;
+	hasMatching<TConfig extends ActionConfigBase>(
+		actions: ParsedActionSequence<TConfig>,
+		trigger: TTrigger,
+		accept?: (item: TriggerItem) => boolean,
+	): boolean;
+
+	flush(): Promise<void>;
+	cancel(): void;
+}
+
+interface ActionDispatcherOptions<TTrigger = string> {
+	onResults?: (results: ActionDispatchResult[], trigger: TTrigger) => void | Promise<void>;
 }
 ```
 
 The constructor takes a [`NodeLookup`](/docs/registry/api-reference#safeparsenode) of action registrations, so a `createRegistry('Action', [...])` or `createMutableRegistry` result fits. It calls only `get`, at dispatch time, so a mutable registry may gain actions after the dispatcher is built. `TBaseContext` and `TTrigger` are inferred from the registrations, which fix them through `defineAction<Context, Trigger>()`; a `dispatch` with another context or trigger is a type error. An action whose `$type` has no registration fails with `No handler registered for action type: <type>`, and the log names the action `id` and the registry's `kind`.
+
+Each parsed entry has a serial lane: its runs never overlap, plain runs queue in order and none is dropped. `dispatch` also takes `lane`, a key that splits an entry's lane (runs with different keys do not wait for each other), and `accept(item)`, which decides per trigger item before any wait starts. A trigger item with `debounce` waits for quiet and keeps only its newest pending run; that run is detached from the dispatch, so its result goes to `options.onResults` and not to the promise, and an earlier run of the same item that is in flight is aborted and awaited before the newest starts. `flush()` starts every pending debounced run now, and resolves once they have settled. `cancel()` drops the pending runs and aborts the debounced runs that fired; a plain run follows only the signal of its own dispatch. `cancel()` is all an owner calls when it ends, and the dispatcher stays usable. See [Debounce](/docs/actions/concepts#debounce) and [Lanes and order](/docs/actions/concepts#lanes-and-order).
 
 `dispatch`, `dispatchSync` and `hasMatching` take only parsed actions, so JSON or an object literal does not type-check until `parseActions` has returned it. When `metadata` is provided in the input, `dispatch()` shallow-merges it into `context.metadata` before execution.
 
@@ -122,7 +138,7 @@ interface ActionDispatchInput<
 ```typescript
 interface ActionMetadata<TTrigger = string> extends RegistrationMetadata {
 	icon?: string;
-	defaultTriggers?: readonly TTrigger[];
+	defaultTriggers?: readonly TriggerInput<TTrigger>[];
 	category?: string;
 }
 ```
@@ -130,13 +146,33 @@ interface ActionMetadata<TTrigger = string> extends RegistrationMetadata {
 ## ActionConfigBase
 
 ```typescript
+import type { StandardSchemaV1 } from '@standard-schema/spec';
+
 interface ActionConfigBase<TType extends string = string> {
 	id: string;
 	$type: TType;
 	enabled?: boolean;
-	triggers?: readonly string[];
+	triggers?: readonly TriggerItem[];
 }
+
+interface ActionConfigInput<TType extends string = string> extends Omit<ActionConfigBase<TType>, 'triggers'> {
+	triggers?: readonly TriggerInput[];
+}
+
+interface TriggerItem<TTrigger = string> {
+	readonly trigger: TTrigger;
+	readonly debounce?: Debounce;
+	readonly [option: string]: unknown;
+}
+
+type TriggerInput<TTrigger = string> = TTrigger | TriggerItem<TTrigger>;
+
+type Debounce = number | { readonly wait: number; readonly maxWait?: number };
+
+declare const debounceSchema: StandardSchemaV1<unknown, Debounce>;
 ```
+
+`ActionConfigBase` is what `parseActions` returns: every item of `triggers` is a `TriggerItem`. `ActionConfigInput` is what an author writes, where an item may be a bare name. `debounce` is a delay in milliseconds, or `{ wait, maxWait }` with `maxWait` not below `wait`; `debounceSchema` checks it, and a domain lets a trigger take it by including it in that trigger's options schema.
 
 ## ActionExecutionResult
 
@@ -171,6 +207,14 @@ inside that group. Disabled or nonmatching actions retain their positions in the
 input, even though they produce no result. `cancelled` means an abort error was
 observed after cancellation was requested; the remote side effect may still have
 occurred. Direct callers constructing `ActionRuntimeContext` must provide `signal`.
+
+## isAbortError
+
+```typescript
+declare function isAbortError(error: unknown): boolean;
+```
+
+Whether `error` is an `AbortError`: an object whose `name` is `'AbortError'`, which is what `fetch` rejects with when its signal aborts. It reads the `name` and never `instanceof Error`, which is false for an error made in another realm (an iframe). The dispatcher uses it to give a handler that throws one after cancellation was requested the status `cancelled`. A handler that catches errors itself calls it to rethrow that one when `signal.aborted`, so the run is cancelled and not a failure. A `name` that throws when it is read makes the error no `AbortError`: that rejection is a failed result, and never rejects the dispatch.
 
 ## ActionSequenceEntry, ParsedAction and ParsedActionSequence
 

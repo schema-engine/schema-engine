@@ -42,3 +42,52 @@ export const FormActionTriggerSchema = z.enum([
 ]);
 
 export type FormActionTrigger = z.infer<typeof FormActionTriggerSchema>;
+
+const Delay = z.number().check(z.gte(0), z.lte(2_147_483_647));
+
+/**
+ * The `debounce` option as a form takes it: a delay in milliseconds, or `{ wait, maxWait }`.
+ *
+ * @remarks
+ * `@schema-engine/actions` owns what a debounce means (`debounceSchema` there checks the same values, and a test holds
+ * the two together). This copy is Zod so the same value validates a form and writes its JSON Schema export, which a
+ * Standard Schema of another library cannot do inside a Zod object.
+ */
+export const FormDebounceSchema = z
+	.union([
+		Delay,
+		z
+			.strictObject({ wait: Delay, maxWait: z.optional(Delay) })
+			.check(
+				z.refine(
+					(debounce) => debounce.maxWait === undefined || debounce.maxWait >= debounce.wait,
+					'maxWait must not be below wait.',
+				),
+			),
+	])
+	.check(
+		z.describe(
+			'Milliseconds to wait for quiet before the action runs, or { wait, maxWait } to also run at least every maxWait.',
+		),
+	);
+
+/**
+ * Each form trigger with the schema of its options, or `null` for a trigger that takes none.
+ *
+ * @remarks
+ * The one definition of what a trigger item may carry in a form: `parseOwnerActions` hands it to `parseActions`, which
+ * checks each item against its trigger's schema, and the JSON Schema export writes the items of `triggers` from the same
+ * value. A trigger takes an option by listing it here. Only `form_change` takes one: `debounce`.
+ */
+export const FormActionTriggerOptions: Readonly<Record<FormActionTrigger, z.ZodMiniObject | null>> = {
+	form_mount: null,
+	form_change: z.object({ debounce: z.optional(FormDebounceSchema) }),
+	form_submit: null,
+	form_submit_start: null,
+	form_submit_success: null,
+	form_submit_error: null,
+	form_submit_complete: null,
+	step_change: null,
+	step_enter: null,
+	step_leave: null,
+};

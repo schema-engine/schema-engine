@@ -182,6 +182,8 @@ A workflow can hold entries for several moments. `dispatch` takes a `trigger`, a
 { "id": "refund-receipt", "$type": "sendReceipt", "triggers": ["refund"] }
 ```
 
+A trigger can also be an object, `{ "trigger": "refund", ...options }`, when the domain gives that trigger options. A name is shorthand for the object without options.
+
 An entry with `enabled: false` never runs. `parseActions` checks `enabled` and `triggers` itself, so the registration's schema lists only the action's own arguments.
 
 ## Stops and cancellation

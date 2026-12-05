@@ -196,7 +196,20 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		defaults: collectInitialValues(flattenStepElements(config.steps), defaults),
 		snapshot: options.snapshot,
 	});
-	const dispatcher = new ActionDispatcher<BuilderActionBaseContext, FormActionTrigger>(engine.actions);
+	async function reportResults(
+		results: readonly SubmissionActionResult[],
+		trigger: FormActionTrigger,
+	): Promise<void> {
+		try {
+			await onActionResults?.(results, trigger);
+		} catch (error) {
+			logger.error('Action results callback failed:', loggableError(error));
+		}
+	}
+
+	const dispatcher = new ActionDispatcher<BuilderActionBaseContext, FormActionTrigger>(engine.actions, {
+		onResults: (results, trigger) => reportResults(results, trigger),
+	});
 	const mountedAt = Date.now();
 	const mode = config.navigation ?? 'linear';
 	const firstStep = config.steps[0]?.id ?? '';
@@ -379,11 +392,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	): Promise<SubmissionActionResult[]> {
 		const results = await dispatcher.dispatch({ ...input, signal });
 		if (results.length && !signal.aborted && (reportSubmit || input.trigger !== 'form_submit')) {
-			try {
-				await onActionResults?.(results, input.trigger);
-			} catch (error) {
-				logger.error('Action results callback failed:', loggableError(error));
-			}
+			await reportResults(results, input.trigger);
 		}
 		return results;
 	}
@@ -411,6 +420,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			setProgress(moveProgress(progress, to, completed));
 			return live(op);
 		}
+		void dispatcher.flush();
 		await dispatchTrigger('step_leave');
 		if (!live(op)) return false;
 		setProgress(moveProgress(progress, to, completed));
@@ -595,6 +605,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		}
 
 		setSubmission({ status: 'submitting', failures: NO_FAILURES, submitCount: submission.submitCount });
+		void dispatcher.flush();
 		const { setServerErrors } = result;
 		const { values, declared } = parsed;
 		const { signal } = lifecycleAbort;
@@ -671,6 +682,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		if (current === generation) return;
 		generation = current;
 		revoke();
+		dispatcher.cancel();
 		triggerAbort.abort();
 		triggerAbort = new AbortController();
 		submission = IDLE;
@@ -717,6 +729,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 				mounted = false;
 				stopWatching();
 				stopObserving();
+				void dispatcher.flush();
 				lifecycleAbort.abort();
 				triggerAbort.abort();
 				revoke();

@@ -1,4 +1,4 @@
-import type { ActionConfigBase } from '@schema-engine/actions';
+import type { ActionConfigBase, ActionConfigInput } from '@schema-engine/actions';
 import { expectTypeOf } from 'vitest';
 import * as z from 'zod/mini';
 import type { FormActionConfig } from '@/actions/types';
@@ -18,7 +18,7 @@ expectTypeOf<BuilderActionConfig<'post', typeof Endpoint>['id']>().toEqualTypeOf
 expectTypeOf<FormActionConfig<{ ping: Record<string, never> }>['id']>().toEqualTypeOf<string>();
 expectTypeOf<FormActionConfig<{ post: { endpoint: string } }>>().toExtend<{ endpoint: string; id: string }>();
 
-expectTypeOf<FormAuthoringAction<{ ping: Record<string, never> }>>().toEqualTypeOf<ActionConfigBase<'ping'>>();
+expectTypeOf<FormAuthoringAction<{ ping: Record<string, never> }>>().toEqualTypeOf<ActionConfigInput<'ping'>>();
 expectTypeOf<{ $type: 'post'; id: string; endpoint: string }>().toExtend<
 	FormAuthoringAction<{ post: { endpoint: string } }>
 >();

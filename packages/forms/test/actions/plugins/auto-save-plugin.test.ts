@@ -1,3 +1,4 @@
+import { runInNewContext } from 'node:vm';
 import { describe, test, expect, beforeEach } from 'vitest';
 import type { BuilderActionRuntimeContext } from '@/types';
 import {
@@ -49,11 +50,105 @@ describe('AutoSavePlugin', () => {
 
 			expect(plugin.$type).toBe('auto_save');
 			expect(plugin.schema).toBe(AutoSaveActionSchema);
-			expect(plugin.metadata.defaultTriggers).toEqual(['form_change']);
+			expect(plugin.metadata.defaultTriggers).toEqual([{ trigger: 'form_change', debounce: 800 }]);
 			expect(typeof plugin.execute).toBe('function');
 		});
 	});
 	describe('Action Execution', () => {
+		test('hands the signal of the run to the storage, so a superseded save can stop early', async () => {
+			const received: Array<AbortSignal | undefined> = [];
+			const plugin = autoSavePlugin({
+				storage: {
+					load: () => null,
+					remove: () => {},
+					save: (_key, _data, options) => void received.push(options?.signal),
+				},
+			});
+			const action: AutoSaveAction = { id: 'a', $type: 'auto_save', includeSensitive: false };
+			const context = createMockBuilderContext(action, { formData: { name: 'John' } });
+
+			await plugin.execute(context);
+
+			expect(received).toEqual([context.signal]);
+		});
+
+		test('lets a save that was cancelled surface as a cancellation, and does not report it to onError', async () => {
+			const controller = new AbortController();
+			const errors: string[] = [];
+			const plugin = autoSavePlugin({
+				storage: {
+					load: () => null,
+					remove: () => {},
+					save: (_key, _data, options) =>
+						new Promise<void>((_resolve, reject) => {
+							options?.signal.addEventListener('abort', () =>
+								reject(new DOMException('Aborted', 'AbortError')),
+							);
+						}),
+				},
+				onError: (error) => void errors.push(error),
+			});
+			const action: AutoSaveAction = { id: 'a', $type: 'auto_save', includeSensitive: false };
+			const context = createMockBuilderContext(action, {
+				formData: { name: 'John' },
+				signal: controller.signal,
+			});
+
+			const running = plugin.execute(context);
+			controller.abort();
+
+			await expect(running).rejects.toMatchObject({ name: 'AbortError' });
+			expect(errors).toEqual([]);
+		});
+
+		test('treats an AbortError from another realm as a cancellation too', async () => {
+			const foreign: unknown = runInNewContext("Object.assign(new Error('Aborted'), { name: 'AbortError' })");
+			expect(foreign instanceof Error).toBe(false);
+			const controller = new AbortController();
+			const errors: string[] = [];
+			const plugin = autoSavePlugin({
+				storage: {
+					load: () => null,
+					remove: () => {},
+					save: (_key, _data, options) =>
+						new Promise<void>((_resolve, reject) => {
+							options?.signal.addEventListener('abort', () => reject(foreign));
+						}),
+				},
+				onError: (error) => void errors.push(error),
+			});
+			const action: AutoSaveAction = { id: 'a', $type: 'auto_save', includeSensitive: false };
+			const context = createMockBuilderContext(action, {
+				formData: { name: 'John' },
+				signal: controller.signal,
+			});
+
+			const running = plugin.execute(context);
+			controller.abort();
+
+			await expect(running).rejects.toBe(foreign);
+			expect(errors).toEqual([]);
+		});
+
+		test('still reports an AbortError of a save nobody cancelled', async () => {
+			const errors: string[] = [];
+			const plugin = autoSavePlugin({
+				storage: {
+					load: () => null,
+					remove: () => {},
+					save: () => Promise.reject(new DOMException('Timed out', 'AbortError')),
+				},
+				onError: (error) => void errors.push(error),
+			});
+			const action: AutoSaveAction = { id: 'a', $type: 'auto_save', includeSensitive: false };
+			const context = createMockBuilderContext(action, { formData: { name: 'John' } });
+
+			const result = await plugin.execute(context);
+
+			expect(result.success).toBe(false);
+			expect(errors).toEqual(['Timed out']);
+		});
+
 		test('should execute successful auto-save action', async () => {
 			const plugin = autoSavePlugin({ storage: mockStorage });
 

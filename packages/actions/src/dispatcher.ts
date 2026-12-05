@@ -5,10 +5,13 @@ import type {
 	ActionExecutionResult,
 	ActionSequenceEntry,
 	AnyActionRegistration,
+	Debounce,
 	ParsedAction,
 	ParsedActionSequence,
+	TriggerItem,
 } from './types.js';
 import type { NodeLookup } from '@schema-engine/registry';
+import { resolveDebounce } from './debounce.js';
 import { loggableError, logger } from './logger.js';
 
 type MetadataContext = { metadata?: Record<string, unknown> };
@@ -21,12 +24,90 @@ function isGroup<T extends ActionConfigBase>(entry: ActionSequenceEntry<T>): ent
 	return Array.isArray(entry);
 }
 
-function isCancellation(error: unknown, signal: AbortSignal): boolean {
-	return signal.aborted && error instanceof Error && error.name === 'AbortError';
+/**
+ * Whether `error` is an `AbortError`, which is what `fetch` and a cancelled `AbortSignal` reject with.
+ *
+ * @remarks
+ * Read by `name` on any object and never by `instanceof Error`, which is false for an error created in another realm
+ * (an iframe, a `vm` context). A dispatcher reports an action that throws one after its signal aborted as `cancelled`; an
+ * action that catches errors itself calls this to rethrow that one, so it is cancelled and not a failure. A `name` that
+ * throws when it is read (an accessor, a proxy) makes the error no `AbortError`, so a hostile rejection is reported as the
+ * failure it is and never rejects the dispatch.
+ */
+export function isAbortError(error: unknown): boolean {
+	if (typeof error !== 'object' || error === null) return false;
+	try {
+		return 'name' in error && error.name === 'AbortError';
+	} catch {
+		return false;
+	}
 }
 
-type ActionMatch<TBaseContext, TTrigger> =
-	{ runs: false } | { runs: true; registration: AnyActionRegistration<TBaseContext, TTrigger> | undefined };
+function isCancellation(error: unknown, signal: AbortSignal): boolean {
+	return signal.aborted && isAbortError(error);
+}
+
+type ActionMatch = { runs: false } | { runs: true; item: TriggerItem };
+
+/** What the dispatcher tells its owner about the runs it detached from their dispatch. */
+export interface ActionDispatcherOptions<TTrigger = string> {
+	/**
+	 * Receives the result of each debounced run when it settles.
+	 *
+	 * @remarks
+	 * A debounced run is detached from the `dispatch` that armed it, so its result cannot be in that promise. A run that was
+	 * aborted before it settled (superseded, cancelled, or cut off by the signal of its dispatch) reports nothing.
+	 */
+	onResults?: (results: ActionDispatchResult[], trigger: TTrigger) => void | Promise<void>;
+}
+
+/**
+ * The runs of one entry and lane key, one at a time.
+ *
+ * @remarks
+ * A lane exists only while it has work: {@link ActionDispatcher} drops it from its entry's map once nothing is queued,
+ * pending or in flight, so the map does not grow with every lane key a caller uses (field paths, array rows).
+ */
+interface Lane {
+	/** The entry's map of lanes, and the key this lane has in it. */
+	readonly owner: Map<string, Lane>;
+	readonly key: string;
+	readonly queue: Array<() => Promise<void>>;
+	running: boolean;
+	/** The run in flight; `source` names the debounced item that started it, and is undefined for a plain run. */
+	active?: { readonly controller: AbortController; readonly source: string | undefined };
+	/** Debounced runs that fired and wait their turn, by source: a newer fire supersedes the older. */
+	readonly queued: Map<string, QueuedRun>;
+	/** Debounced runs whose wait has not ended, by source. */
+	readonly pending: Map<string, PendingRun>;
+}
+
+interface QueuedRun {
+	readonly controller: AbortController;
+	/** Frees the run from the signal of the dispatch that armed it. */
+	detach: () => void;
+}
+
+interface PendingRun {
+	readonly firstAt: number;
+	/** Drops the run without running it, and lets its lane go when that was all it held. */
+	cancel: () => void;
+	/** Drops the run without running it and keeps its lane, for the caller that goes on to use it. */
+	drop: () => void;
+	/** Starts the run now. `detach` frees it from the signal of the dispatch that armed it. */
+	fire: (detach: boolean) => Promise<void>;
+}
+
+/** What a debounced run needs once its wait ends, captured from the dispatch that armed it. */
+interface DebouncedRun<TBaseContext, TTrigger> {
+	readonly action: ParsedAction;
+	readonly registration: AnyActionRegistration<TBaseContext, TTrigger>;
+	readonly trigger: TTrigger;
+	readonly context: TBaseContext;
+	readonly triggeredBy: ActionConfigBase | undefined;
+	readonly sequenceIndex: number;
+	readonly outer: AbortSignal | undefined;
+}
 
 /**
  * Dispatches actions in sequence, allowing groups to execute concurrently.
@@ -34,25 +115,84 @@ type ActionMatch<TBaseContext, TTrigger> =
  * @remarks
  * The registry is any {@link NodeLookup}: a `createRegistry` or `createMutableRegistry` result from
  * `@schema-engine/registry`, or `{ get }` over a store of your own. The context and trigger types are inferred from the
- * registrations, which fix them through `defineAction<Context, Trigger>()`. The dispatcher calls only `get`, at
- * dispatch time, so a mutable registry may gain registrations after the dispatcher is built.
+ * registrations, which fix them through `defineAction<Context, Trigger>()`. The dispatcher calls only `get`, when
+ * each run starts, so a mutable registry may gain or replace registrations after the dispatcher is built, also by an
+ * earlier action of the same sequence.
+ *
+ * The dispatcher holds state for the one reason that order needs it. Each parsed entry has a serial lane, and so has each
+ * `lane` key a caller passes beside it: runs in one lane never overlap and start in the order they were asked for, so a
+ * run that ignores its signal still finishes before the next starts. A trigger item with `debounce` waits for quiet in
+ * a timer the dispatcher owns; see {@link ActionDispatcher.flush} and {@link ActionDispatcher.cancel}. Nothing else needs
+ * ending: a lane lives only while it has work, so when its owner ends the dispatcher calls `cancel` and is let go.
  */
 export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
-	constructor(private readonly registry: NodeLookup<AnyActionRegistration<TBaseContext, TTrigger>>) {}
+	private readonly lanes = new WeakMap<object, Map<string, Lane>>();
+	/** The lanes that run or hold a queued run, so `cancel` can reach them. */
+	private readonly busy = new Set<Lane>();
+	/** Every debounced run still waiting, so `flush` and `cancel` can reach them. */
+	private readonly waiting = new Set<PendingRun>();
 
+	constructor(
+		private readonly registry: NodeLookup<AnyActionRegistration<TBaseContext, TTrigger>>,
+		private readonly options: ActionDispatcherOptions<TTrigger> = {},
+	) {}
+
+	/**
+	 * Runs the entries that answer `trigger`, in sequence, and resolves to their results.
+	 *
+	 * @remarks
+	 * An entry's run starts in its lane: it waits for the entry's earlier runs, and an immediate item never overtakes one in
+	 * flight. A debounced item (`debounce` on the item that matched) arms a timer and keeps only its newest pending run; the
+	 * run is not part of the sequence, so it adds no result and its `shouldContinue: false` stops only itself. Its timer is
+	 * armed when the dispatch starts, before any earlier entry is awaited, so a `flush` right after sees it even while an
+	 * earlier entry is still running; a plain entry waits for the entries before it. When it
+	 * fires while a run it started earlier is in flight, that run's signal is aborted and the newest starts after it settled.
+	 * A member of a group is never debounced: it runs at once, since members share one cancellation.
+	 *
+	 * An action that awaits a dispatch reaching its own entry and lane deadlocks: runs of one lane never overlap, so the
+	 * inner run waits for the outer run, which waits for it. Do not await such a dispatch from a handler; start it with
+	 * `void`, give it another `lane`, or let its entry answer another trigger.
+	 */
 	async dispatch<TConfig extends ActionConfigBase>({
 		actions,
 		trigger,
 		context,
 		metadata,
 		triggeredBy,
+		lane: laneKey = '',
+		accept,
 		signal: outer,
 	}: ActionDispatchInput<TConfig, TBaseContext, TTrigger>): Promise<ActionDispatchResult[]> {
-		if (!actions?.length) return [];
+		if (!actions?.length || outer?.aborted) return [];
 		const enhancedContext = metadata ? this.mergeMetadata(context, metadata) : context;
 		const results: ActionDispatchResult[] = [];
+		const detached = new Set<number>();
+		const matches = actions.map((entry) =>
+			(isGroup(entry) ? entry : [entry]).map((action) => this.match(action, trigger, accept)),
+		);
+		for (const [sequenceIndex, entry] of actions.entries()) {
+			if (isGroup(entry)) continue;
+			const match = matches[sequenceIndex]![0]!;
+			const registration = this.registry.get(entry.$type);
+			if (!match.runs || !registration || match.item.debounce === undefined) continue;
+			detached.add(sequenceIndex);
+			this.arm(
+				this.laneOf(entry, laneKey),
+				{
+					action: entry,
+					registration,
+					trigger,
+					context: enhancedContext,
+					triggeredBy,
+					sequenceIndex,
+					outer,
+				},
+				match.item.debounce,
+			);
+		}
 		for (const [sequenceIndex, entry] of actions.entries()) {
 			if (outer?.aborted) break;
+			if (detached.has(sequenceIndex)) continue;
 			const controller = new AbortController();
 			const abortWithOuter = () => controller.abort(outer?.reason);
 			outer?.addEventListener('abort', abortWithOuter, { once: true });
@@ -60,9 +200,9 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 				action: ParsedAction<TConfig>,
 				groupIndex?: number,
 			): Promise<ActionDispatchResult | undefined> => {
-				const match = this.match(action, trigger);
+				const match = matches[sequenceIndex]![groupIndex ?? 0]!;
 				if (!match.runs) return undefined;
-				const { registration } = match;
+				const registration = this.registry.get(action.$type);
 				if (!registration) {
 					const error = `No handler registered for action type: ${action.$type}`;
 					logger.error(error, {
@@ -80,45 +220,20 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 						shouldContinue: true,
 					};
 				}
-				let result: ActionExecutionResult;
-				let cancelled = false;
-				let threwNonError = false;
-				try {
-					result = await registration.execute({
-						...enhancedContext,
-						config: action,
-						trigger,
-						signal: controller.signal,
-						...(triggeredBy ? { triggeredBy } : {}),
-					});
-				} catch (error) {
-					cancelled = isCancellation(error, controller.signal);
-					threwNonError = !(error instanceof Error);
-					result = {
-						success: false,
-						error: error instanceof Error ? error.message : String(error),
-						cause: error,
-						shouldContinue: true,
-					};
-				}
-				const cancellationRequested = controller.signal.aborted;
-				if (!result.success && result.shouldContinue === false) controller.abort();
-				if (!result.success) {
-					logger.warn(`Action ${action.id} failed`, {
-						actionId: action.id,
-						$type: action.$type,
-						error: threwNonError ? 'The action threw a non-Error value' : result.error,
-						...(result.cause instanceof Error ? { cause: result.cause } : {}),
-					});
-				}
-				return {
-					...result,
-					actionId: action.id,
-					sequenceIndex,
-					...(groupIndex === undefined ? {} : { groupIndex }),
-					status: cancelled ? 'cancelled' : result.success ? 'succeeded' : 'failed',
-					cancellationRequested,
-				};
+				const lane = this.laneOf(action, laneKey);
+				return this.enqueue(lane, async () => {
+					if (controller.signal.aborted) return undefined;
+					return this.within(lane, controller, undefined, () =>
+						this.execute(action, registration, {
+							trigger,
+							context: enhancedContext,
+							triggeredBy,
+							controller,
+							sequenceIndex,
+							groupIndex,
+						}),
+					);
+				});
 			};
 			let groupResults: Array<ActionDispatchResult | undefined>;
 			try {
@@ -134,34 +249,284 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 	}
 
 	/**
+	 * Starts every pending debounced run now, and resolves once they have settled and reported.
+	 *
+	 * @remarks
+	 * For the moment the user moves on, such as leaving a step. It starts the runs and does not wait for them unless the
+	 * caller awaits the promise: a caller that must not be blocked by a slow run calls it with `void`, and the entry's lane
+	 * still keeps the order of the runs. A flushed run no longer follows the signal of the dispatch
+	 * that armed it, so that signal's abort does not cut it off; {@link ActionDispatcher.cancel} still does. Each run starts
+	 * in its lane, so it waits for the run in flight there. The same holds for a debounced run that had already fired and
+	 * waits in its lane behind a run in flight: flush frees it from its dispatch signal too, so it is not lost when the
+	 * dispatch ends before the run in flight settles.
+	 */
+	flush(): Promise<void> {
+		for (const lane of this.busy) for (const queued of lane.queued.values()) queued.detach();
+		return Promise.all(Array.from(this.waiting, (pending) => pending.fire(true))).then(() => undefined);
+	}
+
+	/**
+	 * Drops every pending debounced run and aborts the debounced runs that fired, in flight or queued.
+	 *
+	 * @remarks
+	 * For work that is thrown away, such as a reset. It reaches only the runs the dispatcher detached from their dispatch:
+	 * a plain run belongs to its `dispatch`, so it follows that dispatch's `signal` and nothing else, and a caller that
+	 * throws its sequences away aborts their signals too. The dispatcher stays usable. When its owner ends, `cancel` is
+	 * all there is to call: a lane lives only while it has work, and the rest is left to garbage collection.
+	 */
+	cancel(): void {
+		for (const pending of Array.from(this.waiting)) pending.cancel();
+		for (const lane of this.busy) {
+			if (lane.active?.source !== undefined) lane.active.controller.abort();
+			for (const { controller } of lane.queued.values()) controller.abort();
+		}
+	}
+
+	/**
 	 * Whether `dispatch` would run, or report a missing handler for, at least one of the actions on this trigger.
 	 *
 	 * @remarks
 	 * Lets a caller skip building a context for a trigger no action answers. It checks the same conditions
-	 * `dispatch` does, so the two cannot disagree.
+	 * `dispatch` does, so the two cannot disagree: pass the same `accept`.
 	 */
-	hasMatching<TConfig extends ActionConfigBase>(actions: ParsedActionSequence<TConfig>, trigger: TTrigger): boolean {
+	hasMatching<TConfig extends ActionConfigBase>(
+		actions: ParsedActionSequence<TConfig>,
+		trigger: TTrigger,
+		accept?: (item: TriggerItem) => boolean,
+	): boolean {
 		return actions.some((entry) =>
-			isGroup(entry) ? entry.some((action) => this.match(action, trigger).runs) : this.match(entry, trigger).runs,
+			isGroup(entry)
+				? entry.some((action) => this.match(action, trigger, accept).runs)
+				: this.match(entry, trigger, accept).runs,
 		);
 	}
 
 	/**
 	 * @remarks
-	 * An action of an unregistered type always matches, so `dispatch` can report the missing handler. The
-	 * registration it looked up comes back so `dispatch` does not look it up again.
+	 * A parsed entry carries its own trigger items, so only they are matched. An action of an unregistered type that lists
+	 * no triggers always matches, so `dispatch` can report the missing handler. The item that matched comes back so
+	 * `dispatch` does not ask `accept` again. The registration does not: it is looked up when the run starts, since an
+	 * earlier action of the sequence may have replaced it in a mutable registry.
 	 */
-	private match(action: ActionConfigBase, trigger: TTrigger): ActionMatch<TBaseContext, TTrigger> {
+	private match(action: ParsedAction, trigger: TTrigger, accept?: (item: TriggerItem) => boolean): ActionMatch {
 		if (action.enabled === false) return { runs: false };
-		if (action.triggers !== undefined && !action.triggers.some((candidate) => candidate === trigger)) {
-			return { runs: false };
-		}
 		const registration = this.registry.get(action.$type);
-		const implicit = action.triggers === undefined;
-		if (implicit && registration && !(registration.metadata.defaultTriggers ?? []).includes(trigger)) {
-			return { runs: false };
+		const item =
+			!registration && action.triggers.length === 0
+				? { trigger: String(trigger) }
+				: action.triggers.find((candidate) => candidate.trigger === trigger);
+		if (!item || (accept && !accept(item))) return { runs: false };
+		return { runs: true, item };
+	}
+
+	private laneOf(action: object, key: string): Lane {
+		let byKey = this.lanes.get(action);
+		if (!byKey) {
+			byKey = new Map();
+			this.lanes.set(action, byKey);
 		}
-		return { runs: true, registration };
+		let lane = byKey.get(key);
+		if (!lane) {
+			lane = { owner: byKey, key, queue: [], running: false, queued: new Map(), pending: new Map() };
+			byKey.set(key, lane);
+		}
+		return lane;
+	}
+
+	/** Queues `job` behind the lane's earlier runs, and starts it at once when the lane is idle. */
+	private enqueue<T>(lane: Lane, job: () => Promise<T>): Promise<T> {
+		return new Promise<T>((resolve, reject) => {
+			lane.queue.push(async () => {
+				try {
+					resolve(await job());
+				} catch (error) {
+					reject(error);
+				}
+			});
+			void this.drain(lane);
+		});
+	}
+
+	private async drain(lane: Lane): Promise<void> {
+		if (lane.running) return;
+		lane.running = true;
+		this.busy.add(lane);
+		try {
+			for (let next = lane.queue.shift(); next; next = lane.queue.shift()) await next();
+		} finally {
+			lane.running = false;
+			this.busy.delete(lane);
+			this.release(lane);
+		}
+	}
+
+	/** Forgets a lane that has no queued, pending or active run, so a later run makes a new one. */
+	private release(lane: Lane): void {
+		const idle =
+			!lane.running &&
+			lane.active === undefined &&
+			lane.queue.length === 0 &&
+			lane.queued.size === 0 &&
+			lane.pending.size === 0;
+		if (idle && lane.owner.get(lane.key) === lane) lane.owner.delete(lane.key);
+	}
+
+	private async within<T>(
+		lane: Lane,
+		controller: AbortController,
+		source: string | undefined,
+		work: () => Promise<T>,
+	): Promise<T> {
+		lane.active = { controller, source };
+		try {
+			return await work();
+		} finally {
+			lane.active = undefined;
+		}
+	}
+
+	/** Waits for quiet, then runs only the newest of the item's runs; `maxWait` caps the time since the first. */
+	private arm<TConfig extends ActionConfigBase>(
+		lane: Lane,
+		run: DebouncedRun<TBaseContext, TTrigger> & { action: ParsedAction<TConfig> },
+		debounce: Debounce,
+	): void {
+		const { outer } = run;
+		if (outer?.aborted) {
+			this.release(lane);
+			return;
+		}
+		const source = String(run.trigger);
+		const earlier = lane.pending.get(source);
+		const firstAt = earlier?.firstAt ?? Date.now();
+		earlier?.drop();
+		const { wait, maxWait } = resolveDebounce(debounce);
+		const delay = maxWait === undefined ? wait : Math.max(0, Math.min(wait, firstAt + maxWait - Date.now()));
+		const timer = setTimeout(() => void pending.fire(false), delay);
+		const onAbort = () => pending.cancel();
+		outer?.addEventListener('abort', onAbort, { once: true });
+		const pending: PendingRun = {
+			firstAt,
+			cancel: () => {
+				pending.drop();
+				this.release(lane);
+			},
+			drop: () => {
+				clearTimeout(timer);
+				outer?.removeEventListener('abort', onAbort);
+				this.waiting.delete(pending);
+				if (lane.pending.get(source) === pending) lane.pending.delete(source);
+			},
+			fire: (detach) => {
+				pending.drop();
+				return this.start(lane, source, run, detach);
+			},
+		};
+		lane.pending.set(source, pending);
+		this.waiting.add(pending);
+	}
+
+	/** Starts a debounced run in its lane, superseding the run of the same item in flight or queued, and reports its result. */
+	private async start(
+		lane: Lane,
+		source: string,
+		run: DebouncedRun<TBaseContext, TTrigger>,
+		detach: boolean,
+	): Promise<void> {
+		const { outer, trigger } = run;
+		const controller = new AbortController();
+		const abortWithOuter = () => controller.abort(outer?.reason);
+		const detachFromOuter = () => outer?.removeEventListener('abort', abortWithOuter);
+		if (!detach && outer) {
+			if (outer.aborted) {
+				this.release(lane);
+				return;
+			}
+			outer.addEventListener('abort', abortWithOuter, { once: true });
+		}
+		const queued: QueuedRun = { controller, detach: detachFromOuter };
+		lane.queued.get(source)?.controller.abort();
+		lane.queued.set(source, queued);
+		if (lane.active?.source === source) lane.active.controller.abort();
+		let result: ActionDispatchResult | undefined;
+		try {
+			result = await this.enqueue(lane, async () => {
+				if (lane.queued.get(source) === queued) lane.queued.delete(source);
+				if (controller.signal.aborted) return undefined;
+				return this.within(lane, controller, source, () =>
+					this.execute(run.action, run.registration, { ...run, controller }),
+				);
+			});
+		} finally {
+			detachFromOuter();
+			if (lane.queued.get(source) === queued) lane.queued.delete(source);
+		}
+		if (!result || result.cancellationRequested || !this.options.onResults) return;
+		try {
+			await this.options.onResults([result], trigger);
+		} catch (error) {
+			logger.error('onResults failed:', loggableError(error));
+		}
+	}
+
+	private async execute(
+		action: ParsedAction,
+		registration: AnyActionRegistration<TBaseContext, TTrigger>,
+		{
+			trigger,
+			context,
+			triggeredBy,
+			controller,
+			sequenceIndex,
+			groupIndex,
+		}: {
+			trigger: TTrigger;
+			context: TBaseContext;
+			triggeredBy: ActionConfigBase | undefined;
+			controller: AbortController;
+			sequenceIndex: number;
+			groupIndex?: number | undefined;
+		},
+	): Promise<ActionDispatchResult> {
+		let result: ActionExecutionResult;
+		let cancelled = false;
+		let threwNonError = false;
+		try {
+			result = await registration.execute({
+				...context,
+				config: action,
+				trigger,
+				signal: controller.signal,
+				...(triggeredBy ? { triggeredBy } : {}),
+			});
+		} catch (error) {
+			cancelled = isCancellation(error, controller.signal);
+			threwNonError = !(error instanceof Error);
+			result = {
+				success: false,
+				error: error instanceof Error ? error.message : String(error),
+				cause: error,
+				shouldContinue: true,
+			};
+		}
+		const cancellationRequested = controller.signal.aborted;
+		if (!result.success && result.shouldContinue === false) controller.abort();
+		if (!result.success) {
+			logger.warn(`Action ${action.id} failed`, {
+				actionId: action.id,
+				$type: action.$type,
+				error: threwNonError ? 'The action threw a non-Error value' : result.error,
+				...(result.cause instanceof Error ? { cause: result.cause } : {}),
+			});
+		}
+		return {
+			...result,
+			actionId: action.id,
+			sequenceIndex,
+			...(groupIndex === undefined ? {} : { groupIndex }),
+			status: cancelled ? 'cancelled' : result.success ? 'succeeded' : 'failed',
+			cancellationRequested,
+		};
 	}
 
 	/** @remarks Best-effort dispatch never rejects to its caller. */

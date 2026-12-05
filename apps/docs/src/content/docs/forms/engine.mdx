@@ -59,7 +59,7 @@ Duplicate `$type` values follow last-wins semantics, with no warning, so `[...de
 
 ### What the engine registers
 
-`createFormEngine` builds one read-only registry per kind, from the lists you pass, and the engine exposes them as `engine.elements`, `engine.recipes`, `engine.actions` and `engine.validations`. Each has `get($type)`, `has($type)`, `all()`, `keys()`, `size` and `kind`, and `all()` and `keys()` return frozen arrays. `engine.actions` goes straight to `new ActionDispatcher(engine.actions)` and `parseActions(engine.actions, input)`:
+`createFormEngine` builds one read-only registry per kind, from the lists you pass, and the engine exposes them as `engine.elements`, `engine.recipes`, `engine.actions` and `engine.validations`. Each has `get($type)`, `has($type)`, `all()`, `keys()`, `size` and `kind`, and `all()` and `keys()` return frozen arrays. `engine.actions` goes straight to `new ActionDispatcher(engine.actions)`. The actions of a form are parsed by `engine.validateForm`, which checks each trigger item against the options its trigger takes (`debounce` on `form_change`); `parseActions` over `engine.actions` without the trigger options of a form refuses an `auto_save` entry, since its default `form_change` item carries a `debounce`, so leave that to the form:
 
 | You pass                        | Registry label | Registration                               | Metadata entry id |
 | ------------------------------- | -------------- | ------------------------------------------ | ----------------- |

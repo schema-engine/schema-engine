@@ -1,12 +1,21 @@
 import * as z from 'zod/mini';
+import { isAbortError } from '@schema-engine/actions';
 import type { BuilderActionRuntimeContext, BuilderActionRegistration, BuilderActionConfig } from '../../types/index.js';
 
 /**
  * Storage Interface for Auto-Save Plugin
  */
 export interface AutoSaveStorage {
-	/** Save form data to storage */
-	save: (key: string, data: unknown) => Promise<void> | void;
+	/**
+	 * Save form data to storage.
+	 *
+	 * @remarks
+	 * `options.signal` aborts when a newer save of the same entry supersedes this one, or when the form is reset, so a
+	 * remote save can stop early. A storage that ignores it is still safe: the next save starts only after this one settled.
+	 * A save that stops because of the signal may reject with an `AbortError`, as `fetch` does: the action rethrows it, so
+	 * the dispatcher reports the run as cancelled, and it reaches neither `onError` nor the failed results.
+	 */
+	save: (key: string, data: unknown, options?: { signal: AbortSignal }) => Promise<void> | void;
 	/** Load form data from storage, synchronously or as a promise. */
 	load: (key: string) => unknown;
 	/** Remove form data from storage */
@@ -90,7 +99,7 @@ export function autoSavePlugin(
 				);
 			}
 
-			await storage.save(storageKey, dataToSave);
+			await storage.save(storageKey, dataToSave, { signal: context.signal });
 
 			if (config.onSave) {
 				await config.onSave(dataToSave, context);
@@ -102,6 +111,7 @@ export function autoSavePlugin(
 				shouldContinue: true,
 			};
 		} catch (error) {
+			if (context.signal.aborted && isAbortError(error)) throw error;
 			const errorMessage = error instanceof Error ? error.message : 'Failed to auto-save';
 
 			if (config.onError) {
@@ -123,7 +133,7 @@ export function autoSavePlugin(
 			name: 'Auto Save',
 			description: 'Automatically save form data to storage',
 			icon: 'save',
-			defaultTriggers: ['form_change'],
+			defaultTriggers: [{ trigger: 'form_change', debounce: 800 }],
 		},
 		execute: handler,
 	};
