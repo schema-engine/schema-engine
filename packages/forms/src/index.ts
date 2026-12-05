@@ -196,7 +196,7 @@ export type {
 	ValidationRegistry,
 	ValidationRegistryOptions,
 } from './schemas/validation/validation-registry.js';
-export type { BuilderActionBaseContext, BuilderActionRuntimeContext } from './types/actions.js';
+export type { BuilderActionBaseContext, BuilderActionRuntimeContext, FormActionField } from './types/actions.js';
 export { defineInput, defineStatic } from './types/define-element.js';
 export type { ElementRenderProps } from './types/define-element.js';
 export type { ElementMetadata } from './types/metadata.js';
