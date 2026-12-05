@@ -80,6 +80,22 @@ describe('form_reset', () => {
 		expect(onChange).not.toHaveBeenCalled();
 	});
 
+	test('onChange never reports an edit that a form_change action discarded by resetting synchronously', async () => {
+		const onChange = vi.fn();
+		const { runtime } = setup({
+			actions: [{ $type: 'reset_now', id: 'undo', triggers: ['form_change'] }],
+			defaults: { name: 'Ada', contacts: [{ email: 'a' }] },
+			onChange,
+		});
+
+		runtime.container.setValue('name', 'Grace');
+		await tick();
+
+		const reported = onChange.mock.calls.map(([values]) => (values as { name: string }).name);
+		expect(reported).not.toContain('Grace');
+		expect(runtime.container.getValue('name')).toBe('Ada');
+	});
+
 	test('a runtime subscriber that blurs a field while the reset is announced does not make the reset a form_change', async () => {
 		const onChange = vi.fn();
 		const { runtime, ran } = setup({
@@ -183,6 +199,15 @@ describe('the changed paths of form_change', () => {
 		await vi.waitFor(() => expect(ran('on-change')).toHaveLength(2));
 
 		expect(ran('on-change').map((run) => run.changed)).toEqual([['address.line2'], ['address.line1']]);
+	});
+
+	test('an object added as a whole is listed itself, and not its keys', async () => {
+		const { runtime, ran } = setup({ actions: [probe('on-change', ['form_change'])] });
+
+		runtime.container.setValue('address.line2', 'b');
+		await vi.waitFor(() => expect(ran('on-change')).toHaveLength(1));
+
+		expect(ran('on-change')[0]?.changed).toEqual(['address']);
 	});
 
 	test('is absent from the context of every other trigger', async () => {
@@ -295,6 +320,41 @@ describe('form_submit_invalid', () => {
 		expect(ran('on-invalid').map((run) => run.invalid)).toEqual([['email']]);
 	});
 
+	test('runs the actions of the step that refused, with its own context, when a listener of the refusal resets the form to the first step', async () => {
+		const { runtime, ran } = setup({
+			actions: [],
+			steps: [
+				{
+					id: 'one',
+					title: 'One',
+					elements: [{ $type: 'text', name: 'email' }],
+					actions: [probe('first-invalid', ['form_submit_invalid'])],
+				},
+				{
+					id: 'two',
+					title: 'Two',
+					elements: [{ $type: 'text', name: 'other', rules: [{ $type: 'required' }] }],
+					actions: [probe('last-invalid', ['form_submit_invalid'])],
+				},
+			],
+			defaults: { email: 'a' },
+		});
+		expect(await runtime.next()).toBe('moved');
+		let reset = false;
+		runtime.subscribe(() => {
+			if (reset || runtime.getSnapshot().submission.submitCount === 0) return;
+			reset = true;
+			runtime.container.reset();
+		});
+
+		await runtime.submit();
+		await tick();
+
+		expect(reset).toBe(true);
+		expect(ran('first-invalid')).toEqual([]);
+		expect(ran('last-invalid').map((run) => run.invalid)).toEqual([['other']]);
+	});
+
 	test('does not fire for a submit that passed, and fires again for each refused attempt', async () => {
 		const { runtime, ran } = setup({ actions: invalidActions, steps: lastStep, defaults: {} });
 
@@ -367,8 +427,8 @@ describe('step_invalid', () => {
 		expect(ran('on-invalid')).toEqual([]);
 	});
 
-	test('reports the paths that refused a jump even when an action of the step it lands on fixes them', async () => {
-		const { runtime, ran } = setup({
+	test('reports the paths that refused a jump, and focuses none of them, when an action of the step it lands on fixes them', async () => {
+		const { runtime, ran, host } = setup({
 			actions: [probe('on-step-invalid', ['step_invalid'])],
 			steps: [
 				{ id: 'one', title: 'One', elements: [{ $type: 'text', name: 'name' }] },
@@ -392,6 +452,7 @@ describe('step_invalid', () => {
 
 		expect(runtime.getSnapshot().current).toBe('two');
 		expect(ran('on-step-invalid').map((run) => run.invalid)).toEqual([['phone']]);
+		expect(host.focus).not.toHaveBeenCalled();
 	});
 
 	test('fires nothing for a move that validation allowed', async () => {
@@ -541,4 +602,69 @@ describe('form_mount after an unmount', () => {
 
 		expect(held.filter((entry) => entry.endedAborted === false)).toHaveLength(1);
 	});
+
+	test('runs again only the action an unmount kept from starting, not the group whose handlers returned', async () => {
+		const { runtime, runs, hooks } = setup({
+			actions: [
+				[probe('a', ['form_mount']), { $type: 'unmount_now', id: 'b', triggers: ['form_mount'] }],
+				probe('c', ['form_mount']),
+			],
+			mount: false,
+		});
+		hooks.unmount = runtime.mount();
+		await tick();
+		expect(runs.map((run) => run.id)).toEqual(['a', 'b']);
+
+		runtime.mount();
+		await tick();
+
+		expect(runs.map((run) => run.id)).toEqual(['a', 'b', 'c']);
+	});
+
+	test('runs again only the second of two form_mount actions that share an id, when the unmount came after the first returned', async () => {
+		const { runtime, runs, hooks } = setup({
+			actions: [
+				{ $type: 'unmount_now', id: 'shared', triggers: ['form_mount'] },
+				probe('shared', ['form_mount']),
+			],
+			mount: false,
+		});
+		hooks.unmount = runtime.mount();
+		await tick();
+		expect(runs).toHaveLength(1);
+
+		runtime.mount();
+		await tick();
+
+		expect(runs).toHaveLength(2);
+	});
+
+	test('does not run again an action whose handler returned before the unmount was processed', async () => {
+		const { runtime, runs, hooks } = setup({
+			actions: [probe('a', ['form_mount']), { $type: 'unmount_now', id: 'b', triggers: ['form_mount'] }],
+			mount: false,
+		});
+		hooks.unmount = runtime.mount();
+		await tick();
+		runtime.mount();
+		await tick();
+
+		expect(runs.map((run) => run.id)).toEqual(['a', 'b']);
+	});
+
+	test.each(Array.from({ length: 16 }, (_, depth) => depth))(
+		'runs once when the unmount comes %i microtasks after the form_mount dispatch started, whether or not its actions had finished',
+		async (depth) => {
+			const { runtime, runs } = setup({ actions: [probe('prefill', ['form_mount'])], mount: false });
+			const stop = runtime.mount();
+			let chain = Promise.resolve();
+			for (let step = 0; step < depth; step += 1) chain = chain.then(() => undefined);
+			await chain;
+			stop();
+			runtime.mount();
+			await tick();
+
+			expect(runs.map((run) => run.id)).toEqual(['prefill']);
+		},
+	);
 });

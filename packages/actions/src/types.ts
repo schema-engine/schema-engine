@@ -132,12 +132,23 @@ export interface ActionExecutionResult<TData = unknown> {
 	shouldContinue?: boolean;
 }
 
-/** An action result annotated by the dispatcher for correlation with its configuration. */
+/**
+ * An action result annotated by the dispatcher for correlation with its configuration.
+ *
+ * @remarks
+ * `status` tells whether the action ran to its end: `succeeded` and `failed` are what the handler returned, and a handler
+ * that returned has run whatever `cancellationRequested` says. `cancelled` is a handler that threw an `AbortError` after
+ * its signal aborted. `skipped` is an action the dispatch's `signal` aborted before it started: the handler never ran, and
+ * the result is a stand-in with `success: false` and `shouldContinue: true`. A caller that must run again what an abort cut
+ * off runs again the `cancelled` and `skipped` results, and nothing else. An action that does not match the trigger, a
+ * disabled one, one that a `shouldContinue: false` stopped, and a debounced run have no result, and a dispatch whose
+ * signal is aborted when it is called matches nothing, asks no `accept` and resolves to `[]`.
+ */
 export type ActionDispatchResult<TData = unknown> = ActionExecutionResult<TData> & {
 	actionId: string;
 	sequenceIndex: number;
 	groupIndex?: number;
-	status: 'succeeded' | 'failed' | 'cancelled';
+	status: 'succeeded' | 'failed' | 'cancelled' | 'skipped';
 	cancellationRequested: boolean;
 };
 

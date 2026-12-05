@@ -87,6 +87,47 @@ export function defaultNavigate(url: string): void {
 	if (typeof globalThis.location !== 'undefined') globalThis.location.assign(url);
 }
 
+function isGroup<TEntry>(entry: TEntry | readonly TEntry[]): entry is readonly TEntry[] {
+	return Array.isArray(entry);
+}
+
+/**
+ * The entries of `actions` that still hold an action in `owed`, groups keeping only those members and their shape.
+ *
+ * @remarks
+ * Actions are told apart by identity and never by `id`, which a config does not keep unique.
+ */
+function keepActions<TEntry extends object>(
+	actions: ReadonlyArray<TEntry | readonly TEntry[]>,
+	owed: ReadonlySet<object>,
+): Array<TEntry | readonly TEntry[]> {
+	return actions.flatMap<TEntry | readonly TEntry[]>((entry) => {
+		if (!isGroup(entry)) return owed.has(entry) ? [entry] : [];
+		const members = entry.filter((member) => owed.has(member));
+		return members.length > 0 ? [members] : [];
+	});
+}
+
+/**
+ * The actions of `dispatched` that `results` report at their `sequenceIndex` and `groupIndex`.
+ *
+ * @remarks
+ * The positions are those of the sequence the dispatch was given, which a retry that kept only some entries shortens, so
+ * they are turned into the actions themselves before the next dispatch.
+ */
+function actionsAt<TEntry extends object>(
+	dispatched: ReadonlyArray<TEntry | readonly TEntry[]>,
+	results: ReadonlyArray<{ sequenceIndex?: number; groupIndex?: number }>,
+): Set<object> {
+	const found = new Set<object>();
+	for (const { sequenceIndex, groupIndex } of results) {
+		const entry = sequenceIndex === undefined ? undefined : dispatched[sequenceIndex];
+		const action = isGroup(entry) ? (groupIndex === undefined ? undefined : entry[groupIndex]) : entry;
+		if (action) found.add(action);
+	}
+	return found;
+}
+
 const errorMessage = (error: unknown): string | undefined => (error instanceof Error ? error.message : undefined);
 
 /**
@@ -147,19 +188,6 @@ function answersValidity(validity: unknown, verdict: CommitVerdict): boolean {
 
 /** What a trigger adds to the action context: `changed` for `form_change`, `invalid` for the two invalid triggers, `field` for the two field triggers. */
 type TriggerDetail = Pick<BuilderActionBaseContext, 'changed' | 'invalid' | 'field'>;
-
-/**
- * How a dispatch is narrowed and observed: the lane its runs wait in, which trigger items answer it, a context built
- * earlier than the dispatch, a callback for when its actions ended, before their results are reported, and the step whose actions answer.
- */
-interface TriggerScope {
-	readonly lane?: string;
-	readonly accept?: (item: TriggerItem) => boolean | 'supersede';
-	readonly context?: BuilderActionBaseContext;
-	readonly onDispatched?: () => void;
-	/** The step whose actions answer, when it is not the current one. */
-	readonly step?: string;
-}
 
 /** A command in flight, which a reset or an unmount revokes by replacing it. */
 interface Operation {
@@ -262,6 +290,8 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	let mountState: 'pending' | 'running' | 'done' = 'pending';
 	let mountRun = 0;
 	let mountSignal: AbortSignal | undefined;
+	let mountCut: number | undefined;
+	let mountOwed: ReadonlySet<object> | undefined;
 	let mounted = false;
 	let lifecycleAbort = new AbortController();
 	let triggerAbort = new AbortController();
@@ -437,14 +467,33 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		},
 	};
 
+	type DispatchedActions = ActionDispatchInput<TAction, BuilderActionBaseContext, FormActionTrigger>['actions'];
+	type OnDispatched = (results: readonly SubmissionActionResult[], dispatched: DispatchedActions) => void;
+
+	/**
+	 * How a dispatch is narrowed and observed: the lane its runs wait in, which trigger items answer it, a context built
+	 * earlier than the dispatch, a callback for when its actions ended (with the results and the sequence that was dispatched), before their results are reported, the step whose
+	 * actions answer, and the actions to keep of that step.
+	 */
+	interface TriggerScope {
+		readonly lane?: string;
+		readonly accept?: (item: TriggerItem) => boolean | 'supersede';
+		readonly context?: BuilderActionBaseContext;
+		readonly onDispatched?: OnDispatched;
+		/** The step whose actions answer, when it is not the one `context` is of, or the current one. */
+		readonly step?: string;
+		/** When given, only these actions of the step's sequence are dispatched, in their shape. */
+		readonly only?: ReadonlySet<object>;
+	}
+
 	async function dispatchActions(
 		input: Omit<ActionDispatchInput<TAction, BuilderActionBaseContext, FormActionTrigger>, 'signal'>,
 		signal: AbortSignal,
 		reportSubmit = true,
-		onDispatched?: () => void,
+		onDispatched?: OnDispatched,
 	): Promise<SubmissionActionResult[]> {
 		const results = await dispatcher.dispatch({ ...input, signal });
-		onDispatched?.();
+		onDispatched?.(results, input.actions);
 		if (results.length && !signal.aborted && (reportSubmit || input.trigger !== 'form_submit')) {
 			await reportResults(results, input.trigger);
 		}
@@ -457,17 +506,19 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	 * @remarks
 	 * It does nothing while the runtime is not mounted, and its actions are cancelled by an unmount or a reset. A caller that
 	 * publishes a state before dispatching passes the `context` it built before publishing, since a listener of the
-	 * state may reset the form and change what the context would say.
+	 * state may reset the form and change what the context would say, and the actions are those of the step that context
+	 * is of, and not of the step the form is on by then.
 	 */
 	async function dispatchTrigger(
 		trigger: FormActionTrigger,
 		detail?: TriggerDetail,
-		{ lane, accept, context, onDispatched, step }: TriggerScope = {},
+		{ lane, accept, context, onDispatched, step, only }: TriggerScope = {},
 	): Promise<void> {
 		if (!mounted) return;
 		const { signal } = triggerAbort;
 		try {
-			const actions = collectStepActions(config, step ?? progress.current);
+			const stepActions = collectStepActions(config, step ?? context?.stepId ?? progress.current);
+			const actions = only ? keepActions(stepActions, only) : stepActions;
 			if (!dispatcher.hasMatching(actions, trigger, accept)) return;
 			await dispatchActions(
 				{ actions, trigger, context: context ?? buildContext(undefined, detail), lane, accept },
@@ -581,20 +632,30 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	 * Dispatches `form_mount` unless it ran to its end, and settles it when it did.
 	 *
 	 * @remarks
-	 * It runs once per runtime, and it is settled when its actions ended, before their results are reported. An unmount that
-	 * aborted it before that puts it back, so the next mount runs it again: under React's StrictMode, and when Radiant moves
-	 * the element in the DOM, a mount is followed by an unmount and a mount before the first dispatch ends. A dispatch a
-	 * reset aborted counts as settled, since a reset is not the form going away, and so does one whose results callback unmounts the form.
+	 * It runs once per runtime, and it is settled when its dispatch ended, before the results are reported. An unmount
+	 * that aborted it before it ended puts back the actions the dispatcher reported as `skipped` (never started) or
+	 * `cancelled` (threw an `AbortError`), and only those: an action whose handler returned is done, however late the
+	 * abort was processed, and an action that stopped the run on purpose leaves what follows unrun. The actions put back are the ones at the `sequenceIndex` and `groupIndex` of those results, and not those with the same `id`, which a config does not keep unique. The retry runs once the
+	 * cut run ended while the form is mounted, or on the next mount: under React's StrictMode, and when Radiant moves the
+	 * element in the DOM, a mount is followed by an unmount and a mount before the first dispatch ends. A dispatch a reset
+	 * aborted counts as settled, since a reset is not the form going away, and so does one whose results callback unmounts
+	 * the form.
 	 */
 	function dispatchMount(): void {
 		if (mountState !== 'pending') return;
 		mountState = 'running';
 		const run = ++mountRun;
 		mountSignal = triggerAbort.signal;
-		const settle = (): void => {
-			if (mountRun === run && mountState === 'running') mountState = 'done';
+		const settle = (results: readonly SubmissionActionResult[] = [], dispatched: DispatchedActions = []): void => {
+			if (mountRun !== run || mountState !== 'running') return;
+			const unfinished = results.filter((result) => result.status === 'skipped' || result.status === 'cancelled');
+			const owed = mountCut === run ? actionsAt(dispatched, unfinished) : new Set<object>();
+			const cutOff = owed.size > 0;
+			mountOwed = cutOff ? owed : undefined;
+			mountState = cutOff ? 'pending' : 'done';
+			if (cutOff && mounted) dispatchMount();
 		};
-		void dispatchTrigger('form_mount', undefined, { onDispatched: settle }).then(settle);
+		void dispatchTrigger('form_mount', undefined, { onDispatched: settle, only: mountOwed }).then(() => settle());
 	}
 
 	/** Moves to `to`, marking `completed` steps complete: `step_leave`, then the new state, then `step_change` and `step_enter`. */
@@ -719,7 +780,8 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 				if (verdict === 'invalid') {
 					const invalid = errorPaths(step);
 					if (!(await move(op, step, passed))) return 'cancelled';
-					host.focus(invalid);
+					const stillInvalid = errorPaths(step);
+					if (stillInvalid.length > 0) host.focus(stillInvalid);
 					void dispatchTrigger('step_invalid', { invalid });
 					return 'invalid';
 				}
@@ -924,7 +986,14 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		changeBaseline = snapshot.values;
 	});
 
-	/** Reports a change of the values to the `form_change` actions, with the paths that changed since the last report, and to `onChange`. */
+	/**
+	 * Reports a change of the values to the `form_change` actions, with the paths that changed since the last report, and to `onChange`.
+	 *
+	 * @remarks
+	 * `onChange` gets the values the container holds when it is called, read after the actions were started: an action
+	 * that resets the form synchronously has already announced the reset to `onChange`, and the values it was about to
+	 * report are the discarded edit.
+	 */
 	function reportValues(): void {
 		const { values } = container.getSnapshot();
 		if (!Object.is(changeBaseline, values)) {
@@ -932,9 +1001,10 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			changeBaseline = values;
 			void dispatchTrigger('form_change', { changed }, { accept: (item) => matchesFields(item.fields, changed) });
 		}
-		if (Object.is(reportedValues, values)) return;
-		reportedValues = values;
-		onChange?.(values);
+		const { values: current } = container.getSnapshot();
+		if (Object.is(reportedValues, current)) return;
+		reportedValues = current;
+		onChange?.(current);
 	}
 
 	function onContainerChange(): void {
@@ -969,7 +1039,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 				stopFieldEvents();
 				void dispatcher.flush();
 				dispatchUnmount();
-				if (mountState === 'running' && !mountSignal?.aborted) mountState = 'pending';
+				if (mountState === 'running' && !mountSignal?.aborted) mountCut = mountRun;
 				lifecycleAbort.abort();
 				triggerAbort.abort();
 				revoke();

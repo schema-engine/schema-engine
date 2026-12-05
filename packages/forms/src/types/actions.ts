@@ -21,6 +21,7 @@ export interface FormActionField {
 	 * @remarks
 	 * `undefined` on `field_focus`, which waits for nothing. It answers for the value of the commit, as `form.checkValidity` does for the form, and records and shows no error.
 	 * Getting it runs the field's rules once more for the commit: an asynchronous rule is called again and a debounced rule's delay applies before the action runs, whether or not the action reads it.
+	 * A commit whose value the field no longer holds when it is published, or whose rules could not run, is not checked: `valid` is `false`, and no entry with a `validity` of `'valid'` or `'invalid'` answers it.
 	 */
 	valid: boolean | undefined;
 	/** `'program'` when the form moved focus itself (to the first error, `setFocus`, a row that was just added), `'user'` when the user did. */
@@ -71,7 +72,8 @@ export interface BuilderActionBaseContext {
 	 * Present only when the trigger is `form_change`. A debounced `form_change` lists the paths changed since the last run that
 	 * finished, once each: the paths of every run that a newer one replaced before it finished, and of the updates of its wait. An array is listed itself when its row count changes, next to the paths of the rows that were added, removed or moved, so
 	 * `changed.some((path) => path === 'contacts' || path.startsWith('contacts.'))` asks whether a list of rows changed. An object
-	 * is never listed itself: a key that was added or removed is listed as its own path (`address.line2`).
+	 * is listed itself only when it is added or removed as a whole (`address`, when `address` was absent): a key added to or
+	 * removed from an object that exists before and after is listed as its own path (`address.line2`).
 	 */
 	changed?: readonly string[];
 	/**

@@ -245,10 +245,121 @@ describe('an outer signal', () => {
 		const results = await running;
 		expect(seen[0]?.aborted).toBe(true);
 		expect(started).toEqual(['a']);
-		expect(results.map(({ actionId }) => actionId)).toEqual(['a']);
+		expect(results).toMatchObject([
+			{ actionId: 'a', status: 'succeeded', cancellationRequested: true },
+			{ actionId: 'b', sequenceIndex: 1, status: 'skipped', success: false, cancellationRequested: true },
+		]);
 	});
 
-	test('runs nothing when it is aborted before the dispatch', async () => {
+	test('does not report an entry that accept superseded as skipped, since it was never to run', async () => {
+		const outer = new AbortController();
+		const release = deferred<void>();
+		const started: string[] = [];
+		const { dispatcher, registry } = setup(async (config) => {
+			started.push(config.id);
+			await release.promise;
+			return { success: true };
+		});
+		const running = dispatcher.dispatch({
+			actions: parsed(registry, [action('a', 'wait'), action('b', 'wait'), action('c', 'wait')]),
+			trigger: 'submit',
+			context: {},
+			signal: outer.signal,
+			accept: () => 'supersede',
+		});
+		outer.abort();
+		release.resolve();
+
+		expect(await running).toEqual([]);
+		expect(started).toEqual([]);
+	});
+
+	test('reports the entries after the one in flight that the abort kept from starting as skipped, and not the members that ran', async () => {
+		const outer = new AbortController();
+		const release = deferred<void>();
+		const started: string[] = [];
+		const { dispatcher, registry } = setup(async (config) => {
+			started.push(config.id);
+			await release.promise;
+			return { success: true };
+		});
+		const running = dispatcher.dispatch({
+			actions: parsed(registry, [
+				[action('a', 'wait'), action('b', 'wait')],
+				[action('c', 'wait')],
+				action('d', 'wait'),
+			]),
+			trigger: 'submit',
+			context: {},
+			signal: outer.signal,
+		});
+		await vi.waitFor(() => expect(started).toEqual(['a', 'b']));
+		outer.abort();
+		release.resolve();
+
+		expect(await running).toMatchObject([
+			{ actionId: 'a', sequenceIndex: 0, groupIndex: 0, status: 'succeeded' },
+			{ actionId: 'b', sequenceIndex: 0, groupIndex: 1, status: 'succeeded' },
+			{ actionId: 'c', sequenceIndex: 1, groupIndex: 0, status: 'skipped' },
+			{ actionId: 'd', sequenceIndex: 2, status: 'skipped' },
+		]);
+		expect(started).toEqual(['a', 'b']);
+	});
+
+	test('reports a group member that waited in its lane when the abort came as skipped', async () => {
+		const outer = new AbortController();
+		const release = deferred<void>();
+		const started: string[] = [];
+		const { dispatcher, registry } = setup(async (config) => {
+			started.push(config.id);
+			await release.promise;
+			return { success: true };
+		});
+		const actions = parsed(registry, [[action('a', 'wait'), action('b', 'wait')]]);
+		const first = dispatcher.dispatch({ actions, trigger: 'submit', context: {} });
+		await vi.waitFor(() => expect(started).toEqual(['a', 'b']));
+		const second = dispatcher.dispatch({ actions, trigger: 'submit', context: {}, signal: outer.signal });
+		outer.abort();
+		release.resolve();
+		await first;
+
+		expect(await second).toMatchObject([
+			{ actionId: 'a', sequenceIndex: 0, groupIndex: 0, status: 'skipped' },
+			{ actionId: 'b', sequenceIndex: 0, groupIndex: 1, status: 'skipped' },
+		]);
+		expect(started).toEqual(['a', 'b']);
+	});
+
+	test('reports a handler that threw an AbortError after the abort as cancelled, and one that returned as succeeded', async () => {
+		const outer = new AbortController();
+		const { dispatcher, registry } = setup(
+			(config, signal) =>
+				new Promise((resolve, reject) => {
+					signal.addEventListener(
+						'abort',
+						() =>
+							config.id === 'a'
+								? reject(new DOMException('Stopped', 'AbortError'))
+								: resolve({ success: true }),
+						{ once: true },
+					);
+				}),
+		);
+		const running = dispatcher.dispatch({
+			actions: parsed(registry, [[action('a', 'wait'), action('b', 'wait')]]),
+			trigger: 'submit',
+			context: {},
+			signal: outer.signal,
+		});
+		outer.abort();
+
+		expect(await running).toMatchObject([
+			{ actionId: 'a', status: 'cancelled' },
+			{ actionId: 'b', status: 'succeeded', cancellationRequested: true },
+		]);
+	});
+
+	test('runs nothing and reports nothing when it is aborted before the dispatch', async () => {
 		const outer = new AbortController();
 		outer.abort();
 		const started: string[] = [];

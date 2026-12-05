@@ -198,7 +198,7 @@ type ActionDispatchResult<TData = unknown> = ActionExecutionResult<TData> & {
 	actionId: string;
 	sequenceIndex: number;
 	groupIndex?: number;
-	status: 'succeeded' | 'failed' | 'cancelled';
+	status: 'succeeded' | 'failed' | 'cancelled' | 'skipped';
 	cancellationRequested: boolean;
 };
 ```
@@ -207,7 +207,13 @@ Indexes refer to the original action sequence and, for a group member, its index
 inside that group. Disabled or nonmatching actions retain their positions in the
 input, even though they produce no result. `cancelled` means an abort error was
 observed after cancellation was requested; the remote side effect may still have
-occurred. Direct callers constructing `ActionRuntimeContext` must provide `signal`.
+occurred. `skipped` means the `signal` of the dispatch aborted before the action
+started: its handler never ran, and the result is a stand-in with `success: false`
+and `shouldContinue: true`. A handler that returned is `succeeded` or `failed`
+whenever the abort was requested (`cancellationRequested` says only that it was),
+so a caller that must run again what an abort cut off runs the `cancelled` and
+`skipped` results and nothing else. A dispatch whose signal is already aborted when
+it is called matches nothing, asks no `accept` and resolves to `[]`. Direct callers constructing `ActionRuntimeContext` must provide `signal`.
 
 ## isAbortError
 

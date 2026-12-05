@@ -26,15 +26,18 @@ export function setup({
 	steps,
 	navigation,
 	storage,
+	shouldSave,
 	defaults = { contacts: [{ email: 'a' }, { email: 'b' }] },
 	mount = true,
 	values,
 	...options
 }: {
-	actions?: ReadonlyArray<Record<string, unknown>>;
+	actions?: ReadonlyArray<Record<string, unknown> | ReadonlyArray<Record<string, unknown>>>;
 	steps?: ReadonlyArray<Record<string, unknown>>;
 	navigation?: 'linear' | 'free';
 	storage?: AutoSaveStorage;
+	/** The consent check of the `auto_save` action. */
+	shouldSave?: () => boolean | Promise<boolean>;
 	defaults?: Record<string, unknown>;
 	mount?: boolean;
 	/** The application's own schema for the submitted values. */
@@ -46,8 +49,10 @@ export function setup({
 		waiting: [] as Array<(valid: boolean) => void>,
 		settle: (valid = true) => gate.waiting.splice(0).forEach((resolve) => resolve(valid)),
 	};
-	/** The runs of the `hold` action, which waits for `release()` and ends when its signal aborts, and records whether the signal was aborted when it ended. */
+	/** The runs of the `hold` action, which waits for `release()`, throws an `AbortError` when its signal aborted, and records whether the signal was aborted when it ended. */
 	const held: Array<{ id: string; signal: AbortSignal; release: () => void; endedAborted?: boolean }> = [];
+	/** What the `unmount_now` action calls: a test sets it to the function `runtime.mount()` returned. */
+	const hooks: { unmount?: () => void } = {};
 	const memory = new Map<string, unknown>();
 	const draftStorage: AutoSaveStorage = storage ?? {
 		save: (key, data) => void memory.set(key, data),
@@ -137,6 +142,34 @@ export function setup({
 				},
 			},
 			{
+				$type: 'unmount_now',
+				schema: z.object({}),
+				metadata: { name: 'Unmount now' },
+				execute: async (context: { config: { id: string }; trigger: string; signal: AbortSignal }) => {
+					const { config, trigger, signal } = context;
+					runs.push({
+						id: config.id,
+						trigger,
+						changed: undefined,
+						invalid: undefined,
+						field: undefined,
+						signal,
+					});
+					await Promise.resolve();
+					hooks.unmount?.();
+					return { success: true };
+				},
+			},
+			{
+				$type: 'reset_now',
+				schema: z.object({}),
+				metadata: { name: 'Reset now' },
+				execute: (context: { form: { reset: () => void } }) => {
+					context.form.reset();
+					return { success: true };
+				},
+			},
+			{
 				$type: 'hold',
 				schema: z.object({}),
 				metadata: { name: 'Hold' },
@@ -150,10 +183,11 @@ export function setup({
 					held.push(entry);
 					await released;
 					entry.endedAborted = signal.aborted;
+					if (signal.aborted) throw new DOMException('Hold aborted', 'AbortError');
 					return { success: true };
 				},
 			},
-			autoSavePlugin({ storage: draftStorage }),
+			autoSavePlugin({ storage: draftStorage, shouldSave }),
 			formResetPlugin({ storage: draftStorage }),
 		],
 	});
@@ -176,16 +210,17 @@ export function setup({
 		],
 		actions,
 	};
+	const host = { focus: vi.fn(), sync: vi.fn() };
 	const runtime = createFormRuntime({
 		engine,
 		config: values ? engine.validateForm(raw, { values }) : engine.validateForm(raw),
 		defaults,
-		host: { focus: vi.fn(), sync: vi.fn() },
+		host,
 		...options,
 	});
 	const stop = mount ? runtime.mount() : () => {};
 	const ran = (id: string) => runs.filter((run) => run.id === id);
-	return { runtime, runs, ran, stop, memory, held, gate };
+	return { runtime, runs, ran, stop, memory, held, host, hooks, gate };
 }
 
 export const probe = (id: string, triggers: ReadonlyArray<string | Record<string, unknown>>) => ({

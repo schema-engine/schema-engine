@@ -60,4 +60,54 @@ describe('a reset after submit leaves no draft', () => {
 		expect(runtime.container.getSnapshot().generation).toBe(1);
 		expect(memory.has('autosave_lifecycle')).toBe(false);
 	});
+
+	test('a save waiting for consent when the reset action removes the draft ends before the removal, so the draft stays removed', async () => {
+		let consent: (granted: boolean) => void = () => {};
+		const saved: unknown[] = [];
+		const { runtime, memory } = setup({
+			actions: [
+				{ $type: 'auto_save', id: 'draft', triggers: ['form_change'] },
+				{ $type: 'reset', id: 'clear', triggers: ['form_submit_success'] },
+			],
+			defaults: { name: 'Ada', contacts: [{ email: 'a' }] },
+			shouldSave: () => new Promise<boolean>((resolve) => (consent = resolve)),
+			storage: {
+				save: (key, data) => void (saved.push(data), memory.set(key, data)),
+				load: (key) => memory.get(key) ?? null,
+				remove: (key) => void memory.delete(key),
+			},
+		});
+		runtime.container.setValue('name', 'Grace');
+		await vi.advanceTimersByTimeAsync(10);
+
+		const outcome = runtime.submit();
+		await vi.advanceTimersByTimeAsync(100);
+		consent(true);
+		await vi.advanceTimersByTimeAsync(5000);
+
+		expect(await outcome).toBe('submitted');
+		expect(memory.has('autosave_lifecycle')).toBe(false);
+	});
+
+	test('a save cancelled by a reset while it waited for consent never writes', async () => {
+		let consent: (granted: boolean) => void = () => {};
+		const saved: unknown[] = [];
+		const { runtime, memory } = setup({
+			actions: [{ $type: 'auto_save', id: 'draft', triggers: ['form_change'] }],
+			defaults: { name: 'Ada', contacts: [{ email: 'a' }] },
+			shouldSave: () => new Promise<boolean>((resolve) => (consent = resolve)),
+			storage: {
+				save: (key, data) => void (saved.push(data), memory.set(key, data)),
+				load: (key) => memory.get(key) ?? null,
+				remove: (key) => void memory.delete(key),
+			},
+		});
+		runtime.container.setValue('name', 'Grace');
+		await vi.advanceTimersByTimeAsync(10);
+		runtime.container.reset();
+		consent(true);
+		await vi.advanceTimersByTimeAsync(5000);
+
+		expect(saved).toEqual([]);
+	});
 });

@@ -21,7 +21,7 @@ import * as z from 'zod/mini';
  * changed by a command other than a reset (a value written by the user, a row command, code). The `form_change`
  * context lists the dotted paths the update changed in `changed`, merged across a `debounce` window and across the runs a newer run replaced before they finished.
  *
- * @form_mount - When the form's runtime mounts, once per runtime; an unmount that aborted it before it settled lets the next mount run it again
+ * @form_mount - When the form's runtime mounts, once per runtime; an unmount that aborted it before it settled lets the next mount run again the actions that never started or threw an `AbortError`, and none that returned
  * @form_unmount - When the form's runtime unmounts, once per unmount (React's StrictMode and a DOM move of a Radiant form in production unmount too, so it does not prove the form is gone): fire and forget, so its actions are not aborted by the unmount and their results are not reported
  * @form_change - When the form's values change, a reset aside
  * @field_focus - When the user moves into a field: once per visit, however many controls the field has, and also when the form moves focus itself (the context's `field.source` says which)
