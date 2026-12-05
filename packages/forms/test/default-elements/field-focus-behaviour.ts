@@ -8,16 +8,18 @@
  * between two controls of the field, or into a popup it renders, is neither. A renderer that reported per inner
  * element would validate a required checkbox group the moment the user tabs from its first box to its second.
  *
- * Each case names the element, the control a pointer press enters it by (found by role and accessible name, so
- * any renderer's markup answers) and what the user does inside it, once with the keyboard and once with the
- * pointer. The driver is `test-utils/field-focus-acceptance.ts`.
+ * Each case names the element, the target a pointer press enters it by (found by role and accessible name, or by
+ * the text it shows, so any renderer's markup answers) and what the user does inside it, once with the keyboard and
+ * once with the pointer. A check, a switch or an option is pressed by its visible label, as a user does, since the
+ * input itself is visually hidden in some renderers. Where a renderer's markup differs, it adapts the case in the
+ * driver (`test-utils/field-focus-acceptance.ts`) instead of the table being written for one renderer.
  */
 
-/** A control, found the way a user finds it: by its role and accessible name. */
-export interface FieldFocusTarget {
-	readonly role: string;
-	readonly name: string | RegExp;
-}
+/**
+ * Something a user presses, found the way a user finds it: a control by its role and accessible name, or a thing on
+ * the page by the text it shows (a checkbox's visible label, a drop zone's surface).
+ */
+export type FieldFocusTarget = { readonly role: string; readonly name: string | RegExp } | { readonly text: string };
 
 /** One thing a user does inside a field. */
 export type FieldFocusAction = { readonly click: FieldFocusTarget } | { readonly press: string };
@@ -33,6 +35,13 @@ export interface FieldFocusCase {
 		readonly keyboard: readonly FieldFocusAction[];
 		readonly pointer: readonly FieldFocusAction[];
 	};
+	/**
+	 * `false` where the markup binds the field's label to no control that takes focus (a group's label), so pressing it,
+	 * after entering the field with the keyboard, is a leave. Otherwise the browser takes focus off the field for as long as the
+	 * press lasts and gives it back to the control, which is still one visit. A renderer whose label focuses nothing for
+	 * an element lists it in its adaptation, with the reason.
+	 */
+	readonly labelRefocuses?: false;
 }
 
 const options = [
@@ -74,14 +83,14 @@ export const fieldFocusBehaviour: readonly FieldFocusCase[] = [
 	{
 		name: 'checkbox',
 		element: { $type: 'checkbox', id: 'agree', name: 'agree', label: 'Agree' },
-		target: { role: 'checkbox', name: 'Agree' },
-		inside: { keyboard: [{ press: ' ' }], pointer: [{ click: { role: 'checkbox', name: 'Agree' } }] },
+		target: { text: 'Agree' },
+		inside: { keyboard: [{ press: ' ' }], pointer: [{ click: { text: 'Agree' } }] },
 	},
 	{
 		name: 'switch',
 		element: { $type: 'switch', id: 'notify', name: 'notify', label: 'Notify' },
-		target: { role: 'switch', name: 'Notify' },
-		inside: { keyboard: [{ press: ' ' }], pointer: [{ click: { role: 'switch', name: 'Notify' } }] },
+		target: { text: 'Notify' },
+		inside: { keyboard: [{ press: ' ' }], pointer: [{ click: { text: 'Notify' } }] },
 	},
 	{
 		name: 'checkbox-group',
@@ -96,20 +105,22 @@ export const fieldFocusBehaviour: readonly FieldFocusCase[] = [
 				{ value: 'c', label: 'Gamma' },
 			],
 		},
-		target: { role: 'checkbox', name: 'Alpha' },
+		target: { text: 'Alpha' },
 		inside: {
 			keyboard: [{ press: 'Tab' }, { press: ' ' }, { press: 'Tab' }],
-			pointer: [{ click: { role: 'checkbox', name: 'Beta' } }, { click: { role: 'checkbox', name: 'Gamma' } }],
+			pointer: [{ click: { text: 'Beta' } }, { click: { text: 'Gamma' } }],
 		},
+		labelRefocuses: false,
 	},
 	{
 		name: 'radio',
 		element: { $type: 'radio', id: 'size', name: 'size', label: 'Size', options },
-		target: { role: 'radio', name: 'Apple' },
+		target: { text: 'Apple' },
 		inside: {
 			keyboard: [{ press: 'ArrowDown' }],
-			pointer: [{ click: { role: 'radio', name: 'Pear' } }, { click: { role: 'radio', name: 'Apple' } }],
+			pointer: [{ click: { text: 'Pear' } }, { click: { text: 'Apple' } }],
 		},
+		labelRefocuses: false,
 	},
 	{
 		name: 'slider',
@@ -169,7 +180,7 @@ export const fieldFocusBehaviour: readonly FieldFocusCase[] = [
 	{
 		name: 'drop-zone',
 		element: { $type: 'drop-zone', id: 'files', name: 'files', label: 'Files' },
-		target: { role: 'presentation', name: '' },
+		target: { text: 'Upload a file' },
 		inside: { keyboard: [], pointer: [] },
 	},
 ];

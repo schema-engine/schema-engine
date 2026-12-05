@@ -46,7 +46,7 @@ export function useFieldFocus(path: string, listener: FieldVisitListener): Field
 	return useMemo(
 		() => ({
 			onFocus: (event) => fields.claim(path, event.nativeEvent, listener),
-			onBlur: (event) => fields.release(path, event.nativeEvent, listener),
+			onBlur: (event) => fields.release(path, event.nativeEvent, listener, event.currentTarget),
 		}),
 		[fields, path, listener],
 	);
