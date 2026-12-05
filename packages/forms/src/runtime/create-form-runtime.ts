@@ -22,6 +22,7 @@ import { omitPaths } from '../lib/omit-paths.js';
 import { getNormalizedFormValues } from '../lib/normalized-form-config.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { createFormStateContainer } from '../state-container/create-form-state-container.js';
+import { changedPaths } from '../state-container/value-tree.js';
 import type {
 	FormStateSnapshot,
 	FormSubmissionIssue,
@@ -129,6 +130,9 @@ function withoutMismatchedDefaults(
 
 type Verdict = FormValidateResult['outcome'] | 'failed';
 
+/** What a trigger adds to the action context: `changed` for `form_change`. */
+type TriggerDetail = Pick<BuilderActionBaseContext, 'changed'>;
+
 /** A command in flight, which a reset or an unmount revokes by replacing it. */
 interface Operation {
 	readonly kind: 'navigation' | 'submission';
@@ -209,6 +213,10 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 
 	const dispatcher = new ActionDispatcher<BuilderActionBaseContext, FormActionTrigger>(engine.actions, {
 		onResults: (results, trigger) => reportResults(results, trigger),
+		mergeContext: (pending, next) =>
+			pending.changed && next.changed
+				? { ...next, changed: Array.from(new Set([...pending.changed, ...next.changed])) }
+				: next,
 	});
 	const mountedAt = Date.now();
 	const mode = config.navigation ?? 'linear';
@@ -348,10 +356,11 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		return stepPaths(id).filter((path) => Object.hasOwn(errors, path));
 	}
 
-	function buildContext(values?: FormValues): BuilderActionBaseContext {
+	function buildContext(values?: FormValues, detail: TriggerDetail = {}): BuilderActionBaseContext {
 		const snapshot = container.getSnapshot();
 		const active = activeStepIds(currentStates());
 		return buildFormActionContext({
+			detail,
 			config,
 			values: { ...(values ?? snapshot.values) },
 			formState: {
@@ -402,13 +411,13 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	 *
 	 * @remarks It does nothing while the runtime is not mounted, and its actions are cancelled by an unmount or a reset.
 	 */
-	async function dispatchTrigger(trigger: FormActionTrigger): Promise<void> {
+	async function dispatchTrigger(trigger: FormActionTrigger, detail?: TriggerDetail): Promise<void> {
 		if (!mounted) return;
 		const { signal } = triggerAbort;
 		try {
 			const actions = collectStepActions(config, progress.current);
 			if (!dispatcher.hasMatching(actions, trigger)) return;
-			await dispatchActions({ actions, trigger, context: buildContext() }, signal);
+			await dispatchActions({ actions, trigger, context: buildContext(undefined, detail) }, signal);
 		} catch (error) {
 			logger.error(`Form action trigger ${trigger} failed`, loggableError(error));
 		}
@@ -676,10 +685,16 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		}
 	}
 
-	/** Returns the submission and the steps to the start, and cancels what a reset leaves behind, when the container was reset. */
-	function syncGeneration(): void {
+	/**
+	 * Returns the submission and the steps to the start, and cancels what a reset leaves behind, when the container was reset, and says whether it was.
+	 *
+	 * @remarks
+	 * The one place that sees every reset, whoever made it, so it dispatches `form_reset` once, for the first step's
+	 * actions and on the signal the reset replaced. A reset that happened while the runtime was not mounted fires nothing.
+	 */
+	function syncGeneration(): boolean {
 		const { generation: current } = container.getSnapshot();
-		if (current === generation) return;
+		if (current === generation) return false;
 		generation = current;
 		revoke();
 		dispatcher.cancel();
@@ -687,24 +702,24 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		triggerAbort = new AbortController();
 		submission = IDLE;
 		progress = startProgress(firstStep);
+		void dispatchTrigger('form_reset');
+		return true;
 	}
 
-	function onContainerChange(): void {
-		syncGeneration();
+	/** Reports a change of the values to `onChange` and, unless it is a reset, to the `form_change` actions. */
+	function reportValues(changed: readonly string[], reset: boolean): void {
+		const { values } = container.getSnapshot();
+		if (Object.is(previousValues, values)) return;
+		previousValues = values;
+		if (!reset) void dispatchTrigger('form_change', { changed });
+		onChange?.(values);
+	}
+
+	function onContainerChange(changed: readonly string[]): void {
+		const reset = syncGeneration();
 		publish();
 		reconcile();
-	}
-
-	function watchChanges(): () => void {
-		const report = (): void => {
-			const { values } = container.getSnapshot();
-			if (Object.is(previousValues, values)) return;
-			previousValues = values;
-			void dispatchTrigger('form_change');
-			onChange?.(values);
-		};
-		report();
-		return container.subscribe(report);
+		reportValues(changed, reset);
 	}
 
 	return {
@@ -713,12 +728,12 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		submissionSchema: derivedSchema,
 		formatIssue: engine.getIssueFormatter(),
 		mount() {
-			mounted = true;
 			if (lifecycleAbort.signal.aborted) lifecycleAbort = new AbortController();
 			if (triggerAbort.signal.aborted) triggerAbort = new AbortController();
 			syncGeneration();
+			mounted = true;
 			const stopObserving = container.subscribe(onContainerChange);
-			const stopWatching = watchChanges();
+			reportValues(changedPaths(previousValues, container.getSnapshot().values), false);
 			publish();
 			reconcile();
 			if (!mountedOnce) {
@@ -727,7 +742,6 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			}
 			return () => {
 				mounted = false;
-				stopWatching();
 				stopObserving();
 				void dispatcher.flush();
 				lifecycleAbort.abort();

@@ -17,8 +17,13 @@ import * as z from 'zod/mini';
  * `onActionResults`. `step_leave` runs while the step being left is current and `step_change` and
  * `step_enter` once the new step is.
  *
+ * A reset is its own trigger, `form_reset`, and is never reported as `form_change`: `form_change` means the values
+ * changed by a command other than a reset (a value written by the user, a row command, code). The `form_change`
+ * context lists the dotted paths the update changed in `changed`, merged across a `debounce` window.
+ *
  * @form_mount - When the form's runtime mounts, once
- * @form_change - When the form's values change
+ * @form_change - When the form's values change, a reset aside
+ * @form_reset - When the form was reset, whoever reset it
  * @form_submit - When the submit actions run, after validation passed
  * @step_change - When the current step has changed
  * @step_enter - When a step has become the current step
@@ -31,6 +36,7 @@ import * as z from 'zod/mini';
 export const FormActionTriggerSchema = z.enum([
 	'form_mount',
 	'form_change',
+	'form_reset',
 	'form_submit',
 	'form_submit_start',
 	'form_submit_success',
@@ -82,6 +88,7 @@ export const FormDebounceSchema = z
 export const FormActionTriggerOptions: Readonly<Record<FormActionTrigger, z.ZodMiniObject | null>> = {
 	form_mount: null,
 	form_change: z.object({ debounce: z.optional(FormDebounceSchema) }),
+	form_reset: null,
 	form_submit: null,
 	form_submit_start: null,
 	form_submit_success: null,

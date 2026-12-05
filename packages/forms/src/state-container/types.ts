@@ -267,8 +267,17 @@ export interface FormStateSnapshot {
  * them as a callback. Read state with `getSnapshot` and the selectors of `selectors.ts`.
  */
 export interface FormStateContainer {
-	/** Registers a listener for every snapshot change; returns the function that removes it. */
-	subscribe(listener: () => void): () => void;
+	/**
+	 * Registers a listener for every snapshot change; returns the function that removes it.
+	 *
+	 * @remarks
+	 * The listener receives the dotted paths whose value the update changed, `[]` when it changed no value (an error, a
+	 * touch, a validation result). A path is as deep as the change goes: the leaf that was written, and the array or object
+	 * whose rows or keys were added or removed, with the rows or keys that moved. A value kept by reference (a `File[]`) is
+	 * one path, and a reset reports every path that differs from the values before it. An update is one command, so a
+	 * command that commits more than once reports its paths in one call.
+	 */
+	subscribe(listener: (changed: readonly string[]) => void): () => void;
 	getSnapshot(): FormStateSnapshot;
 	/** The snapshot to render on the server and during hydration: the initial state, never replaced. */
 	getServerSnapshot(): FormStateSnapshot;

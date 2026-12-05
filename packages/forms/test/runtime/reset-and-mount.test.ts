@@ -160,7 +160,7 @@ describe('actions in flight and before mount', () => {
 		expect(results.mock.calls.map((call) => call[1])).not.toContain('form_change');
 	});
 
-	test('report the results of the form_change a reset itself makes, and not those of the change it cancelled', async () => {
+	test('report the results of the change it did not cancel, and none for the reset: a reset is no form_change', async () => {
 		const results = vi.fn();
 		const { runtime, seen } = setup(wizardConfig(), { onActionResults: results });
 		await vi.waitFor(() => expect(results).toHaveBeenCalledWith(expect.anything(), 'form_mount'));
@@ -168,11 +168,11 @@ describe('actions in flight and before mount', () => {
 		seen.length = 0;
 		runtime.container.setValue('email', 'x');
 		runtime.container.reset();
-		const changes = () => results.mock.calls.filter((call) => call[1] === 'form_change');
-		await vi.waitFor(() => expect(changes()).toHaveLength(1));
+		await vi.waitFor(() => expect(results).toHaveBeenCalledWith(expect.anything(), 'form_reset'));
 		await tick();
-		expect(changes()).toHaveLength(1);
-		expect(seen.filter(({ trigger }) => trigger === 'form_change')).toHaveLength(2);
+		expect(results.mock.calls.filter((call) => call[1] === 'form_change')).toEqual([]);
+		expect(seen.filter(({ trigger }) => trigger === 'form_change')).toHaveLength(1);
+		expect(seen.filter(({ trigger }) => trigger === 'form_reset')).toHaveLength(1);
 	});
 
 	test('a container change after an unmount moves nothing and fires no trigger', async () => {

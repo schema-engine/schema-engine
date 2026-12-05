@@ -1,0 +1,24 @@
+---
+'@schema-engine/forms': minor
+---
+
+A reset fires its own trigger, `form_reset`, once, and is no longer reported as `form_change`. `form_change` now means the values changed by something other than a reset: a field the user edited, a row command, code. The runtime fires `form_reset` from the one place that sees every reset (`container.reset()`, the `reset` action, `useFormContext().reset`, a native reset), with the first step's actions, and drops a pending debounced `form_change`. The `onChange` callback of a renderer and of `createFormRuntime` still fires for a reset that changed the values, since it reports that the values changed.
+
+This fixes the documented auto-save plus reset recipe: `reset` on `form_submit_success` removes the draft and resets the form, and the reset's own `form_change` made `auto_save` write the defaults back under the same key.
+
+The `form_change` context carries `changed`, the dotted paths whose value changed in that update (`['contacts.1.email']`), and an array whose rows were added, removed or moved is listed itself (`contacts`). With `debounce`, `changed` lists the paths of every update of the wait, once each. `FormStateContainer.subscribe` passes the same paths to its listener (`[]` when the update changed no value), and `formStateContainerConformance` checks them, so a container of your own reports them.
+
+Before:
+
+```ts
+// { $type: 'record', triggers: ['form_change'] } also ran when the form was reset,
+// and could not tell which field changed
+```
+
+After:
+
+```ts
+// { $type: 'record', triggers: ['form_change'] } runs for an edit and reads context.changed
+// { $type: 'record', triggers: ['form_reset'] } runs once for a reset
+// list both triggers to answer both: triggers: ['form_change', 'form_reset']
+```

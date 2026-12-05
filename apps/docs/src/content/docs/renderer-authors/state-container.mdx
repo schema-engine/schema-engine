@@ -115,7 +115,7 @@ A field state is the same object in every snapshot while it is unchanged. A bind
 | `fieldArray(path)`      | The array's commands: `append`, `prepend`, `insert`, `swap`, `move`, `update`, `replace` and `remove`. Each is one update, and a row's state moves with it. |
 | `reset(values?)`        | Restores the defaults, or replaces them with `values` first, and clears errors, marks and native facts. Every row gets a new id.                            |
 
-Every command is one atomic update and notifies subscribers once. A path with a segment that starts with `__`, or is `constructor` or `prototype`, is rejected, and so is a write to a row the array does not have: make rows with `fieldArray`.
+Every command is one atomic update and notifies subscribers once. A listener receives the dotted paths whose value that update changed (`['contacts.1.email']`, and `[]` when it changed no value), as deep as the change goes: an array whose rows were added, removed or moved is listed itself, a value kept by reference such as a `File[]` is one path, and a reset lists every path that differs from the values before it. A path with a segment that starts with `__`, or is `constructor` or `prototype`, is rejected, and so is a write to a row the array does not have: make rows with `fieldArray`.
 
 ## Submit
 

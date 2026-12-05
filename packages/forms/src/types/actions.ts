@@ -41,6 +41,15 @@ export interface BuilderActionBaseContext {
 		userInteractions: number;
 	};
 	/**
+	 * The dotted paths the update changed, such as `contacts.1.email`, on a `form_change` action.
+	 *
+	 * @remarks
+	 * Present only when the trigger is `form_change`. A debounced `form_change` lists the paths changed since its wait
+	 * began, once each. An array or object whose rows or keys were added or removed is listed itself, so
+	 * `changed.some((path) => path === 'contacts' || path.startsWith('contacts.'))` asks whether a list of rows changed.
+	 */
+	changed?: readonly string[];
+	/**
 	 * The engine's request function, with its CSRF policy applied.
 	 *
 	 * @remarks Use it for every request an action makes: a same-origin unsafe request then carries the token, and nothing else does.

@@ -380,6 +380,47 @@ const cases: FormStateContainerCase[] = [
 		},
 	},
 	{
+		rule: 'reported changes',
+		name: 'tells the listener the paths the update changed, and none for an update that changed no value',
+		async run(createStore) {
+			const store = createStore(fixture().options);
+			const listener = createSpy<[readonly string[]]>();
+			store.subscribe(listener);
+			store.setValue('name', 'Grace');
+			store.setValue('contacts.1.email', 'z@example.com');
+			store.blur('name');
+			await store.validate(['name']);
+			assertEqual(listener.calls.slice(0, 2), [[['name']], [['contacts.1.email']]]);
+			for (const [changed] of listener.calls.slice(2)) assertEqual(changed, []);
+		},
+	},
+	{
+		rule: 'reported changes',
+		name: 'reports a row command as one update that lists the array and the rows it changed',
+		run(createStore) {
+			const store = createStore(fixture().options);
+			const listener = createSpy<[readonly string[]]>();
+			store.subscribe(listener);
+			store.fieldArray('contacts').append({ email: 'd@example.com' });
+			assertCallCount(listener, 1);
+			const [changed] = listener.calls[0]!;
+			assertEqual([...changed].toSorted(), ['contacts', 'contacts.3']);
+		},
+	},
+	{
+		rule: 'reported changes',
+		name: 'reports a reset as the paths that differ from the values before it, and none when nothing differed',
+		run(createStore) {
+			const store = createStore(fixture().options);
+			store.setValue('name', 'Grace');
+			const listener = createSpy<[readonly string[]]>();
+			store.subscribe(listener);
+			store.reset();
+			store.reset();
+			assertEqual(listener.calls, [[['name']], [[]]]);
+		},
+	},
+	{
 		rule: 'reset generation',
 		name: 'the snapshot counts resets in generation: it starts at the server snapshot, goes up by one on every reset and on nothing else',
 		async run(createStore) {

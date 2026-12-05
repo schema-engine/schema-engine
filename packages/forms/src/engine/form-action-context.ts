@@ -32,6 +32,8 @@ interface StepTiming {
 }
 
 interface BuildFormActionContextOptions<TForm extends BuilderActionBaseContext['form']> {
+	/** What the trigger adds to the context, beside what every context has. */
+	detail?: Pick<BuilderActionBaseContext, 'changed'>;
 	config: { id?: string };
 	values: Record<string, unknown>;
 	formState: FormActionContextFormState;
@@ -78,6 +80,7 @@ export function buildFormActionContext<TForm extends BuilderActionBaseContext['f
 	mountedAt,
 	form,
 	fetch,
+	detail,
 }: BuildFormActionContextOptions<TForm>): BuilderActionBaseContext {
 	const now = Date.now();
 
@@ -96,6 +99,7 @@ export function buildFormActionContext<TForm extends BuilderActionBaseContext['f
 		},
 		form,
 		fetch,
+		...detail,
 	};
 }
 

@@ -111,8 +111,11 @@ The `submit` action returns its `redirectUrl` in its result. Once the whole subm
 ### Form triggers
 
 - `form_mount` - The form's runtime mounts, once
-- `form_change` - The form's values change
+- `form_change` - The form's values change, a reset aside. Its context lists the dotted paths the update changed in `changed`
+- `form_reset` - The form was reset, by the `reset` action, `useFormContext().reset`, a native reset or `container.reset()`
 - `form_submit` - The submit actions run, after validation passed
+
+`form_change` means the values changed by something other than a reset: a field the user edited, a row command or code. Its context carries `changed`, the dotted paths whose value changed in that update (`['contacts.1.email']`), and an array whose rows were added, removed or moved is listed itself (`contacts`), so `context.changed.some((path) => path === 'contacts' || path.startsWith('contacts.'))` asks whether a list changed. With `debounce`, `changed` lists the paths of every update of the wait, once each, and the next wait starts empty. A reset fires `form_reset` once, with the first step's actions, and no `form_change`; the `onChange` callback of a renderer still fires on a reset that changed the values, since it reports that they changed. A debounced `form_change` still waiting is dropped by the reset. That is why the auto-save and reset recipe above leaves no draft behind: the `reset` entry removes the draft, and the reset it makes does not save the defaults again.
 
 ### Submit lifecycle
 
