@@ -148,6 +148,25 @@ export const fieldFocusBehaviour: readonly FieldFocusCase[] = [
 		inside: { keyboard: [{ press: 'Enter' }, { press: 'Escape' }], pointer: [{ press: 'Escape' }] },
 	},
 	{
+		name: 'phone-input',
+		element: { $type: 'phone-input', id: 'phone', name: 'phone', label: 'Phone', defaultCountry: 'US' },
+		target: { role: 'textbox', name: 'Phone' },
+		inside: {
+			keyboard: [
+				{ press: 'Enter' },
+				{ press: 'ArrowDown' },
+				{ press: 'Enter' },
+				{ press: 'Tab' },
+				{ press: '1' },
+			],
+			pointer: [
+				{ click: { role: 'button', name: 'US' } },
+				{ click: { role: 'option', name: /France/ } },
+				{ press: '1' },
+			],
+		},
+	},
+	{
 		name: 'drop-zone',
 		element: { $type: 'drop-zone', id: 'files', name: 'files', label: 'Files' },
 		target: { role: 'presentation', name: '' },
