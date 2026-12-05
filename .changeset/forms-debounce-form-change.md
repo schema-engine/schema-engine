@@ -15,12 +15,13 @@ const storage: AutoSaveStorage = { save: (key, data) => remote.put(key, data), l
 
 After:
 
-````ts
+```ts
 const storage: AutoSaveStorage = {
 	save: (key, data, options) => remote.put(key, data, { signal: options?.signal }),
 	load,
 	remove,
 };
 // auto_save writes 800 ms after the last change; set `triggers: ['form_change']` on an entry to save on every change
-``` `auto_save` and `form_submit` rethrow the `AbortError` of their own signal, also one from another realm, so the run is cancelled and not a failure.
-````
+```
+
+`auto_save` and `form_submit` rethrow the `AbortError` of their own signal, also one from another realm, so the run is cancelled and not a failure.
