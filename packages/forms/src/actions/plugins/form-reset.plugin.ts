@@ -1,5 +1,6 @@
 import * as z from 'zod/mini';
 import type { BuilderActionRuntimeContext, BuilderActionRegistration, BuilderActionConfig } from '../../types/index.js';
+import { inStorageOrder } from './storage-order.js';
 import { getAutoSaveDraftStorageKey, type AutoSaveStorage } from './auto-save.plugin.js';
 
 /**
@@ -82,7 +83,10 @@ export function formResetPlugin(
 	const {
 		storage,
 		confirm,
-		clearDraft = (formId: string) => storage.remove(getAutoSaveDraftStorageKey(formId)),
+		clearDraft = (formId: string) => {
+			const key = getAutoSaveDraftStorageKey(formId);
+			return inStorageOrder(storage, key, () => storage.remove(key));
+		},
 		resetForm = defaultResetForm,
 		onReset = () => {},
 	} = config;
