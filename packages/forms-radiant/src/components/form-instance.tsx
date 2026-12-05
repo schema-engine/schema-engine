@@ -1,14 +1,15 @@
 import type { JsxRenderable } from '@ecopages/jsx';
 import { isServer } from '@ecopages/radiant/is-server';
-import type {
-	DefaultValuesOf,
-	FormValues,
-	NormalizedFormConfig,
-	FormEngineRuntime as CoreFormEngine,
+import {
+	collectStartValues,
+	type DefaultValuesOf,
+	type FormValues,
+	type NormalizedFormConfig,
+	type FormEngineRuntime as CoreFormEngine,
 } from '@schema-engine/forms';
 import { getViewRecipe } from '@schema-engine/forms/recipes';
 import { RecipeRenderer } from './internals/recipe-renderer.js';
-import { collectFormInitialValues, ConfiguredRuiForm } from '../adapters/radiant/rui-form-shell.js';
+import { ConfiguredRuiForm } from '../adapters/radiant/rui-form-shell.js';
 import type { FormAction, FormSubmitContext } from '../adapters/types.js';
 import { feedInstanceCallbacks, type InstanceCallbacks } from '../lib/instance-callbacks.js';
 import { createFormStateContainer, toHydration, type FormStateHydration } from '@schema-engine/forms/state-container';
@@ -76,7 +77,7 @@ export function FormInstance<TValues extends FormValues = FormValues>({
 	navigate?: (url: string) => void;
 	children?: JsxRenderable;
 }): JsxRenderable {
-	const initialValues = collectFormInitialValues(config, defaultValues);
+	const initialValues = collectStartValues(engine, config, defaultValues);
 	const hydration = serverHydration(config, engine, initialValues);
 	return (
 		<FormInstanceElement

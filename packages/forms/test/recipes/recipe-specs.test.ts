@@ -253,7 +253,7 @@ describe('normalized slot defaults', () => {
 		const form = engine.defineForm({ id: 'card', steps, view: { $type: 'card' } });
 		expect(form.view?.shell).toEqual({});
 		expect(form.view?.actions).toEqual({
-			labels: { submit: 'Submit', submitAriaLabel: 'Submit form', submitting: 'Submitting...' },
+			labels: { submit: 'Submit', submitting: 'Submitting...' },
 			align: 'end',
 		});
 	});

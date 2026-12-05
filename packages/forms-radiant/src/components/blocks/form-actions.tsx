@@ -33,7 +33,7 @@ export class FormActionsElement extends RadiantElement {
 		const isSubmitting = this.instance ? isSubmissionBusy(this.instance.submission.status) : false;
 		return (
 			<div classes={['se-form-actions', `se-form-actions--align-${align}`]}>
-				<RuiButton type="submit" prop:disabled={isSubmitting} aria-label={labels.submitAriaLabel}>
+				<RuiButton type="submit" prop:disabled={isSubmitting}>
 					{isSubmitting ? labels.submitting : labels.submit}
 				</RuiButton>
 			</div>

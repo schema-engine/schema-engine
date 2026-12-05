@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import * as z from 'zod/mini';
 import { createFormEngine } from '@/engine/create-form-engine';
-import { validateFormValues } from '@/engine/value-validation';
+import { validateFormValues, type ValidationElement } from '@/engine/value-validation';
 import { createDebounceScope } from '@/lib/debounce';
 import { logger } from '@/lib/logger';
 import { defineInput, type AnyElementRegistration } from '@/types';
@@ -168,5 +168,88 @@ describe('engine validation registry', () => {
 				validations: [{ ...postcode, schema: {} } as unknown as typeof postcode],
 			}),
 		).toThrow("Validation 'postcode' schema must implement Standard Schema");
+	});
+});
+
+const validateWith = (elements: ValidationElement[], values: Record<string, unknown>) =>
+	validateFormValues({
+		steps: [{ elements }],
+		values,
+		registry: createFormEngine().validations,
+		debounceScope: createDebounceScope(),
+	});
+
+const lengthField = (name: string, $type: 'minLength' | 'maxLength', value: number, trim?: boolean) => [
+	{ $type: 'input', name, rules: [{ $type, value, trim }] },
+];
+
+describe('whitespace-only text', () => {
+	test('is empty for the required rule', async () => {
+		const blank = await validateWith([{ $type: 'input', name: 'name', rules: [{ $type: 'required' }] }], {
+			name: '   ',
+		});
+		const padded = await validateWith([{ $type: 'input', name: 'name', rules: [{ $type: 'required' }] }], {
+			name: ' Ada ',
+		});
+
+		expect(blank.issues.name?.map((issue) => issue.type)).toEqual(['required']);
+		expect(padded.issues).toEqual({});
+	});
+
+	test('minLength counts trimmed text when it asks to', async () => {
+		const tenSpaces = { bio: ' '.repeat(10) };
+
+		const trimmed = await validateWith(lengthField('bio', 'minLength', 10, true), tenSpaces);
+		const untrimmed = await validateWith(lengthField('bio', 'minLength', 10), tenSpaces);
+		const atLimit = await validateWith(lengthField('bio', 'minLength', 5, true), { bio: '  abcde  ' });
+
+		expect(trimmed.issues.bio?.map((issue) => issue.type)).toEqual(['minLength']);
+		expect(untrimmed.issues).toEqual({});
+		expect(atLimit.issues).toEqual({});
+	});
+
+	test('reports required alone on a required field', async () => {
+		const result = await validateWith(
+			[
+				{
+					$type: 'input',
+					name: 'bio',
+					rules: [{ $type: 'minLength', value: 10, trim: true }, { $type: 'required' }],
+				},
+			],
+			{ bio: '   ' },
+		);
+
+		expect(result.issues.bio?.map((issue) => issue.type)).toEqual(['required']);
+	});
+
+	test('reports required alone on a field a constraint requires, and email while it does not', async () => {
+		const elements: ValidationElement[] = [
+			{ $type: 'input', name: 'accountType' },
+			{
+				$type: 'input',
+				name: 'email',
+				rules: [{ $type: 'email' }],
+				constraints: [{ field: 'accountType', operator: 'equals', value: 'business', $type: 'require' }],
+			},
+		];
+
+		const business = await validateWith(elements, { accountType: 'business', email: '   ' });
+		const personal = await validateWith(elements, { accountType: 'personal', email: '   ' });
+
+		expect(business.issues.email?.map((issue) => issue.type)).toEqual(['required']);
+		expect(personal.issues.email?.map((issue) => issue.type)).toEqual(['email']);
+	});
+});
+
+describe('the trim option of maxLength', () => {
+	test('counts the trimmed text only when the rule trims', async () => {
+		const padded = { code: '  abc  ' };
+
+		const trimmed = await validateWith(lengthField('code', 'maxLength', 3, true), padded);
+		const untrimmed = await validateWith(lengthField('code', 'maxLength', 3), padded);
+
+		expect(trimmed.issues).toEqual({});
+		expect(untrimmed.issues.code?.map((issue) => issue.type)).toEqual(['maxLength']);
 	});
 });

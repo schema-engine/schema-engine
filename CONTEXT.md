@@ -237,7 +237,7 @@ imports it, and the form config has no key for it.
 The **values** a form submits are typed by its config, and the runtime checks that the type is true.
 
 - **Value declaration.** `value: (config) => StandardSchemaV1` on an input registration: what that element's control
-  writes, as a function of the configured element (a select's `options` are an enum, an array of it with `multiple`; a
+  writes, as a function of the configured element (a select's `options` that are not `disabled` are an enum, an array of it without repeats with `multiple`; a
   rating's `max` is a bound). `defineInput` requires it and `defineStatic` has none. A container (an input that
   declares `childPaths: [{ keys: ['elements'], list: true }]`; `containerKind` may sit beside it, `'object'` being the default) declares none, since its value is its children's, and `createFormEngine` rejects an input that declares neither `value` nor `childPaths`, a container that declares a `value`, a `containerKind` without `childPaths` and a `static` element with `childPaths`. `value` is required exactly when there is no `childPaths`, for a schema of any Standard Schema library, and a schema that declares `elements` without `childPaths` does not compile (`elementsWithoutChildPaths`). `defineInput` and `defineStatic` set a runtime `kind` (`'input'` or `'static'`), the one thing the engine reads to tell the two apart: the element's `metadata.category` is for display and decides nothing, so a static element may have the category `input`, and an input without `value` is rejected whatever its category. A registration written by hand states its `kind`, and `createFormEngine` rejects one that does not. Each registration type has its own `kind` discriminant (elements: `input` | `static`; recipes: `single-step` | `wizard`). A control that writes a value
   its declaration rejects is a bug in the control, fixed in the control.
@@ -245,10 +245,11 @@ The **values** a form submits are typed by its config, and the runtime checks th
   submits by (`lib/submission-shape.ts`, one walk for both): dotted names nest, a named container is an object of its
   children, a container of kind `array` is a list of rows, a one-child row is a list of values (unless `initialValues`
   or the child's default is a record, or the child is a container of its own that is not an array, such as a group, which
-  makes the rows objects of the array's children), and `payload` keys are added. A key no field declares is not submitted. It
+  makes the rows objects of the array's children), and `payload` keys are added. A key no field declares is not submitted, and neither is one that holds no value: a static
+  element, a container with no children or none that holds a value, and an array whose rows hold none. It
   strips what no field declares, exports JSON Schema where the value schemas can (its `input()` and `output()` throw for
-  a value schema that has no JSON Schema), and has a `partial` that `defaultValues` are checked against when the
-  runtime is created: a default that does not match its field is dropped whole (a list is one field, so one bad row drops the default of the list; a leaf inside a group is its own field), a warning names each field, and the form renders.
+  a value schema that has no JSON Schema), and has a `partial` that the runtime checks `defaultValues` against when it is created, and then the values the form starts with (the config's own
+  defaults, each field's `defaultValue` and the rows a list starts with, merged under them): a default that does not match its field is dropped whole, and the field falls back to the other source's default when that one matches (a list is one field, so one bad row drops the default of the list; a leaf inside a group is its own field), a warning names each field, and the form renders. `collectStartValues(engine, config, defaults)` is that check, and the Forms Radiant server render starts from it too, so its markup and hydration snapshot hold what the runtime starts with; `collectInitialValues` is the same merge without the check.
 - **Absent value.** A hidden or disabled field, a field of a skipped step and a field never written are missing keys. A
   key is required (in the schema and in the type) only when the field has a `required` rule and neither it, a
   container around it nor its step has `constraints` or `disabled`. An optional leaf field's empty value (`''` or `null`)

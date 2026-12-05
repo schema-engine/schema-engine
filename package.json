@@ -43,6 +43,8 @@
 		"build:react-storybook": "NODE_OPTIONS='--max-old-space-size=4096' turbo run @schema-engine/forms-react#build-storybook",
 		"build:radiant-storybook": "NODE_OPTIONS='--max-old-space-size=4096' turbo run @schema-engine/forms-radiant#build-storybook",
 		"build:docs": "turbo run @schema-engine/docs#build",
+		"canary:check": "node scripts/check-canary-plan.ts",
+		"canary:version": "changeset version --snapshot canary",
 		"changeset": "changeset",
 		"version-packages": "changeset version && pnpm install --lockfile-only",
 		"release": "changeset publish",

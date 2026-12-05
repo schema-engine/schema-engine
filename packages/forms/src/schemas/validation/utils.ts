@@ -6,6 +6,7 @@ import { walkLeafFields } from '../../lib/field-scope.js';
 import { resolveFieldRef } from '../../lib/field-ref.js';
 import { getValueAtPath } from '../../lib/path-values.js';
 import { createDebounceScope } from '../../lib/debounce.js';
+import { isBlank } from './empty.js';
 import type { DebounceScope } from '../../lib/debounce.js';
 
 type ValidationRuleType = ValidationRule | BaseValidationRule;
@@ -119,18 +120,22 @@ export function createValidationContext({
 const FORMAT_CATEGORIES: ReadonlySet<string> = new Set(['string', 'date']);
 
 /**
- * Lets a format rule pass an empty value (`undefined`, `null` or `''`).
+ * Lets a format rule pass an empty value (`undefined`, `null` or `''`), and, when the field is required,
+ * anything `required` counts as empty: whitespace-only text too.
  *
  * @remarks
  * Whether a value is present is the `required` rule's question, so an optional field left blank has no
- * shape to check, as in a native `<input type="email">`. The rule's own issues are re-raised unchanged,
- * so a filled value reports the same message and path as before. A rule whose schema is async (a
- * consumer's phone validator) is awaited, so the wrapper is async too only for a filled value.
+ * shape to check, as in a native `<input type="email">`. On a required field `required` counts
+ * whitespace-only text as empty, so the format rule skips it as well and `required` reports alone; on an
+ * optional field the format rule still checks it, so a trimming `minLength` rejects ten spaces. The rule's
+ * own issues are re-raised unchanged, so a filled value reports the same message and path as before. A rule
+ * whose schema is async (a consumer's phone validator) is awaited, so the wrapper is async too only for a
+ * filled value.
  */
-function skippingEmpty(schema: z.ZodMiniType): z.ZodMiniType {
+function skippingEmpty(schema: z.ZodMiniType, required: boolean): z.ZodMiniType {
 	return z.unknown().check(
 		z.superRefine((value, context) => {
-			if (value === undefined || value === null || value === '') return;
+			if (required ? isBlank(value) : value === undefined || value === null || value === '') return;
 			const report = (result: Awaited<ReturnType<typeof z.safeParseAsync>>) => {
 				if (result.success) return;
 				for (const issue of result.error.issues) {
@@ -153,10 +158,14 @@ function skippingEmpty(schema: z.ZodMiniType): z.ZodMiniType {
  * @remarks
  * A rule of the `string` or `date` category (email, url, pattern, minLength, phone and the other formats,
  * including a consumer's registrations in those categories) passes an empty value, so an optional field
- * can be left blank; `required` is what rejects it. Rules of other categories, such as `minItems`, are
+ * can be left blank; `required` is what rejects it. When the field is required they also pass
+ * whitespace-only text, which `required` rejects. Rules of other categories, such as `minItems`, are
  * unchanged.
  *
  * A rule that cannot be built throws `ValidationRuleError`; it is never skipped.
+ *
+ * `required` says whether the field is required, and defaults to whether `rules` holds a `required` rule;
+ * a caller that builds one rule at a time passes it for the whole field.
  *
  * `context` is required. Callers with no form values to offer pass
  * `createValidationContext()` explicitly, so omitting the form context is a
@@ -167,6 +176,7 @@ export function createZodSchemaFromRules(
 	rules: ReadonlyArray<ValidationRuleType> = [],
 	context: ValidationScope,
 	registry: ValidationRegistry,
+	{ required = isFieldRequired(rules) }: { required?: boolean } = {},
 ): z.ZodMiniType {
 	if (!rules.length) {
 		return z.unknown();
@@ -176,7 +186,7 @@ export function createZodSchemaFromRules(
 	for (const rule of rules) {
 		const ruleSchema = registry.createSchema(rule as ValidationRule, context);
 		const category = registry.get(rule.$type)?.category;
-		schemas.push(category && FORMAT_CATEGORIES.has(category) ? skippingEmpty(ruleSchema) : ruleSchema);
+		schemas.push(category && FORMAT_CATEGORIES.has(category) ? skippingEmpty(ruleSchema, required) : ruleSchema);
 	}
 
 	let combinedSchema = schemas[0];

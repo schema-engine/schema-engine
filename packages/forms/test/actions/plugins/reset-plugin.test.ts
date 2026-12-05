@@ -403,5 +403,23 @@ describe('ResetPlugin', () => {
 			expect(result.success).toBe(true);
 			expect(await storage.load(storageKey)).toBeNull();
 		});
+
+		test('should clear the draft at its getStorageKey, not at the default key', async () => {
+			const getStorageKey = (formId: string) => `contact-draft:${formId}`;
+			await storage.save(getStorageKey('test-form'), { email: 'ada@example.com' });
+			await storage.save(getAutoSaveDraftStorageKey('test-form'), { email: 'other@example.com' });
+			const plugin = createResetPlugin({ getStorageKey });
+			const context = createMockBuilderContext({
+				id: 'test-reset',
+				$type: 'reset',
+				enabled: true,
+			} as FormResetAction);
+
+			const result = await plugin.execute(context);
+
+			expect(result.success).toBe(true);
+			expect(await storage.load(getStorageKey('test-form'))).toBeNull();
+			expect(await storage.load(getAutoSaveDraftStorageKey('test-form'))).toEqual({ email: 'other@example.com' });
+		});
 	});
 });

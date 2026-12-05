@@ -50,16 +50,16 @@ export const supportRequest = engine.defineForm({
 
 ## Operators
 
-| Operator       | Holds when                                                                                         |
-| -------------- | -------------------------------------------------------------------------------------------------- |
-| `equals`       | The source value is strictly equal to `value`                                                      |
-| `not_equals`   | It is not                                                                                          |
-| `contains`     | `value` is an array and holds the source value, or `value` is text and the source text contains it |
-| `not_contains` | The opposite of `contains`. It does not hold when either side cannot be read as text               |
-| `greater_than` | The source value, as a number, is greater than `value` as a number                                 |
-| `less_than`    | It is less                                                                                         |
-| `is_empty`     | The source value is `null`, `undefined`, an empty string or an empty array                         |
-| `is_not_empty` | It is anything else                                                                                |
+| Operator       | Holds when                                                                                                                                                           |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `equals`       | The source value is strictly equal to `value`                                                                                                                        |
+| `not_equals`   | It is not                                                                                                                                                            |
+| `contains`     | `value` is an array and holds the source value, or `value` is text and the source text contains it                                                                   |
+| `not_contains` | The opposite of `contains`. It does not hold when either side cannot be read as text                                                                                 |
+| `greater_than` | The source value, as a number, is greater than `value` as a number                                                                                                   |
+| `less_than`    | It is less                                                                                                                                                           |
+| `is_empty`     | The source value is `null`, `undefined`, an empty string or an empty array. Text of only whitespace is not empty here, though the `required` rule counts it as empty |
+| `is_not_empty` | It is anything else                                                                                                                                                  |
 
 A source value that is a one-element array compares as its element, so a single-selection control that holds `['sports']` matches `equals: 'sports'`.
 
