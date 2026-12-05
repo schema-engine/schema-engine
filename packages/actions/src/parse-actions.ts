@@ -94,12 +94,10 @@ function entrySchema(
 	return standardSchema((value) => {
 		const entry = value as Record<PropertyKey, unknown>;
 		const issues = checkBase(entry, options);
-		const base: Record<string, unknown> = {};
-		const rest: Record<string, unknown> = {};
-		for (const [key, field] of Object.entries(entry)) {
-			if ((BASE_KEYS as readonly string[]).includes(key)) base[key] = field;
-			else rest[key] = field;
-		}
+		const entries = Object.entries(entry);
+		const isBase = ([key]: [string, unknown]) => (BASE_KEYS as readonly string[]).includes(key);
+		const base = Object.fromEntries(entries.filter(isBase));
+		const rest = Object.fromEntries(entries.filter((pair) => !isBase(pair)));
 		const result = safeParseStandardSchema(own, rest);
 		if (!result.success) return { issues: [...issues, ...result.error.issues] };
 		const { data } = result;
