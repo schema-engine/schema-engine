@@ -118,7 +118,9 @@ The submit action accepts `endpoint`, `method` (`POST`, `PUT`, or `PATCH`),
 optional `successMessage`, `errorMessage`, `redirectUrl`, and `triggers`.
 Submission data is sent as `FormData` in the form's one wire format, `formDataEntries`, the one the Forms Radiant
 native post sends. It cannot carry `null` or an empty list or object, so such a cleared value reaches the server as a
-missing name, like an untouched one. On a 2xx response, `onSuccess` and the result's `data` get the parsed body when its
+missing name, like an untouched one. The body also carries the context's `metadata` as `__metadata.stepStartTime`,
+`__metadata.totalFormTime` and `__metadata.userInteractions`: names starting with `__` are the engine's, so no field
+takes them. On a 2xx response, `onSuccess` and the result's `data` get the parsed body when its
 content type is JSON (`application/json` or a `+json` type), its text otherwise, and `undefined` when there is no
 body. A failed response's message is its JSON body's `error`, `message` or `detail` (RFC 9457 Problem Details), else
 the HTTP status.
