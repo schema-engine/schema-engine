@@ -79,6 +79,20 @@ describe('the JSON Schema export of a constraint', () => {
 		}
 		expect(valueOf('contains')).toEqual(item);
 		expect(valueOf('not_contains')).toEqual(item);
-		expect(valueOf('equals')).toEqual({});
+		expect(valueOf('equals')).toEqual({ anyOf: [item, { type: 'null' }, { type: 'array', items: item }] });
+		expect(valueOf('greater_than')).toEqual({ type: ['number', 'string'] });
+	});
+
+	test('describes how the source field resolves, the $. root anchor included', () => {
+		for (const constraint of branches()) {
+			const source = constraint.properties?.field as { description?: string } | undefined;
+			expect(source?.description).toContain("'$.'");
+		}
+	});
+
+	test('does not require a value for the empty checks', () => {
+		const empty = branches().find(({ properties }) => properties?.operator?.enum?.includes('is_empty'));
+
+		expect(empty?.required).not.toContain('value');
 	});
 });

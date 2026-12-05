@@ -16,14 +16,10 @@ export interface ConstraintEvaluationResult {
  * Whether one constraint holds for the watched value.
  *
  * @remarks
- * Each operator has one meaning, and items compare strictly (`===`, no coercion, so `1` is not `'1'`):
- * `equals` compares like with like (two lists are equal when they hold the same items the same number of times, in
- * any order); `in` asks whether one value is in the constraint's list; `contains` asks whether text holds a substring
- * or a list holds an item; `contains_any` and `contains_all` compare two lists. An operator whose watched value is not
- * of the kind it reads (a list for `contains_any`, one value for `in`, text or a list for `contains`) does not hold,
- * and an absent value (`undefined`, `null`) is of no kind. Every `not_` operator is the exact complement of its
- * positive operator, so an absent value satisfies `not_equals`, `not_in` and `not_contains`. A constraint value of the
- * wrong kind (`in: 'a'`, `contains: ['a']`) is refused by `ConstraintLogicSchema`, not handled here.
+ * Items compare strictly (`===`, so `1` is not `'1'`). An operator whose watched value is not of the kind it reads
+ * (one value for `in`, a list for `contains_any`, text or a list for `contains`) does not hold, and `undefined` and
+ * `null` are of no kind. Every `not_` operator is the exact complement of its positive operator. A constraint value of
+ * the wrong kind (`in: 'a'`, `contains: ['a']`) is refused by `ConstraintLogicSchema`, not handled here.
  */
 function evaluateConstraint(constraint: ReadonlyConstraint, watchedValue: unknown): boolean {
 	const { operator, value } = constraint;

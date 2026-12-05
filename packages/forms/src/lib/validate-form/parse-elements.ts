@@ -224,7 +224,7 @@ function checkElementNode(
 		issues.push(
 			issueAt(
 				[...path, 'name'],
-				`Field name '${String(config.name)}' uses the reserved segment '${reserved}': a name cannot start with '${ENGINE_KEY_PREFIX}' or be one of __proto__, constructor and prototype.`,
+				`Field name '${String(config.name)}' uses the reserved segment '${reserved}': a name cannot start with '${ENGINE_KEY_PREFIX}' or be one of $, __proto__, constructor and prototype.`,
 			),
 		);
 	}

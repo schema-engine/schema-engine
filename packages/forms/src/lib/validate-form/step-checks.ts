@@ -4,12 +4,13 @@ import { getElementName } from '../field-scope.js';
 import { resolveFieldRef } from '../field-ref.js';
 import { issueAt, type FormValidationIssue } from './issues.js';
 import type { ValidateFormOptions } from './options.js';
+import type { RetainedElement } from './parse-elements.js';
 
 const isObject = (value: unknown): value is object => typeof value === 'object' && value !== null;
 
 interface CheckedStep {
 	readonly id: string;
-	readonly elements: readonly object[];
+	readonly elements: readonly RetainedElement[];
 	readonly constraints?: ReadonlyArray<{ readonly field: string }>;
 }
 
@@ -76,7 +77,8 @@ export function stepStructureIssues(
 				}
 			});
 		}
-		for (const path of readablePaths(step.elements, elementRegistry)) earlier.add(path);
+		const configs = step.elements.map(({ config }) => config);
+		for (const path of readablePaths(configs, elementRegistry)) earlier.add(path);
 	});
 	return issues;
 }

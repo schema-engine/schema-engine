@@ -12,6 +12,23 @@ describe('resolveConstraintPath', () => {
 		expect(resolveConstraintPath('accountType', 'contacts.12.email')).toBe('contacts.12.accountType');
 	});
 
+	test('anchors a reference that starts with $. at the form root, wherever it is written', () => {
+		expect(resolveConstraintPath('$.country', 'address.street')).toBe('country');
+		expect(resolveConstraintPath('$.country', 'contacts.0.email')).toBe('country');
+		expect(resolveConstraintPath('$.billing.country', 'contacts.0.email')).toBe('billing.country');
+		expect(resolveConstraintPath('$.country')).toBe('country');
+	});
+
+	test('reads a root field from inside an array row through the $. anchor', () => {
+		const constraints: ConstraintLogic[] = [
+			{ field: '$.mode', operator: 'equals', value: 'lock', $type: 'disable' },
+		];
+		const values = { mode: 'lock', contacts: [{ email: '' }] };
+
+		expect(evaluateConstraints({ constraints, values, fieldPath: 'contacts.0.email' }).shouldDisable).toBe(true);
+		expect(resolveConstraintPaths(constraints, 'contacts.0.email')).toEqual(['mode']);
+	});
+
 	test('scopes a sibling to the object that declares it', () => {
 		expect(resolveConstraintPath('country', 'address.street')).toBe('address.country');
 	});

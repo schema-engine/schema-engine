@@ -11,100 +11,6 @@ function evaluate(input: {
 }
 
 describe('evaluateResolvedConstraints', () => {
-	describe('equals operator', () => {
-		test('should return true when values match exactly', () => {
-			const constraints: ConstraintLogic[] = [
-				{
-					field: 'status',
-					operator: 'equals',
-					value: 'active',
-					$type: 'show',
-				},
-			];
-
-			const result = evaluate({
-				constraints,
-				fieldValues: { status: 'active' },
-			});
-
-			expect(result.shouldShow).toBe(true);
-		});
-
-		test('should return false when values do not match', () => {
-			const constraints: ConstraintLogic[] = [
-				{
-					field: 'status',
-					operator: 'equals',
-					value: 'active',
-					$type: 'show',
-				},
-			];
-
-			const result = evaluate({
-				constraints,
-				fieldValues: { status: 'inactive' },
-			});
-
-			expect(result.shouldShow).toBe(false);
-		});
-
-		test('should handle numeric equality', () => {
-			const constraints: ConstraintLogic[] = [
-				{
-					field: 'count',
-					operator: 'equals',
-					value: 5,
-					$type: 'show',
-				},
-			];
-
-			const result = evaluate({
-				constraints,
-				fieldValues: { count: 5 },
-			});
-
-			expect(result.shouldShow).toBe(true);
-		});
-	});
-
-	describe('not_equals operator', () => {
-		test('should return true when values do not match', () => {
-			const constraints: ConstraintLogic[] = [
-				{
-					field: 'status',
-					operator: 'not_equals',
-					value: 'active',
-					$type: 'show',
-				},
-			];
-
-			const result = evaluate({
-				constraints,
-				fieldValues: { status: 'inactive' },
-			});
-
-			expect(result.shouldShow).toBe(true);
-		});
-
-		test('should return false when values match', () => {
-			const constraints: ConstraintLogic[] = [
-				{
-					field: 'status',
-					operator: 'not_equals',
-					value: 'active',
-					$type: 'show',
-				},
-			];
-
-			const result = evaluate({
-				constraints,
-				fieldValues: { status: 'active' },
-			});
-
-			expect(result.shouldShow).toBe(false);
-		});
-	});
-
 	describe('operator semantics', () => {
 		type Operator = ConstraintLogic['operator'];
 
@@ -116,6 +22,8 @@ describe('evaluateResolvedConstraints', () => {
 
 		test.each<[Operator, unknown, unknown, boolean]>([
 			['equals', 'sports', 'sports', true],
+			['equals', 'sports', 'music', false],
+			['equals', 5, 5, true],
 			['equals', 'sports', ['sports'], false],
 			['equals', 'sports', ['sports', 'music'], false],
 			['equals', ['sports', 'music'], ['music', 'sports'], true],
@@ -199,7 +107,12 @@ describe('evaluateResolvedConstraints', () => {
 			['greater_than', 0, true, false],
 			['less_than', 100, 50, true],
 			['less_than', 100, 100, false],
+			['less_than', 100, 150, false],
 			['less_than', 1, '', false],
+			['greater_than', null, 5, false],
+			['greater_than', '', 5, false],
+			['less_than', '', -1, false],
+			['less_than', [], -1, false],
 		])('%s %j against %j is %s', (operator, value, watched, expected) => {
 			expect(holds(operator, value, watched)).toBe(expected);
 		});
@@ -251,110 +164,6 @@ describe('evaluateResolvedConstraints', () => {
 			}
 		});
 	});
-	describe('greater_than operator', () => {
-		test('should return true when watched value is greater', () => {
-			const constraints: ConstraintLogic[] = [
-				{
-					field: 'age',
-					operator: 'greater_than',
-					value: 18,
-					$type: 'show',
-				},
-			];
-
-			const result = evaluate({
-				constraints,
-				fieldValues: { age: 25 },
-			});
-
-			expect(result.shouldShow).toBe(true);
-		});
-
-		test('should return false when watched value is less or equal', () => {
-			const constraints: ConstraintLogic[] = [
-				{
-					field: 'age',
-					operator: 'greater_than',
-					value: 18,
-					$type: 'show',
-				},
-			];
-
-			const result1 = evaluate({
-				constraints,
-				fieldValues: { age: 18 },
-			});
-			expect(result1.shouldShow).toBe(false);
-
-			const result2 = evaluate({
-				constraints,
-				fieldValues: { age: 15 },
-			});
-			expect(result2.shouldShow).toBe(false);
-		});
-
-		test('should handle string numbers', () => {
-			const constraints: ConstraintLogic[] = [
-				{
-					field: 'count',
-					operator: 'greater_than',
-					value: '10',
-					$type: 'show',
-				},
-			];
-
-			const result = evaluate({
-				constraints,
-				fieldValues: { count: '15' },
-			});
-
-			expect(result.shouldShow).toBe(true);
-		});
-	});
-
-	describe('less_than operator', () => {
-		test('should return true when watched value is less', () => {
-			const constraints: ConstraintLogic[] = [
-				{
-					field: 'price',
-					operator: 'less_than',
-					value: 100,
-					$type: 'show',
-				},
-			];
-
-			const result = evaluate({
-				constraints,
-				fieldValues: { price: 50 },
-			});
-
-			expect(result.shouldShow).toBe(true);
-		});
-
-		test('should return false when watched value is greater or equal', () => {
-			const constraints: ConstraintLogic[] = [
-				{
-					field: 'price',
-					operator: 'less_than',
-					value: 100,
-					$type: 'show',
-				},
-			];
-
-			const result1 = evaluate({
-				constraints,
-				fieldValues: { price: 100 },
-			});
-			expect(result1.shouldShow).toBe(false);
-
-			const result2 = evaluate({
-				constraints,
-				fieldValues: { price: 150 },
-			});
-			expect(result2.shouldShow).toBe(false);
-		});
-	});
-
 	describe('is_empty operator', () => {
 		test('should return true for empty values', () => {
 			const constraints: ConstraintLogic[] = [

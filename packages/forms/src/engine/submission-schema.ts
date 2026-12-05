@@ -11,7 +11,7 @@ import {
 import type { JSONSchemaTarget } from '@schema-engine/registry';
 import { createJSONSchemaEmbedder, type JSONSchemaEmbedder } from '@schema-engine/registry/json-schema';
 import type { JSONSchemaObject } from '../lib/standard-json-schema.js';
-import { valueJsonSchema } from '../lib/value-json-schema.js';
+import { valueJsonSchema, valueSchemaOf } from '../lib/value-json-schema.js';
 import type { ValidationRegistry } from '../schemas/validation/validation-registry.js';
 import { getValidationRulesForElement, isFieldRequired } from '../schemas/validation/utils.js';
 import type { BaseValidationRule } from '../schemas/validation/types.js';
@@ -109,8 +109,7 @@ function describeElement(element: ShapeElement | undefined): { description?: str
 
 function leafOf(shape: Extract<SubmissionShape, { kind: 'field' }>, source: SubmissionSchemaSource): Node | undefined {
 	const { element } = shape;
-	const registration = element.$type ? source.elements.get(element.$type) : undefined;
-	const schema = registration && 'value' in registration ? registration.value?.(element as never) : undefined;
+	const schema = valueSchemaOf(element, source.elements);
 	if (schema === undefined) return undefined;
 	return {
 		kind: 'leaf',

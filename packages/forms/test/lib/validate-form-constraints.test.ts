@@ -1,13 +1,17 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import * as z from 'zod/mini';
 import { createFormEngine } from '@/engine/create-form-engine';
 import {
 	ArrayElementContract,
+	CheckboxElementContract,
 	CheckboxGroupElementContract,
+	FieldSetContract,
 	InputElementContract,
+	NumberElementContract,
 	SelectElementContract,
 } from '@/default-elements';
 import { defineInput } from '@/types';
+import { logger } from '@/lib/logger';
 import { anyValue } from './any-value';
 
 /** An element whose own schema accepts any key, so only forms' own checks read its constraints. */
@@ -19,12 +23,58 @@ const loose = defineInput({
 	render: () => null,
 });
 
+/** An element whose value schema throws when asked for its JSON Schema. */
+const opaque = defineInput({
+	value: () => ({
+		'~standard': {
+			version: 1 as const,
+			vendor: 'test',
+			validate: (value: unknown) => ({ value }),
+			jsonSchema: {
+				input: () => {
+					throw new Error('no JSON Schema');
+				},
+				output: () => {
+					throw new Error('no JSON Schema');
+				},
+			},
+		},
+	}),
+	$type: 'opaque',
+	schema: z.looseObject({ $type: z.literal('opaque'), name: z.string() }),
+	metadata: { name: 'Opaque', category: 'input' },
+	render: () => null,
+});
+
+/** An element whose value schema validates asynchronously. */
+const pending = defineInput({
+	value: () => ({
+		'~standard': {
+			version: 1 as const,
+			vendor: 'test',
+			validate: async (value: unknown) => ({ value }),
+		},
+	}),
+	$type: 'pending',
+	schema: z.looseObject({ $type: z.literal('pending'), name: z.string() }),
+	metadata: { name: 'Pending', category: 'input' },
+	render: () => null,
+});
+
 const engine = createFormEngine({
 	elements: [
-		...[InputElementContract, SelectElementContract, CheckboxGroupElementContract, ArrayElementContract].map(
-			(contract) => ({ ...contract, render: () => null }),
-		),
+		...[
+			InputElementContract,
+			CheckboxElementContract,
+			NumberElementContract,
+			SelectElementContract,
+			CheckboxGroupElementContract,
+			ArrayElementContract,
+			FieldSetContract,
+		].map((contract) => ({ ...contract, render: () => null })),
 		loose,
+		opaque,
+		pending,
 	],
 });
 
@@ -98,6 +148,32 @@ describe('a constraint value of the wrong kind for its operator', () => {
 		const issues = issuesOf([interests, watching({ field: 'interests', operator, value: 'sports' })]);
 
 		expect(issues.map(({ path }) => path)).toEqual([['steps', 0, 'elements', 1, 'constraints', 0, 'value']]);
+	});
+
+	test.each<[string, unknown]>([
+		['in', [{ a: 1 }]],
+		['contains_any', [['sports']]],
+		['contains', null],
+		['contains', { a: 1 }],
+		['equals', { a: 1 }],
+		['equals', [['sports']]],
+		['greater_than', 'abc'],
+		['less_than', null],
+	])("refuses '%s' with %j, which no source value can match", (operator, value) => {
+		const issues = issuesOf([plan, watching({ field: 'plan', operator, value })]);
+
+		expect(issues).toHaveLength(1);
+		expect(issues[0]?.path.slice(0, 7)).toEqual(['steps', 0, 'elements', 1, 'constraints', 0, 'value']);
+	});
+
+	test('takes no value for the empty checks', () => {
+		const watcher = {
+			...email,
+			name: 'watcher',
+			constraints: [{ field: 'email', operator: 'is_empty', $type: 'hide' }],
+		};
+
+		expect(issuesOf([email, watcher])).toEqual([]);
 	});
 
 	test('refuses an operator that does not exist, at the operator', () => {
@@ -178,6 +254,59 @@ describe('an operator that does not read the kind of value the source field hold
 		]);
 	});
 
+	test('reads a select with multiple as a list, from its own config', () => {
+		const tags = { ...plan, multiple: true };
+
+		expect(issuesOf([tags, watching({ field: 'plan', operator: 'contains', value: 'sports' })])).toEqual([]);
+		expect(
+			issuesOf([tags, watching({ field: 'plan', operator: 'in', value: ['sports'] })]).map(({ path }) => path),
+		).toEqual([['steps', 0, 'elements', 1, 'constraints', 0, 'operator']]);
+	});
+
+	test('reads a select with text and number options as one value that may be text', () => {
+		const mixed = { ...plan, options: [...options, { value: 1, label: 'One' }] };
+
+		expect(issuesOf([mixed, watching({ field: 'plan', operator: 'contains', value: 'sp' })])).toEqual([]);
+		expect(
+			issuesOf([mixed, watching({ field: 'plan', operator: 'contains_any', value: ['sports'] })]).map(
+				({ path }) => path,
+			),
+		).toEqual([['steps', 0, 'elements', 1, 'constraints', 0, 'operator']]);
+	});
+
+	test('refuses contains on a number field, which holds no text', () => {
+		const age = { $type: 'number', name: 'age' };
+
+		expect(issuesOf([age, watching({ field: 'age', operator: 'contains', value: '1' })])).toEqual([
+			{
+				path: ['steps', 0, 'elements', 1, 'constraints', 0, 'operator'],
+				message: expect.stringContaining("'contains' reads text or a list"),
+			},
+		]);
+		expect(issuesOf([age, watching({ field: 'age', operator: 'greater_than', value: 18 })])).toEqual([]);
+	});
+
+	test('reads a sibling inside a named group by its dotted path', () => {
+		const address = {
+			$type: 'fieldSet',
+			name: 'address',
+			elements: [
+				{ $type: 'checkbox-group', name: 'topics', options },
+				{ ...email, constraints: [{ field: 'topics', operator: 'equals', value: 'sports', $type: 'show' }] },
+			],
+		};
+
+		expect(issuesOf([address]).map(({ path }) => path)).toEqual([
+			['steps', 0, 'elements', 0, 'elements', 1, 'constraints', 0, 'operator'],
+		]);
+	});
+
+	test('does not check a field whose value schema cannot write its JSON Schema', () => {
+		const source = { $type: 'opaque', name: 'source' };
+
+		expect(issuesOf([source, watching({ field: 'source', operator: 'contains_any', value: ['a'] })])).toEqual([]);
+	});
+
 	test('reads an array of rows as a list', () => {
 		const tags = { $type: 'arrayElements', name: 'tags', elements: [{ $type: 'input', name: 'tag' }] };
 
@@ -203,5 +332,198 @@ describe('an operator that does not read the kind of value the source field hold
 		expect(issues).toEqual([
 			{ path: ['steps', 1, 'constraints', 0, 'operator'], message: expect.stringContaining("use 'contains'") },
 		]);
+	});
+});
+
+const inGroup = (field: string) => ({
+	$type: 'fieldSet',
+	name: 'address',
+	elements: [watching({ field, operator: 'is_empty' })],
+});
+const inRow = (field: string) => ({
+	$type: 'arrayElements',
+	name: 'contacts',
+	initialValues: { watcher: '' },
+	elements: [watching({ field, operator: 'is_empty' })],
+});
+
+describe('a constraint source that is no field the config declares', () => {
+	let formCount = 0;
+	/** The issues and the warnings of a form, under an id of its own, since a warning is logged once per form. */
+	const reportOf = (elements: unknown[], steps: unknown[] = []) => {
+		const warn = vi.spyOn(logger, 'warn').mockImplementation(() => logger);
+		try {
+			formCount += 1;
+			const result = engine.safeValidateForm({
+				id: `w${formCount}`,
+				steps: [{ id: 's', title: 'S', elements }, ...steps],
+			});
+			return {
+				issues: result.success ? [] : result.issues.map(({ path }) => path),
+				warnings: warn.mock.calls.map(([message]) => String(message)),
+			};
+		} finally {
+			warn.mockRestore();
+		}
+	};
+
+	test('warns, naming the operator, the source and the path it resolved to, and passes the form', () => {
+		expect(reportOf([plan, watching({ field: 'plans', operator: 'equals', value: 'sports' })])).toEqual({
+			issues: [],
+			warnings: [
+				expect.stringMatching(/steps\[0\]\.elements\[1\]\.constraints\[0\]\.field.*'equals'.*'plans'.*'plans'/),
+			],
+		});
+	});
+
+	test('warns once per form, however often the form is validated', () => {
+		const warn = vi.spyOn(logger, 'warn').mockImplementation(() => logger);
+		try {
+			const form = {
+				id: 'repeated',
+				steps: [{ id: 's', title: 'S', elements: [watching({ field: 'nope', operator: 'is_empty' })] }],
+			};
+			engine.safeValidateForm(form);
+			engine.safeValidateForm(form);
+			expect(warn).toHaveBeenCalledTimes(1);
+		} finally {
+			warn.mockRestore();
+		}
+	});
+
+	test('resolves a bare name next to the carrying element, so a top-level element reaches a group child only by its dotted path', () => {
+		const address = { $type: 'fieldSet', name: 'address', elements: [{ ...plan }] };
+
+		expect(
+			reportOf([address, watching({ field: 'plan', operator: 'equals', value: 'sports' })]).warnings,
+		).toHaveLength(1);
+		expect(reportOf([address, watching({ field: 'address.plan', operator: 'equals', value: 'sports' })])).toEqual({
+			issues: [],
+			warnings: [],
+		});
+	});
+
+	test('resolves a bare name inside a group or a row next to it, and $. anchors a name at the form root', () => {
+		expect(reportOf([plan, inGroup('plan')]).warnings).toEqual([expect.stringContaining("'address.plan'")]);
+		expect(reportOf([plan, inGroup('$.plan')])).toEqual({ issues: [], warnings: [] });
+		expect(reportOf([plan, inRow('plan')]).warnings).toEqual([expect.stringContaining("'contacts.plan'")]);
+		expect(reportOf([plan, inRow('$.plan')])).toEqual({ issues: [], warnings: [] });
+	});
+
+	test('checks the value of a $. source against the root field it anchors to', () => {
+		const address = {
+			$type: 'fieldSet',
+			name: 'address',
+			elements: [watching({ field: '$.plan', operator: 'equals', value: 'golf' })],
+		};
+
+		expect(reportOf([plan, address]).issues).toEqual([
+			['steps', 0, 'elements', 1, 'elements', 0, 'constraints', 0, 'value'],
+		]);
+	});
+
+	test('accepts a dotted source that names one row of an array', () => {
+		const contacts = {
+			$type: 'arrayElements',
+			name: 'contacts',
+			initialValues: { email: '' },
+			elements: [{ ...email }],
+		};
+
+		expect(reportOf([contacts, watching({ field: 'contacts.0.email', operator: 'is_empty' })])).toEqual({
+			issues: [],
+			warnings: [],
+		});
+	});
+
+	test('leaves a step constraint on no field to the step check, so it is reported once, as an issue', () => {
+		const report = reportOf(
+			[email],
+			[
+				{
+					id: 't',
+					title: 'T',
+					constraints: [{ field: 'nope', operator: 'is_empty', $type: 'show' }],
+					elements: [plan],
+				},
+			],
+		);
+
+		expect(report.issues).toEqual([['steps', 1, 'constraints', 0, 'field']]);
+		expect(report.warnings.filter((message) => message.includes('constraints'))).toEqual([]);
+	});
+
+	test('refuses a field named $, the root anchor', () => {
+		expect(reportOf([{ ...email, name: '$' }]).issues).toEqual([['steps', 0, 'elements', 0, 'name']]);
+	});
+});
+
+describe('a constraint value its source field could never hold', () => {
+	const agree = { $type: 'checkbox', name: 'agree' };
+
+	test.each<[unknown, string, unknown, unknown[]]>([
+		[agree, 'equals', 'true', ['value']],
+		[agree, 'not_equals', 'false', ['value']],
+		[plan, 'equals', 'golf', ['value']],
+		[plan, 'in', ['sports', 'golf'], ['value', 1]],
+		[plan, 'not_in', ['golf'], ['value', 0]],
+		[interests, 'contains', 'golf', ['value']],
+		[interests, 'contains_any', ['sports', 'golf'], ['value', 1]],
+		[interests, 'contains_all', ['golf'], ['value', 0]],
+		[interests, 'equals', ['sports', 'golf'], ['value']],
+		[{ $type: 'number', name: 'age' }, 'equals', '18', ['value']],
+	])('refuses %j with %s %j', (source, operator, value, at) => {
+		const field = (source as { name: string }).name;
+		const issues = issuesOf([source, watching({ field, operator, value })]);
+
+		expect(issues).toEqual([
+			{
+				path: ['steps', 0, 'elements', 1, 'constraints', 0, ...at],
+				message: expect.stringMatching(new RegExp(`'${operator}'.*'${field}'`)),
+			},
+		]);
+	});
+
+	test('refuses contains with a number on a text field, since text contains takes text', () => {
+		expect(issuesOf([email, watching({ field: 'email', operator: 'contains', value: 1 })])).toEqual([
+			{
+				path: ['steps', 0, 'elements', 1, 'constraints', 0, 'value'],
+				message: expect.stringMatching(/'contains'.*'email'.*text/),
+			},
+		]);
+	});
+
+	test.each<[unknown, string, unknown]>([
+		[agree, 'equals', true],
+		[plan, 'equals', 'sports'],
+		[plan, 'equals', ''],
+		[plan, 'equals', null],
+		[plan, 'in', ['sports', '']],
+		[interests, 'contains_all', ['sports', 'music']],
+		[interests, 'equals', []],
+		[email, 'contains', '@example'],
+		[{ $type: 'loose', name: 'free' }, 'equals', 'anything'],
+		[{ $type: 'opaque', name: 'free' }, 'equals', 'anything'],
+		[{ $type: 'pending', name: 'free' }, 'equals', 'anything'],
+	])('accepts %j with %s %j', (source, operator, value) => {
+		const field = (source as { name: string }).name;
+
+		expect(issuesOf([source, watching({ field, operator, value })])).toEqual([]);
+	});
+
+	test('reports a value of a step constraint at the step', () => {
+		const issues = issuesOf(
+			[plan],
+			[
+				{
+					id: 't',
+					title: 'T',
+					constraints: [{ field: 'plan', operator: 'equals', value: 'golf', $type: 'show' }],
+					elements: [email],
+				},
+			],
+		);
+
+		expect(issues.map(({ path }) => path)).toEqual([['steps', 1, 'constraints', 0, 'value']]);
 	});
 });

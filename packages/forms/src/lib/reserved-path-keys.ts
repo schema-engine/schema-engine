@@ -1,4 +1,9 @@
-const RESERVED_PATH_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
+/**
+ * Path segments no field may use.
+ *
+ * @remarks `$` is the root anchor of a field reference (`$.country`, see `resolveFieldRef`), so a field named `$` would make the anchor ambiguous.
+ */
+const RESERVED_PATH_KEYS: ReadonlySet<string> = new Set(['$', '__proto__', 'constructor', 'prototype']);
 
 /** The prefix the engine keeps for its own path segments, such as the form's own error key. */
 export const ENGINE_KEY_PREFIX = '__';

@@ -1,0 +1,37 @@
+# Constraints
+
+A constraint `{ field, operator, value, $type }` makes one element depend on the value of another. This folder evaluates
+constraints. The schema is `ConstraintLogicSchema` in `schemas/base-field.ts`, and `validateForm` checks constraints in
+`lib/validate-form/constraint-checks.ts`. The operators and their edge rules are on the
+[Constraints](https://schema-engine.com/docs/forms/constraints) docs page.
+
+## Which field `field` names
+
+`resolveConstraintPath(field, fieldPath)` resolves `field` against the element that carries the constraint, at
+`fieldPath`. It is `resolveFieldRef` from `lib/field-ref.ts`, which cross-field validation (`relate`) uses too:
+
+- A bare name is a sibling, in the carrying element's parent: `country` on `address.city` is `address.country`, and on
+  `contacts.0.email` it is `contacts.0.country`.
+- A dotted name is a path from the form root: `billing.country` means the same field everywhere.
+- A name that starts with `$.` is anchored at the root: `$.country` is the top-level `country` from inside a group or
+  a row, which a bare name cannot reach. No field may be named `$`, a reserved path segment.
+
+`resolveConstraintPaths` lists the paths a set of constraints reads, for a renderer that subscribes to them.
+
+## Evaluation
+
+`evaluateConstraints({ constraints, values, fieldPath, baseRequired })` resolves each source in the value tree and
+answers `{ shouldShow, shouldDisable, isRequired }`. `show` constraints are alternatives, any `hide` that holds wins,
+`enable` disables while it does not hold, and `require` adds to `baseRequired`. `evaluateResolvedConstraints` takes the
+values already keyed by authored name. Renderers never call these: `resolveParticipation` in `engine/value-validation.ts`
+does, and renderers read its result from the container.
+
+Each operator has one meaning, items compare strictly (`1` is not `'1'`), and each `not_` operator is the exact
+opposite of its positive one. No operator reads a one-item list as its item.
+
+## Config checks
+
+`validateForm` refuses a constraint value of the wrong kind for its operator (the schema), an operator that does not
+read the kind of value the source field holds (a list, text, or a number or boolean, from its registration), and a
+value the source field could never hold (its registration's `value` schema). A source where the form declares no field
+is a warning, since a host may render a field the config does not declare.
