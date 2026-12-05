@@ -240,6 +240,26 @@ receives(groupRows, (values) => {
 	}>();
 });
 
+/** An object with nothing to submit, and a container with no children, add nothing, as the submission schema leaves them out. */
+const noValue = engine.defineForm({
+	id: 'no-value',
+	steps: [
+		{
+			id: 'main',
+			title: 'Main',
+			elements: [
+				{ $type: 'text', name: 'email' },
+				{ $type: 'note', name: 'meta.send' },
+				{ $type: 'group', name: 'aside', elements: [{ $type: 'note', name: 'hint' }] },
+				{ $type: 'group', name: 'empty', elements: [] },
+			],
+		},
+	],
+});
+receives(noValue, (values) => {
+	expectTypeOf(values).toEqualTypeOf<{ readonly email?: string | null }>();
+});
+
 /** A config that is not a literal gives FormValues. */
 const elements: Array<{ $type: 'text'; name: string }> = [{ $type: 'text', name: 'email' }];
 const dynamic = engine.defineForm({ id: 'dynamic', steps: [{ id: 'main', title: 'Main', elements }] });

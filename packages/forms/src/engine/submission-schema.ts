@@ -4,6 +4,7 @@ import { frozenCopy } from '../lib/frozen-copy.js';
 import { isPlainObject } from '../lib/is-plain-object.js';
 import {
 	buildSubmissionShape,
+	type ObjectShape,
 	type ShapeElement,
 	type ShapeStep,
 	type SubmissionShape,
@@ -111,11 +112,11 @@ function describeElement(element: ShapeElement | undefined): { description?: str
 	return parts.length > 0 ? { description: parts.join(': ') } : {};
 }
 
-function leafOf(shape: Extract<SubmissionShape, { kind: 'field' }>, source: SubmissionSchemaSource): Node {
+function leafOf(shape: Extract<SubmissionShape, { kind: 'field' }>, source: SubmissionSchemaSource): Node | undefined {
 	const { element } = shape;
 	const registration = element.$type ? source.elements.get(element.$type) : undefined;
 	const schema = registration && 'value' in registration ? registration.value?.(element as never) : undefined;
-	if (schema === undefined) return { kind: 'any' };
+	if (schema === undefined) return undefined;
 	return {
 		kind: 'leaf',
 		name: element.name ?? '',
@@ -125,19 +126,36 @@ function leafOf(shape: Extract<SubmissionShape, { kind: 'field' }>, source: Subm
 	};
 }
 
-function nodeOf(shape: SubmissionShape, source: SubmissionSchemaSource): Node {
+/**
+ * The node of a shape, or `undefined` when it holds no value.
+ *
+ * @remarks
+ * A leaf whose registration declares no `value` (a static element, or a container with no children) holds no value,
+ * and an object holds none when none of its fields does, so the object a dotted static name makes (`meta` of
+ * `meta.send`) and a named group of only static elements are left out rather than kept as `{}`.
+ */
+function nodeOf(shape: SubmissionShape, source: SubmissionSchemaSource): Node | undefined {
 	if (shape.kind === 'field') return leafOf(shape, source);
 	if (shape.kind === 'array') {
 		return {
 			kind: 'array',
-			row: nodeOf(shape.row, source),
+			row:
+				shape.row.kind === 'object'
+					? objectOf(shape.row, source)
+					: (nodeOf(shape.row, source) ?? { kind: 'any' }),
 			required: requiredOf(shape, source),
 			...describeElement(shape.element),
 		};
 	}
-	const fields = Object.entries(shape.fields)
-		.map(([key, child]) => [key, nodeOf(child, source)] as const)
-		.filter(([, child]) => child.kind !== 'any');
+	const node = objectOf(shape, source);
+	return node.fields.length > 0 ? node : undefined;
+}
+
+function objectOf(shape: ObjectShape, source: SubmissionSchemaSource): Extract<Node, { kind: 'object' }> {
+	const fields = Object.entries(shape.fields).flatMap(([key, child]) => {
+		const node = nodeOf(child, source);
+		return node === undefined ? [] : [[key, node] as const];
+	});
 	const inside = fields.some(([, child]) => isRequired(child));
 	return { kind: 'object', fields, required: requiredOf(shape, source, inside), ...describeElement(shape.element) };
 }
@@ -305,9 +323,10 @@ function treeJsonSchema(tree: Node, io: 'input' | 'output', options: StandardJSO
  * @remarks
  * The rules are the container's, read from one {@link buildSubmissionShape}: dotted names nest, named containers
  * become objects, `containerKind: 'array'` becomes an array, a one-child row is a list of values (unless its child is a container of its own, which makes the rows objects) and the `payload`
- * keys are added as they are. A named element whose registration declares no `value` (a static one) is left out, as `ValuesOf` leaves
- * it out, so the schema drops what a submission puts at that name, like any key no field declares, and the JSON Schema
- * has no property for it. An optional
+ * keys are added as they are. A named element whose registration declares no `value` (a static one, or a container with
+ * no children) is left out, as `ValuesOf` leaves it out, and so is an object none of whose fields holds a value (the
+ * `meta` of a static named `meta.send`, a named group of only static elements): the schema drops what a submission puts
+ * at that name, like any key no field declares, and the JSON Schema has no property for it. An optional
  * leaf field accepts its empty value (`''` or `null`) as well as its declared one, because a submission keeps what the
  * user cleared; a required field is held to its declaration. Its JSON Schema describes each field by its label, then its help text. A value schema is read once, when this is called.
  */
@@ -316,9 +335,9 @@ export function createSubmissionSchema(
 	source: SubmissionSchemaSource,
 ): SubmissionSchema {
 	const shape = buildSubmissionShape(config.steps);
-	const root = nodeOf(shape, source);
+	const root = objectOf(shape, source);
 	const payload = Object.entries(config.payload ?? {}).map(([key]) => [key, { kind: 'any' } as Node] as const);
-	const tree: Node = root.kind === 'object' ? { ...root, fields: [...root.fields, ...payload] } : root;
+	const tree: Node = { ...root, fields: [...root.fields, ...payload] };
 
 	const validator =
 		(partial: boolean) =>

@@ -12,7 +12,8 @@ import type { ValueEntry } from './types.utils.js';
  * A key is required only when its field has a `required` rule and neither it, a container around it nor its step has
  * `constraints` or `disabled`: any of those can leave it out. A field with the rule and a constraint is an
  * optional key of its declared type; a field without the rule is an optional key that may also hold its empty
- * value (`''` or `null`), which a submission keeps. An element whose `$type` has no entry, a static one, adds nothing.
+ * value (`''` or `null`), which a submission keeps. An element whose `$type` has no entry, a static one, adds nothing,
+ * and so does a container none of whose children holds a value, or that has no children.
  *
  * It falls back to {@link FormValues} when the config is not a literal: an element whose `$type` or `name` is
  * the wide `string`, as a config built at runtime has. Widening there would claim a shape nothing checks.
@@ -157,11 +158,16 @@ type ContainerContribution<
 	TConditional extends boolean,
 > = K extends 'array'
 	? Nest<N, ArrayRows<E, TEntries, TConditional>, ContainerMode<E, TConditional, false>>
-	: Nest<
-			N,
-			ChildrenObject<E, TEntries, TConditional>,
-			ContainerMode<E, TConditional, HasRequiredKey<ChildrenObject<E, TEntries, TConditional>>>
-		>;
+	: HoldsNoValue<ChildrenObject<E, TEntries, TConditional>> extends true
+		? Empty
+		: Nest<
+				N,
+				ChildrenObject<E, TEntries, TConditional>,
+				ContainerMode<E, TConditional, HasRequiredKey<ChildrenObject<E, TEntries, TConditional>>>
+			>;
+
+/** Whether an object of children has no key: a container with no children, or with none that holds a value, adds nothing. */
+type HoldsNoValue<T> = [keyof T] extends [never] ? true : false;
 
 /** A container is a required key when its own rule requires it or a key inside it is required. */
 type ContainerMode<E, TConditional extends boolean, TInside extends boolean> =
