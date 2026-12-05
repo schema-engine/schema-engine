@@ -13,8 +13,8 @@ import type { ValueEntry } from './types.utils.js';
  * `constraints` or `disabled`: any of those can leave it out. A field with the rule and a constraint is an
  * optional key of its declared type; a field without the rule is an optional key that may also hold its empty
  * value (`''` or `null`), which a submission keeps. An element whose `$type` has no entry, a static one, adds nothing,
- * and so does a container none of whose children holds a value, or that has no children, and an array whose rows hold
- * no value (its only child is static).
+ * and so does a container that has no children or none that holds a value, and an array whose rows hold none, such as
+ * one whose only child is static.
  *
  * It falls back to {@link FormValues} when the config is not a literal: an element whose `$type` or `name` is
  * the wide `string`, as a config built at runtime has. Widening there would claim a shape nothing checks.

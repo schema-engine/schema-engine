@@ -206,7 +206,12 @@ describe('engine.submissionSchema', () => {
 		const config = form([
 			{ $type: 'text', name: 'email' },
 			{ $type: 'note', name: 'meta.send' },
-			{ $type: 'fieldSet', name: 'aside', elements: [{ $type: 'note', name: 'hint' }] },
+			{
+				$type: 'fieldSet',
+				name: 'aside',
+				rules: [{ $type: 'required' }],
+				elements: [{ $type: 'note', name: 'hint' }],
+			},
 			{ $type: 'fieldSet', name: 'empty', elements: [] },
 		]);
 		const posted = { email: 'a@x.io', meta: { send: 1 }, aside: { hint: 'x' }, empty: { evil: 1 } };

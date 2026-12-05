@@ -126,15 +126,7 @@ function leafOf(shape: Extract<SubmissionShape, { kind: 'field' }>, source: Subm
 	};
 }
 
-/**
- * The node of a shape, or `undefined` when it holds no value.
- *
- * @remarks
- * A leaf whose registration declares no `value` (a static element, or a container with no children) holds no value,
- * and an object holds none when none of its fields does, so the object a dotted static name makes (`meta` of
- * `meta.send`) and a named group of only static elements are left out rather than kept as `{}`. An array holds none
- * when its row holds none (its only child is static, or it has no children), so it is left out rather than taking any row.
- */
+/** The node of a shape, or `undefined` when it holds no value: see {@link createSubmissionSchema}. */
 function nodeOf(shape: SubmissionShape, source: SubmissionSchemaSource): Node | undefined {
 	if (shape.kind === 'field') return leafOf(shape, source);
 	if (shape.kind === 'array') {

@@ -250,7 +250,12 @@ const noValue = engine.defineForm({
 			elements: [
 				{ $type: 'text', name: 'email' },
 				{ $type: 'note', name: 'meta.send' },
-				{ $type: 'group', name: 'aside', elements: [{ $type: 'note', name: 'hint' }] },
+				{
+					$type: 'group',
+					name: 'aside',
+					rules: [{ $type: 'required' }],
+					elements: [{ $type: 'note', name: 'hint' }],
+				},
 				{ $type: 'group', name: 'empty', elements: [] },
 			],
 		},
