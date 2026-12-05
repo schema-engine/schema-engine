@@ -1,0 +1,185 @@
+se-action-lanes {
+	display: block;
+}
+
+.action-lanes__reset {
+	margin-inline-start: auto;
+	width: 2.25rem;
+	height: 2.25rem;
+}
+
+.action-lanes__reset:disabled {
+	opacity: 0.4;
+	cursor: default;
+}
+
+.action-lanes__stage {
+	display: grid;
+	gap: var(--space-3);
+	padding: var(--space-3) var(--space-4);
+	border-radius: var(--radius-container);
+	background:
+		radial-gradient(circle at 1px 1px, color-mix(in oklab, var(--border) 55%, transparent) 1px, transparent 0) 0 0 /
+			12px 12px,
+		color-mix(in oklab, var(--background) 70%, transparent);
+}
+
+.action-lane {
+	display: grid;
+	gap: var(--space-2);
+}
+
+.action-lane__label {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.25rem var(--space-2);
+}
+
+.action-lane__name {
+	font-size: var(--text-xs);
+	font-weight: 600;
+	letter-spacing: 0.02em;
+}
+
+.action-lane__item {
+	font-family: var(--font-mono, ui-monospace, monospace);
+	font-size: 0.75rem;
+	color: var(--on-surface-muted);
+	background: none;
+	padding: 0;
+}
+
+.action-lane__description {
+	font-size: var(--text-xs);
+	color: var(--on-surface-muted);
+}
+
+.action-lane__runs {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+	min-height: 2.75rem;
+	margin: 0;
+	padding: var(--space-2);
+	list-style: none;
+	border: 1px dashed color-mix(in oklab, var(--border) 85%, transparent);
+	border-radius: var(--radius-container);
+	background: color-mix(in oklab, var(--background) 55%, transparent);
+}
+
+.action-run {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4rem;
+	padding: 0.2rem 0.65rem 0.2rem 0.3rem;
+	border: 1.5px solid color-mix(in oklab, var(--border) 88%, transparent);
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--background) 92%, transparent);
+	font-size: var(--text-xs);
+	transition:
+		background-color 150ms ease,
+		border-color 150ms ease,
+		color 150ms ease;
+}
+
+.action-run__n {
+	display: inline-grid;
+	place-items: center;
+	width: 1.4rem;
+	height: 1.4rem;
+	border-radius: 999px;
+	font-family: var(--font-mono, ui-monospace, monospace);
+	font-variant-numeric: tabular-nums;
+	background: color-mix(in oklab, var(--on-surface-muted) 14%, transparent);
+}
+
+.action-run__state {
+	color: var(--on-surface-muted);
+}
+
+.action-run[data-state='waiting'] {
+	border-style: dotted;
+}
+
+.action-run[data-state='running'] {
+	border-color: transparent;
+	box-shadow: 0 0 0 3px color-mix(in oklab, var(--primary) 14%, transparent);
+}
+
+.action-run[data-state='running'] .action-run__n {
+	position: relative;
+	background: transparent;
+	color: var(--primary);
+}
+
+.action-run[data-state='running'] .action-run__n::before {
+	content: '';
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	background: conic-gradient(from 0deg, transparent 42%, var(--primary) 82%, transparent);
+	mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px));
+	-webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px));
+	animation: action-node-spin 900ms linear infinite;
+}
+
+.action-run[data-state='done'] {
+	background: color-mix(in oklab, var(--primary) 14%, var(--background));
+	border-color: color-mix(in oklab, var(--primary) 65%, transparent);
+}
+
+.action-run[data-state='done'] .action-run__state {
+	color: var(--primary);
+}
+
+.action-run[data-state='aborted'] {
+	border-style: dashed;
+	border-color: color-mix(in oklab, var(--error) 70%, transparent);
+	background: color-mix(in oklab, var(--error) 10%, var(--background));
+}
+
+.action-run[data-state='aborted'] .action-run__state {
+	color: var(--error);
+}
+
+.action-run[data-state='replaced'] {
+	border-style: dashed;
+	opacity: 0.6;
+}
+
+.action-run[data-state='replaced'] .action-run__n {
+	text-decoration: line-through;
+}
+
+.action-lanes__events {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.25rem var(--space-3);
+	min-height: 1.4rem;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	font-family: var(--font-mono, ui-monospace, monospace);
+	font-size: 0.75rem;
+	color: var(--on-surface-muted);
+}
+
+.action-lanes__events li[data-state='aborted'] {
+	color: var(--error);
+}
+
+.action-lanes__events li > span {
+	color: var(--on-background);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.action-run {
+		transition: none;
+	}
+
+	.action-run[data-state='running'] .action-run__n::before {
+		animation: none;
+		background: var(--primary);
+	}
+}
