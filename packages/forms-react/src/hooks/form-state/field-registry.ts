@@ -120,6 +120,8 @@ interface Registration {
 	readonly element: HTMLElement;
 	readonly binding: FieldBinding;
 	readonly listener: FieldVisitListener;
+	/** The identity of the path the control registered at, which names its row until React registers it again under the path a row operation gave it. */
+	readonly identity: string;
 }
 
 /**
@@ -256,22 +258,46 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 		}
 	};
 
-	const reportNative = (path: string): void => {
-		const natives = nativeControls(controls.get(path) ?? []);
+	const reportNative = (path: string, registrations = controls.get(path) ?? []): void => {
+		const natives = nativeControls(registrations);
 		if (natives.length === 0) return;
 		const fact = natives.map((control) => readFactSafely(control, path)).find((candidate) => candidate !== null);
 		container.reportNative({ [path]: fact ?? null });
 	};
 
 	/**
-	 * Ends the visit: reports the validity of the field's controls, then that focus left it, and tells the application.
+	 * Moves the visit to the path the container has it at, when that is the row the visit began in by `identity`.
+	 *
+	 * @remarks A row operation moves the container's visit with its row while the visit here, which only the field's own events update, still names the old path. A leave that waits for something, a press or the focus event of another field, would blur the row that moved there.
 	 */
-	const leave = ({ path, listener }: Visit): void => {
-		if (visit?.path === path) visit = undefined;
-		reportNative(path);
+	const followRow = (followed: Visit): void => {
+		const focused = container.getFocusedPath();
+		if (focused !== undefined && identityOf(focused) === followed.identity) followed.path = focused;
+	};
+
+	/**
+	 * Ends the visit: reports the validity of the field's controls, then that focus left it, and tells the application.
+	 *
+	 * @remarks The controls are the row's by `identity`, not those registered at the path: until React commits a row operation, the path the row moved to still holds the controls of the row that was there.
+	 */
+	const leave = (leaving: Visit): void => {
+		if (visit === leaving) {
+			followRow(leaving);
+			visit = undefined;
+		}
+		const { path, listener, identity } = leaving;
+		reportNative(
+			path,
+			Array.from(controls.values()).flatMap((registrations) =>
+				registrations.filter((registration) => registration.identity === identity),
+			),
+		);
 		container.blur(path);
 		listener.onBlur();
 	};
+
+	/** Whether the visit is in the field at `path`, by the row the field is in: a row operation gives the old path of the visit's row to another row. */
+	const isVisitOf = (path: string): boolean => visit?.identity === identityOf(path);
 
 	/** `path` with each row named by its id, so the same field has the same identity wherever its row moved. */
 	const identityOf = (path: string): string => {
@@ -369,14 +395,14 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 		if (event === settled) return;
 		settled = event;
 		if (!isActive(event.target)) return;
-		press = undefined;
-		held = undefined;
 		const claim = claimed?.event === event ? claimed : undefined;
 		claimed = undefined;
+		if (held || !claim || !isVisitOf(claim.path)) press = undefined;
+		held = undefined;
 		followContainer();
 		settling = claim;
 		try {
-			if (visit && visit.path !== claim?.path) leave(visit);
+			if (visit && !(claim && isVisitOf(claim.path))) leave(visit);
 		} finally {
 			settling = undefined;
 		}
@@ -433,7 +459,7 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 	 * Settles the press, and leaves the field if the leave it held back is still waiting.
 	 *
 	 * @remarks
-	 * A press settles one task after its click, or earlier at the next `pointerdown`, `keydown`, `focusin` or window blur, as the press of Radiant UI's `FocusWithinController` does. No timer settles it: a press that gets no click, as a touch that turns into a scroll, keeps the visit open until one of those, and `pointerup` does not end it, since on a touch screen it comes before the mouse events of the tap. Focus coming back to the field is a `focusin`, which drops the leave through `settleFocus`.
+	 * A press settles one task after its click, or earlier at the next `pointerdown`, `keydown`, `focusin` or window blur, as the press of Radiant UI's `FocusWithinController` does. No timer settles it: a press that gets no click, as a touch that turns into a scroll, keeps the visit open until one of those, and `pointerup` does not end it, since on a touch screen it comes before the mouse events of the tap. Focus coming back to the field from outside it or from nothing is a `focusin` that ends the press and drops the leave through `settleFocus`, but a move between two controls of the field keeps the press, so a control that gives its focus up before the click is still held until the click, as in Radiant UI.
 	 */
 	const settlePress = (): void => {
 		clearTimeout(clickTimer);
@@ -441,6 +467,7 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 		press = undefined;
 		const waiting = held;
 		held = undefined;
+		followContainer();
 		if (waiting && visit === waiting) leave(waiting);
 	};
 
@@ -528,7 +555,7 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 			};
 		},
 		register(path, element, binding, listener) {
-			const registration: Registration = { element, binding, listener };
+			const registration: Registration = { element, binding, listener, identity: identityOf(path) };
 			controls.set(path, [...(controls.get(path) ?? []), registration]);
 			if (!unsubscribe) {
 				lastRowIds = container.getSnapshot().rowIds;
@@ -571,7 +598,7 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 			followContainer();
 			follow(path, listener);
 			if (settling?.listener === listener) return;
-			if (visit ? visit.path !== path : dropped === listener) return;
+			if (visit ? !isVisitOf(path) : dropped === listener) return;
 			const { relatedTarget: next, target } = event;
 			if (next === null && target instanceof Node && activeIn(target) === target) return;
 			const document = next instanceof Node ? next.ownerDocument : null;

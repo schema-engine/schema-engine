@@ -42,6 +42,13 @@ export interface FieldFocusCase {
 	 * an element lists it in its adaptation, with the reason.
 	 */
 	readonly labelRefocuses?: false;
+	/**
+	 * `true` where the field is given a second control that takes focus when it is pressed, to see what the form does when
+	 * the user moves between two controls of a field with the press of a pointer. The control gives its focus up before
+	 * the press ends, as a widget does that blurs its own control, and the field's blur comes once the press settles, not
+	 * while it lasts.
+	 */
+	readonly pressesAnotherControl?: true;
 }
 
 const options = [
@@ -55,6 +62,7 @@ export const fieldFocusBehaviour: readonly FieldFocusCase[] = [
 		element: { $type: 'input', id: 'text', name: 'text', label: 'Text' },
 		target: { role: 'textbox', name: 'Text' },
 		inside: { keyboard: [{ press: 'a' }], pointer: [{ press: 'a' }] },
+		pressesAnotherControl: true,
 	},
 	{
 		name: 'textarea',
