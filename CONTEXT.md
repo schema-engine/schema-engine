@@ -234,7 +234,7 @@ The **values** a form submits are typed by its config, and the runtime checks th
   element, a container with no children or none that holds a value, and an array whose rows hold none. It
   strips what no field declares, exports JSON Schema where the value schemas can (its `input()` and `output()` throw for
   a value schema that has no JSON Schema), and has a `partial` that the runtime checks `defaultValues` against when it is created, and then the values the form starts with (the config's own
-  defaults, each field's `defaultValue` and the rows a list starts with, merged under them): a default that does not match its field is dropped whole, and the field falls back to the other source's default when that one matches (a list is one field, so one bad row drops the default of the list; a leaf inside a group is its own field), a warning names each field, and the form renders. `collectStartValues(engine, config, defaults)` is that check, and the Forms Radiant server render starts from it too, so its markup and hydration snapshot hold what the runtime starts with; `collectInitialValues` is the same merge without the check.
+  defaults, each field's `defaultValue` and the rows a list starts with, merged under them): a default that does not match its field is dropped whole, and the field falls back to the other source's default when that one matches (a list is one field, so one bad row drops the default of the list; a leaf inside a group is its own field), a warning names each field, and the form renders. `collectStartValues(engine, config, defaults)` is that check, and the Forms Radiant server render starts from it too, so its markup and hydration snapshot hold what the runtime starts with; `collectInitialValues` is the same merge without the check. Of two config defaults that reach one field, the one closer to it is used (a field's own `defaultValue` over the key for it in its group's `defaultValue`, its list's `defaultValue` rows or `initialValues`), and of two at the same distance the first in document order, key by key; a warning names both, and the config is never refused for it.
 - **Absent value.** A hidden or disabled field, a field of a skipped step and a field never written are missing keys. A
   key is required (in the schema and in the type) only when the field has a `required` rule and neither it, a
   container around it nor its step has `constraints` or `disabled`. An optional leaf field's empty value (`''` or `null`)
@@ -308,9 +308,9 @@ skipped step still holding `'yes'` would keep a later field shown and required.
 
 A **row default** is the value a new array row starts with, whether the user
 adds it or the form seeds it. `createArrayRowDefault` in `@schema-engine/forms`
-is the single rule: each named child contributes its `defaultValue` (`''` for a
-leaf without one, child containers recurse), then the container's
-`initialValues` record is shallow-merged over it. A scalar row (one leaf child,
+is the single rule: the container's `initialValues` record, with each named
+child's own `defaultValue` over its key (the closer default wins, as in
+`collectStartValues`), child containers recurse, and `''` for a leaf no default reaches. A scalar row (one leaf child,
 no object-shaped seed) is that child's default, without `initialValues`. **Seeded rows** come from
 `seedArrayRows`: an array without a value starts with `minItems` rows, and at
 least one when any descendant declares a `defaultValue`; a supplied array is padded to

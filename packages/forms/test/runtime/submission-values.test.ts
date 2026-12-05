@@ -433,6 +433,36 @@ describe('the check of submitted values', () => {
 		expect(warn).not.toHaveBeenCalled();
 	});
 
+	test('a defaults entry blended into a record-valued config default it does not fit replaces it whole', () => {
+		const warn = vi.spyOn(logger, 'warn').mockImplementation(() => logger);
+		const route = defineInput({
+			$type: 'route',
+			schema: z.extend(BaseFieldSchema, { $type: z.literal('route') }),
+			metadata: { name: 'Route', category: 'input' },
+			value: () =>
+				z.union([
+					z.strictObject({ kind: z.literal('a'), a: z.string() }),
+					z.strictObject({ kind: z.literal('b'), b: z.string() }),
+				]),
+			render: () => null,
+		});
+		const own = createFormEngine({ elements: [route] });
+		const config = own.validateForm({
+			id: 'routes',
+			steps: [
+				{
+					id: 'main',
+					title: 'Main',
+					elements: [{ $type: 'route', name: 'r', defaultValue: { kind: 'a', a: 'x' } }],
+				},
+			],
+		});
+
+		expect(collectStartValues(own, config, { r: { kind: 'b', b: 'y' } })).toEqual({ r: { kind: 'b', b: 'y' } });
+		expect(warn).toHaveBeenCalledOnce();
+		expect(warn.mock.calls[0]?.[0]).toMatch(/defaultValue or initialValues of these fields do not match.*'r'/);
+	});
+
 	test('a default a value schema cannot check synchronously is dropped with an error, and the form still renders', () => {
 		const error = vi.spyOn(logger, 'error').mockImplementation(() => logger);
 		const later = defineInput({

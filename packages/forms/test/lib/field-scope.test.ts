@@ -12,7 +12,6 @@ import {
 	objectFieldScope,
 	walkNamedElements,
 	walkLeafFields,
-	collectFieldDefaults,
 	collectInitialValues,
 	createArrayRowDefault,
 	flattenStepElements,
@@ -97,10 +96,7 @@ describe('named element tree walk', () => {
 			{ path: 'address', element: address, hasChildren: true },
 			{ path: 'address.street', element: street, hasChildren: false },
 		]);
-		expect(collectFieldDefaults([address])).toEqual([
-			{ name: 'address', defaultValue: undefined },
-			{ name: 'address.street', defaultValue: '1 Main' },
-		]);
+		expect(collectInitialValues([address])).toEqual({ address: { street: '1 Main' } });
 		expect(walkLeafFields([address]).map((node) => node.path)).toEqual(['address.street']);
 	});
 
@@ -131,10 +127,9 @@ describe('named element tree walk', () => {
 			],
 		};
 
-		expect(collectFieldDefaults([contacts].map(normalizeContainerFixture))).toEqual([
-			{ name: 'contacts', defaultValue: undefined },
-			{ name: 'contacts.0', defaultValue: { name: 'Ada', email: '' } },
-		]);
+		expect(collectInitialValues([contacts].map(normalizeContainerFixture))).toEqual({
+			contacts: [{ name: 'Ada', email: '' }],
+		});
 	});
 
 	test('seeds scalar-array child defaults at the item path', () => {
@@ -144,10 +139,7 @@ describe('named element tree walk', () => {
 			elements: [{ $type: 'input', name: 'tag', defaultValue: 'Ada' }],
 		};
 
-		expect(collectFieldDefaults([tags].map(normalizeContainerFixture))).toEqual([
-			{ name: 'tags', defaultValue: undefined },
-			{ name: 'tags.0', defaultValue: 'Ada' },
-		]);
+		expect(collectInitialValues([tags].map(normalizeContainerFixture))).toEqual({ tags: ['Ada'] });
 	});
 
 	test('uses object item paths for a single child when row defaults are objects', () => {
@@ -155,15 +147,12 @@ describe('named element tree walk', () => {
 			$type: 'arrayElements',
 			name: 'members',
 			initialValues: { role: 'viewer' },
-			elements: [{ $type: 'input', name: 'role' }],
+			elements: [{ $type: 'input', name: 'role', defaultValue: 'guest' }],
 		};
 
 		expect(
-			collectFieldDefaults([members].map(normalizeContainerFixture), { members: [{ role: 'admin' }] }),
-		).toEqual([
-			{ name: 'members', defaultValue: undefined },
-			{ name: 'members.0.role', defaultValue: undefined },
-		]);
+			collectInitialValues([members].map(normalizeContainerFixture), { members: [{ role: 'admin' }, {}] }),
+		).toEqual({ members: [{ role: 'admin' }, { role: 'guest' }] });
 	});
 
 	test('uses object item paths for a single fieldset child with nested defaults', () => {
@@ -179,10 +168,9 @@ describe('named element tree walk', () => {
 			],
 		};
 
-		expect(collectFieldDefaults([members].map(normalizeContainerFixture))).toEqual([
-			{ name: 'members', defaultValue: undefined },
-			{ name: 'members.0', defaultValue: { address: { street: '1 Main' } } },
-		]);
+		expect(collectInitialValues([members].map(normalizeContainerFixture))).toEqual({
+			members: [{ address: { street: '1 Main' } }],
+		});
 	});
 
 	test('seeds minItems rows with nested array rows', () => {
@@ -198,34 +186,139 @@ describe('named element tree walk', () => {
 			elements: [{ $type: 'input', name: 'name', defaultValue: 'Ada' }, phones],
 		};
 
-		expect(
-			collectFieldDefaults([contacts].map(normalizeContainerFixture)).filter(
-				(field) => field.defaultValue !== undefined,
-			),
-		).toEqual([
-			{ name: 'contacts.0', defaultValue: { name: 'Ada', phones: ['555'] } },
-			{ name: 'contacts.1', defaultValue: { name: 'Ada', phones: ['555'] } },
-		]);
+		expect(collectInitialValues([contacts].map(normalizeContainerFixture))).toEqual({
+			contacts: [
+				{ name: 'Ada', phones: ['555'] },
+				{ name: 'Ada', phones: ['555'] },
+			],
+		});
+	});
+});
+
+describe('the priority of config defaults', () => {
+	test('a child default writes into a copy of a frozen group default, whose other keys stay', () => {
+		const parentDefault = Object.freeze({ street: 'parent', city: 'Oslo' });
+		const address = normalizeContainerFixture({
+			$type: 'fieldSet',
+			name: 'address',
+			defaultValue: parentDefault,
+			elements: [{ $type: 'input', name: 'street', defaultValue: 'child' }],
+		});
+
+		const values = collectInitialValues([address]);
+
+		expect(values).toEqual({ address: { street: 'child', city: 'Oslo' } });
+		expect(parentDefault).toEqual({ street: 'parent', city: 'Oslo' });
+		expect(() => {
+			(values.address as Record<string, unknown>).street = 'mutated';
+		}).not.toThrow();
 	});
 
-	test('seeds child defaults across provider array length', () => {
-		const contacts = {
+	test('a nested group default overrides its parent group default key by key, not whole', () => {
+		const outer = normalizeContainerFixture({
+			$type: 'fieldSet',
+			name: 'outer',
+			defaultValue: { inner: { a: 'outer', b: 'outer' } },
+			elements: [
+				{
+					$type: 'fieldSet',
+					name: 'inner',
+					defaultValue: { b: 'inner' },
+					elements: [
+						{ $type: 'input', name: 'a' },
+						{ $type: 'input', name: 'b' },
+					],
+				},
+			],
+		});
+
+		expect(collectInitialValues([outer])).toEqual({ outer: { inner: { a: 'outer', b: 'inner' } } });
+	});
+
+	test('child defaults apply to every row the provider gives, and its explicit values win', () => {
+		const contacts = normalizeContainerFixture({
 			$type: 'arrayElements',
 			name: 'contacts',
 			elements: [
 				{ $type: 'input', name: 'name', defaultValue: 'Ada' },
 				{ $type: 'input', name: 'email' },
 			],
-		};
+		});
 
 		expect(
-			collectFieldDefaults([contacts].map(normalizeContainerFixture), {
-				contacts: [{ email: 'ada@example.com' }, { name: 'Grace' }],
-			}).filter((field) => field.defaultValue !== undefined),
-		).toEqual([
-			{ name: 'contacts.0.name', defaultValue: 'Ada' },
-			{ name: 'contacts.1.name', defaultValue: 'Ada' },
-		]);
+			collectInitialValues([contacts], {
+				contacts: [{ email: 'ada@example.com' }, { name: 'Grace', email: 'grace@example.com' }],
+			}),
+		).toEqual({
+			contacts: [
+				{ name: 'Ada', email: 'ada@example.com' },
+				{ name: 'Grace', email: 'grace@example.com' },
+			],
+		});
+	});
+
+	test('child defaults apply to every row a closer default gives a list, as to its own rows', () => {
+		const contacts = normalizeContainerFixture({
+			$type: 'arrayElements',
+			name: 'contacts',
+			minItems: 1,
+			initialValues: { phones: [{ num: '1' }, { num: '1' }] },
+			elements: [
+				{
+					$type: 'arrayElements',
+					name: 'phones',
+					elements: [
+						{ $type: 'input', name: 'num', defaultValue: '2' },
+						{ $type: 'input', name: 'ext' },
+					],
+				},
+			],
+		});
+		const row = { phones: [{ num: '2' }, { num: '2' }] };
+
+		expect(createArrayRowDefault(contacts, false)).toEqual(row);
+		expect(collectInitialValues([contacts])).toEqual({ contacts: [row] });
+	});
+
+	test('a list takes the rows an outer group default gives it through a group without a default', () => {
+		const profile = normalizeContainerFixture({
+			$type: 'fieldSet',
+			name: 'profile',
+			defaultValue: { card: { contacts: [{ email: 'a' }, { email: 'b' }] } },
+			elements: [
+				{
+					$type: 'fieldSet',
+					name: 'card',
+					elements: [
+						{
+							$type: 'arrayElements',
+							name: 'contacts',
+							elements: [
+								{ $type: 'input', name: 'email', defaultValue: 'x' },
+								{ $type: 'input', name: 'note' },
+							],
+						},
+					],
+				},
+			],
+		});
+
+		expect(collectInitialValues([profile])).toEqual({
+			profile: { card: { contacts: [{ email: 'x' }, { email: 'x' }] } },
+		});
+	});
+
+	test('a dotted child name in a row nests its value, as the field path does', () => {
+		const rows = normalizeContainerFixture({
+			$type: 'arrayElements',
+			name: 'rows',
+			elements: [
+				{ $type: 'input', name: 'a.b', defaultValue: 'x' },
+				{ $type: 'input', name: 'c' },
+			],
+		});
+
+		expect(createArrayRowDefault(rows, false)).toEqual({ a: { b: 'x' }, c: '' });
 	});
 });
 
@@ -287,19 +380,20 @@ describe('array row defaults', () => {
 		});
 	});
 
-	test('merges row initialValues over child defaults', () => {
+	test("a child's own defaultValue beats the row initialValues key, whose other keys still apply", () => {
 		const members = {
 			$type: 'arrayElements',
 			name: 'members',
-			initialValues: { role: 'user' },
+			initialValues: { role: 'user', email: 'e' },
 			elements: [
 				{ $type: 'input', name: 'fullName', defaultValue: 'x' },
 				{ $type: 'input', name: 'role', defaultValue: 'guest' },
 				{ $type: 'input', name: 'email' },
+				{ $type: 'input', name: 'phone' },
 			],
 		};
 
-		expect(createArrayRowDefault(members, false)).toEqual({ fullName: 'x', role: 'user', email: '' });
+		expect(createArrayRowDefault(members, false)).toEqual({ fullName: 'x', role: 'guest', email: 'e', phone: '' });
 	});
 
 	test('uses the single child default as a scalar row', () => {
@@ -343,11 +437,7 @@ test('container semantics come from the registration rather than the widget name
 		minItems: 2,
 		elements: [{ $type: 'text', name: 'ignored', defaultValue: 'seed' }],
 	});
-	expect(collectFieldDefaults([rows])).toEqual([
-		{ name: 'tags', defaultValue: undefined },
-		{ name: 'tags.0', defaultValue: 'seed' },
-		{ name: 'tags.1', defaultValue: 'seed' },
-	]);
+	expect(collectInitialValues([rows])).toEqual({ tags: ['seed', 'seed'] });
 	expect(walkLeafFields([rows]).map(({ path }) => path)).toEqual(['tags']);
 	expect(Object.keys(rows)).not.toContain('containerKind');
 	const validatedForm = engine.validateForm({
