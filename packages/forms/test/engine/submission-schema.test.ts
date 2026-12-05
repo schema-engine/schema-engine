@@ -9,8 +9,10 @@ import { createFormStateContainer } from '@/state-container/create-form-state-co
 import { defineInput, defineStatic } from '@/types';
 import { BaseFieldSchema } from '@/schemas/base-field';
 import {
+	ArrayElementContract,
 	CheckboxGroupElementContract,
 	ComboboxElementContract,
+	InputElementContract,
 	RadioElementContract,
 	SelectElementContract,
 } from '@/default-elements';
@@ -573,6 +575,98 @@ describe('the value of a choice field', () => {
 		expect(schema['~standard'].jsonSchema.input({ target: 'draft-2020-12' })).toMatchObject({
 			properties: { tags: { type: 'array', items: { enum: ['a', 'b'] }, uniqueItems: true } },
 		});
+	});
+});
+
+describe('the bounds of a list', () => {
+	const lists = createFormEngine({
+		elements: [ArrayElementContract, InputElementContract].map((contract) => ({ ...contract, render: () => null })),
+	});
+	const schema = lists.submissionSchema(
+		lists.validateForm({
+			id: 'f',
+			steps: [
+				{
+					id: 's',
+					title: 'S',
+					elements: [
+						{
+							$type: 'arrayElements',
+							name: 'tags',
+							minItems: 2,
+							maxItems: 3,
+							elements: [{ $type: 'input', name: 'tag' }],
+						},
+					],
+				},
+			],
+		}),
+	);
+	const issuesAt = (validate: (value: unknown) => unknown, value: unknown) =>
+		((validate(value) as StandardSchemaV1.Result<unknown>).issues ?? []).map(issuePath);
+
+	test('a submitted list holds between minItems and maxItems rows, with the issue at the list', () => {
+		const validate = schema['~standard'].validate;
+
+		expect(issuesAt(validate, { tags: ['a'] })).toEqual(['tags']);
+		expect(issuesAt(validate, { tags: ['a', 'b', 'c', 'd'] })).toEqual(['tags']);
+		expect(issuesAt(validate, { tags: ['a', 'b'] })).toEqual([]);
+		expect(issuesAt(validate, { tags: ['a', 'b', 'c'] })).toEqual([]);
+	});
+
+	test('partial leaves the row count alone, for a default the form pads or the user trims', () => {
+		expect(issuesAt(schema.partial['~standard'].validate, { tags: ['a'] })).toEqual([]);
+		expect(issuesAt(schema.partial['~standard'].validate, { tags: ['a', 'b', 'c', 'd'] })).toEqual([]);
+	});
+
+	test('its JSON Schema says minItems and maxItems', () => {
+		expect(schema['~standard'].jsonSchema.input({ target: 'draft-2020-12' })).toMatchObject({
+			properties: { tags: { type: 'array', minItems: 2, maxItems: 3 } },
+		});
+	});
+
+	test('holds a list to its attribute, which a warning rule or a looser rule leaves in place and the strictest blocking rule tightens', () => {
+		const schemaWith = (rules: Record<string, unknown>[], bounds: Record<string, number> = { minItems: 3 }) =>
+			lists.submissionSchema(
+				lists.validateForm({
+					id: 'f',
+					steps: [
+						{
+							id: 's',
+							title: 'S',
+							elements: [
+								{
+									$type: 'arrayElements',
+									name: 'tags',
+									...bounds,
+									rules,
+									elements: [{ $type: 'input', name: 'tag' }],
+								},
+							],
+						},
+					],
+				}),
+			);
+		const advised = schemaWith([{ $type: 'minItems', value: 5, severity: 'warning' }]);
+		const loosened = schemaWith([{ $type: 'minItems', value: 1 }]);
+		const strictest = schemaWith([
+			{ $type: 'minItems', value: 2 },
+			{ $type: 'minItems', value: 4 },
+		]);
+
+		expect(issuesAt(advised['~standard'].validate, { tags: ['a', 'b'] })).toEqual(['tags']);
+		expect(issuesAt(advised['~standard'].validate, { tags: ['a', 'b', 'c'] })).toEqual([]);
+		expect(advised['~standard'].jsonSchema.input({ target: 'draft-2020-12' })).toMatchObject({
+			properties: { tags: { minItems: 3 } },
+		});
+		expect(issuesAt(loosened['~standard'].validate, { tags: ['a', 'b'] })).toEqual(['tags']);
+		const capped = (value: number) =>
+			schemaWith([{ $type: 'maxItems', value }], { maxItems: 3 })['~standard'].validate;
+		expect(issuesAt(capped(5), { tags: ['a', 'b', 'c', 'd'] })).toEqual(['tags']);
+		expect(issuesAt(capped(2), { tags: ['a', 'b', 'c'] })).toEqual(['tags']);
+		expect(issuesAt(capped(2), { tags: ['a', 'b'] })).toEqual([]);
+		expect(issuesAt(strictest['~standard'].validate, { tags: ['a', 'b', 'c'] })).toEqual(['tags']);
+		expect(issuesAt(strictest['~standard'].validate, { tags: ['a', 'b', 'c', 'd'] })).toEqual([]);
 	});
 });
 
