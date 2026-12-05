@@ -155,8 +155,14 @@ test('npm view throws, not answers unpublished, when the registry cannot be read
  *
  * @param groupVersion - The version of the fixed group `@fixture/a` and `@fixture/b`, for a checkout that starts out
  * versioned.
+ * @param outside - Manifests of more packages by directory, such as `tools/d`, outside `packages/`. The workspace lists
+ * `apps/*` and `tools/*` too, written in other forms the YAML allows.
  */
-function snapshotWorkspace(changesets: Record<string, string>, groupVersion = '0.7.0') {
+function snapshotWorkspace(
+	changesets: Record<string, string>,
+	groupVersion = '0.7.0',
+	outside: Record<string, Record<string, unknown>> = {},
+) {
 	const dir = mkdtempSync(join(tmpdir(), 'canary-snapshot-'));
 	const write = (file: string, content: unknown) => {
 		mkdirSync(dirname(join(dir, file)), { recursive: true });
@@ -164,7 +170,7 @@ function snapshotWorkspace(changesets: Record<string, string>, groupVersion = '0
 	};
 
 	write('package.json', { name: 'root', private: true });
-	write('pnpm-workspace.yaml', 'packages:\n  - packages/*\n');
+	write('pnpm-workspace.yaml', "packages:\n  - packages/*\n\n  - apps/*\n  - 'tools/*' # outside packages/\n");
 	write('.changeset/config.json', {
 		changelog: false,
 		commit: false,
@@ -185,6 +191,10 @@ function snapshotWorkspace(changesets: Record<string, string>, groupVersion = '0
 		version: '0.7.0',
 		peerDependencies: { '@fixture/a': 'workspace:^' },
 	});
+	for (const [directory, manifest] of Object.entries(outside)) {
+		write(`${directory}/package.json`, manifest);
+	}
+
 	for (const [name, body] of Object.entries(changesets)) {
 		write(`.changeset/${name}.md`, body);
 	}
@@ -283,6 +293,30 @@ test('the canary:check command refuses when the registry cannot be read, even fo
 			/Refusing to publish a canary/.test(error.stderr ?? '') &&
 			/could not read the publish plan/.test(error.stderr ?? '') &&
 			/127\.0\.0\.1:9/.test(`${error.stdout}${error.stderr}`),
+	);
+});
+
+test('the canary:check command reads a package outside packages/ that the workspace lists', () => {
+	const { dir, run } = snapshotWorkspace({}, '0.7.0', { 'tools/d': { name: '@fixture/d', version } });
+	onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+
+	assert.throws(
+		() => run('node', [join(root, 'scripts/check-canary-plan.ts')]),
+		(error: { status?: number; stderr?: string }) =>
+			error.status === 1 && /could not read the publish plan/.test(error.stderr ?? ''),
+	);
+});
+
+test('the canary:check command does not count a private package at a canary version', () => {
+	const { dir, run } = snapshotWorkspace({}, '0.7.0', {
+		'apps/site': { name: '@fixture/site', version, private: true },
+	});
+	onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+
+	assert.throws(
+		() => run('node', [join(root, 'scripts/check-canary-plan.ts')]),
+		(error: { status?: number; stderr?: string }) =>
+			error.status === 1 && /no package is at a canary version/.test(error.stderr ?? ''),
 	);
 });
 
