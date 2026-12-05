@@ -208,19 +208,37 @@ describe('whitespace-only text', () => {
 		expect(atLimit.issues).toEqual({});
 	});
 
-	test('fails required and a trimming minLength together on a required field', async () => {
+	test('reports required alone on a required field', async () => {
 		const result = await validateWith(
 			[
 				{
 					$type: 'input',
 					name: 'bio',
-					rules: [{ $type: 'required' }, { $type: 'minLength', value: 10, trim: true }],
+					rules: [{ $type: 'minLength', value: 10, trim: true }, { $type: 'required' }],
 				},
 			],
 			{ bio: '   ' },
 		);
 
-		expect(result.issues.bio?.map((issue) => issue.type)).toEqual(['required', 'minLength']);
+		expect(result.issues.bio?.map((issue) => issue.type)).toEqual(['required']);
+	});
+
+	test('reports required alone on a field a constraint requires, and email while it does not', async () => {
+		const elements: ValidationElement[] = [
+			{ $type: 'input', name: 'accountType' },
+			{
+				$type: 'input',
+				name: 'email',
+				rules: [{ $type: 'email' }],
+				constraints: [{ field: 'accountType', operator: 'equals', value: 'business', $type: 'require' }],
+			},
+		];
+
+		const business = await validateWith(elements, { accountType: 'business', email: '   ' });
+		const personal = await validateWith(elements, { accountType: 'personal', email: '   ' });
+
+		expect(business.issues.email?.map((issue) => issue.type)).toEqual(['required']);
+		expect(personal.issues.email?.map((issue) => issue.type)).toEqual(['email']);
 	});
 });
 

@@ -281,10 +281,14 @@ export async function validateFieldValue({
 		requiredByConstraint,
 	}) as AuthoredRule[];
 	const context = createValidationContext({ values, fieldPath, debounceScope });
+	const required = isFieldRequired(rules);
 	const results = await Promise.all(
 		rules.map(async (rule): Promise<ValidationIssue | FormValidationFailure | typeof SUPERSEDED | undefined> => {
 			try {
-				const result = await z.safeParseAsync(createZodSchemaFromRules([rule], context, registry), value);
+				const result = await z.safeParseAsync(
+					createZodSchemaFromRules([rule], context, registry, { required }),
+					value,
+				);
 				if (result.success) return undefined;
 				const params = registry.getRuleParams(rule);
 				const first = result.error.issues[0];
