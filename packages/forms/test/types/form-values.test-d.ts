@@ -260,6 +260,34 @@ receives(noValue, (values) => {
 	expectTypeOf(values).toEqualTypeOf<{ readonly email?: string | null }>();
 });
 
+/** An array whose rows hold no value adds nothing, as the submission schema leaves it out. */
+const noRows = engine.defineForm({
+	id: 'no-rows',
+	steps: [
+		{
+			id: 'main',
+			title: 'Main',
+			elements: [
+				{ $type: 'text', name: 'email' },
+				{ $type: 'rows', name: 'r', elements: [{ $type: 'note', name: 'n' }] },
+				{
+					$type: 'rows',
+					name: 'pairs',
+					elements: [
+						{ $type: 'note', name: 'a' },
+						{ $type: 'note', name: 'b' },
+					],
+				},
+				{ $type: 'rows', name: 'none', elements: [] },
+				{ $type: 'rows', name: 'boxes', elements: [{ $type: 'group', name: 'box', elements: [] }] },
+			],
+		},
+	],
+});
+receives(noRows, (values) => {
+	expectTypeOf(values).toEqualTypeOf<{ readonly email?: string | null }>();
+});
+
 /** A config that is not a literal gives FormValues. */
 const elements: Array<{ $type: 'text'; name: string }> = [{ $type: 'text', name: 'email' }];
 const dynamic = engine.defineForm({ id: 'dynamic', steps: [{ id: 'main', title: 'Main', elements }] });

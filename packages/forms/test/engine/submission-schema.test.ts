@@ -220,6 +220,29 @@ describe('engine.submissionSchema', () => {
 		expect(Object.keys(schema.properties)).toEqual(['email']);
 	});
 
+	test('an array whose rows hold no value is left out, and takes no row data', () => {
+		const config = form([
+			{ $type: 'text', name: 'email' },
+			{ $type: 'rows', name: 'r', elements: [{ $type: 'note', name: 'n' }] },
+			{
+				$type: 'rows',
+				name: 'pairs',
+				elements: [
+					{ $type: 'note', name: 'a' },
+					{ $type: 'note', name: 'b' },
+				],
+			},
+			{ $type: 'rows', name: 'none', elements: [] },
+			{ $type: 'rows', name: 'boxes', elements: [{ $type: 'fieldSet', name: 'box', elements: [] }] },
+		]);
+		const posted = { email: 'a@x.io', r: [{ evil: 1 }, 'x'], pairs: [{ a: 1 }], none: [{}], boxes: [{ box: {} }] };
+		expect(parse(config, posted).value).toEqual({ email: 'a@x.io' });
+		const schema = engine.submissionSchema(config)['~standard'].jsonSchema.input({ target: 'draft-2020-12' }) as {
+			properties: Record<string, unknown>;
+		};
+		expect(Object.keys(schema.properties)).toEqual(['email']);
+	});
+
 	test('a form with no field that holds a value submits an empty object', () => {
 		const config = form([{ $type: 'note', name: 'send' }]);
 		expect(parse(config, { send: 1 }).value).toEqual({});

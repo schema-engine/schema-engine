@@ -13,7 +13,8 @@ import type { ValueEntry } from './types.utils.js';
  * `constraints` or `disabled`: any of those can leave it out. A field with the rule and a constraint is an
  * optional key of its declared type; a field without the rule is an optional key that may also hold its empty
  * value (`''` or `null`), which a submission keeps. An element whose `$type` has no entry, a static one, adds nothing,
- * and so does a container none of whose children holds a value, or that has no children.
+ * and so does a container none of whose children holds a value, or that has no children, and an array whose rows hold
+ * no value (its only child is static).
  *
  * It falls back to {@link FormValues} when the config is not a literal: an element whose `$type` or `name` is
  * the wide `string`, as a config built at runtime has. Widening there would claim a shape nothing checks.
@@ -157,17 +158,25 @@ type ContainerContribution<
 	TEntries extends Record<string, unknown>,
 	TConditional extends boolean,
 > = K extends 'array'
-	? Nest<N, ArrayRows<E, TEntries, TConditional>, ContainerMode<E, TConditional, false>>
-	: HoldsNoValue<ChildrenObject<E, TEntries, TConditional>> extends true
-		? Empty
-		: Nest<
-				N,
-				ChildrenObject<E, TEntries, TConditional>,
-				ContainerMode<E, TConditional, HasRequiredKey<ChildrenObject<E, TEntries, TConditional>>>
-			>;
+	? ContainerValue<N, ArrayRows<E, TEntries, TConditional>, ContainerMode<E, TConditional, false>>
+	: ContainerValue<
+			N,
+			ObjectValue<E, TEntries, TConditional>,
+			ContainerMode<E, TConditional, HasRequiredKey<ChildrenObject<E, TEntries, TConditional>>>
+		>;
 
-/** Whether an object of children has no key: a container with no children, or with none that holds a value, adds nothing. */
-type HoldsNoValue<T> = [keyof T] extends [never] ? true : false;
+/** A container's key, or nothing when its value is `never`: it has no children, or none that holds a value. */
+type ContainerValue<N extends string, V, M extends Mode> = [V] extends [never] ? Empty : Nest<N, V, M>;
+
+/** The object a container's children make, or `never` when it has no key. */
+type ObjectValue<E, TEntries extends Record<string, unknown>, TConditional extends boolean> = [
+	keyof ChildrenObject<E, TEntries, TConditional>,
+] extends [never]
+	? never
+	: ChildrenObject<E, TEntries, TConditional>;
+
+/** A list of rows, or `never` when a row holds no value. */
+type ListOf<Row> = [Row] extends [never] ? never : Array<Row>;
 
 /** A container is a required key when its own rule requires it or a key inside it is required. */
 type ContainerMode<E, TConditional extends boolean, TInside extends boolean> =
@@ -184,13 +193,13 @@ type HasRequiredKey<T> = {} extends T ? false : true;
 type ArrayRows<E, TEntries extends Record<string, unknown>, TConditional extends boolean> =
 	ChildrenOf<E> extends readonly [infer Only]
 		? E extends { readonly initialValues: object }
-			? Array<ChildrenObject<E, TEntries, TConditional>>
+			? ListOf<ObjectValue<E, TEntries, TConditional>>
 			: Only extends { readonly defaultValue: object }
-				? Array<ChildrenObject<E, TEntries, TConditional>>
+				? ListOf<ObjectValue<E, TEntries, TConditional>>
 				: IsObjectContainer<Only, TEntries> extends true
-					? Array<ChildrenObject<E, TEntries, TConditional>>
-					: Array<RowValue<Only, TEntries, TConditional>>
-		: Array<ChildrenObject<E, TEntries, TConditional>>;
+					? ListOf<ObjectValue<E, TEntries, TConditional>>
+					: ListOf<RowValue<Only, TEntries, TConditional>>
+		: ListOf<ObjectValue<E, TEntries, TConditional>>;
 
 /** Whether an element holds children that make an object: a container that is not an array and is not empty. */
 type IsObjectContainer<E, TEntries extends Record<string, unknown>> = E extends {
@@ -207,7 +216,7 @@ type IsObjectContainer<E, TEntries extends Record<string, unknown>> = E extends 
 		: false
 	: false;
 
-/** The value of a scalar row: its child's own value, as a field or as a container. */
+/** The value of a scalar row: its child's own value, as a field or as a container, or `never` when it holds none. */
 type RowValue<E, TEntries extends Record<string, unknown>, TConditional extends boolean> = E extends {
 	readonly $type: infer T extends string;
 }
@@ -216,7 +225,7 @@ type RowValue<E, TEntries extends Record<string, unknown>, TConditional extends 
 			? Entry extends { readonly container: infer K }
 				? K extends 'array'
 					? ArrayRows<E, TEntries, TConditional>
-					: ChildrenObject<E, TEntries, TConditional>
+					: ObjectValue<E, TEntries, TConditional>
 				: Entry extends { readonly value: infer V }
 					? ModeOf<E, TConditional> extends 'optional'
 						? V | '' | null
