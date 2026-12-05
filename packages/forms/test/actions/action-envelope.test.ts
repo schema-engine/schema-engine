@@ -68,7 +68,7 @@ describe('the keys every action entry carries', () => {
 		expect(result.data.actions?.[0]).toMatchObject({ triggers: [item] });
 	});
 
-	test.each(['any', 'valid'])('lets field_commit take validity %s', (validity) => {
+	test.each(['any', 'valid', 'invalid'])('lets field_commit take validity %s', (validity) => {
 		const result = validate({ id: 'save', triggers: [{ trigger: 'field_commit', validity }] });
 
 		if (!result.success) throw new Error('expected the form to validate');

@@ -110,13 +110,13 @@ const FormFieldsSchema = z
 
 /**
  * The `validity` option of `field_commit`: `'any'` runs for every commit, `'valid'` only for a commit whose value passed the
- * field's rules, after a rule still pending at the commit has settled.
+ * field's rules and `'invalid'` only for one that failed them, after a rule still pending at the commit has settled.
  */
 const FormValiditySchema = z
-	.enum(['any', 'valid'])
+	.enum(['any', 'valid', 'invalid'])
 	.check(
 		z.describe(
-			"'valid' runs only when the committed value passes the field's rules, after a rule still pending has settled. Defaults to 'any'.",
+			"'valid' runs only when the committed value passes the field's rules and 'invalid' only when it fails them, after a rule still pending has settled. Defaults to 'any'.",
 		),
 	);
 

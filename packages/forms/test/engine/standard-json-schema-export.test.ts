@@ -803,6 +803,7 @@ describe('an action that exports itself carries the envelope the engine owns', (
 
 	test.each([
 		[{ trigger: 'field_commit', fields: ['contacts.*.email'], validity: 'valid', debounce: 300 }, true],
+		[{ trigger: 'field_commit', validity: 'invalid' }, true],
 		[{ trigger: 'field_focus', fields: ['name'] }, true],
 		[{ trigger: 'form_change', fields: ['name'], debounce: 300 }, true],
 		[{ trigger: 'field_commit', validity: 'maybe' }, false],

@@ -133,6 +133,11 @@ function withoutMismatchedDefaults(
 
 type Verdict = FormValidateResult['outcome'] | 'failed';
 
+/** Whether the `validity` option of a `field_commit` item lets a commit whose value is `valid` through. */
+function answersValidity(validity: unknown, valid: boolean): boolean {
+	return validity === 'valid' ? valid : validity === 'invalid' ? !valid : true;
+}
+
 /** What a trigger adds to the action context: `changed` for `form_change`, `invalid` for the two invalid triggers, `field` for the two field triggers. */
 type TriggerDetail = Pick<BuilderActionBaseContext, 'changed' | 'invalid' | 'field'>;
 
@@ -480,8 +485,8 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	 * which waits for a rule still pending (a debounced or asynchronous one) and records and shows nothing, whatever the form's
 	 * validation mode. The entries of `fields` that do not name the field are left alone before the wait. The commit ends the
 	 * debounced run of every entry that names the field, pending or queued, when it arrives, so the value it replaced is not saved while
-	 * the check is still pending, or when the check ends in no run; only then are the entries of `validity: 'valid'` kept for a
-	 * valid value. A newer commit of the same field, a reset or an unmount ends the wait without a run. A rule that could not run is
+	 * the check is still pending, or when the check ends in no run; only then are the entries of `validity` kept
+	 * for the value that suits them. A newer commit of the same field, a reset or an unmount ends the wait without a run. A rule that could not run is
 	 * logged and the value is not valid, since nothing says it passed. The lane is the field's path, so fields never wait on each other. The actions are those of the step that holds the field, since a field that a step change unmounts commits after the change.
 	 */
 	async function dispatchCommit({
@@ -517,7 +522,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			await dispatchTrigger(
 				'field_commit',
 				{ field: { path, value, previous, valid, source } },
-				{ lane: path, accept: (item) => ofField(item) && (item.validity !== 'valid' || valid), step },
+				{ lane: path, accept: (item) => ofField(item) && answersValidity(item.validity, valid), step },
 			);
 		} finally {
 			if (checking.get(path) === turn) checking.delete(path);

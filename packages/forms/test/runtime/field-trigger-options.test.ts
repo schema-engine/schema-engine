@@ -191,6 +191,21 @@ describe('validity', () => {
 		expect(ran('track')[0]?.field?.valid).toBe(false);
 	});
 
+	test('validity invalid runs the entry for an invalid value only', async () => {
+		const { runtime, ran } = form({
+			actions: [probe('report', [{ trigger: 'field_commit', validity: 'invalid' }])],
+		});
+
+		visit(runtime, 'name', 'Ada');
+		visit(runtime, 'email', '');
+		await vi.waitFor(() => expect(ran('report')).toHaveLength(1));
+		await tick();
+
+		expect(ran('report').map((run) => run.field)).toEqual([
+			expect.objectContaining({ path: 'email', value: '', valid: false }),
+		]);
+	});
+
 	test('a rule that settles invalid after the wait does not run the entry', async () => {
 		const { runtime, ran, gate } = form({
 			actions: [probe('save', [{ trigger: 'field_commit', validity: 'valid' }])],

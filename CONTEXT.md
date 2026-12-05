@@ -146,7 +146,7 @@ React reads them through `useSyncExternalStore` and Radiant through `FormControl
   never attached to an element, with `field: { path, value, previous, valid, source }` on the action context (`valid` is
   known once a rule pending at the commit settled, through `checkValidity(paths)`, which runs the field's rules once more, silently: an asynchronous rule is called again and a debounced rule's delay applies; it is `undefined` on focus) and the
   field path as the lane. An entry limits them, and `form_change`, with `fields` (dotted paths, `*` for a row index) and
-  `validity: 'valid'`; `fields` is applied before any timer, and `validity` after a newer commit of the field ended the entry's armed debounce. A window or tab focus loss is no leave, and a field that unmounts in a
+  `validity` (`'any'`, `'valid'` or `'invalid'`); `fields` is applied before any timer, and a commit ends the entry's armed debounce when it arrives, before `validity` is judged. A window or tab focus loss is no leave, and a field that unmounts in a
   visit tells the container it was left.
 - **Issue.** What is wrong with a path, as data: `{ type, source, ruleId?, params?, message? }`. `source` is
   `validation`, `native` or `server` (and `submission` for a failure of the form as a whole, which the snapshot never
