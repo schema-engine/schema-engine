@@ -10,7 +10,7 @@ import { ArrayElementRegistration } from '@/components/schema-engine/forms/input
 import { InputElementRegistration } from '@/components/schema-engine/forms/inputs/form-input.registration';
 import { createFieldRegistry } from '@/hooks/form-state/field-registry';
 import { ContainerHarness, createTestContainer } from '../utils/container-harness';
-import { mouse } from '../utils/pointer';
+import { mouse } from '../../../../test-utils/pointer';
 
 const engine = createFormEngine({ elements: [InputElementRegistration, ArrayElementRegistration] });
 

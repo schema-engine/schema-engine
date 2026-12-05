@@ -5,7 +5,7 @@ import { getByLabelText, getByText } from '@testing-library/dom';
 import { createFormEngine } from '@schema-engine/forms';
 import { FormRenderer } from '@/components/internals/form-renderer';
 import { InputElementRegistration } from '@/components/schema-engine/forms/inputs/form-input.registration';
-import { mouse, pagePoint } from '../utils/pointer';
+import { mouse, pagePoint } from '../../../../test-utils/pointer';
 import { useFormStateContext, type FormStateContextValue } from '@/hooks/form-state/context';
 
 const engine = createFormEngine({ elements: [InputElementRegistration] });

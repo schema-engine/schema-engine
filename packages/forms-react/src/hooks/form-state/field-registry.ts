@@ -369,10 +369,10 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 		if (event === settled) return;
 		settled = event;
 		if (!isActive(event.target)) return;
-		press = undefined;
-		held = undefined;
 		const claim = claimed?.event === event ? claimed : undefined;
 		claimed = undefined;
+		if (held || !claim || visit?.path !== claim.path) press = undefined;
+		held = undefined;
 		followContainer();
 		settling = claim;
 		try {
@@ -433,7 +433,7 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 	 * Settles the press, and leaves the field if the leave it held back is still waiting.
 	 *
 	 * @remarks
-	 * A press settles one task after its click, or earlier at the next `pointerdown`, `keydown`, `focusin` or window blur, as the press of Radiant UI's `FocusWithinController` does. No timer settles it: a press that gets no click, as a touch that turns into a scroll, keeps the visit open until one of those, and `pointerup` does not end it, since on a touch screen it comes before the mouse events of the tap. Focus coming back to the field is a `focusin`, which drops the leave through `settleFocus`.
+	 * A press settles one task after its click, or earlier at the next `pointerdown`, `keydown`, `focusin` or window blur, as the press of Radiant UI's `FocusWithinController` does. No timer settles it: a press that gets no click, as a touch that turns into a scroll, keeps the visit open until one of those, and `pointerup` does not end it, since on a touch screen it comes before the mouse events of the tap. Focus coming back to the field from outside it or from nothing is a `focusin` that ends the press and drops the leave through `settleFocus`, but a move between two controls of the field keeps the press, so a control that gives its focus up before the click is still held until the click, as in Radiant UI.
 	 *
 	 * The leave is at the path the container's visit has when the press settles, which is where a row operation moved the field to, when that is the held visit's row by `identity`: the field cannot say, since it heard nothing of the move.
 	 */
