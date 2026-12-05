@@ -207,12 +207,12 @@ describe('registerFormAgentTool', () => {
 		expect(onSubmit).not.toHaveBeenCalled();
 	});
 
-	test('a refused value inside a row is reported at its list, by the dotted path the form knows the field by', async () => {
+	test('a refused value inside a row is reported at its row, by the dotted path the form knows it by', async () => {
 		const { run } = setup();
 
 		const result = await run({ name: 'Ada', tags: ['a', 5] });
 
-		expect(said(result).split('\n').slice(1)).toEqual(['- tags: Invalid input']);
+		expect(said(result).split('\n').slice(1)).toEqual(['- tags.1: Invalid input']);
 	});
 
 	test('autoSubmit defaults to false: the form is filled and waits for the user', async () => {

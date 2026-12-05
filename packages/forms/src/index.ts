@@ -97,7 +97,8 @@ export type { FormValidationIssue, FormValidationResult } from './lib/validate-f
 export { FormValidationError } from './lib/validate-form/validation-error.js';
 export type { ActionRegistry, ElementRegistry, RecipeRegistry } from './registries/index.js';
 export { createFormRuntime, defaultNavigate } from './runtime/create-form-runtime.js';
-export { collectStartValues } from './runtime/start-values.js';
+export { checkStartValues, collectStartValues } from './runtime/start-values.js';
+export type { DroppedDefault, StartValuesCheck, StartValuesConflict } from './runtime/start-values.js';
 export type { SubmissionActionResult } from './runtime/submission-lifecycle.js';
 export { isSubmissionBusy } from './runtime/types.js';
 export type {
@@ -145,6 +146,7 @@ export {
 	MinLengthRuleSchema,
 	MinRuleSchema,
 	PatternRuleSchema,
+	StepRuleSchema,
 	PhoneRuleSchema,
 	RelateRuleSchema,
 	RequiredRuleSchema,
@@ -180,6 +182,7 @@ export type {
 	RelateRule,
 	RelationAssert,
 	RequiredRule,
+	StepRule,
 	TimeRule,
 	UlidRule,
 	UrlRule,
@@ -191,6 +194,7 @@ export type {
 	ValidationScope,
 } from './schemas/validation/types.js';
 export { createValidationContext, getValidationRulesForElement, isFieldRequired } from './schemas/validation/utils.js';
+export type { DerivedRule } from './schemas/validation/utils.js';
 export type { ValidationContextInput } from './schemas/validation/utils.js';
 export { createDefaultValidationRegistry, createValidationRegistry } from './schemas/validation/validation-registry.js';
 export type {
@@ -211,6 +215,7 @@ export type {
 	ContainerKind,
 	ElementChildPaths,
 	ElementKind,
+	DerivedRules,
 	InputRegistration,
 	RecipeRegistration,
 	StaticRegistration,

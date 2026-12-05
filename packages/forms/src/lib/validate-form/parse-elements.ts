@@ -1,6 +1,8 @@
 import type { FormTaggedConfig } from '../../schemas/form-config.js';
 import type { ElementConfig } from '../../schemas/field-config.js';
 import { safeParseTree, type NodeLookup, type ParsedNode, type PartialNode } from '@schema-engine/registry';
+import { mergeDerivedRules } from '../../schemas/validation/utils.js';
+import type { BaseValidationRule } from '../../schemas/validation/types.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { markNormalizedElementConfig, type NormalizedElementConfig } from '../normalized-form-config.js';
 import {
@@ -53,6 +55,51 @@ function checkElementRules(
 		}
 	}
 	return { issues, item: { ...item, rules } };
+}
+
+/** The pairs of attributes that bound one quantity from below and from above. */
+const BOUND_PAIRS = [
+	['min', 'max'],
+	['minLength', 'maxLength'],
+	['minItems', 'maxItems'],
+	['minSize', 'maxSize'],
+] as const;
+
+/**
+ * The first pair of numeric bounds whose lower bound is above its upper one, which no value can meet.
+ *
+ * @remarks Read from the attributes, defaults applied, so a slider's `min: 150` contradicts its default `max` of 100.
+ */
+function contradictoryBounds(config: FormTaggedConfig): { key: string; message: string } | undefined {
+	for (const [lower, upper] of BOUND_PAIRS) {
+		const low = config[lower];
+		const high = config[upper];
+		if (typeof low === 'number' && typeof high === 'number' && low > high) {
+			return {
+				key: lower,
+				message: `Element '${config.$type}' has ${lower} ${low} above its ${upper} ${high}, so no value can meet both.`,
+			};
+		}
+	}
+	return undefined;
+}
+
+/**
+ * The config with the rules its registration derives from it (its `derivedRules`) merged into its
+ * `rules` by `mergeDerivedRules`.
+ *
+ * @remarks Merged into the validated config, so every check reads one set of rules. Validating it again merges nothing
+ * twice: each derived rule is already there, and holds itself.
+ */
+function withDerivedRules(config: FormTaggedConfig, registration: AnyElementRegistration): FormTaggedConfig {
+	const derived = registration.kind === 'input' ? registration.derivedRules?.(config) : undefined;
+	if (!derived?.length) return config;
+	const authored = Array.isArray(config.rules) ? (config.rules as BaseValidationRule[]) : [];
+	const element = {
+		name: typeof config.name === 'string' ? config.name : undefined,
+		id: typeof config.id === 'string' ? config.id : undefined,
+	};
+	return { ...config, rules: mergeDerivedRules(element, authored, derived) };
 }
 
 /** The first segment of an element's name that the engine reserves. */
@@ -225,7 +272,7 @@ function checkElementNode(
 
 	const checkedRules = checkElementRules(own, pass.checkRule, path);
 	issues.push(...checkedRules.issues, ...constraintSchemaIssues(own, path));
-	const config = checkedRules.issues.length > 0 ? own : checkedRules.item;
+	const config = checkedRules.issues.length > 0 ? own : withDerivedRules(checkedRules.item, node.registration);
 
 	const reserved = reservedNameSegment(config);
 	if (reserved) {
@@ -236,6 +283,9 @@ function checkElementNode(
 			),
 		);
 	}
+
+	const bounds = contradictoryBounds(config);
+	if (bounds) issues.push(issueAt([...path, bounds.key], bounds.message));
 
 	const grid = gridIssue(config, nested, node.registration);
 	if (grid) issues.push(issueAt([...path, ...grid.path], grid.message));

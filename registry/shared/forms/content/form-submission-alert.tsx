@@ -8,7 +8,6 @@ import type { SubmissionAlertProps } from './form-submission-alert.types';
 const DEFAULT_SUCCESS_MESSAGE = 'Form submitted successfully';
 const DEFAULT_ERROR_MESSAGE = 'An error occurred during submission';
 const DEFAULT_SUBMITTING_MESSAGE = 'Submitting...';
-const DEFAULT_AUTO_DISMISS_MS = 5000;
 
 /**
  * Display element that shows submission status feedback (shadcn Base UI variant).
@@ -17,7 +16,7 @@ const DEFAULT_AUTO_DISMISS_MS = 5000;
  */
 export function FormSubmissionAlert({
 	showOn = ['error', 'success'],
-	autoDismiss = DEFAULT_AUTO_DISMISS_MS,
+	autoDismiss = 0,
 	successMessage = DEFAULT_SUCCESS_MESSAGE,
 	errorMessage = DEFAULT_ERROR_MESSAGE,
 	submittingMessage = DEFAULT_SUBMITTING_MESSAGE,

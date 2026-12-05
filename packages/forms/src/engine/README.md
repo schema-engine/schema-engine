@@ -127,9 +127,13 @@ its submitted values with. A named element whose registration declares no `value
 children) has no key in the schema, and neither has an object none of whose fields holds a value (the `meta` of a static
 named `meta.send`, a named group of only static elements) or an array whose rows hold none (such as one whose only child is static):
 the schema drops what a submission puts at that name, as it
-drops any key no field declares, and its JSON Schema has no property for it. `builder/form-values.ts` (`ValuesOf`) is its type-level twin: it reads the literal config
+drops any key no field declares, and its JSON Schema has no property for it. A submitted list holds between the
+bounds of its blocking `minItems` and `maxItems` rules, the ones validation runs (its attributes, which a rule can
+tighten but never loosen), and a list outside them is an issue at the list; its JSON Schema says both. A list with no value is
+the `required` rule's matter, as for any key. `partial` leaves the row count alone, since the form pads a short default
+and the user trims a long one. `builder/form-values.ts` (`ValuesOf`) is its type-level twin: it reads the literal config
 and the engine's value entries (`TOutputs['values']`), and `defineForm` returns the normalized config carrying the
-result. Its `~standard.jsonSchema` `input()` and `output()` throw for a value schema that has no JSON Schema. `validateForm(json, { values })` binds an application schema, which the normalized config carries for the runtime.
+result. `ValuesOf` types a list as an array of any length. Its `~standard.jsonSchema` `input()` and `output()` throw for a value schema that has no JSON Schema. `validateForm(json, { values })` binds an application schema, which the normalized config carries for the runtime.
 
 ## Action context form state
 
@@ -184,10 +188,10 @@ normalization only. The envelope leaves a step's elements and the form's and ste
 element's `registry/missing-type` issue and a cycle is reported at its first repeat. An
 element without `childPaths` that holds `elements` is an issue at its `elements` key; its children are not checked, its other checks still run and its retained config has no `elements`.
 Normalization stores the container kind on the frozen element without adding JSON
-keys. `collectFieldDefaults`, `collectInitialValues`, `createArrayRowDefault`
+keys. `collectInitialValues`, `createArrayRowDefault`
 and `walkNamedElements` detect arrays by the metadata rather than a widget `$type`. A new row
-starts from `createArrayRowDefault`: child `defaultValue`s with the container's
-`initialValues` merged over them (see [CONTEXT.md](../../../../CONTEXT.md#array-rows)). A one-child array whose child is a leaf and whose seeds are not object-shaped
+starts from `createArrayRowDefault`: the container's `initialValues` with each child's own
+`defaultValue` filling the keys it leaves out (see [CONTEXT.md](../../../../CONTEXT.md#array-rows)). A one-child array whose child is a leaf and whose seeds are not object-shaped
 uses scalar item paths (`usesScalarArrayItem`); other arrays join child names
 onto each item. Validation expands scalar child rules to each
 live item path (`tags.0`, `tags.1`) while keeping the container path (`tags`)

@@ -232,11 +232,11 @@ when a chips-based multi-selection is needed.
 	label: 'Enter Code',
 	length: 6,
 	pattern: 'numeric', // numeric, alphanumeric
-	incompleteMessage: 'Enter all 6 characters', // optional, shown for a partly filled code
+	incompleteMessage: 'Enter all 6 characters', // optional fallback text; a formatIssue words ruleId 'complete-code' first
 }
 ```
 
-The field schema adds an exact-length rule that accepts an empty code or one with every slot filled, unless you write a `minLength`, `maxLength` or `pattern` rule. Headless `validateFormValues` and the renderer apply the same rule.
+The element derives the rule `{ $type: 'minLength', id: 'complete-code', value: length }`, which accepts an empty code or one with every slot filled; a `minLength` rule you write at least as long replaces it, and a shorter one cannot relax it; the value holds at most `length` characters. Headless `validateFormValues` and the renderer apply the same rule.
 
 ## Features
 

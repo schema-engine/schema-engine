@@ -14,7 +14,7 @@ export const SelectFieldExtensionSchema = z.object({
 	multiple: z.optional(z.boolean()),
 	autoComplete: z.optional(z.string()),
 	autoFocus: z.optional(z.boolean()),
-	size: z.optional(z.number()),
+	size: z.optional(z.int().check(z.positive())),
 });
 
 export const SelectFieldConfigSchema = z.extend(BaseFieldSchema, {

@@ -228,6 +228,12 @@ The **values** a form submits are typed by its config, and the runtime checks th
   rating's `max` is a bound). `defineInput` requires it and `defineStatic` has none. A container (an input that
   declares `childPaths: [{ keys: ['elements'], list: true }]`; `containerKind` may sit beside it, `'object'` being the default) declares none, since its value is its children's, and `createFormEngine` rejects an input that declares neither `value` nor `childPaths`, a container that declares a `value`, a `containerKind` without `childPaths` and a `static` element with `childPaths`. `value` is required exactly when there is no `childPaths`, for a schema of any Standard Schema library, and a schema that declares `elements` without `childPaths` does not compile (`elementsWithoutChildPaths`). `defineInput` and `defineStatic` set a runtime `kind` (`'input'` or `'static'`), the one thing the engine reads to tell the two apart: the element's `metadata.category` is for display and decides nothing, so a static element may have the category `input`, and an input without `value` is rejected whatever its category. A registration written by hand states its `kind`, and `createFormEngine` rejects one that does not. Each registration type has its own `kind` discriminant (elements: `input` | `static`; recipes: `single-step` | `wizard`). A control that writes a value
   its declaration rejects is a bug in the control, fixed in the control.
+- **Derived rule.** A validation rule an element derives from its own keys, a `DerivedRule` (`{ rule, attribute,
+heldBy }`): a list's `minItems` and `maxItems`, and what an input registration returns from `derivedRules(config)`
+  (`number` and `slider`: `min`, `max` and `step`; `input-otp`: its complete-code `minLength`). It is the hard bound,
+  merged by `mergeDerivedRules` (see **list bounds**), and an ordinary rule with no text of its own, so the issue
+  formatter words it. It checks a typed value before any submission, as the value declaration checks the submitted one
+  with the same logic.
 - **Submission schema.** `engine.submissionSchema(config)` composes the declarations along the rules the container
   submits by (`lib/submission-shape.ts`, one walk for both): dotted names nest, a named container is an object of its
   children, a container of kind `array` is a list of rows, a one-child row is a list of values (unless `initialValues`
@@ -236,7 +242,7 @@ The **values** a form submits are typed by its config, and the runtime checks th
   element, a container with no children or none that holds a value, and an array whose rows hold none. It
   strips what no field declares, exports JSON Schema where the value schemas can (its `input()` and `output()` throw for
   a value schema that has no JSON Schema), and has a `partial` that the runtime checks `defaultValues` against when it is created, and then the values the form starts with (the config's own
-  defaults, each field's `defaultValue` and the rows a list starts with, merged under them): a default that does not match its field is dropped whole, and the field falls back to the other source's default when that one matches (a list is one field, so one bad row drops the default of the list; a leaf inside a group is its own field), a warning names each field, and the form renders. `collectStartValues(engine, config, defaults)` is that check, and the Forms Radiant server render starts from it too, so its markup and hydration snapshot hold what the runtime starts with; `collectInitialValues` is the same merge without the check.
+  defaults, each field's `defaultValue` and the rows a list starts with, merged under them): a default that does not match its field is dropped at the deepest path the check knows and nowhere above it (a leaf in a group or a cell of a row goes alone, and a row of a list of values keeps its place with `''`, the value a new row holds with no default, so the rows keep their indexes), a refused default is not a value, so the path starts from the next default in rank that matches (a field's own `defaultValue` under a group's that its field refuses, the second of two at one level, the other source's), a warning names each path (a config default once at its template path, `items.a`), and the form renders. `checkStartValues(engine, config, defaults)` is that check: it returns `{ values, dropped, conflicts }`, with config keys (`steps.0.elements.1.defaultValue`) in each conflict, and logs nothing. `collectStartValues` is its `values`, with the warnings written from it, and the Forms Radiant server render starts from it too, so its markup and hydration snapshot hold what the runtime starts with; `collectInitialValues` is the same merge without the check. Among config defaults the outer one wins: a group's record `defaultValue`, a list's own `defaultValue` rows, the rows an outer default gives a list and a list's `initialValues` (for a new row) beat a field's own `defaultValue` for what they give, and the field's own fills only what they leave out, in seeded and added rows alike. That is not a conflict. Of two defaults at the same level (one name with a default in two steps) the first in document order is used, key by key; that is a conflict, listed with the config key of both and warned about, and the config is never refused for it.
 - **Absent value.** A hidden or disabled field, a field of a skipped step and a field never written are missing keys. A
   key is required (in the schema and in the type) only when the field has a `required` rule and neither it, a
   container around it nor its step has `constraints` or `disabled`. An optional leaf field's empty value (`''` or `null`)
@@ -310,15 +316,25 @@ skipped step still holding `'yes'` would keep a later field shown and required.
 
 A **row default** is the value a new array row starts with, whether the user
 adds it or the form seeds it. `createArrayRowDefault` in `@schema-engine/forms`
-is the single rule: each named child contributes its `defaultValue` (`''` for a
-leaf without one, child containers recurse), then the container's
-`initialValues` record is shallow-merged over it. A scalar row (one leaf child,
+is the single rule: the container's `initialValues` record, with each named
+child's own `defaultValue` filling the keys it leaves out (the outer default wins, as in
+`collectStartValues`), child containers recurse, and `''` for a leaf no default reaches. A scalar row (one leaf child,
 no object-shaped seed) is that child's default, without `initialValues`. **Seeded rows** come from
 `seedArrayRows`: an array without a value starts with `minItems` rows, and at
 least one when any descendant declares a `defaultValue`; a supplied array is padded to
 `minItems`. `collectInitialValues` applies both to a form's initial values.
 Every helper detects arrays by the registration's `containerKind: 'array'`,
 never by `$type`, so custom array widgets seed like `arrayElements`.
+The **list bounds** are the container's `minItems` and `maxItems` attributes
+(`getListBounds`): validation checks them as `minItems` and `maxItems` rules at
+the list. The attribute is the hard bound, which no rule loosens: a blocking
+rule of the same `$type` that is equal or tighter stands in for it, a looser one
+leaves it blocking and is warned about once, and a `warning` rule adds a warning
+while the attribute still blocks (`mergeDerivedRules`, the merge for every rule
+an element derives from its attributes). The submission schema and its JSON
+Schema hold a submitted list to the same bound, and the Radiant renderer's add
+and remove buttons follow the attributes. A list with no rows, an empty array or no value, gives no
+field inside it a path, so its issues are its own, at the list.
 A scalar row may hold `''`, `0` or `false`; both renderers keep it. Errors and
 touched state follow their row through every field-array operation, an operation
 naming a row that does not exist does nothing, and `remove` removes a repeated
