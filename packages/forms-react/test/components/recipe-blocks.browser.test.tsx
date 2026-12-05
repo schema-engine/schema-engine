@@ -28,7 +28,7 @@ describe('recipe blocks honour the slot config the spec accepts', () => {
 		});
 		expect(screen.getByText('Schritt 1 von 3')).toBeInTheDocument();
 
-		await userEvent.click(screen.getByRole('button', { name: 'Go to next step' }));
+		await userEvent.click(screen.getByRole('button', { name: 'Next' }));
 
 		expect(screen.getByText('Schritt 2 von 3')).toBeInTheDocument();
 		expect(screen.queryByText(/^Step \d of/)).toBeNull();
@@ -108,7 +108,7 @@ describe('recipe blocks honour the slot config the spec accepts', () => {
 describe('recipe progress blocks expose the right semantics', () => {
 	test('step indicators expose the current and completed steps', async () => {
 		renderForm({ view: { $type: 'wizard' } });
-		await userEvent.click(screen.getByRole('button', { name: 'Go to next step' }));
+		await userEvent.click(screen.getByRole('button', { name: 'Next' }));
 
 		expect(screen.getByRole('button', { current: 'step' })).toHaveAccessibleName(/Two/);
 		expect(screen.getByRole('button', { name: /One/ })).toHaveAccessibleName(/completed/);
@@ -117,7 +117,7 @@ describe('recipe progress blocks expose the right semantics', () => {
 
 	test('a completed step keeps its number in the name when titles are hidden', async () => {
 		renderForm({ view: { $type: 'wizard', progress: { showStepTitles: false } } });
-		await userEvent.click(screen.getByRole('button', { name: 'Go to next step' }));
+		await userEvent.click(screen.getByRole('button', { name: 'Next' }));
 
 		expect(screen.getByRole('button', { name: 'Step 1, completed' })).toBeInTheDocument();
 	});
@@ -126,7 +126,7 @@ describe('recipe progress blocks expose the right semantics', () => {
 		renderForm({
 			view: { $type: 'wizard', progress: { labels: { completed: 'Schritt {current} abgeschlossen' } } },
 		});
-		await userEvent.click(screen.getByRole('button', { name: 'Go to next step' }));
+		await userEvent.click(screen.getByRole('button', { name: 'Next' }));
 
 		expect(screen.getByRole('button', { name: /One/ })).toHaveAccessibleName(/Schritt 1 abgeschlossen/);
 	});
@@ -154,7 +154,7 @@ describe('recipe progress blocks expose the right semantics', () => {
 		expect(bar).toHaveAttribute('aria-valuenow', '33');
 		expect(bar).toHaveAttribute('aria-valuetext', 'Step 1 of 3');
 
-		await userEvent.click(screen.getByRole('button', { name: 'Go to next step' }));
+		await userEvent.click(screen.getByRole('button', { name: 'Next' }));
 
 		expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '67');
 		expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuetext', 'Step 2 of 3');

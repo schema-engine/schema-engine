@@ -22,7 +22,6 @@ export function WizardActions() {
 				variant={variant === 'minimal' ? 'ghost' : 'outline'}
 				onClick={navigation.goToPreviousStep}
 				disabled={navigation.isFirstStep}
-				aria-label={labels.previousAriaLabel}
 			>
 				{labels.previous}
 			</Button>
@@ -33,7 +32,7 @@ export function WizardActions() {
 			) : null}
 			<div className="se-wizard-actions__forward">
 				{navigation.isLastStep ? (
-					<Button key="submit" data-se-control type="submit" aria-label={labels.submitAriaLabel}>
+					<Button key="submit" data-se-control type="submit">
 						{form.isSubmitting ? labels.submitting : labels.submit}
 					</Button>
 				) : (
@@ -43,7 +42,6 @@ export function WizardActions() {
 						type="button"
 						onClick={navigation.goToNextStep}
 						disabled={!navigation.canGoNext}
-						aria-label={labels.nextAriaLabel}
 					>
 						{labels.next}
 					</Button>

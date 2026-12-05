@@ -92,11 +92,8 @@ export const WizardActionsConfigSchema = z.strictObject({
 	labels: z.prefault(
 		z.strictObject({
 			previous: z._default(z.string(), 'Previous'),
-			previousAriaLabel: z._default(z.string(), 'Go to previous step'),
 			next: z._default(z.string(), 'Next'),
-			nextAriaLabel: z._default(z.string(), 'Go to next step'),
 			submit: z._default(z.string(), 'Submit'),
-			submitAriaLabel: z._default(z.string(), 'Submit form'),
 			submitting: z._default(z.string(), 'Submitting...'),
 			stepCounter: z._default(
 				z.string().check(z.describe('Template with {current} and {total}')),
@@ -113,7 +110,6 @@ export const FormActionsConfigSchema = z.strictObject({
 	labels: z.prefault(
 		z.strictObject({
 			submit: z._default(z.string(), 'Submit'),
-			submitAriaLabel: z._default(z.string(), 'Submit form'),
 			submitting: z._default(z.string(), 'Submitting...'),
 		}),
 		{},
