@@ -1,6 +1,7 @@
 import * as z from 'zod/mini';
 import type { BuilderActionRuntimeContext, BuilderActionRegistration, BuilderActionConfig } from '../../types/index.js';
 import { loggableError, logger } from '../../lib/logger.js';
+import { formDataEntries } from '../../lib/form-data-entries.js';
 
 /**
  * Form Submit Plugin Configuration
@@ -37,6 +38,26 @@ export const FormSubmitActionSchema = z.object({
 
 export type FormSubmitAction = BuilderActionConfig<'submit', typeof FormSubmitActionSchema>;
 
+/**
+ * The data of a successful response: its JSON when its content type is JSON, its text otherwise, and `undefined`
+ * when it has no body.
+ *
+ * @remarks
+ * A 204, or any success with no body or a body that is not JSON, is still a success. A JSON body that does not parse
+ * is logged and passed on as its text, since the server already accepted the submission.
+ */
+async function readResponseData(response: Response): Promise<unknown> {
+	const text = await response.text();
+	if (!text) return undefined;
+	if (!response.headers.get('content-type')?.includes('json')) return text;
+	try {
+		return JSON.parse(text) as unknown;
+	} catch (parseError) {
+		logger.warn('Failed to parse JSON success response', { error: loggableError(parseError) });
+		return text;
+	}
+}
+
 /** Creates a configured `submit` action registration. */
 export function formSubmitPlugin(
 	config: FormSubmitPluginConfig = {},
@@ -57,18 +78,7 @@ export function formSubmitPlugin(
 			);
 
 			const formData = new FormData();
-
-			for (const [key, value] of Object.entries(transformedData)) {
-				if (value !== null && value !== undefined) {
-					if (value instanceof File || value instanceof Blob) {
-						formData.append(key, value);
-					} else if (typeof value === 'object') {
-						formData.append(key, JSON.stringify(value));
-					} else {
-						formData.append(key, String(value as string | number | boolean | bigint));
-					}
-				}
-			}
+			for (const [name, value] of formDataEntries(transformedData)) formData.append(name, value);
 			const requestOptions = {
 				method: action.method,
 				body: formData,
@@ -95,7 +105,7 @@ export function formSubmitPlugin(
 				throw new Error(errorMessage);
 			}
 
-			const responseData = await response.json();
+			const responseData = await readResponseData(response);
 
 			onSuccess(responseData, context);
 

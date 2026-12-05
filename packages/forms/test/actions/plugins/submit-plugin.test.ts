@@ -220,11 +220,8 @@ describe('SubmitPlugin', () => {
 			expect(requestBody!.get('email')).toBe('john@example.com');
 			expect(requestBody!.get('timestamp')).toBe('2024-01-01T00:00:00Z');
 			expect(requestBody!.get('formId')).toBe('test-form');
-			expect(JSON.parse(requestBody!.get('metadata') as string)).toEqual({
-				stepStartTime: expect.any(Number),
-				totalFormTime: 1000,
-				userInteractions: 5,
-			});
+			expect(requestBody!.get('metadata.totalFormTime')).toBe('1000');
+			expect(requestBody!.get('metadata.userInteractions')).toBe('5');
 		});
 
 		test('should use custom request adapter', async () => {
@@ -415,6 +412,116 @@ describe('SubmitPlugin', () => {
 			expect(requestBody).toBeInstanceOf(FormData);
 			expect(requestBody!.get('name')).toBe('John');
 			expect(requestBody!.get('document')).toBeInstanceOf(Blob);
+		});
+	});
+
+	describe('Wire format', () => {
+		const action: FormSubmitAction = {
+			id: 'test-submit',
+			$type: 'submit',
+			enabled: true,
+			endpoint: '/api/submit',
+			method: 'POST',
+		};
+
+		async function sentEntries(formData: Record<string, unknown>): Promise<Array<[string, FormDataEntryValue]>> {
+			let body: FormData | undefined;
+			const plugin = formSubmitPlugin({
+				request: async (_url, options) => {
+					body = options.body as FormData;
+					return Response.json({});
+				},
+				transformData: (data) => {
+					const { metadata: _metadata, ...values } = data;
+					return values;
+				},
+			});
+			const result = await plugin.execute(createMockBuilderContext(action, { formData }));
+			expect(result.success).toBe(true);
+			const entries: Array<[string, FormDataEntryValue]> = [];
+			body!.forEach((value, name) => entries.push([name, value]));
+			return entries;
+		}
+
+		test('sends each file of a drop zone as a file entry', async () => {
+			const a = new File(['a'], 'a.pdf');
+			const b = new File(['b'], 'b.pdf');
+			const entries = await sentEntries({ attachments: [a, b] });
+			expect(entries.map(([name, value]) => [name, (value as File).name])).toEqual([
+				['attachments', 'a.pdf'],
+				['attachments', 'b.pdf'],
+			]);
+		});
+
+		test('sends a nested group with dotted names', async () => {
+			expect(await sentEntries({ address: { street: 'Main', city: 'Rome' } })).toEqual([
+				['address.street', 'Main'],
+				['address.city', 'Rome'],
+			]);
+		});
+
+		test('sends an array of scalars by repeating its name', async () => {
+			expect(await sentEntries({ interests: ['sports', 'music'] })).toEqual([
+				['interests', 'sports'],
+				['interests', 'music'],
+			]);
+		});
+
+		test('sends a mix of files, rows, scalars and booleans in one body', async () => {
+			const file = new File(['x'], 'cv.pdf');
+			const entries = await sentEntries({
+				name: 'Ada',
+				cv: [file],
+				contacts: [{ email: 'a@x.co' }],
+				agreed: true,
+				newsletter: false,
+				nickname: null,
+			});
+			expect(entries.map(([name, value]) => [name, value instanceof File ? value.name : value])).toEqual([
+				['name', 'Ada'],
+				['cv', 'cv.pdf'],
+				['contacts.0.email', 'a@x.co'],
+				['agreed', 'on'],
+			]);
+		});
+	});
+
+	describe('Success response', () => {
+		const action: FormSubmitAction = {
+			id: 'test-submit',
+			$type: 'submit',
+			enabled: true,
+			endpoint: '/api/submit',
+			method: 'POST',
+		};
+
+		async function submitWith(response: Response) {
+			const received: unknown[] = [];
+			const plugin = formSubmitPlugin({
+				request: async () => response,
+				onSuccess: (data) => received.push(data),
+			});
+			const result = await plugin.execute(createMockBuilderContext(action, { formData: { name: 'Ada' } }));
+			return { result, received };
+		}
+
+		test('a 204 is a success with no data', async () => {
+			const { result, received } = await submitWith(new Response(null, { status: 204 }));
+			expect(result).toMatchObject({ success: true, data: undefined });
+			expect(received).toEqual([undefined]);
+		});
+
+		test('a text/plain 200 is a success with its text as data', async () => {
+			const { result, received } = await submitWith(
+				new Response('Thanks', { status: 200, headers: { 'content-type': 'text/plain' } }),
+			);
+			expect(result).toMatchObject({ success: true, data: 'Thanks' });
+			expect(received).toEqual(['Thanks']);
+		});
+
+		test('a JSON 200 is a success with its parsed body as data', async () => {
+			const { result } = await submitWith(Response.json({ id: '7' }));
+			expect(result).toMatchObject({ success: true, data: { id: '7' } });
 		});
 	});
 

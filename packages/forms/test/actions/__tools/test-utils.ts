@@ -180,7 +180,7 @@ export function createMockFetch(responses: Record<string, any> = {}, shouldFail 
 			status: response.status ?? 200,
 			statusText: response.statusText ?? 'OK',
 			json: () => Promise.resolve(response.data || {}),
-			text: () => Promise.resolve(response.text || ''),
+			text: () => Promise.resolve(response.text ?? JSON.stringify(response.data || {})),
 			headers: {
 				get: (name: string) => {
 					if (name.toLowerCase() === 'content-type') return 'application/json';
