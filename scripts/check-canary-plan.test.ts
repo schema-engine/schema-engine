@@ -38,7 +38,8 @@ const cleanGitEnv = Object.fromEntries(Object.entries(process.env).filter(([key]
  * @remarks
  * `changeset publish-plan` asks `pnpm info` for each package and the per-package check asks `npm view`. pnpm 10 passes
  * `npm_config_registry` through to npm, so there the plan fails first, as it does in CI. pnpm 11 reads the registry from
- * its own configuration, so there the plan succeeds and the `npm view` check is the one that fails.
+ * its own configuration, so there the plan succeeds and the `npm view` check is the one that fails. The cause is in
+ * stderr for `npm view` and in stdout for `changeset publish-plan`, so the test looks at both.
  */
 const hermeticEnv = { ...cleanGitEnv, npm_config_registry: 'http://127.0.0.1:9', npm_config_fetch_retries: '0' };
 
@@ -260,11 +261,11 @@ test('the canary:check command refuses when the registry cannot be read, even fo
 
 	assert.throws(
 		() => run('node', [join(root, 'scripts/check-canary-plan.ts')]),
-		(error: { status?: number; stderr?: string }) =>
+		(error: { status?: number; stdout?: string; stderr?: string }) =>
 			error.status === 1 &&
 			/Refusing to publish a canary/.test(error.stderr ?? '') &&
 			/could not (read the publish plan|check whether @fixture\/a is published)/.test(error.stderr ?? '') &&
-			/ECONNREFUSED/.test(error.stderr ?? ''),
+			/ECONNREFUSED/.test(`${error.stdout}${error.stderr}`),
 	);
 });
 
