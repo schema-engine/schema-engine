@@ -65,7 +65,7 @@ A `$type` nothing registers is rejected when the form is validated, with the typ
 
 ### Empty values
 
-The `category` decides what the rule does with an empty value. A rule in the `string` or `date` category passes `undefined`, `null` and `''` without checking them against the schema its handler returns, so an optional field can be left blank: `required` is the rule that rejects a blank field. On a required field it also passes whitespace-only text, which `required` reports alone. The `postalCode` rule above is a `string` rule, so the `z.string()` schema it returns never sees an empty value. A rule of any other category (`number`, `boolean`, `array`, `generic`, `cross-field`) is checked against every value, empty ones included, so the schema its handler returns decides what an empty value means.
+The `category` decides what the rule does with an empty value. A rule in the `string`, `date` or `number` category passes `undefined`, `null` and `''` without checking them against the schema its handler returns, so an optional field can be left blank: `required` is the rule that rejects a blank field. On a required field it also passes whitespace-only text, which `required` reports alone. The `postalCode` rule above is a `string` rule, so the `z.string()` schema it returns never sees an empty value. A rule of any other category (`boolean`, `array`, `generic`, `cross-field`) is checked against every value, empty ones included, so the schema its handler returns decides what an empty value means.
 
 ## What the form shows
 
@@ -106,7 +106,7 @@ export const engine = createFormEngine({ validations: [iban] });
 
 ## Rules that read other fields
 
-Every handler receives a `ValidationContext` as its second argument. Read other fields through `context.resolve`, which resolves a reference relative to the field being validated: a bare name is a sibling, a dotted name is absolute from the form root. `context.values` holds the whole form as a nested tree when a rule needs more than one reference.
+Every handler receives a `ValidationContext` as its second argument. Read other fields through `context.resolve`, which resolves a reference relative to the field being validated: a bare name is a sibling, a dotted name is absolute from the form root, and a name that starts with `$.` is anchored at the root. `context.values` holds the whole form as a nested tree when a rule needs more than one reference.
 
 ```typescript
 import * as z from 'zod/mini';
@@ -150,18 +150,18 @@ export const usernameRule = {
 } satisfies AsyncRule;
 ```
 
-| Property           | Type       | Description                                                           |
-| ------------------ | ---------- | --------------------------------------------------------------------- |
-| `url`              | `string`   | API endpoint for validation                                           |
-| `method`           | `string`   | `GET`, `POST` (default), `PUT`, `PATCH` or `DELETE`                   |
-| `headers`          | `object`   | Optional HTTP headers                                                 |
-| `extraPayload`     | `object`   | Extra request fields. `value` and `dependsOn` are added automatically |
-| `expectedResponse` | `object`   | The response body that means the value is valid                       |
-| `dependencies`     | `string[]` | Fields that trigger re-validation when they change                    |
-| `debounce`         | `number`   | Delay in ms before the request is made                                |
-| `cacheTTL`         | `number`   | Oldest cached answer the rule reads, in ms (default: 5 minutes)       |
-| `disableCache`     | `boolean`  | Turn the cache off (default: false)                                   |
-| `message`          | `string`   | The text to show when the server says the value is not valid          |
+| Property           | Type       | Description                                                            |
+| ------------------ | ---------- | ---------------------------------------------------------------------- |
+| `url`              | `string`   | API endpoint for validation                                            |
+| `method`           | `string`   | `GET`, `POST` (default), `PUT`, `PATCH` or `DELETE`                    |
+| `headers`          | `object`   | Optional HTTP headers                                                  |
+| `extraPayload`     | `object`   | Extra request fields. `value` and `dependsOn` are added automatically  |
+| `expectedResponse` | `object`   | The response body that means the value is valid                        |
+| `dependencies`     | `string[]` | Fields that trigger re-validation when they change                     |
+| `debounce`         | `number`   | Delay in ms before the request is made (0 or more)                     |
+| `cacheTTL`         | `number`   | Oldest cached answer the rule reads, in ms, 0 or more (default: 5 min) |
+| `disableCache`     | `boolean`  | Turn the cache off (default: false)                                    |
+| `message`          | `string`   | The text to show when the server says the value is not valid           |
 
 The request goes through the engine's `fetch`. A server that validates form configs it did not write should not let the author choose the address: see [Server use](/docs/forms/engine#server-use).
 
@@ -169,7 +169,7 @@ With `debounce`, a newer validation of the same field and request (method, URL, 
 
 ### Dependencies
 
-`dependencies` are field references and resolve exactly like `relate`'s `fields`: a bare name is a sibling, including a sibling inside the declaring array row, and a dotted name is absolute from the form root. The payload carries a `dependsOn` object keyed by the reference as authored (for `GET`, as `dependsOn.<reference>` parameters):
+`dependencies` are field references and resolve exactly like `relate`'s `fields`: a bare name is a sibling, including a sibling inside the declaring array row, a dotted name is absolute from the form root, and `$.name` is anchored at the root. The payload carries a `dependsOn` object keyed by the reference as authored (for `GET`, as `dependsOn.<reference>` parameters):
 
 ```json
 {

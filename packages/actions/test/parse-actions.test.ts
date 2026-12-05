@@ -46,6 +46,17 @@ describe('parseActions', () => {
 		]);
 	});
 
+	test('reads an own __proto__ key of a JSON entry as a key, never as a prototype the schema reads fields from', () => {
+		const result = parseActions(
+			registry,
+			JSON.parse('[{"id":"a","$type":"post","__proto__":{"endpoint":"/evil"}}]'),
+		);
+
+		expect(result.success).toBe(false);
+		if (result.success) return;
+		expect(result.issues.map((issue) => issue.path)).toEqual([[0, 'endpoint']]);
+	});
+
 	test('returns what the schema returned, so defaults apply', () => {
 		const result = parseActions(registry, [{ id: 'a', $type: 'post', endpoint: '/a' }]);
 

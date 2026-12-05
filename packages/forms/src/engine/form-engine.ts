@@ -410,8 +410,8 @@ export class FormEngine<
 	 * @remarks
 	 * `io` defaults to `'input'`, as it does for {@link FormEngine.generateJSONSchemaCollection} and
 	 * {@link FormEngine.generateActionConfigSchema}: the export describes what authors write, and an element
-	 * schema that pipes a transform (Radiant's `input-otp`) has no JSON Schema for its output side, so
-	 * `io: 'output'` throws for an engine that registers one.
+	 * schema that pipes a transform has no JSON Schema for its output side, so `io: 'output'` throws for an
+	 * engine that registers one.
 	 *
 	 * `target` is a Standard JSON Schema name: `'draft-2020-12'` (the default), `'draft-07'`, `'draft-04'` or
 	 * `'openapi-3.0'`. Any other value throws before a schema is converted.

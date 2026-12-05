@@ -12,9 +12,31 @@ export function isReservedPathKey(key: string): boolean {
 	return RESERVED_PATH_KEYS.has(key) || key.startsWith(ENGINE_KEY_PREFIX);
 }
 
+/**
+ * Whether a segment of a field name is reserved: a reserved path segment, or `$`.
+ *
+ * @remarks
+ * `$` anchors a field reference at the form root (`$.country`, see `resolveFieldRef`), so a field named `$` would make
+ * the anchor ambiguous. Only names are refused: a value may hold a `$` key, since no reference reads into a value.
+ */
+export function isReservedNameSegment(segment: string): boolean {
+	return segment === '$' || isReservedPathKey(segment);
+}
+
 /** @throws {Error} When `key` is a reserved path segment. */
 export function assertWritablePathKey(key: string): void {
 	if (isReservedPathKey(key)) {
 		throw new Error(`Rejected path segment '${key}'`);
 	}
+}
+
+/**
+ * Sets `key` on `target` as an own data property, as `JSON.parse` and `Object.fromEntries` do.
+ *
+ * @remarks
+ * Assignment runs the `__proto__` setter, so copying an own `__proto__` key of parsed JSON by assignment would make its
+ * value the copy's prototype rather than a key of it.
+ */
+export function defineOwnValue(target: object, key: string, value: unknown): void {
+	Object.defineProperty(target, key, { value, writable: true, enumerable: true, configurable: true });
 }

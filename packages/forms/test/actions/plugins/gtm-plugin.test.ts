@@ -263,6 +263,22 @@ describe('GTMPlugin', () => {
 			});
 		});
 
+		test('reads a dotted field name as a path into the nested values', async () => {
+			const plugin = createGTMPlugin();
+			const action: GTMEventActionInput = {
+				id: 'test-gtm',
+				$type: 'gtm_event',
+				eventName: 'form_submit',
+				includeFormData: ['address.street', 'contacts.0.email', 'address.missing'],
+			};
+			const context = createGTMContext(action);
+			context.formData = { address: { street: 'Main' }, contacts: [{ email: 'a@x.co' }] };
+
+			await plugin.execute(context);
+
+			expect(mockDataLayer[0].form_data).toEqual({ 'address.street': 'Main', 'contacts.0.email': 'a@x.co' });
+		});
+
 		test('should exclude non-existent fields from specific inclusion', async () => {
 			const plugin = createGTMPlugin();
 			const action: GTMEventActionInput = {

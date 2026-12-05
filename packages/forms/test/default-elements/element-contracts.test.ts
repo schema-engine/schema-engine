@@ -1,6 +1,26 @@
 import { safeParseStandardSchema } from '@schema-engine/registry';
+import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { describe, expect, test } from 'vitest';
-import { defaultElementContracts, maskedInputFieldValue, sliderFieldValue } from '../../src/default-elements';
+import { createDefaultValidationRegistry } from '../../src/schemas/validation/validation-registry';
+import {
+	completeCodeRule,
+	defaultElementContracts,
+	inputOTPFieldValue,
+	maskedInputFieldValue,
+	NumberElementContract,
+	numberFieldValue,
+	SliderElementContract,
+	sliderFieldValue,
+} from '../../src/default-elements';
+
+const acceptsConfig = ($type: string, config: Record<string, unknown>): boolean => {
+	const contract = defaultElementContracts.get($type);
+	if (!contract) throw new Error(`no contract for ${$type}`);
+	const schema: StandardSchemaV1 = contract.schema;
+	return safeParseStandardSchema(schema, { $type, name: 'field', ...config }).success;
+};
+
+const acceptsValue = (value: StandardSchemaV1, n: number) => safeParseStandardSchema(value, n).success;
 
 describe('the element contracts', () => {
 	test('name each element once, with the kind the engine reads', () => {
@@ -47,9 +67,132 @@ describe('the element contracts', () => {
 	});
 
 	test('hold a slider value to the bounds of its configuration', () => {
-		const value = sliderFieldValue({ min: 0, max: 10 });
+		const value = sliderFieldValue({ min: 0, max: 10, step: 1 });
 
 		expect(safeParseStandardSchema(value, 10).success).toBe(true);
 		expect(safeParseStandardSchema(value, 11).success).toBe(false);
+	});
+
+	test('take a whole, positive count for every count field, and refuse a fraction, zero or less', () => {
+		const items = { elements: [{ $type: 'input', name: 'item' }] };
+		const options = { options: [{ value: 'a', label: 'A' }] };
+		const cases: [string, Record<string, unknown>, string, number, number[]][] = [
+			['input-otp', {}, 'length', 6, [0.5, 0, -1]],
+			['arrayElements', items, 'minItems', 0, [1.5, -1]],
+			['arrayElements', items, 'maxItems', 3, [2.5, 0]],
+			['textarea', {}, 'rows', 4, [2.5, 0]],
+			['textarea', {}, 'cols', 40, [2.5, 0]],
+			['drop-zone', {}, 'maxFiles', 2, [1.5, 0, -1]],
+			['drop-zone', {}, 'maxSize', 0, [1.5, -1]],
+			['drop-zone', {}, 'minSize', 0, [1.5, -1]],
+			['select', options, 'size', 4, [1.5, 0]],
+		];
+
+		for (const [$type, extra, key, valid, invalid] of cases) {
+			expect(acceptsConfig($type, { ...extra, [key]: valid }), `${$type}.${key} = ${valid}`).toBe(true);
+			for (const bad of invalid) {
+				expect(acceptsConfig($type, { ...extra, [key]: bad }), `${$type}.${key} = ${bad}`).toBe(false);
+			}
+		}
+	});
+
+	test('take a whole count in the rules that count, and refuse a fraction or a negative', () => {
+		const registry = createDefaultValidationRegistry();
+		const accepts = (rule: { $type: string } & Record<string, unknown>) => registry.check(rule).ok;
+		for (const $type of ['minLength', 'maxLength', 'minItems', 'maxItems']) {
+			expect(accepts({ $type, value: 0 }), `${$type} 0`).toBe(true);
+			expect(accepts({ $type, value: 2.5 }), `${$type} 2.5`).toBe(false);
+			expect(accepts({ $type, value: -1 }), `${$type} -1`).toBe(false);
+		}
+		for (const $type of ['datetime', 'time']) {
+			expect(accepts({ $type, precision: -1 }), `${$type} precision -1`).toBe(true);
+			expect(accepts({ $type, precision: 0.5 }), `${$type} precision 0.5`).toBe(false);
+			expect(accepts({ $type, precision: -2 }), `${$type} precision -2`).toBe(false);
+		}
+		for (const key of ['debounce', 'cacheTTL']) {
+			expect(accepts({ $type: 'async', url: '/check', [key]: 0 }), `async ${key} 0`).toBe(true);
+			expect(accepts({ $type: 'async', url: '/check', [key]: -1 }), `async ${key} -1`).toBe(false);
+		}
+	});
+
+	test('take the autoDismiss of a submission alert in milliseconds, zero or more', () => {
+		expect(acceptsConfig('submission-alert', { autoDismiss: 0 })).toBe(true);
+		expect(acceptsConfig('submission-alert', { autoDismiss: 1500 })).toBe(true);
+		expect(acceptsConfig('submission-alert', { autoDismiss: -1 })).toBe(false);
+	});
+
+	test('take only a positive step on a slider or a number field', () => {
+		for (const $type of ['slider', 'number']) {
+			expect(acceptsConfig($type, { step: 0.5 }), `${$type} 0.5`).toBe(true);
+			expect(acceptsConfig($type, { step: 0 }), `${$type} 0`).toBe(false);
+			expect(acceptsConfig($type, { step: -1 }), `${$type} -1`).toBe(false);
+		}
+	});
+
+	test('hold a slider and a number value to their step, counted from min, else the default of a number, else 0, as HTML does', () => {
+		expect(SliderElementContract.value).toBe(sliderFieldValue);
+		expect(NumberElementContract.value).toBe(numberFieldValue);
+		for (const valueOf of [sliderFieldValue, numberFieldValue]) {
+			const even = valueOf({ min: 0, max: 100, step: 2 });
+			expect(acceptsValue(even, 4)).toBe(true);
+			expect(acceptsValue(even, 3)).toBe(false);
+
+			const odd = valueOf({ min: 1, max: 100, step: 2 });
+			expect(acceptsValue(odd, 3)).toBe(true);
+			expect(acceptsValue(odd, 4)).toBe(false);
+
+			const tenths = valueOf({ min: 0, max: 1, step: 0.1 });
+			for (const n of [0.3, 0.7, 0.1 + 0.2, 1]) expect(acceptsValue(tenths, n), `${n} on 0.1`).toBe(true);
+			expect(acceptsValue(tenths, 0.35)).toBe(false);
+			expect(acceptsValue(tenths, 0.3 + 1e-9)).toBe(false);
+
+			const cents = valueOf({ min: 0.01, max: 1e7, step: 0.01 });
+			expect(acceptsValue(cents, 123456.78)).toBe(true);
+			expect(acceptsValue(cents, 123456.785)).toBe(false);
+			expect(acceptsValue(cents, 123456.78 + 1e-6)).toBe(false);
+		}
+
+		const units = numberFieldValue({ step: 1 });
+		expect(acceptsValue(units, 1e12)).toBe(true);
+		expect(acceptsValue(units, 1e12 + 0.001)).toBe(false);
+
+		const noMin = numberFieldValue({ step: 0.5 });
+		expect(acceptsValue(noMin, -1.5)).toBe(true);
+		expect(acceptsValue(noMin, 1.25)).toBe(false);
+
+		const fromDefault = numberFieldValue({ step: 1, defaultValue: 1.5 });
+		expect(acceptsValue(fromDefault, 2.5)).toBe(true);
+		expect(acceptsValue(fromDefault, 2)).toBe(false);
+		expect(acceptsValue(numberFieldValue({ min: 0, step: 1, defaultValue: 1.5 }), 2)).toBe(true);
+	});
+
+	test('hold a number value to the min and max it declares, and to no step when it declares none', () => {
+		const bounded = numberFieldValue({ min: 1, max: 10 });
+
+		expect(safeParseStandardSchema(bounded, 0).success).toBe(false);
+		expect(safeParseStandardSchema(bounded, 11).success).toBe(false);
+		expect(safeParseStandardSchema(bounded, 1.5).success).toBe(true);
+		expect(safeParseStandardSchema(numberFieldValue({}), -1e9 + 0.123).success).toBe(true);
+	});
+
+	test('hold an OTP value to at most its length', () => {
+		const value = inputOTPFieldValue({ length: 4 });
+
+		expect(safeParseStandardSchema(value, '12').success).toBe(true);
+		expect(safeParseStandardSchema(value, '1234').success).toBe(true);
+		expect(safeParseStandardSchema(value, '12345').success).toBe(false);
+	});
+
+	test('derive the complete-code rule of an OTP with a stable id and the length as its value, and no text of its own', () => {
+		expect(completeCodeRule({ length: 4 }).rule).toEqual({ $type: 'minLength', id: 'complete-code', value: 4 });
+		expect(completeCodeRule({ incompleteMessage: 'Finish the code' }).rule).toEqual({
+			$type: 'minLength',
+			id: 'complete-code',
+			value: 6,
+			message: 'Finish the code',
+		});
+		const { heldBy } = completeCodeRule({ length: 4 });
+		expect(heldBy({ $type: 'minLength', value: 4 })).toBe(true);
+		expect(heldBy({ $type: 'minLength', value: 3 })).toBe(false);
 	});
 });

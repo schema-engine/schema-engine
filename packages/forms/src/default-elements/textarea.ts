@@ -3,8 +3,8 @@ import { BaseFieldSchema } from '../schemas/base-field.js';
 import { defineInputContract } from './define-contract.js';
 
 export const TextareaFieldExtensionSchema = z.object({
-	rows: z.optional(z.number().check(z.positive())),
-	cols: z.optional(z.number().check(z.positive())),
+	rows: z.optional(z.int().check(z.positive())),
+	cols: z.optional(z.int().check(z.positive())),
 	resize: z.optional(z.enum(['none', 'both', 'horizontal', 'vertical'])),
 	spellCheck: z.optional(z.boolean()),
 	wrap: z.optional(z.enum(['hard', 'soft'])),

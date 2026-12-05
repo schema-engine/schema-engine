@@ -4,9 +4,9 @@ import { defineInputContract } from './define-contract.js';
 
 export const DropZoneFieldExtensionSchema = z.object({
 	accept: z.optional(z.record(z.string(), z.array(z.string()))),
-	maxSize: z.optional(z.number()),
-	minSize: z.optional(z.number()),
-	maxFiles: z._default(z.number(), 1),
+	maxSize: z.optional(z.int().check(z.gte(0), z.describe('Largest file accepted, in bytes'))),
+	minSize: z.optional(z.int().check(z.gte(0), z.describe('Smallest file accepted, in bytes'))),
+	maxFiles: z._default(z.int().check(z.positive()), 1),
 	disabled: z.optional(z.boolean()),
 });
 
