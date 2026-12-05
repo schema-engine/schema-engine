@@ -374,6 +374,16 @@ describe('AutoSavePlugin', () => {
 			expect(mockStorage.getAllKeys()).toEqual([]);
 		});
 
+		test('a boolean permission answer and the write run in one step, with nothing able to run between them', async () => {
+			const plugin = autoSavePlugin({ storage: mockStorage, shouldSave: () => true });
+			const action: AutoSaveAction = { id: 'test-autosave', $type: 'auto_save', enabled: true };
+
+			const saving = plugin.execute(createMockBuilderContext(action, { formData: { name: 'Ada' } }));
+			expect(mockStorage.getAllKeys()).toEqual(['autosave_test-form']);
+
+			expect((await saving).success).toBe(true);
+		});
+
 		test('should handle storage errors', async () => {
 			const failingStorage = createFailingStorage('Storage failed');
 
