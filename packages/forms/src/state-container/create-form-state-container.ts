@@ -1030,9 +1030,20 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 	 */
 	let visit: { path: string; readonly source: FormFieldSource; at: unknown } | undefined;
 
+	/**
+	 * A `focus` or `blur` that has not finished: where its row is now, or none once the row is gone.
+	 *
+	 * @remarks A command is keyed by a row path, which means another row once a row operation has moved the rows, so the container follows it exactly as it follows the open visit.
+	 */
+	interface Command {
+		path: string | undefined;
+		readonly run: (path: string, command: Command) => void;
+	}
+
 	/** How many notifications of subscribers or field events are being delivered, so a command a listener issues can wait for them. */
 	let dispatching = 0;
-	const waiting: Array<() => void> = [];
+	const waiting: Command[] = [];
+	const running: Command[] = [];
 
 	/**
 	 * Runs `work` as one delivery of notifications; the commands queued while it ran are run when the outermost one has ended.
@@ -1050,11 +1061,22 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 			dispatching -= 1;
 			if (dispatching === 0) {
 				if (completed) {
-					while (waiting.length > 0) waiting.shift()?.();
+					while (waiting.length > 0) start(waiting.shift());
 				} else {
 					waiting.length = 0;
 				}
 			}
+		}
+	}
+
+	/** Runs a command unless its row is gone, with the command listed as running so a row operation it provokes still moves it. */
+	function start(command: Command | undefined): void {
+		if (!command || command.path === undefined || missingRow(command.path, state.values)) return;
+		running.push(command);
+		try {
+			command.run(command.path, command);
+		} finally {
+			running.splice(running.indexOf(command), 1);
 		}
 	}
 
@@ -1064,14 +1086,21 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 	 * @remarks
 	 * A command finishes its whole state change, the visit included, before it notifies anyone, so what a
 	 * listener sees is final. A listener that moves focus is a new command on that final state, run in order once
-	 * the delivery is over, so a visit that was published is the open one until it ends the usual way. It is checked
-	 * again when it runs, as a direct call is, and does nothing when the row its path names is gone by then.
+	 * the delivery is over, so a visit that was published is the open one until it ends the usual way. Until it
+	 * runs it follows its row as the visit does, and it does nothing when the row is gone by then, so it never
+	 * resolves by index alone.
 	 */
-	function whenIdle(path: string, run: () => void): void {
-		if (dispatching === 0) return run();
-		waiting.push(() => {
-			if (!missingRow(path, state.values)) run();
-		});
+	function whenIdle(path: string, run: Command['run']): void {
+		const command: Command = { path, run };
+		if (dispatching === 0) return start(command);
+		waiting.push(command);
+	}
+
+	/** Applies `change` to the path of every command that has not finished. */
+	function eachCommand(change: (path: string) => string | undefined): void {
+		for (const command of [...waiting, ...running]) {
+			if (command.path !== undefined) command.path = change(command.path);
+		}
 	}
 
 	/** The commit that ending the visit says, when its value is not the one the visit began with. */
@@ -1089,9 +1118,18 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		if (visit) visit.at = readAt(state.values, visit.path);
 	}
 
-	/** Ends the visit when the form it was in no longer has the row its path names, with no commit: the field is gone. */
-	function dropVisitOfMissingRow(): void {
+	/** Ends the visit, with no commit, and drops the commands, of a path whose row the form no longer has: the field is gone. */
+	function dropMissingRows(): void {
 		if (visit && missingRow(visit.path, state.values)) visit = undefined;
+		eachCommand((path) => (missingRow(path, state.values) ? undefined : path));
+	}
+
+	/** Where the row `path` is in went when an operation on `array` put its rows in `order`, or none when the operation removed it. */
+	function movedPath(path: string, array: string, order: ReadonlyArray<number | undefined>): string | undefined {
+		if (!path.startsWith(`${array}.`)) return path;
+		const [row = '', ...rest] = path.slice(array.length + 1).split('.');
+		const moved = order.indexOf(Number(row));
+		return moved === -1 ? undefined : [array, moved, ...rest].join('.');
 	}
 
 	/**
@@ -1104,16 +1142,16 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 	 * on any other array leaves the visit alone.
 	 */
 	function followVisit(array: string, order: ReadonlyArray<number | undefined>): void {
+		eachCommand((path) => movedPath(path, array, order));
 		if (!visit) return;
 		if (visit.path === array || array.startsWith(`${visit.path}.`)) return rebaseVisit();
 		if (!visit.path.startsWith(`${array}.`)) return;
-		const [row = '', ...rest] = visit.path.slice(array.length + 1).split('.');
-		const moved = order.indexOf(Number(row));
-		if (moved === -1) {
+		const moved = movedPath(visit.path, array, order);
+		if (moved === undefined) {
 			visit = undefined;
 			return;
 		}
-		visit.path = [array, moved, ...rest].join('.');
+		visit.path = moved;
 		rebaseVisit();
 	}
 
@@ -1140,19 +1178,21 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 
 	function focus(path: string, { source }: { readonly source: FormFieldSource }): void {
 		assertWritable('focus', path);
-		whenIdle(path, () =>
+		whenIdle(path, (at, command) =>
 			dispatch(() => {
-				if (visit?.path === path) return;
+				if (visit?.path === at) return;
 				const events = visit ? leave(visit.path) : [];
-				visit = { path, source, at: readAt(state.values, path) };
-				publish([...events, { type: 'focus', path, source }]);
+				const target = command.path;
+				if (target === undefined || missingRow(target, state.values)) return publish(events);
+				visit = { path: target, source, at: readAt(state.values, target) };
+				publish([...events, { type: 'focus', path: target, source }]);
 			}),
 		);
 	}
 
 	function blur(path: string): void {
 		assertWritable('blur', path);
-		whenIdle(path, () => dispatch(() => publish(leave(path))));
+		whenIdle(path, (at) => dispatch(() => publish(leave(at))));
 	}
 
 	/** The array at `path` as rows with their ids, minting an id for a row that has none. */
@@ -1429,7 +1469,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 					ids: syncIds(undefined, defaults, mintId),
 					generation: state.generation + 1,
 				});
-				dropVisitOfMissingRow();
+				dropMissingRows();
 				rebaseVisit();
 			});
 		},

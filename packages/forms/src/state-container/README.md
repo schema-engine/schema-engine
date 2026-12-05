@@ -321,9 +321,11 @@ A command finishes its whole state change, the visit included, before it notifie
 and then the field events hear a state that is final. A `blur` closes the visit and captures its commit first, so a
 subscriber that resets or writes when it sees the path touched cannot erase the commit. A `focus` or `blur` a listener issues, of either kind, is a new
 command that runs once the delivery it was issued from is over, so a visit that was published stays the open one until
-it ends the usual way, and a `focus` a commit listener makes comes after the `focus` of the same command. The command
-is checked again when it runs, as a direct call is: a `focus` or `blur` whose row a reset or row operation removed in the
-meantime does nothing.
+it ends the usual way, and a `focus` a commit listener makes comes after the `focus` of the same command. Until it runs, the command
+follows its row as the open visit does: a row operation on its array moves its path with the row, and removing the row
+(a row command or a reset) drops it, so it never lands on the row that took the index. It is checked again when it
+runs, and again after the implicit blur of the previous field, whose notifications can remove the row: a `focus` of a
+row that is gone ends the previous visit and opens none.
 
 ## Reference container
 

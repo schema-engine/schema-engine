@@ -345,6 +345,65 @@ describe('field events', () => {
 		expect(container.getSnapshot().touched).toEqual({});
 	});
 
+	test('a focus queued for a row that a row command then removed is discarded, not applied to the row that took its index', () => {
+		const { container, events } = form({ contacts: [{ email: 'a@a.a' }, { email: 'b@b.b' }] });
+		const stop = container.subscribeFieldEvents((event) => {
+			if (event.type !== 'focus' || event.path !== 'name') return;
+			stop();
+			container.focus('contacts.0.email', { source: 'user' });
+			container.fieldArray('contacts').remove(0);
+		});
+		container.focus('name', { source: 'user' });
+		container.blur('name');
+
+		expect(events.map(({ type, path }) => `${type} ${path}`)).toEqual(['focus name']);
+		expect(container.getSnapshot().touched).toEqual({ name: true });
+	});
+
+	test('a blur queued for a row that a row command then removed is discarded, not applied to the row that took its index', () => {
+		const { container } = form({ contacts: [{ email: 'a@a.a' }, { email: 'b@b.b' }] });
+		container.focus('name', { source: 'user' });
+		const stop = container.subscribe(() => {
+			stop();
+			container.blur('contacts.0.email');
+			container.fieldArray('contacts').remove(0);
+		});
+		container.setValue('name', 'Grace');
+
+		expect(container.getSnapshot().touched).toEqual({});
+	});
+
+	test('a focus queued for a row follows it when a row command moves the row', () => {
+		const { container, events } = form({ contacts: [{ email: 'a@a.a' }, { email: 'b@b.b' }] });
+		const stop = container.subscribeFieldEvents((event) => {
+			if (event.type !== 'focus' || event.path !== 'name') return;
+			stop();
+			container.focus('contacts.1.email', { source: 'user' });
+			container.fieldArray('contacts').remove(0);
+		});
+		container.focus('name', { source: 'user' });
+
+		expect(events.map(({ type, path }) => `${type} ${path}`)).toEqual(['focus name', 'focus contacts.0.email']);
+	});
+
+	test('a focus whose implicit blur of the previous field removes its row opens no visit on the missing row', () => {
+		const { container, events } = form({ contacts: [{ email: 'a@a.a' }] });
+		container.focus('name', { source: 'user' });
+		const queue = container.subscribe(() => {
+			queue();
+			container.focus('contacts.0.email', { source: 'user' });
+		});
+		const clear = container.subscribe(() => {
+			if (container.getSnapshot().touched.name !== true) return;
+			clear();
+			container.reset({ email: 'a', name: '', topics: [], contacts: [] });
+		});
+		container.setValue('name', 'Grace');
+
+		expect(events.map(({ type, path }) => `${type} ${path}`)).toEqual(['focus name', 'commit name']);
+		expect(container.getFocusedPath()).toBeUndefined();
+	});
+
 	test('refuses a path a field cannot have, as blur does', () => {
 		const { container } = form();
 		const asContainer: FormStateContainer = container;
