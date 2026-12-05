@@ -229,7 +229,9 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	let operation: Operation | undefined;
 	let generation = container.getSnapshot().generation;
 	let version = 0;
-	let previousValues = container.getServerSnapshot().values;
+	let changeBaseline = container.getServerSnapshot().values;
+	let reportedValues = changeBaseline;
+	let observedGeneration = generation;
 	let mountState: 'pending' | 'running' | 'done' = 'pending';
 	let mountRun = 0;
 	let mountSignal: AbortSignal | undefined;
@@ -770,15 +772,15 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	}
 
 	/**
-	 * Returns the submission and the steps to the start, and cancels what a reset leaves behind, when the container was reset, and says whether it was.
+	 * Returns the submission and the steps to the start, and cancels what a reset leaves behind, when the container was reset.
 	 *
 	 * @remarks
 	 * The one place that sees every reset, whoever made it, so it dispatches `form_reset` once, for the first step's
 	 * actions and on the new trigger signal the reset installed. A reset that happened while the runtime was not mounted fires nothing.
 	 */
-	function syncGeneration(): boolean {
+	function syncGeneration(): void {
 		const { generation: current } = container.getSnapshot();
-		if (current === generation) return false;
+		if (current === generation) return;
 		generation = current;
 		revoke();
 		dispatcher.cancel();
@@ -787,24 +789,42 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		submission = IDLE;
 		progress = startProgress(firstStep);
 		void dispatchTrigger('form_reset');
-		return true;
 	}
 
-	/** Reports a change of the values to `onChange` and, unless it is a reset, to the `form_change` actions. */
-	function reportValues(reset: boolean): void {
+	/**
+	 * Moves the baseline `form_change` compares against to the values a reset restored, as soon as the container announces it.
+	 *
+	 * @remarks
+	 * It listens from the start of the runtime, first, so that it sees a reset before anything else does: a listener of the
+	 * runtime that changes the container while the reset is announced starts a nested notification, and a reset made while
+	 * the runtime is unmounted is seen as well, so an edit made after it is compared with the values the reset restored. A
+	 * reset is `form_reset`, never a `form_change`; `onChange` still reports it, from its own baseline.
+	 */
+	container.subscribe(() => {
+		const snapshot = container.getSnapshot();
+		if (snapshot.generation === observedGeneration) return;
+		observedGeneration = snapshot.generation;
+		changeBaseline = snapshot.values;
+	});
+
+	/** Reports a change of the values to the `form_change` actions, with the paths that changed since the last report, and to `onChange`. */
+	function reportValues(): void {
 		const { values } = container.getSnapshot();
-		if (Object.is(previousValues, values)) return;
-		const changed = changedPaths(previousValues, values);
-		previousValues = values;
-		if (!reset) void dispatchTrigger('form_change', { changed });
+		if (!Object.is(changeBaseline, values)) {
+			const changed = changedPaths(changeBaseline, values);
+			changeBaseline = values;
+			void dispatchTrigger('form_change', { changed });
+		}
+		if (Object.is(reportedValues, values)) return;
+		reportedValues = values;
 		onChange?.(values);
 	}
 
 	function onContainerChange(): void {
-		const reset = syncGeneration();
+		syncGeneration();
 		publish();
 		reconcile();
-		reportValues(reset);
+		reportValues();
 	}
 
 	return {
@@ -815,10 +835,10 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		mount() {
 			if (lifecycleAbort.signal.aborted) lifecycleAbort = new AbortController();
 			if (triggerAbort.signal.aborted) triggerAbort = new AbortController();
-			const reset = syncGeneration();
+			syncGeneration();
 			mounted = true;
 			const stopObserving = container.subscribe(onContainerChange);
-			reportValues(reset);
+			reportValues();
 			publish();
 			reconcile();
 			dispatchMount();

@@ -80,6 +80,52 @@ describe('form_reset', () => {
 		expect(onChange).not.toHaveBeenCalled();
 	});
 
+	test('a runtime subscriber that blurs a field while the reset is announced does not make the reset a form_change', async () => {
+		const onChange = vi.fn();
+		const { runtime, ran } = setup({
+			actions: [probe('on-reset', ['form_reset']), probe('on-change', ['form_change'])],
+			onChange,
+		});
+		runtime.container.setValue('contacts.0.email', 'z');
+		await vi.waitFor(() => expect(ran('on-change')).toHaveLength(1));
+		onChange.mockClear();
+		let blurred = false;
+		runtime.subscribe(() => {
+			if (blurred || runtime.container.getSnapshot().generation === 0) return;
+			blurred = true;
+			runtime.container.blur('name');
+		});
+
+		runtime.container.reset();
+		await tick();
+
+		expect(blurred).toBe(true);
+		expect(ran('on-reset')).toHaveLength(1);
+		expect(ran('on-change')).toHaveLength(1);
+		expect(onChange).toHaveBeenCalledOnce();
+		expect(onChange.mock.calls[0]?.[0]).toMatchObject({ contacts: [{ email: 'a' }, { email: 'b' }] });
+	});
+
+	test('a reset to new defaults and an edit made before the runtime mounts: the reset fires nothing and the edit is a form_change', async () => {
+		const onChange = vi.fn();
+		const { runtime, ran } = setup({
+			actions: [probe('on-reset', ['form_reset']), probe('on-change', ['form_change'])],
+			onChange,
+			mount: false,
+		});
+		runtime.container.reset({ name: 'Grace', contacts: [{ email: 'a' }, { email: 'b' }] });
+		runtime.container.setValue('name', 'Ada');
+
+		runtime.mount();
+		await vi.waitFor(() => expect(ran('on-change')).toHaveLength(1));
+		await tick();
+
+		expect(ran('on-reset')).toEqual([]);
+		expect(ran('on-change')[0]?.changed).toEqual(['name']);
+		expect(onChange).toHaveBeenCalledOnce();
+		expect(onChange.mock.calls[0]?.[0]).toMatchObject({ name: 'Ada' });
+	});
+
 	test('cancels the pending debounced form_change a reset leaves behind, and reports the results of form_reset', async () => {
 		vi.useFakeTimers();
 		try {
