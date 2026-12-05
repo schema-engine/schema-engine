@@ -9,6 +9,7 @@ import {
 } from '@/default-elements';
 import { createArrayRowDefault } from '@/lib/field-scope';
 import { logger } from '@/lib/logger';
+import { getValueAtPath } from '@/lib/path-values';
 import { checkStartValues, collectStartValues, createFormRuntime } from '@/runtime';
 import { BaseFieldSchema } from '@/schemas/base-field';
 import { defineInput } from '@/types';
@@ -22,6 +23,17 @@ const either = defineInput({
 	render: () => null,
 });
 
+/** A leaf whose value schema is asynchronous, so a default cannot be checked. */
+const later = defineInput({
+	$type: 'later',
+	schema: z.extend(BaseFieldSchema, { $type: z.literal('later') }),
+	metadata: { name: 'Later', category: 'input' },
+	value: () => ({
+		'~standard': { version: 1 as const, vendor: 'test', validate: async (value: unknown) => ({ value }) },
+	}),
+	render: () => null,
+});
+
 const engine = createFormEngine({
 	elements: [
 		{ ...InputElementContract, render: () => null },
@@ -29,6 +41,7 @@ const engine = createFormEngine({
 		{ ...ArrayElementContract, render: () => null },
 		{ ...FieldSetContract, render: () => null },
 		either,
+		later,
 	],
 });
 
@@ -161,6 +174,59 @@ describe('the priority of config defaults', () => {
 		expect(checkStartValues(engine, config).values).toEqual({
 			profile: { card: { title: 't', contacts: [{ email: 'a' }, { email: 'x', note: 'b' }] } },
 		});
+	});
+
+	test("in a row, the list's own row beats a group's default inside it, wherever the row count comes from", () => {
+		const items = {
+			$type: 'arrayElements',
+			name: 'items',
+			defaultValue: [{ g: { sub: [{ v: 'o' }] } }],
+			elements: [
+				input('n'),
+				{
+					$type: 'fieldSet',
+					name: 'g',
+					defaultValue: { sub: [{ v: 'g0' }, { v: 'g1' }] },
+					elements: [{ $type: 'arrayElements', name: 'sub', elements: [input('v'), input('w')] }],
+				},
+			],
+		};
+		const config = form(step('main', [items]));
+		const given = checkStartValues(engine, config, { items: [{ n: 'x' }] }).values;
+
+		expect(getValueAtPath(checkStartValues(engine, config).values, 'items.0.g.sub')).toEqual([{ v: 'o' }]);
+		expect(getValueAtPath(given, 'items.0.g.sub')).toEqual([{ v: 'o' }]);
+	});
+
+	test('an outer default cuts the rows of the lists in each row of an inner default', () => {
+		const config = form(
+			step('main', [
+				{
+					$type: 'fieldSet',
+					name: 'billing',
+					defaultValue: { card: { plans: [{ tags: ['x'] }] } },
+					elements: [
+						{
+							$type: 'fieldSet',
+							name: 'card',
+							defaultValue: { plans: [{ tags: ['a', 'b'] }] },
+							elements: [
+								{
+									$type: 'arrayElements',
+									name: 'plans',
+									elements: [
+										input('note'),
+										{ $type: 'arrayElements', name: 'tags', elements: [input('tag')] },
+									],
+								},
+							],
+						},
+					],
+				},
+			]),
+		);
+
+		expect(checkStartValues(engine, config).values).toEqual({ billing: { card: { plans: [{ tags: ['x'] }] } } });
 	});
 
 	test('a list in a seeded row starts with no rows', () => {
@@ -400,14 +466,19 @@ describe('the priority of config defaults', () => {
 		});
 	});
 
-	test('the check lists a refused defaultValues entry and logs nothing', () => {
+	test('the check lists a refused defaultValues entry and a default it cannot check, and logs nothing', () => {
 		const warn = vi.mocked(logger.warn);
 		const error = vi.spyOn(logger, 'error');
-		const config = form(step('main', [plan({ defaultValue: 'a' })]));
+		const config = form(
+			step('main', [plan({ defaultValue: 'a' }), { $type: 'later', name: 'slow', defaultValue: 'x' }]),
+		);
 
 		expect(checkStartValues(engine, config, { plan: 'b' })).toEqual({
 			values: { plan: 'a' },
-			dropped: [{ path: 'plan', origin: 'defaultValues', reason: 'mismatch', message: expect.any(String) }],
+			dropped: [
+				{ path: 'plan', origin: 'defaultValues', reason: 'mismatch', message: expect.any(String) },
+				{ path: 'slow', origin: 'config', reason: 'unchecked', message: expect.any(String) },
+			],
 			conflicts: [],
 		});
 		expect(warn).not.toHaveBeenCalled();
@@ -534,7 +605,28 @@ describe('one mismatched cell in a row of a list', () => {
 		});
 	});
 
-	test("a refused row of a list of values keeps its place with '', the value of a new row, so the rows keep their indexes", () => {
+	test('a refused row of a list of records keeps its place with an empty record', () => {
+		const config = form(step('main', [plansList()]));
+
+		expect(collectStartValues(engine, config, { plans: [{ plan: 'a' }, 'oops', { plan: 'c' }] })).toEqual({
+			plans: [{ plan: 'a' }, {}, { plan: 'c' }],
+		});
+	});
+
+	test('a refused row of a list of lists keeps its place with an empty list', () => {
+		const matrix = {
+			$type: 'arrayElements',
+			name: 'matrix',
+			elements: [{ $type: 'arrayElements', name: 'row', elements: [plan({ name: 'cell' })] }],
+		};
+		const config = form(step('main', [matrix]));
+
+		expect(collectStartValues(engine, config, { matrix: ['nope', ['a', 'b']] })).toEqual({
+			matrix: [[], ['a', '']],
+		});
+	});
+
+	test("a refused row of a list of values keeps its place with '', so the rows keep their indexes", () => {
 		const tags = { $type: 'arrayElements', name: 'tags', elements: [plan()] };
 		const config = form(step('main', [tags]));
 

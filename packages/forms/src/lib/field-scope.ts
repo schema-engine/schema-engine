@@ -438,19 +438,17 @@ function collectScopedDefaults(
 		if (getElementContainerKind(element) === 'array' && children?.length) {
 			const given = getValueAtPath(userDefaults, path);
 			const rows = [given, around, own].find(Array.isArray);
-			if (own !== undefined) {
-				const defaultValue = Array.isArray(own) && Array.isArray(given) ? own.slice(0, given.length) : own;
-				found.defaults.push({ name: path, defaultValue, source });
-			}
+			if (own !== undefined) found.defaults.push({ name: path, defaultValue: own, source });
 			if (seeded) found.placeholders.push({ name: path, value: [] });
 			const scalar = usesScalarArrayItem(element, children);
+			const reached = layer(own, around).value;
 			for (let index = 0; index < seededRowCount(element, rows); index += 1) {
 				const itemScope = arrayItemScope(path, index, `seed-${index}`, {
 					scalar,
 					parentInstanceId: scope?.instanceId,
 				});
 				const rowSeeded = !rows || index >= rows.length;
-				const row = rowSeeded ? undefined : rows[index];
+				const row = rowSeeded || !Array.isArray(reached) ? undefined : reached[index];
 				collectRowDefaults(element, userDefaults, found, itemScope, rowSeeded, row);
 			}
 			continue;

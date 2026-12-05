@@ -146,7 +146,8 @@ function emptyRow(list: object): unknown {
  * @remarks
  * The row keeps its place, so the other rows keep their indexes and row ids, and holds a value a form can serialize: a
  * hole would reach a server-rendered form's browser as `null` (the JSON of a hole), and a form rendered only in the
- * browser as `undefined`.
+ * browser as `undefined`. A list of lists of values shares its template path with the list in its rows, so a list is
+ * looked up by that path and the count of row indexes at its end (`matrix.0` is the inner list of `matrix`).
  */
 function holdRowPlaces(config: SubmissionSchemaConfig, values: Record<string, unknown>, keys: PropertyKey[][]): void {
 	let lists: Map<string, object> | undefined;
@@ -156,11 +157,16 @@ function holdRowPlaces(config: SubmissionSchemaConfig, values: Record<string, un
 		const rowPath = path.join('.');
 		if (getValueAtPath(values, rowPath) !== undefined || !Array.isArray(getValueAtPath(values, listPath))) continue;
 		lists ??= new Map(
-			walkNamedElements(flattenStepElements(config.steps)).flatMap(({ path: name, element }) =>
-				getElementContainerKind(element) === 'array' ? [[name, element] as const] : [],
+			walkNamedElements(flattenStepElements(config.steps)).flatMap(
+				({ path: name, element, arrayItemDepth = 0 }) =>
+					getElementContainerKind(element) === 'array'
+						? [[`${name} ${arrayItemDepth}`, element] as const]
+						: [],
 			),
 		);
-		const list = lists.get(templatePath(listPath));
+		const segments = listPath.split('.');
+		const unnamedRows = segments.length - 1 - segments.findLastIndex((segment) => !/^\d+$/.test(segment));
+		const list = lists.get(`${templatePath(listPath)} ${unnamedRows}`);
 		setValueAtPath(values, rowPath, list ? emptyRow(list) : '');
 	}
 }
