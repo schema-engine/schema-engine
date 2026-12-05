@@ -45,7 +45,10 @@ application's schema when the form was bound to one by `engine.validateForm(json
 A mismatch is a broken element contract, not a user error: the submission ends `failed` with status `error` and a
 form-level failure of type `valueMismatch` (`params: { path }`, one per mismatched path), the error is logged, and
 neither the actions nor `onSubmit` run. It is not an attempt (`submitCount` does not move), like a `validationFailed`.
-`defaults` are checked against a partial of the schema, and then the values the form starts with: the config's own defaults (each field's `defaultValue` and the rows a list starts with) with `defaults` merged over them. A default that does not match its field is dropped whole, and a warning names the paths; a list is one field, so one bad row drops the default of the list, and a leaf inside a group is its own field. The field then starts from the other source's default when that one matches, keeping a list's `defaults` rows as given, without the child defaults merged into them; when neither matches it starts as if it had none, and its own rules ask the user for it. A list left without rows starts with none, not `minItems` of them. A config default that a `defaults` entry overrides is never used, and never reported. The form still renders. `createFormRuntime<TAction,
+
+## The values a form starts with
+
+`defaults` are checked against a partial of the schema, and then the values the form starts with: the config's own defaults (each field's `defaultValue` and the rows a list starts with) with `defaults` merged over them. A default that does not match its field is dropped whole, and a warning names the paths; a list is one field, so one bad row drops the default of the list, and a leaf inside a group is its own field. The field then starts from the other source's default when that one matches, keeping a list's `defaults` rows as given, without the child defaults merged into them; when neither matches it starts as if it had none, and its own rules ask the user for it. A list left without rows starts with none, not `minItems` of them. A config default that a `defaults` entry overrides is never used, and never reported. The form still renders. `collectStartValues(engine, config, defaults)` computes these values, so a renderer that renders a form before its runtime exists (Forms Radiant's server render) starts from the values the runtime will. `createFormRuntime<TAction,
 TValues>` types the callbacks by `TValues`, the values type of the config, which a renderer passes.
 There is no `runtime.reset()` and no `dispose()`: `container.reset()` is the only reset, and the cleanup of
 `mount()` is the only teardown.
@@ -159,4 +162,4 @@ so they cannot go stale.
 The pure part of the step model (`startProgress`, `moveProgress`, `deriveStepStates`, `stepAfter`,
 `stepBefore`, `stepsWithErrors`) is in [`engine/step-machine.ts`](../engine/step-machine.ts); the submit
 sequence (`form_submit_start`, the submit actions, `onSubmit`, then `form_submit_success` or `form_submit_error`,
-then `form_submit_complete`) is [`submission-lifecycle.ts`](./submission-lifecycle.ts), internal to the runtime.
+then `form_submit_complete`) is [`submission-lifecycle.ts`](./submission-lifecycle.ts), internal to the runtime; the start values are [`start-values.ts`](./start-values.ts).

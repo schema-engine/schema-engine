@@ -15,11 +15,9 @@ import {
 } from '../engine/step-machine.js';
 import { runSubmissionLifecycle, type FormActionConfig, type SubmissionActionResult } from './submission-lifecycle.js';
 import { collectStepFieldPaths } from '../engine/value-validation.js';
-import { collectInitialValues, flattenStepElements } from '../lib/field-scope.js';
 import { loggableError, logger } from '../lib/logger.js';
-import { DEFAULT_NOT_CHECKED, issuePath, type SubmissionSchema } from '../engine/submission-schema.js';
-import { omitPaths } from '../lib/omit-paths.js';
-import { clonePlainValue, getValueAtPath, setValueAtPath } from '../lib/path-values.js';
+import { issuePath } from '../engine/submission-schema.js';
+import { collectStartValues } from './start-values.js';
 import { getNormalizedFormValues } from '../lib/normalized-form-config.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { createFormStateContainer } from '../state-container/create-form-state-container.js';
@@ -86,77 +84,6 @@ export function defaultNavigate(url: string): void {
 
 const errorMessage = (error: unknown): string | undefined => (error instanceof Error ? error.message : undefined);
 
-/** Where a checked default came from, as the warning names it: the application's `defaultValues`, or the config. */
-type DefaultSource = 'defaultValues' | 'defaultValue or initialValues';
-
-/**
- * The path of every field whose default is not the value it declares, each as the list of keys `omitPaths` takes; a
- * warning names them.
- *
- * @remarks
- * A default is a start the application or the config gave, not a submission: a mismatch is theirs, and a form that
- * cannot render until it is fixed would take the user's form down with it. The whole default of a field goes, never
- * part of it: a list is one field, and a leaf inside a group is its own. A default a value schema cannot check (it
- * throws, or is asynchronous) goes too, and an error names its field, because a default never keeps the form from
- * rendering. The field's own rules (a required one, say) then ask the user for the value.
- */
-function mismatchedFields(
-	schema: SubmissionSchema,
-	defaults: Readonly<Record<string, unknown>>,
-	source: DefaultSource,
-): PropertyKey[][] {
-	const { issues } = schema.partial['~standard'].validate(defaults);
-	if (!issues) return [];
-	const unchecked = issues.filter((issue) => issue.message.startsWith(DEFAULT_NOT_CHECKED));
-	const mismatched = issues.filter((issue) => !unchecked.includes(issue));
-	const listed = (found: typeof issues) =>
-		Array.from(
-			new Map(found.map((issue) => [issuePath(issue) || '(form)', issue.message])),
-			([path, message]) => `'${path}': ${message}`,
-		);
-	if (unchecked.length) {
-		logger.error(
-			`The ${source} of these fields could not be checked and are dropped: ${listed(unchecked).join(', ')}.`,
-		);
-	}
-	if (mismatched.length) {
-		logger.warn(
-			`The ${source} of these fields do not match what the form declares and are dropped: ${listed(mismatched).join(', ')}.`,
-		);
-	}
-	return issues.map((issue) =>
-		(issue.path ?? []).map((segment) => (typeof segment === 'object' ? segment.key : segment)),
-	);
-}
-
-/**
- * The values the form starts with: `defaults` merged over the config's own defaults (each field's `defaultValue` and
- * the rows a list starts with), with every field the merge leaves with a value it does not declare started from its
- * `defaults` entry alone, or without a value.
- *
- * @remarks
- * `defaults` were checked before the merge, so a field the merge breaks was broken by the config, and its entry is
- * still good: a list keeps the rows the application gave, without the child defaults merged into them. A config
- * default the application overrides is never used, so it is never reported. A list without an entry starts with no
- * rows, not `minItems` of them, since the rows it would be padded with are made from the defaults that were refused.
- * A field's path is its dotted name, so the keys of a refused field join into the path the entry is read at.
- */
-function startValues(
-	schema: SubmissionSchema,
-	elements: readonly object[],
-	defaults: Record<string, unknown>,
-): Record<string, unknown> {
-	const merged = collectInitialValues(elements, defaults);
-	const refused = mismatchedFields(schema, merged, 'defaultValue or initialValues');
-	if (!refused.length) return merged;
-	const values = omitPaths(merged, refused);
-	for (const path of refused.map((keys) => keys.join('.'))) {
-		const entry = getValueAtPath(defaults, path);
-		if (entry !== undefined) setValueAtPath(values, path, clonePlainValue(entry));
-	}
-	return values;
-}
-
 type Verdict = FormValidateResult['outcome'] | 'failed';
 
 /** A command in flight, which a reset or an unmount revokes by replacing it. */
@@ -221,12 +148,10 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	const { engine, config, host, onSubmit, onChange, onAction, onActionResults, navigate = defaultNavigate } = options;
 	const derivedSchema = engine.submissionSchema(config);
 	const appSchema = getNormalizedFormValues(config);
-	const given = options.defaults ?? {};
-	const defaults = omitPaths(given, mismatchedFields(derivedSchema, given, 'defaultValues'));
 	const container = createFormStateContainer({
 		config,
 		registry: engine.validations,
-		defaults: startValues(derivedSchema, flattenStepElements(config.steps), defaults),
+		defaults: collectStartValues(engine, config, options.defaults),
 		snapshot: options.snapshot,
 	});
 	const dispatcher = new ActionDispatcher<BuilderActionBaseContext, FormActionTrigger>(engine.actions);
