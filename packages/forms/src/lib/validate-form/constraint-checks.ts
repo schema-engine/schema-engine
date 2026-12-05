@@ -6,7 +6,8 @@ import { ConstraintLogicSchema, type ReadonlyConstraint } from '../../schemas/ba
 import { containerKindOf } from '../container-kind-of.js';
 import { resolveFieldRef } from '../field-ref.js';
 import { valueJsonSchema, valueSchemaOf } from '../value-json-schema.js';
-import { walkNamedElements } from '../field-scope.js';
+import { usesScalarArrayItem, walkNamedElements } from '../field-scope.js';
+import { getElementChildren } from '../element-children.js';
 import { issueAt, type FormValidationIssue, type Path } from './issues.js';
 import type { ValidateFormOptions } from './options.js';
 import { fromSchemaIssues } from './schema-issues.js';
@@ -27,13 +28,19 @@ export function constraintSchemaIssues(config: object, path: Path): FormValidati
 	return result.success ? [] : fromSchemaIssues(result.error.issues, [...path, 'constraints']);
 }
 
-/** What a field's value is, as far as its registration says: a list, text, a number or boolean, or one value of those. */
-type ValueKind = 'list' | 'text' | 'scalar' | 'one';
+/**
+ * What a field's value is, as far as its registration says: a list of values, a list of records (`rows`), text, a
+ * boolean, a number or boolean (`scalar`), or one value of those (`one`).
+ */
+type ValueKind = 'list' | 'rows' | 'text' | 'boolean' | 'scalar' | 'one';
+
+const isObject = (value: unknown): value is object => typeof value === 'object' && value !== null;
 
 const SCALAR_TYPES = new Set(['string', 'number', 'integer', 'boolean']);
 
 /**
- * The kind of value an element holds: a list for a container of rows, else what its value schema's JSON Schema says.
+ * The kind of value an element holds: for a container of rows a list, or `rows` when its rows are records
+ * ({@link usesScalarArrayItem}), else what its value schema's JSON Schema says.
  *
  * @remarks
  * `undefined` when the registration does not say: no value schema, one with no JSON Schema or one that cannot be
@@ -46,7 +53,9 @@ function valueKindOf(
 ): ValueKind | undefined {
 	const registration =
 		'$type' in element && typeof element.$type === 'string' ? registry.get(element.$type) : undefined;
-	if (containerKindOf(registration) === 'array') return 'list';
+	if (containerKindOf(registration) === 'array') {
+		return usesScalarArrayItem(element, getElementChildren(element)?.filter(isObject) ?? []) ? 'list' : 'rows';
+	}
 	let json: Record<string, unknown> | undefined;
 	try {
 		json = schema && valueJsonSchema(schema, 'input', { target: 'draft-2020-12' });
@@ -55,8 +64,12 @@ function valueKindOf(
 	}
 	const types = Array.isArray(json?.enum) ? json.enum.map((item) => typeof item) : [json?.type].flat();
 	if (types.length === 0) return undefined;
-	if (types.every((type) => type === 'array')) return 'list';
+	if (types.every((type) => type === 'array')) {
+		const items = json?.items;
+		return isObject(items) && 'type' in items && items.type === 'object' ? 'rows' : 'list';
+	}
 	if (types.every((type) => type === 'string')) return 'text';
+	if (types.every((type) => type === 'boolean')) return 'boolean';
 	if (types.every((type) => type !== 'string' && SCALAR_TYPES.has(String(type)))) return 'scalar';
 	if (types.every((type) => SCALAR_TYPES.has(String(type)))) return 'one';
 	return undefined;
@@ -65,6 +78,15 @@ function valueKindOf(
 /** Why `constraint` cannot hold meaningfully on a field of `kind`, or `undefined` when it can. */
 function kindMismatch({ field, operator, value }: ReadonlyConstraint, kind: ValueKind): string | undefined {
 	const listValue = Array.isArray(value);
+	if (kind === 'rows') {
+		const answers =
+			operator === 'is_empty' ||
+			operator === 'is_not_empty' ||
+			((operator === 'equals' || operator === 'not_equals') && listValue && value.length === 0);
+		return answers
+			? undefined
+			: `Field '${field}' holds a list of records, so '${operator}' never matches: the operators compare items of a list of values (text, numbers or booleans), and a record is none. Use 'is_empty' or 'is_not_empty'.`;
+	}
 	if (kind === 'list') {
 		if ((operator === 'equals' || operator === 'not_equals') && !listValue) {
 			const replacement = operator === 'equals' ? 'contains' : 'not_contains';
@@ -82,7 +104,10 @@ function kindMismatch({ field, operator, value }: ReadonlyConstraint, kind: Valu
 		const replacement = operator === 'equals' ? 'in' : 'not_in';
 		return `Field '${field}' holds one value, so '${operator}' with a list compares a value with a list: use '${replacement}' to ask whether it is one of the list.`;
 	}
-	if (kind === 'scalar' && (operator === 'contains' || operator === 'not_contains')) {
+	if (kind === 'boolean' && (operator === 'greater_than' || operator === 'less_than')) {
+		return `Field '${field}' holds a boolean, and '${operator}' compares numbers: use 'equals'.`;
+	}
+	if ((kind === 'scalar' || kind === 'boolean') && (operator === 'contains' || operator === 'not_contains')) {
 		return `Field '${field}' holds a number or a boolean, and '${operator}' reads text or a list: use 'equals' or 'in'.`;
 	}
 	return undefined;

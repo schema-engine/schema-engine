@@ -32,6 +32,6 @@ opposite of its positive one. No operator reads a one-item list as its item.
 ## Config checks
 
 `validateForm` refuses a constraint value of the wrong kind for its operator (the schema), an operator that does not
-read the kind of value the source field holds (a list, text, or a number or boolean, from its registration), and a
+read the kind of value the source field holds (a list of values, a list of records, text, a boolean, or a number, from its registration), and a
 value the source field could never hold (its registration's `value` schema). A source where the form declares no field
 is a warning, since a host may render a field the config does not declare.

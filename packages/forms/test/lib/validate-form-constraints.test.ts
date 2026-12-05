@@ -302,6 +302,17 @@ describe('an operator that does not read the kind of value the source field hold
 		expect(issuesOf([age, watching({ field: 'age', operator: 'greater_than', value: 18 })])).toEqual([]);
 	});
 
+	test.each(['greater_than', 'less_than'])("refuses '%s' on a boolean field, which holds no number", (operator) => {
+		const agree = { $type: 'checkbox', name: 'agree' };
+
+		expect(issuesOf([agree, watching({ field: 'agree', operator, value: 0 })])).toEqual([
+			{
+				path: ['steps', 0, 'elements', 1, 'constraints', 0, 'operator'],
+				message: expect.stringContaining(`'${operator}' compares numbers`),
+			},
+		]);
+	});
+
 	test('reads a sibling inside a named group by its dotted path', () => {
 		const address = {
 			$type: 'fieldSet',
@@ -330,6 +341,59 @@ describe('an operator that does not read the kind of value the source field hold
 		expect(
 			issuesOf([tags, watching({ field: 'tags', operator: 'in', value: ['a'] })]).map(({ path }) => path),
 		).toEqual([['steps', 0, 'elements', 1, 'constraints', 0, 'operator']]);
+	});
+
+	describe('an array of record rows', () => {
+		const contacts = {
+			$type: 'arrayElements',
+			name: 'contacts',
+			initialValues: { email: '' },
+			elements: [{ ...email }],
+		};
+
+		test.each([
+			['contains', 'a'],
+			['not_contains', 'a'],
+			['contains_any', ['a']],
+			['contains_all', ['a']],
+			['equals', ['a']],
+			['not_equals', ['a']],
+			['equals', 'a'],
+			['in', ['a']],
+			['not_in', ['a']],
+			['greater_than', 1],
+		])("refuses '%s' %j, naming only the operators a list of records answers", (operator, value) => {
+			expect(issuesOf([contacts, watching({ field: 'contacts', operator, value })])).toEqual([
+				{
+					path: ['steps', 0, 'elements', 1, 'constraints', 0, 'operator'],
+					message: expect.stringMatching(
+						/compare items of a list of values.*'is_empty' or 'is_not_empty'\.$/,
+					),
+				},
+			]);
+		});
+
+		test.each([
+			['is_empty', undefined],
+			['is_not_empty', undefined],
+			['equals', []],
+		])("accepts '%s' %j", (operator, value) => {
+			expect(issuesOf([contacts, watching({ field: 'contacts', operator, value })])).toEqual([]);
+		});
+
+		test('reads a one-child array with a group child as record rows', () => {
+			const people = {
+				$type: 'arrayElements',
+				name: 'people',
+				elements: [{ $type: 'fieldSet', name: 'person', elements: [{ ...email }] }],
+			};
+
+			expect(
+				issuesOf([people, watching({ field: 'people', operator: 'contains', value: 'a' })]).map(
+					({ path }) => path,
+				),
+			).toEqual([['steps', 0, 'elements', 1, 'constraints', 0, 'operator']]);
+		});
 	});
 
 	test('reads a step constraint against the field of an earlier step', () => {
