@@ -58,7 +58,10 @@ const BUILT_IN_RECIPE_TAGS = [
 /** The hosts every server-rendered form needs on the client, whatever elements its engine registers. */
 const FORM_HOST_TAGS = ['se-form-renderer', 'se-form-instance', 'se-form-step', 'se-constraint', 'se-field'];
 
-describe('a consumer of the published package', () => {
+/** Each case imports the built package in a fresh Node process, which can outlast the default 5s on a loaded CI runner. */
+const CONSUMER_PROCESS_TIMEOUT = 30_000;
+
+describe('a consumer of the published package', { timeout: CONSUMER_PROCESS_TIMEOUT }, () => {
 	test.each(scriptEntryKeys(packageDir))(
 		'imports %s on a server after the boot import and gets the names the source entry exports',
 		(key) => {
