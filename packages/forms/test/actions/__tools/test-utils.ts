@@ -170,7 +170,7 @@ export function createMockFetch(responses: Record<string, any> = {}, shouldFail 
 					},
 				},
 				json: () => Promise.resolve({ error: 'Server error' }),
-				text: () => Promise.resolve('Server error'),
+				text: () => Promise.resolve(JSON.stringify({ error: 'Server error' })),
 			});
 		}
 

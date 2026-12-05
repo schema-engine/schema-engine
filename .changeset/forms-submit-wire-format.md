@@ -26,4 +26,6 @@ The action's `metadata` object follows the same rule: `metadata.totalFormTime` a
 
 A 2xx answer is now a success whatever its body. The action read every success as JSON, so a 204 or a text answer failed the submission. `onSuccess` and the result's `data` get the parsed body when its content type is JSON, its text otherwise, and `undefined` when there is none.
 
+A failed submission also reads `application/problem+json` and any other `+json` error body: its message is the body's `error`, `message` or `detail` (the RFC 9457 explanation, as `fromProblemDetails` reads it), else the HTTP status. Only `application/json` was read before.
+
 Forms Radiant's native post now sends a `Date` value as its ISO text; it sent nothing for one before.

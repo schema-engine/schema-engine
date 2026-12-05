@@ -487,6 +487,36 @@ describe('SubmitPlugin', () => {
 		});
 	});
 
+	describe('Error response', () => {
+		test('a Problem Details error fails with its detail', async () => {
+			const problem = {
+				type: 'https://example.com/taken',
+				title: 'Conflict',
+				status: 409,
+				detail: 'Email is taken',
+			};
+			const { result } = await submitWith(
+				new Response(JSON.stringify(problem), {
+					status: 409,
+					statusText: 'Conflict',
+					headers: { 'content-type': 'application/problem+json' },
+				}),
+			);
+			expect(result).toMatchObject({ success: false, error: 'Email is taken' });
+		});
+
+		test('a Problem Details error with only a title fails with the status', async () => {
+			const { result } = await submitWith(
+				new Response(JSON.stringify({ title: 'Conflict', status: 409 }), {
+					status: 409,
+					statusText: 'Conflict',
+					headers: { 'content-type': 'application/problem+json' },
+				}),
+			);
+			expect(result).toMatchObject({ success: false, error: 'HTTP 409: Conflict' });
+		});
+	});
+
 	describe('Success response', () => {
 		test('a 204 is a success with no data', async () => {
 			const { result, received } = await submitWith(new Response(null, { status: 204 }));
@@ -507,6 +537,16 @@ describe('SubmitPlugin', () => {
 				new Response('not json', { status: 200, headers: { 'content-type': 'application/json' } }),
 			);
 			expect(result).toMatchObject({ success: true, data: 'not json' });
+		});
+
+		test('a +json 200 is a success with its parsed body as data', async () => {
+			const { result } = await submitWith(
+				new Response('{"id":"8"}', {
+					status: 200,
+					headers: { 'content-type': 'application/vnd.api+json; charset=utf-8' },
+				}),
+			);
+			expect(result).toMatchObject({ success: true, data: { id: '8' } });
 		});
 
 		test('a JSON 200 is a success with its parsed body as data', async () => {
