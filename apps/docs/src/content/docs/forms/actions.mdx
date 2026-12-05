@@ -258,7 +258,7 @@ export async function guard(context: BuilderActionBaseContext): Promise<ActionEx
 
 ## Recipes
 
-Each recipe is a custom action of the kind [Creating custom actions](#creating-custom-actions) shows, plus the entry that lists its triggers. They share one signup form, which the last recipe assembles and which a test of this page runs, so the snippets cannot drift from the API. Every request goes through `context.fetch`, the engine's, so a same-origin unsafe request carries the CSRF token.
+Each recipe is a custom action of the kind [Creating custom actions](#creating-custom-actions) shows, plus the entry that lists its triggers. They share one signup form, which the last recipe assembles and which a test of this page runs, so the snippets cannot drift from the API. Every request goes through `context.fetch`, the engine's, so a same-origin unsafe request carries the CSRF token. [Save a form as it is filled](/docs/examples/live-save) runs `auto_save`, `field_commit` with `validity` and a debounced save flushed on Next, live, with a log of what each one sent.
 
 ### Save a field on commit
 
