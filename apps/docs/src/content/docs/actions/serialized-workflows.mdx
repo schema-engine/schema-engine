@@ -4,6 +4,8 @@ description: 'A workflow is a JSON array of action entries. Parse it with parseA
 order: 5
 ---
 
+import { ActionLanes } from '@/components/action-flow/action-flow';
+
 # Serialized workflows
 
 An action is defined once, in code, on the client. A workflow is data: a JSON array of action entries whose arguments travel as JSON. A server can build it and send it, a CMS can store it, and a client can run it. Async steps, parallel groups and cancellation are all expressed in the document, so the whole workflow is something you can log and replay.
@@ -185,6 +187,124 @@ A workflow can hold entries for several moments. `dispatch` takes a `trigger`, a
 A trigger can also be an object, `{ "trigger": "refund", ...options }`, when the domain gives that trigger options. A name is shorthand for the object without options.
 
 An entry with `enabled: false` never runs. `parseActions` checks `enabled` and `triggers` itself, so the registration's schema lists only the action's own arguments.
+
+## A trigger with options
+
+An item that is an object can say more than that the entry answers the trigger. The domain decides which options a trigger takes: `parseActions` receives a record from each trigger name to the Standard Schema of its options, or `null` for a trigger without any. The package owns what `debounce` means and exports `debounceSchema`, so a trigger takes it by checking that schema in its options.
+
+This workflow answers `edit` twice. `autosave` waits for 400 ms of quiet and runs once, with the newest edit. `history` has a plain item, so it runs for every edit:
+
+```json
+[
+	{ "id": "autosave", "$type": "saveDraft", "triggers": [{ "trigger": "edit", "debounce": 400 }] },
+	{ "id": "history", "$type": "saveDraft", "triggers": ["edit"] }
+]
+```
+
+The action is a draft saver, with a context of its own:
+
+```ts title="draft-actions.ts"
+import { setTimeout as sleep } from 'node:timers/promises';
+import * as z from 'zod/mini';
+import { createRegistry } from '@schema-engine/registry';
+import { defineAction, type ActionConfigBase } from '@schema-engine/actions';
+
+z.config(z.locales.en());
+
+export interface DraftContext {
+	text: string;
+}
+
+const define = defineAction<DraftContext, 'edit'>();
+
+type SaveDraftConfig = ActionConfigBase<'saveDraft'>;
+
+const saveDraft = define<SaveDraftConfig>({
+	$type: 'saveDraft',
+	schema: z.object({}),
+	metadata: { name: 'Save the draft', defaultTriggers: ['edit'] },
+	execute: async ({ text, signal }) => {
+		await sleep(20, undefined, { signal });
+		return { success: true, message: `Saved "${text}"` };
+	},
+});
+
+export const registry = createRegistry('Action', [saveDraft]);
+```
+
+```ts title="edit-draft.ts"
+import { setTimeout as sleep } from 'node:timers/promises';
+import * as z from 'zod/mini';
+import {
+	ActionDispatcher,
+	debounceSchema,
+	parseActions,
+	type ActionDispatchResult,
+	type Debounce,
+} from '@schema-engine/actions';
+import { formatIssuePath, safeParseStandardSchema } from '@schema-engine/registry';
+import { registry } from './draft-actions';
+
+const triggers = {
+	edit: z.object({
+		debounce: z.optional(
+			z.custom<Debounce>((value) => safeParseStandardSchema(debounceSchema, value).success, {
+				error: 'debounce must be a delay in milliseconds, or { wait, maxWait }.',
+			}),
+		),
+	}),
+};
+
+const workflow = `[
+	{ "id": "autosave", "$type": "saveDraft", "triggers": [{ "trigger": "edit", "debounce": 400 }] },
+	{ "id": "history", "$type": "saveDraft", "triggers": ["edit"] }
+]`;
+
+const report = (results: ActionDispatchResult[]) => {
+	for (const { actionId, status, message } of results) console.log(`${actionId}: ${status}, ${message}`);
+};
+
+async function main() {
+	const parsed = parseActions(registry, JSON.parse(workflow), { triggers });
+	if (!parsed.success) throw new Error(parsed.issues.map((issue) => issue.message).join('; '));
+
+	const dispatcher = new ActionDispatcher(registry, { onResults: report });
+	const edits = ['A', 'Ad', 'Ada'].map((text) =>
+		dispatcher.dispatch({ actions: parsed.data, trigger: 'edit', context: { text } }),
+	);
+	for (const results of await Promise.all(edits)) report(results);
+	await sleep(600);
+
+	const refused = parseActions(
+		registry,
+		[{ id: 'bad', $type: 'saveDraft', triggers: [{ trigger: 'edit', debounce: -1 }] }],
+		{ triggers },
+	);
+	if (!refused.success) {
+		for (const issue of refused.issues) console.log(`issue ${formatIssuePath(issue.path)}: ${issue.message}`);
+	}
+}
+
+main();
+```
+
+```text
+history: succeeded, Saved "A"
+history: succeeded, Saved "Ad"
+history: succeeded, Saved "Ada"
+autosave: succeeded, Saved "Ada"
+issue [0].triggers[0].debounce: debounce must be a delay in milliseconds, or { wait, maxWait }.
+```
+
+- **The plain item** keeps every run. The three `dispatch` calls start together, and the runs of `history` follow one another: the dispatcher keeps one serial lane for each entry, so a run starts only after the earlier one settled.
+- **The debounced item** keeps one run. Each `dispatch` restarts the 400 ms wait, and the run that follows uses the context of the last one, `Ada`. Its run is detached from the `dispatch` that armed it, so its result does not come back from `dispatch`: it goes to `onResults`.
+- **An item the trigger does not accept** is an issue at that item and option, and nothing runs. This one is checked by the schema of the `edit` trigger.
+
+Fire the trigger yourself. Each run is slow, so a second fire arrives while the first is running: the debounced lane aborts the run in flight and starts the newer one once the first has settled, and the plain lane queues it.
+
+<ActionLanes />
+
+[Debounce](/docs/actions/concepts#debounce) and [Lanes and order](/docs/actions/concepts#lanes-and-order) have the rules.
 
 ## Stops and cancellation
 

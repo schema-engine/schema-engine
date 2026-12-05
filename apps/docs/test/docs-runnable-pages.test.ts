@@ -198,6 +198,11 @@ describe('actions/serialized-workflows', () => {
 		expect(await outputBlocks(lines)).toEqual(shownOutput(page, 'Run three workflows'));
 	});
 
+	test('an edit burst keeps every run of a plain item and the newest run of a debounced one', async () => {
+		const lines = await runTitledFiles(page, packages, 'edit-draft.ts', { settleMs: 1500 });
+		expect(await outputBlocks(lines)).toEqual(shownOutput(page, 'A trigger with options'));
+	});
+
 	test('the workflow JSON the page shows parses', () => {
 		const json = codeBlocks(page).find(
 			(block) => block.lang === 'json' && block.heading === 'The workflow as JSON',
