@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { StrictMode, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { describe, expect, test, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
@@ -513,5 +513,150 @@ describe('an application that moves focus while it hears a field was left', () =
 		expect(screen.getByLabelText('Outside')).toHaveFocus();
 		expect(focus.mock.calls.map(([path]) => path)).toEqual(['topics']);
 		expect(blur.mock.calls.map(([path]) => path)).toEqual(['topics']);
+	});
+});
+
+describe('a field whose row a reset removed in the handler that moves focus on', () => {
+	test('skips the blur of the removed row and enters the field focus moved to', async () => {
+		const container = createTestContainer({
+			defaults: { contacts: [{ email: 'a@a.a' }], rival: '' },
+			elements: [
+				engine.validateElement({
+					$type: 'arrayElements',
+					name: 'contacts',
+					elements: [{ $type: 'input', name: 'email' }],
+				}),
+				{ $type: 'input', name: 'rival', id: 'rival' },
+			],
+		});
+		const events: FormFieldEvent[] = [];
+		container.subscribeFieldEvents((event) => events.push(event));
+		function ResetThenFocus() {
+			const { setFocus } = useFormContext();
+			return (
+				<button
+					type="button"
+					onClick={() => {
+						container.reset({ contacts: [], rival: '' });
+						setFocus('rival');
+					}}
+				>
+					Reset then focus
+				</button>
+			);
+		}
+		render(
+			<ContainerHarness container={container}>
+				<Contacts />
+				<Rival />
+				<ResetThenFocus />
+			</ContainerHarness>,
+		);
+
+		await userEvent.click(screen.getByLabelText('contacts.0.email'));
+		await act(async () => screen.getByRole('button', { name: 'Reset then focus' }).click());
+
+		expect(screen.getByLabelText('Rival')).toHaveFocus();
+		expect(events).toEqual([
+			{ type: 'focus', path: 'contacts.0.email', source: 'user' },
+			{ type: 'focus', path: 'rival', source: 'program' },
+		]);
+		expect(container.getFocusedPath()).toBe('rival');
+	});
+});
+
+describe('a field entered while the field left removes its row in its onBlur', () => {
+	test('is discarded without a throw, since its row is gone although its input is still focused', async () => {
+		const container = createTestContainer({
+			defaults: { contacts: [{ email: 'a@a.a' }], name: '' },
+			elements: [
+				{ $type: 'input', name: 'name', id: 'name' },
+				engine.validateElement({
+					$type: 'arrayElements',
+					name: 'contacts',
+					elements: [{ $type: 'input', name: 'email' }],
+				}),
+			],
+		});
+		const events: FormFieldEvent[] = [];
+		container.subscribeFieldEvents((event) => events.push(event));
+		function Name() {
+			const { focusProps, fieldProps } = useFormField(
+				{ $type: 'input', name: 'name', id: 'name' },
+				{ controlled: true, onBlur: () => container.reset({ contacts: [], name: '' }) },
+			);
+			return (
+				<div {...focusProps}>
+					<input aria-label="Name" {...fieldProps} />
+				</div>
+			);
+		}
+		render(
+			<ContainerHarness container={container}>
+				<Name />
+				<Contacts />
+			</ContainerHarness>,
+		);
+
+		await userEvent.click(screen.getByLabelText('Name'));
+		await userEvent.click(screen.getByLabelText('contacts.0.email'));
+
+		expect(events).toEqual([{ type: 'focus', path: 'name', source: 'user' }]);
+		expect(container.getFocusedPath()).toBeUndefined();
+	});
+});
+
+/** A field that spreads `focusProps` on a wrapper and `fieldProps` on its first control, with `autoFocus` on its second. */
+function Wrapped({ onFocus }: { onFocus?: () => void }) {
+	const { focusProps, fieldProps } = useFormField({ $type: 'input', name: 'rival', id: 'rival' }, { onFocus });
+	return (
+		<div {...focusProps}>
+			<input aria-label="First" {...fieldProps} />
+			{/* oxlint-disable-next-line jsx-a11y/no-autofocus -- the case under test */}
+			<input aria-label="Second" autoFocus />
+		</div>
+	);
+}
+
+describe('a field that holds focus while the form mounts, through a control the field did not register', () => {
+	test('is entered through the focusProps root that contains it', async () => {
+		const container = createTestContainer({
+			defaults: { rival: '' },
+			elements: [{ $type: 'input', name: 'rival', id: 'rival' }],
+		});
+		const events: FormFieldEvent[] = [];
+		container.subscribeFieldEvents((event) => events.push(event));
+		render(
+			<ContainerHarness container={container}>
+				<Wrapped />
+				<Outside />
+			</ContainerHarness>,
+		);
+		expect(screen.getByLabelText('Second')).toHaveFocus();
+		expect(events).toEqual([{ type: 'focus', path: 'rival', source: 'user' }]);
+
+		await userEvent.click(screen.getByLabelText('Outside'));
+		expect(container.getSnapshot().touched).toEqual({ rival: true });
+	});
+
+	test('is entered once, and its onFocus runs once, when StrictMode runs the form effects twice', async () => {
+		const onFocus = vi.fn();
+		const container = createTestContainer({
+			defaults: { rival: '' },
+			elements: [{ $type: 'input', name: 'rival', id: 'rival' }],
+		});
+		const events: FormFieldEvent[] = [];
+		container.subscribeFieldEvents((event) => events.push(event));
+		render(
+			<StrictMode>
+				<ContainerHarness container={container}>
+					<Wrapped onFocus={onFocus} />
+				</ContainerHarness>
+			</StrictMode>,
+		);
+
+		expect(screen.getByLabelText('Second')).toHaveFocus();
+		expect(events).toEqual([{ type: 'focus', path: 'rival', source: 'user' }]);
+		expect(onFocus).toHaveBeenCalledTimes(1);
 	});
 });

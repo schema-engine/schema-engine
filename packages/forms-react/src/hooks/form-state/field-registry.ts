@@ -40,8 +40,9 @@ export interface FieldRegistry {
 	 * It is installed when the form mounts, before any focus, so the first focus of a form whose React root is
 	 * the document itself is settled too: a listener added during the dispatch of an event on the document is
 	 * not run for that event. A field that already holds focus when the form mounts (an `autoFocus` control,
-	 * focused while React committed) is entered then, since no event of it will be heard. Stopping drops the open
-	 * visit without telling the form or its fields, which are gone with it. Calling it again for the same registry
+	 * focused while React committed) is entered then, since no event of it will be heard, unless the container already
+	 * has that visit, which the application then is not told of again. Stopping drops the open visit without telling
+	 * the form or its fields, which are gone with it. Calling it again for the same registry
 	 * replaces the earlier listening, so a mount that StrictMode repeats is safe.
 	 */
 	mount(document: Document): () => void;
@@ -165,6 +166,7 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 	const controls = new Map<string, Registration[]>();
 	let moving = false;
 	let visit: Visit | undefined;
+	let dropped: FieldVisitListener | undefined;
 	let settling: { readonly listener: FieldVisitListener } | undefined;
 	let claimed: { readonly path: string; readonly event: Event; readonly listener: FieldVisitListener } | undefined;
 	let listening: Document | undefined;
@@ -209,9 +211,32 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 		listener.onBlur();
 	};
 
-	const enter = (path: string, listener: FieldVisitListener): void => {
+	/** Whether the form has every row the path names: a field of a removed row may still be in the DOM until React commits, and cannot be entered or left. */
+	const hasRows = (path: string): boolean => {
+		const { rowIds } = container.getSnapshot();
+		const segments = path.split('.');
+		return segments.every(
+			(segment, depth) =>
+				!/^\d+$/.test(segment) || Number(segment) < (rowIds[segments.slice(0, depth).join('.')]?.length ?? 0),
+		);
+	};
+
+	/**
+	 * Enters the field at `path`: the container hears the focus, then the field's application.
+	 *
+	 * @remarks
+	 * A field whose row is gone is not entered: its input can still hold focus until React commits the removal, and the container refuses a path with no row.
+	 * A `recovered` visit is one the container already has, as when the form's effects run twice and the first run entered the field, so the application is not told of it again.
+	 */
+	const enter = (path: string, listener: FieldVisitListener, recovered = false): void => {
+		if (!hasRows(path)) return;
+		dropped = undefined;
 		const entered: Visit = { path, listener, entered: true, confirmed: false };
 		visit = entered;
+		if (recovered && container.getFocusedPath() === path) {
+			entered.confirmed = true;
+			return;
+		}
 		container.focus(path, { source: moving ? 'program' : 'user' });
 		entered.confirmed = container.getFocusedPath() !== undefined;
 		listener.onFocus();
@@ -220,25 +245,34 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 	/**
 	 * Drops the visit the container no longer has, without a blur: the field was left by a reset or a row operation, not by the user, and its path may name another field now.
 	 *
-	 * @remarks The container is the one owner of the visit, so a visit it was seen to open and has none of any more is over. A visit it has not opened yet is waiting for the delivery that queued it.
+	 * @remarks The container is the one owner of the visit, so a visit it was seen to open and has none of any more is over. A visit it has not opened yet is waiting for the delivery that queued it. The field of a dropped visit is remembered until the next field is entered, so its own blur, which can still arrive while its input is in the DOM, is not a visit.
 	 */
 	const followContainer = (): void => {
 		if (!visit?.entered) return;
 		if (container.getFocusedPath() !== undefined) visit.confirmed = true;
-		else if (visit.confirmed) visit = undefined;
+		else if (visit.confirmed) {
+			dropped = visit.listener;
+			visit = undefined;
+		}
 	};
 
-	/** Enters the field that holds focus now, if one does: the focus it took before the listener was installed made no event to hear. */
+	/**
+	 * Enters the field that holds focus now, if one does.
+	 *
+	 * @remarks
+	 * A focus React handled while it committed has been claimed by its field already, through the `focusProps` root that contains the element, which is the field whatever controls it registered. A focus that happened before React did anything, as the browser's own `autofocus` of server-rendered HTML does, made no event to hear, so the field is the one whose registered control holds it.
+	 */
 	const enterFocusedField = (document: Document): void => {
 		const active = document.activeElement;
 		if (visit || !active || active === document.body) return;
+		if (claimed?.event.target === active) return enter(claimed.path, claimed.listener, true);
 		const holders = Array.from(controls.entries()).flatMap(([path, registrations]) =>
 			registrations
 				.filter(({ element }) => element.contains(active))
 				.map(({ element, listener }) => ({ path, element, listener })),
 		);
 		const holder = holders.find(({ element }) => element === active) ?? holders[0];
-		if (holder) enter(holder.path, holder.listener);
+		if (holder) enter(holder.path, holder.listener, true);
 	};
 
 	/**
@@ -304,7 +338,7 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 				document.removeEventListener('focusin', settleFocus);
 				listening = undefined;
 				visit = undefined;
-				claimed = undefined;
+				dropped = undefined;
 			};
 		},
 		register(path, element, binding, listener) {
@@ -343,7 +377,7 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 			followContainer();
 			follow(path, listener);
 			if (settling?.listener === listener) return;
-			if (visit && visit.path !== path) return;
+			if (visit ? visit.path !== path : dropped === listener) return;
 			const document = next instanceof Node ? next.ownerDocument : null;
 			const stays = document !== null && next instanceof Node && next.isConnected && next !== document.body;
 			if (!stays) return leave(visit ?? { path, listener, entered: false, confirmed: false });
