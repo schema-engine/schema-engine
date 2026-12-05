@@ -36,6 +36,8 @@ export function setup({
 	values?: z.ZodMiniType;
 } & Partial<Pick<CreateFormRuntimeOptions, 'onChange' | 'onActionResults' | 'onSubmit'>> = {}) {
 	const runs: Run[] = [];
+	/** The runs of the `hold` action, which waits for `release()` and ends when its signal aborts, and records whether the signal was aborted when it ended. */
+	const held: Array<{ id: string; signal: AbortSignal; release: () => void; endedAborted?: boolean }> = [];
 	const memory = new Map<string, unknown>();
 	const draftStorage: AutoSaveStorage = storage ?? {
 		save: (key, data) => void memory.set(key, data),
@@ -95,6 +97,23 @@ export function setup({
 					return { success: true };
 				},
 			},
+			{
+				$type: 'hold',
+				schema: z.object({}),
+				metadata: { name: 'Hold' },
+				execute: async (context: { config: { id: string }; signal: AbortSignal }) => {
+					const { config, signal } = context;
+					const entry: (typeof held)[number] = { id: config.id, signal, release: () => {} };
+					const released = new Promise<void>((resolve) => {
+						entry.release = resolve;
+					});
+					signal.addEventListener('abort', () => entry.release(), { once: true });
+					held.push(entry);
+					await released;
+					entry.endedAborted = signal.aborted;
+					return { success: true };
+				},
+			},
 			autoSavePlugin({ storage: draftStorage }),
 			formResetPlugin({ storage: draftStorage }),
 		],
@@ -126,7 +145,7 @@ export function setup({
 	});
 	const stop = mount ? runtime.mount() : () => {};
 	const ran = (id: string) => runs.filter((run) => run.id === id);
-	return { runtime, runs, ran, stop, memory };
+	return { runtime, runs, ran, stop, memory, held };
 }
 
 export const probe = (id: string, triggers: ReadonlyArray<string | Record<string, unknown>>) => ({

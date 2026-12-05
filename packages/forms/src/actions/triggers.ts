@@ -21,7 +21,8 @@ import * as z from 'zod/mini';
  * changed by a command other than a reset (a value written by the user, a row command, code). The `form_change`
  * context lists the dotted paths the update changed in `changed`, merged across a `debounce` window.
  *
- * @form_mount - When the form's runtime mounts, once
+ * @form_mount - When the form's runtime mounts, once per runtime; an unmount that aborted it before it settled lets the next mount run it again
+ * @form_unmount - When the form's runtime unmounts, once per unmount: fire and forget, so its actions are not aborted by the unmount and their results are not reported
  * @form_change - When the form's values change, a reset aside
  * @form_reset - When the form was reset, whoever reset it
  * @form_submit - When the submit actions run, after validation passed
@@ -37,6 +38,7 @@ import * as z from 'zod/mini';
  */
 export const FormActionTriggerSchema = z.enum([
 	'form_mount',
+	'form_unmount',
 	'form_change',
 	'form_reset',
 	'form_submit',
@@ -91,6 +93,7 @@ export const FormDebounceSchema = z
  */
 export const FormActionTriggerOptions: Readonly<Record<FormActionTrigger, z.ZodMiniObject | null>> = {
 	form_mount: null,
+	form_unmount: null,
 	form_change: z.object({ debounce: z.optional(FormDebounceSchema) }),
 	form_reset: null,
 	form_submit: null,

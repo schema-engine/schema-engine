@@ -257,3 +257,114 @@ describe('step_invalid', () => {
 		expect(ran('on-leave')).toHaveLength(1);
 	});
 });
+
+describe('form_unmount', () => {
+	test('an unmount runs its entry once, with a signal the unmount does not abort', async () => {
+		const { ran, stop } = setup({ actions: [probe('on-unmount', ['form_unmount'])] });
+
+		stop();
+		await tick();
+
+		expect(ran('on-unmount')).toHaveLength(1);
+		expect(ran('on-unmount')[0]?.signal.aborted).toBe(false);
+	});
+
+	test('runs once per unmount, and not for a cleanup called again', async () => {
+		const { runtime, ran, stop } = setup({ actions: [probe('on-unmount', ['form_unmount'])] });
+
+		stop();
+		stop();
+		const remount = runtime.mount();
+		remount();
+		await tick();
+
+		expect(ran('on-unmount')).toHaveLength(2);
+	});
+
+	test('runs after the pending debounced runs were started, and reports no result', async () => {
+		const reported: string[] = [];
+		const { runtime, runs, stop } = setup({
+			actions: [
+				probe('draft', [{ trigger: 'form_change', debounce: 10_000 }]),
+				probe('on-unmount', ['form_unmount']),
+			],
+			onActionResults: (_results, trigger) => void reported.push(trigger),
+		});
+		runtime.container.setValue('name', 'Ada');
+
+		stop();
+		await tick();
+
+		expect(runs.map((run) => run.id)).toEqual(['draft', 'on-unmount']);
+		expect(reported).not.toContain('form_unmount');
+	});
+
+	test('keeps running after the unmount aborted the triggers in flight, which it does not wait for', async () => {
+		const { runtime, held, ran, stop } = setup({
+			actions: [{ $type: 'hold', id: 'slow', triggers: ['form_change'] }, probe('on-unmount', ['form_unmount'])],
+		});
+		runtime.container.setValue('name', 'Ada');
+		await vi.waitFor(() => expect(held).toHaveLength(1));
+
+		stop();
+		await tick();
+
+		expect(held[0]?.signal.aborted).toBe(true);
+		expect(ran('on-unmount')).toHaveLength(1);
+		expect(ran('on-unmount')[0]?.signal.aborted).toBe(false);
+	});
+
+	test('fires nothing for a runtime that never mounted', async () => {
+		const { runtime, ran } = setup({ actions: [probe('on-unmount', ['form_unmount'])], mount: false });
+
+		await tick();
+
+		expect(ran('on-unmount')).toEqual([]);
+		expect(runtime.getSnapshot().current).toBe('main');
+	});
+});
+
+describe('form_mount after an unmount', () => {
+	const holdMount = [{ $type: 'hold', id: 'prefill', triggers: ['form_mount'] }];
+
+	test('runs again on the next mount when an unmount aborted it before it settled', async () => {
+		const { runtime, held, stop } = setup({ actions: holdMount });
+		await vi.waitFor(() => expect(held).toHaveLength(1));
+
+		stop();
+		runtime.mount();
+		await vi.waitFor(() => expect(held).toHaveLength(2));
+		held.forEach((entry) => entry.release());
+		await tick();
+
+		expect(held.map((entry) => entry.endedAborted)).toEqual([true, false]);
+	});
+
+	test('does not run again once it settled, however often the form unmounts and mounts', async () => {
+		const { runtime, held, stop } = setup({ actions: holdMount });
+		await vi.waitFor(() => expect(held).toHaveLength(1));
+		held[0]?.release();
+		await tick();
+
+		stop();
+		runtime.mount();
+		await tick();
+
+		expect(held).toHaveLength(1);
+	});
+
+	test('runs again after each unmount that aborted it, and completes once', async () => {
+		const { runtime, held, stop } = setup({ actions: holdMount });
+		await vi.waitFor(() => expect(held).toHaveLength(1));
+		stop();
+		const stopSecond = runtime.mount();
+		await vi.waitFor(() => expect(held).toHaveLength(2));
+		stopSecond();
+		runtime.mount();
+		await vi.waitFor(() => expect(held).toHaveLength(3));
+		held.forEach((entry) => entry.release());
+		await tick();
+
+		expect(held.filter((entry) => entry.endedAborted === false)).toHaveLength(1);
+	});
+});

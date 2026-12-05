@@ -230,7 +230,8 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	let generation = container.getSnapshot().generation;
 	let version = 0;
 	let previousValues = container.getServerSnapshot().values;
-	let mountedOnce = false;
+	let mountState: 'pending' | 'running' | 'done' = 'pending';
+	let mountRun = 0;
 	let mounted = false;
 	let lifecycleAbort = new AbortController();
 	let triggerAbort = new AbortController();
@@ -422,6 +423,40 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		} catch (error) {
 			logger.error(`Form action trigger ${trigger} failed`, loggableError(error));
 		}
+	}
+
+	/**
+	 * Dispatches `form_unmount` for the current step's actions and does not wait for them, as the cleanup of `mount()` asks.
+	 *
+	 * @remarks
+	 * It takes no signal, so nothing the unmount does aborts the actions and a request they started (`fetch` with `keepalive`,
+	 * `sendBeacon`) can finish, and nothing reports their results: the form is gone by then. A failure is logged.
+	 */
+	function dispatchUnmount(): void {
+		try {
+			const actions = collectStepActions(config, progress.current);
+			if (!dispatcher.hasMatching(actions, 'form_unmount')) return;
+			dispatcher.dispatchSync({ actions, trigger: 'form_unmount', context: buildContext() });
+		} catch (error) {
+			logger.error('Form action trigger form_unmount failed', loggableError(error));
+		}
+	}
+
+	/**
+	 * Dispatches `form_mount` unless it ran to its end, and settles it when it did.
+	 *
+	 * @remarks
+	 * It runs once per runtime. An unmount that aborted it before it settled puts it back, so the next mount runs it again:
+	 * under React's StrictMode, and when Radiant moves the element in the DOM, a mount is followed by an unmount and a mount
+	 * before the first dispatch ends. A dispatch the reset aborted counts as settled, since a reset is not the form going away.
+	 */
+	function dispatchMount(): void {
+		if (mountState !== 'pending') return;
+		mountState = 'running';
+		const run = ++mountRun;
+		void dispatchTrigger('form_mount').then(() => {
+			if (mountRun === run && mountState === 'running') mountState = 'done';
+		});
 	}
 
 	/** Moves to `to`, marking `completed` steps complete: `step_leave`, then the new state, then `step_change` and `step_enter`. */
@@ -749,14 +784,16 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			reportValues(changedPaths(previousValues, container.getSnapshot().values), false);
 			publish();
 			reconcile();
-			if (!mountedOnce) {
-				mountedOnce = true;
-				void dispatchTrigger('form_mount');
-			}
+			dispatchMount();
+			let stopped = false;
 			return () => {
+				if (stopped) return;
+				stopped = true;
 				mounted = false;
 				stopObserving();
 				void dispatcher.flush();
+				dispatchUnmount();
+				if (mountState === 'running') mountState = 'pending';
 				lifecycleAbort.abort();
 				triggerAbort.abort();
 				revoke();

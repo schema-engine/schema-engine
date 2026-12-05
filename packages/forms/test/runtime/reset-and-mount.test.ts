@@ -51,6 +51,7 @@ describe('mount', () => {
 		const { runtime, seen, stop } = setup();
 		const count = () => seen.filter(({ trigger }) => trigger === 'form_mount').length;
 		await vi.waitFor(() => expect(count()).toBe(1));
+		await new Promise((resolve) => setTimeout(resolve, 0));
 		stop();
 		runtime.mount();
 		await new Promise((resolve) => setTimeout(resolve, 0));

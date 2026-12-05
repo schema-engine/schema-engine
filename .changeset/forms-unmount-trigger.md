@@ -1,0 +1,23 @@
+---
+'@schema-engine/forms': minor
+---
+
+The runtime fires `form_unmount` once per unmount, and `form_mount` runs again when an unmount aborted it before it settled.
+
+`form_unmount` is for what must happen when a form goes away, such as saving a draft or reporting an abandoned form. The cleanup of `runtime.mount()` starts the pending debounced runs, fires it and then aborts the triggers in flight. It is fire and forget: its actions get a signal the unmount does not abort, so a `fetch` with `keepalive` or a `sendBeacon` can finish, nothing waits for them, and their results do not reach `onActionResults`. The trigger takes no options. React's StrictMode, which mounts, unmounts and mounts a form in development, fires it for that unmount too.
+
+`form_mount` stays once per runtime, but an unmount before its dispatch settled puts it back, so the next mount runs it again. Before, StrictMode started the first dispatch, aborted it and dropped its results, and the second mount skipped `form_mount`: a `form_mount` action that fetched prefill data with its `signal` was aborted and never retried, so the form prefilled in production and not in development. The same holds when Radiant moves the element in the DOM. A dispatch that settled, or that a reset aborted, is not repeated.
+
+Before:
+
+```ts
+// StrictMode: form_mount started, aborted by the first cleanup, and never run again
+// nothing fired when a form went away
+```
+
+After:
+
+```ts
+{ id: 'prefill', $type: 'prefill', triggers: ['form_mount'] } // completes once, with a signal that is not aborted
+{ id: 'leave', $type: 'save_draft', triggers: ['form_unmount'] } // runs once per unmount, results not reported
+```

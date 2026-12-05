@@ -975,6 +975,25 @@ export function rendererConformance(
 				await new Promise((resolve) => setTimeout(resolve, 100));
 				expect(actionIds()).toEqual(['invalid']);
 			});
+			test('removing the form fires form_unmount once, with a signal the removal does not abort, and form_mount ran once', async () => {
+				const view = await setup({
+					config: {
+						...form([input('note', 'Note')]),
+						actions: [
+							{ $type: 'conformance', id: 'mounted', triggers: ['form_mount'] },
+							{ $type: 'conformance', id: 'unmounted', triggers: ['form_unmount'] },
+						],
+					},
+				});
+				await expect.poll(actionIds).toEqual(['mounted']);
+
+				view.cleanup();
+
+				await expect.poll(actionIds).toEqual(['mounted', 'unmounted']);
+				await new Promise((resolve) => setTimeout(resolve, 100));
+				expect(actionIds()).toEqual(['mounted', 'unmounted']);
+				expect(lastActionContext()?.signal.aborted).toBe(false);
+			});
 			test('Next and submit cannot interleave: submit while Next validates does nothing more', async () => {
 				const release: Array<() => void> = [];
 				vi.stubGlobal(
