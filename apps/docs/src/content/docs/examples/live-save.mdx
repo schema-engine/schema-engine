@@ -79,7 +79,7 @@ export const draftForm: FormConfig = {
 
 ### The actions
 
-`auto_save` and `reset` take the storage the draft lives in. Here it is the server behind `fetch`: `save` receives a `signal` that aborts when a newer save replaces the run or the form is reset, and passes it on, so a slow save stops. Saves of one entry never overlap. To see it, on a page just loaded with no draft, since the mock server is slow only on the first save, type a letter, wait for the `PUT` and type another within a second: the first save is still on its way when the second run starts, so the log shows it aborted and only then the second one sent, and the last change is the one the server keeps.
+`auto_save` and `reset` take the storage the draft lives in. Here it is the server behind `fetch`: `save` receives a `signal` that aborts when a newer save replaces the run or the form is reset, and passes it on, so a slow save stops. Saves of one entry never overlap. The mock server is slow only on the first save, so to see it on a page just loaded with no draft, type a letter, wait for the `PUT` and type another within a second: the first save is still on its way when the second run starts, so the log shows it aborted and only then the second one sent, and the last change is the one the server keeps.
 
 `load` is for the app: nothing in the runtime reads a draft back. `restore_draft` is an action of the form's own, on `form_mount`, that puts the saved values into the fields the visitor has not filled in yet. Setting values from code is a `form_change`, so `auto_save` writes the restored draft once more, with the same values, 800 ms later.
 

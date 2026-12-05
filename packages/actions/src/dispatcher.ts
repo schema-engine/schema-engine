@@ -287,10 +287,10 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 	 * For the moment the user moves on, such as leaving a step. It starts the runs and does not wait for them unless the
 	 * caller awaits the promise: a caller that must not be blocked by a slow run calls it with `void`, and the entry's lane
 	 * still keeps the order of the runs. A flushed run no longer follows the signal of the dispatch
-	 * that armed it, so that signal's abort does not cut it off; {@link ActionDispatcher.cancel} still does. Each run starts
-	 * in its lane, so it waits for the run in flight there. The same holds for a debounced run that had already fired, whether
-	 * it waits in its lane behind a run in flight or is itself in flight: flush frees it from its dispatch signal too, so it
-	 * is not lost when the dispatch ends before it settles.
+	 * that armed it, so that signal's abort does not cut it off; {@link ActionDispatcher.cancel} still does. The same holds
+	 * for a debounced run that had already fired, whether it waits in its lane behind a run in flight or is itself in
+	 * flight: flush frees it from its dispatch signal too, so it is not lost when the dispatch ends before it settles. Each
+	 * run it starts begins in its lane, so it waits for the run in flight there.
 	 */
 	flush(): Promise<void> {
 		for (const detach of this.attached) detach();
