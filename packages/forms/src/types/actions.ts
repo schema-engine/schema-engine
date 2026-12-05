@@ -47,7 +47,8 @@ export interface BuilderActionBaseContext {
 	 * Present only when the trigger is `form_change`. A debounced `form_change` lists the paths changed since the last run that
 	 * finished, once each: the paths of every run that a newer one replaced before it finished, and of the updates of its wait. An array is listed itself when its row count changes, next to the paths of the rows that were added, removed or moved, so
 	 * `changed.some((path) => path === 'contacts' || path.startsWith('contacts.'))` asks whether a list of rows changed. An object
-	 * is never listed itself: a key that was added or removed is listed as its own path (`address.line2`).
+	 * is listed itself only when it is added or removed as a whole (`address`, when `address` was absent): a key added to or
+	 * removed from an object that exists before and after is listed as its own path (`address.line2`).
 	 */
 	changed?: readonly string[];
 	/**

@@ -201,6 +201,15 @@ describe('the changed paths of form_change', () => {
 		expect(ran('on-change').map((run) => run.changed)).toEqual([['address.line2'], ['address.line1']]);
 	});
 
+	test('an object added as a whole is listed itself, and not its keys', async () => {
+		const { runtime, ran } = setup({ actions: [probe('on-change', ['form_change'])] });
+
+		runtime.container.setValue('address.line2', 'b');
+		await vi.waitFor(() => expect(ran('on-change')).toHaveLength(1));
+
+		expect(ran('on-change')[0]?.changed).toEqual(['address']);
+	});
+
 	test('is absent from the context of every other trigger', async () => {
 		const { runtime, ran } = setup({ actions: [probe('on-reset', ['form_reset', 'form_mount'])] });
 
