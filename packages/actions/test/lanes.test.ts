@@ -63,7 +63,12 @@ function setup(
 		actions: ParsedActionSequence,
 		trigger: string,
 		context: Context,
-		extra: { lane?: string; signal?: AbortSignal; accept?: (item: { trigger: string }) => boolean } = {},
+		extra: {
+			lane?: string;
+			signal?: AbortSignal;
+			accept?: (item: { trigger: string }) => boolean;
+			decline?: (item: { trigger: string }) => boolean;
+		} = {},
 	) => dispatcher.dispatch({ actions, trigger, context, ...extra });
 	return { dispatcher, parse, dispatch, log, started };
 }
@@ -636,6 +641,47 @@ describe('flush and cancel', () => {
 		await dispatch(actions, 'change', { value: 'kept' });
 		await vi.advanceTimersByTimeAsync(100);
 		expect(started.map((run) => run.value)).toEqual(['kept']);
+	});
+});
+
+describe('decline', () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	test('a declined item runs nothing, and ends the pending run of the value it replaces in its lane', async () => {
+		const { parse, dispatch, started } = setup();
+		const actions = parse(entry('draft', [{ trigger: 'commit', debounce: 300 }]));
+
+		await dispatch(actions, 'commit', { value: 'a' }, { lane: 'x' });
+		await vi.advanceTimersByTimeAsync(100);
+		expect(await dispatch(actions, 'commit', { value: 'b' }, { lane: 'x', decline: () => true })).toEqual([]);
+		await vi.advanceTimersByTimeAsync(500);
+
+		expect(started).toHaveLength(0);
+	});
+
+	test('leaves the pending run of another lane alone, and an item the dispatch does not decline', async () => {
+		const { parse, dispatch, started } = setup();
+		const actions = parse(entry('draft', [{ trigger: 'commit', debounce: 300 }]));
+
+		await dispatch(actions, 'commit', { value: 'a' }, { lane: 'x' });
+		await dispatch(actions, 'commit', { value: 'b' }, { lane: 'y', decline: () => true });
+		await vi.advanceTimersByTimeAsync(300);
+
+		expect(started.map((run) => run.value)).toEqual(['a']);
+	});
+
+	test('a declined plain item does not run', async () => {
+		const { parse, dispatch, started } = setup();
+		const actions = parse(entry('plain', [{ trigger: 'commit' }]));
+
+		expect(await dispatch(actions, 'commit', { value: 'a' }, { decline: () => true })).toEqual([]);
+
+		expect(started).toHaveLength(0);
 	});
 });
 

@@ -137,12 +137,13 @@ type Verdict = FormValidateResult['outcome'] | 'failed';
 type TriggerDetail = Pick<BuilderActionBaseContext, 'changed' | 'invalid' | 'field'>;
 
 /**
- * How a dispatch is narrowed and observed: the lane its runs wait in, which trigger items answer it, a context built
+ * How a dispatch is narrowed and observed: the lane its runs wait in, which trigger items answer it, which of them it declines after superseding their earlier runs, a context built
  * earlier than the dispatch, and a callback for when its actions ended, before their results are reported.
  */
 interface TriggerScope {
 	readonly lane?: string;
 	readonly accept?: (item: TriggerItem) => boolean;
+	readonly decline?: (item: TriggerItem) => boolean;
 	readonly context?: BuilderActionBaseContext;
 	readonly onDispatched?: () => void;
 }
@@ -437,7 +438,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	async function dispatchTrigger(
 		trigger: FormActionTrigger,
 		detail?: TriggerDetail,
-		{ lane, accept, context, onDispatched }: TriggerScope = {},
+		{ lane, accept, decline, context, onDispatched }: TriggerScope = {},
 	): Promise<void> {
 		if (!mounted) return;
 		const { signal } = triggerAbort;
@@ -445,7 +446,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			const actions = collectStepActions(config, progress.current);
 			if (!dispatcher.hasMatching(actions, trigger, accept)) return;
 			await dispatchActions(
-				{ actions, trigger, context: context ?? buildContext(undefined, detail), lane, accept },
+				{ actions, trigger, context: context ?? buildContext(undefined, detail), lane, accept, decline },
 				signal,
 				true,
 				onDispatched,
@@ -491,7 +492,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			await dispatchTrigger(
 				'field_commit',
 				{ field: { path, value, previous, valid, source } },
-				{ lane: path, accept: (item) => ofField(item) && (item.validity !== 'valid' || valid) },
+				{ lane: path, accept: ofField, decline: (item) => item.validity === 'valid' && !valid },
 			);
 		} finally {
 			if (checking.get(path) === turn) checking.delete(path);

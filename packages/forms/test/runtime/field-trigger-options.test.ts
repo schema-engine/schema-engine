@@ -203,6 +203,44 @@ describe('validity', () => {
 		expect(ran('save').map((run) => run.field?.value)).toEqual(['grace']);
 	});
 
+	describe('with a debounce', () => {
+		beforeEach(() => {
+			vi.useFakeTimers();
+		});
+		afterEach(() => {
+			vi.useRealTimers();
+		});
+
+		test('a newer commit that is invalid ends the armed run of the value it replaced', async () => {
+			const { runtime, ran } = form({
+				actions: [probe('save', [{ trigger: 'field_commit', validity: 'valid', debounce: 300 }])],
+			});
+
+			visit(runtime, 'email', 'x@y.z');
+			await vi.advanceTimersByTimeAsync(100);
+			visit(runtime, 'email', '');
+			await vi.advanceTimersByTimeAsync(500);
+
+			expect(ran('save')).toHaveLength(0);
+		});
+
+		test('a newer commit of another field leaves the armed run alone', async () => {
+			const { runtime, ran } = form({
+				actions: [probe('save', [{ trigger: 'field_commit', validity: 'valid', debounce: 300 }])],
+			});
+
+			visit(runtime, 'email', 'x@y.z');
+			visit(runtime, 'name', 'Ada');
+			await vi.advanceTimersByTimeAsync(300);
+
+			expect(
+				ran('save')
+					.map((run) => run.field?.path)
+					.sort(),
+			).toEqual(['email', 'name']);
+		});
+	});
+
 	test('validity any, the default, runs for an invalid value too', async () => {
 		const { runtime, ran } = form({
 			actions: [probe('any', [{ trigger: 'field_commit', validity: 'any' }]), probe('plain', ['field_commit'])],

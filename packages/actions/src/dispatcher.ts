@@ -49,6 +49,8 @@ function isCancellation(error: unknown, signal: AbortSignal): boolean {
 
 type ActionMatch = { runs: false } | { runs: true; item: TriggerItem };
 
+const NO_MATCH: ActionMatch = { runs: false };
+
 /** What a dispatcher asks of its owner, and what it tells it about the runs it detached from their dispatch. */
 export interface ActionDispatcherOptions<TBaseContext = unknown, TTrigger = string> {
 	/**
@@ -182,6 +184,7 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 		triggeredBy,
 		lane: laneKey = '',
 		accept,
+		decline,
 		signal: outer,
 	}: ActionDispatchInput<TConfig, TBaseContext, TTrigger>): Promise<ActionDispatchResult[]> {
 		if (!actions?.length || outer?.aborted) return [];
@@ -189,7 +192,12 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 		const results: ActionDispatchResult[] = [];
 		const detached = new Set<number>();
 		const matches = actions.map((entry) =>
-			(isGroup(entry) ? entry : [entry]).map((action) => this.match(action, trigger, accept)),
+			(isGroup(entry) ? entry : [entry]).map((action) => {
+				const match = this.match(action, trigger, accept);
+				if (!match.runs || !decline?.(match.item)) return match;
+				this.supersede(action, laneKey, String(trigger));
+				return NO_MATCH;
+			}),
 		);
 		for (const [sequenceIndex, entry] of actions.entries()) {
 			if (isGroup(entry)) continue;
@@ -338,6 +346,14 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 				: action.triggers.find((candidate) => candidate.trigger === trigger);
 		if (!item || (accept && !accept(item))) return { runs: false };
 		return { runs: true, item };
+	}
+
+	/** Ends the debounced run of `source` that is pending or queued in the lane, the way a newer run of it would, without making a lane. */
+	private supersede(action: object, key: string, source: string): void {
+		const lane = this.lanes.get(action)?.get(key);
+		if (!lane) return;
+		lane.pending.get(source)?.cancel();
+		lane.queued.get(source)?.controller.abort();
 	}
 
 	private laneOf(action: object, key: string): Lane<TBaseContext, TTrigger> {

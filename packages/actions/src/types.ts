@@ -293,6 +293,16 @@ export interface ActionDispatchInput<
 	 */
 	accept?: (item: TriggerItem) => boolean;
 	/**
+	 * Decides per accepted trigger item whether this dispatch declines to run it, after it superseded the item's earlier runs.
+	 *
+	 * @remarks
+	 * For a condition that is no reason to keep an earlier value alive (a field commit that does not pass `validity: 'valid'`). A
+	 * declined item runs nothing and arms nothing, but it ends the item's debounced run that is pending or queued in the dispatch's lane, as a
+	 * newer dispatch of the item would, so a value the item was never to see in the end is not run after the one that replaced it. It sees only
+	 * the items `accept` let through, once each per dispatch.
+	 */
+	decline?: (item: TriggerItem) => boolean;
+	/**
 	 * Cancels the dispatch from outside.
 	 *
 	 * @remarks It is chained into the signal each action receives, and the sequence runs no further entry once it is aborted.
