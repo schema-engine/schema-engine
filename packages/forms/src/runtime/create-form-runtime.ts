@@ -1,5 +1,5 @@
 import { ActionDispatcher } from '@schema-engine/actions';
-import type { ActionDispatchInput } from '@schema-engine/actions';
+import type { ActionDispatchInput, TriggerItem } from '@schema-engine/actions';
 import type { FormActionTrigger } from '../actions/index.js';
 import { buildFormActionContext, collectStepActions } from '../engine/form-action-context.js';
 import {
@@ -25,6 +25,7 @@ import { createFormStateContainer } from '../state-container/create-form-state-c
 import { changedPaths } from '../state-container/value-tree.js';
 import {
 	FORM_ROOT,
+	type FormFieldEvent,
 	type FormStateSnapshot,
 	type FormSubmissionIssue,
 	type FormSubmitResult,
@@ -131,8 +132,14 @@ function withoutMismatchedDefaults(
 
 type Verdict = FormValidateResult['outcome'] | 'failed';
 
-/** What a trigger adds to the action context: `changed` for `form_change`, `invalid` for the two invalid triggers. */
-type TriggerDetail = Pick<BuilderActionBaseContext, 'changed' | 'invalid'>;
+/** What a trigger adds to the action context: `changed` for `form_change`, `invalid` for the two invalid triggers, `field` for the two field triggers. */
+type TriggerDetail = Pick<BuilderActionBaseContext, 'changed' | 'invalid' | 'field'>;
+
+/** How a dispatch is narrowed: the lane its runs wait in, and which trigger items answer it. */
+interface TriggerScope {
+	readonly lane?: string;
+	readonly accept?: (item: TriggerItem) => boolean;
+}
 
 /** A command in flight, which a reset or an unmount revokes by replacing it. */
 interface Operation {
@@ -413,16 +420,71 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	 *
 	 * @remarks It does nothing while the runtime is not mounted, and its actions are cancelled by an unmount or a reset.
 	 */
-	async function dispatchTrigger(trigger: FormActionTrigger, detail?: TriggerDetail): Promise<void> {
+	async function dispatchTrigger(
+		trigger: FormActionTrigger,
+		detail?: TriggerDetail,
+		{ lane, accept }: TriggerScope = {},
+	): Promise<void> {
 		if (!mounted) return;
 		const { signal } = triggerAbort;
 		try {
 			const actions = collectStepActions(config, progress.current);
-			if (!dispatcher.hasMatching(actions, trigger)) return;
-			await dispatchActions({ actions, trigger, context: buildContext(undefined, detail) }, signal);
+			if (!dispatcher.hasMatching(actions, trigger, accept)) return;
+			await dispatchActions({ actions, trigger, context: buildContext(undefined, detail), lane, accept }, signal);
 		} catch (error) {
 			logger.error(`Form action trigger ${trigger} failed`, loggableError(error));
 		}
+	}
+
+	/** The latest commit of each field that is waiting for its check, so a newer commit of the field supersedes the wait. */
+	const checking = new Map<string, symbol>();
+
+	/**
+	 * Dispatches `field_commit` for a commit the container published, once the committed value has been checked.
+	 *
+	 * @remarks
+	 * The context's `field.valid` answers for the value of the commit, so the dispatch waits for `container.checkValidity` of the path,
+	 * which waits for a rule still pending (a debounced or asynchronous one) and records and shows nothing, whatever the form's
+	 * validation mode. A newer commit of the same field, a reset or an unmount ends the wait without a run. A rule that could not run is
+	 * logged and the value is not valid, since nothing says it passed. The lane is the field's path, so fields never wait on each other.
+	 */
+	async function dispatchCommit({
+		path,
+		value,
+		previous,
+		source,
+	}: Extract<FormFieldEvent, { type: 'commit' }>): Promise<void> {
+		if (!mounted) return;
+		const { signal } = triggerAbort;
+		if (!dispatcher.hasMatching(collectStepActions(config, progress.current), 'field_commit')) return;
+		const turn = Symbol(path);
+		checking.set(path, turn);
+		try {
+			let valid = false;
+			try {
+				valid = await container.checkValidity([path]);
+			} catch (error) {
+				logger.error(`The rules of '${path}' could not run for its field_commit`, loggableError(error));
+			}
+			if (signal.aborted || checking.get(path) !== turn) return;
+			await dispatchTrigger('field_commit', { field: { path, value, previous, valid, source } }, { lane: path });
+		} finally {
+			if (checking.get(path) === turn) checking.delete(path);
+		}
+	}
+
+	/** Turns what the container publishes of a visit into the field triggers. */
+	function onFieldEvent(event: FormFieldEvent): void {
+		if (event.type === 'commit') {
+			void dispatchCommit(event);
+			return;
+		}
+		const value = container.getValue(event.path);
+		void dispatchTrigger(
+			'field_focus',
+			{ field: { path: event.path, value, previous: value, valid: undefined, source: event.source } },
+			{ lane: event.path },
+		);
 	}
 
 	/**
@@ -781,6 +843,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			const reset = syncGeneration();
 			mounted = true;
 			const stopObserving = container.subscribe(onContainerChange);
+			const stopFieldEvents = container.subscribeFieldEvents(onFieldEvent);
 			reportValues(reset);
 			publish();
 			reconcile();
@@ -791,6 +854,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 				stopped = true;
 				mounted = false;
 				stopObserving();
+				stopFieldEvents();
 				void dispatcher.flush();
 				dispatchUnmount();
 				if (mountState === 'running') mountState = 'pending';

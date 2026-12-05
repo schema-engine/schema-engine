@@ -14,6 +14,9 @@ export interface Run {
 	trigger: string;
 	changed: readonly string[] | undefined;
 	invalid: readonly string[] | undefined;
+	field:
+		| { path: string; value: unknown; previous: unknown; valid: boolean | undefined; source: 'user' | 'program' }
+		| undefined;
 	signal: AbortSignal;
 }
 
@@ -38,6 +41,11 @@ export function setup({
 	values?: z.ZodMiniType;
 } & Partial<Pick<CreateFormRuntimeOptions, 'onChange' | 'onActionResults' | 'onSubmit'>> = {}) {
 	const runs: Run[] = [];
+	/** The checks the `gate` rule holds, each resolving to the verdict `settle` gives. */
+	const gate = {
+		waiting: [] as Array<(valid: boolean) => void>,
+		settle: (valid = true) => gate.waiting.splice(0).forEach((resolve) => resolve(valid)),
+	};
 	/** The runs of the `hold` action, which waits for `release()` and ends when its signal aborts, and records whether the signal was aborted when it ended. */
 	const held: Array<{ id: string; signal: AbortSignal; release: () => void; endedAborted?: boolean }> = [];
 	const memory = new Map<string, unknown>();
@@ -48,6 +56,22 @@ export function setup({
 	};
 	const engine = createFormEngine({
 		validations: [
+			{
+				$type: 'gate',
+				schema: z.object({ $type: z.literal('gate') }),
+				metadata: { name: 'Gate' },
+				category: 'generic',
+				handler: () =>
+					z.any().check(
+						z.refine(
+							() =>
+								new Promise<boolean>((resolve) => {
+									gate.waiting.push(resolve);
+								}),
+							'Not available',
+						),
+					),
+			},
 			{
 				$type: 'boom',
 				schema: z.object({ $type: z.literal('boom') }),
@@ -92,10 +116,11 @@ export function setup({
 					config: { id: string };
 					changed?: readonly string[];
 					invalid?: readonly string[];
+					field?: Run['field'];
 					signal: AbortSignal;
 				}) => {
-					const { config, trigger, changed, invalid, signal } = context;
-					runs.push({ id: config.id, trigger, changed, invalid, signal });
+					const { config, trigger, changed, invalid, field, signal } = context;
+					runs.push({ id: config.id, trigger, changed, invalid, field, signal });
 					return { success: true };
 				},
 			},
@@ -148,7 +173,7 @@ export function setup({
 	});
 	const stop = mount ? runtime.mount() : () => {};
 	const ran = (id: string) => runs.filter((run) => run.id === id);
-	return { runtime, runs, ran, stop, memory, held };
+	return { runtime, runs, ran, stop, memory, held, gate };
 }
 
 export const probe = (id: string, triggers: ReadonlyArray<string | Record<string, unknown>>) => ({

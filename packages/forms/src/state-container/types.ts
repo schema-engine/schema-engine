@@ -398,16 +398,17 @@ export interface FormStateContainer {
 	 */
 	validate(paths?: readonly string[]): Promise<FormValidateResult>;
 	/**
-	 * Whether the form is valid for the state at the moment of the call, by the same count as `validate`, without its writes.
+	 * Whether the form, or only `paths` and what is below them, is valid for the state at the moment of the call, by the same count as `validate`, without its writes.
 	 *
 	 * @remarks
+	 * `paths` is read as in `validate`: omitted is the whole form, and empty is nothing, which is valid.
 	 * It answers for the values, native facts, server errors and participation current when it was called,
 	 * and for no later state: it is never retried and never mixes those with errors set afterwards, so the
 	 * answer may already be out of date when it resolves. It writes no error and
 	 * changes no state. Errors recorded earlier do not count, as the check validates afresh. It rejects with
 	 * a `FormValidationFailure`, which keeps the `reason` and the `cause`, when a rule could not run.
 	 */
-	checkValidity(): Promise<boolean>;
+	checkValidity(paths?: readonly string[]): Promise<boolean>;
 	/**
 	 * Submits the form: clears the server's answer to the last submission, validates the whole form and says how that ended.
 	 *

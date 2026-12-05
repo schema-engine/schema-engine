@@ -24,6 +24,8 @@ import * as z from 'zod/mini';
  * @form_mount - When the form's runtime mounts, once per runtime; an unmount that aborted it before it settled lets the next mount run it again
  * @form_unmount - When the form's runtime unmounts, once per unmount (React's StrictMode and a DOM move of a Radiant form in production unmount too, so it does not prove the form is gone): fire and forget, so its actions are not aborted by the unmount and their results are not reported
  * @form_change - When the form's values change, a reset aside
+ * @field_focus - When the user moves into a field: once per visit, however many controls the field has, and also when the form moves focus itself (the context's `field.source` says which)
+ * @field_commit - When the user leaves a field whose value differs from the one it had on arrival: a visit that ends where it began fires nothing. `field.valid` says whether the committed value passed the field's rules
  * @form_reset - When the form was reset, whoever reset it
  * @form_submit - When the submit actions run, after validation passed
  * @step_change - When the current step has changed
@@ -40,6 +42,8 @@ export const FormActionTriggerSchema = z.enum([
 	'form_mount',
 	'form_unmount',
 	'form_change',
+	'field_focus',
+	'field_commit',
 	'form_reset',
 	'form_submit',
 	'form_submit_invalid',
@@ -89,12 +93,14 @@ export const FormDebounceSchema = z
  * @remarks
  * The one definition of what a trigger item may carry in a form: `parseOwnerActions` hands it to `parseActions`, which
  * checks each item against its trigger's schema, and the JSON Schema export writes the items of `triggers` from the same
- * value. A trigger takes an option by listing it here. Only `form_change` takes one: `debounce`.
+ * value. A trigger takes an option by listing it here. Only `form_change` and the two field triggers take one: `debounce`.
  */
 export const FormActionTriggerOptions: Readonly<Record<FormActionTrigger, z.ZodMiniObject | null>> = {
 	form_mount: null,
 	form_unmount: null,
 	form_change: z.object({ debounce: z.optional(FormDebounceSchema) }),
+	field_focus: z.object({ debounce: z.optional(FormDebounceSchema) }),
+	field_commit: z.object({ debounce: z.optional(FormDebounceSchema) }),
 	form_reset: null,
 	form_submit: null,
 	form_submit_invalid: null,

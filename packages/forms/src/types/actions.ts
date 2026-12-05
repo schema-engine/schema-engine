@@ -1,7 +1,29 @@
 import type { FormFetch } from '../lib/form-fetch.js';
 import type { FormActionTrigger } from '../actions/triggers.js';
 import type { ActionRuntimeContext } from '@schema-engine/actions';
-import type { FormStateError, FormValidateResult } from '../state-container/types.js';
+import type { FormFieldSource, FormStateError, FormValidateResult } from '../state-container/types.js';
+
+/**
+ * The field a `field_focus` or `field_commit` action ran for.
+ *
+ * @remarks `value` and `previous` are plain values, as `form.getValue` returns them, never the container's frozen copies.
+ */
+export interface FormActionField {
+	/** The dotted path of the field, with its row index in it: `contacts.1.email`. */
+	path: string;
+	/** The value of the field: at focus on `field_focus`, and the value the user left it with on `field_commit`. */
+	value: unknown;
+	/** The value the field had when the visit began, which on `field_focus` is `value` itself. */
+	previous: unknown;
+	/**
+	 * Whether the committed value passes the field's rules, and the rules of the fields below it, once every rule pending at the commit settled.
+	 *
+	 * @remarks `undefined` on `field_focus`, which waits for nothing. It answers for the value of the commit, as `form.checkValidity` does for the form, and records and shows no error.
+	 */
+	valid: boolean | undefined;
+	/** `'program'` when the form moved focus itself (to the first error, `setFocus`, a row that was just added), `'user'` when the user did. */
+	source: FormFieldSource;
+}
 
 /**
  * Base action context for the builder pattern.
@@ -55,6 +77,12 @@ export interface BuilderActionBaseContext {
 	 * @remarks Present only for those triggers. It is empty when validation could not run, and `errors` then holds no error for it.
 	 */
 	invalid?: readonly string[];
+	/**
+	 * The field the user visited, on a `field_focus` or `field_commit` action.
+	 *
+	 * @remarks Present only for those triggers. A handler narrows on `trigger`, and the entry answers the whole form: it is never attached to an element.
+	 */
+	field?: FormActionField;
 	/**
 	 * The engine's request function, with its CSRF policy applied.
 	 *

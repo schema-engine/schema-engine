@@ -43,6 +43,15 @@ describe('the keys every action entry carries', () => {
 		expect(result.data.actions?.[0]).toMatchObject({ triggers: [{ trigger: 'form_change', debounce }] });
 	});
 
+	test.each(['field_focus', 'field_commit'])('lets %s take debounce, as form_change does', (trigger) => {
+		const result = validate({ id: 'save', triggers: [{ trigger, debounce: { wait: 300, maxWait: 900 } }] });
+
+		if (!result.success) throw new Error('expected the form to validate');
+		expect(result.data.actions?.[0]).toMatchObject({
+			triggers: [{ trigger, debounce: { wait: 300, maxWait: 900 } }],
+		});
+	});
+
 	test('refuses a debounce that is not a delay, at the option', () => {
 		const result = validate({ id: 'save', triggers: [{ trigger: 'form_change', debounce: -5 }] });
 
