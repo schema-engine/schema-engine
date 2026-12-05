@@ -34,7 +34,7 @@ export interface FieldVisitListener {
  */
 export interface FieldRegistry {
 	/**
-	 * Starts listening to the `focusin` of `document` for the form, which is the one listener it has; returns the function that stops it.
+	 * Starts listening to `document` for the form, its `focusin` and the `pointerdown`, `click`, `keydown` and window `blur` that settle a press; returns the function that stops them.
 	 *
 	 * @remarks
 	 * It is installed when the form mounts, before any focus, so the first focus of a form whose React root is

@@ -20,7 +20,7 @@ After, as an action on `form_mount`:
 import { getAutoSaveDraftStorageKey, loadDraft } from '@schema-engine/forms';
 import { localStorageAutoSaveStorage } from '@schema-engine/forms/browser';
 
-const draft = await loadDraft(localStorageAutoSaveStorage, getAutoSaveDraftStorageKey(formId));
+const draft = await loadDraft(localStorageAutoSaveStorage, getAutoSaveDraftStorageKey(context.formId));
 ```
 
 `loadDraft` does not ask for consent, as `GDPRConsent.loadDraft` did; without consent there is no draft to read, since `auto_save` writes none and revoking removes them. A `GDPRConsent.saveDraft` or `clearDraft` call becomes an `auto_save` or `reset` action.

@@ -177,7 +177,14 @@ export interface CreateFormRuntimeOptions<TAction extends FormActionConfig = For
 	 * Defaults to {@link defaultNavigate}: `location.assign` where `globalThis.location` exists, and nothing on a server.
 	 */
 	navigate?: (url: string) => void;
-	/** Called with the results of every trigger that ran actions, and once with those of the submit actions. */
+	/**
+	 * Called with the results of every trigger that ran actions, and once with those of the submit actions.
+	 *
+	 * @remarks
+	 * A debounced run reports on its own when it ends, under its trigger, apart from the dispatch that armed it, and not
+	 * when a newer run or a reset aborted it. `form_unmount` reports nothing, and neither does a dispatch whose signal an
+	 * unmount or a reset aborted.
+	 */
 	onActionResults?: (results: readonly SubmissionActionResult[], trigger: FormActionTrigger) => void | Promise<void>;
 }
 

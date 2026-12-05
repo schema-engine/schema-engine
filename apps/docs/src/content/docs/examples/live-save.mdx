@@ -10,7 +10,7 @@ import { LiveSaveDemo } from '@/components/live-save-demo';
 
 A form that saves itself needs to answer one question: when. This page runs three answers as live forms. Each form is a config plus the actions it names, and its log shows every request when the form sends it and when the server answers, next to the trigger that caused it. The triggers are the ones of [Actions in forms](/docs/forms/actions): `form_change` with a `debounce`, `field_commit` with `fields` and `validity`, and a debounced `form_change` that the runtime starts when the visitor moves on, sends or removes the form.
 
-The forms send to a mock server that takes a visible time to answer: a read 0.2 s, the check of an email 0.8 s, and a save 2 s the first time and 0.3 s after, so a newer save is ready while an older one is still on its way. Everything else is real: the form runtime dispatches the actions, the log shows what they sent, and a draft survives a reload, because the mock server keeps its documents in the browser's `localStorage`. The log is instrumentation of the demos and not part of the recipes: the demos send through a `fetch` that writes each request to it, and add one `trace` entry to each config that writes the triggers.
+The forms send to a mock server that takes a visible time to answer: a read 0.2 s, the check of an email 0.8 s, and any other request 2 s the first time it is sent and 0.3 s after, so a newer save is ready while an older one is still on its way. Everything else is real: the form runtime dispatches the actions, the log shows what they sent, and a draft survives a reload, because the mock server keeps its documents in the browser's `localStorage`. The log is instrumentation of the demos and not part of the recipes: the demos send through a `fetch` that writes each request to it, and add one `trace` entry to each config that writes the triggers.
 
 The configs and actions are renderer-neutral. They import nothing from a renderer, so a React form takes the same files and only builds its engine with its own renderer. Only `live-save-engine.ts` imports the Radiant package.
 
@@ -81,7 +81,7 @@ export const draftForm: FormConfig = {
 
 `auto_save` and `reset` take the storage the draft lives in. Here it is the server behind `fetch`: `save` receives a `signal` that aborts when a newer save replaces the run or the form is reset, and passes it on, so a slow save stops. Saves of one entry never overlap. The mock server is slow only on the first save, so to see it on a page just loaded with no draft, type a letter, wait for the `PUT` and type another within a second: the first save is still on its way when the second run starts, so the log shows it aborted and only then the second one sent, and the last change is the one the server keeps.
 
-`load` is for the app: nothing in the runtime reads a draft back. `restore_draft` is an action of the form's own, on `form_mount`, that reads the draft with `loadDraft` and puts the saved values into the fields the visitor has not filled in yet. `auto_save`, like every `form_change` action, waits until the `form_mount` actions have settled, so a visitor who types while the draft is on its way cannot have it overwritten: once the draft is in, one `form_change` carries the restored and the typed values, and `auto_save` saves them 800 ms later. `loadDraft` also waits for a save of the draft still writing, such as the one a form removed a moment ago started.
+`load` is for the app: nothing in the runtime reads a draft back. `restore_draft` is an action of the form's own, on `form_mount`, that reads the draft with `loadDraft` and puts the saved values into the fields the visitor has not filled in yet. `auto_save`, like every `form_change` action, waits until the `form_mount` actions have settled, so a visitor who types while the draft is on its way cannot have it overwritten: once the draft is in, one `form_change` carries the restored and the typed values, and `auto_save` saves them 800 ms later. `loadDraft` also waits for a save of the draft still writing, such as the one a form started as it went away a moment before.
 
 ```ts title="draft-actions.ts"
 import * as z from 'zod/mini';
@@ -172,7 +172,7 @@ export function draftActions(fetch: FormFetch) {
 
 ### The config
 
-The `save` entry has one trigger item, `{ "trigger": "field_commit", "fields": ["email"], "validity": "valid" }`. `fields` keeps the name out of it, and `validity: "valid"` runs it only when the committed value passes the field's rules. A rule that is still pending at the commit, as the `async` rule asking whether the address is taken is, is waited for, whatever the form's `validationMode`.
+The `save` entry has one trigger item, `{ "trigger": "field_commit", "fields": ["email"], "validity": "valid" }`. `fields` keeps the name out of it, and `validity: "valid"` runs it only when the committed value passes the field's rules. The runtime checks the committed value with every rule of the field before it decides, the `async` rule that asks whether the address is taken included, and waits for its answer, whatever the form's `validationMode`.
 
 ```ts title="field-config.ts"
 import type { FormConfig } from '@schema-engine/forms';
@@ -227,7 +227,7 @@ export const profileForm: FormConfig = {
 
 ### The action
 
-`save_field` sends the committed field with `context.fetch`, the engine's, and its `signal`. Each field has its own lane: a second commit of the same field waits for the first save to finish, and a slow save of one field never holds the commit of another. Right after the page loads, while the first save is still the slow one, change the email to one valid address, leave it, change it to another at once and leave it again: the log shows the first save answered before the second one is sent.
+`save_field` sends the committed field with `context.fetch`, the engine's, and its `signal`. Each field has its own lane: a second commit of the same field waits for the first save to finish, and a slow save of one field never holds the commit of another. Right after the page loads, while the first save is still the slow one, change the email to a valid address and leave it; once the log shows its `PATCH`, change it to another valid address and leave it again within a second: the log shows the first save answered before the second one is sent. A second commit that arrives before the check of the first has answered replaces it, so only the newer value is saved.
 
 ```ts title="field-actions.ts"
 import * as z from 'zod/mini';
@@ -282,7 +282,7 @@ import type { FormConfig } from '@schema-engine/forms';
  * goes away.
  *
  * @remarks
- * The debounce is longer than a visitor's pause on purpose: what is saved when they press Next or Send straight
+ * The debounce is longer than a visitor's pause on purpose: what is saved when they press Next or Join straight
  * after typing is the run the runtime started for them, not one that timed out. The runtime starts a pending
  * debounced run before `step_leave`, before `form_submit_start` and when the form unmounts, so the entry needs no
  * `form_unmount` item to save what is left.

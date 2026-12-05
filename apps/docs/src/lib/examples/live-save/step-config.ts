@@ -5,7 +5,7 @@ import type { FormConfig } from '@schema-engine/forms';
  * goes away.
  *
  * @remarks
- * The debounce is longer than a visitor's pause on purpose: what is saved when they press Next or Send straight
+ * The debounce is longer than a visitor's pause on purpose: what is saved when they press Next or Join straight
  * after typing is the run the runtime started for them, not one that timed out. The runtime starts a pending
  * debounced run before `step_leave`, before `form_submit_start` and when the form unmounts, so the entry needs no
  * `form_unmount` item to save what is left.

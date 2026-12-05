@@ -144,7 +144,7 @@ interface DebouncedRun<TBaseContext, TTrigger> {
  * `lane` key a caller passes beside it: runs in one lane never overlap and start in the order they were asked for, so a
  * run that ignores its signal still finishes before the next starts. A trigger item with `debounce` waits for quiet in
  * a timer the dispatcher owns; see {@link ActionDispatcher.flush} and {@link ActionDispatcher.cancel}. Nothing else needs
- * ending: a lane lives only while it has work, so when its owner ends the dispatcher calls `cancel` and is let go.
+ * ending: a lane lives only while it has work, so the owner that ends calls `cancel` and lets the dispatcher go.
  */
 export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 	private readonly lanes = new WeakMap<object, Map<string, Lane<TBaseContext, TTrigger>>>();

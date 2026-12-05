@@ -15,8 +15,11 @@ removes drafts at a custom key as well.
 `reset` and read with `loadDraft(storage, key)` from the package root.
 Revocation removes the keys the adapters over that storage recorded, and once
 more after a save of theirs still writing, so a save already past its consent
-check leaves no draft. Drafts written to storage directly, or by a custom
-`AutoSaveStorage`, are left in place.
+check leaves no draft. That order is kept per adapter object, so give one
+adapter per Web Storage (`localStorageAutoSaveStorage`, or one
+`createLocalStorageAutoSaveStorage(storage)`) to the actions and to `loadDraft`.
+Drafts written to storage directly, or by a custom `AutoSaveStorage`, are left
+in place.
 
 The action-registration factory accepts storage, consent, confirmation, and
 draft-key (`getStorageKey`) ports so hosts can use isolated adapters in tests or supply their own browser

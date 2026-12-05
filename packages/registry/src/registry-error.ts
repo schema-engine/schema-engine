@@ -33,8 +33,9 @@
  * - `'definition-name-clash'`: {@link exportTreeSchema}, or the JSON Schema embedder it writes through, found that a
  *   definition a schema brought along (`key`, brought by `$type`) takes the name of a `$type` or of another definition.
  * - `'action-arguments-not-an-object'`: a domain package (forms) refused to write the JSON Schema of an action
- *   (`$type`) whose arguments schema does not export as an object at its root, which is where the keys the engine
- *   owns are added.
+ *   (`$type`) whose arguments schema does not export as a plain object schema at its root (an object with no `$ref`,
+ *   combinator or `$id` of its own there, and no keyword that constrains the object as a whole), which is where the
+ *   keys the engine owns are added.
  * - `'invalid-declaration'`: a domain package refuses a declaration of a registration other than its child paths.
  */
 export type RegistryErrorCode =

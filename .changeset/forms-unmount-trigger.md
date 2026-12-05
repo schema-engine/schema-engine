@@ -18,6 +18,6 @@ Before:
 After:
 
 ```ts
-{ id: 'prefill', $type: 'prefill', triggers: ['form_mount'] } // completes once, with a signal that is not aborted
+{ id: 'prefill', $type: 'prefill', triggers: ['form_mount'] } // under StrictMode, a run the first unmount aborted runs again on the second mount
 { id: 'leave', $type: 'save_draft', triggers: ['form_unmount'] } // runs once per unmount, results not reported
 ```

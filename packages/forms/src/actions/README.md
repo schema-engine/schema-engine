@@ -57,7 +57,7 @@ const formConfig = { id: 'contact', steps: [], actions };
 An action runs when one of its `triggers` names the current event: an item is a trigger name or an object
 `{ trigger, ...options }`, and a name is shorthand for the object without options. `triggers.ts` defines which options each
 trigger takes (`FormActionTriggerOptions`: `form_change`, `field_focus` and `field_commit` take `debounce` and `fields`, and `field_commit` takes `validity`), for both validation and the JSON Schema
-export, and an option a trigger does not take is a validation issue at that item. When an action
+export, and an option a trigger does not take is a validation issue at that option (`['actions', 0, 'triggers', 1, 'debounce']`). When an action
 does not declare `triggers`, its parsed entry carries the registration's
 `metadata.defaultTriggers`, checked and normalized like its own, and the dispatcher reads only the entry.
 
@@ -88,7 +88,9 @@ The forms action trigger type contains these events:
 
 `form_change` waits until the `form_mount` actions of the runtime have settled, as a store waits for its rehydration, so an action that restores a draft on `form_mount` reads it before `auto_save` can write over it. A change made meanwhile is not lost: once `form_mount` settled, one `form_change` reports every path that changed since, with the values current then, and a debounced entry waits for quiet from there. A form whose actions, and those of the step it mounts on, include no `form_mount` does not wait. The change is reported to the `form_change` actions of the step current when the wait ends. Every `form_mount` action holds the wait, so keep them short and give a remote load a timeout: one that never settles stops `form_change` for the life of the form. A `form_mount` cut by an unmount keeps the wait until its retry on a later mount settled, and a form removed for good before then reports nothing to `form_change`, so the draft it was restoring stays as it was. `form_change` is not fired by a reset, which fires `form_reset` once instead (the `onChange` callback still reports it). The `form_change` context carries `changed`, the dotted paths the update changed (an array is listed itself when its row count changes, an object added or removed as a whole as itself, `address`, and a key added or removed in an object that exists before and after as its own leaf path, `address.line2`), merged across a `debounce` window and across the earlier runs a newer run replaced before they finished.
 
-`field_focus` and `field_commit` are fired by the runtime for the whole form from the container's field events, never attached to an element, and carry `context.field`: `{ path, value, previous, valid, source }`. `previous` is the value when the user arrived (on `field_focus`, `value` itself), `source` is `'user'` or `'program'` (focus the form moved itself), and `valid` is whether the committed value passes the field's rules, `undefined` on focus: the dispatch waits for a rule still pending at the commit, through the silent `container.checkValidity([path])`, and a newer commit of the same field, a reset or an unmount ends the wait. A commit whose value the field no longer holds when it is published (a subscriber of the container wrote another while the blur was delivered) is not checked: its `valid` is `false`, and no `validity` of `'valid'` or `'invalid'` runs for it. The lane of their runs is the field path. `fields` (dotted paths, `*` for a row index; a path matches when it and the pattern agree over the shorter of the two, so the field, what is below it and the paths that hold it match) limits `field_focus`, `field_commit` and `form_change` (by its `changed` paths), and `validity` limits `field_commit` to a value that is valid (`'valid'`) or invalid (`'invalid'`); both go through the dispatcher's `accept`, before any timer, so an edit outside `fields` neither resets a `debounce` nor replaces a matching run.
+`field_focus` and `field_commit` are fired by the runtime for the whole form from the container's field events, never attached to an element, and carry `context.field`: `{ path, value, previous, valid, source }`. `previous` is the value when the user arrived (on `field_focus`, `value` itself), `source` is `'user'` or `'program'` (focus the form moved itself), and `valid` is whether the committed value passes the field's rules, `undefined` on focus: the dispatch waits for a rule still pending at the commit, through the silent `container.checkValidity([path])`, and a newer commit of the same field, a reset or an unmount ends the wait. A commit that is not checked, because its rules could not run or the field no longer holds its value when it is published (a subscriber of the container wrote another while the blur was delivered), has `valid: false`, and no `validity` of `'valid'` or `'invalid'` runs for it. The lane of their runs is the field path, and the actions that answer are those of the form and of the step that was current when the visit began, so a field that Next unmounts commits to its own step. `fields` (dotted paths, `*` for a row index; a path matches when it and the pattern agree over the shorter of the two, so the field, what is below it and the paths that hold it match) limits `field_focus`, `field_commit` and `form_change` (by its `changed` paths), through the dispatcher's `accept`, before any timer, so an edit outside `fields` neither resets a `debounce` nor replaces a matching run. A commit ends the pending debounced run of each entry that answers its field as it arrives, before its check, so the value it replaced is never saved; `validity` then limits `field_commit` to a value that is valid (`'valid'`) or invalid (`'invalid'`).
+
+A debounced run (`debounce` on a trigger item) waits for quiet in its lane. The runtime starts the pending ones before `step_leave`, before `form_submit_start` and on unmount, without waiting for them, drops them on a reset, and reports a debounced run's result to `onActionResults` under its trigger when it ends.
 
 `form_submit_invalid` (validation found errors, could not run, or the values do not match the form) and `step_invalid` (Next, a jump or submit on a step that is not the last was refused) carry the failing paths in `context.invalid`; no `form_submit_start` follows a refused submit. Radiant's `se-action-submit-invalid` event is fired on the same outcomes as `form_submit_invalid`.
 
@@ -160,7 +162,7 @@ The factory requires an `AutoSaveStorage` port and removes the form's draft at `
 passes one to both). It also accepts `clearDraft`, which replaces the removal, and `resetForm` handlers. Operations on one key of a storage run in order,
 so a save still writing, or still waiting for `shouldSave`, when the reset removes the draft ends first, and a storage that
 ignores the `AbortSignal` of its `save` cannot write the draft back after the reset. A save whose signal aborted while it
-waited for `shouldSave` writes nothing.
+waited for the operations before it or for `shouldSave` writes nothing.
 
 ### `notificationPlugin`
 
@@ -215,7 +217,7 @@ and the value is keyed by the name as written. The factory requires a tracker
 port; the browser data-layer tracker is available from
 `@schema-engine/forms/browser`.
 
-## Custom action plugins
+## Custom actions
 
 Use `BuilderActionRegistration` to create a form-specific action. The schema
 uses Zod Mini in this example; any Standard Schema implementation is valid.
@@ -246,7 +248,7 @@ The execution context contains the parsed action `config`, the current form
 state, and the triggering event. See [@schema-engine/actions](../../../actions)
 for the generic registration and execution contracts.
 
-Plugin callbacks receive their concrete action configuration in `context.config`.
+Factory callbacks receive their concrete action configuration in `context.config`.
 Payload maps use `Record<string, unknown>`; submit response data stays `unknown`
 until a callback narrows it. Submit request adapters accept `RequestInit`.
 Register `logMessage` in `createFormEngine({ actions: [logMessage] })` to add its
@@ -258,4 +260,4 @@ action and `onSubmit`), the runtime calls its `navigate` option once with the `r
 submit result that set one. `navigate` defaults to `location.assign` where there is a `location` and does nothing on
 a server, and a renderer passes its own: React's `navigate` prop, Radiant's `FormRenderer` `navigate` prop. A redirect
 replaces the native post of a Radiant form with `action`.
-Both renderers execute actions through `ActionDispatcher.dispatch` or `dispatchSync` from `@schema-engine/actions`; the actions of a validated form are already parsed, as `parseActions` returns them. See the [actions package](https://schema-engine.com/docs/actions/sequences-and-cancellation) for cancellation and result semantics.
+The form runtime, which both renderers use, executes actions through `ActionDispatcher` from `@schema-engine/actions`; the actions of a validated form are already parsed, as `parseActions` returns them. See the [actions package](https://schema-engine.com/docs/actions/sequences-and-cancellation) for cancellation and result semantics.

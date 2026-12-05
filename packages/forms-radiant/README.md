@@ -53,7 +53,7 @@ export function ContactForm({ onSubmit }: { onSubmit: (values: FormValues) => vo
 
 ## Field focus
 
-`rui-form` reports one focus and one blur per visit to a field, so a field's blur validation and the `field_focus` and `field_commit` actions follow what the user does. Moving between the controls of a field, into a popup it owns, a press of a label whose control takes focus back and a window focus loss are no leave (a label bound to no focusable control, as the select's, the one-time code's and the drop zone's are today, is one: [#536](https://github.com/schema-engine/schema-engine/issues/536)), and the focus the form moves itself (the first error after a failed submit) is `source: 'program'`. This needs `@ecopages/radiant-ui` 0.8.3.
+`rui-form` reports one focus and one blur per visit to a field, so a field's blur validation and the `field_focus` and `field_commit` actions follow what the user does. Moving between the controls of a field, into a popup it owns, a press of a label whose control takes focus back and a window focus loss are no leave (a label bound to no focusable control, as the select's, the one-time code's and the drop zone's are today, is one: [#536](https://github.com/schema-engine/schema-engine/issues/536)), and the focus the form moves itself (the first error after a failed submit) is `source: 'program'`.
 
 ## Entry points
 

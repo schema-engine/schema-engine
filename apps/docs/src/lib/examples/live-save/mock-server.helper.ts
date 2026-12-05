@@ -20,8 +20,8 @@ export interface MockServerOptions {
 }
 
 /**
- * The delay of the demo: a read takes 0.2 s, the check of an email 0.8 s, and a save 2 s the first time a route is
- * asked and 0.3 s after, so a newer save is ready to land while an older one is still on its way, and anything that
+ * The delay of the demo: a read takes 0.2 s, the check of an email 0.8 s, and any other request 2 s the first time
+ * its route is asked and 0.3 s after, so a newer save is ready to land while an older one is still on its way, and anything that
  * overtook it would show.
  */
 function visibleDelay({ method, path, count }: MockRequest): number {

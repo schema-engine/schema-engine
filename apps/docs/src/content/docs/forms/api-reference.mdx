@@ -254,7 +254,8 @@ slot.
 
 1. A Zod schema (classic or Mini) goes through the Zod converter. The export composes an element's, action's or
    slot's Zod schema before converting it: it closes `appearance` over the axes the owner declares, types an
-   element's rules, and adds an action's envelope (`id`, `enabled`, `triggers`). Classic Zod also
+   element's rules, and adds an action's envelope (`id`, `enabled`, `triggers`, each trigger item a form trigger name or
+   an object with the options that trigger takes). Classic Zod also
    provides `~standard.jsonSchema`, but its output is already final and cannot take part in that composition, so
    reading it would drop those additions and export a classic Zod element differently from the same element written
    in Zod Mini. Zod therefore always goes through the converter.
