@@ -163,15 +163,15 @@ const only = createValidationRegistry([postalCode]);
 
 ### String Validations
 
-| Type        | Parameters                                     | Description                                             | Zod Mini implementation              |
-| ----------- | ---------------------------------------------- | ------------------------------------------------------- | ------------------------------------ |
-| `required`  | `message?`                                     | Field is required                                       | `z.refine(...)`                      |
-| `email`     | `pattern?: string, message?`                   | Valid email address, optionally restricted by a regex   | `z.email(...).check(z.regex(...))`   |
-| `minLength` | `value: number, message?`                      | Minimum string length                                   | `z.string().check(z.minLength(...))` |
-| `maxLength` | `value: number, message?`                      | Maximum string length                                   | `z.string().check(z.maxLength(...))` |
-| `pattern`   | `value: string, message?`                      | Regex pattern match                                     | `z.string().check(z.regex(...))`     |
-| `url`       | `protocol?: regex, hostname?: regex, message?` | URL matching the optional protocol and hostname regexes | `z.url({ protocol, hostname })`      |
-| `uuid`      | `version?: v1-v5, message?`                    | UUID, optionally restricted to a version                | `z.uuid({ version })`                |
+| Type        | Parameters                                     | Description                                             | Zod Mini implementation                                              |
+| ----------- | ---------------------------------------------- | ------------------------------------------------------- | -------------------------------------------------------------------- |
+| `required`  | `message?`                                     | Field is required; whitespace-only text is empty        | `z.refine(...)`                                                      |
+| `email`     | `pattern?: string, message?`                   | Valid email address, optionally restricted by a regex   | `z.email(...).check(z.regex(...))`                                   |
+| `minLength` | `value: number, trim?: boolean, message?`      | Minimum string length, trimmed first when `trim` is set | `z.string().check(z.minLength(...))`, or `z.refine(...)` with `trim` |
+| `maxLength` | `value: number, trim?: boolean, message?`      | Maximum string length, trimmed first when `trim` is set | `z.string().check(z.maxLength(...))`, or `z.refine(...)` with `trim` |
+| `pattern`   | `value: string, message?`                      | Regex pattern match                                     | `z.string().check(z.regex(...))`                                     |
+| `url`       | `protocol?: regex, hostname?: regex, message?` | URL matching the optional protocol and hostname regexes | `z.url({ protocol, hostname })`                                      |
+| `uuid`      | `version?: v1-v5, message?`                    | UUID, optionally restricted to a version                | `z.uuid({ version })`                                                |
 
 ### Number Validations
 
@@ -255,9 +255,9 @@ The issue of an `async` rule has no `params`: its url, headers and dependencies 
 
 The core `phone` rule checks E.164 numbers. The phone-input registration can replace that handler with its region-aware validator and applies `{ $type: 'phone' }` to `phone-input` fields when the author omitted it. Pair the field with `required` when a number is mandatory. The forms package does not depend on a phone-number library.
 
-Format rules skip an empty value. A rule of the `string` or `date` category (`email`, `url`, `pattern`, `minLength`, `phone`, and a consumer's registrations in those categories) passes `undefined`, `null` and `''`, so an optional field can be left blank; `required` is the rule that rejects it, and it reports alone for an empty value. `createZodSchemaFromRules` wraps those rules, re-raising a filled value's issues unchanged. Rules of other categories (`minItems`, `min`) are not wrapped.
+Format rules skip an empty value. A rule of the `string` or `date` category (`email`, `url`, `pattern`, `minLength`, `phone`, and a consumer's registrations in those categories) passes `undefined`, `null` and `''`, so an optional field can be left blank; `required` is the rule that rejects it, and it reports alone for an empty value. Whitespace-only text is empty to `required` alone: format rules check it, and `minLength` and `maxLength` count its spaces unless the rule sets `trim` (off by default, since spaces count in a password). So a required field holding only spaces can report `required` together with a format or length issue, in authored order. No rule changes the submitted value. `createZodSchemaFromRules` wraps those rules, re-raising a filled value's issues unchanged. Rules of other categories (`minItems`, `min`) are not wrapped.
 
-Required validation, `relate` emptiness assertions, constraint `is_empty` and `is_not_empty`, and async validation skips share one definition of empty: `undefined`, `null`, `''`, and `[]`. Values such as `false` and `0` are present. `validateForm` and `validateElement` reject a rule without a registered handler, or one its handler cannot build (an invalid `pattern`), with a `FormValidationError` that identifies the field and rule type, at the path of that rule's `$type` (for example `['steps', 0, 'elements', 2, 'rules', 1, '$type']`).
+`relate` emptiness assertions, constraint `is_empty` and `is_not_empty`, and async validation skips share one definition of empty: `undefined`, `null`, `''`, and `[]`. The `required` rule uses the same definition and adds whitespace-only text. Values such as `false` and `0` are present. `validateForm` and `validateElement` reject a rule without a registered handler, or one its handler cannot build (an invalid `pattern`), with a `FormValidationError` that identifies the field and rule type, at the path of that rule's `$type` (for example `['steps', 0, 'elements', 2, 'rules', 1, '$type']`).
 
 Debounced async rules share timers only within their caller-owned scope. Replacing a pending validation for the same rendered field path, endpoint, and dependency/extra payload sends only the latest request. A replaced parse of the same value shares that request's result. A replaced parse of a different value throws `ValidationSuperseded`, because its value was never checked: it has no result, which is neither a pass nor an issue, so a superseded submit-time validation cannot pass and nothing is shown. `validateFieldValue` reports it as `superseded`, and the form state container drops that run's result and leaves the path pending only while its latest run is in flight. Different forms use separate scopes, and different field paths in one scope do not cancel each other.
 
