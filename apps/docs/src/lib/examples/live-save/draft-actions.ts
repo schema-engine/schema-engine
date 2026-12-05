@@ -4,6 +4,7 @@ import {
 	autoSavePlugin,
 	formResetPlugin,
 	getAutoSaveDraftStorageKey,
+	loadDraft,
 	type AutoSaveStorage,
 	type BuilderActionBaseContext,
 	type FormActionTrigger,
@@ -38,8 +39,10 @@ export function createDraftStorage(fetch: FormFetch): AutoSaveStorage {
  * The `restore_draft` action: puts the values of the saved draft back into the form.
  *
  * @remarks
- * A field the visitor has already filled keeps what they typed while the draft was on its way. The values are set from
- * code, which is a `form_change`, so `auto_save` writes the restored draft once more, 800 ms later. When the form
+ * A field the visitor has already filled keeps what they typed while the draft was on its way. `auto_save` waits for
+ * this action, as every `form_change` action waits for `form_mount`, so it cannot write over the draft before it is
+ * read; then one `form_change` carries the restored and the typed values, and `auto_save` saves them 800 ms later.
+ * `loadDraft` reads in order with the saves of the same storage, so a save still writing finishes first. When the form
  * unmounts before the draft arrived, as a DOM move does, it throws the `AbortError` of its signal, so the runtime
  * reports it cancelled and runs it again on the next mount.
  */
@@ -49,7 +52,7 @@ const restoreDraftAction = (storage: AutoSaveStorage) =>
 		schema: z.object({}),
 		metadata: { name: 'Restore the draft', defaultTriggers: ['form_mount'] },
 		execute: async ({ formId, form, signal }) => {
-			const draft = await storage.load(getAutoSaveDraftStorageKey(formId));
+			const draft = await loadDraft(storage, getAutoSaveDraftStorageKey(formId));
 			signal.throwIfAborted();
 			if (typeof draft !== 'object' || draft === null) return { success: true };
 			for (const [name, value] of Object.entries(draft)) {

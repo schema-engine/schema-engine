@@ -79,6 +79,8 @@ describe('the draft form', () => {
 	const draft = '/api/drafts/autosave_draft';
 	test('saves one draft about 800 ms after the last key, and not one for each key', async () => {
 		const { host, log } = await mount('draft', { ready: 'textarea' });
+		await until(log, () => indexOf(log, `GET ${draft} answered`) > -1);
+		await nextTask();
 
 		await userEvent.type(field(host, 'message'), 'hello');
 		await until(log, () => requests(log, `PUT ${draft}`).length === 1);
@@ -121,13 +123,13 @@ describe('the draft form', () => {
 		await expect.poll(() => document.querySelector<HTMLInputElement>('[name="name"]')!.value).toBe('Ada');
 	});
 
-	test('keeps what the visitor typed while the draft was on its way', async () => {
+	test('keeps what the visitor typed while the draft was on its way, and saves only once the draft is in', async () => {
 		const store = memoryStore();
 		store.setItem('live-save:draft:autosave_draft', JSON.stringify({ name: 'Ada', message: 'old' }));
 		const { host, log } = await mount('draft', {
 			store,
 			ready: 'textarea',
-			delay: ({ method }) => (method === 'GET' ? 600 : 100),
+			delay: ({ method }) => (method === 'GET' ? 1500 : 100),
 		});
 
 		await userEvent.type(field(host, 'message'), 'new');
@@ -136,6 +138,9 @@ describe('the draft form', () => {
 		await expect.poll(() => field(host, 'name').value).toBe('Ada');
 		expect(field(host, 'message').value).toBe('new');
 		expect(requests(log, `GET ${draft}`)).toHaveLength(1);
+		await until(log, () => stored(store) === '{"message":"new","name":"Ada"}');
+		expect(indexOf(log, `PUT ${draft}`)).toBeGreaterThan(indexOf(log, `GET ${draft} answered`));
+		expect(requests(log, `PUT ${draft}`)).toHaveLength(1);
 	});
 
 	test('removes the draft once the note is sent, and does not write the empty form back', async () => {
