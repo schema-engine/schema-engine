@@ -122,14 +122,12 @@ const indicatorLabels = { regionAriaLabel: 'Application progress', completed: 'D
 const progressLabels = { progress: 'Application progress', valueText: 'Stage {current} of {total}' };
 const wizardActionLabels = {
 	previous: 'Back',
-	previousAriaLabel: 'Back one step',
 	next: 'Continue',
-	nextAriaLabel: 'Continue to next step',
 	submit: 'Send',
-	submitAriaLabel: 'Send application',
+	submitting: 'Sending',
 	stepCounter: 'Page {current} of {total}',
 };
-const singleActionLabels = { submit: 'Send', submitAriaLabel: 'Send application' };
+const singleActionLabels = { submit: 'Send', submitting: 'Sending' };
 
 interface RecipeCase {
 	$type: string;
@@ -383,7 +381,7 @@ export function rendererConformance(
 				expect(first.style.getPropertyValue('--accent')).toBe('step0');
 				expect(first.hidden).toBe(false);
 				expect(second === null || second.hidden).toBe(true);
-				await userEvent.click(getByRole(host, 'button', { name: 'Go to next step' }));
+				await userEvent.click(getByRole(host, 'button', { name: 'Next' }));
 				await expect.poll(() => queryAllByRole(host, 'textbox', { name: 'Last' }).length).toBe(1);
 				const entered = stepElement(host, 'step1');
 				expect(entered.classList.contains('styled-step1')).toBe(true);
@@ -587,7 +585,7 @@ export function rendererConformance(
 					},
 				});
 				host.style.width = '1200px';
-				const submit = getByRole(host, 'button', { name: 'Send application' });
+				const submit = getByRole(host, 'button', { name: 'Send' });
 				const button = submit.getBoundingClientRect();
 				const bar = submit.parentElement!.getBoundingClientRect();
 				expect(bar.width).toBeGreaterThan(button.width);
@@ -891,19 +889,19 @@ export function rendererConformance(
 				steps: [...base.steps, { id: 'second', title: 'Second', elements: [input('last', 'Last')] }],
 			};
 			const { host } = await setup({ config });
-			await userEvent.click(getByRole(host, 'button', { name: 'Go to next step' }));
+			await userEvent.click(getByRole(host, 'button', { name: 'Next' }));
 			await expect.poll(() => queryByText(host, 'Street is required') !== null).toBe(true);
 			expect(queryAllByRole(host, 'textbox', { name: 'Last' })).toHaveLength(0);
 			await userEvent.fill(getByRole(host, 'textbox', { name: /^Street/ }), 'Main Street');
 			await userEvent.tab();
-			await userEvent.click(getByRole(host, 'button', { name: 'Go to next step' }));
+			await userEvent.click(getByRole(host, 'button', { name: 'Next' }));
 			await expect.poll(() => queryAllByRole(host, 'textbox', { name: 'Last' }).length).toBe(1);
 		});
 		describe('the form runtime', () => {
 			afterEach(() => {
 				vi.unstubAllGlobals();
 			});
-			const next = (host: HTMLElement) => getByRole(host, 'button', { name: 'Go to next step' });
+			const next = (host: HTMLElement) => getByRole(host, 'button', { name: 'Next' });
 			const textbox = (host: HTMLElement, name: string) =>
 				queryAllByRole(host, 'textbox', { name: new RegExp(`^${name}`) });
 			const required = (name: string, label: string) => ({
@@ -1164,7 +1162,7 @@ export function rendererConformance(
 					},
 					defaultValues: { hasCompany: 'no', wants: 'yes' },
 				});
-				await userEvent.click(getByRole(host, 'button', { name: 'Go to next step' }));
+				await userEvent.click(getByRole(host, 'button', { name: 'Next' }));
 				await expect.poll(() => label(host, 'Card')).toHaveLength(1);
 				expect(label(host, 'Vat')).toHaveLength(0);
 			});
@@ -1220,21 +1218,21 @@ export function rendererConformance(
 			};
 			test('leaves an untouched dependent field of a later step without an error', async () => {
 				const { host } = await setup({ config: dependentStep });
-				await userEvent.click(getByRole(host, 'button', { name: 'Go to next step' }));
+				await userEvent.click(getByRole(host, 'button', { name: 'Next' }));
 				await expect.poll(() => queryByText(host, 'Password is required') !== null).toBe(true);
 				expect(queryByText(host, 'Confirm is required')).toBeNull();
 				await userEvent.type(getByRole(host, 'textbox', { name: /^Password/ }), 'secret');
 				await expect.poll(() => queryByText(host, 'Password is required')).toBeNull();
 				expect(queryByText(host, 'Must match password')).toBeNull();
 				expect(queryByText(host, 'Confirm is required')).toBeNull();
-				await userEvent.click(getByRole(host, 'button', { name: 'Go to next step' }));
+				await userEvent.click(getByRole(host, 'button', { name: 'Next' }));
 				await expect.poll(() => queryAllByRole(host, 'textbox', { name: /^Confirm/ }).length).toBe(1);
 				expect(queryByText(host, 'Must match password')).toBeNull();
 				expect(queryByText(host, 'Confirm is required')).toBeNull();
 			});
 			test('does not count as a submit attempt', async () => {
 				const { host } = await setup({ config: dependentStep });
-				await userEvent.click(getByRole(host, 'button', { name: 'Go to next step' }));
+				await userEvent.click(getByRole(host, 'button', { name: 'Next' }));
 				await expect.poll(() => queryByText(host, 'Password is required') !== null).toBe(true);
 				const password = getByRole(host, 'textbox', { name: /^Password/ });
 				await userEvent.type(password, 'secret');
@@ -1256,7 +1254,7 @@ export function rendererConformance(
 					],
 				},
 			});
-			await userEvent.click(getByRole(host, 'button', { name: 'Go to next step' }));
+			await userEvent.click(getByRole(host, 'button', { name: 'Next' }));
 			await expect
 				.poll(() =>
 					conformanceAction.execute.mock.calls.map(([context]) => [context.config.id, context.currentStep]),
@@ -1292,7 +1290,7 @@ export function rendererConformance(
 					],
 				},
 			});
-			await userEvent.click(getByRole(host, 'button', { name: 'Go to next step' }));
+			await userEvent.click(getByRole(host, 'button', { name: 'Next' }));
 			await expect.poll(actionIds).toEqual(['leave-first', 'change-second', 'form-enter', 'enter-second']);
 		});
 		test('change and submit triggers run only the current step actions when the form has none', async () => {
@@ -1320,13 +1318,13 @@ export function rendererConformance(
 				},
 				onSubmit,
 			});
-			await userEvent.click(getByRole(host, 'button', { name: 'Go to next step' }));
+			await userEvent.click(getByRole(host, 'button', { name: 'Next' }));
 			await expect.poll(() => queryAllByRole(host, 'textbox', { name: 'Last' }).length).toBe(1);
 			conformanceAction.execute.mockClear();
 			await userEvent.fill(getByRole(host, 'textbox', { name: 'Last' }), 'Lovelace');
 			await expect.poll(actionIds).toContain('last-change');
 			expect(onSubmit).not.toHaveBeenCalled();
-			await userEvent.click(getByRole(host, 'button', { name: 'Submit form' }));
+			await userEvent.click(getByRole(host, 'button', { name: 'Submit' }));
 			await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
 			expect(actionIds().filter((id, index, ids) => id !== ids[index - 1])).toEqual([
 				'last-change',
@@ -1358,7 +1356,7 @@ export function rendererConformance(
 			try {
 				const { host, update } = await setup({ config });
 				await userEvent.fill(getByRole(host, 'textbox', { name: 'Handle' }), 'ada');
-				await userEvent.click(getByRole(host, 'button', { name: 'Go to next step' }));
+				await userEvent.click(getByRole(host, 'button', { name: 'Next' }));
 				await expect.poll(() => pending.length).toBeGreaterThan(0);
 				await update({ ...config, id: 'conformance-replaced' });
 				let read = 0;
@@ -1396,7 +1394,7 @@ export function rendererConformance(
 					actions: [{ $type: 'conformance', id: 'change', triggers: ['step_change'] }],
 				},
 			});
-			const next = getByRole(host, 'button', { name: 'Go to next step' });
+			const next = getByRole(host, 'button', { name: 'Next' });
 			next.click();
 			next.click();
 			await expect.poll(() => queryAllByRole(host, 'textbox', { name: /^Second/ }).length).toBe(1);
@@ -2106,16 +2104,14 @@ export function rendererConformance(
 					}
 
 					if (wizardKind) {
-						const previous = getByRole(host, 'button', { name: 'Back one step' });
+						const previous = getByRole(host, 'button', { name: 'Back' });
 						expect(previous.textContent).toBe('Back');
 						expect(previous.hasAttribute('disabled')).toBe(true);
-						expect(getByRole(host, 'button', { name: 'Continue to next step' }).textContent).toBe(
-							'Continue',
-						);
+						expect(getByRole(host, 'button', { name: 'Continue' }).textContent).toBe('Continue');
 						expect(queryByText(host, 'Page 1 of 3')).not.toBeNull();
-						expect(queryByRole(host, 'button', { name: 'Send application' })).toBeNull();
+						expect(queryByRole(host, 'button', { name: 'Send' })).toBeNull();
 					} else {
-						expect(getByRole(host, 'button', { name: 'Send application' }).textContent).toBe('Send');
+						expect(getByRole(host, 'button', { name: 'Send' }).textContent).toBe('Send');
 					}
 
 					if (recipe.sideContent) expect(queryByText(host, recipe.sideContent)).not.toBeNull();
@@ -2128,7 +2124,7 @@ export function rendererConformance(
 				recipeCases.filter((recipe) => recipe.steps > 1).map((recipe) => [recipe.$type, recipe] as const),
 			)('%s marks the active step and moves progress when Next is activated', async (_name, recipe) => {
 				const { host } = await setup({ config: recipeForm(recipe) });
-				await userEvent.click(getByRole(host, 'button', { name: 'Continue to next step' }));
+				await userEvent.click(getByRole(host, 'button', { name: 'Continue' }));
 				await expect.poll(() => queryByText(host, 'Page 2 of 3') !== null).toBe(true);
 				expect(queryByText(host, 'Section 2 of 3') !== null).toBe(recipe.header);
 				if (recipe.header) expect(getByRole(host, 'heading', { level: 1, name: 'Plan' })).toBeTruthy();
@@ -2147,11 +2143,37 @@ export function rendererConformance(
 					expect(bar.getAttribute('aria-valuenow')).toBe('67');
 					expect(bar.getAttribute('aria-valuetext')).toBe('Stage 2 of 3');
 				}
-				await userEvent.click(getByRole(host, 'button', { name: 'Continue to next step' }));
-				await expect.poll(() => queryByRole(host, 'button', { name: 'Send application' }) !== null).toBe(true);
-				expect(queryByRole(host, 'button', { name: 'Continue to next step' })).toBeNull();
-				expect(getByRole(host, 'button', { name: 'Send application' }).textContent).toBe('Send');
+				await userEvent.click(getByRole(host, 'button', { name: 'Continue' }));
+				await expect.poll(() => queryByRole(host, 'button', { name: 'Send' }) !== null).toBe(true);
+				expect(queryByRole(host, 'button', { name: 'Continue' })).toBeNull();
+				expect(getByRole(host, 'button', { name: 'Send' }).textContent).toBe('Send');
 			});
+
+			test.each(recipeCases.map((recipe) => [recipe.$type, recipe] as const))(
+				'%s names each action button by its visible label, while submitting too',
+				async (_name, recipe) => {
+					let finish!: () => void;
+					const onSubmit = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+					const { host } = await setup({ config: recipeForm(recipe), onSubmit });
+					const action = (label: string) => {
+						const button = getByRole(host, 'button', { name: label });
+						expect(button.textContent?.trim()).toBe(label);
+						return button;
+					};
+					if (recipe.steps > 1) {
+						action('Back');
+						for (const page of [2, 3]) {
+							await userEvent.click(action('Continue'));
+							await expect.poll(() => queryByText(host, `Page ${page} of 3`) !== null).toBe(true);
+						}
+					}
+					await userEvent.click(action('Send'));
+					await expect.poll(() => queryByRole(host, 'button', { name: 'Sending' }) !== null).toBe(true);
+					action('Sending');
+					finish();
+					await expect.poll(() => queryByRole(host, 'button', { name: 'Send' }) !== null).toBe(true);
+				},
+			);
 		});
 	});
 }

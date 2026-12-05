@@ -240,6 +240,65 @@ receives(groupRows, (values) => {
 	}>();
 });
 
+/** An object with nothing to submit, and a container with no children, add nothing, as the submission schema leaves them out. */
+const noValue = engine.defineForm({
+	id: 'no-value',
+	steps: [
+		{
+			id: 'main',
+			title: 'Main',
+			elements: [
+				{ $type: 'text', name: 'email' },
+				{ $type: 'note', name: 'meta.send' },
+				{
+					$type: 'group',
+					name: 'aside',
+					rules: [{ $type: 'required' }],
+					elements: [{ $type: 'note', name: 'hint' }],
+				},
+				{ $type: 'group', name: 'empty', elements: [] },
+			],
+		},
+	],
+});
+receives(noValue, (values) => {
+	expectTypeOf(values).toEqualTypeOf<{ readonly email?: string | null }>();
+});
+
+/** An array whose rows hold no value adds nothing, as the submission schema leaves it out. */
+const noRows = engine.defineForm({
+	id: 'no-rows',
+	steps: [
+		{
+			id: 'main',
+			title: 'Main',
+			elements: [
+				{ $type: 'text', name: 'email' },
+				{ $type: 'rows', name: 'r', elements: [{ $type: 'note', name: 'n' }] },
+				{
+					$type: 'rows',
+					name: 'pairs',
+					elements: [
+						{ $type: 'note', name: 'a' },
+						{ $type: 'note', name: 'b' },
+					],
+				},
+				{ $type: 'rows', name: 'none', elements: [] },
+				{ $type: 'rows', name: 'boxes', elements: [{ $type: 'group', name: 'box', elements: [] }] },
+				{
+					$type: 'rows',
+					name: 'asides',
+					elements: [{ $type: 'group', name: 'aside', elements: [{ $type: 'note', name: 'hint' }] }],
+				},
+				{ $type: 'rows', name: 'seeded', initialValues: {}, elements: [{ $type: 'note', name: 'n' }] },
+			],
+		},
+	],
+});
+receives(noRows, (values) => {
+	expectTypeOf(values).toEqualTypeOf<{ readonly email?: string | null }>();
+});
+
 /** A config that is not a literal gives FormValues. */
 const elements: Array<{ $type: 'text'; name: string }> = [{ $type: 'text', name: 'email' }];
 const dynamic = engine.defineForm({ id: 'dynamic', steps: [{ id: 'main', title: 'Main', elements }] });

@@ -8,6 +8,12 @@ import { issuePath } from '@/engine/submission-schema';
 import { createFormStateContainer } from '@/state-container/create-form-state-container';
 import { defineInput, defineStatic } from '@/types';
 import { BaseFieldSchema } from '@/schemas/base-field';
+import {
+	CheckboxGroupElementContract,
+	ComboboxElementContract,
+	RadioElementContract,
+	SelectElementContract,
+} from '@/default-elements';
 
 const text = defineInput({
 	$type: 'text',
@@ -167,17 +173,99 @@ describe('engine.submissionSchema', () => {
 		expect(parsed.value).toEqual(values);
 	});
 
-	test('a key no field declares is not submitted, and a static element that is named is carried as it is', async () => {
-		const config = form([
-			{ $type: 'text', name: 'email' },
-			{ $type: 'note', name: 'aside' },
-		]);
+	test('a key no field declares is not submitted', async () => {
+		const config = form([{ $type: 'text', name: 'email' }]);
 		const { values } = await submitted(config, { email: 'a@x.io' }, { stray: 'x', nested: { deep: 1 } });
 		expect(values).toEqual({ email: 'a@x.io' });
-		expect(parse(config, { email: 'a@x.io', stray: 'x', aside: 'y' }).value).toEqual({
-			email: 'a@x.io',
-			aside: 'y',
+		expect(parse(config, { email: 'a@x.io', stray: 'x' }).value).toEqual({ email: 'a@x.io' });
+	});
+
+	test('a static element contributes no submitted value', () => {
+		const config = form([
+			{ $type: 'text', name: 'email' },
+			{ $type: 'note', name: 'send' },
+			{
+				$type: 'fieldSet',
+				name: 'profile',
+				elements: [
+					{ $type: 'text', name: 'first' },
+					{ $type: 'note', name: 'hint' },
+				],
+			},
+		]);
+		const posted = { email: 'a@x.io', send: { evil: [1, 2, 3] }, profile: { first: 'Ada', hint: 'x' } };
+		expect(parse(config, posted).value).toEqual({ email: 'a@x.io', profile: { first: 'Ada' } });
+		const schema = engine.submissionSchema(config)['~standard'].jsonSchema.input({ target: 'draft-2020-12' }) as {
+			properties: Record<string, { properties?: Record<string, unknown> }>;
+		};
+		expect(Object.keys(schema.properties)).toEqual(['email', 'profile']);
+		expect(Object.keys(schema.properties.profile?.properties ?? {})).toEqual(['first']);
+	});
+
+	test('an object with nothing to submit, and a container with no children, are left out', () => {
+		const config = form([
+			{ $type: 'text', name: 'email' },
+			{ $type: 'note', name: 'meta.send' },
+			{
+				$type: 'fieldSet',
+				name: 'aside',
+				rules: [{ $type: 'required' }],
+				elements: [{ $type: 'note', name: 'hint' }],
+			},
+			{ $type: 'fieldSet', name: 'empty', elements: [] },
+		]);
+		const posted = { email: 'a@x.io', meta: { send: 1 }, aside: { hint: 'x' }, empty: { evil: 1 } };
+		expect(parse(config, posted).value).toEqual({ email: 'a@x.io' });
+		expect(engine.submissionSchema(config).partial['~standard'].validate(posted)).toEqual({
+			value: { email: 'a@x.io' },
 		});
+		const schema = engine.submissionSchema(config)['~standard'].jsonSchema.input({ target: 'draft-2020-12' }) as {
+			properties: Record<string, unknown>;
+		};
+		expect(Object.keys(schema.properties)).toEqual(['email']);
+	});
+
+	test('an array of static children submits no row data', () => {
+		const config = form([
+			{ $type: 'text', name: 'email' },
+			{ $type: 'rows', name: 'r', elements: [{ $type: 'note', name: 'n' }] },
+			{
+				$type: 'rows',
+				name: 'pairs',
+				elements: [
+					{ $type: 'note', name: 'a' },
+					{ $type: 'note', name: 'b' },
+				],
+			},
+			{ $type: 'rows', name: 'none', elements: [] },
+			{ $type: 'rows', name: 'boxes', elements: [{ $type: 'fieldSet', name: 'box', elements: [] }] },
+			{
+				$type: 'rows',
+				name: 'asides',
+				elements: [{ $type: 'fieldSet', name: 'aside', elements: [{ $type: 'note', name: 'hint' }] }],
+			},
+			{ $type: 'rows', name: 'seeded', initialValues: {}, elements: [{ $type: 'note', name: 'n' }] },
+		]);
+		const posted = {
+			email: 'a@x.io',
+			r: [{ evil: 1 }, 'x'],
+			pairs: [{ a: 1 }],
+			none: [{}],
+			boxes: [{ box: {} }],
+			asides: [{ aside: { hint: 'x' } }],
+			seeded: [{ n: 1 }],
+		};
+		expect(parse(config, posted).value).toEqual({ email: 'a@x.io' });
+		const schema = engine.submissionSchema(config)['~standard'].jsonSchema.input({ target: 'draft-2020-12' }) as {
+			properties: Record<string, unknown>;
+		};
+		expect(Object.keys(schema.properties)).toEqual(['email']);
+	});
+
+	test('a form with no field that holds a value submits an empty object', () => {
+		const config = form([{ $type: 'note', name: 'send' }]);
+		expect(parse(config, { send: 1 }).value).toEqual({});
+		expect(parse(config, 'x').issues).toHaveLength(1);
 	});
 
 	test('a hidden or disabled field, and a field of a skipped step, are absent keys', async () => {
@@ -415,6 +503,75 @@ describe('engine.submissionSchema', () => {
 					properties: { children: { type: 'array', items: { $ref: '#/$defs/embedded-1/$defs/node' } } },
 				},
 			},
+		});
+	});
+});
+
+describe('the value of a choice field', () => {
+	const options = createFormEngine({
+		elements: [
+			SelectElementContract,
+			ComboboxElementContract,
+			RadioElementContract,
+			CheckboxGroupElementContract,
+		].map((contract) => ({ ...contract, render: () => null })),
+	});
+	const schemaOf = (element: Element) =>
+		options.submissionSchema(
+			options.validateForm({ id: 'f', steps: [{ id: 's', title: 'S', elements: [element] }] }),
+		);
+	/** The paths of the issues `schema` (the submission schema or its `partial`) reports for `value`, `[]` when it passes. */
+	const issuesAt = (schema: { '~standard': { validate: (value: unknown) => unknown } }, value: unknown) =>
+		((schema['~standard'].validate(value) as StandardSchemaV1.Result<unknown>).issues ?? []).map(issuePath);
+	const plan = [
+		{ value: 'a', label: 'A' },
+		{ value: 'b', label: 'B', disabled: true },
+	];
+
+	test.each([
+		{ element: 'select', chosen: (value: string) => value, at: 'plan' },
+		{ element: 'combobox', chosen: (value: string) => value, at: 'plan' },
+		{ element: 'radio', chosen: (value: string) => value, at: 'plan' },
+		{ element: 'checkbox-group', chosen: (value: string) => [value], at: 'plan.0' },
+	])('a disabled option is not a valid submitted value, nor an initial one ($element)', ({ element, chosen, at }) => {
+		const schema = schemaOf({ $type: element, name: 'plan', options: plan });
+
+		expect(issuesAt(schema, { plan: chosen('b') })).toEqual([at]);
+		expect(issuesAt(schema, { plan: chosen('a') })).toEqual([]);
+		expect(issuesAt(schema.partial, { plan: chosen('b') })).toEqual(['plan']);
+		expect(issuesAt(schema.partial, { plan: chosen('a') })).toEqual([]);
+	});
+
+	test('a select whose every option is disabled accepts no option, and only its empty value when optional', () => {
+		const schema = schemaOf({
+			$type: 'select',
+			name: 'plan',
+			options: [{ value: 'a', label: 'A', disabled: true }],
+		});
+
+		expect(issuesAt(schema, { plan: 'a' })).toEqual(['plan']);
+		expect(issuesAt(schema, { plan: '' })).toEqual([]);
+		expect(schema['~standard'].jsonSchema.input({ target: 'draft-2020-12' })).toMatchObject({
+			properties: { plan: { anyOf: expect.arrayContaining([{ not: {} }]) } },
+		});
+	});
+
+	const tags = [
+		{ value: 'a', label: 'A' },
+		{ value: 'b', label: 'B' },
+	];
+
+	test.each([
+		{ $type: 'select', multiple: true },
+		{ $type: 'combobox', multiple: true },
+		{ $type: 'checkbox-group' },
+	])('a repeated value in a multiple option field is refused, and its JSON Schema says so ($$type)', (element) => {
+		const schema = schemaOf({ ...element, name: 'tags', options: tags, rules: [{ $type: 'required' }] });
+
+		expect(issuesAt(schema, { tags: ['a', 'a'] })).toEqual(['tags']);
+		expect(issuesAt(schema, { tags: ['a', 'b'] })).toEqual([]);
+		expect(schema['~standard'].jsonSchema.input({ target: 'draft-2020-12' })).toMatchObject({
+			properties: { tags: { type: 'array', items: { enum: ['a', 'b'] }, uniqueItems: true } },
 		});
 	});
 });

@@ -40,16 +40,94 @@ checks made at build time (`buildFormEngine`) are not form issues. Forms' own ch
 ## Requests
 
 `createFormEngine({ fetch?, csrf? })`: `fetch` defaults to the global one, and every request the engine makes goes
-through it (today the `async` validation rule, built by the engine's validation registry, `registry.fetch`).
-`engine.fetch` is that function with the CSRF policy applied, and `engine.getCsrf()` the policy, for a binding that
-adds a hidden input to a native post. `extend` inherits both. See [CSRF](../csrf/README.md).
+through it: the `async` validation rule's, built by the engine's validation registry (`registry.fetch`), and those of
+actions, which receive it as `context.fetch`. `engine.fetch` is that function with the CSRF policy applied, and
+`engine.getCsrf()` the policy, for a binding that adds a hidden input to a native post. `extend` inherits both. See
+[CSRF](../csrf/README.md).
+
+## Server use
+
+The `async` rule requests the `url` the form author wrote, with the submitted values. A server whose engine uses the
+global `fetch` and validates a config it did not write lets the author make it request any address. Build that
+server's engine one of two ways:
+
+- **A `fetch` that allowlists or refuses.** `createFormEngine({ fetch })` takes the `async` rule's request and
+  `context.fetch` of actions, so the `submit` action's endpoint too, unless `formSubmitPlugin` was given its own
+  `request`.
+- **An `async` registration of your own.** An entry of `validations` with the `$type` `async` replaces the built-in
+  rule (`createDefaultValidationRegistry` puts the extra registrations after the built-in ones). It covers the rule
+  only, not actions.
+
+```ts
+import * as z from 'zod/mini';
+import {
+	AsyncRuleSchema,
+	createFormEngine,
+	ValidationUnavailable,
+	type AsyncRule,
+	type ValidationRegistration,
+} from '@schema-engine/forms';
+
+const allowed = new Set(['https://api.example.com']);
+
+export const engine = createFormEngine({
+	elements,
+	fetch: async (input, init) => {
+		const url = new URL(input);
+		if (!allowed.has(url.origin)) throw new Error(`Refused a request to ${url.origin}`);
+		return fetch(url, { ...init, redirect: 'error' });
+	},
+});
+
+const refuseAsync: ValidationRegistration<AsyncRule> = {
+	$type: 'async',
+	schema: AsyncRuleSchema,
+	metadata: { name: 'Async' },
+	category: 'cross-field',
+	handler: () =>
+		z.unknown().check(
+			z.refine((value) => {
+				if (
+					value === undefined ||
+					value === null ||
+					value === '' ||
+					(Array.isArray(value) && value.length === 0)
+				)
+					return true;
+				throw new ValidationUnavailable();
+			}),
+		),
+};
+
+export const noRequestsEngine = createFormEngine({ elements, validations: [refuseAsync] });
+```
+
+`redirect: 'error'` keeps an allowed host from redirecting the request elsewhere. A `fetch` that refuses every request
+is `async () => { throw new Error('Refused'); }`. The override leaves an empty field alone, as the built-in rule does,
+which never requests anything for an empty value.
+
+A refused request means the rule could not run, so the field gets no error and the submission does not pass.
+`container.submit()` rejects with a `FormValidationFailure` whose `ruleType` is `'async'` and whose `reason` is
+`'unavailable'`. The built-in rule turns whatever its `fetch` throws into a `ValidationUnavailable`; an override that
+throws anything else reports `'error'`. On the last step, `runtime.submit()` returns `'failed'` with the submission
+`status: 'error'` and one `validationFailed` failure; `submitCount` does not move, and neither the submit actions nor
+`onSubmit` run. Before the last step, a `submit()`, `next()` or forward `goTo()` in `linear` navigation whose step check reaches the field
+returns `'failed'` and records no failure (see [Outcomes](../runtime/README.md#outcomes)).
+
+A registry built by `createValidationRegistry` or `createDefaultValidationRegistry` without its own `fetch` uses the
+global one, so pass `validateFormValues` the engine's registry:
+`validateFormValues({ registry: engine.validations, ... })`.
 
 ## Submission schema
 
 `FormEngine.submissionSchema(config)` returns the Standard Schema (and Standard JSON Schema, where the value schemas
 export one) of the values a submission of `config` holds. `submission-schema.ts` reads each leaf's schema from its
 registration's `value(element)`, and `lib/submission-shape.ts` supplies the structure, the same walk the container prunes
-its submitted values with. `builder/form-values.ts` (`ValuesOf`) is its type-level twin: it reads the literal config
+its submitted values with. A named element whose registration declares no `value` (a static one, or a container with no
+children) has no key in the schema, and neither has an object none of whose fields holds a value (the `meta` of a static
+named `meta.send`, a named group of only static elements) or an array whose rows hold none (such as one whose only child is static):
+the schema drops what a submission puts at that name, as it
+drops any key no field declares, and its JSON Schema has no property for it. `builder/form-values.ts` (`ValuesOf`) is its type-level twin: it reads the literal config
 and the engine's value entries (`TOutputs['values']`), and `defineForm` returns the normalized config carrying the
 result. Its `~standard.jsonSchema` `input()` and `output()` throw for a value schema that has no JSON Schema. `validateForm(json, { values })` binds an application schema, which the normalized config carries for the runtime.
 

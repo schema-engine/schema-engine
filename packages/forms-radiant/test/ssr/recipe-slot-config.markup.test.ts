@@ -36,8 +36,8 @@ test('each block receives only its own slot config', () => {
 	const header = html.match(/<se-step-header[^>]*>/)?.[0] ?? '';
 	const actions = html.match(/<se-wizard-actions[^>]*>/)?.[0] ?? '';
 	expect(header).toContain('counterPlacement');
-	expect(header).not.toContain('previousAriaLabel');
-	expect(actions).toContain('previousAriaLabel');
+	expect(header).not.toContain('submitting');
+	expect(actions).toContain('submitting');
 	expect(actions).not.toContain('counterPlacement');
 	expect(html).not.toContain('viewConfig');
 });

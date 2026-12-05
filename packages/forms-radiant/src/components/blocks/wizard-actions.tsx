@@ -55,7 +55,6 @@ export class WizardActionsElement extends RadiantElement {
 					variant={variant === 'minimal' ? 'ghost' : 'outline'}
 					on:click={this.goPrevious}
 					prop:disabled={isFirstStep}
-					aria-label={labels.previousAriaLabel}
 				>
 					{labels.previous}
 				</RuiButton>
@@ -73,16 +72,11 @@ export class WizardActionsElement extends RadiantElement {
 				) : null}
 				<div class="se-wizard-actions__forward">
 					{last ? (
-						<RuiButton
-							key="submit"
-							type="submit"
-							prop:disabled={submitting}
-							aria-label={labels.submitAriaLabel}
-						>
+						<RuiButton key="submit" type="submit" prop:disabled={submitting}>
 							{submitting ? labels.submitting : labels.submit}
 						</RuiButton>
 					) : (
-						<RuiButton key="next" type="button" on:click={this.goNext} aria-label={labels.nextAriaLabel}>
+						<RuiButton key="next" type="button" on:click={this.goNext}>
 							{labels.next}
 						</RuiButton>
 					)}

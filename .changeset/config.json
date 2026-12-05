@@ -19,7 +19,11 @@
 	],
 	"linked": [],
 	"access": "public",
-	"baseBranch": "main",
+	"baseBranch": "next",
 	"updateInternalDependencies": "patch",
-	"ignore": []
+	"ignore": [],
+	"snapshot": {
+		"useCalculatedVersion": true,
+		"prereleaseTemplate": "{tag}-{datetime}-{commit-short}"
+	}
 }
