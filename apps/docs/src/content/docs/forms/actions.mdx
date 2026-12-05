@@ -390,7 +390,7 @@ Neither trigger is awaited, so a slow `show` never holds the form's lock. `se-ac
 
 ### Clear a server draft on form_reset
 
-A reset fires `form_reset` once, whoever made it: the `reset` action, `useFormContext().reset`, a native reset button or `container.reset()`. The `reset` action removes the draft of the browser storage only when it runs, so a draft that lives on a server needs an entry of its own. The reset has already cancelled what was in flight: it drops a debounced `field_commit` or `form_change` that was still waiting and aborts the signal of the runs that had started. A save that passes its `signal` to `fetch`, as the recipe above does, therefore stops before the delete is sent:
+A reset fires `form_reset` once, whoever made it: the `reset` action, `useFormContext().reset`, a native reset button or `container.reset()`. The `reset` action removes the draft from the storage it was given, the browser's by default, and only when it runs, so a reset made any other way needs an entry of its own to clear a draft that lives on a server. The reset has already cancelled what was in flight: it drops a debounced `field_commit` or `form_change` that was still waiting and aborts the signal of the runs that had started. A save that passes its `signal` to `fetch`, as the recipe above does, therefore stops before the delete is sent:
 
 ```ts title="clear-draft.ts"
 import * as z from 'zod/mini';
