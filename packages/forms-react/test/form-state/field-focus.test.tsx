@@ -813,6 +813,36 @@ describe('a field that unmounts in the middle of a visit', () => {
 		expect(blur).not.toHaveBeenCalled();
 	});
 
+	test('is left at the path its row has now, when the row moved after the visit began', async () => {
+		const container = createTestContainer({
+			defaults: { contacts: [{ email: 'a@a.a' }, { email: 'b@b.b' }] },
+			elements: [
+				engine.validateElement({
+					$type: 'arrayElements',
+					name: 'contacts',
+					elements: [{ $type: 'input', name: 'email' }],
+				}),
+			],
+		});
+		const events: FormFieldEvent[] = [];
+		container.subscribeFieldEvents((event) => events.push(event));
+		const tree = (shown: boolean) => (
+			<ContainerHarness container={container}>{shown ? <Contacts /> : null}</ContainerHarness>
+		);
+		const view = render(tree(true));
+
+		await userEvent.click(screen.getByLabelText('contacts.1.email'));
+		await act(async () => container.fieldArray('contacts').remove(0));
+		container.setValue('contacts.0.email', 'b@b.bb');
+		await act(async () => view.rerender(tree(false)));
+
+		expect(container.getFocusedPath()).toBeUndefined();
+		expect(events).toEqual([
+			{ type: 'focus', path: 'contacts.1.email', source: 'user' },
+			{ type: 'commit', path: 'contacts.0.email', value: 'b@b.bb', previous: 'b@b.b', source: 'user' },
+		]);
+	});
+
 	test('is not a leave when the field mounts again in the commit that unmounted it, as StrictMode and a move with its row do, and is one when it does not', async () => {
 		const container = createTestContainer({
 			defaults: { rival: '' },

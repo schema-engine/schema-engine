@@ -130,6 +130,8 @@ interface Registration {
  */
 interface Visit {
 	path: string;
+	/** `path` with each row named by its id, which a row keeps when it moves. */
+	identity: string;
 	readonly listener: FieldVisitListener;
 	readonly entered: boolean;
 	confirmed: boolean;
@@ -258,6 +260,23 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 		listener.onBlur();
 	};
 
+	/** `path` with each row named by its id, so the same field has the same identity wherever its row moved. */
+	const identityOf = (path: string): string => {
+		const { rowIds } = container.getSnapshot();
+		const segments = path.split('.');
+		return segments
+			.map((segment, depth) => rowIds[segments.slice(0, depth).join('.')]?.[Number(segment)] ?? segment)
+			.join('.');
+	};
+
+	const newVisit = (path: string, listener: FieldVisitListener, entered: boolean): Visit => ({
+		path,
+		identity: identityOf(path),
+		listener,
+		entered,
+		confirmed: false,
+	});
+
 	/** Whether the form has every row the path names: a field of a removed row may still be in the DOM until React commits, and cannot be entered or left. */
 	const hasRows = (path: string): boolean => {
 		const { rowIds } = container.getSnapshot();
@@ -278,7 +297,7 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 	const enter = (path: string, listener: FieldVisitListener, recovered = false): void => {
 		if (!hasRows(path)) return;
 		dropped = undefined;
-		const entered: Visit = { path, listener, entered: true, confirmed: false };
+		const entered = newVisit(path, listener, true);
 		visit = entered;
 		if (recovered && container.getFocusedPath() === path) {
 			entered.confirmed = true;
@@ -355,20 +374,23 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 	 * It runs after the commit that removed the field, so a field that mounts again in that commit (its path
 	 * changed with its row, or StrictMode unmounted and mounted it) is still where the user is. It speaks only for the visit the
 	 * container still has: a reset or a row operation that dropped the visit ended it, and the container refuses a path with no
-	 * row. The field's application is not told, since the field is gone with its handlers.
+	 * row. It leaves at the path the container's visit has, which the container moved with the row, when that is the field's row by `identity`: the field cannot report where its row went, since it is gone. The field's application is not told, since the field is gone with its handlers.
 	 */
 	const leaveRemoved = (listener: FieldVisitListener): void => {
 		followContainer();
-		if (visit?.listener !== listener || mounted.has(listener) || container.getFocusedPath() !== visit.path) return;
-		const { path } = visit;
+		const focused = container.getFocusedPath();
+		if (visit?.listener !== listener || mounted.has(listener) || focused === undefined) return;
+		if (identityOf(focused) !== visit.identity) return;
 		visit = undefined;
 		dropped = listener;
-		container.blur(path);
+		container.blur(focused);
 	};
 
 	/** Follows the field to the path it reports, when it is the one the visit is in. */
 	const follow = (path: string, listener: FieldVisitListener): void => {
-		if (visit?.listener === listener) visit.path = path;
+		if (visit?.listener !== listener) return;
+		visit.path = path;
+		visit.identity = identityOf(path);
 	};
 
 	const writeBack = (): void => {
@@ -470,9 +492,9 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 			if (next === null && target instanceof Node && activeIn(target) === target) return;
 			const document = next instanceof Node ? next.ownerDocument : null;
 			const stays = document !== null && next instanceof Node && next.isConnected && next !== document.body;
-			if (!stays) return leave(visit ?? { path, listener, entered: false, confirmed: false });
+			if (!stays) return leave(visit ?? newVisit(path, listener, false));
 			if (visit) return;
-			visit = { path, listener, entered: false, confirmed: false };
+			visit = newVisit(path, listener, false);
 		},
 		reportNative,
 		inspect(path) {
