@@ -47,6 +47,16 @@ export interface FieldRegistry {
 	 */
 	mount(document: Document): () => void;
 	/**
+	 * Says that the field `listener` identifies is mounted; returns the function that says it is gone.
+	 *
+	 * @remarks
+	 * The field's life is the one thing that decides whether a visit survives an unmount: its controls come and go with the widget's
+	 * own markup, and a widget need not forward the field's `ref` at all. When a field with the open visit is gone, the container is
+	 * told it was left after the commit that removed it, unless the field mounted again in that commit (StrictMode, or a move with
+	 * its row). The field's application is not told, since the field is gone with its handlers.
+	 */
+	mountField(listener: FieldVisitListener): () => void;
+	/**
 	 * Records a control of `path`, of the field that `listener` identifies; returns the function that removes that control.
 	 *
 	 * @remarks
@@ -300,23 +310,21 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 		if (claim && !visit?.entered && event.target === listening?.activeElement) enter(claim.path, claim.listener);
 	};
 
-	const holds = (listener: FieldVisitListener): boolean =>
-		Array.from(controls.values()).some((registrations) =>
-			registrations.some((registration) => registration.listener === listener),
-		);
+	/** The fields that are mounted now, by the object that is each one's identity. */
+	const mounted = new Set<FieldVisitListener>();
 
 	/**
-	 * Tells the container that the field of the visit is gone, when the field has no control left.
+	 * Tells the container that the field of the visit is gone, when the field is no longer mounted.
 	 *
 	 * @remarks
-	 * It runs after the commit that removed the field's last control, so a field that registers again in that commit (its path
+	 * It runs after the commit that removed the field, so a field that mounts again in that commit (its path
 	 * changed with its row, or StrictMode unmounted and mounted it) is still where the user is. It speaks only for the visit the
 	 * container still has: a reset or a row operation that dropped the visit ended it, and the container refuses a path with no
 	 * row. The field's application is not told, since the field is gone with its handlers.
 	 */
 	const leaveRemoved = (listener: FieldVisitListener): void => {
 		followContainer();
-		if (visit?.listener !== listener || holds(listener) || container.getFocusedPath() !== visit.path) return;
+		if (visit?.listener !== listener || mounted.has(listener) || container.getFocusedPath() !== visit.path) return;
 		const { path } = visit;
 		visit = undefined;
 		dropped = listener;
@@ -368,6 +376,14 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 				dropped = undefined;
 			};
 		},
+		mountField(listener) {
+			mounted.add(listener);
+			return () => {
+				mounted.delete(listener);
+				followContainer();
+				if (visit?.listener === listener) queueMicrotask(() => leaveRemoved(listener));
+			};
+		},
 		register(path, element, binding, listener) {
 			const registration: Registration = { element, binding, listener };
 			controls.set(path, [...(controls.get(path) ?? []), registration]);
@@ -386,7 +402,6 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 					unsubscribe?.();
 					unsubscribe = undefined;
 				}
-				if (visit?.listener === listener && !holds(listener)) queueMicrotask(() => leaveRemoved(listener));
 				if (!isNativeControl(element)) return;
 				if (nativeControls(remaining).length > 0) reportNative(path);
 				else container.reportNative({ [path]: null });

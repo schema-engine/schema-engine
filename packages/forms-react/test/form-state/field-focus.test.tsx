@@ -1,4 +1,4 @@
-import { StrictMode, useState } from 'react';
+import { StrictMode, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { describe, expect, test, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
@@ -705,11 +705,28 @@ describe('a window or tab focus loss', () => {
 });
 
 describe('a field that unmounts in the middle of a visit', () => {
-	function Visited({ shown }: { shown: boolean }) {
-		return shown ? <Rival /> : null;
+	function Visited({ shown, field }: { shown: boolean; field: ReactNode }) {
+		return shown ? field : null;
 	}
 
-	function mountVisited() {
+	/** A controlled widget that renders its own input and never puts the field's `ref` on anything. */
+	function Unwired() {
+		const { focusProps, value, onChange } = useFormField(
+			{ $type: 'input', name: 'rival', id: 'rival' },
+			{ controlled: true },
+		);
+		return (
+			<div {...focusProps}>
+				<input
+					aria-label="Rival"
+					value={String(value ?? '')}
+					onChange={(event) => onChange(event.target.value)}
+				/>
+			</div>
+		);
+	}
+
+	function mountVisited(field: ReactNode = <Rival />) {
 		const container = createTestContainer({
 			defaults: { topics: [], rival: '' },
 			elements: [
@@ -722,13 +739,13 @@ describe('a field that unmounts in the middle of a visit', () => {
 		container.subscribeFieldEvents((event) => events.push(event));
 		const view = render(
 			<ContainerHarness container={container}>
-				<Visited shown />
+				<Visited shown field={field} />
 			</ContainerHarness>,
 		);
 		const hide = () =>
 			view.rerender(
 				<ContainerHarness container={container}>
-					<Visited shown={false} />
+					<Visited shown={false} field={field} />
 				</ContainerHarness>,
 			);
 		return { container, blur, events, hide };
@@ -744,6 +761,19 @@ describe('a field that unmounts in the middle of a visit', () => {
 
 		expect(container.getFocusedPath()).toBeUndefined();
 		expect(blur).toHaveBeenCalledTimes(1);
+		expect(blur).toHaveBeenCalledWith('rival');
+		expect(events.map((event) => event.type)).toEqual(['focus', 'commit']);
+	});
+
+	test('is left although its widget never forwarded the ref, since the field is the focusProps root and not its controls', async () => {
+		const { container, blur, events, hide } = mountVisited(<Unwired />);
+		await userEvent.click(screen.getByLabelText('Rival'));
+		container.setValue('rival', 'x');
+		expect(container.getFocusedPath()).toBe('rival');
+
+		await act(async () => hide());
+
+		expect(container.getFocusedPath()).toBeUndefined();
 		expect(blur).toHaveBeenCalledWith('rival');
 		expect(events.map((event) => event.type)).toEqual(['focus', 'commit']);
 	});

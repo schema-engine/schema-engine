@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useFormStateContext } from './context.js';
 import type { FieldVisitListener } from './field-registry.js';
 import type { FieldFocusProps } from './types.js';
@@ -36,9 +36,13 @@ export function useFieldVisitListener(handlers: FieldFocusHandlers): FieldVisitL
  * one field, or into a popup it renders in a portal (whose events reach its React ancestors), is neither. The
  * listener it hands the registry is the field's identity and outlives a change of its path, so a field that
  * moves with its row is still the one the user is in.
+ *
+ * The field's life is the listener's: when the field unmounts in the middle of its visit, the registry tells the
+ * container it was left, whether or not the widget forwarded the field's `ref` to a control.
  */
 export function useFieldFocus(path: string, listener: FieldVisitListener): FieldFocusProps {
 	const { fields } = useFormStateContext();
+	useLayoutEffect(() => fields.mountField(listener), [fields, listener]);
 	return useMemo(
 		() => ({
 			onFocus: (event) => fields.claim(path, event.nativeEvent, listener),
