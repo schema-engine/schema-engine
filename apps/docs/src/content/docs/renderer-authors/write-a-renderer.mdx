@@ -10,11 +10,11 @@ An app draws a form with [Forms React](/docs/forms-react/overview) or [Forms Rad
 
 A renderer is small because the engine owns the rules. `createFormRuntime` builds one **form runtime** for each form you draw. The runtime builds the form's [state container](/docs/renderer-authors/state-container) and owns what is around it, so React and Radiant share one lifecycle instead of two copies.
 
-| Owner     | Owns                                                                                                                                                                                |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Container | The values, the state of each field, validation, which fields and steps take part, the captured submission and `reset()`.                                                           |
-| Runtime   | The submission, the one lock, `form_mount` and `form_change`, every action dispatch, the wizard's steps and navigation, and submit as Next.                                         |
-| Renderer  | The elements, their context, the focus, `sync`, the native submit and its events. It hands the ones the runtime needs to it as the [host](/docs/renderer-authors/runtime#the-host). |
+| Owner     | Owns                                                                                                                                                                                                                                      |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Container | The values, the state of each field, validation, which fields and steps take part, the captured submission and `reset()`.                                                                                                                 |
+| Runtime   | The submission, the one lock, the lifecycle triggers (`form_mount`, `form_unmount`, `form_change`, `form_reset`, `form_submit_invalid` and `step_invalid`), every action dispatch, the wizard's steps and navigation, and submit as Next. |
+| Renderer  | The elements, their context, the focus, `sync`, the native submit and its events. It hands the ones the runtime needs to it as the [host](/docs/renderer-authors/runtime#the-host).                                                       |
 
 ## An engine to draw with
 

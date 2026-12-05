@@ -737,7 +737,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	 *
 	 * @remarks
 	 * The one place that sees every reset, whoever made it, so it dispatches `form_reset` once, for the first step's
-	 * actions and on the signal the reset replaced. A reset that happened while the runtime was not mounted fires nothing.
+	 * actions and on the new trigger signal the reset installed. A reset that happened while the runtime was not mounted fires nothing.
 	 */
 	function syncGeneration(): boolean {
 		const { generation: current } = container.getSnapshot();

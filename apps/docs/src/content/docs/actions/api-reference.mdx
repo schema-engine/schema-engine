@@ -41,7 +41,7 @@ An unregistered `$type` reads `No registration for $type '<type>'. Register it i
 class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 	constructor(
 		registry: NodeLookup<AnyActionRegistration<TBaseContext, TTrigger>>,
-		options?: ActionDispatcherOptions<TTrigger>,
+		options?: ActionDispatcherOptions<TBaseContext, TTrigger>,
 	);
 
 	dispatch<TConfig extends ActionConfigBase>(
