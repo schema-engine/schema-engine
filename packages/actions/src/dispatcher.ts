@@ -89,11 +89,10 @@ interface Lane<TBaseContext, TTrigger> {
 	readonly key: string;
 	readonly queue: Array<() => Promise<void>>;
 	running: boolean;
-	/** The run in flight; `source` names the debounced item that started it, and is undefined for a plain run, which has no `context` to pass on. */
+	/** The run in flight; `debounced` names the item and the context of a debounced run, and is absent for a plain run, which has no context to pass on. */
 	active?: {
 		readonly controller: AbortController;
-		readonly source: string | undefined;
-		readonly context: TBaseContext | undefined;
+		readonly debounced?: { readonly source: string; readonly context: TBaseContext };
 	};
 	/** Debounced runs that fired and wait their turn, by source: a newer fire supersedes the older. */
 	readonly queued: Map<string, QueuedRun<TBaseContext>>;
@@ -245,7 +244,7 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 				const lane = this.laneOf(action, laneKey);
 				return this.enqueue(lane, async () => {
 					if (controller.signal.aborted) return undefined;
-					return this.within(lane, controller, undefined, undefined, () =>
+					return this.within(lane, controller, undefined, () =>
 						this.execute(action, registration, {
 							trigger,
 							context: enhancedContext,
@@ -299,7 +298,7 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 	cancel(): void {
 		for (const pending of Array.from(this.waiting)) pending.cancel();
 		for (const lane of this.busy) {
-			if (lane.active?.source !== undefined) lane.active.controller.abort();
+			if (lane.active?.debounced) lane.active.controller.abort();
 			for (const { controller } of lane.queued.values()) controller.abort();
 		}
 	}
@@ -396,11 +395,10 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 	private async within<T>(
 		lane: Lane<TBaseContext, TTrigger>,
 		controller: AbortController,
-		source: string | undefined,
-		context: TBaseContext | undefined,
+		debounced: { readonly source: string; readonly context: TBaseContext } | undefined,
 		work: () => Promise<T>,
 	): Promise<T> {
-		lane.active = { controller, source, context };
+		lane.active = debounced ? { controller, debounced } : { controller };
 		try {
 			return await work();
 		} finally {
@@ -468,16 +466,16 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 		const { mergeContext } = this.options;
 		if (!mergeContext) return run;
 		const { queued, active } = lane;
-		const replaced = queued.get(source);
-		const earlier =
-			replaced && !replaced.controller.signal.aborted
-				? replaced.context
-				: active?.source === source && !active.controller.signal.aborted
-					? active.context
+		const replacedQueued = queued.get(source);
+		const replaced =
+			replacedQueued && !replacedQueued.controller.signal.aborted
+				? replacedQueued
+				: active?.debounced?.source === source && !active.controller.signal.aborted
+					? active.debounced
 					: undefined;
-		if (earlier === undefined) return run;
+		if (!replaced) return run;
 		try {
-			return { ...run, context: mergeContext(earlier, run.context) };
+			return { ...run, context: mergeContext(replaced.context, run.context) };
 		} catch (error) {
 			logger.error('mergeContext failed:', loggableError(error));
 			return run;
@@ -506,13 +504,13 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 		const queued: QueuedRun<TBaseContext> = { controller, context: run.context, detach: detachFromOuter };
 		lane.queued.get(source)?.controller.abort();
 		lane.queued.set(source, queued);
-		if (lane.active?.source === source) lane.active.controller.abort();
+		if (lane.active?.debounced?.source === source) lane.active.controller.abort();
 		let result: ActionDispatchResult | undefined;
 		try {
 			result = await this.enqueue(lane, async () => {
 				if (lane.queued.get(source) === queued) lane.queued.delete(source);
 				if (controller.signal.aborted) return undefined;
-				return this.within(lane, controller, source, run.context, () =>
+				return this.within(lane, controller, { source, context: run.context }, () =>
 					this.execute(run.action, run.registration, { ...run, controller }),
 				);
 			});

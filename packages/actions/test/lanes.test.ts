@@ -156,6 +156,41 @@ describe('debounce', () => {
 			expect(started.map((run) => run.value)).toEqual(['A', 'ABC']);
 		});
 
+		test('a run in flight whose context is undefined still passes it on, so the merge sees undefined and the newer context', async () => {
+			const seen: Array<[string | undefined, string | undefined]> = [];
+			const gate = deferred();
+			const save: ActionRegistration<{ id: string; $type: 'save' }, Context | undefined> = {
+				$type: 'save',
+				schema: z.object({}),
+				metadata: { name: 'Save' },
+				execute: async ({ value }) => {
+					await (value === undefined ? gate.gate : undefined);
+					return { success: true };
+				},
+			};
+			const registry = createRegistry('Action', [save]);
+			const dispatcher = new ActionDispatcher<Context | undefined>(registry, {
+				mergeContext: (replaced, next) => {
+					seen.push([replaced?.value, next?.value]);
+					return next;
+				},
+			});
+			const result = parseActions(registry, [entry('draft', [{ trigger: 'change', debounce: 100 }])], {
+				triggers,
+			});
+			if (!result.success) throw new Error('the actions do not parse');
+			const actions = result.data;
+
+			await dispatcher.dispatch({ actions, trigger: 'change', context: undefined });
+			await vi.advanceTimersByTimeAsync(100);
+			await dispatcher.dispatch({ actions, trigger: 'change', context: { value: 'B' } });
+			await vi.advanceTimersByTimeAsync(100);
+			gate.release();
+			await vi.advanceTimersByTimeAsync(0);
+
+			expect(seen).toEqual([[undefined, 'B']]);
+		});
+
 		test('not a run that finished, and not one that a cancel aborted', async () => {
 			const held = deferred();
 			const { dispatcher, parse, dispatch, started } = setup(undefined, join);
