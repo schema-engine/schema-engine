@@ -126,7 +126,14 @@ async function visitMounted(container: FormStateContainer, behaviour: FieldFocus
 	}
 
 	if (device === 'unbound-label') {
-		await userEvent.click(find({ text: String(behaviour.element.label) }));
+		const label = find({ text: String(behaviour.element.label) });
+		await mouse('mousePressed', label);
+		await expect
+			.poll(() => document.activeElement, { message: 'the press took focus off the field' })
+			.toBe(document.body);
+		await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+		expect(heard(blur), 'no blur while the press lasts').toBe(0);
+		await mouse('mouseReleased', label);
 		await expect
 			.poll(() => heard(blur), { message: 'a label that focuses nothing is a leave, once its click has settled' })
 			.toBe(1);
