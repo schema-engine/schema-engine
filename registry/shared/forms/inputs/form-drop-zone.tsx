@@ -4,7 +4,7 @@ import { useFormField, combineHandlers } from '@schema-engine/forms-react/hooks'
 import type { DropZoneFieldProps } from './form-drop-zone.types';
 
 export function FormDropZone({ onChange: propsOnChange, onDropChange, ...config }: DropZoneFieldProps) {
-	const { value, error, onChange, fieldProps, required, containerStyles } = useFormField(config, {
+	const { focusProps, value, error, onChange, fieldProps, required, containerStyles } = useFormField(config, {
 		controlled: true,
 	});
 
@@ -19,6 +19,7 @@ export function FormDropZone({ onChange: propsOnChange, onDropChange, ...config 
 
 	return (
 		<FieldGroup
+			focusProps={focusProps}
 			label={config.label || config.name}
 			htmlFor={config.id}
 			hiddenLabel={!config.label}

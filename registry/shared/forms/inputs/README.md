@@ -25,7 +25,7 @@ Each component follows a consistent 3-file pattern:
 
 ## Native and controlled fields
 
-`Input` and `Textarea` render native controls, so they bind with `useFormField(config)` and are uncontrolled: they spread `fieldProps`, take `defaultValue`, and the form reads, writes back and validates the browser's own `validity`. Every field that wraps a Radix, Base UI or react-aria component takes only `value` and `onChange` props, so it binds with `useFormField(config, { controlled: true })`. The array shell reads no value, so a keystroke in a row does not render it.
+`Input` and `Textarea` render native controls, so they bind with `useFormField(config)` and are uncontrolled: they spread `fieldProps`, take `defaultValue`, and the form reads, writes back and validates the browser's own `validity`. Every field that wraps a Radix, Base UI or react-aria component takes only `value` and `onChange` props, so it binds with `useFormField(config, { controlled: true })`. The array shell reads no value, so a keystroke in a row does not render it. Every field spreads the `focusProps` of `useFormField` once, on its root (`FieldGroup` takes them as `focusProps`, `FieldGroupRoot` as its `onFocus` and `onBlur`), never on each control: the root holds the field's controls and the popups it renders, so the form hears one focus and one blur per visit and `validationMode: 'onBlur'` validates when the user leaves the field, not while they tab between two checkboxes or open a select. The element's own `onFocus` and `onBlur` props are called once per visit too.
 
 ## Quick Start
 

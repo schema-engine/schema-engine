@@ -16,12 +16,14 @@ export function FormRadio({
 	onFocus: propsOnFocus,
 	...config
 }: RadioFieldProps) {
-	const { value, error, onChange, onBlur, fieldProps, required, containerStyles } = useFormField(config, {
+	const { focusProps, value, error, onChange, fieldProps, required, containerStyles } = useFormField(config, {
 		controlled: true,
+		onFocus: propsOnFocus,
+		onBlur: propsOnBlur,
 	});
 
 	return (
-		<FieldGroupRoot style={containerStyles}>
+		<FieldGroupRoot style={containerStyles} {...focusProps}>
 			{config.label ? (
 				<FieldLabel htmlFor={config.id} required={required} error={error} className="mb-4">
 					{config.label}
@@ -32,8 +34,6 @@ export function FormRadio({
 					{...fieldProps}
 					value={value || ''}
 					onChange={(val: string) => combineHandlers(onChange, propsOnChange)(String(val))}
-					onBlur={combineHandlers(onBlur, propsOnBlur)}
-					onFocus={propsOnFocus}
 					className={config.orientation === 'horizontal' ? 'flex space-x-4' : 'space-y-2'}
 					autoFocus={config.autoFocus}
 				>

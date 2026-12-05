@@ -12,11 +12,16 @@ const InputSchema = z.extend(BaseFieldSchema, {
 });
 
 function InputField(config: z.output<typeof InputSchema>) {
-	const { defaultValue, error, fieldProps, labelProps, errorProps } = useFormField(config);
+	const { defaultValue, error, fieldProps, focusProps, labelProps, errorProps } = useFormField(config);
 	return (
 		<div>
 			<label {...labelProps}>{config.label}</label>
-			<input {...fieldProps} type={config.inputType ?? 'text'} defaultValue={fieldText(defaultValue)} />
+			<input
+				{...fieldProps}
+				{...focusProps}
+				type={config.inputType ?? 'text'}
+				defaultValue={fieldText(defaultValue)}
+			/>
 			{errorProps && <p {...errorProps}>{error}</p>}
 		</div>
 	);
@@ -28,11 +33,11 @@ const SelectSchema = z.extend(BaseFieldSchema, {
 });
 
 function SelectField(config: z.output<typeof SelectSchema>) {
-	const { defaultValue, fieldProps, labelProps } = useFormField(config);
+	const { defaultValue, fieldProps, focusProps, labelProps } = useFormField(config);
 	return (
 		<div>
 			<label {...labelProps}>{config.label}</label>
-			<select {...fieldProps} defaultValue={fieldText(defaultValue)}>
+			<select {...fieldProps} {...focusProps} defaultValue={fieldText(defaultValue)}>
 				{config.options.map((option) => (
 					<option key={option.value} value={option.value}>
 						{option.label}

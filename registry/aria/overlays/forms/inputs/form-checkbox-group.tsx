@@ -16,8 +16,10 @@ export function FormCheckboxGroup({
 	onFocus: propsOnFocus,
 	...config
 }: CheckboxGroupFieldProps) {
-	const { value, error, onChange, onBlur, fieldProps, required, containerStyles } = useFormField(config, {
+	const { focusProps, value, error, onChange, fieldProps, required, containerStyles } = useFormField(config, {
 		controlled: true,
+		onFocus: propsOnFocus,
+		onBlur: propsOnBlur,
 	});
 
 	const selectedValues = Array.isArray(value) ? value : [];
@@ -29,7 +31,7 @@ export function FormCheckboxGroup({
 	};
 
 	return (
-		<FieldGroupRoot style={containerStyles}>
+		<FieldGroupRoot style={containerStyles} {...focusProps}>
 			{config.label ? (
 				<FieldLabel htmlFor={config.id} required={required} error={error} className="mb-4">
 					{config.label}
@@ -43,8 +45,6 @@ export function FormCheckboxGroup({
 								id={`${config.id}-${option.value}`}
 								isSelected={selectedValues.includes(option.value)}
 								onChange={(checked: boolean) => handleChange(option.value, Boolean(checked))}
-								onBlur={combineHandlers(onBlur, propsOnBlur)}
-								onFocus={propsOnFocus}
 								isDisabled={fieldProps.disabled || option.disabled}
 								autoFocus={config.autoFocus}
 							/>

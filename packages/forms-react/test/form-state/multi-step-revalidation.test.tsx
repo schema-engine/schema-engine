@@ -35,12 +35,12 @@ const config: FormConfig = {
 
 /** @remarks The error is a block above the buttons, so it leaving the page moves Next up, as a real field's error does. */
 function Field() {
-	const { defaultValue, error, fieldProps } = useFormField(config.steps[0].elements![0]);
+	const { defaultValue, error, fieldProps, focusProps } = useFormField(config.steps[0].elements![0]);
 	return (
 		<div>
 			<label>
 				Password
-				<input {...fieldProps} defaultValue={fieldText(defaultValue)} />
+				<input {...fieldProps} {...focusProps} defaultValue={fieldText(defaultValue)} />
 			</label>
 			<p role="alert">{error ?? ''}</p>
 		</div>

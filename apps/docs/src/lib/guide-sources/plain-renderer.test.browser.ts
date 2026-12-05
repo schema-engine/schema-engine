@@ -1,9 +1,28 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
+import type { FormRuntime } from '@schema-engine/forms';
 import { engine } from './engine';
 import { renderForm } from './plain-renderer';
 
-afterEach(() => document.body.replaceChildren());
+const runtimes = vi.hoisted((): unknown[] => []);
+
+/** Keeps the runtime the renderer creates, so a test can listen to the container the renderer reports to. */
+vi.mock('@schema-engine/forms', async (importOriginal) => {
+	const forms = await importOriginal<typeof import('@schema-engine/forms')>();
+	return {
+		...forms,
+		createFormRuntime: (...args: Parameters<typeof forms.createFormRuntime>) => {
+			const runtime = forms.createFormRuntime(...args);
+			runtimes.push(runtime);
+			return runtime;
+		},
+	};
+});
+
+afterEach(() => {
+	document.body.replaceChildren();
+	runtimes.length = 0;
+});
 
 const alerts = () => [...document.querySelectorAll('[role="alert"]')].map((alert) => alert.textContent);
 
@@ -50,6 +69,21 @@ test('an invalid submit shows the issue of each field and focuses the first, and
 	await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
 	expect(onSubmit.mock.calls[0]![0]).toEqual({ name: 'Ada', email: 'ada@example.com' });
 	expect(alerts()).toEqual(['', '']);
+});
+
+test('the focus the form moves to the first invalid field is the program, and the user clicking in is the user', async () => {
+	renderForm(engine, signup, document.body, vi.fn());
+	const { container } = runtimes[0] as FormRuntime;
+	const sources: string[] = [];
+	container.subscribeFieldEvents((event) => {
+		if (event.type === 'focus') sources.push(`${event.path}:${event.source}`);
+	});
+
+	await userEvent.click(document.querySelector('button')!);
+	await expect.poll(() => sources).toEqual(['name:program']);
+
+	await userEvent.click(document.querySelector('[name="email"]')!);
+	expect(sources).toEqual(['name:program', 'email:user']);
 });
 
 test('the cleanup removes the form', () => {

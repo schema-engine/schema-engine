@@ -59,7 +59,7 @@ This renderer draws a text field for each element of the first step, the issue o
 
 1. **Create the runtime** with the engine, the config and a `host`. The host is the part only the renderer can do: here, focusing the first control with an error.
 2. **Draw the elements** from `config.steps`. A real renderer looks each `$type` up in the engine and calls its `render`.
-3. **Forward what the user does** to the container: `setValue(path, value)` when a control changes and `blur(path)` when it loses focus.
+3. **Forward what the user does** to the container: `setValue(path, value)` when a control changes, `focus(path, { source: 'user' })` when focus enters a field (`'program'` when the renderer moved focus itself, as it does to the first invalid field) and `blur(path)` when it leaves it. A field with several controls reports one of each per visit.
 4. **Show what the container reports.** `getSnapshot()` holds the errors, `subscribe` says when they change, and `issueText` turns an issue into the words of the form's formatter.
 5. **Submit and mount.** A submit event calls `runtime.submit()`, and `runtime.mount()` starts the lifecycle. The function it returns is the cleanup.
 
@@ -91,13 +91,26 @@ export function renderForm(
 	const form = document.createElement('form');
 	form.noValidate = true;
 
+	let moving = false;
+	/** @remarks `focus` fires before `focus()` returns, so the flag is up for the listener. */
+	const moveFocus = (control: HTMLElement | null | undefined) => {
+		moving = true;
+		try {
+			control?.focus();
+		} finally {
+			moving = false;
+		}
+	};
+
 	const runtime = createFormRuntime({
 		engine,
 		config,
 		onSubmit,
 		host: {
 			focus: (paths) =>
-				form.querySelector<HTMLElement>(paths.map((path) => `[name="${CSS.escape(path)}"]`).join(','))?.focus(),
+				moveFocus(
+					form.querySelector<HTMLElement>(paths.map((path) => `[name="${CSS.escape(path)}"]`).join(',')),
+				),
 		},
 	});
 	const { container } = runtime;
@@ -108,6 +121,7 @@ export function renderForm(
 		const control = document.createElement('input');
 		control.name = element.name;
 		control.addEventListener('input', () => container.setValue(element.name, control.value));
+		control.addEventListener('focus', () => container.focus(element.name, { source: moving ? 'program' : 'user' }));
 		control.addEventListener('blur', () => container.blur(element.name));
 		const error = document.createElement('p');
 		error.role = 'alert';
