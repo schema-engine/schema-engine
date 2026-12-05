@@ -277,14 +277,18 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 		confirmed: false,
 	});
 
-	/** Whether the form has every row the path names: a field of a removed row may still be in the DOM until React commits, and cannot be entered or left. */
+	/**
+	 * Whether the form has every row the path names: a field of a removed row may still be in the DOM until React commits, and cannot be entered or left.
+	 *
+	 * @remarks A segment is a row index only when the value above it is an array, since a numeric segment under an object is a key (`2026`, `years.2026`).
+	 */
 	const hasRows = (path: string): boolean => {
-		const { rowIds } = container.getSnapshot();
+		const snapshot = container.getSnapshot();
 		const segments = path.split('.');
-		return segments.every(
-			(segment, depth) =>
-				!/^\d+$/.test(segment) || Number(segment) < (rowIds[segments.slice(0, depth).join('.')]?.length ?? 0),
-		);
+		return segments.every((segment, depth) => {
+			const parent = depth === 0 ? undefined : selectValue(snapshot, segments.slice(0, depth).join('.'));
+			return !Array.isArray(parent) || Number(segment) < parent.length;
+		});
 	};
 
 	/**

@@ -705,6 +705,41 @@ describe('a window or tab focus loss', () => {
 	});
 });
 
+describe('a field named by a number', () => {
+	function Year({ name }: { name: string }) {
+		const { focusProps, fieldProps } = useFormField({ $type: 'input', name, id: 'year' }, { controlled: true });
+		return (
+			<div {...focusProps}>
+				<input aria-label="Year" {...fieldProps} />
+			</div>
+		);
+	}
+
+	test.each([
+		['2026', { '2026': '' }],
+		['years.2026', { years: { '2026': '' } }],
+	])('%s is an object key and not a row, so its visit begins and its commit is published', async (name, defaults) => {
+		const container = createTestContainer({ defaults, elements: [{ $type: 'input', name, id: 'year' }] });
+		const events: FormFieldEvent[] = [];
+		container.subscribeFieldEvents((event) => events.push(event));
+		render(
+			<ContainerHarness container={container}>
+				<Year name={name} />
+				<Outside />
+			</ContainerHarness>,
+		);
+
+		await userEvent.click(screen.getByLabelText('Year'));
+		container.setValue(name, 'x');
+		await userEvent.click(screen.getByLabelText('Outside'));
+
+		expect(events).toEqual([
+			{ type: 'focus', path: name, source: 'user' },
+			{ type: 'commit', path: name, value: 'x', previous: '', source: 'user' },
+		]);
+	});
+});
+
 describe('a field that unmounts in the middle of a visit', () => {
 	function Visited({ shown, field }: { shown: boolean; field: ReactNode }) {
 		return shown ? field : null;
