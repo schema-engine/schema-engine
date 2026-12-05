@@ -1,7 +1,8 @@
 import * as z from 'zod/mini';
 import type { FormFetch } from '../../../lib/form-fetch.js';
+import { formDataEntries } from '../../../lib/form-data-entries.js';
 import { asyncRequestKey, asyncValidationCacheFor, type AsyncValidationRequest } from './cache.js';
-import type { AsyncRule, ValidationContext } from '../types.js';
+import { isOwnAsyncPayloadKey, type AsyncRule, type ValidationContext } from '../types.js';
 import { isEmpty } from '../empty.js';
 import { REPORTED_TEXT, ValidationSuperseded, ValidationUnavailable } from '../errors.js';
 
@@ -30,26 +31,23 @@ function resolveDependencies(dependencies: string[] | undefined, context: Valida
 }
 
 /**
- * Creates the validation request payload with value, dependencies, and extra payload.
+ * The request payload: the field's `value`, the resolved `dependsOn` and the rule's `extraPayload`.
+ *
+ * @remarks
+ * `value` and `dependsOn` are the rule's own, so an `extraPayload` key that names them, or a dotted name under them
+ * (keys `validateForm` already refuses), is dropped rather than replace them. `dependsOn` is absent with no
+ * dependency value.
  */
 function createValidationPayload(
 	value: unknown,
 	dependsOn: Record<string, unknown>,
-	extraPayload?: Record<string, unknown>,
+	extraPayload: Record<string, unknown> = {},
 ): Record<string, unknown> {
-	const payload: Record<string, unknown> = {
+	return {
 		value,
+		...(Object.keys(dependsOn).length > 0 && { dependsOn }),
+		...Object.fromEntries(Object.entries(extraPayload).filter(([key]) => !isOwnAsyncPayloadKey(key))),
 	};
-
-	if (Object.keys(dependsOn).length > 0) {
-		payload.dependsOn = dependsOn;
-	}
-
-	if (extraPayload) {
-		Object.assign(payload, extraPayload);
-	}
-
-	return payload;
 }
 
 /** Whether two answers hold the same data, whatever the order of their keys. */
@@ -110,23 +108,15 @@ function handleValidationFailure(ctx: z.core.$RefinementCtx, text: string | unde
 	});
 }
 
-/** The leaves of `data` as `[dotted path, text]` pairs, arrays keyed by index. */
-function* queryEntries(data: unknown, path = ''): Generator<[string, string]> {
-	if (typeof data !== 'object' || data === null) {
-		yield [path, String(data)];
-		return;
-	}
-	for (const [key, item] of Object.entries(data)) yield* queryEntries(item, path ? `${path}.${key}` : key);
-}
-
 /**
- * `url` with `body`, the JSON payload, set in its query: each leaf under its dotted path, so `value=ada` and
- * `dependsOn.email=a@b.c`, replacing a parameter of the same name the URL already has.
+ * `url` with `body`, the JSON payload, set in its query as the entries of {@link formDataEntries}, the form's one
+ * wire format: dotted names for nested keys (`dependsOn.email=a@b.c`), indexed ones for an array of records and a
+ * repeated name for an array of plain values. Each name replaces the parameters of that name the URL already has.
  *
  * @remarks
- * The leaves come from the JSON body, so a `Date` is its ISO text and an `undefined` is dropped; an empty object or
- * array has no leaf and sends nothing. Keys are joined by `.` unescaped, so a dotted dependency reference reads like
- * a nested key. The URL is split by hand rather than parsed with `URL`, which needs a base and would rewrite a
+ * The entries come from the JSON body, so a `Date` is its ISO text, a `File` sends nothing and an `undefined` is
+ * dropped, and then follow the submit body: `true` sends `on`, while `false`, `null`, an empty object and an empty
+ * array send nothing. The URL is split by hand rather than parsed with `URL`, which needs a base and would rewrite a
  * path-relative URL: the path stays as authored, for `fetch` to resolve, while the query the URL already has is
  * re-serialized by `URLSearchParams`. The fragment is dropped, as `fetch` never sends it.
  */
@@ -134,7 +124,9 @@ function withQuery(url: string, body: string): string {
 	const [target] = url.split('#', 1);
 	const queryAt = target.indexOf('?');
 	const params = new URLSearchParams(queryAt === -1 ? '' : target.slice(queryAt + 1));
-	for (const [key, text] of queryEntries(JSON.parse(body))) params.set(key, text);
+	const entries = formDataEntries(JSON.parse(body) as Record<string, unknown>);
+	for (const [name] of entries) params.delete(name);
+	for (const [name, text] of entries) if (typeof text === 'string') params.append(name, text);
 	return `${queryAt === -1 ? target : target.slice(0, queryAt)}?${params}`;
 }
 

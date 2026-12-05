@@ -3,6 +3,7 @@ import { createAsyncValidationHandler } from '../../../src/schemas/validation/as
 import { createValidationContext } from '../../../src/schemas/validation/utils';
 import { globalFetch } from '../../../src/lib/form-fetch';
 import { createDebounceScope } from '../../../src/lib/debounce';
+import { formDataEntries } from '../../../src/lib/form-data-entries';
 import { REPORTED_TEXT, ValidationSuperseded, ValidationUnavailable } from '../../../src/schemas/validation/errors';
 
 const contextWithFetch = (...input: Parameters<typeof createValidationContext>) => ({
@@ -46,7 +47,7 @@ describe('createAsyncValidationHandler HTTP method', () => {
 
 		const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
 		expect(url).toBe(
-			'check?tenant=acme&lang=en&value=42&dependsOn.email=a%40b.c&meta.tags.0=a&meta.tags.1=b&meta.strict=true&when=1970-01-01T00%3A00%3A00.000Z',
+			'check?lang=en&value=42&dependsOn.email=a%40b.c&tenant=acme&meta.tags=a&meta.tags=b&meta.strict=on&when=1970-01-01T00%3A00%3A00.000Z',
 		);
 		expect(init.method).toBe('GET');
 		expect(init.body).toBeUndefined();
@@ -69,15 +70,80 @@ describe('createAsyncValidationHandler HTTP method', () => {
 		]);
 	});
 
-	test('a GET extraPayload value replaces the value, as in the body', async () => {
+	test('a GET query carries the payload as the submit body entries do', async () => {
+		const payload = {
+			address: { street: 'Main', city: 'Rome' },
+			tags: ['a', 'b'],
+			contacts: [{ email: 'a@b.c' }],
+			news: true,
+			ads: false,
+			note: null,
+		};
 		const schema = createAsyncValidationHandler(
-			{ $type: 'async', url: '/api/check', method: 'GET', extraPayload: { value: 'fixed' }, disableCache: true },
+			{ $type: 'async', url: '/api/check?tags=old', method: 'GET', extraPayload: payload, disableCache: true },
+			contextWithFetch(),
+		);
+
+		await schema.parseAsync('ada');
+
+		const query = new URLSearchParams((fetchSpy.mock.calls[0][0] as string).split('?')[1]);
+		expect([...query]).toEqual(formDataEntries({ value: 'ada', ...payload }));
+		expect([...query]).toEqual([
+			['value', 'ada'],
+			['address.street', 'Main'],
+			['address.city', 'Rome'],
+			['tags', 'a'],
+			['tags', 'b'],
+			['contacts.0.email', 'a@b.c'],
+			['news', 'on'],
+		]);
+	});
+
+	test.each(['GET', 'POST'] as const)(
+		'a %s request sends the field value and dependencies, never the extraPayload keys of the same name',
+		async (method) => {
+			const schema = createAsyncValidationHandler(
+				{
+					$type: 'async',
+					url: '/api/check',
+					method,
+					dependencies: ['email'],
+					extraPayload: {
+						value: 'fixed',
+						dependsOn: { email: 'fixed' },
+						'dependsOn.email': 'fixed',
+						tenant: 'acme',
+					},
+					disableCache: true,
+				},
+				contextWithFetch({ values: { email: 'a@b.c' }, fieldPath: 'username' }),
+			);
+
+			await schema.parseAsync('typed');
+
+			const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
+			const sent =
+				method === 'GET'
+					? Object.fromEntries(new URLSearchParams(url.split('?')[1]))
+					: (JSON.parse(init.body as string) as Record<string, unknown>);
+			expect(sent).toEqual(
+				method === 'GET'
+					? { value: 'typed', 'dependsOn.email': 'a@b.c', tenant: 'acme' }
+					: { value: 'typed', dependsOn: { email: 'a@b.c' }, tenant: 'acme' },
+			);
+		},
+	);
+
+	test('an extraPayload dependsOn is not sent when the rule has no dependencies', async () => {
+		const schema = createAsyncValidationHandler(
+			{ $type: 'async', url: '/api/check', extraPayload: { dependsOn: { email: 'fixed' } }, disableCache: true },
 			contextWithFetch(),
 		);
 
 		await schema.parseAsync('typed');
 
-		expect(fetchSpy.mock.calls[0][0]).toBe('/api/check?value=fixed');
+		const [, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
+		expect(init.body).toBe(JSON.stringify({ value: 'typed' }));
 	});
 
 	test('defaults to POST with JSON body', async () => {

@@ -632,6 +632,45 @@ describe('validateFormConfig', () => {
 		]);
 	});
 
+	test.each(['value', 'dependsOn', 'dependsOn.email', 'value.start'])(
+		'rejects an async rule whose extraPayload names %s, a part of the payload the rule sends',
+		(key) => {
+			const field = defineInput({
+				value: anyValue,
+				$type: 'input',
+				schema: z.looseObject({ $type: z.literal('input'), name: z.string() }),
+				metadata: { name: 'Input', category: 'input' },
+				render: () => null,
+			});
+			const engine = createFormEngine({ elements: [field] });
+
+			const result = engine.safeValidateForm({
+				id: 'async-payload',
+				steps: [
+					{
+						id: 'main',
+						title: 'Main',
+						elements: [
+							{
+								$type: 'input',
+								id: 'handle',
+								name: 'handle',
+								rules: [
+									{ $type: 'async', url: '/check', extraPayload: { [key]: 'fixed', tenant: 'acme' } },
+								],
+							},
+						],
+					},
+				],
+			});
+
+			expect(result.success).toBe(false);
+			expect(!result.success && result.issues).toMatchObject([
+				{ path: ['steps', 0, 'elements', 0, 'rules', 0, 'extraPayload', key] },
+			]);
+		},
+	);
+
 	test.each(['__root__', '__proto__', 'constructor', 'address.__private', 'prototype'])(
 		'rejects the reserved field name %s',
 		(name) => {
