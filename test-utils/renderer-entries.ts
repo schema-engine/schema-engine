@@ -1,6 +1,7 @@
-import { spawnSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import { build, type Metafile } from 'esbuild';
 
 /** The entries every renderer package exports, with the same meaning in each (see CONTEXT.md, Renderer entries). */
@@ -75,40 +76,70 @@ try {
 }
 `;
 
-function runConsumer(packageDir: string, script: string, input: { specifier: string; bootstrap?: string }) {
-	const run = spawnSync(process.execPath, ['--input-type=module', '--eval', script], {
-		cwd: packageDir,
-		env: { ...process.env, CONSUMER_IMPORT: JSON.stringify(input) },
-		encoding: 'utf8',
-	});
-	if (run.status !== 0) {
-		throw new Error(`The consumer process for '${input.specifier}' exited with ${run.status}:\n${run.stderr}`);
+const execFileAsync = promisify(execFile);
+
+async function runConsumer(
+	packageDir: string,
+	script: string,
+	input: { specifier: string; bootstrap?: string },
+): Promise<ConsumerImportResult> {
+	let stdout: string;
+	try {
+		({ stdout } = await execFileAsync(process.execPath, ['--input-type=module', '--eval', script], {
+			cwd: packageDir,
+			env: { ...process.env, CONSUMER_IMPORT: JSON.stringify(input) },
+			encoding: 'utf8',
+		}));
+	} catch (error) {
+		const { code, stderr } = error as { code?: number | string; stderr?: string };
+		throw new Error(`The consumer process for '${input.specifier}' exited with ${code}:\n${stderr}`, {
+			cause: error,
+		});
 	}
-	return JSON.parse(run.stdout.trim().split('\n').at(-1) ?? '') as ConsumerImportResult;
+	return JSON.parse(stdout.trim().split('\n').at(-1) ?? '') as ConsumerImportResult;
+}
+
+/** Runs one fresh process per specifier, all at once, and keys each result by its specifier. */
+async function runConsumers(
+	packageDir: string,
+	script: string,
+	specifiers: readonly string[],
+	bootstrap?: string,
+): Promise<Record<string, ConsumerImportResult>> {
+	const results = await Promise.all(
+		specifiers.map((specifier) => runConsumer(packageDir, script, { specifier, bootstrap })),
+	);
+	return Object.fromEntries(specifiers.map((specifier, index) => [specifier, results[index]!]));
 }
 
 /**
- * Imports a specifier the way a consumer does, in a fresh `node` process with `packageDir` as the working directory.
+ * Imports each specifier the way a consumer does, every one in its own fresh `node` process with `packageDir` as the working directory, and all of them at once.
  *
  * @param packageDir - A package folder, whose own name Node resolves through the package's `exports`, so the import loads `dist`
- * @param specifier - What the consumer writes, such as `@schema-engine/forms-react/primitives`
+ * @param specifiers - What the consumer writes, such as `@schema-engine/forms-react/primitives`
  * @param options.bootstrap - A module to import first, such as a renderer's server runtime
+ * @returns The result of each specifier, by specifier
  *
  * @remarks
  * No tsconfig `paths` and no vitest alias take part, so a subpath the exports map dropped fails here although a source alias
- * would still find it. It needs the built `dist`.
+ * would still find it. It needs the built `dist`. Each entry keeps its own process so one cannot load what another needs, and
+ * the processes start together, in a `beforeAll`: a cold process that loads the whole `dist` takes seconds under load, so
+ * starting them one after another inside tests with a 5 second limit timed out.
  */
-export function consumerImport(
+export function consumerImports(
 	packageDir: string,
-	specifier: string,
+	specifiers: readonly string[],
 	options: { readonly bootstrap?: string } = {},
-): ConsumerImportResult {
-	return runConsumer(packageDir, CONSUMER_IMPORT_SCRIPT, { specifier, bootstrap: options.bootstrap });
+): Promise<Record<string, ConsumerImportResult>> {
+	return runConsumers(packageDir, CONSUMER_IMPORT_SCRIPT, specifiers, options.bootstrap);
 }
 
-/** Resolves a specifier the way a consumer does, in a fresh process; `exports` holds the one `file:` URL it resolves to. */
-export function consumerResolve(packageDir: string, specifier: string): ConsumerImportResult {
-	return runConsumer(packageDir, CONSUMER_RESOLVE_SCRIPT, { specifier });
+/** Resolves each specifier the way a consumer does, each in a fresh process and all at once; `exports` holds the one `file:` URL it resolves to. */
+export function consumerResolves(
+	packageDir: string,
+	specifiers: readonly string[],
+): Promise<Record<string, ConsumerImportResult>> {
+	return runConsumers(packageDir, CONSUMER_RESOLVE_SCRIPT, specifiers);
 }
 
 /** The output of a bundle of a published entry. */
