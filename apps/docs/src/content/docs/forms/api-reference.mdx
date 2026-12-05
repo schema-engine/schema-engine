@@ -168,7 +168,7 @@ engine.describeViewCatalog();
 `defineForm` with a literal config returns a `NormalizedFormConfig` carrying the values type its elements declare
 (`ValuesOf`), and `FormValues` when the config is not a literal. `validateForm(json, { values })` binds the application's
 Standard Schema: the form parses every submission with it after the schema derived from the form, and the values
-type is its output. `submissionSchema(config)` is that derived schema, with `~standard.jsonSchema` (its `input()` and `output()` throw for a value schema that has no JSON Schema) and a `partial` for `defaultValues`. `DefaultValuesOf<TValues>`, exported with `ValuesOf`, is the type of `defaultValues`: the values type with every key optional at every depth and an empty value allowed in place of any leaf field. The rows of a list are as the values type has them: an optional scalar row may be empty, and the rows of a field whose declared value is a list (a checkbox group) may not.
+type is its output. `submissionSchema(config)` is that derived schema, with `~standard.jsonSchema` (its `input()` and `output()` throw for a value schema that has no JSON Schema) and a `partial` that `defaultValues`, and then the values the form starts with, are checked against. `DefaultValuesOf<TValues>`, exported with `ValuesOf`, is the type of `defaultValues`: the values type with every key optional at every depth and an empty value allowed in place of any leaf field. The rows of a list are as the values type has them: an optional scalar row may be empty, and the rows of a field whose declared value is a list (a checkbox group) may not.
 `safeValidateForm` runs the same validation and returns a result instead:
 
 ```ts
