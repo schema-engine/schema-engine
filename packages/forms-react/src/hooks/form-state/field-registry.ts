@@ -94,9 +94,10 @@ export interface FieldRegistry {
 	 * active element is the browser telling the element the window lost focus, so the visit goes on and coming back is no second
 	 * focus. Any other event with no `relatedTarget`, whose target is no longer active, is focus going nowhere.
 	 *
-	 * A next element that is none, the body or outside the document ends the visit at once, unless the user is pressing a label whose control is inside
-	 * the field's `root`: the browser moves focus to nothing on the press and back to the control when it ends, so the leave waits for the
-	 * press to finish and is dropped if focus comes back to the field. Any other element
+	 * A next element that is none, the body or outside the document ends the visit at once, unless the user is pressing inside the field's
+	 * `root` or on a label whose control is inside it: the browser moves focus to nothing on the press and, for a label, back to the control
+	 * when its click is handled, so the leave waits for the press to settle (one task after its click, or at the next `pointerdown`,
+	 * `keydown`, `focusin` or window blur) and is dropped if focus comes back to the field. Any other element
 	 * receives a `focusin` that decides whether it is still the field's, so the visit is left to that event: a
 	 * move between two controls of the field, or into a popup it renders in a portal, is not a blur. A blur
 	 * the form never heard the focus of, as when a control took focus before the form hydrated, is still a visit
@@ -224,9 +225,10 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 	let settling: { readonly listener: FieldVisitListener } | undefined;
 	let claimed: { readonly path: string; readonly event: Event; readonly listener: FieldVisitListener } | undefined;
 	let listening: Document | undefined;
-	/** The label under the pointer while it is pressed, and the visit whose leave waits for the press to end. */
-	let pressedLabel: HTMLLabelElement | undefined;
+	/** The press in progress, and the visit whose leave waits for it to settle. */
+	let press: { readonly path: readonly EventTarget[]; readonly label: HTMLLabelElement | undefined } | undefined;
 	let held: Visit | undefined;
+	let clickTimer: ReturnType<typeof setTimeout> | undefined;
 	/** The shadow roots a focus was claimed in, which hear the `focusin` of a move inside them that never reaches the document. */
 	const shadowRoots = new Set<ShadowRoot>();
 	let settled: Event | undefined;
@@ -367,6 +369,7 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 		if (event === settled) return;
 		settled = event;
 		if (!isActive(event.target)) return;
+		press = undefined;
 		held = undefined;
 		const claim = claimed?.event === event ? claimed : undefined;
 		claimed = undefined;
@@ -384,40 +387,61 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 	const stopListening = (): void => {
 		listening?.removeEventListener('focusin', settleFocus);
 		listening?.removeEventListener('pointerdown', pressStart, true);
-		listening?.removeEventListener('pointerup', pressEnd, true);
-		listening?.removeEventListener('pointercancel', pressEnd, true);
+		listening?.removeEventListener('click', pressClicked, true);
+		listening?.removeEventListener('keydown', settlePress, true);
+		listening?.defaultView?.removeEventListener('blur', settlePress);
 		shadowRoots.forEach((root) => root.removeEventListener('focusin', settleFocus));
 		shadowRoots.clear();
+		clearTimeout(clickTimer);
+		clickTimer = undefined;
 		listening = undefined;
-		pressedLabel = undefined;
+		press = undefined;
 		held = undefined;
 	};
 
-	/** Whether the press in progress is on a label whose control is inside `root`, the field's own. */
-	const isLabelOfField = (root: Element): boolean => {
-		const control = pressedLabel?.control;
-		return !!control && root.contains(control);
+	/**
+	 * Whether the press in progress is on the field: a press inside `root`, or on a label whose control is inside it.
+	 *
+	 * @remarks `root.contains` does not cross a shadow boundary, so a label whose control is in another tree than the root is not the field's. The press is looked up in its composed path, which does cross it.
+	 */
+	const isPressOfField = (root: Element): boolean => {
+		const control = press?.label?.control;
+		return !!press && (press.path.includes(root) || (!!control && root.contains(control)));
 	};
 
 	/**
-	 * Remembers the label a press starts on, since the browser takes focus off the field for as long as it lasts.
+	 * Starts a press, after settling the one before it.
 	 *
-	 * @remarks The target is the first label of the event's path, which is the one inside the shadow root the press happened in.
+	 * @remarks The browser takes focus off the field for as long as a press on a part that cannot take focus lasts, such as a label, and a label's activation gives it back to its control. The label is the first one of the event's composed path, which is the one inside the shadow root the press happened in.
 	 */
 	const pressStart = (event: Event): void => {
-		pressedLabel = event.composedPath().find(isLabel);
+		settlePress();
+		press = { path: event.composedPath(), label: event.composedPath().find(isLabel) };
 	};
 
 	/**
-	 * Ends the press once its click has run, which is after the label has given focus back to its control, and leaves the field if that did not happen.
+	 * Settles the press one task after its click, since a handler of the click may still move focus before the label's activation does.
+	 *
+	 * @remarks The click is heard in the capture phase, before the label's activation, so the task that follows it is after the control has been given focus back.
 	 */
-	const pressEnd = (): void => {
-		setTimeout(() => {
-			pressedLabel = undefined;
-			const waiting = held;
-			held = undefined;
-			if (waiting && visit === waiting) leave(waiting);
-		});
+	const pressClicked = (): void => {
+		clearTimeout(clickTimer);
+		clickTimer = setTimeout(settlePress);
+	};
+
+	/**
+	 * Settles the press, and leaves the field if the leave it held back is still waiting.
+	 *
+	 * @remarks
+	 * A press settles one task after its click, or earlier at the next `pointerdown`, `keydown`, `focusin` or window blur, as the press of Radiant UI's `FocusWithinController` does. No timer settles it: a press that gets no click, as a touch that turns into a scroll, keeps the visit open until one of those, and `pointerup` does not end it, since on a touch screen it comes before the mouse events of the tap. Focus coming back to the field is a `focusin`, which drops the leave through `settleFocus`.
+	 */
+	const settlePress = (): void => {
+		clearTimeout(clickTimer);
+		clickTimer = undefined;
+		press = undefined;
+		const waiting = held;
+		held = undefined;
+		if (waiting && visit === waiting) leave(waiting);
 	};
 
 	/** The fields that are mounted now, by the object that is each one's identity. */
@@ -484,8 +508,9 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 			listening = document;
 			document.addEventListener('focusin', settleFocus);
 			document.addEventListener('pointerdown', pressStart, true);
-			document.addEventListener('pointerup', pressEnd, true);
-			document.addEventListener('pointercancel', pressEnd, true);
+			document.addEventListener('click', pressClicked, true);
+			document.addEventListener('keydown', settlePress, true);
+			document.defaultView?.addEventListener('blur', settlePress);
 			enterFocusedField(document);
 			return () => {
 				if (listening !== document) return;
@@ -551,7 +576,7 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 			if (next === null && target instanceof Node && activeIn(target) === target) return;
 			const document = next instanceof Node ? next.ownerDocument : null;
 			const stays = document !== null && next instanceof Node && next.isConnected && next !== document.body;
-			if (!stays && visit && isLabelOfField(root)) {
+			if (!stays && visit && isPressOfField(root)) {
 				held = visit;
 				return;
 			}
