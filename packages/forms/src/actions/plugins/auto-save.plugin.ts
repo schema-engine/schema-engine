@@ -1,5 +1,6 @@
 import * as z from 'zod/mini';
 import { isAbortError } from '@schema-engine/actions';
+import { inStorageOrder } from './storage-order.js';
 import type { BuilderActionRuntimeContext, BuilderActionRegistration, BuilderActionConfig } from '../../types/index.js';
 
 /**
@@ -11,7 +12,8 @@ export interface AutoSaveStorage {
 	 *
 	 * @remarks
 	 * `options.signal` aborts when a newer save of the same entry supersedes this one, or when the form is reset, so a
-	 * remote save can stop early. A storage that ignores it is still safe: the next save starts only after this one settled.
+	 * remote save can stop early. A storage that ignores it is still safe: the next save, and the removal of the draft by a
+	 * reset, start only after this one settled.
 	 * A save that stops because of the signal may reject with an `AbortError`, as `fetch` does: the action rethrows it, so
 	 * the dispatcher reports the run as cancelled, and it reaches neither `onError` nor the failed results.
 	 */
@@ -99,7 +101,9 @@ export function autoSavePlugin(
 				);
 			}
 
-			await storage.save(storageKey, dataToSave, { signal: context.signal });
+			await inStorageOrder(storage, storageKey, () =>
+				storage.save(storageKey, dataToSave, { signal: context.signal }),
+			);
 
 			if (config.onSave) {
 				await config.onSave(dataToSave, context);

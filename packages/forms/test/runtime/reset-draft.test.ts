@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import type { AutoSaveStorage } from '@/actions/plugins/auto-save.plugin';
 import { setup } from './lifecycle-fixture';
 
 describe('a reset after submit leaves no draft', () => {
@@ -26,6 +27,37 @@ describe('a reset after submit leaves no draft', () => {
 
 		expect(runtime.container.getSnapshot().generation).toBe(1);
 		expect(runtime.container.getValue('name')).toBe('Ada');
+		expect(memory.has('autosave_lifecycle')).toBe(false);
+	});
+
+	test('a save still writing when the reset removes the draft finishes before the removal, so the draft stays removed', async () => {
+		const memory = new Map<string, unknown>();
+		const storage: AutoSaveStorage = {
+			save: (key, data) =>
+				new Promise<void>((resolve) => {
+					setTimeout(() => {
+						memory.set(key, data);
+						resolve();
+					}, 1000);
+				}),
+			load: (key) => memory.get(key) ?? null,
+			remove: (key) => void memory.delete(key),
+		};
+		const { runtime } = setup({
+			actions: [
+				{ $type: 'auto_save', id: 'draft', triggers: [{ trigger: 'form_change', debounce: 800 }] },
+				{ $type: 'reset', id: 'clear', triggers: ['form_submit_success'] },
+			],
+			defaults: { name: 'Ada', contacts: [{ email: 'a' }] },
+			storage,
+		});
+		runtime.container.setValue('name', 'Grace');
+
+		const outcome = runtime.submit();
+		await vi.advanceTimersByTimeAsync(5000);
+
+		expect(await outcome).toBe('submitted');
+		expect(runtime.container.getSnapshot().generation).toBe(1);
 		expect(memory.has('autosave_lifecycle')).toBe(false);
 	});
 });
