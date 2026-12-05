@@ -100,7 +100,7 @@ Form-level keys: `view` (a registered recipe, optional for a one-step form), `va
 
 ## Constraints
 
-A constraint is `{ field, operator, value, $type }` on an element, where `field` names a sibling (resolved from where the element is rendered, so inside `contacts.0.email` it means `contacts.0.<field>`).
+A constraint is `{ field, operator, value, $type }` on an element. `field` resolves against the carrying element: a bare name is a sibling in its parent (inside `contacts.0.email` it means `contacts.0.<field>`, inside group `address` it means `address.<field>`), a dotted name is a path from the root, and `$.name` anchors at the root, the one way a group or row child names a top-level field. `validateForm` warns once for a source where the form declares no field, and refuses a `value` the source's value schema could never hold (`equals: 'true'` on a checkbox, an option a select lacks).
 
 - `operator`, each with one meaning; items compare strictly (`1` is not `'1'`) and each `not_` operator is the exact opposite of its positive one, so an absent source value holds for `not_equals`, `not_in` and `not_contains`:
     - `equals`, `not_equals`: same kind as the source; two lists are equal when they hold the same items in any order. No one-item unwrap: on a checkbox group or multiple select use `contains`.
@@ -108,7 +108,8 @@ A constraint is `{ field, operator, value, $type }` on an element, where `field`
     - `contains`, `not_contains`: source text (substring) or list (item), `value` one item. A list `value` is refused, naming `in`.
     - `contains_any`, `contains_all`: source list, `value` a list. `contains_any: []` never holds, `contains_all: []` always does.
     - `greater_than`, `less_than`: numbers, or text that reads as one; `is_empty`, `is_not_empty`: `undefined`, `null`, `''`, `[]`.
-    - `validateForm` refuses an operator that does not read the kind the source field's registration says it holds (`equals: 'x'` or `in` on a list field, `contains_any` on a one-value field).
+    - `equals`/`not_equals` take an item, `null` or a list of items; comparisons a number or numeric text; a `value` no source could match (an object) is refused.
+    - `validateForm` refuses an operator that does not read the kind the source field's registration says it holds (`equals: 'x'` or `in` on a list field, `contains_any` on a one-value field, `contains` on a number field).
 - `$type`: `show`, `hide`, `enable`, `disable`, `require`.
 
 A hidden or disabled field, and every field of a skipped step, takes no part: it is never validated and is left out of the submitted values. A step takes `show` and `hide` constraints on fields of earlier steps. A renderer never evaluates constraints itself: it reads them from the container (`selectFieldState(snapshot, path)` gives `hidden`, `disabled` and `required`).

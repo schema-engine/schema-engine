@@ -12,12 +12,12 @@ A constraint makes one field depend on another: it names a source field, a compa
 
 Put `constraints` on an element. Each constraint has four keys:
 
-| Key        | Meaning                                                                                                   |
-| ---------- | --------------------------------------------------------------------------------------------------------- |
-| `field`    | The source field, by name. A bare name is resolved next to the declaring field. A dotted name is absolute |
-| `operator` | How to compare the source field's value with `value`                                                      |
-| `value`    | What to compare against. Ignored by `is_empty` and `is_not_empty`                                         |
-| `$type`    | The effect to apply to this field when the comparison holds                                               |
+| Key        | Meaning                                                                                                                                                                         |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `field`    | The source field, by name. A bare name is a sibling, a dotted name is a path from the root, `$.` anchors at the root: see [Which field `field` names](#which-field-field-names) |
+| `operator` | How to compare the source field's value with `value`                                                                                                                            |
+| `value`    | What to compare against. Ignored by `is_empty` and `is_not_empty`                                                                                                               |
+| `$type`    | The effect to apply to this field when the comparison holds                                                                                                                     |
 
 The example is a support request. The order number is shown only for an order question and is required there:
 
@@ -52,34 +52,34 @@ export const supportRequest = engine.defineForm({
 
 Each operator has one meaning. What it reads of the source field, and the kind of `value` it takes, are fixed:
 
-| Operator                    | Source value | `value`       | Holds when                                                                                                                                      |
-| --------------------------- | ------------ | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `equals`                    | any          | the same kind | The two are strictly equal. Two lists are equal when they hold the same items, in any order                                                     |
-| `not_equals`                | any          | the same kind | `equals` does not hold                                                                                                                          |
-| `in`                        | one value    | a list        | The source value is one of the list                                                                                                             |
-| `not_in`                    | one value    | a list        | `in` does not hold                                                                                                                              |
-| `contains`                  | text or list | one value     | The source text contains `value` as a substring, or the source list holds `value` as an item                                                    |
-| `not_contains`              | text or list | one value     | `contains` does not hold                                                                                                                        |
-| `contains_any`              | list         | a list        | The source list holds at least one item of `value`                                                                                              |
-| `contains_all`              | list         | a list        | The source list holds every item of `value`                                                                                                     |
-| `greater_than`, `less_than` | a number     | a number      | The source number is greater, or less, than `value`. Text that reads as a number counts as one                                                  |
-| `is_empty`                  | any          | none          | The source value is `undefined`, `null`, `''` or `[]`. Text of only whitespace is not empty here, though the `required` rule counts it as empty |
-| `is_not_empty`              | any          | none          | `is_empty` does not hold                                                                                                                        |
+| Operator                    | Source value | `value`                            | Holds when                                                                                                                                      |
+| --------------------------- | ------------ | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `equals`                    | any          | an item, `null` or a list of items | The two are strictly equal. Two lists are equal when they hold the same items, in any order                                                     |
+| `not_equals`                | any          | an item, `null` or a list of items | `equals` does not hold                                                                                                                          |
+| `in`                        | one value    | a list                             | The source value is one of the list                                                                                                             |
+| `not_in`                    | one value    | a list                             | `in` does not hold                                                                                                                              |
+| `contains`                  | text or list | an item                            | The source text contains `value` as a substring, or the source list holds `value` as an item                                                    |
+| `not_contains`              | text or list | an item                            | `contains` does not hold                                                                                                                        |
+| `contains_any`              | list         | a list                             | The source list holds at least one item of `value`                                                                                              |
+| `contains_all`              | list         | a list                             | The source list holds every item of `value`                                                                                                     |
+| `greater_than`, `less_than` | a number     | a number                           | The source number is greater, or less, than `value`. Text that reads as a number counts as one, on either side                                  |
+| `is_empty`                  | any          | none                               | The source value is `undefined`, `null`, `''` or `[]`. Text of only whitespace is not empty here, though the `required` rule counts it as empty |
+| `is_not_empty`              | any          | none                               | `is_empty` does not hold                                                                                                                        |
 
-A list item, and the `value` of `contains`, is text, a number or a boolean. The operators follow SQL, Postgres arrays and MongoDB: `in` is SQL `IN`, `contains_any` is the Postgres `&&` overlap, `contains_all` is the Postgres `@>` and MongoDB `$all`.
+An item is text, a number or a boolean: an item of a list `value`, and the `value` of `contains`. A `value` no source could match, such as an object, is refused. The operators follow SQL, Postgres arrays and MongoDB: `in` is SQL `IN`, `contains_any` is the Postgres `&&` overlap, `contains_all` is the Postgres `@>` and MongoDB `$all`.
 
 The rules at the edges:
 
 - **Items compare strictly.** `1` is not `'1'` for any operator, as for `equals`. `contains` on text needs text on both sides, so `contains: '2'` does not hold for the number `123`.
-- **Each `not_` operator is the opposite of its positive operator**, for every source value. So an absent source value (`undefined` or `null`, such as a field not filled yet) holds for `not_equals`, `not_in` and `not_contains`, and for no positive operator except `is_empty`. SQL would answer unknown there; a constraint answers yes or no, and the complement keeps a `show` and a `hide` with opposite operators from both failing at once. Use `is_empty` to test for an absent value.
-- **An operator reads only its own kind of source value.** `in` against a list, `contains_any` or `contains_all` against text or one value, and `contains` against a number or an object do not hold, and their `not_` operators do.
+- **Each `not_` operator is the opposite of its positive operator**, for every source value. So an absent source value (`undefined` or `null`, such as a field not filled yet) holds for `not_equals`, `not_in` and `not_contains`, and for no positive operator except `is_empty` and `equals: null` (which holds for `null`, not for `undefined`). SQL would answer unknown there; a constraint answers yes or no, and the complement keeps a `show` and a `hide` with opposite operators from both failing at once. Use `is_empty` to test for an absent value.
+- **An operator reads only its own kind of source value.** `in` against a list, `contains_any` or `contains_all` against text or one value, and `contains` against a number or an object do not hold; `not_in` and `not_contains` do.
 - **Empty lists follow set logic.** `in: []` and `contains_any: []` never hold, and `contains_all: []` holds for every list.
 - **Two lists are equal as multisets.** They hold the same items the same number of times, so `['a', 'a']` does not equal `['a']`, and equal lists always have the same length. A choice field never repeats an option, so for its value this is the same as set equality; to compare as sets, write `contains_all` both ways.
 - **A comparison needs numbers.** An empty field, a list or a boolean is not a number, so `greater_than` and `less_than` do not hold for it.
 
 ## Lists
 
-A checkbox group and a multiple select hold a list of the chosen options, and an array of rows holds a list of rows. Ask what such a list holds with `contains`, `contains_any` or `contains_all`, and compare it whole with `equals` and a list:
+A checkbox group and a multiple select hold a list of the chosen options, and an array of one field per row holds a list of its values. Ask what such a list holds with `contains`, `contains_any` or `contains_all`, and compare it whole with `equals` and a list. An array whose rows are objects holds a list of objects, which no item matches: ask it only `is_empty` or `is_not_empty`.
 
 ```ts title="interests.ts"
 const interests = {
@@ -101,7 +101,9 @@ const club = {
 
 The club field shows while sports is chosen, whatever else is. `contains_any: ['sports', 'art']` would show it for either, `contains_all: ['sports', 'music']` only for both, and `equals: ['music', 'sports']` only for exactly those two.
 
-`validateForm` refuses a constraint whose operator does not read the kind of value its source field holds, when the field's registration says it: `equals` with one value, `in`, `not_in` and the comparisons on a list field, and `contains_any`, `contains_all` and `equals` with a list on a one-value field. The issue is at the constraint's `operator` and names the operator to use. It also refuses a `value` of the wrong kind for its operator, such as `in` with one value or `contains` with a list, at the constraint's `value`.
+`validateForm` refuses a constraint whose operator does not read the kind of value its source field holds, when the field's registration says it: `equals` and `not_equals` with one value, `in`, `not_in` and the comparisons on a list field; `contains_any`, `contains_all`, and `equals` and `not_equals` with a list, on a one-value field; and `contains` and `not_contains` on a number or boolean field. The issue is at the constraint's `operator` and names the operator to use. It also refuses a `value` of the wrong kind for its operator, such as `in` with one value or `contains` with a list, at the constraint's `value`.
+
+Last, it refuses a `value` the source field could never hold, checked against the field's own value schema (the registration's `value`, as the [submission schema](/docs/forms/form-state) reads it): `equals: 'true'` on a checkbox, which holds `true` or `false`, or `in: ['golf']` on a select with no `golf` option. `equals` and `not_equals` check the value, `in` and `not_in` each item, and on a list field `contains`, `contains_any` and `contains_all` each item; `contains` on a text field takes text. `''` and `null` always pass, since an optional field may hold them. A field whose value schema cannot answer (it throws, or validates asynchronously) is not checked. The issue is at the `value`, or at the item, and names the operator and the field.
 
 ## Migrating from 0.7
 
@@ -113,7 +115,14 @@ The operators changed meaning in 0.8, so that each has one:
 | `not_contains: ['admin']` (is not one of)                   | `not_in: ['admin']`            |
 | `equals: 'sports'` on a checkbox group holding `['sports']` | `contains: 'sports'`           |
 
-`validateForm` refuses the first two forms, and the third on a field whose registration says it holds a list, so none changes meaning in silence. Three edge results changed too: `not_contains` now holds for an absent source value, `contains` no longer reads a number as text, and `greater_than` no longer holds for an empty field (`''` was read as `0`).
+`validateForm` refuses the first two forms, and the third on a field whose registration says it holds a list. One change it cannot catch, since `contains` is valid on a list field: 0.7 read a one-item list as its item, so `contains: 'sp'` held for `['sports']` as a substring, and now asks for the item `'sp'`. Check `contains` on list fields for a substring.
+
+Edge results that changed:
+
+- `not_contains` holds for an object source value (it did not), and checks a source list of any length item by item (a list of two or more items never matched before).
+- `contains` no longer reads a number as text, so `contains: '2'` does not hold for `123`.
+- `greater_than` and `less_than` no longer read `''`, `null`, `[]` or `false` as `0`, so `less_than: 18` no longer holds for an empty field.
+- `equals: {...}`, `greater_than: 'abc'` and other values no source could match are refused.
 
 ## Effects
 
@@ -156,9 +165,19 @@ With the topic `billing` the order number is hidden, so the submission holds onl
 
 A step takes `constraints` too, restricted to `show` and `hide`: enabling, disabling and requiring apply to a field, not a step. A step that its constraints hide is skipped by the wizard, and its fields are absent from the submission. The first step has no earlier step to depend on, so it takes none, and a step's constraints may name only fields of earlier steps. See [Wizard](/docs/forms/wizard#define-the-steps).
 
-## Inside containers
+## Which field `field` names
 
-A bare `field` is resolved from the declaring field: inside the row `contacts.0.email`, a constraint on `accountType` reads `contacts.0.accountType`, so a rule authored once applies to each row on its own row. A dotted name such as `billing.country` is absolute from the form root and means the same field wherever it is written. Cross-field validation rules resolve names the same way.
+`field` resolves against the element that carries the constraint, by three rules:
+
+| `field`           | Resolves to                                                                   | Written on `address.city` | Written on `contacts.0.email` |
+| ----------------- | ----------------------------------------------------------------------------- | ------------------------- | ----------------------------- |
+| `country` (bare)  | A sibling: the field of that name next to the carrying element, in its parent | `address.country`         | `contacts.0.country`          |
+| `billing.country` | A path from the form root, since it has a dot                                 | `billing.country`         | `billing.country`             |
+| `$.country`       | The root anchor: the path after `$.`, from the form root                      | `country`                 | `country`                     |
+
+A rule authored once in an array row applies to each row on its own row. A bare name never leaves the parent, so a top-level element reaches a field inside the group `address` only by its dotted path, `address.country`, and a field inside a group or a row reaches a top-level field only with the anchor: `$.country`. `$` is the root in JSONPath, and no field may be named `$`. Cross-field validation rules (`relate`) resolve names the same way.
+
+`validateForm` logs a warning, once per form, for a constraint whose `field` resolves to a path where the form declares no field: such a constraint reads no value. It is a warning and not an issue, since a host may render a field the config does not declare, such as one drawn with React's `useFormField`. On a step, where a constraint reads only fields of earlier steps, it is an issue.
 
 ## Where to go next
 
