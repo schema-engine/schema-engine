@@ -301,7 +301,7 @@ const creditCard = {
 const engine = createFormEngine({ validations: [creditCard] });
 ```
 
-`category` decides what the rule does with an empty value: a `string` or `date` rule, like `creditCard`, skips it as the [format rules](#phone-inputs) do, and a rule of any other category (`number`, `boolean`, `array`, `generic`, `cross-field`) is checked against every value, empty ones included.
+`category` decides what the rule does with an empty value: a `string` or `date` rule, like `creditCard`, skips it as the format rules above do, and a rule of any other category (`number`, `boolean`, `array`, `generic`, `cross-field`) is checked against every value, empty ones included.
 
 ### Several Validations
 
