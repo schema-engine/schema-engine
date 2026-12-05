@@ -81,6 +81,7 @@ The catalogue and the engine's formatter give these texts:
 
 - The shown error of every field, and each entry of its `all` list.
 - Warnings, with the same function. A warning never blocks.
+- Rules an element adds, which are worded like the author's own. `input-otp` adds `{ $type: 'minLength', id: 'complete-code', value: length }` unless the author wrote a `minLength` rule, so a partly filled 6-slot code reports `{ type: 'minLength', ruleId: 'complete-code', params: { minLength: 6 } }`. Its `message` is the element's `incompleteMessage`, when set. The transform that adds it is `withCompleteCodeRule` of `@schema-engine/forms/default-elements`, for an OTP schema of your own.
 - Submission failures, as issues of the form itself: the `path` is `FORM_ROOT` and the `source` is `submission`.
 
 ## Where to read the text

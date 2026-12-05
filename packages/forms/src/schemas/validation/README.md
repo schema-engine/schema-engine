@@ -167,8 +167,8 @@ const only = createValidationRegistry([postalCode]);
 | ----------- | ---------------------------------------------- | ------------------------------------------------------- | -------------------------------------------------------------------- |
 | `required`  | `message?`                                     | Field is required; whitespace-only text is empty        | `z.refine(...)`                                                      |
 | `email`     | `pattern?: string, message?`                   | Valid email address, optionally restricted by a regex   | `z.email(...).check(z.regex(...))`                                   |
-| `minLength` | `value: number, trim?: boolean, message?`      | Minimum string length, trimmed first when `trim` is set | `z.string().check(z.minLength(...))`, or `z.refine(...)` with `trim` |
-| `maxLength` | `value: number, trim?: boolean, message?`      | Maximum string length, trimmed first when `trim` is set | `z.string().check(z.maxLength(...))`, or `z.refine(...)` with `trim` |
+| `minLength` | `value: int >= 0, trim?: boolean, message?`    | Minimum string length, trimmed first when `trim` is set | `z.string().check(z.minLength(...))`, or `z.refine(...)` with `trim` |
+| `maxLength` | `value: int >= 0, trim?: boolean, message?`    | Maximum string length, trimmed first when `trim` is set | `z.string().check(z.maxLength(...))`, or `z.refine(...)` with `trim` |
 | `pattern`   | `value: string, message?`                      | Regex pattern match                                     | `z.string().check(z.regex(...))`                                     |
 | `url`       | `protocol?: regex, hostname?: regex, message?` | URL matching the optional protocol and hostname regexes | `z.url({ protocol, hostname })`                                      |
 | `uuid`      | `version?: v1-v5, message?`                    | UUID, optionally restricted to a version                | `z.uuid({ version })`                                                |
@@ -182,10 +182,10 @@ const only = createValidationRegistry([postalCode]);
 
 ### Array Validations
 
-| Type       | Parameters                | Description          | Zod Mini implementation                |
-| ---------- | ------------------------- | -------------------- | -------------------------------------- |
-| `minItems` | `value: number, message?` | Minimum array length | `z.array(...).check(z.minLength(...))` |
-| `maxItems` | `value: number, message?` | Maximum array length | `z.array(...).check(z.maxLength(...))` |
+| Type       | Parameters                  | Description          | Zod Mini implementation                |
+| ---------- | --------------------------- | -------------------- | -------------------------------------- |
+| `minItems` | `value: int >= 0, message?` | Minimum array length | `z.array(...).check(z.minLength(...))` |
+| `maxItems` | `value: int >= 0, message?` | Maximum array length | `z.array(...).check(z.maxLength(...))` |
 
 ### Network & Format Validations
 
@@ -205,11 +205,11 @@ const only = createValidationRegistry([postalCode]);
 
 ### Date & Time Validations
 
-| Type       | Parameters                              | Description             |
-| ---------- | --------------------------------------- | ----------------------- |
-| `datetime` | `precision?, offset?, local?, message?` | ISO datetime validation |
-| `date`     | `message?`                              | Date validation         |
-| `time`     | `precision?, message?`                  | Time validation         |
+| Type       | Parameters                                         | Description             |
+| ---------- | -------------------------------------------------- | ----------------------- |
+| `datetime` | `precision?: int >= -1, offset?, local?, message?` | ISO datetime validation |
+| `date`     | `message?`                                         | Date validation         |
+| `time`     | `precision?: int >= -1, message?`                  | Time validation         |
 
 ### Cross-Field Validation
 
@@ -231,9 +231,9 @@ The assertion table and reference scoping are under
 
 ### Async Validation
 
-| Type    | Parameters                                                                                                               | Description            |
-| ------- | ------------------------------------------------------------------------------------------------------------------------ | ---------------------- |
-| `async` | `url, method?, headers?, extraPayload?, expectedResponse?, dependencies?, debounce?, cacheTTL?, disableCache?, message?` | Server-side validation |
+| Type    | Parameters                                                                                                                                 | Description            |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------- |
+| `async` | `url, method?, headers?, extraPayload?, expectedResponse?, dependencies?, debounce?: ms >= 0, cacheTTL?: ms >= 0, disableCache?, message?` | Server-side validation |
 
 ```typescript
 {

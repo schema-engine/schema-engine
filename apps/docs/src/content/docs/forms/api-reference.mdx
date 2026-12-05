@@ -107,6 +107,8 @@ normalized children, not authoring JSON. `defineInput` also applies the registry
 
 `@schema-engine/forms/default-elements` holds the contract of each of the 18 default elements (`input`, `textarea`, `number`, `select`, `checkbox`, `checkbox-group`, `switch`, `radio`, `slider`, `combobox`, `drop-zone`, `fieldSet`, `input-otp`, `phone-input`, `masked-input`, `arrayElements`, `submit` and `submission-alert`): its schema (`CheckboxFieldConfigSchema`), the types and the `xFieldValue` declaration that go with it, and the contract itself (`CheckboxElementContract`). A contract is a registration without `render` and `validations`, the part of an element that belongs to one renderer, so every renderer of an element agrees on its schema and on the value its control writes. `defaultElementContracts` is the registry of all of them, built with `createRegistry` and `duplicates: 'error'`. The value of `select`, `combobox`, `radio` and `checkbox-group` holds only options that are not `disabled`, and a list of them holds each option once, so a control that writes a disabled option or a repeat fails the submission with `valueMismatch`.
 
+A count in a contract is a whole number: `input-otp` `length`, `arrayElements` `minItems` and `maxItems`, `textarea` `rows` and `cols`, `drop-zone` `maxFiles`, `maxSize` and `minSize` (bytes) and `select` `size`; a fraction, or a number below the least that makes sense (1, or 0 for `minItems` and the sizes), fails the form config. The `step` of `number` and `slider` is above 0. Their values hold to the `min`, `max` and `step` they declare, as a native number or range input does: the step grid starts at `min`, else at a `number`'s numeric `defaultValue` (the input's `value` attribute), else at 0, and allows the rounding of a decimal step (0.3 is on a step of 0.1). A `number` without `step` checks none. The value of `input-otp` is at most `length` characters, and its schema adds the complete-code rule ([Issue text](/docs/forms/issue-text#what-gets-formatted)). The `autoDismiss` of `submission-alert` is in milliseconds: a success alert hides after it, 0 keeps it, and an error or submitting alert never hides by itself.
+
 A renderer binds `render` to a contract. For one element, spread the contract into `defineInput`, which checks `render` against the schema output as it does for any element:
 
 ```ts
@@ -189,7 +191,7 @@ for the paths and a copy-pasteable example.
 
 Use `io: 'input'` for authoring input (where defaulted fields are optional) or
 `io: 'output'` for parsed output. Every generator defaults to `'input'`, since the export describes
-what authors write. An element whose schema pipes a transform (Radiant's `input-otp`) has no
+what authors write. An element whose schema pipes a transform (`input-otp`) has no
 JSON Schema for its output side, so `io: 'output'` throws for an engine that registers one.
 
 `target` is a Standard JSON Schema name, one of `'draft-2020-12'` (the default), `'draft-07'`, `'draft-04'` and

@@ -1,10 +1,10 @@
 import * as z from 'zod/mini';
 import { BaseFieldSchema } from '../schemas/base-field.js';
-import type { BaseValidationRule } from '../schemas/validation/types.js';
+import type { BaseValidationRule, MinLengthRule } from '../schemas/validation/types.js';
 import { defineInputContract } from './define-contract.js';
 
 export const InputOTPFieldExtensionSchema = z.object({
-	length: z.optional(z._default(z.number().check(z.positive()), 6)),
+	length: z.optional(z._default(z.int().check(z.positive()), 6)),
 	autoFocus: z.optional(z.boolean()),
 	pattern: z.optional(z._default(z.enum(['numeric', 'alphanumeric']), 'numeric')),
 	disabled: z.optional(z.boolean()),
@@ -12,24 +12,27 @@ export const InputOTPFieldExtensionSchema = z.object({
 });
 
 /**
- * Adds an exact-length rule when the author wrote no length or pattern rule.
+ * Adds the complete-code rule, `{ $type: 'minLength', id: 'complete-code', value: length }`, when the author wrote no
+ * `minLength` rule of their own. The schema of `input-otp` runs it; a schema of your own for an OTP
+ * element can pipe into it the same way.
  *
  * @remarks
- * The code is the filled slots joined, so one with a gap is a shorter string and would
- * otherwise pass as complete. A `pattern` rather than `minLength` because it also holds the
- * code to exactly `length` characters. Format rules skip an empty value, so an empty optional
- * code stays valid and `required` still rejects it. `incompleteMessage` replaces the default text.
+ * The code is the filled slots joined, so one with a gap is a shorter string and would otherwise pass as complete.
+ * A longer code is no partial code but a broken control, which the value declaration refuses. The rule is worded
+ * like any other: its issue is `{ type: 'minLength', ruleId: 'complete-code', params: { minLength } }` for the
+ * engine's `formatIssue`, and `incompleteMessage` is its `message`, the author's own text. `minLength` skips an empty
+ * value, so an empty optional code stays valid and `required` still rejects it.
  */
-function withCompleteCodeRule<T extends { length?: number; incompleteMessage?: string; rules?: BaseValidationRule[] }>(
-	config: T,
-): T {
-	const length = config.length ?? 6;
-	if (config.rules?.some((rule) => ['minLength', 'maxLength', 'pattern'].includes(rule.$type))) return config;
-	const complete = {
-		$type: 'pattern',
-		value: `^.{${length}}$`,
-		message: config.incompleteMessage ?? `Enter all ${length} characters`,
-	} as const;
+export function withCompleteCodeRule<
+	T extends { length?: number; incompleteMessage?: string; rules?: BaseValidationRule[] },
+>(config: T): T {
+	if (config.rules?.some((rule) => rule.$type === 'minLength')) return config;
+	const complete: MinLengthRule = {
+		$type: 'minLength',
+		id: 'complete-code',
+		value: config.length ?? 6,
+		...(config.incompleteMessage === undefined ? {} : { message: config.incompleteMessage }),
+	};
 	return { ...config, rules: [...(config.rules ?? []), complete] };
 }
 
@@ -44,8 +47,9 @@ export const InputOTPFieldConfigSchema = z.pipe(
 export type InputOTPFieldExtension = z.infer<typeof InputOTPFieldExtensionSchema>;
 export type InputOTPFieldConfig = z.infer<typeof InputOTPFieldConfigSchema>;
 
-/** The value an OTP field writes: the code typed so far. */
-export const inputOTPFieldValue = () => z.string();
+/** The value an OTP field writes: the code typed so far, at most `length` characters. */
+export const inputOTPFieldValue = (config: Pick<InputOTPFieldConfig, 'length'>) =>
+	z.string().check(z.maxLength(config.length ?? 6));
 
 /** The contract of the `input-otp` element: what every renderer of it agrees on. */
 export const InputOTPElementContract = defineInputContract({

@@ -150,18 +150,18 @@ export const usernameRule = {
 } satisfies AsyncRule;
 ```
 
-| Property           | Type       | Description                                                           |
-| ------------------ | ---------- | --------------------------------------------------------------------- |
-| `url`              | `string`   | API endpoint for validation                                           |
-| `method`           | `string`   | `GET`, `POST` (default), `PUT`, `PATCH` or `DELETE`                   |
-| `headers`          | `object`   | Optional HTTP headers                                                 |
-| `extraPayload`     | `object`   | Extra request fields. `value` and `dependsOn` are added automatically |
-| `expectedResponse` | `object`   | The response body that means the value is valid                       |
-| `dependencies`     | `string[]` | Fields that trigger re-validation when they change                    |
-| `debounce`         | `number`   | Delay in ms before the request is made                                |
-| `cacheTTL`         | `number`   | Oldest cached answer the rule reads, in ms (default: 5 minutes)       |
-| `disableCache`     | `boolean`  | Turn the cache off (default: false)                                   |
-| `message`          | `string`   | The text to show when the server says the value is not valid          |
+| Property           | Type       | Description                                                            |
+| ------------------ | ---------- | ---------------------------------------------------------------------- |
+| `url`              | `string`   | API endpoint for validation                                            |
+| `method`           | `string`   | `GET`, `POST` (default), `PUT`, `PATCH` or `DELETE`                    |
+| `headers`          | `object`   | Optional HTTP headers                                                  |
+| `extraPayload`     | `object`   | Extra request fields. `value` and `dependsOn` are added automatically  |
+| `expectedResponse` | `object`   | The response body that means the value is valid                        |
+| `dependencies`     | `string[]` | Fields that trigger re-validation when they change                     |
+| `debounce`         | `number`   | Delay in ms before the request is made (0 or more)                     |
+| `cacheTTL`         | `number`   | Oldest cached answer the rule reads, in ms, 0 or more (default: 5 min) |
+| `disableCache`     | `boolean`  | Turn the cache off (default: false)                                    |
+| `message`          | `string`   | The text to show when the server says the value is not valid           |
 
 The request goes through the engine's `fetch`. A server that validates form configs it did not write should not let the author choose the address: see [Server use](/docs/forms/engine#server-use).
 

@@ -94,6 +94,8 @@ An empty value passes every rule except `required`, so `email` on an optional fi
 | `minItems` | `value` | has at least `value` items |
 | `maxItems` | `value` | has at most `value` items  |
 
+A count is a whole number: the `value` of `minLength`, `maxLength`, `minItems` and `maxItems` is 0 or more, and a fraction or a negative number fails the form config.
+
 ### Network and encodings
 
 | `$type`  | Options                                                             | Holds when the value                               |
@@ -112,6 +114,8 @@ An empty value passes every rule except `required`, so `email` on an optional fi
 | `datetime` | `precision`, `offset`, `local` | is an ISO 8601 datetime |
 | `date`     |                                | is an ISO 8601 date     |
 | `time`     | `precision`                    | is an ISO 8601 time     |
+
+`precision` is the number of digits after the seconds, a whole number; -1 leaves out the seconds.
 
 ### Rules that read other things
 

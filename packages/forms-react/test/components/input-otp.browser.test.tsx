@@ -35,11 +35,16 @@ async function incompleteCodeError(element: Record<string, unknown>) {
 		registry: createDefaultValidationRegistry(),
 		debounceScope: createDebounceScope(),
 	});
-	return issues.code?.[0]?.message;
+	return issues.code?.[0];
 }
 
-test('headless validation rejects an incomplete code and accepts an empty or complete one', async () => {
-	expect(await incompleteCodeError(code)).toBe('Enter all 6 characters');
+test('headless validation rejects an incomplete code, for the issue formatter to word, and accepts an empty or complete one', async () => {
+	expect(await incompleteCodeError(code)).toEqual({
+		type: 'minLength',
+		ruleId: 'complete-code',
+		params: { minLength: 6 },
+		severity: 'error',
+	});
 
 	const config = configWith(code);
 	const check = async (value: string) =>
@@ -56,17 +61,29 @@ test('headless validation rejects an incomplete code and accepts an empty or com
 });
 
 test('the incomplete-code message is configurable and an authored length rule replaces the default', async () => {
-	expect(await incompleteCodeError({ ...code, incompleteMessage: 'Finish the code' })).toBe('Finish the code');
+	expect((await incompleteCodeError({ ...code, incompleteMessage: 'Finish the code' }))?.message).toBe(
+		'Finish the code',
+	);
 	expect(
 		await incompleteCodeError({ ...code, rules: [{ $type: 'minLength', value: 2, message: 'Too short' }] }),
 	).toBeUndefined();
 });
 
-test('the React OTP shows the incomplete-code error on submit', async () => {
-	render(<FormRenderer config={configWith(code)} engine={engine} />);
+test('the React OTP shows the incomplete-code error on submit, worded by the issue formatter', async () => {
+	render(
+		<FormRenderer
+			config={configWith(code)}
+			engine={engine}
+			formatIssue={(issue) =>
+				issue.type === 'minLength' && 'ruleId' in issue && issue.ruleId === 'complete-code'
+					? `The code needs ${String(issue.params?.minLength)} characters`
+					: ''
+			}
+		/>,
+	);
 
 	await userEvent.type(screen.getByRole('textbox'), '123');
 	await userEvent.click(screen.getByRole('button', { name: /submit/i }));
 
-	expect(await screen.findByText('Enter all 6 characters')).toBeTruthy();
+	expect(await screen.findByText('The code needs 6 characters')).toBeTruthy();
 });

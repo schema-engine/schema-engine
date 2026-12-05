@@ -5,8 +5,16 @@ import { defineStaticContract } from './define-contract.js';
 export const SubmissionAlertExtensionSchema = z.object({
 	/** Which submission states to show the alert for */
 	showOn: z.optional(z.array(z.enum(['idle', 'submitting', 'success', 'error']))),
-	/** Auto-dismiss after ms (0 = never) */
-	autoDismiss: z.optional(z.number()),
+	autoDismiss: z.optional(
+		z
+			.number()
+			.check(
+				z.gte(0),
+				z.describe(
+					'Milliseconds the success alert stays before it hides; 0 keeps it. An error or submitting alert never hides by itself.',
+				),
+			),
+	),
 	/** Custom success message */
 	successMessage: z.optional(z.string()),
 	/** Custom error message */

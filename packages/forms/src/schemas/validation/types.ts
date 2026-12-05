@@ -61,14 +61,14 @@ const trimField = z.optional(
 
 export const MinLengthRuleSchema = z.object({
 	$type: z.literal('minLength'),
-	value: z.number(),
+	value: z.int().check(z.gte(0)),
 	trim: trimField,
 	...ruleFields,
 });
 
 export const MaxLengthRuleSchema = z.object({
 	$type: z.literal('maxLength'),
-	value: z.number(),
+	value: z.int().check(z.gte(0)),
 	trim: trimField,
 	...ruleFields,
 });
@@ -171,19 +171,19 @@ export const MaxRuleSchema = z.object({
 
 export const MinItemsRuleSchema = z.object({
 	$type: z.literal('minItems'),
-	value: z.number(),
+	value: z.int().check(z.gte(0)),
 	...ruleFields,
 });
 
 export const MaxItemsRuleSchema = z.object({
 	$type: z.literal('maxItems'),
-	value: z.number(),
+	value: z.int().check(z.gte(0)),
 	...ruleFields,
 });
 
 export const DateTimeRuleSchema = z.object({
 	$type: z.literal('datetime'),
-	precision: z.optional(z.number()),
+	precision: z.optional(z.int().check(z.gte(-1))),
 	offset: z.optional(z.boolean()),
 	local: z.optional(z.boolean()),
 	...ruleFields,
@@ -196,7 +196,7 @@ export const DateRuleSchema = z.object({
 
 export const TimeRuleSchema = z.object({
 	$type: z.literal('time'),
-	precision: z.optional(z.number()),
+	precision: z.optional(z.int().check(z.gte(-1))),
 	...ruleFields,
 });
 
@@ -216,8 +216,8 @@ export const AsyncRuleSchema = z.object({
 	),
 	...ruleFields,
 	dependencies: z.optional(z.array(z.string())),
-	debounce: z.optional(z.number()),
-	cacheTTL: z.optional(z.number()),
+	debounce: z.optional(z.number().check(z.gte(0))),
+	cacheTTL: z.optional(z.number().check(z.gte(0))),
 	disableCache: z.optional(z.boolean()),
 });
 
