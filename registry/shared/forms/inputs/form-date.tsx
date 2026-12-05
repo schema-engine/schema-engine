@@ -9,12 +9,15 @@ export function FormDate({
 	onFocus: propsOnFocus,
 	...config
 }: DateFieldProps) {
-	const { value, error, onChange, onBlur, fieldProps, required, containerStyles } = useFormField(config, {
+	const { focusProps, value, error, onChange, fieldProps, required, containerStyles } = useFormField(config, {
 		controlled: true,
+		onFocus: propsOnFocus,
+		onBlur: propsOnBlur,
 	});
 
 	return (
 		<FieldGroup
+			focusProps={focusProps}
 			label={config.label || config.name}
 			htmlFor={config.id}
 			hiddenLabel={!config.label}
@@ -32,8 +35,6 @@ export function FormDate({
 				min={config.min}
 				max={config.max}
 				onChange={combineHandlers(onChange, propsOnChange)}
-				onBlur={combineHandlers(onBlur, propsOnBlur)}
-				onFocus={propsOnFocus}
 				autoFocus={config.autoFocus}
 				aria-invalid={error ? true : undefined}
 			/>

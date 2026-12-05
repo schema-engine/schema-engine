@@ -19,12 +19,35 @@ export type FieldBinding =
 	{ readonly mode: 'controlled' } | { readonly mode: 'uncontrolled'; readonly rendered: unknown };
 
 /**
+ * What a field tells its application about a visit: its `onFocus` and `onBlur` options, which the registry calls after the form has heard.
+ *
+ * @remarks The object is the field's identity: one per field, the same while the field's path changes with its row, so the registry follows the field to its new path.
+ */
+export interface FieldVisitListener {
+	onFocus: () => void;
+	onBlur: () => void;
+}
+
+/**
  * The controls of a form by field path, which `setFocus` and a failed submit move focus to, and the only
  * module that reads a native control, writes it back and reports what the browser says about it.
  */
 export interface FieldRegistry {
 	/**
-	 * Records a control of `path`; returns the function that removes that control.
+	 * Starts listening to the `focusin` of `document` for the form, which is the one listener it has; returns the function that stops it.
+	 *
+	 * @remarks
+	 * It is installed when the form mounts, before any focus, so the first focus of a form whose React root is
+	 * the document itself is settled too: a listener added during the dispatch of an event on the document is
+	 * not run for that event. A field that already holds focus when the form mounts (an `autoFocus` control,
+	 * focused while React committed) is entered then, since no event of it will be heard, unless the container already
+	 * has that visit, which the application then is not told of again. Stopping drops the open visit without telling
+	 * the form or its fields, which are gone with it. Calling it again for the same registry
+	 * replaces the earlier listening, so a mount that StrictMode repeats is safe.
+	 */
+	mount(document: Document): () => void;
+	/**
+	 * Records a control of `path`, of the field that `listener` identifies; returns the function that removes that control.
 	 *
 	 * @remarks
 	 * An uncontrolled native control that differs from the value React rendered it with was changed by the
@@ -33,15 +56,40 @@ export interface FieldRegistry {
 	 * field that has been edited since. Every native control reports its validity on attach and withdraws it
 	 * when it leaves, unless another control of the path remains.
 	 */
-	register(path: string, element: HTMLElement, binding: FieldBinding): () => void;
+	register(path: string, element: HTMLElement, binding: FieldBinding, listener: FieldVisitListener): () => void;
 	/** Writes what the user did to `element` into the container and reports its validity. */
 	change(path: string, element: HTMLElement): void;
-	/** Reports the validity of the controls of `path`, then marks the path blurred. */
-	blur(path: string): void;
+	/**
+	 * Says that the focus event `event` was heard by the field at `path`, and that the field is where focus is now.
+	 *
+	 * @remarks
+	 * The registry is the one owner of which field React is in, so a field never decides on its own whether it
+	 * was entered or left. `event` is the native `focusin` React handled, and the registry settles it when it
+	 * reaches the document, after every field it bubbled through has claimed it: an event nobody claimed went to
+	 * an element that is no field's. A move to another field leaves the one before (`blur`, and the field's
+	 * `onBlur`) and then enters the next (`focus`, `onFocus`), so the form always hears them in that order. The
+	 * source of the focus is `'program'` while the registry itself is moving focus (`focus`, `focusFirst`,
+	 * `focusWithin`), and `'user'` otherwise. An event that is not about the element focused when it reaches the
+	 * document is stale, as when an ancestor's `onFocus` moved focus on before the event got there, and settles
+	 * nothing.
+	 */
+	claim(path: string, event: Event, listener: FieldVisitListener): void;
+	/**
+	 * Says that focus left an element of the field at `path` for `next`, as the field's blur event reports it.
+	 *
+	 * @remarks
+	 * A `next` that is none, the body or outside the document ends the visit at once. Any other element
+	 * receives a `focusin` that decides whether it is still the field's, so the visit is left to that event: a
+	 * move between two controls of the field, or into a popup it renders in a portal, is not a blur. A blur
+	 * the form never heard the focus of, as when a control took focus before the form hydrated, is still a visit
+	 * the form learns the end of.
+	 */
+	release(path: string, next: EventTarget | null, listener: FieldVisitListener): void;
 	/** Reports the validity of the native controls of `path`. */
 	reportNative(path: string): void;
 	/** Whether something is registered for `path`, and whether any of it is an input, select or textarea. */
 	inspect(path: string): { registered: boolean; native: boolean };
+	/** Moves focus to the control of the field at `path`. */
 	focus(path: string): void;
 	/** Focuses the first control, in document order, of the fields at `paths` or below them, so an error on an array reaches its rows. */
 	focusFirst(paths: readonly string[]): void;
@@ -52,17 +100,33 @@ export interface FieldRegistry {
 interface Registration {
 	readonly element: HTMLElement;
 	readonly binding: FieldBinding;
+	readonly listener: FieldVisitListener;
 }
 
-function focusFirstInDocument(elements: readonly HTMLElement[]): void {
-	elements
+/**
+ * The field React is in, and whether the form has heard it: a blur can be the first the form hears of a visit that began before it hydrated.
+ *
+ * @remarks
+ * `path` is where the field is now: the field reports it with each event it hears, since a row operation by code moves the field with its row.
+ * A visit the form heard follows the form's: it is over once the container has no visit, which a reset or a row operation that
+ * removes the field's row ends without any blur. `confirmed` is whether the container's visit has been seen open, since a `focus`
+ * issued from a listener opens it only when the delivery it came from is over.
+ */
+interface Visit {
+	path: string;
+	readonly listener: FieldVisitListener;
+	readonly entered: boolean;
+	confirmed: boolean;
+}
+
+function firstInDocument(elements: readonly HTMLElement[]): HTMLElement | undefined {
+	return elements
 		.filter((element) => element.isConnected)
 		.reduce<HTMLElement | undefined>(
 			(first, element) =>
 				first && !(first.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_PRECEDING) ? first : element,
 			undefined,
-		)
-		?.focus();
+		);
 }
 
 function nativeControls(registrations: readonly Registration[]): NativeControl[] {
@@ -100,6 +164,12 @@ function readFactSafely(control: NativeControl, path: string) {
  */
 export function createFieldRegistry(container: FormStateContainer): FieldRegistry {
 	const controls = new Map<string, Registration[]>();
+	let moving = false;
+	let visit: Visit | undefined;
+	let dropped: FieldVisitListener | undefined;
+	let settling: { readonly listener: FieldVisitListener } | undefined;
+	let claimed: { readonly path: string; readonly event: Event; readonly listener: FieldVisitListener } | undefined;
+	let listening: Document | undefined;
 	let unsubscribe: (() => void) | undefined;
 	let lastRowIds = container.getSnapshot().rowIds;
 
@@ -109,11 +179,126 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 			.filter((key) => key === path || key.startsWith(`${path}.`))
 			.flatMap((key) => current(key) ?? []);
 
+	/**
+	 * The one way the registry moves focus, so the focus event it causes is reported with the source `'program'`.
+	 *
+	 * @remarks The browser dispatches the focus events before `focus()` returns, so the flag is up when the field's handler runs.
+	 */
+	const moveFocus = (element: HTMLElement | undefined): void => {
+		if (!element) return;
+		moving = true;
+		try {
+			element.focus();
+		} finally {
+			moving = false;
+		}
+	};
+
 	const reportNative = (path: string): void => {
 		const natives = nativeControls(controls.get(path) ?? []);
 		if (natives.length === 0) return;
 		const fact = natives.map((control) => readFactSafely(control, path)).find((candidate) => candidate !== null);
 		container.reportNative({ [path]: fact ?? null });
+	};
+
+	/**
+	 * Ends the visit: reports the validity of the field's controls, then that focus left it, and tells the application.
+	 */
+	const leave = ({ path, listener }: Visit): void => {
+		if (visit?.path === path) visit = undefined;
+		reportNative(path);
+		container.blur(path);
+		listener.onBlur();
+	};
+
+	/** Whether the form has every row the path names: a field of a removed row may still be in the DOM until React commits, and cannot be entered or left. */
+	const hasRows = (path: string): boolean => {
+		const { rowIds } = container.getSnapshot();
+		const segments = path.split('.');
+		return segments.every(
+			(segment, depth) =>
+				!/^\d+$/.test(segment) || Number(segment) < (rowIds[segments.slice(0, depth).join('.')]?.length ?? 0),
+		);
+	};
+
+	/**
+	 * Enters the field at `path`: the container hears the focus, then the field's application.
+	 *
+	 * @remarks
+	 * A field whose row is gone is not entered: its input can still hold focus until React commits the removal, and the container refuses a path with no row.
+	 * A `recovered` visit is one the container already has, as when the form's effects run twice and the first run entered the field, so the application is not told of it again.
+	 */
+	const enter = (path: string, listener: FieldVisitListener, recovered = false): void => {
+		if (!hasRows(path)) return;
+		dropped = undefined;
+		const entered: Visit = { path, listener, entered: true, confirmed: false };
+		visit = entered;
+		if (recovered && container.getFocusedPath() === path) {
+			entered.confirmed = true;
+			return;
+		}
+		container.focus(path, { source: moving ? 'program' : 'user' });
+		entered.confirmed = container.getFocusedPath() !== undefined;
+		listener.onFocus();
+	};
+
+	/**
+	 * Drops the visit the container no longer has, without a blur: the field was left by a reset or a row operation, not by the user, and its path may name another field now.
+	 *
+	 * @remarks The container is the one owner of the visit, so a visit it was seen to open and has none of any more is over. A visit it has not opened yet is waiting for the delivery that queued it. The field of a dropped visit is remembered until the next field is entered, so its own blur, which can still arrive while its input is in the DOM, is not a visit.
+	 */
+	const followContainer = (): void => {
+		if (!visit?.entered) return;
+		if (container.getFocusedPath() !== undefined) visit.confirmed = true;
+		else if (visit.confirmed) {
+			dropped = visit.listener;
+			visit = undefined;
+		}
+	};
+
+	/**
+	 * Enters the field that holds focus now, if one does.
+	 *
+	 * @remarks
+	 * A focus React handled while it committed has been claimed by its field already, through the `focusProps` root that contains the element, which is the field whatever controls it registered. A focus that happened before React did anything, as the browser's own `autofocus` of server-rendered HTML does, made no event to hear, so the field is the one whose registered control holds it.
+	 */
+	const enterFocusedField = (document: Document): void => {
+		const active = document.activeElement;
+		if (visit || !active || active === document.body) return;
+		if (claimed?.event.target === active) return enter(claimed.path, claimed.listener, true);
+		const holders = Array.from(controls.entries()).flatMap(([path, registrations]) =>
+			registrations
+				.filter(({ element }) => element.contains(active))
+				.map(({ element, listener }) => ({ path, element, listener })),
+		);
+		const holder = holders.find(({ element }) => element === active) ?? holders[0];
+		if (holder) enter(holder.path, holder.listener, true);
+	};
+
+	/**
+	 * Decides where focus went, once every field it bubbled through has had its say.
+	 *
+	 * @remarks
+	 * The event is stale when its target is no longer the focused element, because a handler moved focus before the event reached the document: the move has settled, or will, with its own event.
+	 * That holds again after the field left is told, since its `onBlur` is application code that can move focus too: the field focus was moving to is then not entered, and the move that was made is the settled one. The field that was claimed was never entered, so its own blur during that move is not a visit either.
+	 */
+	const settleFocus = (event: Event): void => {
+		if (event.target !== listening?.activeElement) return;
+		const claim = claimed?.event === event ? claimed : undefined;
+		claimed = undefined;
+		followContainer();
+		settling = claim;
+		try {
+			if (visit && visit.path !== claim?.path) leave(visit);
+		} finally {
+			settling = undefined;
+		}
+		if (claim && !visit?.entered && event.target === listening?.activeElement) enter(claim.path, claim.listener);
+	};
+
+	/** Follows the field to the path it reports, when it is the one the visit is in. */
+	const follow = (path: string, listener: FieldVisitListener): void => {
+		if (visit?.listener === listener) visit.path = path;
 	};
 
 	const writeBack = (): void => {
@@ -143,8 +328,21 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 	};
 
 	return {
-		register(path, element, binding) {
-			const registration: Registration = { element, binding };
+		mount(document) {
+			listening?.removeEventListener('focusin', settleFocus);
+			listening = document;
+			document.addEventListener('focusin', settleFocus);
+			enterFocusedField(document);
+			return () => {
+				if (listening !== document) return;
+				document.removeEventListener('focusin', settleFocus);
+				listening = undefined;
+				visit = undefined;
+				dropped = undefined;
+			};
+		},
+		register(path, element, binding, listener) {
+			const registration: Registration = { element, binding, listener };
 			controls.set(path, [...(controls.get(path) ?? []), registration]);
 			if (!unsubscribe) {
 				lastRowIds = container.getSnapshot().rowIds;
@@ -153,6 +351,7 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 			if (binding.mode === 'uncontrolled' && isNativeControl(element)) settle(path, element, binding.rendered);
 			reportNative(path);
 			return () => {
+				followContainer();
 				const remaining = (controls.get(path) ?? []).filter((control) => control !== registration);
 				if (remaining.length > 0) controls.set(path, remaining);
 				else controls.delete(path);
@@ -170,9 +369,20 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 			container.setValue(path, readControl(element, selectValue(container.getSnapshot(), path)));
 			reportNative(path);
 		},
-		blur(path) {
-			reportNative(path);
-			container.blur(path);
+		claim(path, event, listener) {
+			follow(path, listener);
+			claimed = { path, event, listener };
+		},
+		release(path, next, listener) {
+			followContainer();
+			follow(path, listener);
+			if (settling?.listener === listener) return;
+			if (visit ? visit.path !== path : dropped === listener) return;
+			const document = next instanceof Node ? next.ownerDocument : null;
+			const stays = document !== null && next instanceof Node && next.isConnected && next !== document.body;
+			if (!stays) return leave(visit ?? { path, listener, entered: false, confirmed: false });
+			if (visit) return;
+			visit = { path, listener, entered: false, confirmed: false };
 		},
 		reportNative,
 		inspect(path) {
@@ -180,13 +390,13 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 			return { registered: registrations.length > 0, native: nativeControls(registrations).length > 0 };
 		},
 		focus(path) {
-			current(path)?.focus();
+			moveFocus(current(path));
 		},
 		focusFirst(paths) {
-			focusFirstInDocument(paths.flatMap(within));
+			moveFocus(firstInDocument(paths.flatMap(within)));
 		},
 		focusWithin(path) {
-			focusFirstInDocument(within(path));
+			moveFocus(firstInDocument(within(path)));
 		},
 	};
 }

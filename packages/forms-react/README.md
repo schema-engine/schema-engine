@@ -21,11 +21,11 @@ import { fieldText, useFormField } from '@schema-engine/forms-react/hooks';
 const TextSchema = z.extend(BaseFieldSchema, { $type: z.literal('text') });
 
 function TextField(config: z.output<typeof TextSchema>) {
-	const { defaultValue, error, fieldProps, labelProps, errorProps } = useFormField(config);
+	const { defaultValue, error, fieldProps, focusProps, labelProps, errorProps } = useFormField(config);
 	return (
 		<div>
 			<label {...labelProps}>{config.label}</label>
-			<input {...fieldProps} defaultValue={fieldText(defaultValue)} />
+			<input {...fieldProps} {...focusProps} defaultValue={fieldText(defaultValue)} />
 			{errorProps && <p {...errorProps}>{error}</p>}
 		</div>
 	);

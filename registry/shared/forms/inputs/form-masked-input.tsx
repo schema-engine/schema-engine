@@ -10,12 +10,15 @@ export function FormMaskedInput({
 	...config
 }: MaskedInputFieldProps) {
 	const { formState } = useFormContext();
-	const { value, error, onChange, onBlur, fieldProps, required, containerStyles } = useFormField(config, {
+	const { focusProps, value, error, onChange, fieldProps, required, containerStyles } = useFormField(config, {
 		controlled: true,
+		onFocus: propsOnFocus,
+		onBlur: propsOnBlur,
 	});
 
 	return (
 		<FieldGroup
+			focusProps={focusProps}
 			label={config.label || config.name}
 			htmlFor={config.id}
 			hiddenLabel={!config.label}
@@ -36,8 +39,6 @@ export function FormMaskedInput({
 				inputMode={config.inputMode}
 				defaultMaskValue={fieldText(value)}
 				onAccept={combineHandlers(onChange, propsOnChange)}
-				onBlur={combineHandlers(onBlur, propsOnBlur)}
-				onFocus={propsOnFocus}
 			/>
 		</FieldGroup>
 	);
