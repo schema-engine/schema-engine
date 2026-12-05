@@ -66,8 +66,7 @@ function setup(
 		extra: {
 			lane?: string;
 			signal?: AbortSignal;
-			accept?: (item: { trigger: string }) => boolean;
-			decline?: (item: { trigger: string }) => boolean;
+			accept?: (item: { trigger: string }) => boolean | 'supersede';
 		} = {},
 	) => dispatcher.dispatch({ actions, trigger, context, ...extra });
 	return { dispatcher, parse, dispatch, log, started };
@@ -644,7 +643,7 @@ describe('flush and cancel', () => {
 	});
 });
 
-describe('decline', () => {
+describe("accept answering 'supersede'", () => {
 	beforeEach(() => {
 		vi.useFakeTimers();
 	});
@@ -652,36 +651,48 @@ describe('decline', () => {
 		vi.useRealTimers();
 	});
 
-	test('a declined item runs nothing, and ends the pending run of the value it replaces in its lane', async () => {
+	test('runs nothing and ends the pending run of the value it replaces in its lane', async () => {
 		const { parse, dispatch, started } = setup();
 		const actions = parse(entry('draft', [{ trigger: 'commit', debounce: 300 }]));
 
 		await dispatch(actions, 'commit', { value: 'a' }, { lane: 'x' });
 		await vi.advanceTimersByTimeAsync(100);
-		expect(await dispatch(actions, 'commit', { value: 'b' }, { lane: 'x', decline: () => true })).toEqual([]);
+		expect(await dispatch(actions, 'commit', { value: 'b' }, { lane: 'x', accept: () => 'supersede' })).toEqual([]);
 		await vi.advanceTimersByTimeAsync(500);
 
 		expect(started).toHaveLength(0);
 	});
 
-	test('leaves the pending run of another lane alone, and an item the dispatch does not decline', async () => {
+	test('leaves the pending run of another lane alone, and an item that is run', async () => {
 		const { parse, dispatch, started } = setup();
 		const actions = parse(entry('draft', [{ trigger: 'commit', debounce: 300 }]));
 
 		await dispatch(actions, 'commit', { value: 'a' }, { lane: 'x' });
-		await dispatch(actions, 'commit', { value: 'b' }, { lane: 'y', decline: () => true });
+		await dispatch(actions, 'commit', { value: 'b' }, { lane: 'y', accept: () => 'supersede' });
 		await vi.advanceTimersByTimeAsync(300);
 
 		expect(started.map((run) => run.value)).toEqual(['a']);
 	});
 
-	test('a declined plain item does not run', async () => {
+	test('does not run a plain item', async () => {
 		const { parse, dispatch, started } = setup();
 		const actions = parse(entry('plain', [{ trigger: 'commit' }]));
 
-		expect(await dispatch(actions, 'commit', { value: 'a' }, { decline: () => true })).toEqual([]);
+		expect(await dispatch(actions, 'commit', { value: 'a' }, { accept: () => 'supersede' })).toEqual([]);
 
 		expect(started).toHaveLength(0);
+	});
+
+	test('takes effect before the dispatch awaits anything, and hasMatching does not count it as a run', () => {
+		const { dispatcher, parse, dispatch, started } = setup();
+		const actions = parse(entry('draft', [{ trigger: 'commit', debounce: 300 }]));
+
+		void dispatch(actions, 'commit', { value: 'a' });
+		void dispatch(actions, 'commit', { value: 'b' }, { accept: () => 'supersede' });
+		vi.advanceTimersByTime(300);
+
+		expect(started).toHaveLength(0);
+		expect(dispatcher.hasMatching(actions, 'commit', () => 'supersede')).toBe(false);
 	});
 });
 

@@ -241,6 +241,42 @@ describe('validity', () => {
 			expect(ran('save')).toHaveLength(0);
 		});
 
+		test('a newer commit ends the armed run of the value it replaces when it arrives, while its own check is pending', async () => {
+			const { runtime, ran, gate } = form({
+				actions: [probe('save', [{ trigger: 'field_commit', validity: 'valid', debounce: 300 }])],
+			});
+
+			visit(runtime, 'username', 'ada');
+			await vi.waitFor(() => expect(gate.waiting).toHaveLength(1));
+			gate.settle(true);
+			await vi.advanceTimersByTimeAsync(100);
+			visit(runtime, 'username', 'grace');
+			await vi.waitFor(() => expect(gate.waiting).toHaveLength(1));
+			await vi.advanceTimersByTimeAsync(500);
+			expect(ran('save')).toHaveLength(0);
+			gate.settle(false);
+			await vi.advanceTimersByTimeAsync(500);
+
+			expect(ran('save')).toHaveLength(0);
+		});
+
+		test('a newer commit that passes its check runs after the debounce, and the value it replaced does not', async () => {
+			const { runtime, ran, gate } = form({
+				actions: [probe('save', [{ trigger: 'field_commit', validity: 'valid', debounce: 300 }])],
+			});
+
+			visit(runtime, 'username', 'ada');
+			await vi.waitFor(() => expect(gate.waiting).toHaveLength(1));
+			gate.settle(true);
+			await vi.advanceTimersByTimeAsync(100);
+			visit(runtime, 'username', 'grace');
+			await vi.waitFor(() => expect(gate.waiting).toHaveLength(1));
+			gate.settle(true);
+			await vi.advanceTimersByTimeAsync(500);
+
+			expect(ran('save').map((run) => run.field?.value)).toEqual(['grace']);
+		});
+
 		test('a newer commit of another field leaves the armed run alone', async () => {
 			const { runtime, ran } = form({
 				actions: [probe('save', [{ trigger: 'field_commit', validity: 'valid', debounce: 300 }])],

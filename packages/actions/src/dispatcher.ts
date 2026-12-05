@@ -47,7 +47,7 @@ function isCancellation(error: unknown, signal: AbortSignal): boolean {
 	return signal.aborted && isAbortError(error);
 }
 
-type ActionMatch = { runs: false } | { runs: true; item: TriggerItem };
+type ActionMatch = { runs: false; superseded?: true } | { runs: true; item: TriggerItem };
 
 const NO_MATCH: ActionMatch = { runs: false };
 
@@ -184,7 +184,6 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 		triggeredBy,
 		lane: laneKey = '',
 		accept,
-		decline,
 		signal: outer,
 	}: ActionDispatchInput<TConfig, TBaseContext, TTrigger>): Promise<ActionDispatchResult[]> {
 		if (!actions?.length || outer?.aborted) return [];
@@ -194,9 +193,8 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 		const matches = actions.map((entry) =>
 			(isGroup(entry) ? entry : [entry]).map((action) => {
 				const match = this.match(action, trigger, accept);
-				if (!match.runs || !decline?.(match.item)) return match;
-				this.supersede(action, laneKey, String(trigger));
-				return NO_MATCH;
+				if (!match.runs && match.superseded) this.supersede(action, laneKey, String(trigger));
+				return match;
 			}),
 		);
 		for (const [sequenceIndex, entry] of actions.entries()) {
@@ -316,12 +314,13 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 	 *
 	 * @remarks
 	 * Lets a caller skip building a context for a trigger no action answers. It checks the same conditions
-	 * `dispatch` does, so the two cannot disagree: pass the same `accept`.
+	 * `dispatch` does, so the two cannot disagree: pass the same `accept`. An item that `accept` supersedes runs nothing, so it
+	 * does not count.
 	 */
 	hasMatching<TConfig extends ActionConfigBase>(
 		actions: ParsedActionSequence<TConfig>,
 		trigger: TTrigger,
-		accept?: (item: TriggerItem) => boolean,
+		accept?: (item: TriggerItem) => boolean | 'supersede',
 	): boolean {
 		return actions.some((entry) =>
 			isGroup(entry)
@@ -337,15 +336,21 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 	 * `dispatch` does not ask `accept` again. The registration does not: it is looked up when the run starts, since an
 	 * earlier action of the sequence may have replaced it in a mutable registry.
 	 */
-	private match(action: ParsedAction, trigger: TTrigger, accept?: (item: TriggerItem) => boolean): ActionMatch {
-		if (action.enabled === false) return { runs: false };
+	private match(
+		action: ParsedAction,
+		trigger: TTrigger,
+		accept?: (item: TriggerItem) => boolean | 'supersede',
+	): ActionMatch {
+		if (action.enabled === false) return NO_MATCH;
 		const registration = this.registry.get(action.$type);
 		const item =
 			!registration && action.triggers.length === 0
 				? { trigger: String(trigger) }
 				: action.triggers.find((candidate) => candidate.trigger === trigger);
-		if (!item || (accept && !accept(item))) return { runs: false };
-		return { runs: true, item };
+		if (!item) return NO_MATCH;
+		const verdict = accept ? accept(item) : true;
+		if (verdict === 'supersede') return { runs: false, superseded: true };
+		return verdict ? { runs: true, item } : NO_MATCH;
 	}
 
 	/** Ends the debounced run of `source` that is pending or queued in the lane, the way a newer run of it would, without making a lane. */

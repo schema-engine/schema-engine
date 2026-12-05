@@ -284,24 +284,16 @@ export interface ActionDispatchInput<
 	 */
 	lane?: string;
 	/**
-	 * Decides per trigger item whether it answers this dispatch, before any wait starts.
+	 * Decides per trigger item whether it answers this dispatch, before any wait starts: `true` runs it, `false` ignores it, and `'supersede'` ends its pending or queued debounced run in the lane and starts nothing.
 	 *
 	 * @remarks
 	 * For the options a domain owns (which field changed, say). An item it refuses neither runs nor restarts a debounce, and
-	 * the dispatcher does not know what the options mean. It sees the item that matched the trigger, an entry's own or a default. It runs once per item per dispatch, before
+	 * the dispatcher does not know what the options mean. `'supersede'` is for a value that replaced the one the item's run was
+	 * armed for, though it is no run itself (a field commit whose validity is not known yet, or that fails the item's `validity`): the earlier value is
+	 * not run after the one that replaced it. It takes effect when the dispatch is called, before anything is awaited. It sees the item that matched the trigger, an entry's own or a default. It runs once per item per dispatch, before
 	 * anything runs, so a predicate that is not pure (a permit it spends) sees each item once, and never sees one of a dispatch whose `signal` is already aborted.
 	 */
-	accept?: (item: TriggerItem) => boolean;
-	/**
-	 * Decides per accepted trigger item whether this dispatch declines to run it, after it superseded the item's earlier runs.
-	 *
-	 * @remarks
-	 * For a condition that is no reason to keep an earlier value alive (a field commit that does not pass `validity: 'valid'`). A
-	 * declined item runs nothing and arms nothing, but it ends the item's debounced run that is pending or queued in the dispatch's lane, as a
-	 * newer dispatch of the item would, so a value the item was never to see in the end is not run after the one that replaced it. It sees only
-	 * the items `accept` let through, once each per dispatch.
-	 */
-	decline?: (item: TriggerItem) => boolean;
+	accept?: (item: TriggerItem) => boolean | 'supersede';
 	/**
 	 * Cancels the dispatch from outside.
 	 *
