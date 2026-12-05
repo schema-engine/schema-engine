@@ -23,6 +23,7 @@ export function setup({
 	steps,
 	navigation,
 	storage,
+	shouldSave,
 	defaults = { contacts: [{ email: 'a' }, { email: 'b' }] },
 	mount = true,
 	values,
@@ -32,6 +33,8 @@ export function setup({
 	steps?: ReadonlyArray<Record<string, unknown>>;
 	navigation?: 'linear' | 'free';
 	storage?: AutoSaveStorage;
+	/** The consent check of the `auto_save` action. */
+	shouldSave?: () => boolean | Promise<boolean>;
 	defaults?: Record<string, unknown>;
 	mount?: boolean;
 	/** The application's own schema for the submitted values. */
@@ -128,7 +131,7 @@ export function setup({
 					return { success: true };
 				},
 			},
-			autoSavePlugin({ storage: draftStorage }),
+			autoSavePlugin({ storage: draftStorage, shouldSave }),
 			formResetPlugin({ storage: draftStorage }),
 		],
 	});
