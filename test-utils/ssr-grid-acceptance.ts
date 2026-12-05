@@ -21,9 +21,18 @@ export interface LayoutThemeLike {
  * renderer emitted none (React drops an empty style object entirely).
  */
 function fieldStyle(html: string, label: string): string {
+	return /style="([^"]*)"/.exec(fieldHostTag(html, label))?.[1] ?? '';
+}
+
+/** Classes of the field host whose label matches. */
+function fieldClasses(html: string, label: string): string[] {
+	return (/class="([^"]*)"/.exec(fieldHostTag(html, label))?.[1] ?? '').split(' ');
+}
+
+function fieldHostTag(html: string, label: string): string {
 	const host = new RegExp(`<div class="[^"]*\\bse-grid-item\\b[^"]*"[^>]*?>\\s*<label[^>]*>${label}<`).exec(html);
 	if (!host) throw new Error(`No .se-grid-item host found for ${label}`);
-	return /style="([^"]*)"/.exec(host[0])?.[1] ?? '';
+	return host[0];
 }
 
 /**
@@ -46,7 +55,13 @@ export function expectSsrGridMarkup(html: string, layout: LayoutThemeLike): void
 	const tracked = fieldStyle(html, 'Tracked field');
 	expect(tracked).toMatch(/--se-item-grid-column:\s*span 1/);
 	expect(tracked).toMatch(/--se-item-grid-column-md:\s*span 2/);
-	expect(tracked).toMatch(/--se-item-display-md:\s*none/);
+	expect(tracked).not.toContain('display');
+	expect(fieldClasses(html, 'Tracked field').filter((name) => name.startsWith('se-grid-hide-'))).toEqual([
+		'se-grid-hide-md',
+		'se-grid-hide-lg',
+		'se-grid-hide-xl',
+		'se-grid-hide-2xl',
+	]);
 	expect(tracked).not.toContain('-lg');
 	expect(tracked).not.toContain('-2xl');
 

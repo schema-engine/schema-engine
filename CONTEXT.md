@@ -518,9 +518,9 @@ inheritance resets and one system keeps owning the block axis. They apply to any
 element that renders a `.se-grid-item` host (`se-form-field se-grid-item`) carrying the engine's theme id —
 inputs get it from the field primitive, and a content or decoration element opts
 in with `useFieldHost` (React) or `mergeFieldGridHost` (Radiant). An element
-without that host ignores its `grid` config entirely. And an item host with
-its own layout sets `--se-item-display-mode` instead of `display`, which
-responsive `hidden` toggles against rather than forcing `block`.
+without that host ignores its `grid` config entirely. The theme sheet sets no
+`display` on an item: responsive `hidden` is a `se-grid-hide-<slot>` class from
+`gridElement`, so an item host keeps its own `display` wherever it is shown.
 
 ## Appearance axis
 

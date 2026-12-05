@@ -231,22 +231,6 @@ function gapTokenValue(token: GridGapToken): string {
 
 const DEFAULT_GAP_CSS = gapTokenValue('default');
 
-/**
- * Variable a host sets on an item to choose the display the item rule applies.
- *
- * @remarks
- * The item rule outranks a component's own `display` (class plus attribute
- * beats a lone class), so a host that needs its own layout sets this variable
- * rather than `display`. Responsive `hidden` then toggles between `none` and
- * that mode instead of forcing `block`. Custom properties inherit, so the grid
- * rule resets it: a fieldset that sets `grid` for itself must not turn the
- * fields of its own grid into grids.
- */
-const ITEM_DISPLAY_MODE_VARIABLE = '--se-item-display-mode';
-
-/** Display a visible item falls back to. See {@link ITEM_DISPLAY_MODE_VARIABLE}. */
-const ITEM_DISPLAY_MODE = `var(${ITEM_DISPLAY_MODE_VARIABLE}, block)`;
-
 /** Root font size used when comparing `rem`/`em` breakpoint thresholds. */
 const ROOT_FONT_PX = 16;
 
@@ -469,6 +453,22 @@ export const GRID_CLASS = 'se-grid';
 export const GRID_ITEM_CLASS = 'se-grid-item';
 
 /**
+ * Class an item carries at each slot its config hides it, and the stylesheet's hook for its `display: none`.
+ *
+ * @remarks
+ * `hidden` is the one thing the stylesheet sets an item's `display` for, so an item keeps the `display` of its own
+ * element or of a host rule (a field that is a flex column) at every width it shows. The renderer resolves the
+ * cascade of `hidden` and writes one class per slot it hides at (`se-grid-hide-default`, `se-grid-hide-md`, ...); the
+ * stylesheet matches each in the width range of its slot only, from its breakpoint to the next one. The rule is
+ * `!important`: the theme sheet sits in a cascade layer, and a layered rule that is not important loses to any host
+ * rule that sets `display`, so the item would never hide. In a `query: 'container'` theme the ranges are container
+ * queries, so a grid without its {@link GRID_CONTAINER_CLASS} wrapper hides no item.
+ */
+export function gridHideClass(slot: CascadeSlot): string {
+	return `se-grid-hide-${slot}`;
+}
+
+/**
  * Class of every box that passes its parent grid's column tracks down to a nested grid, and the stylesheet's hook for it.
  *
  * @remarks
@@ -543,8 +543,9 @@ const GRID_PROPERTIES: readonly ResponsiveProperty[] = [
  * A grid whose items use named widths has 12 tracks, so an item that sets no
  * width would otherwise fall into one of them. The grid declares `1 / -1` here
  * and the item's `grid-column` falls back to it, which keeps the rule in the
- * stylesheet. The grid rule resets it so a nested grid does not inherit its
- * parent's default.
+ * stylesheet. A child of the grid that is no item (a host's own button) reads it
+ * too, so it does not take one track of the 12 either. The grid rule resets it
+ * so a nested grid does not inherit its parent's default.
  */
 const DEFAULT_COLUMN_VARIABLE = '--se-grid-default-column';
 
@@ -557,7 +558,6 @@ const DEFAULT_COLUMN_VARIABLE = '--se-grid-default-column';
  * grid-level alignment on every item.
  */
 const ITEM_PROPERTIES: readonly ResponsiveProperty[] = [
-	['display', 'se-item-display', ITEM_DISPLAY_MODE],
 	['grid-column', 'se-item-grid-column', `var(${DEFAULT_COLUMN_VARIABLE}, auto)`],
 	['grid-row', 'se-item-grid-row', 'auto'],
 	['justify-self', 'se-item-justify-self', 'auto'],
@@ -690,10 +690,13 @@ function gateResets(themeId: string, table: string, properties: readonly Respons
  * places on every grid container and item, so two themes that differ
  * cannot overwrite each other. Item rules are scoped under the item that
  * carries the theme attribute so nested grids do not leak styles across themes.
- * Selectors use only {@link GRID_CLASS}, {@link GRID_ITEM_CLASS} and that attribute.
+ * Selectors use only {@link GRID_CLASS}, {@link GRID_ITEM_CLASS}, the classes of {@link gridHideClass}, the subgrid
+ * and container classes, and that attribute.
  *
  * Each responsive property is declared once, in the base rule, as a `var()` chain over the
- * slot gates ({@link gateName}); a media query only declares the gates of its slot.
+ * slot gates ({@link gateName}); a media query only declares the gates of its slot. `hidden` is the
+ * exception: one range query per slot, from its breakpoint to the next, sets `display: none` on the items whose
+ * class says they hide in that slot, so no rule sets `display` on an item where it shows.
  * A `query: 'container'` theme changes the at-rule, to `@container se-grid`, adds the rule of
  * {@link GRID_CONTAINER_CLASS} and resets each grid's and item's gates in its base rule
  * ({@link gateResets}); a media theme emits neither.
@@ -716,9 +719,10 @@ export function getGridThemeCss(theme: NormalizedGridTheme, themeId: string): st
 					`.${GRID_CONTAINER_CLASS}${scope}{display:block;width:100%;min-width:0;container-type:inline-size;container-name:${GRID_CONTAINER_NAME};}`,
 				]
 			: []),
-		`${subgridScope}{${ITEM_DISPLAY_MODE_VARIABLE}:grid;display:grid;grid-template-columns:subgrid;column-gap:normal;align-content:start;}`,
+		`${subgridScope}{display:grid;grid-template-columns:subgrid;column-gap:normal;align-content:start;}`,
+		`${gridScope}>:not(.${GRID_ITEM_CLASS}){grid-column:var(${DEFAULT_COLUMN_VARIABLE},auto);}`,
 		`${subgridScope}>:not(.${GRID_ITEM_CLASS}){grid-column:1/-1;}`,
-		`${gridScope}{${container ? gateResets(themeId, 'g', GRID_PROPERTIES) : ''}${inheritanceResets(GRID_PROPERTIES, true)}${inheritanceResets(GRID_ALIGNMENT_PROPERTIES, false)}${DEFAULT_COLUMN_VARIABLE}:initial;${ITEM_DISPLAY_MODE_VARIABLE}:initial;display:grid;${declarations(themeId, 'g', GRID_PROPERTIES)}${flatDeclarations(GRID_ALIGNMENT_PROPERTIES)}}`,
+		`${gridScope}{${container ? gateResets(themeId, 'g', GRID_PROPERTIES) : ''}${inheritanceResets(GRID_PROPERTIES, true)}${inheritanceResets(GRID_ALIGNMENT_PROPERTIES, false)}${DEFAULT_COLUMN_VARIABLE}:initial;display:grid;${declarations(themeId, 'g', GRID_PROPERTIES)}${flatDeclarations(GRID_ALIGNMENT_PROPERTIES)}}`,
 		`.${GRID_CLASS}${subgridScope}{--se-grid-template:subgrid;--se-grid-gap-x:normal;${DEFAULT_COLUMN_VARIABLE}:inherit;${TRACK_COUNT_VARIABLE}:inherit;}`,
 		`${itemScope}{${container ? gateResets(themeId, 'i', ITEM_PROPERTIES) : ''}${inheritanceResets(ITEM_PROPERTIES, true)}${declarations(themeId, 'i', ITEM_PROPERTIES)}}`,
 	];
@@ -733,6 +737,12 @@ export function getGridThemeCss(theme: NormalizedGridTheme, themeId: string): st
 			`${atRule} (min-width:${theme.breakpoints[breakpoint]}){${rampedTokens ? `${scope}{${rampedTokens}}` : ''}${gridScope}{${gates(themeId, 'g', GRID_PROPERTIES, breakpoint)}}${itemScope}{${gates(themeId, 'i', ITEM_PROPERTIES, breakpoint)}}}`,
 		);
 	}
+	const thresholds = BREAKPOINT_ORDER.map((breakpoint) => theme.breakpoints[breakpoint]);
+	CASCADE_SLOTS.forEach((slot, index) => {
+		const from = index === 0 ? '' : `${thresholds[index - 1]}<=`;
+		const to = index < thresholds.length ? `<${thresholds[index]}` : '';
+		lines.push(`${atRule} (${from}width${to}){${itemScope}.${gridHideClass(slot)}{display:none!important;}}`);
+	});
 	return lines.join('\n');
 }
 
@@ -808,7 +818,6 @@ interface GridItemEntry {
 	row?: number | string;
 	justifySelf?: string;
 	alignSelf?: string;
-	hidden?: boolean;
 	marginBlockStart?: string;
 	marginBlockEnd?: string;
 }
@@ -983,9 +992,6 @@ function emitItemEntry(
 	if (marginBlockEnd !== undefined) {
 		variables[customProperty('se-item-margin-block-end', slot)] = marginBlockEnd;
 	}
-	if (entry.hidden !== undefined) {
-		variables[customProperty('se-item-display', slot)] = entry.hidden ? 'none' : ITEM_DISPLAY_MODE;
-	}
 }
 
 /**
@@ -998,7 +1004,8 @@ function emitItemEntry(
  * single `grid-column` declaration (see {@link namedColumn}). An `area` is one
  * name written to both `grid-column` and `grid-row`, where a lone name reads as
  * that area's start and end lines. An element without a `grid` config produces
- * no inline style.
+ * no inline style. `hidden` writes no property: {@link gridElement} gives the item a class per slot it hides at
+ * ({@link gridHideClass}).
  * `placeSelf` is applied before the axis properties, so those win.
  *
  * `subgrid` makes the element span `1 / -1`, its parent's whole row. It is the only placement a

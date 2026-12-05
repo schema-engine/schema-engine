@@ -13,10 +13,13 @@ Use `@ecopages/radiant`, `@ecopages/jsx` and `@ecopages/signals` 0.15.2 or later
 Set `"jsx": "react-jsx"` and `"jsxImportSource": "@ecopages/jsx"` in `tsconfig.json`, and load the stylesheets once:
 
 ```css
+@layer theme, base, schema-engine, components, utilities;
 @import '@ecopages/radiant-ui/themes/default';
 @import '@ecopages/radiant-ui/styles.css';
 @import '@schema-engine/forms-radiant/index.css';
 ```
+
+The layout theme sheet each form injects, and the rules `index.css` gives the renderer's own elements (field hosts, fieldsets, array rows), sit in the `schema-engine` cascade layer, so a class of yours on a field wins over them; the first line keeps that layer below Radiant UI's `components` layer and yours. The rules of `index.css` that adjust Radiant UI's own components stay unlayered, so they outrank Radiant UI.
 
 ## Example
 

@@ -1,20 +1,23 @@
-se-input-otp {
-	display: block;
-}
+/* In the schema-engine layer with the layout theme sheet, so a host rule on the same element wins (see hosts.css). */
+@layer schema-engine {
+	se-input-otp {
+		display: block;
+	}
 
-.se-otp {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 0.5rem;
-}
+	.se-otp {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem;
+	}
 
-.se-otp__slot {
-	width: 2.5rem;
-	text-align: center;
-	font-variant-numeric: tabular-nums;
-}
+	.se-otp__slot {
+		width: 2.5rem;
+		text-align: center;
+		font-variant-numeric: tabular-nums;
+	}
 
-.se-otp__separator {
-	opacity: 0.5;
+	.se-otp__separator {
+		opacity: 0.5;
+	}
 }

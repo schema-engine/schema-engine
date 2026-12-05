@@ -7,8 +7,10 @@ import {
 	GRID_SUBGRID_CLASS,
 	getGridItemVariables,
 	getGridVariables,
+	gridHideClass,
 	type CssVariables,
 } from './grid-styles.js';
+import { cascadeValues, elementHiddenSlots } from './grid-placement.js';
 import type { LayoutTheme } from './layout-theme.js';
 
 /**
@@ -62,7 +64,8 @@ export interface ItemRoleConfig {
  * - `grid`: a grid, with the custom properties its `grid` config and `elements` give. With `subgrid: true`, a
  *   grid that lays its children on the tracks of the grid around it, with no custom properties of its own.
  * - `item`: an element a grid places, with the custom properties of its `grid` config. An element that sets
- *   `grid.subgrid` also takes {@link GRID_SUBGRID_CLASS}, which its chain to the inner grid needs.
+ *   `grid.subgrid` also takes {@link GRID_SUBGRID_CLASS}, which its chain to the inner grid needs, and one that
+ *   sets `hidden` takes a class for each slot the cascade of `hidden` hides it at ({@link gridHideClass}).
  * - `item-container`: an item that is also the container its own grid is measured against, so a card placed in a
  *   grid can hold a grid that follows the card's width. It carries both classes on one element.
  *
@@ -97,6 +100,9 @@ export function gridElement(
 	const classes = [GRID_ITEM_CLASS];
 	if (role === 'item-container') classes.push(GRID_CONTAINER_CLASS);
 	if (grid?.subgrid === true) classes.push(GRID_SUBGRID_CLASS);
+	for (const { slot, value } of cascadeValues(elementHiddenSlots({ grid }))) {
+		if (value) classes.push(gridHideClass(slot));
+	}
 	return make(classes, getGridItemVariables(grid));
 }
 

@@ -1,63 +1,66 @@
-.se-form-array {
-	display: grid;
-	gap: 0.75rem;
-}
+/* In the schema-engine layer with the layout theme sheet, so a host rule on the same element wins (see hosts.css). */
+@layer schema-engine {
+	.se-form-array {
+		display: grid;
+		gap: 0.75rem;
+	}
 
-.se-form-array-field {
-	min-width: 0;
-	padding: 0;
-	margin: 0;
-	border: 0;
-}
+	.se-form-array-field {
+		min-width: 0;
+		padding: 0;
+		margin: 0;
+		border: 0;
+	}
 
-.se-form-array-field__label {
-	padding: 0;
-	margin: 0 0 0.25rem;
-	font-size: 0.875rem;
-	font-weight: 600;
-}
+	.se-form-array-field__label {
+		padding: 0;
+		margin: 0 0 0.25rem;
+		font-size: 0.875rem;
+		font-weight: 600;
+	}
 
-.se-form-array-field__description {
-	margin: 0 0 0.75rem;
-	font-size: 0.875rem;
-	color: color-mix(in srgb, currentColor 65%, transparent);
-}
+	.se-form-array-field__description {
+		margin: 0 0 0.75rem;
+		font-size: 0.875rem;
+		color: color-mix(in srgb, currentColor 65%, transparent);
+	}
 
-.se-form-array__item {
-	position: relative;
-	padding: var(--space-4, 1rem);
-	padding-right: calc(var(--space-4, 1rem) + 2.5rem);
-	border: 1px solid var(--border, currentColor);
-	border-radius: var(--radius-container, 0.5rem);
-	background: color-mix(in srgb, var(--surface, #fff) 60%, transparent);
-}
+	.se-form-array__item {
+		position: relative;
+		padding: var(--space-4, 1rem);
+		padding-right: calc(var(--space-4, 1rem) + 2.5rem);
+		border: 1px solid var(--border, currentColor);
+		border-radius: var(--radius-container, 0.5rem);
+		background: color-mix(in srgb, var(--surface, #fff) 60%, transparent);
+	}
 
-.se-form-array__fields {
-	min-width: 0;
-}
+	.se-form-array__fields {
+		min-width: 0;
+	}
 
-.se-form-array__remove {
-	position: absolute;
-	top: var(--space-4, 1rem);
-	right: var(--space-4, 1rem);
-	flex-shrink: 0;
-}
+	.se-form-array__remove {
+		position: absolute;
+		top: var(--space-4, 1rem);
+		right: var(--space-4, 1rem);
+		flex-shrink: 0;
+	}
 
-.se-form-array__icon {
-	width: 1rem;
-	height: 1rem;
-}
+	.se-form-array__icon {
+		width: 1rem;
+		height: 1rem;
+	}
 
-.se-form-array__add {
-	width: 100%;
-}
+	.se-form-array__add {
+		width: 100%;
+	}
 
-.se-form-array__empty {
-	margin: 0;
-	padding: 1.5rem 1rem;
-	text-align: center;
-	font-size: 0.875rem;
-	color: color-mix(in srgb, currentColor 65%, transparent);
-	border: 1px dashed var(--border, currentColor);
-	border-radius: var(--radius-container, 0.5rem);
+	.se-form-array__empty {
+		margin: 0;
+		padding: 1.5rem 1rem;
+		text-align: center;
+		font-size: 0.875rem;
+		color: color-mix(in srgb, currentColor 65%, transparent);
+		border: 1px dashed var(--border, currentColor);
+		border-radius: var(--radius-container, 0.5rem);
+	}
 }

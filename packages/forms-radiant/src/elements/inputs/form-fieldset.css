@@ -1,22 +1,27 @@
-/* The field-host rule outranks a bare display, so declare the mode it reads. */
-.se-fieldset {
-	--se-item-display-mode: grid;
-	display: grid;
-	gap: 1rem;
-	margin: 0;
-	padding: var(--space-4, 1rem);
-	border: 1px solid var(--border, currentColor);
-	border-radius: var(--radius-container, 0.5rem);
-	min-inline-size: 0;
-}
+/* In the schema-engine layer with the layout theme sheet, so a host rule on the same element wins (see hosts.css). */
+@layer schema-engine {
+	/*
+	 * Only what the layout theme leaves to the fieldset: its block margins are the item's, and a subgrid fieldset takes
+	 * its column gap from the parent grid. The theme sheet may sit in a layer of another name, so set neither here.
+	 */
+	.se-fieldset {
+		display: grid;
+		row-gap: 1rem;
+		margin-inline: 0;
+		padding: var(--space-4, 1rem);
+		border: 1px solid var(--border, currentColor);
+		border-radius: var(--radius-container, 0.5rem);
+		min-inline-size: 0;
+	}
 
-.se-fieldset__legend {
-	padding-inline: 0.25rem;
-	font-weight: 600;
-}
+	.se-fieldset__legend {
+		padding-inline: 0.25rem;
+		font-weight: 600;
+	}
 
-.se-fieldset__description {
-	margin: 0;
-	font-size: 0.875rem;
-	color: color-mix(in srgb, currentColor 65%, transparent);
+	.se-fieldset__description {
+		margin: 0;
+		font-size: 0.875rem;
+		color: color-mix(in srgb, currentColor 65%, transparent);
+	}
 }
