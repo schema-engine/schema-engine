@@ -1,6 +1,6 @@
 ---
 title: 'Browser helpers'
-description: 'Consent-aware drafts and analytics events that run in the browser.'
+description: 'Consent for drafts and analytics events that run in the browser.'
 order: 14
 ---
 
@@ -8,23 +8,22 @@ order: 14
 
 These helpers live in `@schema-engine/forms/browser`. They run in the browser and are not tied to a renderer. The browser actions of [Actions in forms](/docs/forms/actions) use them.
 
-## Consent-aware drafts
+## Consent for drafts
 
 ```ts
 import { GDPRConsent } from '@schema-engine/forms/browser';
 
 GDPRConsent.grantConsent();
-GDPRConsent.saveDraft('contact', { email: 'reader@example.com' });
-const draft = GDPRConsent.loadDraft('contact');
+GDPRConsent.hasConsent(); // true
+GDPRConsent.revokeConsent();
 ```
 
-Grant consent before saving a draft. Drafts use the `autosave_<formId>` key shared with the auto-save and reset
-actions. These calls read and write at once, outside the order the auto-save and reset actions keep, and ignore a
-custom `getStorageKey`: to restore a draft from a `form_mount` action, use `loadDraft` from `@schema-engine/forms` (see
-[Actions in forms](/docs/forms/actions)). `GDPRConsent.revokeConsent()` clears drafts that the browser auto-save action
-or `GDPRConsent.saveDraft` wrote, under the default key or at the key of a custom `getStorageKey`. Consent is browser storage
-state; applications provide their own subscriptions, disclosure and
-retention policy.
+`GDPRConsent` stores consent only. The browser auto-save action writes a form's draft only while consent is granted,
+and the reset action removes it; to restore a draft from a `form_mount` action, read it with `loadDraft` from
+`@schema-engine/forms` (see [Actions in forms](/docs/forms/actions)). `GDPRConsent.revokeConsent()` removes the drafts
+the browser auto-save action wrote, under the default key or at the key of a custom `getStorageKey`, and a save still
+writing when consent is revoked has its draft removed once it finishes. Consent is browser storage state; applications
+provide their own subscriptions, disclosure and retention policy.
 
 ## Analytics
 
