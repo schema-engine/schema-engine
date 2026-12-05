@@ -76,6 +76,19 @@ describe('the async rule cache', () => {
 		expect(answer.mock.calls.map(([, init]) => init?.method)).toEqual(expect.arrayContaining(['POST', 'PUT']));
 	});
 
+	test('debounced rules of one field whose extraPayload replaces the value are another request', async () => {
+		const answer = vi.fn<FormFetch>(async () => Response.json({ valid: true }));
+
+		await submitAsyncRules({ fetch: answer }, [
+			{ url, debounce: 1 },
+			{ url, debounce: 1, extraPayload: { value: 'email' } },
+		]);
+
+		expect(answer.mock.calls.map(([, init]) => init?.body)).toEqual(
+			expect.arrayContaining([JSON.stringify({ value: 'x' }), JSON.stringify({ value: 'email' })]),
+		);
+	});
+
 	test('a different method or headers is a different request, whatever the order of the headers', async () => {
 		const answer = vi.fn<FormFetch>(async () => Response.json({ valid: true }));
 

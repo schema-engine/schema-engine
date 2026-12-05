@@ -173,7 +173,7 @@ export function createAsyncValidationHandler(rule: AsyncRule, context: Validatio
 
 			const requestAnswer = async (): Promise<unknown> => {
 				if (!rule.debounce || rule.debounce <= 0) return fetchAnswer(context.fetch, request);
-				const { value: _changing, ...stablePayload } = payload;
+				const stablePayload = createValidationPayload(undefined, dependsOn, rule.extraPayload);
 				const outcome = await context.debounceScope.debounce(
 					() => fetchAnswer(context.fetch, request),
 					rule.debounce,
