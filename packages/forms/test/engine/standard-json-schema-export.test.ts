@@ -167,9 +167,9 @@ describe('a schema that provides Standard JSON Schema is exported as exactly wha
 				},
 			],
 		});
-		expect(entry((arktype.generateJSONSchemaCollection() as unknown as Collection).schemas, 'element:note')).toEqual(
-			own,
-		);
+		expect(
+			entry((arktype.generateJSONSchemaCollection() as unknown as Collection).schemas, 'element:note'),
+		).toEqual(own);
 	});
 
 	test('does not change the object the schema returned', () => {
