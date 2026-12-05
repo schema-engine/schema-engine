@@ -1,14 +1,7 @@
 import { RuiForm } from '@ecopages/radiant-ui/form';
-import { type FormConfigView, collectInitialValues, flattenStepElements } from '@schema-engine/forms';
+import type { FormConfigView } from '@schema-engine/forms';
 import type { JsxRenderable } from '@ecopages/jsx';
 import { getAppearanceAttributes } from '@schema-engine/layout';
-
-export function collectFormInitialValues(
-	config: FormConfigView,
-	userDefaults: Partial<Record<string, unknown>> = {},
-): Record<string, unknown> {
-	return collectInitialValues(flattenStepElements(config.steps), userDefaults);
-}
 
 /**
  * The `rui-form` of a form instance: chrome and layout only.

@@ -23,24 +23,61 @@ describe('createAsyncValidationHandler HTTP method', () => {
 		fetchSpy.mockRestore();
 	});
 
-	test('uses GET without request body', async () => {
+	test('sends the GET payload in the query of the relative URL, without a body', async () => {
 		const schema = createAsyncValidationHandler(
 			{
 				$type: 'async',
-				url: '/api/check',
+				url: 'check?tenant=old&lang=en#top',
 				method: 'GET',
+				headers: { 'X-Tenant': 'a' },
+				dependencies: ['email'],
+				extraPayload: {
+					tenant: 'acme',
+					meta: { tags: ['a', 'b'], strict: true },
+					when: new Date(0),
+					skip: undefined,
+				},
 				disableCache: true,
 			},
+			contextWithFetch({ values: { email: 'a@b.c' }, fieldPath: 'username' }),
+		);
+
+		await schema.parseAsync(42);
+
+		const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
+		expect(url).toBe(
+			'check?tenant=acme&lang=en&value=42&dependsOn.email=a%40b.c&meta.tags.0=a&meta.tags.1=b&meta.strict=true&when=1970-01-01T00%3A00%3A00.000Z',
+		);
+		expect(init.method).toBe('GET');
+		expect(init.body).toBeUndefined();
+		expect(new Headers(init.headers).get('X-Tenant')).toBe('a');
+		expect(new Headers(init.headers).has('Content-Type')).toBe(false);
+	});
+
+	test('a GET endpoint receives each value', async () => {
+		const schema = createAsyncValidationHandler(
+			{ $type: 'async', url: 'https://api.example.com/check', method: 'GET' },
 			contextWithFetch(),
 		);
 
-		await schema.parseAsync('test-value');
+		await schema.parseAsync('ada');
+		await schema.parseAsync('bob');
 
-		expect(fetchSpy).toHaveBeenCalled();
-		const [, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
-		expect(init.method).toBe('GET');
-		expect(init.body).toBeUndefined();
-		expect(init.headers).not.toHaveProperty('Content-Type');
+		expect(fetchSpy.mock.calls.map(([url]: [string]) => url)).toEqual([
+			'https://api.example.com/check?value=ada',
+			'https://api.example.com/check?value=bob',
+		]);
+	});
+
+	test('a GET extraPayload value replaces the value, as in the body', async () => {
+		const schema = createAsyncValidationHandler(
+			{ $type: 'async', url: '/api/check', method: 'GET', extraPayload: { value: 'fixed' }, disableCache: true },
+			contextWithFetch(),
+		);
+
+		await schema.parseAsync('typed');
+
+		expect(fetchSpy.mock.calls[0][0]).toBe('/api/check?value=fixed');
 	});
 
 	test('defaults to POST with JSON body', async () => {

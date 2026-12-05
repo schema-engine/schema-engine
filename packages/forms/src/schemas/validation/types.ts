@@ -50,15 +50,26 @@ export const RequiredRuleSchema = z.object({
 	...ruleFields,
 });
 
+/**
+ * Whether a length rule counts the text with its leading and trailing whitespace removed.
+ *
+ * @remarks Off by default, since spaces count in a password.
+ */
+const trimField = z.optional(
+	z.boolean().check(z.describe('Count the text with leading and trailing whitespace removed. Off by default.')),
+);
+
 export const MinLengthRuleSchema = z.object({
 	$type: z.literal('minLength'),
 	value: z.number(),
+	trim: trimField,
 	...ruleFields,
 });
 
 export const MaxLengthRuleSchema = z.object({
 	$type: z.literal('maxLength'),
 	value: z.number(),
+	trim: trimField,
 	...ruleFields,
 });
 
