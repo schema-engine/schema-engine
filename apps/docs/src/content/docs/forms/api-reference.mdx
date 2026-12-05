@@ -287,7 +287,12 @@ How a rule 2 schema is embedded in the export:
 
 The keys the engine owns (`id`, `$type`, `enabled`, `triggers`) are added to an action whose schema exports itself, so the
 root of what it returns must be a plain object schema: `type: 'object'`, or `properties`, with no `$ref`, `anyOf`,
-`oneOf`, `allOf`, `not` or `if` at the root and no `$id` of its own. The root then moves as it is to the definition
+`oneOf`, `allOf`, `not` or `if` at the root, no `$id` of its own and no keyword the entry does not carry over. The entry
+carries `type`, `properties`, `required`, `additionalProperties`, `patternProperties`, the definitions and the
+annotations (`title`, `description`, `examples`, `default`, `$comment`, `deprecated`, `readOnly`, `writeOnly`). A
+keyword that constrains the object as a whole (`minProperties`, `maxProperties`, `propertyNames`,
+`unevaluatedProperties`, `dependentRequired`, `dependentSchemas`, `dependencies`) is refused, rather than dropped so that
+the export accepts what parsing rejects. The root then moves as it is to the definition
 `action-arguments` (`definitions` for draft-07; a numbered name if the schema defines that one) and the entry the
 engine reads is a new root that holds the envelope keys, a `$ref` to each property of the moved copy, and the original's
 `required`, `additionalProperties` and `patternProperties`. So a closed object stays closed and admits the envelope
@@ -296,7 +301,7 @@ level, without the envelope. The definitions of the root stay where its referenc
 
 Any other root throws a [`RegistryError`](/docs/registry/api-reference#registryerror) with code
 `'action-arguments-not-an-object'` when you export. The message names the action's `$type` and what the root is (a
-`$ref`, a union, a type that is not `object`, an `$id` of its own). Make the root of the action's schema an object. That
+`$ref`, a union, a type that is not `object`, an `$id` of its own, a keyword such as `minProperties`). Make the root of the action's schema an object. That
 is the one thing to change: parsing and dispatching the action do not read its JSON Schema, so they are unaffected.
 ArkType writes a recursive type as a root `$ref` with `$defs`, so such an action needs an object at the root.
 

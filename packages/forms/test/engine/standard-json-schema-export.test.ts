@@ -991,6 +991,24 @@ describe('an action that exports itself has an object for its root, which moves 
 			}
 		});
 
+		test('a plain object that carries annotations is still accepted', () => {
+			const annotated = actionWriting(() => ({
+				title: 'Open a link',
+				description: 'Opens the link.',
+				$comment: 'kept as it is',
+				examples: [{ url: '/a' }],
+				deprecated: false,
+				type: 'object',
+				properties: { url: { type: 'string' } },
+				required: ['url'],
+				additionalProperties: false,
+			}));
+			for (const accepts of acceptors(annotated, target)) {
+				expect(accepts(base)).toBe(true);
+				expect(accepts({ ...base, extra: 1 })).toBe(false);
+			}
+		});
+
 		test('for io output, an open object keeps its own keys', () => {
 			const open = actionWriting(() => ({
 				type: 'object',
@@ -1015,6 +1033,25 @@ describe('an action that exports itself has an object for its root, which moves 
 			['a string', () => ({ type: 'string' }), 'type'],
 			['no type and no properties', () => ({}), 'no type'],
 			['an $id of its own', () => ({ $id: 'https://example.test/args.json', type: 'object' }), '$id'],
+			[
+				'a minProperties',
+				() => ({ type: 'object', properties: { url: { type: 'string' } }, minProperties: 3 }),
+				'minProperties',
+			],
+			[
+				'a propertyNames',
+				() => ({ type: 'object', properties: { url: { type: 'string' } }, propertyNames: { maxLength: 5 } }),
+				'propertyNames',
+			],
+			[
+				'a dependentRequired',
+				(t: Target) => ({
+					type: 'object',
+					properties: { url: { type: 'string' } },
+					[t === 'draft-07' ? 'dependencies' : 'dependentRequired']: { url: ['id'] },
+				}),
+				'dependen',
+			],
 		])('a root that is %s is refused at export', (_name, root, what) => {
 			const refused = actionWriting((t) => root(t));
 

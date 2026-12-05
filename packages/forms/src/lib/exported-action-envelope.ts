@@ -66,6 +66,32 @@ const NAMED_SCHEMA_KEYWORDS = new Set([
 ]);
 const ROOT_COMBINATORS = ['anyOf', 'oneOf', 'allOf', 'not', 'if'] as const;
 
+/**
+ * The keywords of a root the entry carries over: those it writes itself, the annotations, which constrain nothing, and the anchors (`$id` is only a draft-07 fragment here, since any other is refused), which stay in the moved copy for the references to find.
+ *
+ * @remarks Any other keyword of the root (`minProperties`, `propertyNames`, `unevaluatedProperties`, `dependentRequired`) constrains the entry as a whole, and the entry cannot carry it without guessing, so the root that holds it is refused.
+ */
+const CARRIED_ROOT_KEYWORDS: ReadonlySet<string> = new Set([
+	'type',
+	'properties',
+	'required',
+	'additionalProperties',
+	'patternProperties',
+	'$defs',
+	'definitions',
+	'title',
+	'description',
+	'examples',
+	'default',
+	'$comment',
+	'deprecated',
+	'readOnly',
+	'writeOnly',
+	'$anchor',
+	'$dynamicAnchor',
+	'$id',
+]);
+
 /** A JSON Pointer reference token, written for a URI fragment. */
 const pointerToken = (name: string): string => encodeURIComponent(name.replaceAll('~', '~0').replaceAll('/', '~1'));
 
@@ -108,6 +134,9 @@ function describeRoot(root: JSONSchemaObject, target: JSONSchemaTarget): string 
 	if (combinator !== undefined) return `a schema with ${combinator} at its root`;
 	if (root.type !== undefined && root.type !== 'object') return `a schema of type ${JSON.stringify(root.type)}`;
 	if (root.type === undefined && !isPlainObject(root.properties)) return 'a schema with no type and no properties';
+	const dropped = Object.keys(root).find((keyword) => !CARRIED_ROOT_KEYWORDS.has(keyword));
+	if (dropped !== undefined)
+		return `a schema with ${dropped} at its root, which the export cannot carry over to the entry`;
 	return undefined;
 }
 
@@ -126,7 +155,11 @@ function describeRoot(root: JSONSchemaObject, target: JSONSchemaTarget): string 
  *
  * The root must be a plain object schema: `type: 'object'`, or `properties`, with no `$ref`, `anyOf`, `oneOf`,
  * `allOf`, `not` or `if` and no `$id` of its own (moving it would change its base). Any other root is refused, since
- * the keys cannot be added to it without guessing what it means; parsing and dispatching the action are unaffected.
+ * the keys cannot be added to it without guessing what it means; parsing and dispatching the action are unaffected. A
+ * root is refused too when it carries a keyword the new root does not carry over (`minProperties`, `maxProperties`,
+ * `propertyNames`, `unevaluatedProperties`, `dependentRequired`, `dependentSchemas`, `dependencies`): the export
+ * would accept what parsing rejects. Only the keywords listed in `CARRIED_ROOT_KEYWORDS` pass: `type`, `properties`,
+ * `required`, `additionalProperties`, `patternProperties`, the definitions, the annotations and the anchors.
  *
  * One path writes every supported schema. The root moves, as it is, to the definition `action-arguments` (a numbered
  * name if the schema defines that one), the references into it are rewritten to the moved copy, and its own definitions
@@ -135,8 +168,7 @@ function describeRoot(root: JSONSchemaObject, target: JSONSchemaTarget): string 
  * `additionalProperties` and `patternProperties` of the original, as references when they are schemas, so a closed
  * object stays closed and admits the envelope keys, and an open one stays open. A key the schema declares itself keeps
  * its own definition. A reference to the root (`next: { $ref: '#' }`) then means the arguments, which carry no
- * envelope, at every nested level. The other keywords of the root (`minProperties`, `unevaluatedProperties`) apply
- * to those nested levels, not to the entry.
+ * envelope, at every nested level.
  */
 export function composeActionEnvelope(
 	own: JSONSchemaObject,
@@ -149,7 +181,7 @@ export function composeActionEnvelope(
 	if (what !== undefined) {
 		throw new RegistryError(
 			'action-arguments-not-an-object',
-			`The arguments schema of action '${type}' exports as ${what}, so the export cannot add the keys the engine owns (id, $type, enabled, triggers) to it. To export it, make the root of the action's schema an object: an object schema with properties, with no $ref, anyOf, oneOf, allOf, not or if at its root and no $id of its own. Parsing and dispatching the action are unaffected.`,
+			`The arguments schema of action '${type}' exports as ${what}, so the export cannot add the keys the engine owns (id, $type, enabled, triggers) to it. To export it, make the root of the action's schema an object: an object schema with properties, with no $ref, anyOf, oneOf, allOf, not or if at its root, no $id of its own and no keyword that constrains the object as a whole (minProperties, maxProperties, propertyNames, unevaluatedProperties, dependentRequired, dependentSchemas, dependencies). Parsing and dispatching the action are unaffected.`,
 			{ kind: 'Action', $type: type },
 		);
 	}
