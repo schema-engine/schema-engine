@@ -641,8 +641,8 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	 *
 	 * @remarks The context is built before the state is published, because a listener may reset the form or clear its errors.
 	 */
-	function refuseSubmission(next: FormSubmissionState, invalid: readonly string[]): void {
-		submission = next;
+	function refuseSubmission(refused: FormSubmissionState, invalid: readonly string[]): void {
+		submission = refused;
 		const context = buildContext(undefined, { invalid });
 		publish();
 		void dispatchTrigger('form_submit_invalid', { invalid }, context);

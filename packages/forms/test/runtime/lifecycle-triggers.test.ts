@@ -501,10 +501,10 @@ describe('form_mount after an unmount', () => {
 	});
 
 	test('does not run again when the form unmounts from the callback that reports the finished run', async () => {
-		let stop = () => {};
+		let stop: (() => void) | undefined;
 		const { runtime, runs } = setup({
 			actions: [probe('prefill', ['form_mount'])],
-			onActionResults: () => stop(),
+			onActionResults: () => stop?.(),
 			mount: false,
 		});
 		stop = runtime.mount();
