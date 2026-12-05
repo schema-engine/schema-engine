@@ -9,14 +9,21 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 	return prototype === Object.prototype || prototype === null;
 }
 
+/**
+ * @remarks
+ * Keys are copied as own data properties (`Object.fromEntries`), never by assignment, so an own `__proto__` key of a
+ * parsed JSON config stays a key and never becomes the merged object's prototype.
+ */
 function mergeDeep(base: unknown, override: unknown): unknown {
 	if (override === undefined) return base;
 	if (!isPlainObject(base) || !isPlainObject(override)) return override;
-	const merged: Record<string, unknown> = { ...base };
-	for (const [key, value] of Object.entries(override)) {
-		merged[key] = mergeDeep(base[key], value);
-	}
-	return merged;
+	return Object.fromEntries([
+		...Object.entries(base),
+		...Object.entries(override).map(([key, value]) => [
+			key,
+			mergeDeep(Object.hasOwn(base, key) ? base[key] : undefined, value),
+		]),
+	]);
 }
 
 /**
@@ -31,9 +38,11 @@ export function mergeSlotDefaults(
 	slotDefaults: Record<string, unknown> | undefined,
 ): Record<string, unknown> {
 	if (!slotDefaults) return view;
-	const merged = { ...view };
-	for (const [slot, defaults] of Object.entries(slotDefaults)) {
-		merged[slot] = mergeDeep(defaults, view[slot]);
-	}
-	return merged;
+	return Object.fromEntries([
+		...Object.entries(view),
+		...Object.entries(slotDefaults).map(([slot, defaults]) => [
+			slot,
+			mergeDeep(defaults, Object.hasOwn(view, slot) ? view[slot] : undefined),
+		]),
+	]);
 }

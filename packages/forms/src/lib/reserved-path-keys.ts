@@ -18,3 +18,14 @@ export function assertWritablePathKey(key: string): void {
 		throw new Error(`Rejected path segment '${key}'`);
 	}
 }
+
+/**
+ * Sets `key` on `target` as an own data property, as `JSON.parse` and `Object.fromEntries` do.
+ *
+ * @remarks
+ * Assignment runs the `__proto__` setter, so copying an own `__proto__` key of parsed JSON by assignment would make its
+ * value the copy's prototype rather than a key of it.
+ */
+export function defineOwnValue(target: object, key: string, value: unknown): void {
+	Object.defineProperty(target, key, { value, writable: true, enumerable: true, configurable: true });
+}
