@@ -245,7 +245,7 @@ defaults with new row ids. Without `snapshot` the container starts from `default
 ## Contract
 
 [types.ts](./types.ts) is the contract: `subscribe`, a stable immutable `getSnapshot`, a stable
-`getServerSnapshot`, `subscribeFieldEvents` and the commands `getValue`, `setValue`, `focus`, `blur`, `reportNative`, `reset`,
+`getServerSnapshot`, `subscribeFieldEvents` and the commands `getValue`, `getFocusedPath`, `setValue`, `focus`, `blur`, `reportNative`, `reset`,
 `validate`, `checkValidity`, `submit` and `fieldArray`. No member depends on how it is called.
 
 Reads are pure selectors over the snapshot, memoized per snapshot and path, so they are safe as selectors
@@ -315,7 +315,7 @@ A write that is not a visit is never an event: `setValue` from code, a reset, a 
 A reset or row operation inside a visit starts the visit over from the value it left (a reset that leaves no row for the visit's path ends the visit, with no commit; a row operation on the array that holds the visit's path also moves the visit with its row, and ends one in a row it removes, with no commit; an operation on another array leaves the visit alone), and focusing a second path
 ends the first visit exactly as its `blur` does (touched, validation started as the mode says, then its commit). A `setValue` inside a visit is the visit's, whoever
 wrote it. There is no event for a blur alone: a visit that ends where it began is no commit, and `touched` is the
-state that says a field was left.
+state that says a field was left. `getFocusedPath()` is where the open visit is now, or none, so a host that mirrors the visit learns that a reset or a row operation ended it.
 
 A command finishes its whole state change, the visit included, before it notifies anyone: the snapshot subscribers
 and then the field events hear a state that is final. A `blur` closes the visit and captures its commit first, so a

@@ -103,12 +103,17 @@ interface Registration {
 /**
  * The field React is in, and whether the form has heard it: a blur can be the first the form hears of a visit that began before it hydrated.
  *
- * @remarks `path` is where the field is now: the field reports it with each event it hears, since a row operation by code moves the field with its row.
+ * @remarks
+ * `path` is where the field is now: the field reports it with each event it hears, since a row operation by code moves the field with its row.
+ * A visit the form heard follows the form's: it is over once the container has no visit, which a reset or a row operation that
+ * removes the field's row ends without any blur. `confirmed` is whether the container's visit has been seen open, since a `focus`
+ * issued from a listener opens it only when the delivery it came from is over.
  */
 interface Visit {
 	path: string;
 	readonly listener: FieldVisitListener;
 	readonly entered: boolean;
+	confirmed: boolean;
 }
 
 function firstInDocument(elements: readonly HTMLElement[]): HTMLElement | undefined {
@@ -202,9 +207,22 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 	};
 
 	const enter = (path: string, listener: FieldVisitListener): void => {
-		visit = { path, listener, entered: true };
+		const entered: Visit = { path, listener, entered: true, confirmed: false };
+		visit = entered;
 		container.focus(path, { source: moving ? 'program' : 'user' });
+		entered.confirmed = container.getFocusedPath() !== undefined;
 		listener.onFocus();
+	};
+
+	/**
+	 * Drops the visit the container no longer has, without a blur: the field was left by a reset or a row operation, not by the user, and its path may name another field now.
+	 *
+	 * @remarks The container is the one owner of the visit, so a visit it was seen to open and has none of any more is over. A visit it has not opened yet is waiting for the delivery that queued it.
+	 */
+	const followContainer = (): void => {
+		if (!visit?.entered) return;
+		if (container.getFocusedPath() !== undefined) visit.confirmed = true;
+		else if (visit.confirmed) visit = undefined;
 	};
 
 	/**
@@ -216,6 +234,7 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 		if (event.target !== listening?.activeElement) return;
 		const claim = claimed?.event === event ? claimed : undefined;
 		claimed = undefined;
+		followContainer();
 		if (visit && visit.path !== claim?.path) leave(visit);
 		if (claim && !visit?.entered) enter(claim.path, claim.listener);
 	};
@@ -274,6 +293,7 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 			if (binding.mode === 'uncontrolled' && isNativeControl(element)) settle(path, element, binding.rendered);
 			reportNative(path);
 			return () => {
+				followContainer();
 				const remaining = (controls.get(path) ?? []).filter((control) => control !== registration);
 				if (remaining.length > 0) controls.set(path, remaining);
 				else controls.delete(path);
@@ -296,13 +316,14 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 			claimed = { path, event, listener };
 		},
 		release(path, next, listener) {
+			followContainer();
 			follow(path, listener);
 			if (visit && visit.path !== path) return;
 			const document = next instanceof Node ? next.ownerDocument : null;
 			const stays = document !== null && next instanceof Node && next.isConnected && next !== document.body;
-			if (!stays) return leave(visit ?? { path, listener, entered: false });
+			if (!stays) return leave(visit ?? { path, listener, entered: false, confirmed: false });
 			if (visit) return;
-			visit = { path, listener, entered: false };
+			visit = { path, listener, entered: false, confirmed: false };
 		},
 		reportNative,
 		inspect(path) {

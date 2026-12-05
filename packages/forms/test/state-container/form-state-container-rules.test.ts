@@ -487,6 +487,26 @@ const brokenStores: Array<{ name: string; create: FormStateContainerFactory; cau
 		caught: ['a write with no visit around it, a reset and a row operation are never a focus or a commit'],
 	},
 	{
+		name: 'reports the path it was focused with, wherever its row went',
+		create: withOverrides((inner) => {
+			let focused: string | undefined;
+			return {
+				focus: (path, options) => {
+					focused = path;
+					inner.focus(path, options);
+				},
+				blur: (path) => {
+					inner.blur(path);
+					if (focused === path) focused = undefined;
+				},
+				getFocusedPath: () => focused,
+			};
+		}),
+		caught: [
+			'the focused path is where the visit is now: it moves with its row, and it is none once a reset or a row operation ends the visit',
+		],
+	},
+	{
 		name: 'writes past the end of an array',
 		create: withOverrides((inner) => ({
 			setValue: (path, value) => {

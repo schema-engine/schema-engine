@@ -2969,6 +2969,23 @@ const cases: FormStateContainerCase[] = [
 			assertEqual(store.getSnapshot().touched, { name: true });
 		},
 	},
+	{
+		rule: 'field events',
+		name: 'the focused path is where the visit is now: it moves with its row, and it is none once a reset or a row operation ends the visit',
+		run(createStore) {
+			const store = createStore(fixture().options);
+			assertSame(store.getFocusedPath(), undefined);
+			store.focus('contacts.1.email', { source: 'user' });
+			assertSame(store.getFocusedPath(), 'contacts.1.email');
+			store.fieldArray('contacts').remove(0);
+			assertSame(store.getFocusedPath(), 'contacts.0.email');
+			store.fieldArray('contacts').remove(0);
+			assertSame(store.getFocusedPath(), undefined);
+			store.focus('name', { source: 'user' });
+			store.blur('name');
+			assertSame(store.getFocusedPath(), undefined);
+		},
+	},
 ];
 
 /** Every rule of the contract, for a test that checks a deliberately broken store fails the rule it breaks. */

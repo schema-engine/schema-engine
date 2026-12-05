@@ -338,6 +338,15 @@ export interface FormStateContainer {
 	 */
 	blur(path: string): void;
 	/**
+	 * The path of the visit that is open, or none when the user is in no field the container knows of.
+	 *
+	 * @remarks
+	 * It is where the visit is now: a row operation moves it with its row, and a reset or a row operation that
+	 * leaves no row for it ends it, so a host that mirrors the visit asks the container instead of keeping the
+	 * path it reported. A `focus` a listener issued is open once the delivery it came from is over.
+	 */
+	getFocusedPath(): string | undefined;
+	/**
 	 * Registers a listener for the visits to fields; returns the function that removes it.
 	 *
 	 * @remarks

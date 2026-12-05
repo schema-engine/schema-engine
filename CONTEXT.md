@@ -141,7 +141,7 @@ React reads them through `useSyncExternalStore` and Radiant through `FormControl
   `commit` (`path`, `value`, `previous`, `source`), outside the snapshot. A write that is no visit (`setValue` from
   code, reset, row commands, `sync`, hydration) is never a focus or a commit. There is no blur event: `touched` says a
   field was left. A `focus` or `blur` issued from a listener runs after the delivery it was issued from, on a state
-  that is final.
+  that is final, and does nothing if its row is gone by then. `getFocusedPath()` is where the open visit is now.
 - **Issue.** What is wrong with a path, as data: `{ type, source, ruleId?, params?, message? }`. `source` is
   `validation`, `native` or `server` (and `submission` for a failure of the form as a whole, which the snapshot never
   holds). An error is an issue plus every issue of its path in `all`: what the server said, then each rule in

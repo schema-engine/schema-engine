@@ -383,3 +383,69 @@ describe('a form that unmounts', () => {
 		outside.remove();
 	});
 });
+
+describe('a field whose row a reset removed while the user was in it', () => {
+	test('leaves nothing for the next field to blur, so the next field is entered', async () => {
+		const container = createTestContainer({
+			defaults: { contacts: [{ email: 'a@a.a' }], rival: '' },
+			elements: [
+				engine.validateElement({
+					$type: 'arrayElements',
+					name: 'contacts',
+					elements: [{ $type: 'input', name: 'email' }],
+				}),
+				{ $type: 'input', name: 'rival', id: 'rival' },
+			],
+		});
+		const events: FormFieldEvent[] = [];
+		container.subscribeFieldEvents((event) => events.push(event));
+		render(
+			<ContainerHarness container={container}>
+				<Contacts />
+				<Rival />
+			</ContainerHarness>,
+		);
+
+		await userEvent.click(screen.getByLabelText('contacts.0.email'));
+		await act(async () => container.reset({ contacts: [], rival: '' }));
+		await userEvent.click(screen.getByLabelText('Rival'));
+
+		expect(events).toEqual([
+			{ type: 'focus', path: 'contacts.0.email', source: 'user' },
+			{ type: 'focus', path: 'rival', source: 'user' },
+		]);
+		expect(container.getSnapshot().touched).toEqual({});
+	});
+
+	test('and one whose row code removed leaves the registry no old path to blur when the next field is entered', async () => {
+		const container = createTestContainer({
+			defaults: { contacts: [{ email: 'a@a.a' }, { email: 'b@b.b' }], rival: '' },
+			elements: [
+				engine.validateElement({
+					$type: 'arrayElements',
+					name: 'contacts',
+					elements: [{ $type: 'input', name: 'email' }],
+				}),
+				{ $type: 'input', name: 'rival', id: 'rival' },
+			],
+		});
+		const events: FormFieldEvent[] = [];
+		container.subscribeFieldEvents((event) => events.push(event));
+		render(
+			<ContainerHarness container={container}>
+				<Contacts />
+				<Rival />
+			</ContainerHarness>,
+		);
+
+		await userEvent.click(screen.getByLabelText('contacts.0.email'));
+		await act(async () => container.fieldArray('contacts').remove(0));
+		await userEvent.click(screen.getByLabelText('Rival'));
+
+		expect(events).toEqual([
+			{ type: 'focus', path: 'contacts.0.email', source: 'user' },
+			{ type: 'focus', path: 'rival', source: 'user' },
+		]);
+		expect(container.getSnapshot().touched).toEqual({});
+	});
+});

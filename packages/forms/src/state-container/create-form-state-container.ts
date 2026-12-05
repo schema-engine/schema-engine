@@ -1409,6 +1409,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		setValue,
 		focus,
 		blur,
+		getFocusedPath: () => visit?.path,
 		reportNative,
 		reset(values) {
 			const defaults = values ? toInternalRecord(values) : state.defaults;
