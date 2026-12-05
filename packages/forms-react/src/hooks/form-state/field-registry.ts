@@ -75,7 +75,9 @@ export interface FieldRegistry {
 	 * @remarks
 	 * The registry is the one owner of which field React is in, so a field never decides on its own whether it
 	 * was entered or left. `event` is the native `focusin` React handled, and the registry settles it when it
-	 * reaches the document, after every field it bubbled through has claimed it: an event nobody claimed went to
+	 * reaches the document, or the shadow root of the field when that is where it stops (a move between two elements of one
+	 * shadow root is retargeted to the same host on both sides, so the event is never dispatched to the document), after every
+	 * field it bubbled through has claimed it: an event nobody claimed went to
 	 * an element that is no field's. A move to another field leaves the one before (`blur`, and the field's
 	 * `onBlur`) and then enters the next (`focus`, `onFocus`), so the form always hears them in that order. The
 	 * source of the focus is `'program'` while the registry itself is moving focus (`focus`, `focusFirst`,
@@ -140,7 +142,25 @@ interface Visit {
  */
 function activeIn(node: Node): Element | null {
 	const root = node.getRootNode();
-	return root instanceof Document || root instanceof ShadowRoot ? root.activeElement : null;
+	return isDocument(root) || isShadowRoot(root) ? root.activeElement : null;
+}
+
+/** Whether `target` is the focused element of the tree it is in, which is the shadow root's when it is in one. */
+function isActive(target: EventTarget | null): boolean {
+	return isNode(target) && activeIn(target) === target;
+}
+
+/** Whether `target` is a node, a document or a shadow root, as `nodeType` says and not `instanceof`, which is false for a node of another frame's realm. */
+function isNode(target: EventTarget | null): target is Node {
+	return target !== null && 'nodeType' in target;
+}
+
+function isDocument(target: EventTarget | null): target is Document {
+	return isNode(target) && target.nodeType === Node.DOCUMENT_NODE;
+}
+
+function isShadowRoot(target: EventTarget | null): target is ShadowRoot {
+	return isNode(target) && target.nodeType === Node.DOCUMENT_FRAGMENT_NODE && 'host' in target;
 }
 
 function firstInDocument(elements: readonly HTMLElement[]): HTMLElement | undefined {
@@ -194,6 +214,9 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 	let settling: { readonly listener: FieldVisitListener } | undefined;
 	let claimed: { readonly path: string; readonly event: Event; readonly listener: FieldVisitListener } | undefined;
 	let listening: Document | undefined;
+	/** The shadow roots a focus was claimed in, which hear the `focusin` of a move inside them that never reaches the document. */
+	const shadowRoots = new Set<ShadowRoot>();
+	let settled: Event | undefined;
 	let unsubscribe: (() => void) | undefined;
 	let lastRowIds = container.getSnapshot().rowIds;
 
@@ -303,11 +326,13 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 	 * Decides where focus went, once every field it bubbled through has had its say.
 	 *
 	 * @remarks
-	 * The event is stale when its target is no longer the focused element, because a handler moved focus before the event reached the document: the move has settled, or will, with its own event.
+	 * The event is settled once, whichever of the shadow roots it passes and the document hears it first: a move inside one shadow root never reaches the document, since both ends of it are the host there. The event is stale when its target is no longer the focused element of its tree, because a handler moved focus before the event reached the listener: the move has settled, or will, with its own event.
 	 * That holds again after the field left is told, since its `onBlur` is application code that can move focus too: the field focus was moving to is then not entered, and the move that was made is the settled one. The field that was claimed was never entered, so its own blur during that move is not a visit either.
 	 */
 	const settleFocus = (event: Event): void => {
-		if (event.target !== listening?.activeElement) return;
+		if (event === settled) return;
+		settled = event;
+		if (!isActive(event.target)) return;
 		const claim = claimed?.event === event ? claimed : undefined;
 		claimed = undefined;
 		followContainer();
@@ -317,7 +342,7 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 		} finally {
 			settling = undefined;
 		}
-		if (claim && !visit?.entered && event.target === listening?.activeElement) enter(claim.path, claim.listener);
+		if (claim && !visit?.entered && isActive(event.target)) enter(claim.path, claim.listener);
 	};
 
 	/** The fields that are mounted now, by the object that is each one's identity. */
@@ -375,12 +400,16 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 	return {
 		mount(document) {
 			listening?.removeEventListener('focusin', settleFocus);
+			shadowRoots.forEach((root) => root.removeEventListener('focusin', settleFocus));
+			shadowRoots.clear();
 			listening = document;
 			document.addEventListener('focusin', settleFocus);
 			enterFocusedField(document);
 			return () => {
 				if (listening !== document) return;
 				document.removeEventListener('focusin', settleFocus);
+				shadowRoots.forEach((root) => root.removeEventListener('focusin', settleFocus));
+				shadowRoots.clear();
 				listening = undefined;
 				visit = undefined;
 				dropped = undefined;
@@ -425,6 +454,12 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 		claim(path, event, listener) {
 			follow(path, listener);
 			claimed = { path, event, listener };
+			for (const node of listening ? event.composedPath() : []) {
+				if (isShadowRoot(node) && !shadowRoots.has(node)) {
+					shadowRoots.add(node);
+					node.addEventListener('focusin', settleFocus);
+				}
+			}
 		},
 		release(path, event, listener) {
 			followContainer();
