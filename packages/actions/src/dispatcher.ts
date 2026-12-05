@@ -619,7 +619,8 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 		}
 		const cancellationRequested = controller.signal.aborted;
 		if (!result.success && result.shouldContinue === false) controller.abort();
-		if (!result.success) {
+		const status = cancelled ? 'cancelled' : result.success ? 'succeeded' : 'failed';
+		if (status === 'failed') {
 			logger.warn(`Action ${action.id} failed`, {
 				actionId: action.id,
 				$type: action.$type,
@@ -632,7 +633,7 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 			actionId: action.id,
 			sequenceIndex,
 			...(groupIndex === undefined ? {} : { groupIndex }),
-			status: cancelled ? 'cancelled' : result.success ? 'succeeded' : 'failed',
+			status,
 			cancellationRequested,
 		};
 	}

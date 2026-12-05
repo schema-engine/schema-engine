@@ -11,6 +11,8 @@ export interface BrowserActionRegistrationsOptions {
 	storage?: AutoSaveStorage;
 	consent?: Pick<GDPRConsentTool, 'hasConsent'>;
 	confirm?: (message: string) => boolean | Promise<boolean>;
+	/** Builds the key of a form's draft; `auto_save` writes it and `reset` removes it. Defaults to `autosave_<formId>`. */
+	getStorageKey?: (this: void, formId: string) => string;
 }
 
 /**
@@ -23,10 +25,12 @@ export function createBrowserActionRegistrations({
 	storage = localStorageAutoSaveStorage,
 	consent = GDPRConsent,
 	confirm = (message) => window.confirm(message),
+	getStorageKey,
 }: BrowserActionRegistrationsOptions = {}) {
 	const AutoSaveActionRegistration: BuilderActionRegistration<'auto_save', typeof AutoSaveActionSchema> =
 		autoSavePlugin({
 			storage,
+			getStorageKey,
 			shouldSave: () => consent.hasConsent(),
 			onError: (error, context) => {
 				logger.error('Failed to save form data', { formId: context.formId, error });
@@ -35,6 +39,7 @@ export function createBrowserActionRegistrations({
 
 	const ResetActionRegistration: BuilderActionRegistration<'reset', typeof FormResetActionSchema> = formResetPlugin({
 		storage,
+		getStorageKey,
 		confirm,
 		onReset: (context) => {
 			logger.info('Form reset completed', { formId: context.formId });

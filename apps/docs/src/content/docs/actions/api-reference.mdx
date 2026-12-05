@@ -213,7 +213,7 @@ and `shouldContinue: true`. A handler that returned is `succeeded` or `failed`
 whenever the abort was requested (`cancellationRequested` says only that it was),
 so a caller that must run again what an abort cut off runs the `cancelled` and
 `skipped` results and nothing else. A dispatch whose signal is already aborted when
-it is called matches nothing, asks no `accept` and resolves to `[]`. Direct callers constructing `ActionRuntimeContext` must provide `signal`.
+it is called matches nothing, asks no `accept` and resolves to `[]`. The dispatcher logs a warning, `Action <id> failed`, for a `failed` result only: a `cancelled` run (a newer debounced run, `cancel()` or an abort of the `signal`) and a `skipped` one are no failure and log nothing. Direct callers constructing `ActionRuntimeContext` must provide `signal`.
 
 ## isAbortError
 
