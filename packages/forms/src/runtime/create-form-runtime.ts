@@ -85,6 +85,22 @@ export function defaultNavigate(url: string): void {
 	if (typeof globalThis.location !== 'undefined') globalThis.location.assign(url);
 }
 
+function isGroup<TEntry>(entry: TEntry | readonly TEntry[]): entry is readonly TEntry[] {
+	return Array.isArray(entry);
+}
+
+/** The entries of `actions` that still hold an action whose id is in `ids`, groups keeping only those members. */
+function keepActions<TEntry extends { readonly id: string }>(
+	actions: ReadonlyArray<TEntry | readonly TEntry[]>,
+	ids: ReadonlySet<string>,
+): Array<TEntry | readonly TEntry[]> {
+	return actions.flatMap<TEntry | readonly TEntry[]>((entry) => {
+		if (!isGroup(entry)) return ids.has(entry.id) ? [entry] : [];
+		const members = entry.filter((member) => ids.has(member.id));
+		return members.length > 0 ? [members] : [];
+	});
+}
+
 const errorMessage = (error: unknown): string | undefined => (error instanceof Error ? error.message : undefined);
 
 /**
@@ -236,6 +252,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	let mountRun = 0;
 	let mountSignal: AbortSignal | undefined;
 	let mountCut: number | undefined;
+	let mountOwed: ReadonlySet<string> | undefined;
 	let mounted = false;
 	let lifecycleAbort = new AbortController();
 	let triggerAbort = new AbortController();
@@ -428,11 +445,13 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		detail?: TriggerDetail,
 		context?: BuilderActionBaseContext,
 		onDispatched?: (results: readonly SubmissionActionResult[]) => void,
+		only?: ReadonlySet<string>,
 	): Promise<void> {
 		if (!mounted) return;
 		const { signal } = triggerAbort;
 		try {
-			const actions = collectStepActions(config, context?.stepId ?? progress.current);
+			const stepActions = collectStepActions(config, context?.stepId ?? progress.current);
+			const actions = only ? keepActions(stepActions, only) : stepActions;
 			if (!dispatcher.hasMatching(actions, trigger)) return;
 			await dispatchActions(
 				{ actions, trigger, context: context ?? buildContext(undefined, detail) },
@@ -467,31 +486,28 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	 *
 	 * @remarks
 	 * It runs once per runtime, and it is settled when its dispatch ended, before the results are reported. An unmount
-	 * that cut it off, with an action that saw its signal abort or that never started, puts it back, and it runs again
-	 * once the cut run ended while the form is mounted, or on the next mount: under React's StrictMode, and when Radiant
-	 * moves the element in the DOM, a mount is followed by an unmount and a mount before the first dispatch ends. An
-	 * unmount that came after every action ended did not cut it off, however few microtasks the dispatch still needed to
-	 * settle. A dispatch a reset aborted counts as settled, since a reset is not the form going away, and so does one
-	 * whose results callback unmounts the form.
+	 * that aborted it before it ended puts back the actions the dispatcher reported as `skipped` (never started) or
+	 * `cancelled` (threw an `AbortError`), and only those: an action whose handler returned is done, however late the
+	 * abort was processed, and an action that stopped the run on purpose leaves what follows unrun. The retry runs once the
+	 * cut run ended while the form is mounted, or on the next mount: under React's StrictMode, and when Radiant moves the
+	 * element in the DOM, a mount is followed by an unmount and a mount before the first dispatch ends. A dispatch a reset
+	 * aborted counts as settled, since a reset is not the form going away, and so does one whose results callback unmounts
+	 * the form.
 	 */
 	function dispatchMount(): void {
 		if (mountState !== 'pending') return;
 		mountState = 'running';
 		const run = ++mountRun;
 		mountSignal = triggerAbort.signal;
-		const answering = collectStepActions(config, progress.current).filter((entry) =>
-			dispatcher.hasMatching([entry], 'form_mount'),
-		).length;
 		const settle = (results: readonly SubmissionActionResult[] = []): void => {
 			if (mountRun !== run || mountState !== 'running') return;
-			const stopped = results.some((result) => !result.success && result.shouldContinue === false);
-			const cutOff =
-				mountCut === run &&
-				(results.some((result) => result.cancellationRequested) || (!stopped && results.length < answering));
+			const unfinished = results.filter((result) => result.status === 'skipped' || result.status === 'cancelled');
+			const cutOff = mountCut === run && unfinished.length > 0;
+			mountOwed = cutOff ? new Set(unfinished.map((result) => result.actionId)) : undefined;
 			mountState = cutOff ? 'pending' : 'done';
 			if (cutOff && mounted) dispatchMount();
 		};
-		void dispatchTrigger('form_mount', undefined, undefined, settle).then(() => settle());
+		void dispatchTrigger('form_mount', undefined, undefined, settle, mountOwed).then(() => settle());
 	}
 
 	/** Moves to `to`, marking `completed` steps complete: `step_leave`, then the new state, then `step_change` and `step_enter`. */

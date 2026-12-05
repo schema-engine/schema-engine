@@ -41,7 +41,7 @@ export type SubmissionActionResult = ActionExecutionResult & {
 	actionId: string;
 	sequenceIndex?: number;
 	groupIndex?: number;
-	status?: 'succeeded' | 'failed' | 'cancelled';
+	status?: 'succeeded' | 'failed' | 'cancelled' | 'skipped';
 	cancellationRequested?: boolean;
 };
 

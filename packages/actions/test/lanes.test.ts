@@ -468,7 +468,7 @@ describe('lanes', () => {
 		controller.abort();
 		slow.release();
 
-		expect(await second).toEqual([]);
+		expect(await second).toMatchObject([{ status: 'skipped' }]);
 		await first;
 		expect(started.map((run) => run.value)).toEqual(['a']);
 	});

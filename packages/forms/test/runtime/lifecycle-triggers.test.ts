@@ -603,6 +603,37 @@ describe('form_mount after an unmount', () => {
 		expect(held.filter((entry) => entry.endedAborted === false)).toHaveLength(1);
 	});
 
+	test('runs again only the action an unmount kept from starting, not the group whose handlers returned', async () => {
+		const { runtime, runs, hooks } = setup({
+			actions: [
+				[probe('a', ['form_mount']), { $type: 'unmount_now', id: 'b', triggers: ['form_mount'] }],
+				probe('c', ['form_mount']),
+			],
+			mount: false,
+		});
+		hooks.unmount = runtime.mount();
+		await tick();
+		expect(runs.map((run) => run.id)).toEqual(['a', 'b']);
+
+		runtime.mount();
+		await tick();
+
+		expect(runs.map((run) => run.id)).toEqual(['a', 'b', 'c']);
+	});
+
+	test('does not run again an action whose handler returned before the unmount was processed', async () => {
+		const { runtime, runs, hooks } = setup({
+			actions: [probe('a', ['form_mount']), { $type: 'unmount_now', id: 'b', triggers: ['form_mount'] }],
+			mount: false,
+		});
+		hooks.unmount = runtime.mount();
+		await tick();
+		runtime.mount();
+		await tick();
+
+		expect(runs.map((run) => run.id)).toEqual(['a', 'b']);
+	});
+
 	test.each(Array.from({ length: 16 }, (_, depth) => depth))(
 		'runs once when the unmount comes %i microtasks after the form_mount dispatch started, whether or not its actions had finished',
 		async (depth) => {

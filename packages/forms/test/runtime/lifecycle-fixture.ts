@@ -29,7 +29,7 @@ export function setup({
 	values,
 	...options
 }: {
-	actions?: ReadonlyArray<Record<string, unknown>>;
+	actions?: ReadonlyArray<Record<string, unknown> | ReadonlyArray<Record<string, unknown>>>;
 	steps?: ReadonlyArray<Record<string, unknown>>;
 	navigation?: 'linear' | 'free';
 	storage?: AutoSaveStorage;
@@ -41,8 +41,10 @@ export function setup({
 	values?: z.ZodMiniType;
 } & Partial<Pick<CreateFormRuntimeOptions, 'onChange' | 'onActionResults' | 'onSubmit'>> = {}) {
 	const runs: Run[] = [];
-	/** The runs of the `hold` action, which waits for `release()` and ends when its signal aborts, and records whether the signal was aborted when it ended. */
+	/** The runs of the `hold` action, which waits for `release()`, throws an `AbortError` when its signal aborted, and records whether the signal was aborted when it ended. */
 	const held: Array<{ id: string; signal: AbortSignal; release: () => void; endedAborted?: boolean }> = [];
+	/** What the `unmount_now` action calls: a test sets it to the function `runtime.mount()` returned. */
+	const hooks: { unmount?: () => void } = {};
 	const memory = new Map<string, unknown>();
 	const draftStorage: AutoSaveStorage = storage ?? {
 		save: (key, data) => void memory.set(key, data),
@@ -115,6 +117,18 @@ export function setup({
 				},
 			},
 			{
+				$type: 'unmount_now',
+				schema: z.object({}),
+				metadata: { name: 'Unmount now' },
+				execute: async (context: { config: { id: string }; trigger: string; signal: AbortSignal }) => {
+					const { config, trigger, signal } = context;
+					runs.push({ id: config.id, trigger, changed: undefined, invalid: undefined, signal });
+					await Promise.resolve();
+					hooks.unmount?.();
+					return { success: true };
+				},
+			},
+			{
 				$type: 'reset_now',
 				schema: z.object({}),
 				metadata: { name: 'Reset now' },
@@ -137,6 +151,7 @@ export function setup({
 					held.push(entry);
 					await released;
 					entry.endedAborted = signal.aborted;
+					if (signal.aborted) throw new DOMException('Hold aborted', 'AbortError');
 					return { success: true };
 				},
 			},
@@ -173,7 +188,7 @@ export function setup({
 	});
 	const stop = mount ? runtime.mount() : () => {};
 	const ran = (id: string) => runs.filter((run) => run.id === id);
-	return { runtime, runs, ran, stop, memory, held, host };
+	return { runtime, runs, ran, stop, memory, held, host, hooks };
 }
 
 export const probe = (id: string, triggers: ReadonlyArray<string | Record<string, unknown>>) => ({

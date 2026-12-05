@@ -65,24 +65,24 @@ does not declare `triggers`, its parsed entry carries the registration's
 
 The forms action trigger type contains these events:
 
-| Trigger                | When it runs                                                                                        |
-| ---------------------- | --------------------------------------------------------------------------------------------------- |
-| `form_mount`           | The runtime mounts, once per runtime; run again when an unmount cut it off before its actions ended |
-| `form_unmount`         | The runtime unmounts, once per unmount, fire and forget                                             |
-| `form_change`          | The form's values change, a reset aside                                                             |
-| `form_reset`           | The form was reset                                                                                  |
-| `form_submit`          | The submit actions run                                                                              |
-| `form_submit_invalid`  | A submit was refused before it started                                                              |
-| `form_submit_start`    | Submission begins after validation                                                                  |
-| `form_submit_success`  | Submission completes successfully                                                                   |
-| `form_submit_error`    | Submission fails                                                                                    |
-| `form_submit_complete` | Submission finishes with either result                                                              |
-| `step_change`          | The current step changes                                                                            |
-| `step_enter`           | A step becomes the current step                                                                     |
-| `step_leave`           | The current step is about to change                                                                 |
-| `step_invalid`         | Validation refused a move forward                                                                   |
+| Trigger                | When it runs                                                                                                                                                                  |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `form_mount`           | The runtime mounts, once per runtime; an unmount that aborted it before it settled lets the next mount run again the actions it kept from starting or cancelled, and no other |
+| `form_unmount`         | The runtime unmounts, once per unmount, fire and forget                                                                                                                       |
+| `form_change`          | The form's values change, a reset aside                                                                                                                                       |
+| `form_reset`           | The form was reset                                                                                                                                                            |
+| `form_submit`          | The submit actions run                                                                                                                                                        |
+| `form_submit_invalid`  | A submit was refused before it started                                                                                                                                        |
+| `form_submit_start`    | Submission begins after validation                                                                                                                                            |
+| `form_submit_success`  | Submission completes successfully                                                                                                                                             |
+| `form_submit_error`    | Submission fails                                                                                                                                                              |
+| `form_submit_complete` | Submission finishes with either result                                                                                                                                        |
+| `step_change`          | The current step changes                                                                                                                                                      |
+| `step_enter`           | A step becomes the current step                                                                                                                                               |
+| `step_leave`           | The current step is about to change                                                                                                                                           |
+| `step_invalid`         | Validation refused a move forward                                                                                                                                             |
 
-`form_unmount` runs after the pending debounced runs were started and before the unmount aborts the triggers in flight. Its actions get a signal the unmount does not abort, nothing waits for them and their results are not reported. It also fires for React's StrictMode unmount in development and for a DOM move of a Radiant form in production, so it does not prove the form is gone. `form_mount` is dispatched once per runtime: when an unmount cuts it off before its actions ended, the next mount dispatches it again.
+`form_unmount` runs after the pending debounced runs were started and before the unmount aborts the triggers in flight. Its actions get a signal the unmount does not abort, nothing waits for them and their results are not reported. It also fires for React's StrictMode unmount in development and for a DOM move of a Radiant form in production, so it does not prove the form is gone. `form_mount` is dispatched once per runtime: when an unmount aborts it before it settled, the next mount dispatches again the actions that never started or were cancelled with an `AbortError`, and never one whose handler returned.
 
 `form_change` is not fired by a reset, which fires `form_reset` once instead (the `onChange` callback still reports it). The `form_change` context carries `changed`, the dotted paths the update changed (an array is listed itself when its row count changes, an object added or removed as a whole as itself, `address`, and a key added or removed in an object that exists before and after as its own leaf path, `address.line2`), merged across a `debounce` window and across the earlier runs a newer run replaced before they finished.
 

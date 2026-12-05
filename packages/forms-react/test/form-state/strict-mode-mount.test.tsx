@@ -7,7 +7,7 @@ import { InputElementRegistration } from '@/components/schema-engine/forms/input
 import { FormProvider } from '../../src/components/form-provider';
 import { FormEngineContext } from '../../src/components/provider';
 
-/** What each run of the `prefill` action did: it waits as a `fetch` does, and ends early when its signal aborts. */
+/** What each run of the `prefill` action did: it waits as a `fetch` does, and rejects with an `AbortError` when its signal aborts. */
 const runs: Array<{ trigger: string; aborted: boolean | undefined }> = [];
 
 const engine = createFormEngine({
@@ -25,6 +25,7 @@ const engine = createFormEngine({
 					signal.addEventListener('abort', () => (clearTimeout(timer), resolve()), { once: true });
 				});
 				run.aborted = signal.aborted;
+				if (signal.aborted) throw new DOMException('Prefill aborted', 'AbortError');
 				return { success: true };
 			},
 		},
