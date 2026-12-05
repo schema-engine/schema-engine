@@ -11,12 +11,12 @@ export function isEmpty(value: unknown): boolean {
  * `Default_Ignorable_Code_Point` is Unicode's set of characters a renderer shows nothing for when it does not
  * support them, so it holds the invisible format characters (`Cf`) and more (fillers, variation selectors), but
  * not the `Cf` characters that do show a mark, such as U+0600 ARABIC NUMBER SIGN. `String.prototype.trim` strips
- * whitespace and U+FEFF only, so a zero-width space passed as content.
+ * whitespace and U+FEFF only, so it alone lets a zero-width space through as content.
  */
 const INVISIBLE = /[\p{White_Space}\p{Default_Ignorable_Code_Point}]/u;
 
 /** A character that changes how the visible character before it shows: a variation selector or an emoji tag. */
-const MODIFIER = /[\p{Variation_Selector}\u{E0020}-\u{E007F}]/u;
+const PRESENTATION_SELECTOR = /[\p{Variation_Selector}\u{E0020}-\u{E007F}]/u;
 
 /**
  * `text` without the invisible characters at either end: whitespace and default-ignorable code points.
@@ -31,7 +31,7 @@ export function trimInvisible(text: string): string {
 	const start = chars.findIndex((char) => !INVISIBLE.test(char));
 	if (start === -1) return '';
 	let end = chars.findLastIndex((char) => !INVISIBLE.test(char)) + 1;
-	while (end < chars.length && MODIFIER.test(chars[end])) end += 1;
+	while (end < chars.length && PRESENTATION_SELECTOR.test(chars[end])) end += 1;
 	return chars.slice(start, end).join('');
 }
 

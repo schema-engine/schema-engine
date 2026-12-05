@@ -242,34 +242,46 @@ describe('whitespace-only text', () => {
 	});
 });
 
+const text = (...codes: number[]) => String.fromCodePoint(...codes);
+
 describe('text of only whitespace and invisible characters', () => {
-	/** Zero-width space, non-joiner, joiner, BOM, word joiner, soft hyphen, Hangul filler, Mongolian vowel separator, next line. */
-	const invisible = ['​', '‌', '‍', '﻿', '⁠', '­', 'ㅤ', '᠎', '\u0085'];
+	const [zwsp, zwj, bom, wordJoiner, vs16] = [0x200b, 0x200d, 0xfeff, 0x2060, 0xfe0f].map((code) => text(code));
+	const family = text(0x1f468, 0x200d, 0x1f469);
+	const heart = text(0x2764, 0xfe0f);
+	/** A subdivision flag: the black flag followed by the tags of `gbsct` and the cancel tag. */
+	const scotland = text(0x1f3f4, 0xe0067, 0xe0062, 0xe0073, 0xe0063, 0xe0074, 0xe007f);
 	const requiredName = [{ $type: 'input', name: 'name', rules: [{ $type: 'required' }, { $type: 'email' }] }];
 
-	test.each(invisible.map((char) => [`U+${char.codePointAt(0)?.toString(16).toUpperCase().padStart(4, '0')}`, char]))(
-		'is empty for the required rule: %s',
-		async (_, char) => {
-			const alone = await validateWith(requiredName, { name: char });
-			const mixed = await validateWith(requiredName, { name: ` ${char}\t${char} ` });
+	/**
+	 * Zero-width space, non-joiner and joiner, byte order mark, word joiner, soft hyphen, Hangul filler, Mongolian
+	 * vowel separator, next line, left-to-right mark, right-to-left override, a variation selector alone, a language
+	 * tag and a musical symbol format control (both outside the BMP).
+	 */
+	test.each(
+		[
+			0x200b, 0x200c, 0x200d, 0xfeff, 0x2060, 0xad, 0x3164, 0x180e, 0x85, 0x200e, 0x202e, 0xfe0f, 0xe0001,
+			0x1d173,
+		].map((code) => [code.toString(16).toUpperCase().padStart(4, '0'), code] as const),
+	)('is empty for the required rule: U+%s', async (_, code) => {
+		const char = text(code);
 
-			expect(alone.issues.name?.map((issue) => issue.type)).toEqual(['required']);
-			expect(mixed.issues.name?.map((issue) => issue.type)).toEqual(['required']);
-		},
-	);
+		const alone = await validateWith(requiredName, { name: char });
+		const mixed = await validateWith(requiredName, { name: ` ${char}\t${char} ` });
 
-	test('is content for the required rule beside a visible character, as in an emoji sequence', async () => {
+		expect(alone.issues.name?.map((issue) => issue.type)).toEqual(['required']);
+		expect(mixed.issues.name?.map((issue) => issue.type)).toEqual(['required']);
+	});
+
+	test('is content for the required rule when it is a format character that shows a mark', async () => {
 		const required = [{ $type: 'input', name: 'name', rules: [{ $type: 'required' }] }];
 
-		const family = await validateWith(required, { name: '\u{1F468}‍\u{1F469}‍\u{1F467}' });
-		const padded = await validateWith(required, { name: '​x​' });
+		const arabicNumberSign = await validateWith(required, { name: text(0x600) });
 
-		expect(family.issues).toEqual({});
-		expect(padded.issues).toEqual({});
+		expect(arabicNumberSign.issues).toEqual({});
 	});
 
 	test('a trimming length rule counts the text without invisible characters at either end', async () => {
-		const value = { bio: '​﻿ abc⁠ ‍' };
+		const value = { bio: `${zwsp}${bom} abc${wordJoiner} ${zwj}` };
 
 		const tooShort = await validateWith(lengthField('bio', 'minLength', 4, true), value);
 		const fits = await validateWith(lengthField('bio', 'maxLength', 3, true), value);
@@ -280,23 +292,21 @@ describe('text of only whitespace and invisible characters', () => {
 		expect(untrimmed.issues.bio?.map((issue) => issue.type)).toEqual(['maxLength']);
 	});
 
-	test('a trimming length rule keeps a joiner inside an emoji sequence and the variation selector that ends one', async () => {
-		const family = '\u{1F468}‍\u{1F469}';
-		const heart = '❤️';
-		const text = { bio: `‍ ${family}${heart} ​` };
-		const length = family.length + heart.length;
+	test.each([
+		['a joiner inside an emoji sequence and the variation selector that ends it', `${family}${heart}`],
+		['the tags that end a subdivision flag', `${family}${scotland}`],
+	])('a trimming length rule keeps %s', async (_, content) => {
+		const value = { bio: `${zwj} ${content} ${zwsp}` };
 
-		const atMin = await validateWith(lengthField('bio', 'minLength', length, true), text);
-		const atMax = await validateWith(lengthField('bio', 'maxLength', length, true), text);
+		const atMin = await validateWith(lengthField('bio', 'minLength', content.length, true), value);
+		const atMax = await validateWith(lengthField('bio', 'maxLength', content.length, true), value);
 
 		expect(atMin.issues).toEqual({});
 		expect(atMax.issues).toEqual({});
 	});
 
 	test('a trimming length rule drops a variation selector that follows only invisible characters', async () => {
-		const text = { bio: 'ab ️' };
-
-		const result = await validateWith(lengthField('bio', 'maxLength', 2, true), text);
+		const result = await validateWith(lengthField('bio', 'maxLength', 2, true), { bio: `ab ${vs16}` });
 
 		expect(result.issues).toEqual({});
 	});

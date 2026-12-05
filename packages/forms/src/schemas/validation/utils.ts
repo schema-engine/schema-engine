@@ -218,12 +218,12 @@ const FORMAT_CATEGORIES: ReadonlySet<string> = new Set(['string', 'date', 'numbe
 
 /**
  * Lets a format rule pass an empty value (`undefined`, `null` or `''`), and, when the field is required,
- * anything `required` counts as empty: whitespace-only text too.
+ * anything `required` counts as empty: text of only whitespace and invisible characters too.
  *
  * @remarks
  * Whether a value is present is the `required` rule's question, so an optional field left blank has no
  * shape to check, as in a native `<input type="email">`. On a required field `required` counts
- * whitespace-only text as empty, so the format rule skips it as well and `required` reports alone; on an
+ * such text as empty, so the format rule skips it as well and `required` reports alone; on an
  * optional field the format rule still checks it, so a trimming `minLength` rejects ten spaces. The rule's
  * own issues are re-raised unchanged, so a filled value reports the same message and path as before. A rule
  * whose schema is async (a consumer's phone validator) is awaited, so the wrapper is async too only for a
@@ -253,10 +253,10 @@ function skippingEmpty(schema: z.ZodMiniType, required: boolean): z.ZodMiniType 
  * Combines a field's rules into one Zod Mini schema.
  *
  * @remarks
- * A rule of the `string` or `date` category (email, url, pattern, minLength, phone and the other formats,
+ * A rule of the `string`, `date` or `number` category (email, url, pattern, minLength, phone, min and the other formats,
  * including a consumer's registrations in those categories) passes an empty value, so an optional field
  * can be left blank; `required` is what rejects it. When the field is required they also pass
- * whitespace-only text, which `required` rejects. Rules of other categories, such as `minItems`, are
+ * text of only whitespace and invisible characters, which `required` rejects. Rules of other categories, such as `minItems`, are
  * unchanged.
  *
  * A rule that cannot be built throws `ValidationRuleError`; it is never skipped.
