@@ -25,13 +25,26 @@ export function renderForm(
 	const form = document.createElement('form');
 	form.noValidate = true;
 
+	let moving = false;
+	/** @remarks `focus` fires before `focus()` returns, so the flag is up for the listener. */
+	const moveFocus = (control: HTMLElement | null | undefined) => {
+		moving = true;
+		try {
+			control?.focus();
+		} finally {
+			moving = false;
+		}
+	};
+
 	const runtime = createFormRuntime({
 		engine,
 		config,
 		onSubmit,
 		host: {
 			focus: (paths) =>
-				form.querySelector<HTMLElement>(paths.map((path) => `[name="${CSS.escape(path)}"]`).join(','))?.focus(),
+				moveFocus(
+					form.querySelector<HTMLElement>(paths.map((path) => `[name="${CSS.escape(path)}"]`).join(',')),
+				),
 		},
 	});
 	const { container } = runtime;
@@ -42,7 +55,7 @@ export function renderForm(
 		const control = document.createElement('input');
 		control.name = element.name;
 		control.addEventListener('input', () => container.setValue(element.name, control.value));
-		control.addEventListener('focus', () => container.focus(element.name, { source: 'user' }));
+		control.addEventListener('focus', () => container.focus(element.name, { source: moving ? 'program' : 'user' }));
 		control.addEventListener('blur', () => container.blur(element.name));
 		const error = document.createElement('p');
 		error.role = 'alert';
