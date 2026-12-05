@@ -1,9 +1,8 @@
 import { describe, expect, test } from 'vitest';
-import { collectFormInitialValues } from '@/adapters/radiant/rui-form-shell';
 import { createRadiantFormEngine } from '@/registries/builder-registry';
 import { schemaFormRegistrations } from '@/registrations';
 import * as z from 'zod/mini';
-import { defineInput } from '@schema-engine/forms';
+import { collectStartValues, defineInput } from '@schema-engine/forms';
 import { ArrayElementConfigSchema } from '@/elements/inputs/form-array-elements.types';
 
 const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
@@ -92,7 +91,7 @@ function createNestedArrayForm() {
 
 describe('Radiant form initial values', () => {
 	test('merges array initialValues over child defaults in every seeded row', () => {
-		const values = collectFormInitialValues(createArrayForm());
+		const values = collectStartValues(engine, createArrayForm());
 
 		expect(values).toEqual({ contacts: [{ role: 'Viewer' }, { role: 'Viewer' }] });
 	});
@@ -126,11 +125,11 @@ describe('Radiant form initial values', () => {
 			],
 		});
 
-		expect(collectFormInitialValues(form)).toEqual({ tags: ['', ''] });
+		expect(collectStartValues(customEngine, form)).toEqual({ tags: ['', ''] });
 	});
 
 	test('preserves provider rows and uses array initialValues for remaining minItems rows', () => {
-		const values = collectFormInitialValues(createArrayForm(), {
+		const values = collectStartValues(engine, createArrayForm(), {
 			contacts: [{ role: 'Editor' }],
 		});
 
@@ -169,13 +168,13 @@ describe('Radiant form initial values', () => {
 				},
 			],
 		});
-		const values = collectFormInitialValues(form, { members: [{ role: 'Admin' }] });
+		const values = collectStartValues(engine, form, { members: [{ role: 'Admin' }] });
 
 		expect(values).toEqual({ members: [{ role: 'Admin' }, { role: '' }] });
 	});
 
 	test('preserves nested rows supplied by a parent array initialValues object', () => {
-		const values = collectFormInitialValues(createNestedArrayForm());
+		const values = collectStartValues(engine, createNestedArrayForm());
 
 		expect(values).toMatchObject({
 			members: [{ name: 'New member', roles: [{ role: 'Admin' }, { role: 'Editor' }] }],

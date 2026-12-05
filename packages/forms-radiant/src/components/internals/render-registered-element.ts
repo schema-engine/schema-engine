@@ -63,6 +63,11 @@ function addArrayInitialValues(
 	};
 }
 
+/**
+ * @remarks
+ * The form's start values replace the field's own `defaultValue`, an absent one included: a field the start values
+ * leave out had its default refused (see `collectStartValues`), so it renders without one.
+ */
 function addFieldInitialValue(
 	config: NormalizedElementConfig,
 	initialValues: Record<string, unknown> | undefined,
@@ -70,7 +75,7 @@ function addFieldInitialValue(
 ): NormalizedElementConfig {
 	if (!initialValues || !fieldPath) return config;
 	const value = getValueAtPath(initialValues, fieldPath);
-	if (value === undefined) return config;
+	if (value === ('defaultValue' in config ? config.defaultValue : undefined)) return config;
 	return { ...config, defaultValue: value } as NormalizedElementConfig;
 }
 
