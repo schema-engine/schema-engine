@@ -487,3 +487,31 @@ describe('a field that takes focus while the form mounts', () => {
 		expect(container.getSnapshot().touched).toEqual({ rival: true });
 	});
 });
+
+describe('an application that moves focus while it hears a field was left', () => {
+	test('is the owner of that move: the field focus was moving to is not entered', async () => {
+		const container = createTestContainer({
+			defaults: { topics: [], rival: '' },
+			elements: [
+				{ $type: 'input', name: 'topics', id: 'topics' },
+				{ $type: 'input', name: 'rival', id: 'rival' },
+			],
+		});
+		const focus = vi.spyOn(container, 'focus');
+		const blur = vi.spyOn(container, 'blur');
+		render(
+			<ContainerHarness container={container}>
+				<Cluster onBlur={() => screen.getByLabelText('Outside').focus()} />
+				<Rival />
+				<Outside />
+			</ContainerHarness>,
+		);
+
+		await userEvent.click(screen.getByLabelText('First'));
+		await userEvent.click(screen.getByLabelText('Rival'));
+
+		expect(screen.getByLabelText('Outside')).toHaveFocus();
+		expect(focus.mock.calls.map(([path]) => path)).toEqual(['topics']);
+		expect(blur.mock.calls.map(([path]) => path)).toEqual(['topics']);
+	});
+});

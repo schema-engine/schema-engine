@@ -165,6 +165,7 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 	const controls = new Map<string, Registration[]>();
 	let moving = false;
 	let visit: Visit | undefined;
+	let settling: { readonly listener: FieldVisitListener } | undefined;
 	let claimed: { readonly path: string; readonly event: Event; readonly listener: FieldVisitListener } | undefined;
 	let listening: Document | undefined;
 	let unsubscribe: (() => void) | undefined;
@@ -243,15 +244,22 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 	/**
 	 * Decides where focus went, once every field it bubbled through has had its say.
 	 *
-	 * @remarks The event is stale when its target is no longer the focused element, because a handler moved focus before the event reached the document: the move has settled, or will, with its own event.
+	 * @remarks
+	 * The event is stale when its target is no longer the focused element, because a handler moved focus before the event reached the document: the move has settled, or will, with its own event.
+	 * That holds again after the field left is told, since its `onBlur` is application code that can move focus too: the field focus was moving to is then not entered, and the move that was made is the settled one. The field that was claimed was never entered, so its own blur during that move is not a visit either.
 	 */
 	const settleFocus = (event: Event): void => {
 		if (event.target !== listening?.activeElement) return;
 		const claim = claimed?.event === event ? claimed : undefined;
 		claimed = undefined;
 		followContainer();
-		if (visit && visit.path !== claim?.path) leave(visit);
-		if (claim && !visit?.entered) enter(claim.path, claim.listener);
+		settling = claim;
+		try {
+			if (visit && visit.path !== claim?.path) leave(visit);
+		} finally {
+			settling = undefined;
+		}
+		if (claim && !visit?.entered && event.target === listening?.activeElement) enter(claim.path, claim.listener);
 	};
 
 	/** Follows the field to the path it reports, when it is the one the visit is in. */
@@ -334,6 +342,7 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 		release(path, next, listener) {
 			followContainer();
 			follow(path, listener);
+			if (settling?.listener === listener) return;
 			if (visit && visit.path !== path) return;
 			const document = next instanceof Node ? next.ownerDocument : null;
 			const stays = document !== null && next instanceof Node && next.isConnected && next !== document.body;

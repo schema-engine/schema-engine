@@ -8,7 +8,7 @@ Report one focus and one blur per visit to a field, so blur validation runs when
 
 `fieldProps.onBlur` (uncontrolled) and the `onBlur` that `{ controlled: true }` returned are removed, since the handler's place is the field's root and not a control. `useFormField(config, { onFocus, onBlur })` calls your own handlers once per visit.
 
-The form listens to the `focusin` of its document, once, while it is mounted, and stops when it unmounts. A field that moves with its row (a row removed or reordered by code while the user is in it) is the same field at its new path, and a visit the container ended (a reset or a removed row) is over for the form too, so the next field entered is the next visit and nothing is blurred for the field that is gone. A field that holds focus when the form mounts (`autoFocus`) is entered then.
+The form listens to the `focusin` of its document, once, while it is mounted, and stops when it unmounts. A field that moves with its row (a row removed or reordered by code while the user is in it) is the same field at its new path, and a visit the container ended (a reset or a removed row) is over for the form too, so the next field entered is the next visit and nothing is blurred for the field that is gone. A field that holds focus when the form mounts (`autoFocus`) is entered then. If a field's `onBlur` moves focus on, the field focus was moving to is not entered.
 
 The focus the form moves itself (`setFocus`, the first error after a failed submit, a row that was just added) is reported to the container as `source: 'program'`.
 
