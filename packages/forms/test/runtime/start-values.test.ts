@@ -267,7 +267,13 @@ describe('the priority of config defaults', () => {
 		});
 	});
 
-	test("a container's defaultValue of the wrong shape is dropped with a warning, not written over by a seeded row", () => {
+	test("a container's defaultValue its field refuses is dropped as if absent, and the defaults inside it still apply", () => {
+		const group = {
+			$type: 'fieldSet',
+			name: 'group',
+			defaultValue: 'x',
+			elements: [input('child', { defaultValue: 'pro' })],
+		};
 		const list = {
 			$type: 'arrayElements',
 			name: 'items',
@@ -275,10 +281,48 @@ describe('the priority of config defaults', () => {
 			elements: [input('a', { defaultValue: 'x' }), input('b')],
 		};
 
-		expect(checkStartValues(engine, form(step('main', [list])))).toMatchObject({
-			values: {},
-			dropped: [{ path: 'items', origin: 'config', reason: 'mismatch' }],
+		expect(checkStartValues(engine, form(step('main', [group, list])))).toEqual({
+			values: { group: { child: 'pro' }, items: [{ a: 'x', b: '' }] },
+			dropped: [
+				{ path: 'group', origin: 'config', reason: 'mismatch', message: expect.any(String) },
+				{ path: 'items', origin: 'config', reason: 'mismatch', message: expect.any(String) },
+			],
+			conflicts: [],
 		});
+	});
+
+	test("a group's key its field refuses is dropped as if absent, and the field's own defaultValue applies", () => {
+		const config = form(
+			step('main', [
+				{
+					$type: 'fieldSet',
+					name: 'billing',
+					defaultValue: { plan: 'b', seats: '2' },
+					elements: [plan({ defaultValue: 'a' }), input('seats')],
+				},
+			]),
+		);
+
+		expect(checkStartValues(engine, config)).toMatchObject({
+			values: { billing: { plan: 'a', seats: '2' } },
+			dropped: [{ path: 'billing.plan', origin: 'config', reason: 'mismatch' }],
+		});
+	});
+
+	test('a child defaultValue refused in every seeded row is listed per row and warned about once, at its template path', () => {
+		const warn = vi.mocked(logger.warn);
+		const config = form(
+			step('main', [plansList({ minItems: 3, elements: [plan({ defaultValue: 'b' }), input('note')] })]),
+		);
+
+		expect(checkStartValues(engine, config).dropped.map(({ path }) => path)).toEqual([
+			'plans.0.plan',
+			'plans.1.plan',
+			'plans.2.plan',
+		]);
+		collectStartValues(engine, config);
+		expect(warn).toHaveBeenCalledOnce();
+		expect(warn.mock.calls[0]?.[0]).toMatch(/are dropped: 'plans\.plan': [^']*\.$/);
 	});
 
 	test("a list's initialValues beat a row child's own defaultValue, in seeded and added rows", () => {
@@ -456,13 +500,13 @@ describe('the priority of config defaults', () => {
 		expect(checkStartValues(engine, fromGroup, { billing: { plans: [{ plan: 'mine' }] } }).conflicts).toEqual([]);
 	});
 
-	test('the default that wins is still checked, and dropped when its field refuses it', () => {
+	test('the first of two defaults at one level is still checked, and when its field refuses it the second applies', () => {
 		const config = form(step('main', [plan({ defaultValue: 'b' })]), step('extra', [plan({ defaultValue: 'a' })]));
 
-		expect(checkStartValues(engine, config)).toMatchObject({
-			values: {},
-			dropped: [{ path: 'plan', origin: 'config', reason: 'mismatch' }],
-			conflicts: [{ field: 'plan' }],
+		expect(checkStartValues(engine, config)).toEqual({
+			values: { plan: 'a' },
+			dropped: [{ path: 'plan', origin: 'config', reason: 'mismatch', message: expect.any(String) }],
+			conflicts: [],
 		});
 	});
 

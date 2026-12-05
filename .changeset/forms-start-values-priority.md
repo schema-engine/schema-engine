@@ -8,6 +8,8 @@ Config defaults that reach one field now resolve by one rule at every level, and
 
 A default the field refuses is now dropped at the deepest path the check knows, never above it. A refused cell of a row goes alone and the rest of the row stays, where the whole list used to be dropped; a refused row of a list of values keeps its place with `''`, the value a new row holds with no default, so the other rows keep their indexes and row ids. The submission schema's partial reports each issue at that path (`tags.1`, not `tags`), and so does the agent tool.
 
+A refused default is not a value: the path starts from the next default in rank, so a group `defaultValue` its field refuses (`'x'`) leaves its fields' own defaults in place, and the second of two defaults at one level applies when the first is refused. The warning names a refused config default once at its template path (`items.a`), not once per seeded row.
+
 Other results this changes:
 
 - A group's `defaultValue` beats the `defaultValue` of a field inside it (`billing.plan`) for the keys it gives, where the field's own used to win; the field's own still fills the keys the group leaves out.

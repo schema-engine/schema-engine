@@ -13,11 +13,12 @@ import {
 	walkNamedElements,
 	type DefaultConflict,
 	type DefaultSource,
+	type StrippedDefault,
 } from '../lib/field-scope.js';
 import { logger } from '../lib/logger.js';
 import { getElementContainerKind } from '../lib/normalized-form-config.js';
 import { omitPaths } from '../lib/omit-paths.js';
-import { clonePlainValue, getValueAtPath, setValueAtPath, templatePath } from '../lib/path-values.js';
+import { getValueAtPath, setValueAtPath, templatePath } from '../lib/path-values.js';
 
 /** A default the form starts without, because its field refuses it or its value schema cannot check it. */
 export interface DroppedDefault {
@@ -38,8 +39,8 @@ export interface StartValuesConflict {
 	/** The field's template path, without row indexes (`plans.plan`). */
 	readonly field: string;
 	/**
-	 * The config key of the default chosen over `dropped`, as `validateForm` names a location
-	 * (`steps.0.elements.1.defaultValue`). It is still checked, so the field may drop it too.
+	 * The config key of the default used, as `validateForm` names a location (`steps.0.elements.1.defaultValue`). A
+	 * default its field refuses is never kept: the next one in rank is.
 	 */
 	readonly kept: string;
 	/** The config key of the default dropped for that field. */
@@ -185,12 +186,15 @@ function holdRowPlaces(config: SubmissionSchemaConfig, values: Record<string, un
  * value, or its rows end before a row a list's own `defaultValue` gives) is not listed, since the dropped default
  * would never be used.
  *
- * A dropped `defaults` entry falls back to the config's default, and a dropped config default to the `defaults` entry:
- * `defaults` were checked before the merge, so a path the merge breaks was broken by the config, and its entry is still
- * good. A path is dropped as deep as the check knows: a cell of a row goes alone, and a row of a list of values keeps
- * its place with `''`, the value a new row holds with no default, so the rows keep their indexes. A list whose value is
- * refused, with nothing to fall back to, starts with no rows, not `minItems` of them. `defaults` of `null` is no
- * defaults, as `undefined` is: an element property that was never set holds `null`.
+ * A refused default is not a value: the ranking above is among the defaults the fields accept. A dropped `defaults`
+ * entry falls back to the config's default. A dropped config default is left out of that default alone, and the merge
+ * runs again, so the next default in rank gives the path its value: a field's own `defaultValue` under a group's that
+ * its field refuses, the second of two at one level, or the `defaults` entry (`defaults` were checked before the
+ * merge, so a path the merge breaks was broken by the config). A path is dropped as deep as the check knows: a cell of
+ * a row goes alone, and a row of a list of values with nothing else to start from keeps its place with `''`, the value
+ * a new row holds with no default, so the rows keep their indexes. A list whose value is refused, with nothing to fall
+ * back to, starts with no rows, not `minItems` of them. `defaults` of `null` is no defaults, as `undefined` is: an
+ * element property that was never set holds `null`.
  */
 export function checkStartValues(
 	engine: Pick<FormEngineRuntime, 'submissionSchema'>,
@@ -201,22 +205,44 @@ export function checkStartValues(
 	const source = defaults ?? {};
 	const application = refusals(schema, source, 'defaultValues');
 	const given = omitPaths(source, application.keys);
-	const { values: merged, conflicts } = collectDefaultValues(flattenStepElements(config.steps), given);
-	const own = refusals(schema, merged, 'config');
-	const values = own.keys.length ? omitPaths(merged, own.keys) : merged;
-	for (const path of own.keys.map((keys) => keys.join('.'))) {
-		const entry = getValueAtPath(given, path);
-		if (entry !== undefined) setValueAtPath(values, path, clonePlainValue(entry));
+	const elements = flattenStepElements(config.steps);
+	const stripped: StrippedDefault[] = [];
+	const dropped = new Map<string, DroppedDefault>();
+	const keys: PropertyKey[][] = [];
+	for (;;) {
+		const merged = collectDefaultValues(elements, given, stripped);
+		const own = refusals(schema, merged.values, 'config');
+		for (const entry of own.dropped) if (!dropped.has(entry.path)) dropped.set(entry.path, entry);
+		keys.push(...own.keys);
+		const parts = own.keys.flatMap((path) => merged.providerOf(path.join('.')) ?? []);
+		if (!parts.length) {
+			const values = own.keys.length ? omitPaths(merged.values, own.keys) : merged.values;
+			holdRowPlaces(config, values, [...application.keys, ...keys]);
+			return {
+				values,
+				dropped: [...application.dropped, ...dropped.values()],
+				conflicts: describeConflicts(config, merged.conflicts),
+			};
+		}
+		stripped.push(...parts);
 	}
-	holdRowPlaces(config, values, [...application.keys, ...own.keys]);
-	return {
-		values,
-		dropped: [...application.dropped, ...own.dropped],
-		conflicts: describeConflicts(config, conflicts),
-	};
 }
 
-const listed = (found: readonly DroppedDefault[]) => found.map(({ path, message }) => `'${path}': ${message}`);
+/**
+ * Each dropped default as `'path': message`.
+ *
+ * @remarks
+ * A config default is named once at its template path (`items.a`), since one child `defaultValue` refused in every
+ * seeded row is one mistake in the config, not one per row.
+ */
+function listed(found: readonly DroppedDefault[]): string[] {
+	const named = new Map<string, string>();
+	for (const { path, origin, message } of found) {
+		const at = origin === 'config' ? templatePath(path) : path;
+		if (!named.has(at)) named.set(at, `'${at}': ${message}`);
+	}
+	return [...named.values()];
+}
 
 /** Writes the warnings and errors of `check` to the console. */
 function report({ dropped, conflicts }: StartValuesCheck): void {

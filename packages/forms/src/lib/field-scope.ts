@@ -3,6 +3,7 @@ import { getElementChildren } from './element-children.js';
 import { clonePlainValue, getValueAtPath, mergeDefaults, setValueAtPath } from './path-values.js';
 import { isReservedPathKey } from './reserved-path-keys.js';
 import { isPlainObject } from './is-plain-object.js';
+import { omitAt } from './omit-paths.js';
 
 /**
  * Shared field-path semantics for React and Radiant renderers.
@@ -245,6 +246,15 @@ interface ConfigDefaults {
 	 * path no default reaches.
 	 */
 	readonly placeholders: { readonly name: string; readonly value: '' | readonly [] }[];
+}
+
+/**
+ * A part of one config default to leave out, because its field refused it: `path`, relative to the default (`''` for
+ * all of it), of the default at `index` in the document-order list of a form's defaults.
+ */
+export interface StrippedDefault {
+	readonly index: number;
+	readonly path: string;
 }
 
 /** Two config defaults that reach the field at `name` with different values: `kept` is used there, `dropped` is not. */
@@ -522,24 +532,51 @@ function underContainers(values: Record<string, unknown>, name: string): boolean
 }
 
 /**
- * The config's defaults ({@link resolveFieldDefaults}) with provider `defaultValues` merged over them, every array
- * container padded to `minItems` by {@link seedArrayRows}, and the conflicts between config defaults that the
- * provider does not cover.
+ * The config's defaults ({@link resolveFieldDefaults}) without the `stripped` parts, with provider `defaultValues`
+ * merged over them, every array container padded to `minItems` by {@link seedArrayRows}, and the conflicts between
+ * config defaults that the provider does not cover. `providerOf` names the default whose value a path holds.
  *
  * @remarks
  * The padding runs after the merge because a provider array sets the row count, dropping seeded rows past its length.
- * A provider covers a conflict when its value decides the field: see {@link coveredBy}.
+ * A provider covers a conflict when its value decides the field: see {@link coveredBy}. A stripped part is not a value
+ * at all, so the next default in rank (a field's own under a refused group's, the second of two at one level) gives
+ * that path its value.
  */
 export function collectDefaultValues(
 	elements: readonly object[],
 	userDefaults: Record<string, unknown> = {},
-): { values: Record<string, unknown>; conflicts: DefaultConflict[] } {
+	stripped: readonly StrippedDefault[] = [],
+): {
+	values: Record<string, unknown>;
+	conflicts: DefaultConflict[];
+	providerOf: (path: string) => StrippedDefault | undefined;
+} {
 	const found: ConfigDefaults = { defaults: [], placeholders: [] };
 	collectScopedDefaults(elements, userDefaults, found, undefined, false, undefined);
-	const { values: configValues, conflicts } = resolveFieldDefaults(found);
+	const defaults = found.defaults.flatMap((entry, index) => {
+		const parts = stripped.filter((part) => part.index === index).map(({ path }) => path);
+		if (parts.includes('')) return [];
+		const defaultValue = parts.length
+			? omitAt(
+					entry.defaultValue,
+					parts.map((path) => path.split('.')),
+				)
+			: entry.defaultValue;
+		return [{ ...entry, defaultValue, index }];
+	});
+	const { values: configValues, conflicts } = resolveFieldDefaults({ ...found, defaults });
 	const values = mergeDefaults(configValues, userDefaults);
 	padArrayRows(elements, values);
-	return { values, conflicts: conflicts.filter((conflict) => !coveredBy(userDefaults, conflict)) };
+	const ranked = defaults.toSorted((a, b) => pathDepth(a.name) - pathDepth(b.name));
+	const providerOf = (path: string) => {
+		for (const { name, defaultValue, index } of ranked) {
+			if (name !== path && !path.startsWith(`${name}.`)) continue;
+			const relative = name === path ? '' : path.slice(name.length + 1);
+			if (getValueAtPath(defaultValue, relative) !== undefined) return { index, path: relative };
+		}
+		return undefined;
+	};
+	return { values, conflicts: conflicts.filter((conflict) => !coveredBy(userDefaults, conflict)), providerOf };
 }
 
 /**

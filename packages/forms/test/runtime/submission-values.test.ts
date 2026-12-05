@@ -297,7 +297,7 @@ describe('the check of submitted values', () => {
 				expect(build({ ranks: [{ level: 1 }] }).container.getValue('ranks')).toEqual([{ level: 1 }]);
 				expect(warn).toHaveBeenCalledOnce();
 				expect(warn.mock.calls[0]?.[0]).toMatch(
-					/defaultValue or initialValues of these fields do not match.*'ranks\.0\.rank'/,
+					/defaultValue or initialValues of these fields do not match.*'ranks\.rank'/,
 				);
 			});
 
