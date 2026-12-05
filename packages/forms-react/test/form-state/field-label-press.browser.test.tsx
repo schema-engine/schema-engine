@@ -1,11 +1,11 @@
 import { render } from '@testing-library/react';
-import { cdp, userEvent } from 'vitest/browser';
+import { userEvent } from 'vitest/browser';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { getByLabelText, getByText } from '@testing-library/dom';
 import { createFormEngine } from '@schema-engine/forms';
 import { FormRenderer } from '@/components/internals/form-renderer';
 import { InputElementRegistration } from '@/components/schema-engine/forms/inputs/form-input.registration';
-import { mouse, pagePoint } from '../../../../test-utils/pointer';
+import { mouse } from '../../../../test-utils/pointer';
 import { useFormStateContext, type FormStateContextValue } from '@/hooks/form-state/context';
 
 const engine = createFormEngine({ elements: [InputElementRegistration] });
@@ -50,80 +50,46 @@ function mount() {
 	return {
 		field: getByLabelText(document.body, 'Text') as HTMLInputElement,
 		after: getByLabelText(document.body, 'After') as HTMLInputElement,
-		label: getByText(document.body, 'Text', { selector: 'label' }),
+		label: getByText(document.body, 'Text', { selector: 'label' }) as HTMLLabelElement,
 		focused: (path: string) => heard(focus, path),
 		blurred: (path: string) => heard(blur, path),
 	};
 }
 
 /**
- * Turns the page into one a finger touches, with no mobile viewport.
+ * Presses `label` the way a finger does, with the gap a real tap can leave: the pointer events of the touch first, then one
+ * task, then the mouse events the browser sends for the tap, which take focus off the label's control and give it back.
  *
  * @remarks
- * A page with no mobile viewport makes the browser wait out a double tap before it sends the mouse events a tap ends
- * in, so the `pointerup` of a tap is followed by a task of its own before `mousedown` takes focus off the label's
- * control and `click` gives it back. That is the gap in which a leave held only until the `pointerup` is let go. The
- * browser opens the gap from the second tap on, so one tap on the empty page is made first.
+ * A real tap leaves that task only when the browser happens to schedule one before the mouse events (the double-tap wait of
+ * a page with no mobile viewport), which a cold or loaded page does not do, so the events are dispatched in that order here.
+ * The task is the one in which a leave held only until the `pointerup` is let go: a timer queued at the `pointerup` runs
+ * before the task this waits for. The `focusout` is a real one, from moving focus to nothing, and the label's click is
+ * activated by the browser, which focuses its control.
  */
-async function useTouch(): Promise<void> {
-	const session = cdp();
-	await session.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
-	await session.send('Emulation.setDeviceMetricsOverride', {
-		width: 1280,
-		height: 800,
-		deviceScaleFactor: 1,
-		mobile: true,
-	});
-	cleanups.push(() => {
-		void session.send('Emulation.clearDeviceMetricsOverride');
-		void session.send('Emulation.setTouchEmulationEnabled', { enabled: false });
-	});
-	await settle();
-	await tap(document.body);
+async function touchLabel(label: HTMLLabelElement, control: HTMLElement): Promise<void> {
+	const touch = { pointerType: 'touch', isPrimary: true, bubbles: true, composed: true, cancelable: true };
+	label.dispatchEvent(new PointerEvent('pointerdown', touch));
+	label.dispatchEvent(new PointerEvent('pointerup', touch));
+	await nextTask();
+	control.blur();
+	expect(document.activeElement, 'the mouse events of the tap took focus off the control').toBe(document.body);
+	label.click();
+	await nextTask();
 }
 
-/**
- * Taps `element` and resolves once the tap is over: its `click` has been handled and one task has run after it.
- *
- * @remarks
- * The browser sends the mouse events of a tap after the command that sent the tap has resolved, and how long after
- * depends on the machine, so a test cannot read the form until the tap's own `click` has come. The listener is added
- * after the registry's, so the task it waits is queued after the one the registry settles the press in.
- */
-async function tap(element: Element): Promise<void> {
-	const clicked = new Promise<void>((resolve) =>
-		document.addEventListener('click', () => setTimeout(resolve), { capture: true, once: true }),
-	);
-	await cdp().send('Input.synthesizeTapGesture', { ...pagePoint(element), gestureSourceType: 'touch' });
-	await clicked;
-}
+const nextTask = () => new Promise<void>((resolve) => setTimeout(resolve));
 
 const settle = () =>
 	new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 
 describe('pressing the label of the control the user is in', () => {
-	test('a touch tap on the label is one visit', async () => {
+	test('a touch tap on the label is one visit, although a task runs between its pointerup and the focusout', async () => {
 		const { field, after, label, focused, blurred } = mount();
-		await useTouch();
 		field.focus();
 		expect(focused('text')).toBe(1);
 
-		const order: string[] = [];
-		document.addEventListener(
-			'pointerup',
-			(event) => {
-				if (event.pointerType !== 'touch') return;
-				order.push('pointerup');
-				setTimeout(() => order.push('task'));
-			},
-			{ capture: true, once: true },
-		);
-		field.addEventListener('focusout', () => order.push('focusout'), { once: true });
-		await tap(label);
-		expect(
-			order,
-			'the browser did not run a task between the pointerup of the tap and the focusout it causes, so this page cannot show the bug',
-		).toEqual(['pointerup', 'task', 'focusout']);
+		await touchLabel(label, field);
 		expect(document.activeElement, 'the label gave focus back to its control').toBe(field);
 		expect(blurred('text'), 'a tap that gives focus back is not a blur').toBe(0);
 		expect(focused('text'), 'nor a second focus').toBe(1);
