@@ -17,12 +17,20 @@ import * as z from 'zod/mini';
  * `onActionResults`. `step_leave` runs while the step being left is current and `step_change` and
  * `step_enter` once the new step is.
  *
- * @form_mount - When the form's runtime mounts, once
- * @form_change - When the form's values change
+ * A reset is its own trigger, `form_reset`, and is never reported as `form_change`: `form_change` means the values
+ * changed by a command other than a reset (a value written by the user, a row command, code). The `form_change`
+ * context lists the dotted paths the update changed in `changed`, merged across a `debounce` window and across the runs a newer run replaced before they finished.
+ *
+ * @form_mount - When the form's runtime mounts, once per runtime; an unmount that aborted it before it settled lets the next mount run again the actions that never started or threw an `AbortError`, and none that returned
+ * @form_unmount - When the form's runtime unmounts, once per unmount (React's StrictMode and a DOM move of a Radiant form in production unmount too, so it does not prove the form is gone): fire and forget, so its actions are not aborted by the unmount and their results are not reported
+ * @form_change - When the form's values change, a reset aside
+ * @form_reset - When the form was reset, whoever reset it
  * @form_submit - When the submit actions run, after validation passed
  * @step_change - When the current step has changed
  * @step_enter - When a step has become the current step
  * @step_leave - When the current step is about to change
+ * @form_submit_invalid - When a submit is refused before it starts: validation found errors, could not run, or the values do not match what the form declares. The context lists the failing paths in `invalid`
+ * @step_invalid - When validation refuses a move forward off a step (Next, a jump or submit on a step that is not the last). The context lists the failing paths in `invalid`
  * @form_submit_start - When submit process begins (after validation, before the submit actions)
  * @form_submit_success - When submit completes successfully (internal lifecycle)
  * @form_submit_error - When submit fails (internal lifecycle)
@@ -30,8 +38,11 @@ import * as z from 'zod/mini';
  */
 export const FormActionTriggerSchema = z.enum([
 	'form_mount',
+	'form_unmount',
 	'form_change',
+	'form_reset',
 	'form_submit',
+	'form_submit_invalid',
 	'form_submit_start',
 	'form_submit_success',
 	'form_submit_error',
@@ -39,6 +50,7 @@ export const FormActionTriggerSchema = z.enum([
 	'step_change',
 	'step_enter',
 	'step_leave',
+	'step_invalid',
 ]);
 
 export type FormActionTrigger = z.infer<typeof FormActionTriggerSchema>;
@@ -81,8 +93,11 @@ export const FormDebounceSchema = z
  */
 export const FormActionTriggerOptions: Readonly<Record<FormActionTrigger, z.ZodMiniObject | null>> = {
 	form_mount: null,
+	form_unmount: null,
 	form_change: z.object({ debounce: z.optional(FormDebounceSchema) }),
+	form_reset: null,
 	form_submit: null,
+	form_submit_invalid: null,
 	form_submit_start: null,
 	form_submit_success: null,
 	form_submit_error: null,
@@ -90,4 +105,5 @@ export const FormActionTriggerOptions: Readonly<Record<FormActionTrigger, z.ZodM
 	step_change: null,
 	step_enter: null,
 	step_leave: null,
+	step_invalid: null,
 };

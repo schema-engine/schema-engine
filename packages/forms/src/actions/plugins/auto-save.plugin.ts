@@ -1,5 +1,6 @@
 import * as z from 'zod/mini';
 import { isAbortError } from '@schema-engine/actions';
+import { inStorageOrder } from './storage-order.js';
 import type { BuilderActionRuntimeContext, BuilderActionRegistration, BuilderActionConfig } from '../../types/index.js';
 
 /**
@@ -11,7 +12,8 @@ export interface AutoSaveStorage {
 	 *
 	 * @remarks
 	 * `options.signal` aborts when a newer save of the same entry supersedes this one, or when the form is reset, so a
-	 * remote save can stop early. A storage that ignores it is still safe: the next save starts only after this one settled.
+	 * remote save can stop early. A storage that ignores it is still safe: the next save, and the removal of the draft by a
+	 * reset, start only after this one settled.
 	 * A save that stops because of the signal may reject with an `AbortError`, as `fetch` does: the action rethrows it, so
 	 * the dispatcher reports the run as cancelled, and it reaches neither `onError` nor the failed results.
 	 */
@@ -50,6 +52,11 @@ export const AutoSaveActionSchema = z.object({
 
 export type AutoSaveAction = BuilderActionConfig<'auto_save', typeof AutoSaveActionSchema>;
 
+/** What one save run ends with: the result to return as it is, or the data it saved. */
+type SaveOutcome =
+	| { result: { success: boolean; message?: string; error?: string; shouldContinue: boolean } }
+	| { saved: Record<string, unknown> };
+
 const autoSaveDraftKeyPrefix = 'autosave_';
 
 /** Builds the default storage key shared by auto-save and reset actions. */
@@ -66,40 +73,49 @@ export function autoSavePlugin(
 	const handler = async (context: BuilderActionRuntimeContext<AutoSaveAction>) => {
 		const action = context.config;
 		try {
-			if (config.shouldSave && !(await config.shouldSave())) {
-				return {
-					success: true,
-					message: 'Auto-save skipped because permission was not granted',
-					shouldContinue: true,
-				};
-			}
-
 			const storageKey =
 				action.storageKey || config.getStorageKey?.(context) || getAutoSaveDraftStorageKey(context.formId);
 
-			const formData = context.formData;
+			const outcome = await inStorageOrder<SaveOutcome>(storage, storageKey, async () => {
+				if (config.shouldSave && !(await config.shouldSave())) {
+					return {
+						result: {
+							success: true,
+							message: 'Auto-save skipped because permission was not granted',
+							shouldContinue: true,
+						},
+					};
+				}
+				if (context.signal.aborted) throw new DOMException('Auto-save cancelled', 'AbortError');
 
-			if (!formData || Object.keys(formData).length === 0) {
-				return {
-					success: false,
-					error: 'No form data available for auto-save',
-					shouldContinue: true,
-				};
-			}
+				const formData = context.formData;
 
-			let dataToSave = formData;
-			if (!action.includeSensitive) {
-				dataToSave = Object.fromEntries(
-					Object.entries(formData).filter(
-						([key]) =>
-							!key.toLowerCase().includes('password') &&
-							!key.toLowerCase().includes('secret') &&
-							!key.toLowerCase().includes('token'),
-					),
-				);
-			}
+				if (!formData || Object.keys(formData).length === 0) {
+					return {
+						result: {
+							success: false,
+							error: 'No form data available for auto-save',
+							shouldContinue: true,
+						},
+					};
+				}
 
-			await storage.save(storageKey, dataToSave, { signal: context.signal });
+				const saved = action.includeSensitive
+					? formData
+					: Object.fromEntries(
+							Object.entries(formData).filter(
+								([key]) =>
+									!key.toLowerCase().includes('password') &&
+									!key.toLowerCase().includes('secret') &&
+									!key.toLowerCase().includes('token'),
+							),
+						);
+
+				await storage.save(storageKey, saved, { signal: context.signal });
+				return { saved };
+			});
+			if ('result' in outcome) return outcome.result;
+			const dataToSave = outcome.saved;
 
 			if (config.onSave) {
 				await config.onSave(dataToSave, context);

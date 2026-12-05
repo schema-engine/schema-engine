@@ -55,7 +55,7 @@ export const stop: ActionExecutionResult = {
 
 When an action fails with `shouldContinue: false` inside a group, the dispatcher aborts the `signal` of the other members and runs no later entry once the started members settle. A caller can also cancel from outside by passing `signal` to `dispatch`: it is chained into the signal each action receives, and the sequence runs no further entry once it is aborted.
 
-Cancellation is cooperative. A handler has to observe `signal`, for example by passing it to the request or timer it waits on. A handler that ignores it keeps `dispatch` pending until it finishes. A member whose handler throws an abort error after cancellation was requested gets the status `cancelled`.
+Cancellation is cooperative. A handler has to observe `signal`, for example by passing it to the request or timer it waits on. A handler that ignores it keeps `dispatch` pending until it finishes. A member whose handler throws an abort error after cancellation was requested gets the status `cancelled`. An action the `signal` passed to `dispatch` aborted before it started, a later entry or a group member still waiting for its lane, gets the status `skipped` and a stand-in result with `success: false`: its handler never ran. A handler that returned keeps `succeeded` or `failed` however late the abort came, so a caller that must run again what an abort cut off runs the `cancelled` and `skipped` results and nothing else. A `shouldContinue: false` stop leaves the entries after it without a result, as before.
 
 ```ts title="cancel.ts"
 import { setTimeout as sleep } from 'node:timers/promises';

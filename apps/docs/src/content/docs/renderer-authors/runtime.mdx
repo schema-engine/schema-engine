@@ -6,7 +6,7 @@ order: 2
 
 # Form runtime
 
-`createFormRuntime` is one framework-free instance per rendered form, shared by every renderer. It builds the form's [state container](/docs/renderer-authors/state-container) and owns what is around it: the submission, the wizard's steps and navigation, `form_mount` and `form_change`, and every action dispatch. A renderer supplies only what it alone can do, as the `host`.
+`createFormRuntime` is one framework-free instance per rendered form, shared by every renderer. It builds the form's [state container](/docs/renderer-authors/state-container) and owns what is around it: the submission, the wizard's steps and navigation, `form_mount`, `form_unmount`, `form_change` and `form_reset`, and every action dispatch. A renderer supplies only what it alone can do, as the `host`.
 
 An app never creates one: React's `FormProvider` and Radiant's `se-form-instance` do, mount it and hand its state to the elements. [Write a renderer](/docs/renderer-authors/write-a-renderer) uses it in a small renderer, and a test that drives a form without a DOM can create one too. What an app reads of it is in [Wizard](/docs/forms/wizard) and [Form state](/docs/forms/form-state).
 
@@ -25,7 +25,7 @@ An app never creates one: React's `FormProvider` and Radiant's `se-form-instance
 | `onActionResults` | Called with the results of every trigger that ran actions.                                                                                                     |
 | `navigate`        | Takes the page to the `redirectUrl` of a submit action once the submission succeeded. Defaults to `location.assign` in a browser and does nothing on a server. |
 
-`runtime.mount()` dispatches `form_mount` the first time and starts the change watch; the function it returns stops the watch and revokes any command in flight. Mounting again is allowed and dispatches `form_mount` no more. A `form_change` entry with `debounce` is pending until the values stop changing: the runtime starts it before `step_leave`, before `form_submit_start` and when the function `mount()` returned runs, without waiting for it, drops it on a reset, and reports its result to `onActionResults`.
+`runtime.mount()` dispatches `form_mount` and starts the change watch; the function it returns fires `form_unmount` (after starting the pending debounced runs, and before it aborts the triggers in flight, without waiting for it or reporting its results), stops the watch and revokes any command in flight. Mounting again is allowed. `form_mount` runs once per runtime: when an unmount aborted it before it settled, the next mount dispatches again the actions the dispatcher reported as `skipped` (never started) or `cancelled` (threw an `AbortError`) and no other, as React's StrictMode and a DOM move of a Radiant form need, and an action whose handler returned, or a `form_mount` that settled, is not repeated. A `form_change` entry with `debounce` is pending until the values stop changing: the runtime starts it before `step_leave`, before `form_submit_start` and when the function `mount()` returned runs, without waiting for it, drops it on a reset, and reports its result to `onActionResults`. The `form_change` context lists the dotted paths whose value changed in `changed`, which the runtime compares from the container's values and merges across the wait. A reset fires `form_reset` once, from the change of the container's `generation`, and no `form_change`; `onChange` still reports the values it changed.
 
 The runtime exposes `container`, `config`, `submissionSchema` (the schema every submission is checked against), `formatIssue`, `getSnapshot()`, `getServerSnapshot()`, `subscribe(listener)`, `next()`, `back()`, `goTo(id)`, `submit()` and `clearSubmission()`. Steps are keyed by id.
 
@@ -105,7 +105,7 @@ The form config chooses how free the stepper is with `navigation`:
 | `'linear'` (default) | Reaches only visited steps, and validates the current step and every active step on the way, landing on the first that fails. |
 | `'free'`             | Reaches any active step without validating.                                                                                   |
 
-`next()` validates in both modes. Step triggers `step_leave`, `step_change` and `step_enter` fire when the current step changes and cannot block a move: the step's validation is the guard. Their failures are reported through `onActionResults`.
+`next()` validates in both modes. Step triggers `step_leave`, `step_change` and `step_enter` fire when the current step changes and cannot block a move: the step's validation is the guard. Their failures are reported through `onActionResults`. A move that validation refuses fires `step_invalid`, and a submit it refuses fires `form_submit_invalid`, each with the failing paths in the context's `invalid`.
 
 ## Skippable steps
 

@@ -1,20 +1,53 @@
-import { describe, test, expect, beforeEach } from 'vitest';
+import { describe, test, expect, expectTypeOf, beforeEach } from 'vitest';
 import type { BuilderActionRuntimeContext } from '@/types';
+import * as z from 'zod/mini';
 import {
 	formResetPlugin as createFormResetPlugin,
 	FormResetActionSchema,
+	FormResetWithoutConfirmActionSchema,
 	type FormResetAction,
 	type FormResetPluginConfig,
 } from '@/actions/plugins/form-reset.plugin';
+import { createFormEngine } from '@/engine/create-form-engine';
 import { getAutoSaveDraftStorageKey } from '@/actions/plugins/auto-save.plugin';
 import { createMockBuilderContext } from '../__tools';
 import { MockAutoSaveStorage } from '../__tools/storage-utils';
 
 let storage: MockAutoSaveStorage;
 
-function createResetPlugin(config: Omit<FormResetPluginConfig, 'storage'> = {}) {
-	return createFormResetPlugin({ storage, ...config });
+function createResetPlugin(config: Omit<FormResetPluginConfig, 'storage' | 'confirm'> = {}) {
+	return createFormResetPlugin({ storage, confirm: () => true, ...config });
 }
+
+function createConfirmingResetPlugin(
+	confirm: NonNullable<FormResetPluginConfig['confirm']>,
+	config: Omit<FormResetPluginConfig, 'storage' | 'confirm'> = {},
+) {
+	return createFormResetPlugin({ storage, confirm, ...config });
+}
+
+describe('formResetPlugin overloads', () => {
+	test('a config whose confirm may be undefined is accepted, and its registration is one of the two', () => {
+		const config: FormResetPluginConfig = { storage: new MockAutoSaveStorage(), confirm: undefined };
+		const registration = createFormResetPlugin(config);
+
+		expectTypeOf(registration.schema).toEqualTypeOf<
+			typeof FormResetActionSchema | typeof FormResetWithoutConfirmActionSchema
+		>();
+		expect(registration.$type).toBe('reset');
+	});
+
+	test('a config with a confirm keeps the schema that takes a confirmMessage, and one without it the schema that refuses it', () => {
+		const storage = new MockAutoSaveStorage();
+
+		expectTypeOf(createFormResetPlugin({ storage, confirm: () => true }).schema).toEqualTypeOf<
+			typeof FormResetActionSchema
+		>();
+		expectTypeOf(createFormResetPlugin({ storage }).schema).toEqualTypeOf<
+			typeof FormResetWithoutConfirmActionSchema
+		>();
+	});
+});
 
 describe('ResetPlugin', () => {
 	beforeEach(() => {
@@ -23,32 +56,67 @@ describe('ResetPlugin', () => {
 
 	describe('Schema Validation', () => {
 		test('should validate valid reset action', () => {
-			const validAction = {};
-
-			expect(FormResetActionSchema.parse(validAction)).toEqual({
-				resetToDefaults: true,
-			});
+			expect(FormResetActionSchema.parse({})).toEqual({});
 		});
 
 		test('should validate reset action with all optional fields', () => {
 			const validAction = {
 				description: 'Reset form to initial state',
 				confirmMessage: 'Are you sure you want to reset?',
-				resetToDefaults: false,
 			};
 
-			expect(FormResetActionSchema.parse(validAction)).toEqual({
-				description: 'Reset form to initial state',
-				confirmMessage: 'Are you sure you want to reset?',
-				resetToDefaults: false,
-			});
+			expect(FormResetActionSchema.parse(validAction)).toEqual(validAction);
 		});
 
-		test('should default resetToDefaults to true', () => {
-			const action = {};
+		test('has no resetToDefaults option: the container has one reset', () => {
+			expect(Object.keys(FormResetActionSchema.shape)).toEqual(['description', 'confirmMessage']);
+			expect(FormResetActionSchema.parse({ resetToDefaults: false })).toEqual({});
+		});
+	});
 
-			const parsed = FormResetActionSchema.parse(action);
-			expect(parsed.resetToDefaults).toBe(true);
+	describe('a confirmMessage the registration cannot honour', () => {
+		const parse = (plugin: { schema: z.ZodMiniType }, actions: unknown[]) => {
+			const engine = createFormEngine({ actions: [plugin as never] });
+			return engine.validateForm({ id: 'f', steps: [{ id: 's', title: 'S', elements: [] }], actions });
+		};
+
+		test('is refused at confirmMessage when formResetPlugin was registered without confirm', () => {
+			const plugin = createFormResetPlugin({ storage });
+
+			expect(plugin.schema).toBe(FormResetWithoutConfirmActionSchema);
+			expect(() => parse(plugin, [{ $type: 'reset', id: 'clear', confirmMessage: 'Clear the form?' }])).toThrow(
+				/actions.*0.*confirmMessage.*confirm function/s,
+			);
+		});
+
+		test('is accepted when formResetPlugin was registered with confirm', () => {
+			const plugin = createConfirmingResetPlugin(() => true);
+
+			expect(plugin.schema).toBe(FormResetActionSchema);
+			expect(() =>
+				parse(plugin, [{ $type: 'reset', id: 'clear', confirmMessage: 'Clear the form?' }]),
+			).not.toThrow();
+		});
+
+		test('an entry without a confirmMessage parses either way', () => {
+			expect(() => parse(createFormResetPlugin({ storage }), [{ $type: 'reset', id: 'clear' }])).not.toThrow();
+		});
+
+		test('never cancels the reset of an entry that asked nobody: execute without a confirm function fails by name', async () => {
+			const plugin = createFormResetPlugin({ storage });
+			const context = createMockBuilderContext({
+				id: 'clear',
+				$type: 'reset',
+				enabled: true,
+				confirmMessage: 'Clear?',
+			} as FormResetAction);
+
+			const result = await plugin.execute(context as never);
+
+			expect(result).toMatchObject({
+				success: false,
+				error: expect.stringContaining('needs the confirm function'),
+			});
 		});
 	});
 
@@ -78,7 +146,6 @@ describe('ResetPlugin', () => {
 				id: 'test-reset',
 				$type: 'reset',
 				enabled: true,
-				resetToDefaults: true,
 			};
 
 			const context = createMockBuilderContext(action);
@@ -91,62 +158,12 @@ describe('ResetPlugin', () => {
 			expect(formResetCalled).toBe(true);
 		});
 
-		test('should reset with resetToDefaults=true', async () => {
-			let resetParams: any[] = [];
-
-			const plugin = createResetPlugin({
-				resetForm: (context, resetToDefaults) => {
-					context.form.reset();
-					resetParams = resetToDefaults ? [] : [{}];
-				},
-			});
-
-			const action: FormResetAction = {
-				id: 'test-reset',
-				$type: 'reset',
-				enabled: true,
-				resetToDefaults: true,
-			};
-
-			const context = createMockBuilderContext(action);
-
-			await plugin.execute(context);
-
-			expect(resetParams).toEqual([]);
-		});
-
-		test('should reset with resetToDefaults=false', async () => {
-			let resetParams: any[] = [];
-
-			const plugin = createResetPlugin({
-				resetForm: (context, resetToDefaults) => {
-					context.form.reset();
-					resetParams = resetToDefaults ? [] : [{}];
-				},
-			});
-
-			const action: FormResetAction = {
-				id: 'test-reset',
-				$type: 'reset',
-				enabled: true,
-				resetToDefaults: false,
-			};
-
-			const context = createMockBuilderContext(action);
-
-			await plugin.execute(context);
-
-			expect(resetParams).toEqual([{}]);
-		});
-
 		test('should call custom reset handler', async () => {
 			let customResetContext: BuilderActionRuntimeContext<FormResetAction> | undefined = undefined;
-			let customResetToDefaults = true;
 
 			const plugin = createResetPlugin({
-				resetForm: (context, resetToDefaults) => {
+				resetForm: (context) => {
 					customResetContext = context;
-					customResetToDefaults = resetToDefaults;
 				},
 			});
 
@@ -154,7 +171,6 @@ describe('ResetPlugin', () => {
 				id: 'test-reset',
 				$type: 'reset',
 				enabled: true,
-				resetToDefaults: false,
 			};
 
 			const context = createMockBuilderContext(action);
@@ -162,7 +178,6 @@ describe('ResetPlugin', () => {
 			await plugin.execute(context);
 
 			expect(customResetContext).toBeTruthy();
-			expect(customResetToDefaults).toBe(false);
 		});
 
 		test('should call onReset callback', async () => {
@@ -178,7 +193,6 @@ describe('ResetPlugin', () => {
 				id: 'test-reset',
 				$type: 'reset',
 				enabled: true,
-				resetToDefaults: true,
 			};
 
 			const context = createMockBuilderContext(action);
@@ -201,7 +215,6 @@ describe('ResetPlugin', () => {
 				id: 'test-reset',
 				$type: 'reset',
 				enabled: true,
-				resetToDefaults: true,
 			};
 
 			const context = createMockBuilderContext(action);
@@ -214,18 +227,15 @@ describe('ResetPlugin', () => {
 		test('should handle confirmation dialog - confirmed', async () => {
 			let confirmMessage = '';
 
-			const plugin = createResetPlugin({
-				confirm: (message) => {
-					confirmMessage = message;
-					return true;
-				},
+			const plugin = createConfirmingResetPlugin((message) => {
+				confirmMessage = message;
+				return true;
 			});
 
 			const action: FormResetAction = {
 				id: 'test-reset',
 				$type: 'reset',
 				enabled: true,
-				resetToDefaults: true,
 				confirmMessage: 'Are you sure?',
 			};
 
@@ -240,18 +250,15 @@ describe('ResetPlugin', () => {
 		test('should handle confirmation dialog - cancelled', async () => {
 			let confirmCalled = false;
 
-			const plugin = createResetPlugin({
-				confirm: () => {
-					confirmCalled = true;
-					return false;
-				},
+			const plugin = createConfirmingResetPlugin(() => {
+				confirmCalled = true;
+				return false;
 			});
 
 			const action: FormResetAction = {
 				id: 'test-reset',
 				$type: 'reset',
 				enabled: true,
-				resetToDefaults: true,
 				confirmMessage: 'Are you sure?',
 			};
 
@@ -268,20 +275,17 @@ describe('ResetPlugin', () => {
 		test('should handle async confirmation dialog', async () => {
 			let confirmMessage = '';
 
-			const plugin = createResetPlugin({
-				confirm: async (message) => {
-					confirmMessage = message;
-					return new Promise((resolve) => {
-						setTimeout(() => resolve(true), 10);
-					});
-				},
+			const plugin = createConfirmingResetPlugin(async (message) => {
+				confirmMessage = message;
+				return new Promise((resolve) => {
+					setTimeout(() => resolve(true), 10);
+				});
 			});
 
 			const action: FormResetAction = {
 				id: 'test-reset',
 				$type: 'reset',
 				enabled: true,
-				resetToDefaults: true,
 				confirmMessage: 'Async confirm?',
 			};
 
@@ -296,18 +300,15 @@ describe('ResetPlugin', () => {
 		test('should not show confirmation without confirmMessage', async () => {
 			let confirmCalled = false;
 
-			const plugin = createResetPlugin({
-				confirm: () => {
-					confirmCalled = true;
-					return true;
-				},
+			const plugin = createConfirmingResetPlugin(() => {
+				confirmCalled = true;
+				return true;
 			});
 
 			const action: FormResetAction = {
 				id: 'test-reset',
 				$type: 'reset',
 				enabled: true,
-				resetToDefaults: true,
 			};
 
 			const context = createMockBuilderContext(action);
@@ -329,7 +330,6 @@ describe('ResetPlugin', () => {
 				id: 'test-reset',
 				$type: 'reset',
 				enabled: true,
-				resetToDefaults: true,
 			};
 
 			const context = createMockBuilderContext(action);
@@ -352,7 +352,6 @@ describe('ResetPlugin', () => {
 				id: 'test-reset',
 				$type: 'reset',
 				enabled: true,
-				resetToDefaults: true,
 			};
 
 			const context = createMockBuilderContext(action);
@@ -375,7 +374,6 @@ describe('ResetPlugin', () => {
 				id: 'test-reset',
 				$type: 'reset',
 				enabled: true,
-				resetToDefaults: true,
 				confirmMessage: undefined,
 			};
 
@@ -396,7 +394,6 @@ describe('ResetPlugin', () => {
 				id: 'test-reset',
 				$type: 'reset',
 				enabled: true,
-				resetToDefaults: true,
 			};
 
 			const context = createMockBuilderContext(action);

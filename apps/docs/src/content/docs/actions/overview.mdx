@@ -147,7 +147,7 @@ notify-requester (entry 1, member 1): succeeded
 
 The first three lines come from the handlers. The rest print the results.
 
-`dispatch` returns one `ActionDispatchResult` per action that ran, in workflow order. Each carries the handler's own result (`success`, `message`, `error`, `data`) plus the `actionId`, the position in the workflow (`sequenceIndex`, and `groupIndex` for a group member), a `status` of `succeeded`, `failed` or `cancelled`, and whether cancellation had been requested. An action that does not match the trigger, or that has `enabled: false`, produces no result.
+`dispatch` returns one `ActionDispatchResult` per action that ran, or that the `signal` of the dispatch aborted before it started, in workflow order. Each carries the handler's own result (`success`, `message`, `error`, `data`) plus the `actionId`, the position in the workflow (`sequenceIndex`, and `groupIndex` for a group member), a `status` of `succeeded`, `failed`, `cancelled` or `skipped`, and whether cancellation had been requested. An action that does not match the trigger, or that has `enabled: false`, produces no result.
 
 ## Where to go next
 

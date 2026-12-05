@@ -100,7 +100,7 @@ export const contact = engine.defineForm({
 | `show_notification` | `message` (required), `variant` (`success`, `error`, `warning`, `info`), `duration` in ms (0 keeps it open) | `form_submit_success`, `form_submit_error`    |
 | `auto_save`         | `storageKey`, `includeSensitive`                                                                            | `form_change`, debounced by 800 ms            |
 | `gtm_event`         | `eventName` (required), `eventData`, `includeFormData`                                                      | `form_submit`, `form_submit_success`          |
-| `reset`             | `confirmMessage`, `resetToDefaults`                                                                         | `form_submit_success`                         |
+| `reset`             | `confirmMessage` (needs a `confirm` function)                                                               | `form_submit_success`                         |
 
 Every entry also takes `id`, `description`, `enabled` and `triggers`. The engine checks `id`, `enabled` and `triggers` itself, so a registration's schema lists an action's own options only.
 
@@ -110,9 +110,16 @@ The `submit` action returns its `redirectUrl` in its result. Once the whole subm
 
 ### Form triggers
 
-- `form_mount` - The form's runtime mounts, once
-- `form_change` - The form's values change
+- `form_mount` - The form's runtime mounts, once per runtime. An unmount that aborted it before it settled lets the next mount run again the actions that never started or threw an `AbortError`, and none whose handler returned, so it survives React's StrictMode and a DOM move
+- `form_unmount` - The form's runtime unmounts, once per unmount
+- `form_change` - The form's values change, a reset aside. Its context lists the dotted paths the update changed in `changed`
+- `form_reset` - The form was reset, by the `reset` action, `useFormContext().reset`, a native reset or `container.reset()`
 - `form_submit` - The submit actions run, after validation passed
+- `form_submit_invalid` - A submit was refused before it started: validation found errors, could not run, or the values do not match what the form declares. Its context lists the failing paths in `invalid`
+
+`form_unmount` is for what must happen when the form goes away, such as saving a draft or reporting an abandoned form. The runtime starts any pending debounced run first, then fires it before the unmount aborts the triggers in flight, and does not wait for it. Its actions get a signal the unmount does not abort, so a `fetch` with `keepalive` or a `sendBeacon` can finish, and their results are not reported to `onActionResults`, since the form is gone. It runs for the step that is current, takes no options, and under StrictMode also runs for the development-only unmount and mount, which the form's lifecycle cannot tell from a real one. A Radiant form that is moved in the DOM runs the same cleanup in production, so it fires `form_unmount` too; `form_mount` runs again after the move, for the actions the move kept from finishing, only if the move caught it before it settled. An entry that tracks abandoned forms can therefore report a form that is still on the page: treat the event as "may have been left", and do not read a single `form_unmount` as the form being gone for good. The page being closed or reloaded is not an unmount of the form: listen to `pagehide` for that.
+
+`form_change` means the values changed by something other than a reset: a field the user edited, a row command or code. Its context carries `changed`, the dotted paths whose value changed in that update (`['contacts.1.email']`), and an array is listed itself (`contacts`) when its row count changes. An object is listed itself only when it is added or removed as a whole (`address`, when `address` was absent); a key added to or removed from an object that exists before and after is listed as its own path (`address.line2`). A move that keeps the row count lists only the paths inside the rows whose values changed, so `context.changed.some((path) => path === 'contacts' || path.startsWith('contacts.'))` asks whether a list changed. With `debounce`, `changed` lists the paths of every update of the wait, once each, and of every earlier run that this one replaced before it finished (a save still running or queued when the next one fires is aborted, and the next one reports its paths too); the next wait starts empty once a run has finished. A reset fires `form_reset` once, with the first step's actions, and no `form_change`; the `onChange` callback of a renderer still fires on a reset that changed the values, since it reports that they changed. A debounced `form_change` still waiting is dropped by the reset. That is why the auto-save and reset recipe above leaves no draft behind: the `reset` entry removes the draft, and the reset it makes does not save the defaults again.
 
 ### Submit lifecycle
 
@@ -121,6 +128,8 @@ The `submit` action returns its `redirectUrl` in its result. Once the whole subm
 - `form_submit_error` - Submit failed: a submit action aborted, the `onSubmit` callback rejected, or a trigger failed
 - `form_submit_complete` - Submit finished (success or failure)
 
+`form_submit_invalid` and `step_invalid` run once per refused attempt and are not awaited, so a slow action never holds the form's lock. `invalid` is the dotted paths that failed (`['email']`); it is empty when validation could not run, and lists the mismatching paths when the values do not match the form's schema. A submit refused this way never starts `form_submit_start`. The Radiant renderer's `se-action-submit-invalid` event is fired on exactly the same outcomes, so the event and the trigger cannot disagree. Neither fires for a check that an edit outran (`overtaken`).
+
 The order, with validation before them and the `onSubmit` callback inside, is in [Form state](/docs/forms/form-state#submit).
 
 ### Step triggers
@@ -128,6 +137,7 @@ The order, with validation before them and the `onSubmit` callback inside, is in
 - `step_leave` - The current step is about to change
 - `step_change` - The current step changed
 - `step_enter` - A step became the current step
+- `step_invalid` - Validation refused a move forward (Next, a jump, or submit on a step that is not the last). Its context lists the failing paths of the step in `invalid`, and the step is not left
 
 They fire in that order and only when the current step changes: by Next, Back or a jump, by the move to
 the first step with an error after a failed or server-rejected submission, and by the move off a step that

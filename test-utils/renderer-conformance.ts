@@ -927,6 +927,73 @@ export function rendererConformance(
 				expect(textbox(host, 'Last')).toHaveLength(0);
 				expect(submission()).toEqual({ status: 'idle', failures: [], submitCount: 0 });
 			});
+			test('a reset fires form_reset once and no form_change, and a change lists its path in changed', async () => {
+				const onChange = vi.fn();
+				const { host, container } = await setup({
+					config: {
+						...form([input('note', 'Note')]),
+						actions: [
+							{ $type: 'conformance', id: 'changed', triggers: ['form_change'] },
+							{ $type: 'conformance', id: 'reset', triggers: ['form_reset'] },
+						],
+					},
+					onChange,
+				});
+				await userEvent.type(getByRole(host, 'textbox', { name: 'Note' }), 'a');
+				await expect.poll(actionIds).toContain('changed');
+				expect(lastActionContext()?.changed).toEqual(['note']);
+				conformanceAction.execute.mockClear();
+				onChange.mockClear();
+
+				container()?.reset();
+
+				await expect.poll(actionIds).toEqual(['reset']);
+				await new Promise((resolve) => setTimeout(resolve, 100));
+				expect(actionIds()).toEqual(['reset']);
+				expect(onChange).toHaveBeenCalledTimes(1);
+			});
+			test('a refused submit fires form_submit_invalid with the failing paths and no form_submit_start', async () => {
+				const { host } = await setup({
+					config: {
+						...form([
+							{
+								...input('fullName', 'Name'),
+								rules: [{ $type: 'required', message: 'Name is required' }],
+							},
+						]),
+						actions: [
+							{ $type: 'conformance', id: 'invalid', triggers: ['form_submit_invalid'] },
+							{ $type: 'conformance', id: 'started', triggers: ['form_submit_start'] },
+						],
+					},
+				});
+
+				await userEvent.click(getByRole(host, 'button', { name: /submit/i }));
+
+				await expect.poll(actionIds).toEqual(['invalid']);
+				expect(lastActionContext()?.invalid).toEqual(['fullName']);
+				await new Promise((resolve) => setTimeout(resolve, 100));
+				expect(actionIds()).toEqual(['invalid']);
+			});
+			test('removing the form fires form_unmount once, with a signal the removal does not abort, and form_mount ran once', async () => {
+				const view = await setup({
+					config: {
+						...form([input('note', 'Note')]),
+						actions: [
+							{ $type: 'conformance', id: 'mounted', triggers: ['form_mount'] },
+							{ $type: 'conformance', id: 'unmounted', triggers: ['form_unmount'] },
+						],
+					},
+				});
+				await expect.poll(actionIds).toEqual(['mounted']);
+
+				view.cleanup();
+
+				await expect.poll(actionIds).toEqual(['mounted', 'unmounted']);
+				await new Promise((resolve) => setTimeout(resolve, 100));
+				expect(actionIds()).toEqual(['mounted', 'unmounted']);
+				expect(lastActionContext()?.signal.aborted).toBe(false);
+			});
 			test('Next and submit cannot interleave: submit while Next validates does nothing more', async () => {
 				const release: Array<() => void> = [];
 				vi.stubGlobal(

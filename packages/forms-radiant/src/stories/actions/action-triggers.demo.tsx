@@ -151,7 +151,6 @@ const demoFormConfig = {
 			id: 'reset-on-success',
 			$type: 'reset',
 			enabled: true,
-			resetToDefaults: true,
 			triggers: ['form_submit_success'],
 		},
 	],

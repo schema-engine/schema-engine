@@ -84,7 +84,7 @@ for its own value, error or flags. A field binds in one of two modes: `useFormFi
 uncontrolled (the DOM holds what the user types, a keystroke renders nothing, `fieldProps` carries `ref`, `name` and
 the change handler and `defaultValue` starts the control; `focusProps` is spread once per field, on the element that holds the field's controls, never nested in another field's, and reports one focus and one blur per visit to the field, moves inside it and into a popup it renders being neither) and `useFormField(config, { controlled: true })` is for a component
 that takes only `value` and `onChange(value)`, and renders with its value. The runtime's change watch compares the container's
-`values`, so a parent render by itself does not call `onChange` or dispatch a `form_change` action.
+`values`, so a parent render by itself does not call `onChange` or dispatch a `form_change` action. A reset is not a `form_change`: the values it changed reach `onChange` and it fires `form_reset` once.
 
 An issue (a field's, or why a submission failed) shows as the text of the `formatIssue` formatter set on `FormProvider`/`FormRenderer` for one form, else on the engine, else as its own `message`, else as nothing: the rule type is never shown, so a field
 can be invalid with no text to show.
@@ -203,8 +203,8 @@ registered, `validateForm` warns once per form id and every step renders on one 
 `createFormRuntime` (`@schema-engine/forms`) is one framework-free instance per rendered form, shared by
 every renderer, so no renderer keeps its own copy of the lifecycle. It builds the **container** from the
 normalized config, the engine's validation registry and the defaults, and owns what is around it: the
-**submission** (`status`, `failures`, `submitCount`), the one lock, `form_mount`, `form_change` and
-`onChange` (only when the values change), every action dispatch, the wizard's step state and navigation,
+**submission** (`status`, `failures`, `submitCount`), the one lock, `form_mount` (once per runtime, again when an unmount aborted it), `form_unmount`, `form_change` (with the paths it changed, `changed`), `form_reset`, `form_submit_invalid` and `step_invalid` (with the failing paths, `invalid`) and
+`onChange` (only when the values change, a reset included), every action dispatch, the wizard's step state and navigation,
 the action context and submit as Next. The container owns values, field state, validation, participation
 (including skipped steps), the captured submission and `reset()`. The renderer owns the element and its
 context, focus, `sync`, the native submit and its events, and passes them in as the runtime's `host`.
@@ -217,7 +217,7 @@ command made while another runs is `busy`; a revoked command checks after every 
 **Reset rule.** `container.reset()` is the only reset, and there is no `runtime.reset()`: the container's
 snapshot carries `generation`, which goes up on every reset, and when it changes the runtime revokes the
 command in flight, returns the submission to idle with `submitCount` 0 and the steps to the first, firing no
-step trigger. An action's `form.reset`, `useFormContext().reset`, a native reset and
+step trigger but `form_reset`, once. An action's `form.reset`, `useFormContext().reset`, a native reset and
 `FormController.container.reset()` therefore reset everything.
 
 The **agent tool** (`registerFormAgentTool`, `@schema-engine/forms/agent-tool`) is an experimental, opt-in entry that
