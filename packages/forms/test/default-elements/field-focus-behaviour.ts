@@ -36,10 +36,10 @@ export interface FieldFocusCase {
 		readonly pointer: readonly FieldFocusAction[];
 	};
 	/**
-	 * `false` where pressing the field's label, after entering it, is a leave: the label is bound to no control that
-	 * takes focus back (a group's label), or the press that entered opened a popup that covers it. Otherwise the
-	 * browser takes focus off the field for as long as the press lasts and gives it back to the control, which is
-	 * still one visit.
+	 * `false` where the markup binds the field's label to no control that takes focus (a group's label), so pressing it,
+	 * after entering the field with the keyboard, is a leave. Otherwise the browser takes focus off the field for as long as the
+	 * press lasts and gives it back to the control, which is still one visit. A renderer whose label focuses nothing for
+	 * an element lists it in its adaptation, with the reason.
 	 */
 	readonly labelRefocuses?: false;
 }
@@ -136,7 +136,6 @@ export const fieldFocusBehaviour: readonly FieldFocusCase[] = [
 			keyboard: [{ press: 'Enter' }, { press: 'ArrowDown' }, { press: 'Enter' }],
 			pointer: [{ click: { role: 'option', name: 'Pear' } }],
 		},
-		labelRefocuses: false,
 	},
 	{
 		name: 'combobox',
@@ -152,14 +151,12 @@ export const fieldFocusBehaviour: readonly FieldFocusCase[] = [
 		element: { $type: 'date', id: 'day', name: 'day', label: 'Day' },
 		target: { role: 'button', name: 'Day' },
 		inside: { keyboard: [{ press: 'Enter' }, { press: 'Escape' }], pointer: [{ press: 'Escape' }] },
-		labelRefocuses: false,
 	},
 	{
 		name: 'date-range',
 		element: { $type: 'date-range', id: 'stay', name: 'stay', label: 'Stay' },
 		target: { role: 'button', name: 'Stay' },
 		inside: { keyboard: [{ press: 'Enter' }, { press: 'Escape' }], pointer: [{ press: 'Escape' }] },
-		labelRefocuses: false,
 	},
 	{
 		name: 'phone-input',
@@ -185,6 +182,5 @@ export const fieldFocusBehaviour: readonly FieldFocusCase[] = [
 		element: { $type: 'drop-zone', id: 'files', name: 'files', label: 'Files' },
 		target: { text: 'Upload a file' },
 		inside: { keyboard: [], pointer: [] },
-		labelRefocuses: false,
 	},
 ];

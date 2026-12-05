@@ -61,6 +61,12 @@ async function perform(action: FieldFocusAction): Promise<void> {
 	else await userEvent.keyboard(action.press.length > 1 ? `{${action.press}}` : action.press);
 }
 
+/**
+ * How a case is run: entered with the keyboard or the pointer, and, for `label`, entered with the keyboard and then
+ * pressed by its label.
+ *
+ * @remarks The label case enters by keyboard so that no popup the pointer press would open covers the label.
+ */
 type Device = 'keyboard' | 'pointer' | 'label';
 
 async function visit(mount: MountFocusForm, behaviour: FieldFocusCase, device: Device): Promise<void> {
@@ -90,7 +96,7 @@ async function visitMounted(container: FormStateContainer, behaviour: FieldFocus
 			.map(([, call]) => call);
 	const afterField = find({ role: 'textbox', name: 'After' });
 
-	if (device === 'keyboard') {
+	if (device !== 'pointer') {
 		find({ role: 'textbox', name: 'Before' }).focus();
 		await userEvent.tab();
 	} else {
@@ -104,6 +110,10 @@ async function visitMounted(container: FormStateContainer, behaviour: FieldFocus
 	for (const action of inside) {
 		await perform(action);
 		expect(heard(blur), 'no blur while the user is inside').toBe(0);
+	}
+	if (device === 'label') {
+		await userEvent.keyboard('{Escape}');
+		expect(heard(blur), 'no blur while the user closes what the label opened').toBe(0);
 	}
 	expect(heard(focus), 'no second focus while the user is inside').toBe(1);
 

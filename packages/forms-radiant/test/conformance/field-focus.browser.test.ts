@@ -18,6 +18,11 @@ const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
  * Where Radiant markup is not the table's: the number field is a spinbutton, the one-time code is a fieldset of
  * slots entered at the first, a combobox opens from its trigger button, and it has no date, date range or phone
  * input element.
+ *
+ * @remarks
+ * The label of a select, of the one-time code and of the drop zone is bound to nothing focusable, so pressing it
+ * moves focus nowhere and is a leave (issue #536); each is listed with `labelRefocuses: false` until its label is
+ * bound to its control.
  */
 const adaptation: FieldFocusAdaptation = {
 	lacks: ['date', 'date-range', 'phone-input'],
@@ -25,6 +30,8 @@ const adaptation: FieldFocusAdaptation = {
 		number: { target: { role: 'spinbutton', name: 'Amount' } },
 		'input-otp': { target: { role: 'textbox', name: 'Character 1 of 4' }, labelRefocuses: false },
 		combobox: { target: { role: 'button', name: 'Show suggestions' } },
+		select: { labelRefocuses: false },
+		'drop-zone': { labelRefocuses: false },
 	},
 };
 
