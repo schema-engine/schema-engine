@@ -235,6 +235,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	let mountState: 'pending' | 'running' | 'done' = 'pending';
 	let mountRun = 0;
 	let mountSignal: AbortSignal | undefined;
+	let mountCut: number | undefined;
 	let mounted = false;
 	let lifecycleAbort = new AbortController();
 	let triggerAbort = new AbortController();
@@ -403,10 +404,10 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		input: Omit<ActionDispatchInput<TAction, BuilderActionBaseContext, FormActionTrigger>, 'signal'>,
 		signal: AbortSignal,
 		reportSubmit = true,
-		onDispatched?: () => void,
+		onDispatched?: (results: readonly SubmissionActionResult[]) => void,
 	): Promise<SubmissionActionResult[]> {
 		const results = await dispatcher.dispatch({ ...input, signal });
-		onDispatched?.();
+		onDispatched?.(results);
 		if (results.length && !signal.aborted && (reportSubmit || input.trigger !== 'form_submit')) {
 			await reportResults(results, input.trigger);
 		}
@@ -426,7 +427,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		trigger: FormActionTrigger,
 		detail?: TriggerDetail,
 		context?: BuilderActionBaseContext,
-		onDispatched?: () => void,
+		onDispatched?: (results: readonly SubmissionActionResult[]) => void,
 	): Promise<void> {
 		if (!mounted) return;
 		const { signal } = triggerAbort;
@@ -465,20 +466,32 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	 * Dispatches `form_mount` unless it ran to its end, and settles it when it did.
 	 *
 	 * @remarks
-	 * It runs once per runtime, and it is settled when its actions ended, before their results are reported. An unmount that
-	 * aborted it before that puts it back, so the next mount runs it again: under React's StrictMode, and when Radiant moves
-	 * the element in the DOM, a mount is followed by an unmount and a mount before the first dispatch ends. A dispatch a
-	 * reset aborted counts as settled, since a reset is not the form going away, and so does one whose results callback unmounts the form.
+	 * It runs once per runtime, and it is settled when its dispatch ended, before the results are reported. An unmount
+	 * that cut it off, with an action that saw its signal abort or that never started, puts it back, and it runs again
+	 * once the cut run ended while the form is mounted, or on the next mount: under React's StrictMode, and when Radiant
+	 * moves the element in the DOM, a mount is followed by an unmount and a mount before the first dispatch ends. An
+	 * unmount that came after every action ended did not cut it off, however few microtasks the dispatch still needed to
+	 * settle. A dispatch a reset aborted counts as settled, since a reset is not the form going away, and so does one
+	 * whose results callback unmounts the form.
 	 */
 	function dispatchMount(): void {
 		if (mountState !== 'pending') return;
 		mountState = 'running';
 		const run = ++mountRun;
 		mountSignal = triggerAbort.signal;
-		const settle = (): void => {
-			if (mountRun === run && mountState === 'running') mountState = 'done';
+		const answering = collectStepActions(config, progress.current).filter((entry) =>
+			dispatcher.hasMatching([entry], 'form_mount'),
+		).length;
+		const settle = (results: readonly SubmissionActionResult[] = []): void => {
+			if (mountRun !== run || mountState !== 'running') return;
+			const stopped = results.some((result) => !result.success && result.shouldContinue === false);
+			const cutOff =
+				mountCut === run &&
+				(results.some((result) => result.cancellationRequested) || (!stopped && results.length < answering));
+			mountState = cutOff ? 'pending' : 'done';
+			if (cutOff && mounted) dispatchMount();
 		};
-		void dispatchTrigger('form_mount', undefined, undefined, settle).then(settle);
+		void dispatchTrigger('form_mount', undefined, undefined, settle).then(() => settle());
 	}
 
 	/** Moves to `to`, marking `completed` steps complete: `step_leave`, then the new state, then `step_change` and `step_enter`. */
@@ -860,7 +873,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 				stopObserving();
 				void dispatcher.flush();
 				dispatchUnmount();
-				if (mountState === 'running' && !mountSignal?.aborted) mountState = 'pending';
+				if (mountState === 'running' && !mountSignal?.aborted) mountCut = mountRun;
 				lifecycleAbort.abort();
 				triggerAbort.abort();
 				revoke();

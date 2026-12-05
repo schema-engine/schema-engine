@@ -593,4 +593,20 @@ describe('form_mount after an unmount', () => {
 
 		expect(held.filter((entry) => entry.endedAborted === false)).toHaveLength(1);
 	});
+
+	test.each(Array.from({ length: 16 }, (_, depth) => depth))(
+		'runs once when the unmount comes %i microtasks after the form_mount dispatch started, whether or not its actions had finished',
+		async (depth) => {
+			const { runtime, runs } = setup({ actions: [probe('prefill', ['form_mount'])], mount: false });
+			const stop = runtime.mount();
+			let chain = Promise.resolve();
+			for (let step = 0; step < depth; step += 1) chain = chain.then(() => undefined);
+			await chain;
+			stop();
+			runtime.mount();
+			await tick();
+
+			expect(runs.map((run) => run.id)).toEqual(['prefill']);
+		},
+	);
 });

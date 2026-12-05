@@ -110,7 +110,7 @@ The `submit` action returns its `redirectUrl` in its result. Once the whole subm
 
 ### Form triggers
 
-- `form_mount` - The form's runtime mounts, once per runtime. An unmount that aborted it before it settled lets the next mount run it again, so it survives React's StrictMode and a DOM move
+- `form_mount` - The form's runtime mounts, once per runtime. An unmount that cut it off before its actions ended lets the next mount run it again, so it survives React's StrictMode and a DOM move
 - `form_unmount` - The form's runtime unmounts, once per unmount
 - `form_change` - The form's values change, a reset aside. Its context lists the dotted paths the update changed in `changed`
 - `form_reset` - The form was reset, by the `reset` action, `useFormContext().reset`, a native reset or `container.reset()`
