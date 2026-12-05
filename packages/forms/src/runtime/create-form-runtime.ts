@@ -384,16 +384,15 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	}
 
 	/**
-	 * The id of the step that holds the field at `path`, or the current step when none does.
+	 * The id of the step that was current when the visit in progress began.
 	 *
 	 * @remarks
-	 * A field trigger answers for the step of the field, not the current one: a field that a step change unmounts leaves its
-	 * visit after the change, when the next step is current already.
+	 * A field trigger answers for the step of the visit, not the current one: a field that a step change unmounts leaves its visit
+	 * after the change, when the next step is current already, and a path two steps hold belongs to the step the user was in. The
+	 * container has one visit at a time and delivers its events in order, so the `focus` that opens a visit is the last one heard
+	 * when the visit's `commit` arrives.
 	 */
-	function stepOwning(path: string): string {
-		const values = { ...container.getSnapshot().values };
-		return config.steps.find((step) => collectStepFieldPaths(step, values).includes(path))?.id ?? progress.current;
-	}
+	let visitStep: string | undefined;
 
 	function errorPaths(id: string): string[] {
 		const { errors } = container.getSnapshot();
@@ -498,8 +497,8 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	 * The check reads the value the field holds, which is the commit's unless a subscriber of the container wrote another one while
 	 * the blur was published, so a commit whose value is no longer held is not checked: its verdict is `'unknown'`, like that of a
 	 * check whose rules could not run (logged), and the commit that carries the new value, if any, answers for it. The lane is the
-	 * field's path, so fields never wait on each other. The actions are those of the step that holds the field, since a field that a
-	 * step change unmounts commits after the change.
+	 * field's path, so fields never wait on each other. The actions are those of the step that was current when the visit began, since a
+	 * field that a step change unmounts commits after the change, and two steps can hold one path.
 	 */
 	async function dispatchCommit({
 		path,
@@ -510,7 +509,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		if (!mounted) return;
 		const { signal } = triggerAbort;
 		const ofField = (item: TriggerItem): boolean => matchesFields(item.fields, [path]);
-		const step = stepOwning(path);
+		const step = visitStep ?? progress.current;
 		const actions = collectStepActions(config, step);
 		if (!dispatcher.hasMatching(actions, 'field_commit', ofField)) return;
 		dispatcher.dispatchSync({
@@ -550,13 +549,13 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			return;
 		}
 		const value = container.getValue(event.path);
+		visitStep = progress.current;
 		void dispatchTrigger(
 			'field_focus',
 			{ field: { path: event.path, value, previous: value, valid: undefined, source: event.source } },
 			{
 				lane: event.path,
 				accept: (item) => matchesFields(item.fields, [event.path]),
-				step: stepOwning(event.path),
 			},
 		);
 	}

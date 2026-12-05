@@ -395,3 +395,47 @@ describe('a field that a step change unmounts', () => {
 		expect(ran('second-save')).toHaveLength(0);
 	});
 });
+
+describe('a field path that two steps hold', () => {
+	const wizard = [
+		{
+			id: 'first',
+			title: 'First',
+			elements: [{ $type: 'text', name: 'email' }],
+			actions: [probe('first-seen', ['field_focus']), probe('first-save', ['field_commit'])],
+		},
+		{
+			id: 'second',
+			title: 'Second',
+			elements: [{ $type: 'text', name: 'email' }],
+			actions: [probe('second-seen', ['field_focus']), probe('second-save', ['field_commit'])],
+		},
+	];
+
+	test('answers a visit with the actions of the step that was current when it began', async () => {
+		const { runtime, ran } = setup({ steps: wizard, defaults: { email: '' } });
+		expect(await runtime.next()).toBe('moved');
+
+		visit(runtime, 'email', 'ada@example.com');
+		await vi.waitFor(() => expect(ran('second-save')).toHaveLength(1));
+		await tick();
+
+		expect(ran('second-seen')).toHaveLength(1);
+		expect(ran('first-seen')).toHaveLength(0);
+		expect(ran('first-save')).toHaveLength(0);
+	});
+
+	test('answers the commit of a visit that a step change outlived with the step it began in', async () => {
+		const { runtime, ran } = setup({ steps: wizard, defaults: { email: '' } });
+
+		runtime.container.focus('email', { source: 'user' });
+		runtime.container.setValue('email', 'ada@example.com');
+		expect(await runtime.next()).toBe('moved');
+		runtime.container.blur('email');
+		await vi.waitFor(() => expect(ran('first-save')).toHaveLength(1));
+		await tick();
+
+		expect(ran('second-save')).toHaveLength(0);
+		expect(ran('second-seen')).toHaveLength(0);
+	});
+});
