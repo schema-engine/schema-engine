@@ -173,17 +173,33 @@ describe('engine.submissionSchema', () => {
 		expect(parsed.value).toEqual(values);
 	});
 
-	test('a key no field declares is not submitted, and a static element that is named is carried as it is', async () => {
-		const config = form([
-			{ $type: 'text', name: 'email' },
-			{ $type: 'note', name: 'aside' },
-		]);
+	test('a key no field declares is not submitted', async () => {
+		const config = form([{ $type: 'text', name: 'email' }]);
 		const { values } = await submitted(config, { email: 'a@x.io' }, { stray: 'x', nested: { deep: 1 } });
 		expect(values).toEqual({ email: 'a@x.io' });
-		expect(parse(config, { email: 'a@x.io', stray: 'x', aside: 'y' }).value).toEqual({
-			email: 'a@x.io',
-			aside: 'y',
-		});
+		expect(parse(config, { email: 'a@x.io', stray: 'x' }).value).toEqual({ email: 'a@x.io' });
+	});
+
+	test('a static element contributes no submitted value', () => {
+		const config = form([
+			{ $type: 'text', name: 'email' },
+			{ $type: 'note', name: 'send' },
+			{
+				$type: 'fieldSet',
+				name: 'profile',
+				elements: [
+					{ $type: 'text', name: 'first' },
+					{ $type: 'note', name: 'hint' },
+				],
+			},
+		]);
+		const posted = { email: 'a@x.io', send: { evil: [1, 2, 3] }, profile: { first: 'Ada', hint: 'x' } };
+		expect(parse(config, posted).value).toEqual({ email: 'a@x.io', profile: { first: 'Ada' } });
+		const schema = engine.submissionSchema(config)['~standard'].jsonSchema.input({ target: 'draft-2020-12' }) as {
+			properties: Record<string, { properties?: Record<string, unknown> }>;
+		};
+		expect(Object.keys(schema.properties)).toEqual(['email', 'profile']);
+		expect(Object.keys(schema.properties.profile?.properties ?? {})).toEqual(['first']);
 	});
 
 	test('a hidden or disabled field, and a field of a skipped step, are absent keys', async () => {

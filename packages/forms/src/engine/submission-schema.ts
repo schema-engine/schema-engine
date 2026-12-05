@@ -135,7 +135,9 @@ function nodeOf(shape: SubmissionShape, source: SubmissionSchemaSource): Node {
 			...describeElement(shape.element),
 		};
 	}
-	const fields = Object.entries(shape.fields).map(([key, child]) => [key, nodeOf(child, source)] as const);
+	const fields = Object.entries(shape.fields)
+		.map(([key, child]) => [key, nodeOf(child, source)] as const)
+		.filter(([, child]) => child.kind !== 'any');
 	const inside = fields.some(([, child]) => isRequired(child));
 	return { kind: 'object', fields, required: requiredOf(shape, source, inside), ...describeElement(shape.element) };
 }
@@ -303,7 +305,9 @@ function treeJsonSchema(tree: Node, io: 'input' | 'output', options: StandardJSO
  * @remarks
  * The rules are the container's, read from one {@link buildSubmissionShape}: dotted names nest, named containers
  * become objects, `containerKind: 'array'` becomes an array, a one-child row is a list of values (unless its child is a container of its own, which makes the rows objects) and the `payload`
- * keys are added as they are. A named element that declares no value (a static one) is carried as it is, so the keys of the schema are exactly the shape's. An optional
+ * keys are added as they are. A named element whose registration declares no `value` (a static one) is left out, as `ValuesOf` leaves
+ * it out, so the schema drops what a submission puts at that name, like any key no field declares, and the JSON Schema
+ * has no property for it. An optional
  * leaf field accepts its empty value (`''` or `null`) as well as its declared one, because a submission keeps what the
  * user cleared; a required field is held to its declaration. Its JSON Schema describes each field by its label, then its help text. A value schema is read once, when this is called.
  */
