@@ -4,7 +4,7 @@ Code that runs on a form event. The runtime runs a form's actions with the dispa
 
 ## An action
 
-An action is a registration, `{ $type, schema, metadata, execute }`, written with `defineAction<BuilderActionBaseContext, FormActionTrigger>()` (`actions.md` explains `defineAction`), and an instance in the config, `{ $type, id, ...config, triggers? }`. `schema` is any Standard Schema and describes the action's own arguments: the engine checks `id`, `$type`, `enabled` and `triggers` (a form trigger name) itself, so a schema never lists them. `metadata.defaultTriggers` says when it runs unless the instance sets its own `triggers`. `execute` receives the form's context, with the instance as `config`, and returns `{ success, message?, error?, data?, shouldContinue? }`; `shouldContinue: false` stops the sequence. Register it in `createFormEngine({ actions })`. The engine checks the `actions` of a form and of a step against the registered schemas when it validates the form (`defineForm`, `validateForm`): a bad action is a config issue whose path is the owner's `actions`, the index of the entry (and of the member, in a group), then the path the action's schema reported, and only checked actions reach the dispatcher.
+An action is a registration, `{ $type, schema, metadata, execute }`, written with `defineAction<BuilderActionBaseContext, FormActionTrigger>()` (`actions.md` explains `defineAction`), and an instance in the config, `{ $type, id, ...config, triggers? }`. `schema` is any Standard Schema and describes the action's own arguments: the engine checks `id`, `$type`, `enabled` and `triggers` (trigger items, below) itself, so a schema never lists them. `metadata.defaultTriggers` says when it runs unless the instance sets its own `triggers`. `execute` receives the form's context, with the instance as `config`, and returns `{ success, message?, error?, data?, shouldContinue? }`; `shouldContinue: false` stops the sequence. Register it in `createFormEngine({ actions })`. The engine checks the `actions` of a form and of a step against the registered schemas when it validates the form (`defineForm`, `validateForm`): a bad action is a config issue whose path is the owner's `actions`, the index of the entry (and of the member, in a group), then the path the action's schema reported, and only checked actions reach the dispatcher.
 
 ```ts title="forms/notify-action.ts"
 import * as z from 'zod/mini';
@@ -59,13 +59,99 @@ The plugins and the first two registrations come from `@schema-engine/forms`. Th
 - `localStorageAutoSaveStorage` is the `storage` port (`save`, `load`, `remove`) over `localStorage`, and `createLocalStorageAutoSaveStorage(storage)` builds one over another Web Storage. Both record each key they write, so `clearTrackedAutoSaveDrafts(storage)` removes every draft they saved and `removeTrackedAutoSaveDraftKey(storage, key)` removes one.
 - `GTMTracker` pushes events to `window.dataLayer`.
 
-`form_change` waits until the `form_mount` actions have settled (a form with no `form_mount` among its actions and the mount step's does not wait; one that never settles stops `form_change`, so give a remote load a timeout), then reports in one `form_change` every path that changed meanwhile, so a restore on `form_mount` reads the draft before `auto_save` writes over it; a form removed for good before then reports nothing to `form_change`. `form_change` means the values changed by something other than a reset, and its context carries `changed`, the dotted paths the update changed (an array is listed itself when its row count changes; an object added or removed as a whole is listed itself, `address`, and a key added or removed in an object that exists before and after as its own leaf path, `address.line2`; merged across a `debounce` window and across the earlier runs the run replaced before they finished); a reset fires `form_reset` once and no `form_change`, and a renderer's `onChange` still reports it. `form_submit_invalid` (a submit refused before it started) and `step_invalid` (a refused Next or jump) carry the failing paths in `context.invalid`. `form_mount` runs once per runtime, again, for the actions that never started or threw an `AbortError` only, when an unmount aborted it before it settled (StrictMode); `form_unmount` runs once per unmount, fire and forget, with a signal the unmount does not abort and no result reported, so a request it starts finishes after the form is gone (`keepalive` and `sendBeacon` matter only when the page itself unloads, which is not an unmount); the debounced runs it starts first are not aborted either, so an entry that debounces `form_change` needs no `form_unmount` item to save what is left; it also fires for StrictMode's development unmount and a Radiant DOM move, so it does not prove the form is gone. A result may add `redirectUrl`: once the whole submission succeeded, the runtime navigates to the one the last successful action returned. `field_focus` (the user, or the form itself, moved into a field: once per visit) and `field_commit` (the user left a field whose value differs from its value on arrival) are fired for the whole form from the container's field events and carry `context.field`, `{ path, value, previous, valid, source }`: `source` is `'user'` or `'program'`, `valid` is whether the committed value passes the field's rules once a pending rule settled (`undefined` on focus), and the lane of both is the field path. `FormActionTriggerSchema` validates a trigger name. An entry's `triggers` hold names or `{ trigger, ...options }` items, and an option a trigger does not take is a validation issue at that item. `form_change`, `field_focus` and `field_commit` take `debounce` (milliseconds, or `{ wait, maxWait }`), and `fields` (dotted paths, `*` for a row index, a path matches when it and the pattern agree over the shorter of the two: the field, what is below it and the paths that hold it; `form_change` matches by its `changed` paths), and `field_commit` takes `validity` (`'any'`, `'valid'` or `'invalid'`); `fields` is applied before any timer, so an edit outside `fields` never resets a debounce, and `validity` after a newer commit of the field ended the entry's armed debounce, so an invalid commit never leaves the earlier value to be saved. A debounced run waits for quiet, keeps only the newest, and starts before `step_leave`, before `form_submit_start` and on unmount, without blocking them; a reset drops it, and its result reaches `onActionResults`. The runs of one entry never overlap, so a slower earlier save cannot land after a newer one; `AutoSaveStorage.save` receives `{ signal }`.
-
 ## Triggers
 
-`form_mount`, `form_unmount`, `form_change`, `field_focus`, `field_commit`, `form_reset`, `form_submit_invalid`, `form_submit_start`, `form_submit`, `form_submit_success`, `form_submit_error`, `form_submit_complete`, `step_leave`, `step_change`, `step_enter` and `step_invalid`. Form-level `actions` are dispatched on every trigger, and an action runs when the trigger is one of its own; a step's own `actions` are dispatched too while that step is current (a field trigger answers for the step that was current when the visit began, so a field that Next unmounts still commits to its own step, and a path two steps hold answers for the step the user was in). `actions` is a sequence: an inner array is a parallel group that starts together and joins before the next entry.
+A trigger names the form event that dispatches the actions. Form-level `actions` are dispatched on every trigger, and an entry runs when the trigger is one of its own; a step's own `actions` are dispatched too while that step is current. `actions` is a sequence: an inner array is a parallel group that starts together and joins before the next entry. `FormActionTriggerSchema` validates a trigger name.
 
-The step triggers fire only when the current step changes, and a reset fires none. Step and mount actions cannot block anything, and their failures reach `onActionResults`. The submit actions run after validation passed and before `onSubmit`. A submit action that fails with `shouldContinue: false` stops the ones after it and fails the submission. One that fails without it is reported and the rest still run, and `onSubmit` still runs.
+- `form_mount`: once per runtime. When an unmount aborted it before it settled (StrictMode, a Radiant DOM move), the next mount runs again only the actions that never started or threw an `AbortError`.
+- `form_unmount`: once per unmount, fire and forget. Its actions get a signal the unmount does not abort and their results are not reported, so a request they start finishes after the form is gone (`keepalive` and `sendBeacon` matter only when the page itself unloads, which is not an unmount). It also fires for StrictMode's development unmount and a Radiant DOM move, so it does not prove the form is gone.
+- `form_change`: the values changed by something other than a reset. `context.changed` lists the dotted paths the update changed: an array itself when its row count changes, an object itself when it is added or removed as a whole (`address`), and a key added or removed in an object that exists before and after as its own path (`address.line2`). With `debounce` it merges the paths of the wait and of the earlier runs the run replaced before they finished. It waits until the `form_mount` actions settled, then reports in one `form_change` every path that changed meanwhile, so a restore on `form_mount` reads the draft before `auto_save` writes over it; a form whose actions, and those of the step it mounts on, include no `form_mount` does not wait, and one that never settles stops `form_change`, so give a remote load a timeout.
+- `field_focus`: the user, or the form itself, moved into a field; once per field visit, however many controls the field has.
+- `field_commit`: the user left a field whose value differs from its value at focus. A visit that ends where it began, and a value written by code, a reset or a row command, fire nothing.
+- `form_reset`: the form was reset, whoever reset it; once, and never as a `form_change` (a renderer's `onChange` still reports the values it changed).
+- `form_submit_invalid`: a submit refused before it started (errors, rules that could not run, or values that do not match what the form declares); `step_invalid`: a refused Next or jump. Both carry the failing paths in `context.invalid` and are not awaited.
+- `form_submit_start`, `form_submit`, `form_submit_success`, `form_submit_error`, `form_submit_complete`: the submit lifecycle, in that order. The submit actions run after validation passed and before `onSubmit`. A submit action that fails with `shouldContinue: false` stops the ones after it and fails the submission; one that fails without it is reported and the rest, and `onSubmit`, still run. A result may add `redirectUrl`: once the whole submission succeeded, the runtime navigates to the one the last successful action returned.
+- `step_leave`, `step_change`, `step_enter`: only when the current step changes, never for a reset. `step_leave` runs the actions of the step being left, the other two those of the step entered.
+
+Step and mount actions cannot block anything, and their failures reach `onActionResults`. The field triggers are fired for the whole form from the container's field events, never attached to an element, and carry `context.field`, `{ path, value, previous, valid, source }` (`FormActionField`): `path` holds the row index (`contacts.1.email`), `previous` is the value at focus, `source` is `'user'` or `'program'` (focus the form moved: the first error after a failed submit, `setFocus`, a row just added), and `valid` is `undefined` on focus and, on commit, whether the committed value passes the field's rules, once a rule pending at the commit settled. The check runs the field's rules again, silently, only when an entry answers the field; a commit whose value the field no longer holds, or whose rules could not run, has `valid: false` and answers no entry with a `validity` of `'valid'` or `'invalid'`. A field trigger answers with the step that was current when the visit began, so a field that Next unmounts still commits to its own step's entries (while `context.stepId` names the step current when the entry runs, the one Next moved to), and its lane is the field path, so two fields never wait on each other.
+
+## Trigger items
+
+An entry's `triggers`, and a registration's `defaultTriggers`, hold trigger items: a name, or `{ trigger, ...options }`. An option a trigger does not take, is a config issue at that option (`actions[0] (save-email).triggers[0].debounce`), and a trigger listed twice in one entry is one at its second item.
+
+| Option     | Triggers                                     | Value                                                                                                                                                      |
+| ---------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `debounce` | `form_change`, `field_focus`, `field_commit` | Milliseconds, or `{ wait, maxWait }` (`maxWait` not below `wait`): wait for quiet and run only the newest; `maxWait` still runs at least that often.       |
+| `fields`   | `form_change`, `field_focus`, `field_commit` | Dotted paths, `*` for a row index. A path matches when it and the pattern agree over the shorter of the two; `form_change` matches by its `changed` paths. |
+| `validity` | `field_commit`                               | `'any'` (default), `'valid'` or `'invalid'`: run only for a commit whose value passes, or fails, the field's rules.                                        |
+
+```ts title="forms/save-action.ts"
+import * as z from 'zod/mini';
+import { defineAction, type ActionConfigBase } from '@schema-engine/actions';
+import { createFormEngine, type BuilderActionBaseContext, type FormActionTrigger } from '@schema-engine/forms';
+import { textRegistration } from './engine';
+
+const defineFormAction = defineAction<BuilderActionBaseContext, FormActionTrigger>();
+
+interface SaveConfig extends ActionConfigBase<'save'> {
+	endpoint: string;
+}
+
+export const saveAction = defineFormAction<SaveConfig>({
+	$type: 'save',
+	schema: z.object({ endpoint: z.string() }),
+	metadata: { name: 'Save', defaultTriggers: [{ trigger: 'form_change', debounce: 800 }] },
+	execute: async ({ config, trigger, field, changed, invalid, formData, fetch, signal }) => {
+		const body = field ? { [field.path]: field.value } : { formData, changed, invalid };
+		const response = await fetch(config.endpoint, {
+			method: 'POST',
+			body: JSON.stringify({ trigger, ...body }),
+			signal,
+		});
+		return response.ok ? { success: true } : { success: false, error: `Save failed with ${response.status}` };
+	},
+});
+
+export const saveEngine = createFormEngine({ elements: [textRegistration], actions: [saveAction] });
+
+export const profileForm = saveEngine.defineForm({
+	id: 'profile',
+	steps: [
+		{
+			id: 'main',
+			title: 'Main',
+			elements: [
+				{ $type: 'text', name: 'name' },
+				{ $type: 'text', name: 'email', rules: [{ $type: 'required' }, { $type: 'email' }] },
+			],
+		},
+	],
+	actions: [
+		{
+			$type: 'save',
+			id: 'save-email',
+			endpoint: '/api/profile',
+			triggers: [{ trigger: 'field_commit', fields: ['email'], validity: 'valid', debounce: 300 }],
+		},
+		{
+			$type: 'save',
+			id: 'save-draft',
+			endpoint: '/api/draft',
+			triggers: [{ trigger: 'form_change', fields: ['name'], debounce: { wait: 1000, maxWait: 5000 } }],
+		},
+		{
+			$type: 'save',
+			id: 'audit',
+			endpoint: '/api/audit',
+			triggers: ['form_mount', 'form_unmount', 'form_reset', 'form_submit_invalid'],
+		},
+	],
+});
+```
+
+`save-email` posts the email once the user leaves it with a new value that passes its rules, 300 ms after the last such commit; `save-draft` posts the form 1 s after `name` stops changing, and at least every 5 s while it keeps changing; `audit` answers lifecycle triggers by name. An entry without `triggers` runs on the registration's `defaultTriggers`, here a debounced `form_change`.
+
+`fields` is applied before any timer, so an edit outside `fields` never resets a debounce. A newer commit of a field ends the entry's armed debounce before `validity` is judged, so an invalid commit never leaves the earlier value to be saved. A debounced run waits in the entry's lane, not in the sequence: the runtime starts it early before `step_leave`, before `form_submit_start` and on unmount, without waiting for it; a reset drops it; its result reaches `onActionResults` under the trigger that armed it; and a debounced item cannot be in a group. The runs of one entry in one lane never overlap, so a slower earlier save cannot land after a newer one; `AutoSaveStorage.save` receives `{ signal }`.
 
 ## The context
 

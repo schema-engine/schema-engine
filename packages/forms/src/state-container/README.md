@@ -291,6 +291,8 @@ it is a programming error, nothing to catch and match on.
   other state (see Hydration).
 - A row operation validates the array's own rules, not its rows, and `reset` gives every row a new id.
 - A command notifies subscribers once, including when it starts a validation.
+- A visit commits only when it ends with a value other than the one at its `focus`; a write that is no visit is
+  never a focus or a commit, and `getFocusedPath()` follows the visit's row (see Field visits and commits).
 
 The rules are tests: `formStateContainerConformance(createStore, { describe, test })` in [testing/form-state-container-conformance.ts](../testing/form-state-container-conformance.ts),
 published as `@schema-engine/forms/testing`, registers them with the `describe` and `test` of the caller's runner (Vitest, Jest, Bun, `node:test`: the suite imports none, its helpers are in [testing/assert.ts](../testing/assert.ts)), with a case for each failure sequence of
@@ -312,7 +314,9 @@ reacts without comparing snapshots. They are not state: `getSnapshot` and `subsc
 changes no state except that it ends the visit before it, and a commit is published after the blur has marked the path touched and started its validation (an async rule may still be running).
 
 A write that is not a visit is never an event: `setValue` from code, a reset, a row operation, `sync` and hydration.
-A reset or row operation inside a visit starts the visit over from the value it left (a reset that leaves no row for the visit's path ends the visit, with no commit; a row operation on the array that holds the visit's path also moves the visit with its row, and ends one in a row it removes, with no commit; an operation on another array leaves the visit alone), and focusing a second path
+A reset or row operation inside a visit starts the visit over from the value it left: a row operation on the array
+that holds the visit's path moves the visit with its row, and a reset or row operation that leaves no row for it ends
+it, with no commit. Focusing a second path
 ends the first visit exactly as its `blur` does (touched, validation started as the mode says, then its commit). A `setValue` inside a visit is the visit's, whoever
 wrote it. There is no event for a blur alone: a visit that ends where it began is no commit, and `touched` is the
 state that says a field was left. `getFocusedPath()` is where the open visit is now, or none, so a host that mirrors the visit learns that a reset or a row operation ended it.

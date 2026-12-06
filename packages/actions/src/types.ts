@@ -4,9 +4,9 @@ import type { BaseRegistration, RegistrationMetadata } from '@schema-engine/regi
  * How long a trigger item waits for quiet before its run starts, in milliseconds: a number, or `{ wait, maxWait }`.
  *
  * @remarks
- * Each new run of the same item restarts the wait, and only the newest pending run survives. `maxWait` caps the time
- * from the first pending run, so a steady stream of changes still runs every `maxWait`: it covers what a throttle
- * would. A domain lets a trigger take `debounce` by including it in that trigger's options schema; see
+ * Each new dispatch of the same item in a lane restarts the wait, and only the newest pending run of that lane
+ * survives. `maxWait` caps the time from the first pending run, so a steady stream of changes still runs every
+ * `maxWait`: it covers what a throttle would. A domain lets a trigger take `debounce` by including it in that trigger's options schema; see
  * {@link debounceSchema}.
  */
 export type Debounce = number | { readonly wait: number; readonly maxWait?: number };

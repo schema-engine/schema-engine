@@ -16,7 +16,7 @@ export interface ParseActionsOptions {
 	 *
 	 * @remarks
 	 * A trigger item is a name or an object `{ trigger, ...options }`; its options are checked by the schema of its trigger,
-	 * and an option the schema does not keep is an issue at that item (`[0, 'triggers', 1, 'debounce']`). A name that is not
+	 * and an option the schema does not keep is an issue at that option of the item (`[0, 'triggers', 1, 'debounce']`). A name that is not
 	 * a key is an issue too. Without this option any name is accepted, and none has options, since the engine cannot know a
 	 * domain's triggers. The `defaultTriggers` of a registration are checked against the same schemas when an entry has no `triggers`.
 	 *

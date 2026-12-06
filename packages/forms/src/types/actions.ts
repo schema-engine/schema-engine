@@ -86,6 +86,7 @@ export interface BuilderActionBaseContext {
 	 * The field the user visited, on a `field_focus` or `field_commit` action.
 	 *
 	 * @remarks Present only for those triggers. A handler narrows on `trigger`, and the entry answers the whole form: it is never attached to an element.
+	 * The entries that answer are those of the step current when the visit began, while `stepId` stays the step current at the dispatch: a field that Next unmounts commits to its own step's entries with the next step's `stepId`.
 	 */
 	field?: FormActionField;
 	/**

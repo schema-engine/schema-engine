@@ -118,7 +118,9 @@ export interface FormControlProps {
  * and `onBlur` bubble, so every control and every popup the field renders under it counts, and a nested field's
  * events would reach both. A move of focus inside that element, or into a popup rendered from it, is
  * neither a blur nor a second focus, so `validationMode: 'onBlur'` validates when the user leaves the field and
- * not while they are choosing in it. Spreading them per control, or not at all, is the bug they exist to prevent.
+ * not while they are choosing in it. Spread on one part of the field only, focus moving into a popup outside that
+ * part, or a press of a label whose control is outside it, is a leave; left off, the field reports no visit, so it is
+ * never blurred.
  *
  * The pair is the same object on every render while the field's path is the same, so a memoized widget it is passed to is not re-rendered by it.
  */

@@ -4,8 +4,10 @@ import { addressEngine, addressForm } from '../../../../test-utils/skill-example
 import { formatIssue, localizedEngine } from '../../../../test-utils/skill-examples/forms/format-issue';
 import { appEngine, elementTypes, ruleTypes } from '../../../../test-utils/skill-examples/forms/registry';
 import { createNotifyRuntime } from '../../../../test-utils/skill-examples/forms/runtime';
+import { profileForm, saveEngine } from '../../../../test-utils/skill-examples/forms/save-action';
 import { csrfEngine, onSubmit } from '../../../../test-utils/skill-examples/forms/submission';
 import { createFormStateContainer, selectFieldState } from '@schema-engine/forms/state-container';
+import { createFormRuntime } from '@schema-engine/forms';
 
 describe('the contact form of the skill', () => {
 	test('a submission with an empty name is invalid, and the formatter words the issue by its rule id', async () => {
@@ -130,6 +132,79 @@ describe('actions and the runtime', () => {
 		} finally {
 			vi.unstubAllGlobals();
 		}
+	});
+});
+
+describe('trigger items', () => {
+	test('field_commit with fields, validity and debounce saves the last valid commit; form_change waits for quiet; the lifecycle triggers run', async () => {
+		vi.useFakeTimers();
+		const sent = vi.fn(async (_url: string, _init: RequestInit) => new Response('ok'));
+		vi.stubGlobal('fetch', sent);
+		const posted = (url: string) =>
+			sent.mock.calls.filter(([to]) => to === url).map(([, init]) => JSON.parse(init.body as string));
+		try {
+			const runtime = createFormRuntime({ engine: saveEngine, config: profileForm, host: { focus: () => {} } });
+			const unmount = runtime.mount();
+			await vi.advanceTimersByTimeAsync(0);
+			const { container } = runtime;
+			const commit = async (path: string, value: string) => {
+				container.focus(path, { source: 'user' });
+				container.setValue(path, value);
+				container.blur(path);
+				await vi.advanceTimersByTimeAsync(0);
+			};
+
+			await commit('email', 'not an email');
+			await commit('email', 'ada@example.com');
+			await vi.advanceTimersByTimeAsync(300);
+			expect(posted('/api/profile')).toEqual([{ trigger: 'field_commit', email: 'ada@example.com' }]);
+
+			await commit('email', 'still not an email');
+			await vi.advanceTimersByTimeAsync(300);
+			expect(posted('/api/profile')).toHaveLength(1);
+			expect(posted('/api/draft')).toEqual([]);
+
+			container.setValue('name', 'A');
+			await vi.advanceTimersByTimeAsync(500);
+			container.setValue('name', 'Ada');
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(posted('/api/draft')).toEqual([
+				expect.objectContaining({
+					trigger: 'form_change',
+					changed: ['name'],
+					formData: expect.objectContaining({ name: 'Ada' }),
+				}),
+			]);
+
+			expect(await runtime.submit()).toBe('invalid');
+			await vi.advanceTimersByTimeAsync(0);
+			container.reset();
+			await vi.advanceTimersByTimeAsync(0);
+			unmount();
+			await vi.advanceTimersByTimeAsync(0);
+			expect(posted('/api/audit').map(({ trigger }) => trigger)).toEqual([
+				'form_mount',
+				'form_submit_invalid',
+				'form_reset',
+				'form_unmount',
+			]);
+			expect(posted('/api/audit')[1]).toMatchObject({ invalid: ['email'] });
+		} finally {
+			vi.useRealTimers();
+			vi.unstubAllGlobals();
+		}
+	});
+
+	test('an option a trigger does not take is a config issue at its item', () => {
+		expect(() =>
+			saveEngine.validateForm({
+				id: 'bad',
+				steps: [{ id: 'main', title: 'Main', elements: [] }],
+				actions: [
+					{ $type: 'save', id: 's', endpoint: '/x', triggers: [{ trigger: 'form_submit', debounce: 300 }] },
+				],
+			}),
+		).toThrow("actions[0] (s).triggers[0].debounce: The trigger 'form_submit' takes no option 'debounce'.");
 	});
 });
 
