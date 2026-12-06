@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 
 /**
  * `<major>.<minor>.<patch>-canary-<UTC datetime>-<short commit>`, as produced by `changeset version --snapshot canary`
@@ -37,13 +37,21 @@ export type PublishedVersionLookup = (name: string) => Promise<string | undefine
 
 /**
  * Reads the registry through `npm view`, which needs no credentials.
+ */
+export const lookupPublishedVersion: PublishedVersionLookup = async (name) =>
+	publishedVersionOf(name, spawnSync('npm', ['view', name, 'version'], { encoding: 'utf8' }));
+
+/**
+ * The published version that the result of `npm view <name> version` gives.
  *
  * @remarks
  * A 404, or an empty answer, means the package was never published. Any other failure throws, so a network error cannot
- * read as "published".
+ * read as "published". Split from {@link lookupPublishedVersion} so the mapping is tested without starting npm.
  */
-export const lookupPublishedVersion: PublishedVersionLookup = async (name) => {
-	const result = spawnSync('npm', ['view', name, 'version'], { encoding: 'utf8' });
+export function publishedVersionOf(
+	name: string,
+	result: Pick<SpawnSyncReturns<string>, 'status' | 'stdout' | 'stderr'>,
+): string | undefined {
 	if (result.status === 0) {
 		return result.stdout.trim() || undefined;
 	}
@@ -53,7 +61,7 @@ export const lookupPublishedVersion: PublishedVersionLookup = async (name) => {
 	}
 
 	throw new Error(`npm view ${name} version failed:\n${result.stderr}`);
-};
+}
 
 /**
  * A `publishConfig.tag` would override the `--tag canary` of the publish command, and a package that publishes from a
