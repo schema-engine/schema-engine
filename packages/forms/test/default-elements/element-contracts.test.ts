@@ -213,3 +213,21 @@ describe('the option value helpers of the default-elements entry', () => {
 		expect(accepts(optionList(options), ['1'])).toBe(false);
 	});
 });
+
+describe('the options of a choice element', () => {
+	const choiceTypes = ['radio', 'checkbox-group', 'select', 'combobox'];
+
+	test.each(choiceTypes)('%s keeps a text description of an option and refuses any other', ($type) => {
+		const contract = defaultElementContracts.get($type);
+		if (!contract) throw new Error(`no contract for ${$type}`);
+		const schema: StandardSchemaV1 = contract.schema;
+		const options = [
+			{ value: 'basic', label: 'Basic', description: 'Up to 5 users' },
+			{ value: 'pro', label: 'Pro' },
+		];
+		const result = safeParseStandardSchema(schema, { $type, name: 'plan', options });
+
+		expect(result).toMatchObject({ success: true, data: { options } });
+		expect(acceptsConfig($type, { options: [{ value: 1, label: 'One', description: 2 }] })).toBe(false);
+	});
+});

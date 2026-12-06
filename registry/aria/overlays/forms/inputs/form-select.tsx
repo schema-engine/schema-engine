@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { Check, X } from 'lucide-react';
+import { Text } from 'react-aria-components';
 import { FieldGroup } from '@/components/ui/schema-engine/components/field';
 import { combineHandlers, fieldText, useFormField } from '@schema-engine/forms-react/hooks';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -32,6 +33,7 @@ export function FormSelect({
 	const selectedValues = isMultiple ? (Array.isArray(value) ? value : []).map(String) : [];
 	const selectedOptions = config.options.filter((option) => selectedValues.includes(optionKey(option)));
 	const selectValue = fieldText(value);
+	const selectedLabel = config.options.find((option) => optionKey(option) === selectValue)?.label;
 
 	const commitMultiple = (next: string[]) => {
 		combineHandlers(onChange, propsOnChange)(next.map((key) => optionValueOf(config.options, key)));
@@ -118,17 +120,30 @@ export function FormSelect({
 							<span className="text-muted-foreground">{config.placeholder || 'Select options'}</span>
 						)
 					) : (
-						<SelectValue placeholder={config.placeholder} />
+						<SelectValue placeholder={config.placeholder}>
+							{({ isPlaceholder, defaultChildren }) => (isPlaceholder ? defaultChildren : selectedLabel)}
+						</SelectValue>
 					)}
 				</SelectTrigger>
 				<SelectContent>
 					{config.options.map((option) => {
 						const key = optionKey(option);
 						const isSelected = selectedValues.includes(key);
+						const text = (
+							<span className="grid">
+								<Text slot="label">{option.label}</Text>
+								{option.description ? (
+									<Text slot="description" className="text-muted-foreground text-xs">
+										{option.description}
+									</Text>
+								) : null}
+							</span>
+						);
 						return (
 							<SelectItem
 								key={key}
 								id={key}
+								textValue={option.label}
 								isDisabled={option.disabled}
 								className={isMultiple ? 'pr-2 [&_.absolute]:hidden' : undefined}
 							>
@@ -144,10 +159,10 @@ export function FormSelect({
 										>
 											{isSelected ? <Check className="size-2.5" /> : null}
 										</span>
-										{option.label}
+										{text}
 									</span>
 								) : (
-									option.label
+									text
 								)}
 							</SelectItem>
 						);

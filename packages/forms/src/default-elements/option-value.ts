@@ -8,6 +8,10 @@ import { refinementParams } from '../lib/validate-form/issues.js';
  * An empty `value` (`''`) is the issue `forms/empty-option-value` at the `value`: a control keys an option by its value
  * as text, and an empty key reads as no choice, so the option could never show as chosen. The JSON Schema says
  * `minLength: 1` on the text value through `z.meta`, as Zod writes no keyword for a refinement.
+ *
+ * `description` is extra text about the option, read after its `label`. A renderer that shows it links it to the
+ * option with `aria-describedby`, so it is the option's accessible description and not part of its name. The value
+ * reads only `value` and `disabled` ({@link optionValue}).
  */
 export const ChoiceOptionSchema = z.object({
 	value: z.union([
@@ -27,6 +31,7 @@ export const ChoiceOptionSchema = z.object({
 	]),
 	label: z.string(),
 	disabled: z.optional(z.boolean()),
+	description: z.optional(z.string()).check(z.describe('Extra text about the option, read after its label')),
 });
 
 export type ChoiceOption = z.infer<typeof ChoiceOptionSchema>;

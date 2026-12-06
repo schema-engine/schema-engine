@@ -10,7 +10,11 @@ export function SelectTrigger({ children }: StubProps) {
 	return <button type="button">{children}</button>;
 }
 
-export function SelectValue(_props: StubProps) {
+export function SelectValue(
+	_props: Omit<StubProps, 'children'> & {
+		children?: ReactNode | ((values: { isPlaceholder: boolean; defaultChildren: ReactNode }) => ReactNode);
+	},
+) {
 	return <span />;
 }
 

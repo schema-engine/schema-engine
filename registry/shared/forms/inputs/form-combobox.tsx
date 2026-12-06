@@ -81,11 +81,29 @@ export function FormCombobox({
 				<ComboboxContent anchor={anchor}>
 					<ComboboxEmpty>No options found.</ComboboxEmpty>
 					<ComboboxList>
-						{(item: ComboboxOption) => (
-							<ComboboxItem key={String(item.value)} value={item}>
-								{item.label}
-							</ComboboxItem>
-						)}
+						{(item: ComboboxOption, index: number) => {
+							const labelId = item.description ? `${config.id}-option-${index}-label` : undefined;
+							const descriptionId = item.description
+								? `${config.id}-option-${index}-description`
+								: undefined;
+							return (
+								<ComboboxItem
+									key={String(item.value)}
+									value={item}
+									aria-labelledby={labelId}
+									aria-describedby={descriptionId}
+								>
+									<span className="grid">
+										<span id={labelId}>{item.label}</span>
+										{descriptionId ? (
+											<span id={descriptionId} className="text-muted-foreground text-xs">
+												{item.description}
+											</span>
+										) : null}
+									</span>
+								</ComboboxItem>
+							);
+						}}
 					</ComboboxList>
 				</ComboboxContent>
 			</Combobox>
