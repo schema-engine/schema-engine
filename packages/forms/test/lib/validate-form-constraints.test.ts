@@ -596,6 +596,28 @@ describe('a constraint source that is no field the config declares', () => {
 			}
 		});
 
+		test('resolves a source the same way in a form this engine normalized as in its JSON, for a list item too', () => {
+			const warn = vi.spyOn(logger, 'warn').mockImplementation(() => logger);
+			try {
+				const json = strictForm([
+					email,
+					{
+						$type: 'arrayElements',
+						name: 'tags',
+						elements: [watching({ field: 'email', operator: 'is_empty' })],
+					},
+				]);
+				const issues = (input: unknown) => {
+					const result = engine.safeValidateForm(input, { strict: true });
+					return result.success ? [] : result.issues;
+				};
+				expect(issues(engine.validateForm(json))).toEqual(issues(json));
+				expect(issues(json)).toHaveLength(1);
+			} finally {
+				warn.mockRestore();
+			}
+		});
+
 		test('keeps the values schema type when the options are a variable that also sets strict', () => {
 			const options = { values: z.object({ plan: z.string() }), strict: true };
 			const literal = engine.validateForm(strictForm([plan]), { values: options.values, strict: true });
