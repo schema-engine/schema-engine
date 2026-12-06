@@ -189,8 +189,9 @@ only (`RetainedElement`), which keeps an element with an issue of its own and ca
 normalization only. The envelope leaves a step's elements and the form's and steps' actions as they arrived (`z.unknown()`), so a top-level element without a `$type` is that
 element's `registry/missing-type` issue and a cycle is reported at its first repeat. An
 element without `childPaths` that holds `elements` is an issue at its `elements` key; its children are not checked, its other checks still run and its retained config has no `elements`.
-Normalization stores the container kind on the frozen element without adding JSON
-keys. `collectInitialValues`, `createArrayRowDefault`
+Normalization stores the container kind, and whether the registration declares a `value` (`holdsOwnValue`), on the
+frozen element without adding JSON keys; the submission shape reads the second, so the form state container, which has
+no element registry, drops a static element's posted value as the submission schema does. `collectInitialValues`, `createArrayRowDefault`
 and `walkNamedElements` detect arrays by the metadata rather than a widget `$type`. A new row
 starts from `createArrayRowDefault`: the container's `initialValues` with each child's own
 `defaultValue` filling the keys it leaves out (see [CONTEXT.md](../../../../CONTEXT.md#array-rows)). A one-child array whose child is a leaf and whose seeds are not object-shaped

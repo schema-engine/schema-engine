@@ -11,6 +11,7 @@ import type { ParsedActionSequence } from '@schema-engine/actions';
 
 const NORMALIZED_FORM_CONFIG = Symbol.for('@schema-engine/forms.normalized-form-config');
 const ELEMENT_CONTAINER_KIND = Symbol.for('@schema-engine/forms.container-kind');
+const ELEMENT_HOLDS_VALUE = Symbol.for('@schema-engine/forms.holds-value');
 
 const NORMALIZED_ELEMENT_CONFIG = Symbol.for('@schema-engine/forms.normalized-element-config');
 
@@ -238,13 +239,24 @@ export function markNormalizedFormConfig(
 	return snapshot as unknown as NormalizedFormConfig;
 }
 
+/**
+ * Brands an element as normalized, with what its registration says about it.
+ *
+ * @param holdsValue - Whether the registration declares a `value`: see {@link holdsOwnValue}.
+ */
 export function markNormalizedElementConfig(
 	config: ElementConfig | NormalizedElementConfig,
 	containerKind?: ContainerKind,
+	holdsValue?: boolean,
 ): NormalizedElementConfig {
 	const alreadyNormalized = isNormalizedElementConfig(config);
 	const resolvedContainerKind = containerKind ?? (alreadyNormalized ? getElementContainerKind(config) : undefined);
-	if (alreadyNormalized && getElementContainerKind(config) === resolvedContainerKind) {
+	const resolvedHoldsValue = holdsValue ?? (alreadyNormalized ? markedHoldsValue(config) : undefined);
+	if (
+		alreadyNormalized &&
+		getElementContainerKind(config) === resolvedContainerKind &&
+		markedHoldsValue(config) === resolvedHoldsValue
+	) {
 		return config;
 	}
 
@@ -252,6 +264,8 @@ export function markNormalizedElementConfig(
 	attachElementBrand(snapshot);
 	if (resolvedContainerKind)
 		Object.defineProperty(snapshot, ELEMENT_CONTAINER_KIND, { value: resolvedContainerKind });
+	if (resolvedHoldsValue !== undefined)
+		Object.defineProperty(snapshot, ELEMENT_HOLDS_VALUE, { value: resolvedHoldsValue });
 	freezeOwnedTree(snapshot, new WeakSet());
 	return snapshot as unknown as NormalizedElementConfig;
 }
@@ -259,4 +273,19 @@ export function markNormalizedElementConfig(
 /** Registration container semantics attached to normalized element snapshots. */
 export function getElementContainerKind(element: object): ContainerKind | undefined {
 	return (element as { [ELEMENT_CONTAINER_KIND]?: ContainerKind })[ELEMENT_CONTAINER_KIND];
+}
+
+const markedHoldsValue = (element: object): boolean | undefined =>
+	(element as { [ELEMENT_HOLDS_VALUE]?: boolean })[ELEMENT_HOLDS_VALUE];
+
+/**
+ * Whether an element holds a value of its own: its registration declares a `value`.
+ *
+ * @remarks
+ * A static element and a container declare none (a container's value is its children's). The engine records the
+ * answer when it normalizes the element, so the form state container, which has no element registry, reads the same
+ * fact as the submission schema. An element no engine normalized carries no answer and is taken to hold a value.
+ */
+export function holdsOwnValue(element: object): boolean {
+	return markedHoldsValue(element) !== false;
 }

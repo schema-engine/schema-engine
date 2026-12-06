@@ -383,6 +383,10 @@ export function parseElementList(
 	return { issues, items: next, retained };
 }
 
+/** Whether an element registration declares the value its element holds: only an input can, and a container does not. */
+const declaresValue = (registration: AnyElementRegistration | undefined): boolean =>
+	registration?.kind === 'input' && typeof registration.value === 'function';
+
 export function brandElementTree(
 	config: FormTaggedConfig,
 	elementRegistry: ValidateFormOptions['elements'],
@@ -394,8 +398,10 @@ export function brandElementTree(
 				children.map((child) => brandElementTree(child as FormTaggedConfig, elementRegistry)),
 			)
 		: config;
+	const registration = elementRegistry.get(config.$type);
 	return markNormalizedElementConfig(
 		next as unknown as ElementConfig,
-		containerKindOf(elementRegistry.get(config.$type)),
+		containerKindOf(registration),
+		declaresValue(registration),
 	);
 }

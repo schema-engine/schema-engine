@@ -2,7 +2,7 @@ import * as z from 'zod/mini';
 import { createFormEngine } from '@/engine/create-form-engine';
 import { defineInput } from '@/types';
 import { normalizeContainerFixture } from './container-fixture';
-import { getElementContainerKind, markNormalizedElementConfig } from '@/lib/normalized-form-config';
+import { getElementContainerKind, holdsOwnValue, markNormalizedElementConfig } from '@/lib/normalized-form-config';
 import { describe, expect, test } from 'vitest';
 import {
 	arrayItemScope,
@@ -474,4 +474,15 @@ test('revalidation replaces container semantics on a normalized element', () => 
 	expect(Object.keys(revalidated)).toEqual(['$type', 'name']);
 	expect(markNormalizedElementConfig(element)).toBe(element);
 	expect(getElementContainerKind(markNormalizedElementConfig(element))).toBe('array');
+});
+
+test('revalidation keeps or replaces whether an element holds a value of its own', () => {
+	const element = markNormalizedElementConfig({ $type: 'note', name: 'send' }, undefined, false);
+
+	expect(holdsOwnValue(element)).toBe(false);
+	expect(markNormalizedElementConfig(element)).toBe(element);
+	const revalidated = markNormalizedElementConfig(element, undefined, true);
+	expect(revalidated).not.toBe(element);
+	expect(holdsOwnValue(revalidated)).toBe(true);
+	expect(holdsOwnValue({ $type: 'note', name: 'raw' })).toBe(true);
 });

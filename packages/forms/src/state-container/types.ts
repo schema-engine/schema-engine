@@ -165,7 +165,8 @@ export type FormValidateResult =
  *
  * @remarks
  * `'passed'`: the scope was current and nothing blocks; `values` are exactly the values that passed, frozen,
- * nested like `snapshot.values`, without the paths that took no part and with the config's `payload`. An
+ * nested like `snapshot.values`, without the paths that took no part and the keys no field that holds a value
+ * declares (a static element's name too), and with the config's `payload`. An
  * edit during the check followed by a retry that passes leaves the edit in them. `setServerErrors` hands back
  * the server's answer to that submission. `'invalid'`: the scope was current and an error blocks, so show the
  * errors and focus. `'overtaken'`: an edit, a row move, a reset, a later submission or a superseded check outran
