@@ -62,16 +62,21 @@ function DemoStepHeader() {
 	const { form, kind } = useViewContext();
 	const step = useActiveStep();
 	const config = useViewConfig('header', StepHeaderConfigSchema);
-	const { showDescription, size, align, titleAs, counterPlacement } = config;
+	const { showTitle, showDescription, size, align, titleAs, counterPlacement } = config;
 	const Title = titleAs;
 	const { title, description, counter } = stepHeaderContent(config, { kind, form, step });
 	if (!title && !description && !counter) return null;
+	const hidden = !(showTitle && title) && !(showDescription && description) && !counter;
 	return (
-		<header className="se-demo-step-header" data-size={size} data-align={align}>
+		<header
+			className={hidden ? 'se-demo-step-header se-demo-step-header--hidden sr-only' : 'se-demo-step-header'}
+			data-size={size}
+			data-align={align}
+		>
 			{counter && counterPlacement === 'before' ? (
 				<p className="se-demo-step-header__counter">{counter}</p>
 			) : null}
-			{title ? <Title className="se-demo-step-header__title">{title}</Title> : null}
+			{title ? <Title className={showTitle ? 'se-demo-step-header__title' : 'sr-only'}>{title}</Title> : null}
 			{showDescription && description ? <p className="se-demo-step-header__description">{description}</p> : null}
 			{counter && counterPlacement === 'after' ? <p className="se-demo-step-header__counter">{counter}</p> : null}
 		</header>

@@ -42,18 +42,32 @@ export class StepHeaderElement extends RadiantElement {
 		});
 
 		if (!title && !description && !counter) return null;
+		const hidden = !(headerConfig.showTitle && title) && !(headerConfig.showDescription && description) && !counter;
 
 		return (
 			<RuiHeading
 				as="header"
 				size={headerConfig.size}
 				data={{ align: headerConfig.align }}
-				class={headerConfig.inheritColor ? 'se-step-header se-step-header--inherit-color' : 'se-step-header'}
+				class={[
+					'se-step-header',
+					headerConfig.inheritColor && 'se-step-header--inherit-color',
+					hidden && 'se-step-header--hidden',
+				]
+					.filter(Boolean)
+					.join(' ')}
 			>
 				{counter && headerConfig.counterPlacement === 'before' ? (
 					<p class="se-step-header__counter">{counter}</p>
 				) : null}
-				{title ? <RuiHeadingTitle as={headerConfig.titleAs}>{title}</RuiHeadingTitle> : null}
+				{title ? (
+					<RuiHeadingTitle
+						as={headerConfig.titleAs}
+						class={headerConfig.showTitle ? undefined : 'se-visually-hidden'}
+					>
+						{title}
+					</RuiHeadingTitle>
+				) : null}
 				{headerConfig.showDescription && description ? (
 					<RuiHeadingDescription>{description}</RuiHeadingDescription>
 				) : null}

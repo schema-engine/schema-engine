@@ -94,6 +94,45 @@ describe('recipe blocks honour the slot config the spec accepts', () => {
 		expect(screen.getByRole('banner')).not.toHaveTextContent('Sign up');
 	});
 
+	test('showTitle false keeps the title as a visually hidden heading', () => {
+		renderForm({
+			view: { $type: 'card', header: { showTitle: false } },
+			steps: [{ id: 'one', title: 'One', description: 'First step', elements: [] }],
+		});
+
+		const title = screen.getByRole('heading', { name: 'One' });
+		expect(title).toHaveClass('sr-only');
+		expect(screen.getByRole('banner')).toContainElement(title);
+		expect(screen.getByText('First step')).not.toHaveClass('sr-only');
+	});
+
+	test('a card whose header shows only a hidden title drops its header section', () => {
+		const { container } = renderForm({
+			view: { $type: 'card', header: { showTitle: false } },
+			steps: [{ id: 'one', title: 'One', elements: [] }],
+		});
+
+		expect(screen.getByRole('heading', { name: 'One' })).toBeInTheDocument();
+		expect(screen.getByRole('banner')).toHaveClass('sr-only');
+		expect(getComputedStyle(container.querySelector('.se-card-shell__header')!).display).toBe('contents');
+	});
+
+	test('a card keeps its header section while the description is shown', () => {
+		const { container } = renderForm({
+			view: { $type: 'card', header: { showTitle: false } },
+			steps: [{ id: 'one', title: 'One', description: 'First step', elements: [] }],
+		});
+
+		expect(screen.getByRole('banner')).not.toHaveClass('sr-only');
+		expect(getComputedStyle(container.querySelector('.se-card-shell__header')!).display).not.toBe('contents');
+	});
+
+	test('the title is visible by default', () => {
+		renderForm({ view: { $type: 'card' }, steps: [{ id: 'one', title: 'One', elements: [] }] });
+
+		expect(screen.getByRole('heading', { name: 'One' })).not.toHaveClass('sr-only');
+	});
+
 	test('a single-step split-screen keeps its panel title', () => {
 		renderForm({
 			title: 'Sign up',

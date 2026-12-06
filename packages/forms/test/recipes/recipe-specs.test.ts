@@ -1,6 +1,7 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { safeParseStandardSchema } from '@schema-engine/registry';
 import { describe, expect, test, vi } from 'vitest';
+import * as z from 'zod/mini';
 import { defineRecipeSpec } from '@/recipes/define-recipe-spec';
 import { cardSpec, wizardSpec, builtInRecipeSpecs } from '@/recipes/built-in-specs';
 import { createFormEngine } from '@/engine/create-form-engine';
@@ -129,6 +130,33 @@ describe('built-in recipe specs', () => {
 				shell: { showSeparator: false },
 			}),
 		).toBe(true);
+	});
+});
+
+describe('StepHeaderConfigSchema showTitle', () => {
+	test('defaults to true', () => {
+		expect(z.parse(StepHeaderConfigSchema, {}).showTitle).toBe(true);
+	});
+
+	test('accepts false on the card and wizard header slots', () => {
+		expect(z.parse(StepHeaderConfigSchema, { showTitle: false }).showTitle).toBe(false);
+		expect(accepts(cardSpec.schema, { $type: 'card', header: { showTitle: false } })).toBe(true);
+		expect(accepts(wizardSpec.schema, { $type: 'wizard', header: { showTitle: false } })).toBe(true);
+	});
+
+	test('still refuses an unknown header key', () => {
+		expect(accepts(cardSpec.schema, { $type: 'card', header: { showTitle: false, hideTitle: true } })).toBe(false);
+	});
+
+	test('is a boolean with default true in the view JSON Schema', () => {
+		const engine = createFormEngine({ recipes: [defineFormRecipe(cardSpec, {})] });
+		const viewSchema = engine.describeRecipe('card').viewSchema as {
+			$defs: Record<string, { properties: { header: { properties: Record<string, unknown> } } }>;
+		};
+		expect(viewSchema.$defs['recipe:card'].properties.header.properties.showTitle).toEqual({
+			default: true,
+			type: 'boolean',
+		});
 	});
 });
 

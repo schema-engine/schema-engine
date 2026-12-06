@@ -21,6 +21,11 @@
 	margin-inline: auto;
 }
 
+/* A visually hidden title leaves no gap above the description. */
+.se-step-header .se-visually-hidden + .rui-heading__description {
+	margin-top: 0;
+}
+
 .se-step-header__counter {
 	margin: 0;
 	font-size: 0.875rem;
@@ -208,7 +213,18 @@
 	justify-content: flex-end;
 }
 
-.se-visually-hidden {
+/*
+ * A header that shows nothing (its title visually hidden) is hidden with its host, and the built-in shells' header
+ * wrappers drop out of the layout, so no padded band or gap is left.
+ */
+:is(.card-shell__header, .hero-shell__header, .se-stack-shell__header, .se-sidebar-shell__header):has(
+	> se-step-header > .se-step-header--hidden
+) {
+	display: contents;
+}
+
+.se-visually-hidden,
+se-step-header:has(> .se-step-header--hidden) {
 	position: absolute;
 	width: 1px;
 	height: 1px;
