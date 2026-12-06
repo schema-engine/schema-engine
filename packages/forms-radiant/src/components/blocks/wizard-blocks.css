@@ -21,6 +21,11 @@
 	margin-inline: auto;
 }
 
+/* A visually hidden title leaves no gap above the description. */
+.se-step-header .se-visually-hidden + .rui-heading__description {
+	margin-top: 0;
+}
+
 .se-step-header__counter {
 	margin: 0;
 	font-size: 0.875rem;

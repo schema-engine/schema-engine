@@ -13,7 +13,7 @@ export function StepHeader() {
 	const { form, kind } = useViewContext();
 	const step = useActiveStep();
 	const config = useViewConfig('header', StepHeaderConfigSchema);
-	const { showDescription, size, align, titleAs, inheritColor, counterPlacement } = config;
+	const { showTitle, showDescription, size, align, titleAs, inheritColor, counterPlacement } = config;
 
 	const { title, description, counter: counterText } = stepHeaderContent(config, { kind, form, step });
 	const Title = titleAs as ElementType;
@@ -30,7 +30,11 @@ export function StepHeader() {
 					{counterText}
 				</p>
 			) : null}
-			{title ? <Title className={cn('font-bold tracking-tight', titleSizes[size])}>{title}</Title> : null}
+			{title ? (
+				<Title className={showTitle ? cn('font-bold tracking-tight', titleSizes[size]) : 'sr-only'}>
+					{title}
+				</Title>
+			) : null}
 			{showDescription && description ? (
 				<p className={cn('text-muted-foreground', inheritColor && 'text-inherit opacity-80')}>{description}</p>
 			) : null}

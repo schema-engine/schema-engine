@@ -34,7 +34,15 @@ export const SidebarShellConfigSchema = z.strictObject({
 	showSeparator: z._default(z.boolean(), true),
 });
 
+/**
+ * Config of the header slot that shows the step's title, description and counter.
+ *
+ * @remarks
+ * `showTitle: false` hides the title only visually: it stays in the DOM as the heading, so a screen reader still finds
+ * the form or step by its title.
+ */
 export const StepHeaderConfigSchema = z.strictObject({
+	showTitle: z._default(z.boolean(), true),
 	showDescription: z._default(z.boolean(), true),
 	showStepCounter: z._default(z.boolean(), false),
 	labels: z.prefault(

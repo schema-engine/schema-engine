@@ -53,7 +53,14 @@ export class StepHeaderElement extends RadiantElement {
 				{counter && headerConfig.counterPlacement === 'before' ? (
 					<p class="se-step-header__counter">{counter}</p>
 				) : null}
-				{title ? <RuiHeadingTitle as={headerConfig.titleAs}>{title}</RuiHeadingTitle> : null}
+				{title ? (
+					<RuiHeadingTitle
+						as={headerConfig.titleAs}
+						class={headerConfig.showTitle ? undefined : 'se-visually-hidden'}
+					>
+						{title}
+					</RuiHeadingTitle>
+				) : null}
 				{headerConfig.showDescription && description ? (
 					<RuiHeadingDescription>{description}</RuiHeadingDescription>
 				) : null}

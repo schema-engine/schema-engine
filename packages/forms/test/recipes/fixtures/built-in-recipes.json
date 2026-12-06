@@ -36,6 +36,10 @@
 						"default": {},
 						"type": "object",
 						"properties": {
+							"showTitle": {
+								"default": true,
+								"type": "boolean"
+							},
 							"showDescription": {
 								"default": true,
 								"type": "boolean"
@@ -254,6 +258,10 @@
 						"default": {},
 						"type": "object",
 						"properties": {
+							"showTitle": {
+								"default": true,
+								"type": "boolean"
+							},
 							"showDescription": {
 								"default": true,
 								"type": "boolean"
@@ -446,6 +454,10 @@
 						"default": {},
 						"type": "object",
 						"properties": {
+							"showTitle": {
+								"default": true,
+								"type": "boolean"
+							},
 							"showDescription": {
 								"default": true,
 								"type": "boolean"
@@ -625,6 +637,10 @@
 						"default": {},
 						"type": "object",
 						"properties": {
+							"showTitle": {
+								"default": true,
+								"type": "boolean"
+							},
 							"showDescription": {
 								"default": true,
 								"type": "boolean"
@@ -822,6 +838,10 @@
 						"default": {},
 						"type": "object",
 						"properties": {
+							"showTitle": {
+								"default": true,
+								"type": "boolean"
+							},
 							"showDescription": {
 								"default": true,
 								"type": "boolean"
@@ -1026,6 +1046,10 @@
 						"default": {},
 						"type": "object",
 						"properties": {
+							"showTitle": {
+								"default": true,
+								"type": "boolean"
+							},
 							"showDescription": {
 								"default": true,
 								"type": "boolean"
@@ -1219,6 +1243,10 @@
 						"default": {},
 						"type": "object",
 						"properties": {
+							"showTitle": {
+								"default": true,
+								"type": "boolean"
+							},
 							"showDescription": {
 								"default": true,
 								"type": "boolean"
@@ -2819,6 +2847,10 @@
 									"default": {},
 									"type": "object",
 									"properties": {
+										"showTitle": {
+											"default": true,
+											"type": "boolean"
+										},
 										"showDescription": {
 											"default": true,
 											"type": "boolean"
@@ -3075,6 +3107,10 @@
 									"default": {},
 									"type": "object",
 									"properties": {
+										"showTitle": {
+											"default": true,
+											"type": "boolean"
+										},
 										"showDescription": {
 											"default": true,
 											"type": "boolean"
@@ -3305,6 +3341,10 @@
 									"default": {},
 									"type": "object",
 									"properties": {
+										"showTitle": {
+											"default": true,
+											"type": "boolean"
+										},
 										"showDescription": {
 											"default": true,
 											"type": "boolean"
@@ -3503,6 +3543,10 @@
 									"default": {},
 									"type": "object",
 									"properties": {
+										"showTitle": {
+											"default": true,
+											"type": "boolean"
+										},
 										"showDescription": {
 											"default": true,
 											"type": "boolean"
@@ -3719,6 +3763,10 @@
 									"default": {},
 									"type": "object",
 									"properties": {
+										"showTitle": {
+											"default": true,
+											"type": "boolean"
+										},
 										"showDescription": {
 											"default": true,
 											"type": "boolean"
@@ -3942,6 +3990,10 @@
 									"default": {},
 									"type": "object",
 									"properties": {
+										"showTitle": {
+											"default": true,
+											"type": "boolean"
+										},
 										"showDescription": {
 											"default": true,
 											"type": "boolean"
@@ -4154,6 +4206,10 @@
 									"default": {},
 									"type": "object",
 									"properties": {
+										"showTitle": {
+											"default": true,
+											"type": "boolean"
+										},
 										"showDescription": {
 											"default": true,
 											"type": "boolean"
