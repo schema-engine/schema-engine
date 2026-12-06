@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { FormValidationError } from '@/lib/validate-form';
 import { createFormEngine } from '@/engine/create-form-engine';
 import { ArrayElementContract, FieldSetContract, InputElementContract } from '@/default-elements';
 
@@ -81,5 +82,26 @@ describe('ids a form config holds', () => {
 		expect(issuesOf([step('s', [input('x', { rules: blank })])])).toEqual([]);
 		const one = [{ $type: 'required', id: 'r' }];
 		expect(issuesOf([step('s', [input('x', { rules: one }), input('y', { rules: one })])])).toEqual([]);
+	});
+
+	test('validateElement refuses a duplicate id among the element and its children, at the second, relative to it', () => {
+		const group = (elements: unknown[]) => ({ $type: 'fieldSet', id: 'g', name: 'g', elements });
+		const issues = (config: unknown) => {
+			try {
+				engine.validateElement(config);
+				return [];
+			} catch (error) {
+				if (!(error instanceof FormValidationError)) throw error;
+				return error.issues.map(({ path, code, params }) => ({ path, code, params }));
+			}
+		};
+
+		expect(issues(group([input('x', { id: 'a' }), input('y', { id: 'a' })]))).toEqual([
+			{ path: ['elements', 1, 'id'], code: 'forms/duplicate-element-id', params: { id: 'a' } },
+		]);
+		expect(issues(group([input('x', { id: 'g' })]))).toEqual([
+			{ path: ['elements', 0, 'id'], code: 'forms/duplicate-element-id', params: { id: 'g' } },
+		]);
+		expect(issues(group([input('x', { id: 'a' }), input('y', { id: 'b' })]))).toEqual([]);
 	});
 });

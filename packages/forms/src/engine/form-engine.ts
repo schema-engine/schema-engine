@@ -328,7 +328,7 @@ export class FormEngine<
 	 * @remarks
 	 * It follows the rules the form state container submits by: dotted names nest, named containers become
 	 * objects, a container of kind `array` becomes a list, a one-child row is a list of values (unless its child is a container of its own, which makes the rows objects), and the config's
-	 * `payload` keys are added. A field is a required key only when it has a `required` rule and neither it, a
+	 * `payload` keys are added. A field is a required key only when it has a blocking `required` rule (not `severity: 'warning'`) and neither it, a
 	 * container around it nor its step has `constraints` or `disabled`; any other key may be absent, and an
 	 * optional leaf field may hold its empty value (`''` or `null`), and a list or a group its empty list or object. Keys no field declares are not part of it.
 	 * `createFormRuntime` parses every submission with it, so one that does not match fails with a

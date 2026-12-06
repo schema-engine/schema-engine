@@ -90,7 +90,8 @@ export function stepStructureIssues(
 }
 
 /**
- * The elements whose `id` an earlier element of the form already has, in any step and at any depth.
+ * The elements whose `id` an earlier one of `elements` or of their children already has: for a form, every step's
+ * elements; for one element, that element.
  *
  * @remarks
  * An element's `id` is the base of its control's HTML id (a row child's gets the row's suffix), and a host keys
@@ -98,7 +99,7 @@ export function stepStructureIssues(
  * elements with one id would merge. A step id is another namespace (step ids are checked by
  * {@link stepStructureIssues}), so a step and an element may share one.
  */
-export function elementIdIssues(steps: readonly RetainedStep[]): FormValidationIssue[] {
+export function elementIdIssues(elements: readonly RetainedElement[]): FormValidationIssue[] {
 	const issues: FormValidationIssue[] = [];
 	const seen = new Set<string>();
 	const visit = ({ config, path, children }: RetainedElement): void => {
@@ -118,6 +119,6 @@ export function elementIdIssues(steps: readonly RetainedStep[]): FormValidationI
 		}
 		children.forEach(visit);
 	};
-	for (const step of steps) step.elements.forEach(visit);
+	elements.forEach(visit);
 	return issues;
 }

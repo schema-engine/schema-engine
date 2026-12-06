@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
+import type { ConstraintLogic } from '@/schemas/base-field';
 import * as z from 'zod/mini';
 import { normalizeContainerFixture } from '../lib/container-fixture';
 import { createDefaultValidationRegistry } from '@/schemas/validation';
@@ -553,6 +554,35 @@ describe('rule issues', () => {
 				severity: 'error',
 			},
 			{ type: 'minLength', params: { minLength: 30 }, severity: 'warning' },
+		]);
+	});
+});
+
+describe('a required rule that is only a warning', () => {
+	const validate = (constraints?: ConstraintLogic[]) =>
+		validateFieldValue({
+			element: normalizeElement({
+				$type: 'input',
+				name: 'nickname',
+				rules: [{ $type: 'required', severity: 'warning' }],
+				...(constraints ? { constraints } : {}),
+			}),
+			value: '',
+			values: { nickname: '', mode: 'need' },
+			fieldPath: 'nickname',
+			registry,
+			debounceScope: createDebounceScope(),
+		});
+
+	test('reports a warning and no error', async () => {
+		expect((await validate()).issues).toEqual([{ type: 'required', severity: 'warning' }]);
+	});
+
+	test('does not stand in for the blocking required rule a require constraint adds', async () => {
+		const { issues } = await validate([{ field: 'mode', operator: 'equals', value: 'need', $type: 'require' }]);
+		expect(issues.map(({ type, severity }) => `${type}:${severity}`)).toEqual([
+			'required:error',
+			'required:warning',
 		]);
 	});
 });
