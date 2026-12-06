@@ -169,7 +169,8 @@ export type FormValidateResult =
  * declares (a static element's name too), and with the config's `payload`. They are plain objects with
  * `Object.prototype`, like `snapshot.values`: test a key with `Object.hasOwn`, since `in` also finds
  * `Object.prototype`'s members. An edit during the check followed by a retry that passes leaves the edit in them. `setServerErrors` hands back
- * the server's answer to that submission. `'invalid'`: the scope was current and an error blocks, so show the
+ * the server's answer to that submission. `'invalid'`: the scope was current and an error blocks, or a strict
+ * submission refused a key (`refused`), so show the
  * errors and focus. `'overtaken'`: an edit, a row move, a reset, a later submission or a superseded check outran
  * it, so there is no verdict on anything: ask again, and do not show errors the user did not cause.
  */
@@ -178,7 +179,8 @@ export type FormSubmitResult =
 	| {
 			readonly outcome: 'invalid';
 			/**
-			 * Each key a strict submission refused, in the order of the values; present only for `submit({ strict: true })`.
+			 * Each key a strict submission refused: those with a reserved segment first, then the others in the order of the
+			 * values, and none below another; present only for `submit({ strict: true })`.
 			 *
 			 * @remarks Empty when only the fields' own errors block: those are in `snapshot.errors`, as for any submission.
 			 */
@@ -242,9 +244,9 @@ export interface FormSubmitOptions {
 	 * A whole tree to submit: it replaces every value, as {@link FormStateContainer.setValues} does, in the same update.
 	 *
 	 * @remarks
-	 * Written without a validation of its own, since the submission validates the form. An edit while the submission is
-	 * validated makes it `'overtaken'` rather than retried, so its verdict is about these values. Throws a `TypeError`
-	 * when it is not a plain record.
+	 * Written without the validation a change starts, since the submission validates the form. An edit while the
+	 * submission is validated makes it `'overtaken'` rather than retried, so its verdict is about these values. The
+	 * submission rejects with a `TypeError`, before anything is written, when it is not a plain record.
 	 */
 	readonly values?: Readonly<Record<string, unknown>>;
 }
@@ -483,7 +485,8 @@ export interface FormStateContainer {
 	 * Submits the form: clears the server's answer to the last submission, validates the whole form and says how that ended.
 	 *
 	 * @remarks
-	 * It validates as `validate()` does, with the same freshness and the one retry over the same rows, and
+	 * It validates as `validate()` does, with the same freshness and the one retry over the same rows (none when
+	 * `options.values` is given: an edit makes it `'overtaken'`), and
 	 * captures the submission the result speaks for: a later `submit` or a `reset` supersedes it, and the
 	 * earlier one ends `'overtaken'` or has its `setServerErrors` ignored. Like `validate`, it rejects with a
 	 * `FormValidationFailure` when a rule could not run, and a rejected call is no outcome.

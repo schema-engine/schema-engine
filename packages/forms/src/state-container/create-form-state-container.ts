@@ -1494,7 +1494,10 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 			});
 		});
 		if (latestSubmission !== record || outcome === 'overtaken') return { outcome: 'overtaken' };
-		const refused = strict ? [...reserved, ...refusedKeys(record)] : undefined;
+		const stripped = strict ? refusedKeys(record) : [];
+		const refused = strict
+			? [...reserved.filter(({ path }) => !stripped.some((key) => isWithin(path, key.path))), ...stripped]
+			: undefined;
 		if (outcome === 'passed' && !refused?.length) {
 			return {
 				outcome,

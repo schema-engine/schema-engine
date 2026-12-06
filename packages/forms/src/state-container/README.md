@@ -115,8 +115,8 @@ index), the native facts, the exclusions, the reset generation and the rows it n
   The fields are validated all the same, so their errors are in the snapshot, and `refused` is empty when only they
   block. A plain `submit()` is unchanged and never carries `refused`. Strict compares the values the container holds,
   defaults included, so a server checks a posted body with `submit({ strict: true, values: body })`: `values`
-  replaces every value as `setValues` does, in the same update and without a validation of its own, its keys with a
-  reserved segment are refused as `'reserved-segment'`, and an edit during the check makes it `'overtaken'` rather
+  replaces every value as `setValues` does, in the same update and without the validation a change starts, its keys with a
+  reserved segment are refused as `'reserved-segment'` (listed first), and an edit during the check makes it `'overtaken'` rather
   than retried. The kind of each value is the submission schema's to check (`engine.submissionSchema(config)`).
 
 ## Native facts

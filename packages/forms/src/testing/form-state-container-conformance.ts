@@ -2804,12 +2804,18 @@ const cases: FormStateContainerCase[] = [
 							},
 						],
 					},
+					{
+						$type: 'arrayElements',
+						name: 'extras',
+						constraints: [{ field: 'kind', $type: 'show', operator: 'equals', value: 'business' }],
+						elements: [{ $type: 'input', name: 'note' }],
+					},
 				],
 				{},
 				{ payload: { tenant: 't1' } },
 			);
 			const posted = JSON.parse(
-				'{"kind":"person","company":"Acme","locked":"x","rows":[{"role":"office","fax":"1","zzz":2},{"role":"home","fax":"2"}],"tenant":"t2","zzz":"u","__proto__":{"a":1}}',
+				'{"kind":"person","company":"Acme","locked":"x","rows":[{"role":"office","fax":"1","zzz":2},{"role":"home","fax":"2"}],"extras":[{"note":"n"}],"tenant":"t2","zzz":{"__y":1},"__proto__":{"a":1}}',
 			) as Record<string, unknown>;
 
 			const store = createStore(options);
@@ -2821,6 +2827,7 @@ const cases: FormStateContainerCase[] = [
 					{ path: 'locked', reason: 'excluded' },
 					{ path: 'rows.0.fax', reason: 'excluded' },
 					{ path: 'rows.0.zzz', reason: 'undeclared' },
+					{ path: 'extras', reason: 'excluded' },
 					{ path: 'tenant', reason: 'payload' },
 					{ path: 'zzz', reason: 'undeclared' },
 				],
@@ -2852,6 +2859,14 @@ const cases: FormStateContainerCase[] = [
 				refused: [{ path: 'zzz', reason: 'undeclared' }],
 			});
 			assertEqual(await store.submit(), { outcome: 'invalid' });
+
+			const { gate, options: gated } = fixture();
+			gate.hold('held');
+			const racing = createStore(gated);
+			const pending = racing.submit({ strict: true, values: { name: 'Ada', slug: 'held', zzz: 1 } });
+			racing.setValue('name', 'Grace');
+			gate.settle('held', true);
+			assertEqual(await pending, { outcome: 'overtaken' });
 		},
 	},
 	{

@@ -9,7 +9,9 @@ Breaking for a container of your own that implements `FormStateContainer`: `subm
 Before:
 
 ```ts
-container.setValues(body); // { a: 'x', zzz: 'undeclared', tenant: 'spoofed' }
+// payload: { tenant: 'from-payload' }
+const body = { a: 'x', zzz: 'undeclared', tenant: 'spoofed' };
+container.setValues(body);
 await container.submit(); // { outcome: 'passed', values: { a: 'x', tenant: 'from-payload' } }
 ```
 
