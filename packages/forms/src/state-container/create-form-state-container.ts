@@ -350,6 +350,16 @@ function assertFieldPath(path: string, command: string): void {
 	}
 }
 
+/**
+ * The keys of a whole tree that a write drops, each with a reserved segment.
+ *
+ * @throws {TypeError} When `values` is not a plain record, before anything is written.
+ */
+function refusedOnWrite(command: string, values: unknown): FormValueRefusal[] {
+	if (!isPlainObject(values)) throw new TypeError(`${command}: the values must be a plain record.`);
+	return reservedKeyPaths(values).map((path) => ({ path, reason: 'reserved-segment' }));
+}
+
 /** Rejects a path that names a row its array does not have; a path below an absent object is allowed. */
 function assertRowsExist(path: string, values: NullMap): void {
 	const missing = missingRow(path, values);
@@ -1053,16 +1063,6 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		return refused;
 	}
 
-	/**
-	 * The keys of a whole tree that a write drops, each with a reserved segment.
-	 *
-	 * @throws {TypeError} When `values` is not a plain record, before anything is written.
-	 */
-	function refusedOnWrite(command: string, values: unknown): FormValueRefusal[] {
-		if (!isPlainObject(values)) throw new TypeError(`${command}: the values must be a plain record.`);
-		return reservedKeyPaths(values).map((path) => ({ path, reason: 'reserved-segment' }));
-	}
-
 	/** Writes a branch as a change: it validates when the mode says so and re-validates the dependents. */
 	function writeChange(path: string, value: unknown): void {
 		batch(() => {
@@ -1465,22 +1465,23 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		commit({ server: stable(known, fromEntries(applied, isArrayNow)) });
 	}
 
-	async function submit(options: FormSubmitOptions = {}): Promise<FormSubmitResult> {
-		const { strict = false, values } = options;
+	/** What a submission is about: the values, rows and exclusions held now. */
+	const captureSubmission = (): SubmissionRecord => ({
+		values: state.values,
+		ids: state.ids,
+		excluded: state.excluded,
+		payload: config.payload ?? NO_PAYLOAD,
+		shape: submissionShape,
+		epoch: tracker.epoch(),
+	});
+
+	async function submit({ strict = false, values }: FormSubmitOptions = {}): Promise<FormSubmitResult> {
 		const reserved = values === undefined ? [] : refusedOnWrite('submit', values);
-		const capture = (): SubmissionRecord => ({
-			values: state.values,
-			ids: state.ids,
-			excluded: state.excluded,
-			payload: config.payload ?? NO_PAYLOAD,
-			shape: submissionShape,
-			epoch: tracker.epoch(),
-		});
-		let record = capture();
+		let record = captureSubmission();
 		const outcome = await batch(() => {
 			if (values !== undefined) {
 				write('', values);
-				record = capture();
+				record = captureSubmission();
 			}
 			latestSubmission = record;
 			commit({ server: undefined });
