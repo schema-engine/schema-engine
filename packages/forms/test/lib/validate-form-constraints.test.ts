@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from 'vitest';
+import { describe, expect, expectTypeOf, test, vi } from 'vitest';
 import * as z from 'zod/mini';
 import { createFormEngine } from '@/engine/create-form-engine';
 import {
@@ -570,6 +570,83 @@ describe('a constraint source that is no field the config declares', () => {
 
 		expect(report.issues).toEqual([['steps', 1, 'constraints', 0, 'field']]);
 		expect(report.warnings.filter((message) => message.includes('constraints'))).toEqual([]);
+	});
+
+	describe('under strict validation', () => {
+		const strictForm = (elements: unknown[]) => ({ id: 'strict', steps: [{ id: 's', title: 'S', elements }] });
+
+		test('refuses the source as an issue at the constraint, with the message it would warn, and logs nothing', () => {
+			const warn = vi.spyOn(logger, 'warn').mockImplementation(() => logger);
+			try {
+				const result = engine.safeValidateForm(strictForm([plan, inGroup('plans')]), { strict: true });
+				expect(result.success ? [] : result.issues).toEqual([
+					{
+						path: ['steps', 0, 'elements', 1, 'elements', 0, 'constraints', 0, 'field'],
+						message: expect.stringMatching(
+							/'is_empty' reads 'plans', which resolves to 'address\.plans'.*'\$\.plans'/,
+						),
+					},
+				]);
+				expect(() => engine.validateForm(strictForm([plan, inGroup('plans')]), { strict: true })).toThrow(
+					/address\.plans/,
+				);
+				expect(warn).not.toHaveBeenCalled();
+			} finally {
+				warn.mockRestore();
+			}
+		});
+
+		test('resolves a source the same way in a form this engine normalized as in its JSON, for a list item too', () => {
+			const warn = vi.spyOn(logger, 'warn').mockImplementation(() => logger);
+			try {
+				const json = strictForm([
+					email,
+					{
+						$type: 'arrayElements',
+						name: 'tags',
+						elements: [watching({ field: 'email', operator: 'is_empty' })],
+					},
+				]);
+				const issues = (input: unknown) => {
+					const result = engine.safeValidateForm(input, { strict: true });
+					return result.success ? [] : result.issues;
+				};
+				expect(issues(engine.validateForm(json))).toEqual(issues(json));
+				expect(issues(json)).toHaveLength(1);
+			} finally {
+				warn.mockRestore();
+			}
+		});
+
+		test('keeps the values schema type when the options are a variable that also sets strict', () => {
+			const options = { values: z.object({ plan: z.string() }), strict: true };
+			const literal = engine.validateForm(strictForm([plan]), { values: options.values, strict: true });
+			expectTypeOf(engine.validateForm(strictForm([plan]), options)).toEqualTypeOf<typeof literal>();
+			expectTypeOf(engine.safeValidateForm(strictForm([plan]), options)).toEqualTypeOf<
+				ReturnType<typeof engine.safeValidateForm<typeof options.values>>
+			>();
+		});
+
+		test('passes a source the config declares', () => {
+			expect(engine.safeValidateForm(strictForm([plan, inGroup('$.plan')]), { strict: true }).success).toBe(true);
+		});
+
+		test('checks a form this engine already normalized without it', () => {
+			const warn = vi.spyOn(logger, 'warn').mockImplementation(() => logger);
+			try {
+				const normalized = engine.validateForm(
+					strictForm([watching({ field: 'nope', operator: 'is_empty' }), plan, inGroup('plans')]),
+				);
+				const result = engine.safeValidateForm(normalized, { strict: true });
+				expect(result.success ? [] : result.issues.map(({ path }) => path)).toEqual([
+					['steps', 0, 'elements', 0, 'constraints', 0, 'field'],
+					['steps', 0, 'elements', 2, 'elements', 0, 'constraints', 0, 'field'],
+				]);
+				expect(engine.safeValidateForm(normalized).success).toBe(true);
+			} finally {
+				warn.mockRestore();
+			}
+		});
 	});
 
 	test('refuses a field name with a $ segment, the root anchor', () => {

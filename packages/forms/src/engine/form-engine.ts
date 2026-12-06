@@ -67,8 +67,24 @@ export interface EngineRegistries {
 	csrf?: CsrfPolicy;
 }
 
-/** What `validateForm` takes beside the config: the application's schema of the submitted values. */
-export interface ValidateFormValuesOption<TSchema extends StandardSchemaV1 = StandardSchemaV1> {
+/** What `validateForm` takes beside the config. */
+export interface ValidateFormStrictOption {
+	/**
+	 * Refuse a constraint whose `field` resolves to no field the config declares, as an issue at the constraint's
+	 * `field`, instead of warning once.
+	 *
+	 * @remarks
+	 * Off by default, since a host may render a field the config does not declare (React's `useFormField`) for a
+	 * constraint to read. A server that publishes authored forms turns it on. A form this engine already normalized is
+	 * checked too.
+	 */
+	readonly strict?: boolean;
+}
+
+/** {@link ValidateFormStrictOption} with the application's schema of the submitted values. */
+export interface ValidateFormValuesOption<
+	TSchema extends StandardSchemaV1 = StandardSchemaV1,
+> extends ValidateFormStrictOption {
 	readonly values: TSchema;
 }
 
@@ -190,6 +206,9 @@ export class FormEngine<
 	 * Returns a frozen {@link NormalizedFormConfig} owned by this engine.
 	 *
 	 * @remarks
+	 * The `values` overload comes first, so an options object typed by a variable that holds `values` keeps its schema's
+	 * output type rather than matching an overload without `values`.
+	 *
 	 * A config that arrives as JSON cannot be typed by inference, so the application binds the schema of what it
 	 * submits with `values`: the runtime parses a submission with it after the one derived from the elements, and
 	 * the values type of the form is its output. Without `values`, `onSubmit` receives {@link FormValues}, still
@@ -197,12 +216,6 @@ export class FormEngine<
 	 * type, and anything else (JSON, an authoring object) gives `FormValues`, so it is not a form of a narrower type: the
 	 * values type is a claim only a normalized form can make, and naming one for plain input is a type error.
 	 */
-	validateForm<TValues extends FormValues = FormValues>(
-		config: ValuesBrand<TValues>,
-	): NormalizedFormConfig<TOutputs['elements'], TOutputs['recipes'], TOutputs['actions'], NoInfer<TValues>>;
-	validateForm(
-		config: unknown,
-	): NormalizedFormConfig<TOutputs['elements'], TOutputs['recipes'], TOutputs['actions'], FormValues>;
 	validateForm<TSchema extends StandardSchemaV1>(
 		config: unknown,
 		options: ValidateFormValuesOption<TSchema>,
@@ -212,8 +225,16 @@ export class FormEngine<
 		TOutputs['actions'],
 		StandardSchemaV1.InferOutput<TSchema>
 	>;
-	validateForm(config: unknown, options?: ValidateFormValuesOption): unknown {
-		return validateFormConfig(config, this.validateOptions(options?.values));
+	validateForm<TValues extends FormValues = FormValues>(
+		config: ValuesBrand<TValues>,
+		options?: ValidateFormStrictOption,
+	): NormalizedFormConfig<TOutputs['elements'], TOutputs['recipes'], TOutputs['actions'], NoInfer<TValues>>;
+	validateForm(
+		config: unknown,
+		options?: ValidateFormStrictOption,
+	): NormalizedFormConfig<TOutputs['elements'], TOutputs['recipes'], TOutputs['actions'], FormValues>;
+	validateForm(config: unknown, options?: Partial<ValidateFormValuesOption>): unknown {
+		return validateFormConfig(config, this.validateOptions(options));
 	}
 
 	/**
@@ -229,11 +250,6 @@ export class FormEngine<
 	 *
 	 * Still throws for a misuse of the API, such as a registration whose Standard Schema is async.
 	 */
-	safeValidateForm(
-		config: unknown,
-	): FormValidationResult<
-		NormalizedFormConfig<TOutputs['elements'], TOutputs['recipes'], TOutputs['actions'], FormValues>
-	>;
 	safeValidateForm<TSchema extends StandardSchemaV1>(
 		config: unknown,
 		options: ValidateFormValuesOption<TSchema>,
@@ -245,13 +261,20 @@ export class FormEngine<
 			StandardSchemaV1.InferOutput<TSchema>
 		>
 	>;
-	safeValidateForm(config: unknown, options?: ValidateFormValuesOption): unknown {
-		return safeValidateFormConfig(config, this.validateOptions(options?.values));
+	safeValidateForm(
+		config: unknown,
+		options?: ValidateFormStrictOption,
+	): FormValidationResult<
+		NormalizedFormConfig<TOutputs['elements'], TOutputs['recipes'], TOutputs['actions'], FormValues>
+	>;
+	safeValidateForm(config: unknown, options?: Partial<ValidateFormValuesOption>): unknown {
+		return safeValidateFormConfig(config, this.validateOptions(options));
 	}
 
-	private validateOptions(values?: StandardSchemaV1) {
+	private validateOptions({ values, strict }: Partial<ValidateFormValuesOption> = {}) {
 		return {
 			values,
+			strict,
 			owner: this,
 			recipes: this.recipes,
 			defaultWizardRecipe: this.registries.defaultWizardRecipe,

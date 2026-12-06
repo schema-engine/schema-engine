@@ -26,8 +26,10 @@ import {
 	parseElementList,
 	parseElementNode,
 	placedFromRetained,
+	type RetainedElement,
 	type RetainedStep,
 } from './validate-form/parse-elements.js';
+import { ELEMENT_CHILDREN_KEY, getElementChildren, withElementChildren } from './element-children.js';
 import { constraintSourceIssues } from './validate-form/constraint-checks.js';
 import { parseOwnerActions } from './validate-form/parse-owner-actions.js';
 import { parseView } from './validate-form/parse-view.js';
@@ -92,6 +94,8 @@ export function safeValidateFormConfig(
 	const existingOwner = getNormalizedFormOwner(config);
 	if (existingOwner) {
 		if (existingOwner === options.owner) {
+			const issues = options.strict ? strictIssuesOfNormalized(config as FormConfig, options) : [];
+			if (issues.length > 0) return { success: false, issues };
 			return {
 				success: true,
 				data: markNormalizedFormConfig(config as FormConfig, options.owner, options.values),
@@ -199,6 +203,42 @@ export function safeValidateFormConfig(
 			options.values,
 		),
 	};
+}
+
+/**
+ * What `strict` adds for a form this engine already normalized, which is otherwise returned as it is.
+ *
+ * @remarks Its elements passed every other check when it was normalized, so only the strict one runs, over the
+ * normalized elements at their document paths. Each is copied without its brand (a non-enumerable property the
+ * spread leaves out), as the check sees an element of a raw config, so a list's item resolves its sources the same
+ * way whichever form it came in.
+ */
+function strictIssuesOfNormalized(config: FormConfig, options: ValidateFormOptions): FormValidationIssue[] {
+	const retained = (element: FormTaggedConfig, path: Path): RetainedElement => {
+		const authored = getElementChildren(element);
+		const children = (authored ?? []).map((child, index) =>
+			retained(child as FormTaggedConfig, [...path, ELEMENT_CHILDREN_KEY, index]),
+		);
+		const copy: FormTaggedConfig = { ...element };
+		return {
+			config: authored
+				? withElementChildren(
+						copy,
+						children.map((child) => child.config),
+					)
+				: copy,
+			path,
+			children,
+		};
+	};
+	const steps = config.steps.map((step, index) => ({
+		id: step.id,
+		constraints: step.constraints,
+		elements: step.elements.map((element, at) =>
+			retained(element as FormTaggedConfig, ['steps', index, 'elements', at]),
+		),
+	}));
+	return constraintSourceIssues({ id: config.id, steps }, options);
 }
 
 /**
