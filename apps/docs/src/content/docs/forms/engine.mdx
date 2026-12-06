@@ -59,7 +59,7 @@ Duplicate `$type` values follow last-wins semantics, with no warning, so `[...de
 
 ### What the engine registers
 
-`createFormEngine` builds one read-only registry per kind, from the lists you pass, and the engine exposes them as `engine.elements`, `engine.recipes`, `engine.actions` and `engine.validations`. Each has `get($type)`, `has($type)`, `all()`, `keys()`, `size` and `kind`, and `all()` and `keys()` return frozen arrays. `engine.actions` goes straight to `new ActionDispatcher(engine.actions)`.:
+`createFormEngine` builds one read-only registry per kind, from the lists you pass, and the engine exposes them as `engine.elements`, `engine.recipes`, `engine.actions` and `engine.validations`. Each has `get($type)`, `has($type)`, `all()`, `keys()`, `size` and `kind`, and `all()` and `keys()` return frozen arrays. `engine.actions` goes straight to `new ActionDispatcher(engine.actions)`.
 
 | You pass                        | Registry label | Registration                               | Metadata entry id |
 | ------------------------------- | -------------- | ------------------------------------------ | ----------------- |
@@ -138,7 +138,7 @@ engine.defineForm({
 
 The `drop-zone` element's value is `File[]`, made for a native multipart post: the `submit` action and a Forms Radiant native post send each file as a `Blob` entry under the field's name. Those files do not survive JSON. A `File` serializes to `{}`, so a JSON body loses them, and so does a [hydration](/docs/renderer-authors/state-container#server-rendering) from `toHydration`: an edit form cannot start from the attachments it already has. The JSON Schema of the submission schema describes each file as `{}` (`items: {}`), so a server cannot validate the files from it.
 
-To post JSON, render on the server or check the files on the server, upload each file as soon as the user drops or picks it and keep a reference to it, such as an id, as the value. Register an element with `$type: 'drop-zone'` that spreads `DropZoneElementContract` with a `value` of your reference shape and a `render` of your own. The value and the widget change together: the shipped widgets of both renderers write `File`, so one of them under a `value` of ids fails a submission that holds files with `valueMismatch`. Form configs stay as they are, since the element keeps the contract's `$type` and keys.
+To post JSON, render on the server or check the files on the server, upload each file as soon as the user drops or picks it and keep a reference to it, such as an id, as the value. Register an element with `$type: 'drop-zone'` that spreads `DropZoneElementContract` with a `value` of your reference shape and a `render` of your own. The value and the widget change together: the shipped widgets of both renderers write `File`, so one of them under a `value` of ids reports a `valueMismatch` error on the field whenever it validates files. Form configs stay as they are, since the element keeps the contract's `$type` and keys.
 
 This React widget, a plain file input, uploads the files the user picks and writes the ids your server answers:
 
@@ -352,7 +352,7 @@ An issue forms finds itself has a stable `forms/` code with the offending data a
 | `forms/unresolved-constraint-source` | Under `strict`, a constraint reads a field the form does not declare; `resolved` is the path its `field` resolves to                  | `{ field, operator, resolved }`              |
 | `forms/constraint-kind`              | The operator does not read the kind of value its field holds                                                                          | `{ field, operator, kind, use }`             |
 | `forms/constraint-value`             | The field can never hold the value, so the constraint never matches                                                                   | `{ field, operator, value }`                 |
-| `forms/constraint-text-value`        | `contains` on a text field with a value that is not text                                                                              | `{ field, operator, value }`                 |
+| `forms/constraint-text-value`        | `contains` or `not_contains` on a text field with a value that is not text                                                            | `{ field, operator, value }`                 |
 | `forms/constraints-without-key`      | An element has `constraints` but neither a `name` nor an `id`, so they would never apply: give it an `id`                             | `{ type }`                                   |
 | `forms/contradictory-bounds`         | A lower bound is above its upper one                                                                                                  | `{ type, lowerKey, lower, upperKey, upper }` |
 | `forms/no-child-path`                | `elements` on an element that declares no child path                                                                                  | `{ type }`                                   |
@@ -376,7 +376,7 @@ An issue forms finds itself has a stable `forms/` code with the offending data a
 | `forms/html-attributes`              | `htmlAttributes` hold a reserved control prop or an event handler                                                                     | `{ keys }`                                   |
 | `forms/mask-pattern`                 | A masked input's `mask` is not a fixed-width pattern                                                                                  | `{ mask, reason, character? }`               |
 | `forms/mask-definition`              | A masked input's `definitions` entry is invalid                                                                                       | `{ key, reason }`                            |
-| `forms/extra-payload-key`            | An async rule's `extraPayload` names `value` or `dependsOn`                                                                           | `{ key }`                                    |
+| `forms/extra-payload-key`            | An async rule's `extraPayload` names `value`, `dependsOn` or a dotted name under either                                               | `{ key }`                                    |
 | `forms/invalid-pattern`              | A `pattern` is not a regular expression                                                                                               | `{ pattern }`                                |
 | `forms/invalid-time-zone`            | A `minDate` or `maxDate` rule's `timeZone` is not an IANA time zone the runtime knows                                                 | `{ timeZone }`                               |
 | `forms/empty-option-value`           | A choice option's `value` is `''`                                                                                                     | `{}`                                         |
@@ -513,6 +513,23 @@ export const jsonSchema = engine.generateFormConfigSchema({ io: 'input' }); // l
 ```
 
 The registration's `metadata.name` is the title, and `metadata.description` and `metadata.category` follow. Validation rules are held in their own registry (`engine.validations`) and are not catalog entries.
+
+## Migrating from 0.7
+
+`validateForm` refuses some configs 0.7 accepted, each with a `forms/` code:
+
+| 0.7                                                         | 0.8                                                                                                                 |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| A key the element does not declare was dropped              | `forms/unknown-element-key` at the key                                                                              |
+| `readonly`                                                  | `readOnly`, as in the DOM                                                                                           |
+| `pattern: 'numeric'` on `input-otp`                         | `allowedCharacters: 'numeric'`                                                                                      |
+| `checked` and `form` on `checkbox`, `size` on `switch`      | Removed: no renderer read them. Start a checkbox with `defaultValue`; size a switch with the `size` appearance axis |
+| Two elements, or two rules of one element, with one `id`    | `forms/duplicate-element-id` or `forms/duplicate-rule-id`: rename one                                               |
+| A name with an all-digit segment (`line.0`)                 | `forms/digit-segment`: rename the field                                                                             |
+| A choice option with the value `''`, or two with one value  | `forms/empty-option-value` or `forms/duplicate-option-value`                                                        |
+| A fraction or a negative count (`rows: 2.5`, `maxFiles: 0`) | Refused at the key                                                                                                  |
+
+One check is gone: a single-step recipe on a form of several steps, and a wizard recipe on a form of one, now validate ([View recipes and steps](#view-recipes-and-steps)).
 
 ## Where to go next
 

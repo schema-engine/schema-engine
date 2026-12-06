@@ -10,21 +10,21 @@ is `FormStateContainer`, its factory `createFormStateContainer` and its snapshot
 
 ## Ownership
 
-| Owns                                                                | Does not own                                                                                                                      |
-| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| The nested value tree and the defaults                              | Submission state: `isSubmitting`, `submitCount`, guards (the runtime's); the container only captures what `submit()` validated    |
-| Field state: errors, warnings, touched, dirty, pending, checks      | Control registration: a host bridges a control with `setValue`/`focus`/`blur` and reports its native validity with `reportNative` |
-| Native facts, tied to the value they describe                       | Moving focus and native submit: the host supplies them; the container only keeps which field is in focus                          |
-| Row ids of field arrays                                             | Operational status (a service that is down): the runtime's                                                                        |
-| Which paths take part in validation, skipped steps included         | Wizard steps, the submission state and every action dispatch: the [runtime](../runtime/README.md)'s                               |
-| The reset, and the `generation` that counts it                      |                                                                                                                                   |
-| Field visits: the field in focus, its value at focus and the commit |                                                                                                                                   |
-| Atomic updates: one command, one notification                       |                                                                                                                                   |
+| Owns                                                                | Does not own                                                                                                                           |
+| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| The nested value tree and the defaults                              | Submission state: `status`, `failures`, `submitCount`, the lock (the runtime's); the container only captures what `submit()` validated |
+| Field state: errors, warnings, touched, dirty, pending, checks      | Control registration: a host bridges a control with `setValue`/`focus`/`blur` and reports its native validity with `reportNative`      |
+| Native facts, tied to the value they describe                       | Moving focus and native submit: the host supplies them; the container only keeps which field is in focus                               |
+| Row ids of field arrays                                             | Operational status (a service that is down): the runtime's                                                                             |
+| Which paths take part in validation, skipped steps included         | Wizard steps, the submission state and every action dispatch: the [runtime](../runtime/README.md)'s                                    |
+| The reset, and the `generation` that counts it                      |                                                                                                                                        |
+| Field visits: the field in focus, its value at focus and the commit |                                                                                                                                        |
+| Atomic updates: one command, one notification                       |                                                                                                                                        |
 
 ## Paths and field state
 
 A path is a plain dotted path with the row index in it (`contacts.1.email`) everywhere in the API. The form
-itself is `FORM_ROOT` (`'__root__'`), where an error about the form rather than a field is kept. Path segments that start with `__`, and `constructor` and `prototype`, are reserved: a field name with one is rejected when a form config is validated, and the container rejects such paths except `FORM_ROOT`. A field name with an all-digit segment (`line.0`) is rejected too, since such a segment is a row index in a path. A write (`setValue`, `blur`) and `setServerErrors` also reject a path that names a row its array does not have, so a write cannot leave holes or rows without an id: rows are made with `fieldArray`. A rejected path throws a `FormPathError` whose `path` is the path and whose `reason` is `'reserved-segment'` or `'missing-row'`, so a caller writing paths it did not author can catch it and answer with a validation result. A tree that comes whole, such as the JSON body a browser posted, goes in with `setValues(values)`: it replaces every value as `setValue` replaces one branch, makes the rows its arrays hold (a server cannot write `rows.0.name` before row 0 exists, and a row-creating `setValue` would leave holes for `rows.5.name`), and returns each key with a reserved segment, at any depth, as a refusal `{ path, reason: 'reserved-segment' }` instead of throwing; the key is not written. A reserved key inside a value written with `setValue` (`{ en: 'x', constructor: 'y' }` into `copy`) is dropped silently, as it is by `submit({ values })` without `strict`; `submit({ strict: true, values })` refuses it as `copy.constructor`. Validation modes are `onSubmit`, `onChange`, `onBlur`, `onTouched` (the first blur, then every change, as in React Hook Form) and `all`.
+itself is `FORM_ROOT` (`'__root__'`), where an error about the form rather than a field is kept. Path segments that start with `__`, and `constructor` and `prototype`, are reserved: a field name with one is rejected when a form config is validated, and the container rejects such paths except `FORM_ROOT`. A field name with a `$` segment, which anchors a reference at the root (`$.country`), or an all-digit segment (`line.0`), which a path reads as a row index, is rejected too; a value may still hold such a key. A write (`setValue`, `blur`) and `setServerErrors` also reject a path that names a row its array does not have, so a write cannot leave holes or rows without an id: rows are made with `fieldArray`. A rejected path throws a `FormPathError` whose `path` is the path and whose `reason` is `'reserved-segment'` or `'missing-row'`, so a caller writing paths it did not author can catch it and answer with a validation result. A tree that comes whole, such as the JSON body a browser posted, goes in with `setValues(values)`: it replaces every value as `setValue` replaces one branch, makes the rows its arrays hold (a server cannot write `rows.0.name` before row 0 exists, and a row-creating `setValue` would leave holes for `rows.5.name`), and returns each key with a reserved segment, at any depth, as a refusal `{ path, reason: 'reserved-segment' }` instead of throwing; the key is not written. A reserved key inside a value written with `setValue` (`{ en: 'x', constructor: 'y' }` into `copy`) is dropped silently, as it is by `submit({ values })` without `strict`; `submit({ strict: true, values })` refuses it as `copy.constructor`. Validation modes are `onSubmit`, `onChange`, `onBlur`, `onTouched` (the first blur, then every change, as in React Hook Form) and `all`.
 
 Internally, what the container's checks recorded, server errors, native facts, touched, validated and failed
 marks and pending marks are trees with one node per value (`state-tree.ts`): a node holds the state of its
@@ -49,18 +49,19 @@ could not run is logged or rejected, never kept in the snapshot.
 - **Errors are never inherited.** `errors['contacts']` is the array's own error and `errors['contacts.0.email']`
   the row's; both can be present. The error of a field is the entry for exactly its path.
 - **An error is an issue with every issue of its path.** Every issue is `{ type, source, ruleId?, params?,
-message? }`: `type` is the rule type (`'minLength'`), the `ValidityState` flag of a native control
-  (`'typeMismatch'`) or the server's code; `ruleId` is the author's stable id of the rule, so two `pattern`
+message? }`: `type` is the rule type (`'minLength'`), `'valueMismatch'` for a value the element's value
+  declaration refuses, the `ValidityState` flag of a native control (`'typeMismatch'`) or the server's code; `ruleId` is the author's stable id of the rule, so two `pattern`
   rules stay apart; `params` is serializable and is what a translation interpolates (`{ minLength: 8 }`, for a rule
   and for a native control alike, named like the constraint); `message` is only the text the author wrote
-  on the rule, or the server or control sent, and may be absent: the schema library's generic text is never used. `errors[path]`
+  on the rule, the value declaration's own text on a `valueMismatch`, or what the server or control sent, and may be
+  absent: a rule never shows the schema library's generic text. `errors[path]`
   is the issue to show with `all`, the full, never empty list: what the server said, then each rule the value
   fails in authored order (whatever order the checks finished in), then what the platform's control reports.
   The shown fields equal `all[0]`, and the same object comes back while none of it changes. A rule reports
   one issue however many checks its schema runs. Each validation registration declares the `params` of
-  its rule (`params(rule)`): `minLength`, `maxLength`, `min`, `max`, `minItems`, `maxItems` and `pattern`
-  give the constraint under its native name, and `async` and `relate` give nothing, so no url, header or field
-  list reaches a snapshot, an action context or a formatter.
+  its rule (`params(rule)`): `minLength`, `maxLength`, `min`, `max`, `step`, `minItems`, `maxItems` and `pattern`
+  give the constraint under its native name, `relate` gives only its `assert` and `async` gives nothing, so no url,
+  header or field list reaches a snapshot, an action context or a formatter.
 - **Text is the host's.** `FormIssueFormatter = (issue, { path }) => string` is the one seam: a binding takes
   one from its host, calls it for the issue to show and for each issue of `all`, and falls back to
   `issue.message`. The action context carries the same `FormStateError`. The formatter also takes a
@@ -117,7 +118,7 @@ index), the native facts, the exclusions, the reset generation and the rows it n
   defaults included, so a server checks a posted body with `submit({ strict: true, values: body })`: `values`
   replaces every value as `setValues` does, in the same update and without the validation a change starts, its keys with a
   reserved segment are refused as `'reserved-segment'` (listed first), and an edit during the check makes it `'overtaken'` rather
-  than retried. The kind of each value is the submission schema's to check (`engine.submissionSchema(config)`).
+  than retried. Each field's value is checked against its value declaration, as any validation checks it, but the shape of a list or a group is the submission schema's to check (`engine.submissionSchema(config)`).
 
 ## Native facts
 
@@ -236,8 +237,8 @@ values` is `true`). No key can reach the prototype, since every path segment tha
 ## Entry point
 
 `@schema-engine/forms/state-container` (`src/state-container/index.ts`) exports the contract types, the factory,
-`selectFieldState`, `selectValue`, `toFieldArrayValue`, `toHydration`, `FORM_ROOT`, `FormIssueFormatter` and
-`FormValidationFailure`. The conformance suite is not part of it: it has its own entry, `@schema-engine/forms/testing`.
+`selectFieldState`, `selectValue`, `toFieldArrayValue`, `toHydration`, `issueText`, `FORM_ROOT`, `FormPathError` and
+`FormIssueFormatter`; `FormValidationFailure` comes from `@schema-engine/forms`. The conformance suite is not part of it: it has its own entry, `@schema-engine/forms/testing`.
 
 `createFormStateContainer({ config, registry, defaults?, snapshot? })` is the whole option list: the elements, the
 validation timing and the payload come from the normalized form config.

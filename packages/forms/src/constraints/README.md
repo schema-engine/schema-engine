@@ -38,3 +38,7 @@ read the kind of value the source field holds (a list of values, a list of recor
 value the source field could never hold (its registration's `value` schema). A source where the form declares no field
 is a warning, since a host may render a field the config does not declare; `validateForm(config, { strict: true })`
 refuses it as an issue at the constraint's `field`.
+
+The participation keys what an element's constraints decide by its `name`, else its `id` (`composeParticipationPath` in
+`lib/field-scope.ts`), so a static element without a name follows its constraints through its `id`. An element with
+constraints and neither is refused (`forms/constraints-without-key`), since they would never apply.

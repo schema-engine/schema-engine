@@ -61,7 +61,7 @@ The plugins and the first two registrations come from `@schema-engine/forms`. Th
 
 ## Triggers
 
-A trigger names the form event that dispatches the actions. Form-level `actions` are dispatched on every trigger, and an entry runs when the trigger is one of its own; a step's own `actions` are dispatched too while that step is current. `actions` is a sequence: an inner array is a parallel group that starts together and joins before the next entry. `FormActionTriggerSchema` validates a trigger name.
+A trigger names the form event that dispatches the actions. Form-level `actions` are dispatched on every trigger, and an entry runs when the trigger is one of its own; a step's own `actions` are dispatched too while that step is current, and on a form whose view is a single-step recipe those of every active step. `actions` is a sequence: an inner array is a parallel group that starts together and joins before the next entry. `FormActionTriggerSchema` validates a trigger name.
 
 - `form_mount`: once per runtime. When an unmount aborted it before it settled (StrictMode, a Radiant DOM move), the next mount runs again only the actions that never started or threw an `AbortError`.
 - `form_unmount`: once per unmount, fire and forget. Its actions get a signal the unmount does not abort and their results are not reported, so a request they start finishes after the form is gone (`keepalive` and `sendBeacon` matter only when the page itself unloads, which is not an unmount). It also fires for StrictMode's development unmount and a Radiant DOM move, so it does not prove the form is gone.

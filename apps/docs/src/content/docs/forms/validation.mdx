@@ -231,6 +231,18 @@ const confirmRules = [ValidationPresets.relate.matches('password', 'Passwords mu
 
 A preset takes the rule's value first, then the message: `minLength(8, 'At least 8 characters')`. The `relate` presets take the field to compare with, or a list of fields, resolved as in [Cross-field rules](#cross-field-rules).
 
+## Migrating from 0.7
+
+| 0.7                                                                                 | 0.8                                                                                                                                       |
+| ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `required` passed an unticked `checkbox` or `switch`                                | It refuses `false` there, as a native required checkbox does                                                                              |
+| `required` passed `'   '`, a zero-width space and `{}`                              | All three are empty; register a `required` rule of your own to keep the old check                                                         |
+| A list's `minItems` and `maxItems` attributes were not checked                      | They are, as rules at the list, and no authored rule loosens them                                                                         |
+| `phone-input` accepted any text                                                     | It checks the E.164 shape by default; an optional one left empty passes                                                                   |
+| `number` and `slider` checked no `min`, `max` or `step`                             | They derive those rules from their attributes, and an authored `min`, `max` or `step` passes an optional field left blank                 |
+| A shorter authored `minLength` replaced the complete code of `input-otp`            | The complete code is the derived `minLength` rule `complete-code`, which only a `minLength` at least as long replaces                     |
+| A value the element's value declaration refused failed the submission at form level | It is the field's `valueMismatch` error, shown and focused like a rule's; see [Submitted values](/docs/forms/form-state#submitted-values) |
+
 ## Where to go next
 
 - [Constraints](/docs/forms/constraints): show, hide, enable, disable or require a field from another value.

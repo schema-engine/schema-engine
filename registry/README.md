@@ -31,7 +31,7 @@ Shells and blocks are consumer-owned registry source and are selected through ex
 
 ## Masked input
 
-The copied masked input follows the [shared pattern grammar](https://schema-engine.com/docs/forms/api-reference#masked-input-pattern). Unmasked defaults fill the slots directly. When the mask or its definitions change, the input reformats the current slot characters and reports a changed value through `onAccept` and `onChange`.
+The copied masked input follows the [shared pattern grammar](https://schema-engine.com/docs/forms/api-reference#masked-input-pattern). Unmasked defaults fill the slots directly. The primitive takes the form's `value` and formats a value it did not report itself, such as a reset or a value set from code, without reporting it back. When the mask or its definitions change, the input reformats the current slot characters and reports a changed value through `onAccept` and `onChange`.
 
 ## Recipe styles
 

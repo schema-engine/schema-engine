@@ -111,7 +111,7 @@ export interface ExportConversion {
  * sees what the entry is. They are annotations, so they change nothing the schema accepts. The entry of a collection
  * is the schema's own document root, so it is written there without hoisting.
  *
- * A converter that throws (a target it does not support, as ArkType does for `openapi-3.0`) does not stop the export: the
+ * A converter that throws (a target it does not support, as ArkType does for `draft-04`) does not stop the export: the
  * schema is listed by the `open` object it was resolved with, and a warning names its vendor and the target.
  */
 export function createExportConversion(options: {
