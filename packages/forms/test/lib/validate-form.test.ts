@@ -719,6 +719,33 @@ describe('validateFormConfig', () => {
 		},
 	);
 
+	test('accepts a name segment that holds digits without being all digits', () => {
+		const field = defineInput({
+			value: anyValue,
+			$type: 'field',
+			schema: z.looseObject({ $type: z.literal('field'), id: z.string(), name: z.string() }),
+			metadata: { name: 'Field', category: 'input' },
+			render: () => null,
+		});
+		const engine = createFormEngine({ elements: [field] });
+
+		expect(() =>
+			engine.validateForm({
+				id: 'digits',
+				steps: [
+					{
+						id: 'main',
+						title: 'Main',
+						elements: [
+							{ $type: 'field', id: 'a', name: '2fa' },
+							{ $type: 'field', id: 'b', name: 'line.0b' },
+						],
+					},
+				],
+			}),
+		).not.toThrow();
+	});
+
 	test('rejects a reserved name that a registration produces rather than the author wrote', () => {
 		const field = defineInput({
 			value: anyValue,

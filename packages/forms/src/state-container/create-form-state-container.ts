@@ -1271,6 +1271,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 	function fieldArray(path: string): FieldArrayCommands {
 		const known = fieldArrays.get(path);
 		if (known) return known;
+		assertFieldPath(path, 'fieldArray');
 		const insert = (index: number, value: unknown): void => {
 			const rows = rowsAt(path);
 			const added = asRows(value);

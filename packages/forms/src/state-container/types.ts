@@ -427,7 +427,7 @@ export interface FormStateContainer {
 	 * The commands of the array at `path`, the same object each time.
 	 *
 	 * @remarks
-	 * Cached per path, and a path names a position: `contacts.0.phones` is whatever row is at index 0 now,
+	 * Throws a `FormPathError` for a path with a reserved segment. Cached per path, and a path names a position: `contacts.0.phones` is whatever row is at index 0 now,
 	 * not the row that was there when the commands were first asked for. Rows are read from
 	 * `snapshot.rowIds[path]`; `toFieldArrayValue` combines the two for a widget.
 	 */

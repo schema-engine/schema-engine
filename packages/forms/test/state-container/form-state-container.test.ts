@@ -295,6 +295,10 @@ describe('createFormStateContainer', () => {
 				path: '__x',
 				reason: 'reserved-segment',
 			});
+			expect(refusal(() => store.fieldArray('rows.__proto__'))).toEqual({
+				path: 'rows.__proto__',
+				reason: 'reserved-segment',
+			});
 			store.setValue('name', 'Ada');
 			const submitted = await store.submit();
 			if (submitted.outcome !== 'passed') throw new Error(submitted.outcome);
