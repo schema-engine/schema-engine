@@ -1,4 +1,63 @@
 import * as z from 'zod/mini';
+import { refinementParams } from '../lib/validate-form/issues.js';
+
+/**
+ * One option of a choice element: `select`, `radio`, `checkbox-group`, `combobox`, and a custom choice element.
+ *
+ * @remarks
+ * An empty `value` (`''`) is the issue `forms/empty-option-value` at the `value`: a control keys an option by its value
+ * as text, and an empty key reads as no choice, so the option could never show as chosen. The JSON Schema says
+ * `minLength: 1` on the text value through `z.meta`, as Zod writes no keyword for a refinement.
+ */
+export const ChoiceOptionSchema = z.object({
+	value: z.union([
+		z.string().check(
+			z.superRefine((value, ctx) => {
+				if (value !== '') return;
+				ctx.addIssue({
+					code: 'custom',
+					input: value,
+					message: 'An option value cannot be empty.',
+					params: refinementParams('forms/empty-option-value', {}),
+				});
+			}),
+			z.meta({ minLength: 1 }),
+		),
+		z.number(),
+	]),
+	label: z.string(),
+	disabled: z.optional(z.boolean()),
+});
+
+export type ChoiceOption = z.infer<typeof ChoiceOptionSchema>;
+
+/**
+ * The `options` of a choice element: a list of {@link ChoiceOptionSchema} in which no two options have the same value.
+ *
+ * @remarks
+ * Values are compared as text, as a control keys them, so `1` and `'1'` collide. A repeat is the issue
+ * `forms/duplicate-option-value` at the `value` of the later option, with that `value`. JSON Schema has no keyword
+ * for it.
+ */
+export const ChoiceOptionsSchema = z.array(ChoiceOptionSchema).check(
+	z.superRefine((options, ctx) => {
+		const seen = new Set<string>();
+		options.forEach((option, index) => {
+			const key = String(option.value);
+			if (!seen.has(key)) {
+				seen.add(key);
+				return;
+			}
+			ctx.addIssue({
+				code: 'custom',
+				input: option.value,
+				path: [index, 'value'],
+				message: `Option value '${key}' is already the value of an earlier option.`,
+				params: refinementParams('forms/duplicate-option-value', { value: option.value }),
+			});
+		});
+	}),
+);
 
 /** What the value of a choice field reads of an option. */
 interface ValueOption {

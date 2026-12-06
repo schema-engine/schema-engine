@@ -375,6 +375,8 @@ An issue forms finds itself has a stable `forms/` code with the offending data a
 | `forms/mask-definition`              | A masked input's `definitions` entry is invalid                                                                                       | `{ key, reason }`                            |
 | `forms/extra-payload-key`            | An async rule's `extraPayload` names `value` or `dependsOn`                                                                           | `{ key }`                                    |
 | `forms/invalid-pattern`              | A `pattern` is not a regular expression                                                                                               | `{ pattern }`                                |
+| `forms/empty-option-value`           | A choice option's `value` is `''`                                                                                                     | `{}`                                         |
+| `forms/duplicate-option-value`       | A choice option's `value`, as text, is an earlier option's (`1` and `'1'` collide); at the later option                               | `{ value }`                                  |
 | `forms/schema-failed`                | A schema failed without reporting an issue                                                                                            | `{}`                                         |
 
 A `slot` is the breakpoint an issue is about. The `reason` of `forms/mask-pattern` is `line-break`, `trailing-escape`, `reserved-character` (with the `character`) or `no-slot`; of `forms/mask-definition`, `not-one-character`, `astral`, `reserved` or `not-regex`.
