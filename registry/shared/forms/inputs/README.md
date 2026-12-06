@@ -27,6 +27,16 @@ Each component follows a consistent 3-file pattern:
 
 `Input` and `Textarea` render native controls, so they bind with `useFormField(config)` and are uncontrolled: they spread `fieldProps`, take `defaultValue`, and the form reads, writes back and validates the browser's own `validity`. Every field that wraps a Radix, Base UI or react-aria component takes only `value` and `onChange` props, so it binds with `useFormField(config, { controlled: true })`. The array shell reads no value, so a keystroke in a row does not render it. Every field spreads the `focusProps` of `useFormField` once, on its root (`FieldGroup` takes them as `focusProps`, `FieldGroupRoot` as its `onFocus` and `onBlur`), never on each control: the root holds the field's controls and the popups it renders, so the form hears one focus and one blur per visit and `validationMode: 'onBlur'` validates when the user leaves the field, not while they open a select. The element's own `onFocus` and `onBlur` props are called once per visit too.
 
+## Read-only fields
+
+`readOnly: true` keeps the value from the user while the field stays focusable, in the tab order, submitted and validated; it never sets `disabled`. `useFormField` puts `readOnly` and `aria-readonly` in `fieldProps` and makes a controlled field's `onChange` ignore every write, so every controlled field here keeps its value whatever its `ui` component does with the props. On top of that:
+
+- `Input`, `Textarea`, `MaskedInput`, `InputOTP`, `NumberField` and the phone number take the DOM's `readOnly` (the number field passes it to Base UI's `readOnly` or React Aria's `isReadOnly`, so its steppers do nothing).
+- `Select` (single and multiple), `Radio`, `Checkbox`, `Switch` and `Slider` spread `fieldProps`, so `aria-readonly` lands where the `ui` component puts its props: the select trigger, the radio group, the checkbox and the switch, and for a slider its root (a Base UI or Radix slider does not hand it to the thumb). `CheckboxGroup` puts `readOnly` and `aria-readonly` on each checkbox. A select still opens its list, and a pick or a chip's remove button changes nothing.
+- `Combobox` hands `readOnly` to its root: Base UI's combobox takes it natively, the Radix primitive keeps its popup closed and puts `aria-readonly` on its trigger, and React Aria's takes `isReadOnly`.
+- `DatePicker` and `DateRangePicker` keep the calendar closed, the phone input keeps its country list closed, and `Dropzone` opens no file chooser and takes no drop.
+- The React Aria overlays pass `isReadOnly` to React Aria's checkbox, switch, radio group, checkbox group and combobox. React Aria's select and slider have no read-only state, so they rely on the ignored `onChange`: the select opens its list and a pick changes nothing.
+
 ## Quick Start
 
 ### Import Elements

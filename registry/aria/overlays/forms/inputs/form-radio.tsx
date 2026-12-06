@@ -39,6 +39,7 @@ export function FormRadio({
 				<RadioGroup
 					{...fieldProps}
 					value={fieldText(value) || null}
+					isReadOnly={fieldProps.readOnly}
 					onChange={(key: string) =>
 						combineHandlers(onChange, propsOnChange)(optionValueOf(config.options, key))
 					}

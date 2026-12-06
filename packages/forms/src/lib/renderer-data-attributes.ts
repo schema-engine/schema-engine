@@ -15,6 +15,7 @@ export const RENDERER_DATA_ATTRIBUTES = [
 	'constraints',
 	'base-required',
 	'required',
+	'read-only',
 	'row-id',
 	'required-marker',
 	'control',

@@ -32,6 +32,8 @@ export type DropzoneProps = Omit<DropzoneOptions, 'onDrop'> & {
 	src?: File[];
 	className?: string;
 	onDrop?: (acceptedFiles: File[], fileRejections: FileRejection[], event: DropEvent) => void;
+	/** Opens no file chooser and takes no drop, while the zone stays focusable. */
+	readOnly?: boolean;
 	children?: ReactNode;
 };
 
@@ -43,6 +45,7 @@ export const Dropzone = ({
 	onDrop,
 	onError,
 	disabled,
+	readOnly,
 	src,
 	className,
 	children,
@@ -55,6 +58,9 @@ export const Dropzone = ({
 		minSize,
 		onError,
 		disabled,
+		noClick: readOnly,
+		noDrag: readOnly,
+		noKeyboard: readOnly,
 		onDrop: (acceptedFiles, fileRejections, event) => {
 			if (fileRejections.length > 0) {
 				const message = fileRejections.at(0)?.errors.at(0)?.message;

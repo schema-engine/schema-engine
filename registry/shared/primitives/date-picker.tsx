@@ -17,6 +17,12 @@ type DatePickerProps = Omit<ComponentProps<'button'>, 'onChange' | 'value'> & {
 	dateFormat?: string;
 	min?: string;
 	max?: string;
+	/**
+	 * Keeps the calendar closed, while the trigger stays focusable.
+	 *
+	 * @remarks The `aria-readonly` a field passes is dropped: the trigger is a `button`, a role it does not apply to.
+	 */
+	readOnly?: boolean;
 };
 
 function DatePicker({
@@ -29,6 +35,8 @@ function DatePicker({
 	id,
 	min,
 	max,
+	readOnly,
+	'aria-readonly': _ariaReadOnly,
 	...props
 }: DatePickerProps) {
 	const [open, setOpen] = useState(false);
@@ -37,7 +45,7 @@ function DatePicker({
 	const maxDate = parseISODate(max);
 
 	return (
-		<Popover open={open} onOpenChange={setOpen}>
+		<Popover open={open} onOpenChange={(next: boolean) => setOpen(next && !readOnly)}>
 			<PopoverTrigger
 				render={(triggerProps) => (
 					<Button
