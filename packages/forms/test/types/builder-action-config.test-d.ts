@@ -25,3 +25,8 @@ expectTypeOf<{ $type: 'post'; id: string; endpoint: string }>().toExtend<
 >();
 
 expectTypeOf<BuilderActionBaseContext['field']>().toEqualTypeOf<FormActionField | undefined>();
+
+expectTypeOf<BuilderActionBaseContext['metadata']['stepTime']>().toEqualTypeOf<number | undefined>();
+expectTypeOf<{ stepStartTime: number; totalFormTime: number; userInteractions: number }>().toExtend<
+	BuilderActionBaseContext['metadata']
+>();

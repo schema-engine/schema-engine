@@ -94,9 +94,8 @@ export function stepStructureIssues(
  * elements; for one element, that element.
  *
  * @remarks
- * An element's `id` is the base of its control's HTML id (a row child's gets the row's suffix), and a host keys
- * focus, analytics and translations by the authored one, so two
- * elements with one id would merge. A step id is another namespace (step ids are checked by
+ * An element's `id` is the base of its control's HTML id (a row child's gets the row's suffix), so two elements with
+ * one id would give the document two equal HTML ids. A step id is another namespace (step ids are checked by
  * {@link stepStructureIssues}), so a step and an element may share one.
  */
 export function elementIdIssues(elements: readonly RetainedElement[]): FormValidationIssue[] {
