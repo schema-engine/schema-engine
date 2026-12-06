@@ -16,7 +16,7 @@ import { areaPlacementIssue, namedPlacementIssue, spanIssue, subgridIssue, type 
 import { childPath, issueAt, type FormValidationIssue, type Path } from './issues.js';
 import type { ValidateFormOptions } from './options.js';
 import { fromSchemaIssues, schemaIssuePath } from './schema-issues.js';
-import { containerKindOf } from '../container-kind-of.js';
+import { containerKindOf, declaresValue } from '../container-kind-of.js';
 import { constraintSchemaIssues } from './constraint-checks.js';
 import type { AnyElementRegistration } from '../../types/registration.js';
 import type { ReadonlyConstraint } from '../../schemas/base-field.js';
@@ -394,8 +394,10 @@ export function brandElementTree(
 				children.map((child) => brandElementTree(child as FormTaggedConfig, elementRegistry)),
 			)
 		: config;
+	const registration = elementRegistry.get(config.$type);
 	return markNormalizedElementConfig(
 		next as unknown as ElementConfig,
-		containerKindOf(elementRegistry.get(config.$type)),
+		containerKindOf(registration),
+		declaresValue(registration),
 	);
 }

@@ -182,7 +182,7 @@ describe('engine.submissionSchema', () => {
 		expect(parse(config, { email: 'a@x.io', stray: 'x' }).value).toEqual({ email: 'a@x.io' });
 	});
 
-	test('a static element contributes no submitted value', () => {
+	test('a static element contributes no submitted value, in the schema and in what the container submits', async () => {
 		const config = form([
 			{ $type: 'text', name: 'email' },
 			{ $type: 'note', name: 'send' },
@@ -197,6 +197,7 @@ describe('engine.submissionSchema', () => {
 		]);
 		const posted = { email: 'a@x.io', send: { evil: [1, 2, 3] }, profile: { first: 'Ada', hint: 'x' } };
 		expect(parse(config, posted).value).toEqual({ email: 'a@x.io', profile: { first: 'Ada' } });
+		expect((await submitted(config, posted)).values).toEqual({ email: 'a@x.io', profile: { first: 'Ada' } });
 		const schema = engine.submissionSchema(config)['~standard'].jsonSchema.input({ target: 'draft-2020-12' }) as {
 			properties: Record<string, { properties?: Record<string, unknown> }>;
 		};
@@ -204,7 +205,7 @@ describe('engine.submissionSchema', () => {
 		expect(Object.keys(schema.properties.profile?.properties ?? {})).toEqual(['first']);
 	});
 
-	test('an object with nothing to submit, and a container with no children, are left out', () => {
+	test('an object with nothing to submit, and a container with no children, are left out', async () => {
 		const config = form([
 			{ $type: 'text', name: 'email' },
 			{ $type: 'note', name: 'meta.send' },
@@ -218,6 +219,7 @@ describe('engine.submissionSchema', () => {
 		]);
 		const posted = { email: 'a@x.io', meta: { send: 1 }, aside: { hint: 'x' }, empty: { evil: 1 } };
 		expect(parse(config, posted).value).toEqual({ email: 'a@x.io' });
+		expect((await submitted(config, posted)).values).toEqual({ email: 'a@x.io' });
 		expect(engine.submissionSchema(config).partial['~standard'].validate(posted)).toEqual({
 			value: { email: 'a@x.io' },
 		});
@@ -227,7 +229,7 @@ describe('engine.submissionSchema', () => {
 		expect(Object.keys(schema.properties)).toEqual(['email']);
 	});
 
-	test('an array of static children submits no row data', () => {
+	test('an array of static children submits no row data', async () => {
 		const config = form([
 			{ $type: 'text', name: 'email' },
 			{ $type: 'rows', name: 'r', elements: [{ $type: 'note', name: 'n' }] },
@@ -258,15 +260,17 @@ describe('engine.submissionSchema', () => {
 			seeded: [{ n: 1 }],
 		};
 		expect(parse(config, posted).value).toEqual({ email: 'a@x.io' });
+		expect((await submitted(config, posted)).values).toEqual({ email: 'a@x.io' });
 		const schema = engine.submissionSchema(config)['~standard'].jsonSchema.input({ target: 'draft-2020-12' }) as {
 			properties: Record<string, unknown>;
 		};
 		expect(Object.keys(schema.properties)).toEqual(['email']);
 	});
 
-	test('a form with no field that holds a value submits an empty object', () => {
+	test('a form with no field that holds a value submits an empty object', async () => {
 		const config = form([{ $type: 'note', name: 'send' }]);
 		expect(parse(config, { send: 1 }).value).toEqual({});
+		expect((await submitted(config, { send: 1 })).values).toEqual({});
 		expect(parse(config, 'x').issues).toHaveLength(1);
 	});
 

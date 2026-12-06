@@ -142,6 +142,11 @@ function describeElement(element: ShapeElement | undefined): { description?: str
 	return parts.length > 0 ? { description: parts.join(': ') } : {};
 }
 
+/**
+ * The node of a leaf, or `undefined` when its registration declares no value schema.
+ *
+ * @remarks The shape already left out every element that declares no `value`; this only drops a leaf of a config no engine normalized, whose `$type` may not be registered.
+ */
 function leafOf(shape: Extract<SubmissionShape, { kind: 'field' }>, source: SubmissionSchemaSource): Node | undefined {
 	const { element } = shape;
 	const schema = valueSchemaOf(element, source.elements);
@@ -155,7 +160,7 @@ function leafOf(shape: Extract<SubmissionShape, { kind: 'field' }>, source: Subm
 	};
 }
 
-/** The node of a shape, or `undefined` when it holds no value: see {@link createSubmissionSchema}. */
+/** The node of a shape, or `undefined` for a leaf {@link leafOf} drops. */
 function nodeOf(shape: SubmissionShape, source: SubmissionSchemaSource): Node | undefined {
 	if (shape.kind === 'field') return leafOf(shape, source);
 	if (shape.kind === 'array') {
@@ -169,8 +174,7 @@ function nodeOf(shape: SubmissionShape, source: SubmissionSchemaSource): Node | 
 			...describeElement(shape.element),
 		};
 	}
-	const node = objectOf(shape, source);
-	return node.fields.length > 0 ? node : undefined;
+	return objectOf(shape, source);
 }
 
 function objectOf(shape: ObjectShape, source: SubmissionSchemaSource): Extract<Node, { kind: 'object' }> {
@@ -333,11 +337,9 @@ function treeJsonSchema(tree: Node, io: 'input' | 'output', options: StandardJSO
  * @remarks
  * The rules are the container's, read from one {@link buildSubmissionShape}: dotted names nest, named containers
  * become objects, `containerKind: 'array'` becomes an array of as many rows as validation allows it ({@link boundsOf}; `partial` leaves the count alone), a one-child row is a list of values (unless its child is a container of its own, which makes the rows objects) and the `payload`
- * keys are added as they are. A named element whose registration declares no `value` (a static one, or a container with
- * no children) is left out, as `ValuesOf` leaves it out, and so is an object none of whose fields holds a value (the
- * `meta` of a static named `meta.send`, a named group of only static elements), or an array whose rows hold none (such
- * as one whose only child is static): the schema drops what a submission puts
- * at that name, like any key no field declares, and the JSON Schema has no property for it. An optional
+ * keys are added as they are. What holds no value (a static element, a container with no children, an object or an
+ * array of only such elements) has no key in the shape, as `ValuesOf` leaves it out: the schema drops what a submission
+ * puts at that name, as the container's `submit()` does, and the JSON Schema has no property for it. An optional
  * leaf field accepts its empty value (`''` or `null`) as well as its declared one, because a submission keeps what the
  * user cleared; a required field is held to its declaration. Its JSON Schema describes each field by its label, then its help text. A value schema is read once, when this is called.
  */
