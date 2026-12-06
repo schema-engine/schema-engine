@@ -205,3 +205,22 @@ test('a read-only drop zone opens no file chooser and keeps no file a user drops
 	await expect.poll(() => input.files?.length ?? 0).toBe(0);
 	expect(containerOf(field).getValue('upload') ?? []).toEqual([]);
 });
+
+test('a field that stops being read-only drops its aria-readonly and takes changes', async () => {
+	const { host, field } = await mountField({
+		$type: 'checkbox',
+		id: 'agree',
+		name: 'agree',
+		label: 'Agree',
+		readOnly: true,
+	});
+	const box = within(host, 'input[type="checkbox"]');
+	await expect.poll(() => box.getAttribute('aria-readonly')).toBe('true');
+
+	field.removeAttribute('data-se-read-only');
+
+	await expect.poll(() => box.getAttribute('aria-readonly')).toBeNull();
+	box.focus();
+	await userEvent.keyboard(' ');
+	expect(containerOf(field).getValue('agree')).toBe(true);
+});

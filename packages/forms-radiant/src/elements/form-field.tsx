@@ -51,6 +51,9 @@ export class FormFieldElement extends RuiFieldElement {
 	/** Whether each control carries a `disabled` of its own, which the form's state does not hold. */
 	private readonly ownDisabled = new WeakMap<HTMLElement, boolean>();
 
+	/** The parts this field marked `aria-readonly`, so turning `readOnly` off clears only its own marks. */
+	private readonly paintedReadOnly = new WeakSet<Element>();
+
 	private sawControl = false;
 
 	/**
@@ -200,7 +203,14 @@ export class FormFieldElement extends RuiFieldElement {
 		this.sawControl = true;
 		control.toggleAttribute('disabled', disabled || this.ownDisabled.get(control) === true);
 		this.showRequired((state?.required ?? false) || this.authoredRequired);
-		if (this.readOnly) for (const part of readOnlyTargets(control)) part.setAttribute('aria-readonly', 'true');
+		for (const part of readOnlyTargets(control)) {
+			if (this.readOnly) {
+				part.setAttribute('aria-readonly', 'true');
+				this.paintedReadOnly.add(part);
+			} else if (this.paintedReadOnly.delete(part)) {
+				part.removeAttribute('aria-readonly');
+			}
+		}
 	}
 
 	/** What the field announces (`aria-required`) and the label marker shows; neither validates anything. */
