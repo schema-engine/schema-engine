@@ -85,7 +85,7 @@ slider with one thumb is a number. `rui-form` is connected to the container as i
 hold text, lists of text or lists of numbers, so each of the `select`, `combobox`, `radio`, `checkbox-group` and `slider`
 elements wraps its control in a host (`se-select`, `se-combobox`, `se-radio-group`, `se-checkbox-group`, `se-slider`)
 whose `value` is the declared one: the host maps it to and from what the control holds, and dispatches `input` and
-`change` on itself. A custom control writes its declared value itself.
+`change` on itself. A custom control writes its declared value itself. The drop zone writes `File` objects for a native post; to submit references to files uploaded first, write a control of your own (see [Upload files before submitting](/docs/forms/engine#upload-files-before-submitting)).
 
 ## Write a custom control
 
