@@ -84,8 +84,8 @@ const step = (elements: unknown[], extra: Record<string, unknown> = {}) => ({
 });
 
 /** What a host words an issue by: its path, code and params, without the English message. */
-const codesOf = (config: unknown) => {
-	const result = engine.safeValidateForm(config);
+const codesOf = (config: unknown, strict = false) => {
+	const result = engine.safeValidateForm(config, { strict });
 	return result.success ? [] : result.issues.map(({ path, code, params }) => ({ path, code, params }));
 };
 
@@ -256,6 +256,22 @@ describe('every issue forms finds itself carries a code and its offending data',
 				path: ['steps', 0, 'elements', 1, 'constraints', 0, 'value', 1],
 				code: 'forms/constraint-value',
 				params: { field: 'plan', operator: 'in', value: 'golf' },
+			},
+		]);
+	});
+
+	test("under strict, a source the form declares no field at is 'forms/unresolved-constraint-source' with the field and its path", () => {
+		const watcher = {
+			$type: 'input',
+			name: 'watcher',
+			constraints: [{ $type: 'show', field: 'nope', operator: 'is_empty' }],
+		};
+
+		expect(codesOf(formOf([plan, watcher]), true)).toEqual([
+			{
+				path: ['steps', 0, 'elements', 1, 'constraints', 0, 'field'],
+				code: 'forms/unresolved-constraint-source',
+				params: { field: 'nope', operator: 'is_empty', resolved: 'nope' },
 			},
 		]);
 	});

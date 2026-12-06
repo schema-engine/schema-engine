@@ -300,8 +300,15 @@ export function constraintSourceIssues(
 						? ` A bare name is a sibling of the element that declares the constraint; '$.${constraint.field}' names a top-level field.`
 						: '';
 					const message = `Constraint '${constraint.operator}' reads '${constraint.field}', which resolves to '${sourcePath}', and the form declares no field there, so it reads no value unless the host renders that field itself.${hint}`;
-					if (strict) issues.push(issueAt([...at, 'field'], message));
-					else warn(`${formatIssuePath([...at, 'field'])}: ${message}`);
+					if (strict) {
+						issues.push(
+							codedIssue([...at, 'field'], message, 'forms/unresolved-constraint-source', {
+								field: constraint.field,
+								operator: constraint.operator,
+								resolved: sourcePath,
+							}),
+						);
+					} else warn(`${formatIssuePath([...at, 'field'])}: ${message}`);
 				}
 				return;
 			}

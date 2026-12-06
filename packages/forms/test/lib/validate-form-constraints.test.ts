@@ -585,6 +585,8 @@ describe('a constraint source that is no field the config declares', () => {
 						message: expect.stringMatching(
 							/'is_empty' reads 'plans', which resolves to 'address\.plans'.*'\$\.plans'/,
 						),
+						code: 'forms/unresolved-constraint-source',
+						params: { field: 'plans', operator: 'is_empty', resolved: 'address.plans' },
 					},
 				]);
 				expect(() => engine.validateForm(strictForm([plan, inGroup('plans')]), { strict: true })).toThrow(

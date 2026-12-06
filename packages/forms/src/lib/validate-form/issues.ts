@@ -43,6 +43,8 @@ export type ConstraintSourceKind = 'rows' | 'list' | 'text' | 'boolean' | 'scala
  * - `forms/payload-names-field`: a payload key that is also a field.
  * - `forms/first-step-constraints`: the first step has constraints.
  * - `forms/step-constraint-source`: a step constraint reads a field that no earlier step holds outside an array row.
+ * - `forms/unresolved-constraint-source`: under `strict`, a constraint reads a field the form does not declare;
+ *   `resolved` is the path `field` resolves to.
  * - `forms/constraint-kind`: the operator does not read the kind of value the source field holds: `rows` (a list of
  *   records), `list`, `text`, `boolean`, `scalar` (a number or a boolean) or `one` (one value of those). `use` lists
  *   the operators to use instead.
@@ -63,6 +65,7 @@ export interface FormConfigIssueParams {
 	'forms/duplicate-step-id': { id: string };
 	'forms/first-step-constraints': Record<string, never>;
 	'forms/step-constraint-source': { step: string; field: string };
+	'forms/unresolved-constraint-source': { field: string; operator: string; resolved: string };
 	'forms/constraint-kind': { field: string; operator: string; kind: ConstraintSourceKind; use: string[] };
 	'forms/constraint-value': { field: string; operator: string; value: unknown };
 	'forms/constraint-text-value': { field: string; operator: string; value: unknown };
