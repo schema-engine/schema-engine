@@ -136,11 +136,34 @@ A write that is not a visit is never an event: `setValue` from code, `setValues`
 
 `container.submit()` clears the server's answer to the last submission, validates the whole form as `validate()` does and says how that ended:
 
-| Outcome       | Meaning                                                                                                                                                                                                                                                              |
-| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `'passed'`    | Nothing blocks. `values` are exactly the values that passed, frozen, without the paths that took no part and the keys no field that holds a value declares (a named submit button's), plus the config's `payload`. `setServerErrors` hands back the server's answer. |
-| `'invalid'`   | An error blocks. Show the errors and focus the first control.                                                                                                                                                                                                        |
-| `'overtaken'` | An edit, a row move, a reset or a later submission outran the check. There is no verdict: ask again and show nothing the user did not cause.                                                                                                                         |
+| Outcome       | Meaning                                                                                                                                                                                                                                                                                         |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `'passed'`    | Nothing blocks. The `values` of a passed submission are exactly the values that passed, frozen, without the paths that took no part and the keys no field that holds a value declares (a named submit button's), plus the config's `payload`. `setServerErrors` hands back the server's answer. |
+| `'invalid'`   | An error blocks, or a strict submission refused a key (`refused`). Show the errors and focus the first control.                                                                                                                                                                                 |
+| `'overtaken'` | An edit, a row move, a reset or a later submission outran the check. There is no verdict: ask again and show nothing the user did not cause.                                                                                                                                                    |
+
+A server that checks a posted body passes it whole and asks for a strict submission, which refuses what a passed one would drop or replace instead of dropping it:
+
+```ts
+import { createFormStateContainer } from '@schema-engine/forms/state-container';
+import { engine } from './engine';
+
+const config = engine.defineForm({
+	id: 'contact',
+	steps: [{ id: 'main', title: 'Contact', elements: [{ $type: 'input', id: 'email', name: 'email' }] }],
+});
+
+/** Checks the JSON body a browser posted: what the fields found, and each key a plain submission would drop. */
+export async function checkPost(body: Record<string, unknown>) {
+	const container = createFormStateContainer({ config, registry: engine.validations });
+	const result = await container.submit({ strict: true, values: body });
+	if (result.outcome !== 'invalid') return result;
+	// { email: 'a@example.com', send: 'x' } is refused as [{ path: 'send', reason: 'undeclared' }]
+	return { refused: result.refused ?? [], errors: container.getSnapshot().errors };
+}
+```
+
+`values` replaces every value, as `setValues` does, and makes the rows it holds. Each refusal names its path and a reason: `'undeclared'` (no field that holds a value declares the key, a submit button's name too), `'excluded'` (a hidden or disabled field, a row field a constraint hides, a field of a skipped step), `'payload'` (the config's `payload` replaces the key) or `'reserved-segment'` (the key can never be a field). Keys with a reserved segment come first, then the others in the order of the values, and nothing below a refused key is listed. A plain `submit()` drops all of these silently, as before. Strict does not check that a value is the kind its field declares: parse the passed values with `engine.submissionSchema(config)` for that, as the [runtime](/docs/renderer-authors/runtime#the-submission) does.
 
 The `values` are plain objects with `Object.prototype`, like `snapshot.values`, so test a key with `Object.hasOwn(values, key)`: `in` also finds `toString` and the other members of `Object.prototype`.
 

@@ -32,7 +32,7 @@ import {
 	type IdTree,
 	type RowNode,
 } from './row-ids.js';
-import { submittedTree, submittedValues, toFormPath, type SubmissionRecord } from './submission.js';
+import { refusedKeys, submittedTree, submittedValues, toFormPath, type SubmissionRecord } from './submission.js';
 import { createRunTracker } from './stale-results.js';
 import { buildSubmissionShape } from '../lib/submission-shape.js';
 import { isPlainObject } from '../lib/is-plain-object.js';
@@ -65,6 +65,7 @@ import {
 	type FormStateErrorsInput,
 	type FormStateIssue,
 	type FormStateSnapshot,
+	type FormSubmitOptions,
 	type FormSubmitResult,
 	type FormValidateResult,
 	type FormValueRefusal,
@@ -347,6 +348,16 @@ function assertFieldPath(path: string, command: string): void {
 			`${command}: '${path}' has the reserved segment '${reserved}'; a segment cannot start with '__' or be constructor, prototype or __proto__.`,
 		);
 	}
+}
+
+/**
+ * The keys of a whole tree that a write drops, each with a reserved segment.
+ *
+ * @throws {TypeError} When `values` is not a plain record, before anything is written.
+ */
+function refusedOnWrite(command: string, values: unknown): FormValueRefusal[] {
+	if (!isPlainObject(values)) throw new TypeError(`${command}: the values must be a plain record.`);
+	return reservedKeyPaths(values).map((path) => ({ path, reason: 'reserved-segment' }));
 }
 
 /** Rejects a path that names a row its array does not have; a path below an absent object is allowed. */
@@ -1047,8 +1058,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 	}
 
 	function setValues(values: Readonly<Record<string, unknown>>): readonly FormValueRefusal[] {
-		if (!isPlainObject(values)) throw new TypeError('setValues: the values must be a plain record.');
-		const refused = reservedKeyPaths(values).map((path) => ({ path, reason: 'reserved-segment' as const }));
+		const refused = refusedOnWrite('setValues', values);
 		writeChange('', values);
 		return refused;
 	}
@@ -1455,35 +1465,47 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		commit({ server: stable(known, fromEntries(applied, isArrayNow)) });
 	}
 
-	async function submit(): Promise<FormSubmitResult> {
-		const record: SubmissionRecord = {
-			values: state.values,
-			ids: state.ids,
-			excluded: state.excluded,
-			payload: config.payload ?? NO_PAYLOAD,
-			shape: submissionShape,
-			epoch: tracker.epoch(),
-		};
-		latestSubmission = record;
+	/** What a submission is about: the values, rows and exclusions held now. */
+	const captureSubmission = (): SubmissionRecord => ({
+		values: state.values,
+		ids: state.ids,
+		excluded: state.excluded,
+		payload: config.payload ?? NO_PAYLOAD,
+		shape: submissionShape,
+		epoch: tracker.epoch(),
+	});
+
+	async function submit({ strict = false, values }: FormSubmitOptions = {}): Promise<FormSubmitResult> {
+		const reserved = values === undefined ? [] : refusedOnWrite('submit', values);
+		let record = captureSubmission();
 		const outcome = await batch(() => {
+			if (values !== undefined) {
+				write('', values);
+				record = captureSubmission();
+			}
+			latestSubmission = record;
 			commit({ server: undefined });
 			return runValidation(undefined, {
 				record: true,
 				markFailed: true,
-				retry: true,
+				retry: values === undefined,
 				reject: true,
 				submission: record,
 			});
 		});
-		if (latestSubmission !== record) return { outcome: 'overtaken' };
-		if (outcome === 'passed') {
+		if (latestSubmission !== record || outcome === 'overtaken') return { outcome: 'overtaken' };
+		const stripped = strict ? refusedKeys(record) : [];
+		const refused = strict
+			? [...reserved.filter(({ path }) => !stripped.some((key) => isWithin(path, key.path))), ...stripped]
+			: undefined;
+		if (outcome === 'passed' && !refused?.length) {
 			return {
 				outcome,
 				values: submittedValues(record),
 				setServerErrors: (errors) => setServerErrors(record, errors),
 			};
 		}
-		return { outcome };
+		return refused ? { outcome: 'invalid', refused } : { outcome: 'invalid' };
 	}
 
 	return {

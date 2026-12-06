@@ -169,12 +169,23 @@ export type FormValidateResult =
  * declares (a static element's name too), and with the config's `payload`. They are plain objects with
  * `Object.prototype`, like `snapshot.values`: test a key with `Object.hasOwn`, since `in` also finds
  * `Object.prototype`'s members. An edit during the check followed by a retry that passes leaves the edit in them. `setServerErrors` hands back
- * the server's answer to that submission. `'invalid'`: the scope was current and an error blocks, so show the
+ * the server's answer to that submission. `'invalid'`: the scope was current and an error blocks, or a strict
+ * submission refused a key (`refused`), so show the
  * errors and focus. `'overtaken'`: an edit, a row move, a reset, a later submission or a superseded check outran
  * it, so there is no verdict on anything: ask again, and do not show errors the user did not cause.
  */
 export type FormSubmitResult =
-	| Exclude<FormValidateResult, { readonly outcome: 'passed' }>
+	| { readonly outcome: 'overtaken' }
+	| {
+			readonly outcome: 'invalid';
+			/**
+			 * Each key a strict submission refused: those with a reserved segment first, then the others in the order of the
+			 * values, and none below another; present only for `submit({ strict: true })`.
+			 *
+			 * @remarks Empty when only the fields' own errors block: those are in `snapshot.errors`, as for any submission.
+			 */
+			readonly refused?: readonly FormValueRefusal[];
+	  }
 	| {
 			readonly outcome: 'passed';
 			readonly values: Readonly<Record<string, unknown>>;
@@ -194,8 +205,16 @@ export type FormSubmitResult =
 			readonly setServerErrors: (errors: FormStateErrorsInput) => void;
 	  };
 
-/** Why the container did not take a key of a whole tree of values. */
-export type FormValueRefusalReason = 'reserved-segment';
+/**
+ * Why the container did not take a key of a whole tree of values, or a strict submission refused it.
+ *
+ * @remarks
+ * `'reserved-segment'`: a segment of the key is reserved, so it was never written. The others are refused by
+ * `submit({ strict: true })`: `'payload'`, a top-level key the config's `payload` replaces; `'undeclared'`, a key no
+ * field that holds a value declares (a static element's name too); `'excluded'`, a value at a path that takes no part
+ * (a hidden or disabled field, a field of a skipped step, and what is inside them).
+ */
+export type FormValueRefusalReason = 'reserved-segment' | 'payload' | 'undeclared' | 'excluded';
 
 /**
  * A key of a whole tree of values that the container did not take, and why.
@@ -205,6 +224,31 @@ export type FormValueRefusalReason = 'reserved-segment';
 export interface FormValueRefusal {
 	readonly path: string;
 	readonly reason: FormValueRefusalReason;
+}
+
+/** How {@link FormStateContainer.submit} reads what it submits. */
+export interface FormSubmitOptions {
+	/**
+	 * Refuse what the submitted values would not carry as given, instead of dropping it.
+	 *
+	 * @remarks
+	 * The submission is `'invalid'` with one {@link FormValueRefusal} for each key a passed submission would leave out
+	 * or replace: a key no field declares, a value at a path that takes no part, a top-level key the `payload`
+	 * replaces, and, with `values`, a key with a reserved segment. The fields are validated all the same, so their
+	 * errors are in the snapshot. It compares the values the container holds, defaults included, so a server that
+	 * checks a posted body passes it as `values`. It does not check that a value is the kind its field declares: that
+	 * is the submission schema's (`engine.submissionSchema(config)`), which a runtime applies after the container.
+	 */
+	readonly strict?: boolean;
+	/**
+	 * A whole tree to submit: it replaces every value, as {@link FormStateContainer.setValues} does, in the same update.
+	 *
+	 * @remarks
+	 * Written without the validation a change starts, since the submission validates the form. An edit while the
+	 * submission is validated makes it `'overtaken'` rather than retried, so its verdict is about these values. The
+	 * submission rejects with a `TypeError`, before anything is written, when it is not a plain record.
+	 */
+	readonly values?: Readonly<Record<string, unknown>>;
 }
 
 /** Who moved focus into a field: the `'user'`, or the `'program'` when the form moved it itself (to the first error, `setFocus`, a row that was just added). */
@@ -441,12 +485,13 @@ export interface FormStateContainer {
 	 * Submits the form: clears the server's answer to the last submission, validates the whole form and says how that ended.
 	 *
 	 * @remarks
-	 * It validates as `validate()` does, with the same freshness and the one retry over the same rows, and
+	 * It validates as `validate()` does, with the same freshness and the one retry over the same rows (none when
+	 * `options.values` is given: an edit makes it `'overtaken'`), and
 	 * captures the submission the result speaks for: a later `submit` or a `reset` supersedes it, and the
 	 * earlier one ends `'overtaken'` or has its `setServerErrors` ignored. Like `validate`, it rejects with a
 	 * `FormValidationFailure` when a rule could not run, and a rejected call is no outcome.
 	 */
-	submit(): Promise<FormSubmitResult>;
+	submit(options?: FormSubmitOptions): Promise<FormSubmitResult>;
 	/**
 	 * The commands of the array at `path`, the same object each time.
 	 *
