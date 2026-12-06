@@ -21,13 +21,13 @@ export const issues: Array<FormStateIssue | FormSubmissionIssue> = [
 ];
 ```
 
-| Field     | Holds                                                                                                                                                         |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `type`    | The problem, for a program: a rule type, a `ValidityState` flag of a native control, the server's code or the name of a submission failure.                   |
-| `source`  | Who said so: `validation` (a rule), `native` (the browser), `server` (a response) or `submission` (the form as a whole, never held in the snapshot).          |
-| `ruleId`  | The `id` the author gave the rule, so two `minLength` rules on one form can read differently. Only on a rule's issue.                                         |
-| `params`  | The numbers a sentence needs, under the names the platform uses: `minLength`, `max`, `inputType`. They are serializable.                                      |
-| `message` | Text that someone wrote: the rule's author, the server or the browser. It is a fallback, never the first choice. The schema library's own text is never used. |
+| Field     | Holds                                                                                                                                                                                                            |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `type`    | The problem, for a program: a rule type, `valueMismatch` for a value the element's value declaration refuses, a `ValidityState` flag of a native control, the server's code or the name of a submission failure. |
+| `source`  | Who said so: `validation` (a rule or the element's value declaration), `native` (the browser), `server` (a response) or `submission` (the form as a whole, never held in the snapshot).                          |
+| `ruleId`  | The `id` the author gave the rule, so two `minLength` rules on one form can read differently. Only on a rule's issue.                                                                                            |
+| `params`  | The numbers a sentence needs, under the names the platform uses: `minLength`, `max`, `inputType`. They are serializable.                                                                                         |
+| `message` | Text that someone wrote: the rule's author, the element's value declaration, the server or the browser. It is a fallback, never the first choice. A rule never shows the schema library's own text.              |
 
 A field's error is the issue to show plus every issue of that path in `all`. See [Form state](/docs/forms/form-state#what-it-holds).
 
@@ -82,6 +82,7 @@ The catalogue and the engine's formatter give these texts:
 - The shown error of every field, and each entry of its `all` list.
 - Warnings, with the same function. A warning never blocks.
 - Rules an element derives from its own keys, which are worded like the author's own ([Validation](/docs/forms/validation#numbers-and-lists)). A `number` or `slider` derives `min`, `max` and `step` rules, so a value off a step of 2 reports `{ type: 'step', params: { step: 2, base: 0 } }`. `input-otp` derives `{ $type: 'minLength', id: 'complete-code', value: length }`, so a partly filled 6-slot code reports `{ type: 'minLength', ruleId: 'complete-code', params: { minLength: 6 } }`; its `message` is the element's `incompleteMessage`, when set. An authored `minLength` at least as long takes its place, and a registration of your own that spreads `InputOTPElementContract` keeps it, whatever its schema.
+- A value the element's value declaration refuses, as the field's `{ type: 'valueMismatch', source: 'validation', message, params? }`. `message` is the declaration's own text, which may be the schema library's, and `params` are what a refinement reports, such as `{ mask }` for a `masked-input` value that leaves a slot empty, so word it by `type` and `params` ([Submitted values](/docs/forms/form-state#submitted-values)).
 - Submission failures, as issues of the form itself: the `path` is `FORM_ROOT` and the `source` is `submission`. A failure the server gave the form keeps the server's `type` (a Problem Details `type` URI, else `'server'`), so a formatter keyed on `type` sees it.
 
 ## Where to read the text

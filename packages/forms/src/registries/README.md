@@ -1,7 +1,8 @@
 # Registries
 
-The engine stores its registrations in three read-only registries built with
-`createRegistry` from `@schema-engine/registry`:
+The engine stores its element, recipe and action registrations in three read-only
+registries built with `createRegistry` from `@schema-engine/registry` (its validation
+rules are in a `ValidationRegistry`, see [validation](../schemas/validation/README.md)):
 
 - `ElementRegistry`: field and static element registrations.
 - `RecipeRegistry`: view recipes that own the shell, header, progress, and
