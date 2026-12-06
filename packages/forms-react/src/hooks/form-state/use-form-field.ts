@@ -125,6 +125,28 @@ function useNativeBinding(path: string, controlled: boolean, bound: boolean): vo
 }
 
 /**
+ * The `onChange` of a controlled field: writes the value, and reads the control's native validity when the value stayed the same.
+ *
+ * @remarks
+ * A change of value renders the field, and the read after that render ({@link useNativeBinding}) sees the control
+ * once the component has rendered the new value: React Aria sets its custom validity in an effect of that render,
+ * so a read in the handler would bind the validity of the earlier value to the new one. A change that keeps the
+ * value, such as the text of a date that is not complete yet, renders nothing, so it is read here, as the native
+ * path reads every change; the control already says what it thinks of the text the user typed.
+ */
+function useControlledChange(path: string): (next: unknown) => void {
+	const { container, fields } = useFormStateContext();
+	return useCallback(
+		(next: unknown) => {
+			const before = selectValue(container.getSnapshot(), path);
+			container.setValue(path, next);
+			if (Object.is(selectValue(container.getSnapshot(), path), before)) fields.reportNative(path);
+		},
+		[container, fields, path],
+	);
+}
+
+/**
  * Whether a field is required: the field's own rules say so, or a `require` constraint of it or of a container around it holds.
  *
  * @remarks The constraint part is the container's (`selectFieldState`), so it agrees with show and hide. With no config it is not required.
@@ -177,7 +199,7 @@ export function useFormField(
 	}
 	const path = typeof target === 'string' ? target : target.name;
 	const controlled = options?.controlled === true;
-	const { container, fields } = useFormStateContext();
+	const { fields } = useFormStateContext();
 	const listener = useFieldVisitListener({ onFocus: options?.onFocus, onBlur: options?.onBlur });
 	const focusProps = useFieldFocus(path, listener);
 	const status = useFieldStatus(path);
@@ -191,7 +213,7 @@ export function useFormField(
 		(event: ChangeEvent<HTMLElement>) => fields.change(path, event.currentTarget),
 		[fields, path],
 	);
-	const onValueChange = useCallback((next: unknown) => container.setValue(path, next), [container, path]);
+	const onValueChange = useControlledChange(path);
 	if (!config) return status;
 
 	const disabled = Boolean(config.disabled);

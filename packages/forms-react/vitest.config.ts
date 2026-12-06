@@ -93,10 +93,12 @@ const optimizedDeps = [
 	'react-dropzone',
 	'react-phone-number-input',
 	'react-phone-number-input/flags',
+	'react-aria-components',
 	'react/jsx-dev-runtime',
 	'react/jsx-runtime',
 	'storybook/test',
 	'tailwind-merge',
+	'valibot',
 	'zod/mini',
 ];
 
