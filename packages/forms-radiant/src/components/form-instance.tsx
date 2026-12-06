@@ -67,6 +67,7 @@ export function FormInstance<TValues extends FormValues = FormValues>({
 	onAction,
 	onActionResults,
 	navigate,
+	themeStyle,
 	children,
 }: {
 	config: NormalizedFormConfig<Record<string, unknown>, Record<string, unknown>, Record<string, unknown>, TValues>;
@@ -80,6 +81,7 @@ export function FormInstance<TValues extends FormValues = FormValues>({
 	onAction?: (action: FormAction, data: TValues) => void | Promise<void>;
 	onActionResults?: InstanceCallbacks['onActionResults'];
 	navigate?: (url: string) => void;
+	themeStyle?: boolean;
 	children?: JsxRenderable;
 }): JsxRenderable {
 	const initialValues = collectStartValues(engine, config, defaultValues);
@@ -102,6 +104,7 @@ export function FormInstance<TValues extends FormValues = FormValues>({
 					recipe={getViewRecipe(engine, config)}
 					initialValues={snapshot?.values ?? initialValues}
 					rowIds={hydration?.rowIds}
+					themeStyle={themeStyle}
 				>
 					{children}
 				</RecipeRenderer>

@@ -46,6 +46,7 @@ A view that renders a form with Radiant elements. It validates the config with t
 | `navigate`         | Takes the page to the `redirectUrl` a submit action set, once the whole submission succeeded. `location.assign` by default; it replaces a native post                                                               |
 | `formatIssue`      | Words an issue for this renderer's forms. It wins over the engine's                                                                                                                                                 |
 | `action`, `method` | A native post target. A form with them and no `onSubmit` posts natively after validation passes                                                                                                                     |
+| `themeStyle`       | `false` renders no layout theme stylesheet, for a page that ships `engine.getLayout().css` itself. `true` by default                                                                                                |
 | `class`, `style`   | Styling for the host element                                                                                                                                                                                        |
 
 ### Events

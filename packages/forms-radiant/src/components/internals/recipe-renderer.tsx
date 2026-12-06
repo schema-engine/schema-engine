@@ -40,6 +40,7 @@ export function RecipeRenderer({
 	children,
 	initialValues,
 	rowIds,
+	themeStyle = true,
 }: {
 	config: NormalizedFormConfig;
 	engine: FormEngine;
@@ -48,6 +49,8 @@ export function RecipeRenderer({
 	initialValues?: Record<string, unknown>;
 	/** The row ids the server's container gave each array, which the arrays render their rows with. */
 	rowIds?: Readonly<Record<string, readonly string[]>>;
+	/** Whether the form renders its layout theme's stylesheet. */
+	themeStyle?: boolean;
 }): JsxRenderable {
 	const values = initialValues ?? collectStartValues(engine, config);
 	const participation = resolveParticipation(config.steps, values);
@@ -58,7 +61,7 @@ export function RecipeRenderer({
 
 	const content = (
 		<>
-			<LayoutThemeStyle themeId={layout.id} css={layout.css} />
+			{themeStyle && <LayoutThemeStyle themeId={layout.id} css={layout.css} />}
 			{config.steps.map((step, index) => {
 				const grid = gridElement(layout, 'grid', {
 					grid: stepGrid(config, step),

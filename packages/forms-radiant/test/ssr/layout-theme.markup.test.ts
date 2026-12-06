@@ -5,6 +5,7 @@ import { builtInAxes, createLayoutTheme, defineAxis } from '@schema-engine/layou
 import { describe, expect, test } from 'vitest';
 import { ConfiguredRuiForm } from '@/adapters/radiant/rui-form-shell';
 import { RecipeRenderer } from '@/components/internals/recipe-renderer';
+import { FormRenderer } from '@/components/internals/form-renderer';
 import { expectOneThemeOneStylesheet, expectSharedLayoutTheme } from '../../../../test-utils/ssr-grid-acceptance';
 import { createSsrAcceptanceEngine } from './render-form-ssr-html';
 
@@ -73,5 +74,20 @@ describe('the layout theme in Radiant markup', () => {
 		expect(first.getLayout().id).not.toBe(second.getLayout().id);
 		expect(page).toContain(`data-se-theme-css="${first.getLayout().id}"`);
 		expect(page).toContain(`data-se-theme-css="${second.getLayout().id}"`);
+	});
+
+	test('a FormRenderer renders its stylesheet by default and none with themeStyle false', () => {
+		const engine = createSsrAcceptanceEngine({ appearance: [...builtInAxes, tone] });
+		const render = (themeStyle?: boolean) =>
+			withRadiantServerCustomElementRenderBridge(() =>
+				renderToString(FormRenderer({ config: form, engine, themeStyle }), { mode: 'plain' }),
+			);
+		const themed = render();
+		const bare = render(false);
+
+		expect(themed).toContain(`<style data-se-theme-css="${engine.getLayout().id}">`);
+		expect(bare).not.toContain('data-se-theme-css');
+		expect(bare).not.toContain('<style');
+		expect(bare.match(/<rui-form\b/g)).toHaveLength(1);
 	});
 });
