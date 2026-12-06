@@ -1,4 +1,4 @@
-import type { ContainerKind } from '../types/registration.js';
+import type { ContainerKind, ValueDeclaration } from '../types/registration.js';
 import { isPlainObject } from './is-plain-object.js';
 import { defineOwnValue } from './reserved-path-keys.js';
 import type { DeepReadonly } from './deep-readonly.js';
@@ -11,7 +11,7 @@ import type { ParsedActionSequence } from '@schema-engine/actions';
 
 const NORMALIZED_FORM_CONFIG = Symbol.for('@schema-engine/forms.normalized-form-config');
 const ELEMENT_CONTAINER_KIND = Symbol.for('@schema-engine/forms.container-kind');
-const ELEMENT_HOLDS_VALUE = Symbol.for('@schema-engine/forms.holds-value');
+const ELEMENT_VALUE = Symbol.for('@schema-engine/forms.value-declaration');
 const ELEMENT_FALSE_IS_UNANSWERED = Symbol.for('@schema-engine/forms.false-is-unanswered');
 
 const NORMALIZED_ELEMENT_CONFIG = Symbol.for('@schema-engine/forms.normalized-element-config');
@@ -243,24 +243,24 @@ export function markNormalizedFormConfig(
 /**
  * Brands an element as normalized, with what its registration says about it.
  *
- * @param holdsValue - Whether the registration declares a `value`: see {@link holdsOwnValue}.
+ * @param value - The registration's value declaration, or `false` when it declares none: see {@link holdsOwnValue} and {@link elementValueSchema}.
  * @param falseIsUnanswered - Whether the registration counts `false` as no answer: see {@link countsFalseAsUnanswered}.
  */
 export function markNormalizedElementConfig(
 	config: ElementConfig | NormalizedElementConfig,
 	containerKind?: ContainerKind,
-	holdsValue?: boolean,
+	value?: ValueDeclaration | false,
 	falseIsUnanswered?: boolean,
 ): NormalizedElementConfig {
 	const alreadyNormalized = isNormalizedElementConfig(config);
 	const resolvedContainerKind = containerKind ?? (alreadyNormalized ? getElementContainerKind(config) : undefined);
-	const resolvedHoldsValue = holdsValue ?? (alreadyNormalized ? markedHoldsValue(config) : undefined);
+	const resolvedValue = value ?? (alreadyNormalized ? markedValue(config) : undefined);
 	const resolvedFalseIsUnanswered =
 		falseIsUnanswered ?? (alreadyNormalized ? countsFalseAsUnanswered(config) : false);
 	if (
 		alreadyNormalized &&
 		getElementContainerKind(config) === resolvedContainerKind &&
-		markedHoldsValue(config) === resolvedHoldsValue &&
+		markedValue(config) === resolvedValue &&
 		countsFalseAsUnanswered(config) === resolvedFalseIsUnanswered
 	) {
 		return config;
@@ -270,8 +270,7 @@ export function markNormalizedElementConfig(
 	attachElementBrand(snapshot);
 	if (resolvedContainerKind)
 		Object.defineProperty(snapshot, ELEMENT_CONTAINER_KIND, { value: resolvedContainerKind });
-	if (resolvedHoldsValue !== undefined)
-		Object.defineProperty(snapshot, ELEMENT_HOLDS_VALUE, { value: resolvedHoldsValue });
+	if (resolvedValue !== undefined) Object.defineProperty(snapshot, ELEMENT_VALUE, { value: resolvedValue });
 	if (resolvedFalseIsUnanswered) Object.defineProperty(snapshot, ELEMENT_FALSE_IS_UNANSWERED, { value: true });
 	freezeOwnedTree(snapshot, new WeakSet());
 	return snapshot as unknown as NormalizedElementConfig;
@@ -282,8 +281,28 @@ export function getElementContainerKind(element: object): ContainerKind | undefi
 	return (element as { [ELEMENT_CONTAINER_KIND]?: ContainerKind })[ELEMENT_CONTAINER_KIND];
 }
 
-const markedHoldsValue = (element: object): boolean | undefined =>
-	(element as { [ELEMENT_HOLDS_VALUE]?: boolean })[ELEMENT_HOLDS_VALUE];
+const markedValue = (element: object): ValueDeclaration | false | undefined =>
+	(element as { [ELEMENT_VALUE]?: ValueDeclaration | false })[ELEMENT_VALUE];
+
+const valueSchemas = new WeakMap<object, StandardSchemaV1>();
+
+/**
+ * The value schema an element's registration declares for it, or `undefined` when it declares none or no engine normalized the element.
+ *
+ * @remarks
+ * Recorded when the engine normalizes the element, as {@link holdsOwnValue} is, so the form state container, which has no
+ * element registry, checks a field's value against the schema the submission schema composes. Built once per element.
+ */
+export function elementValueSchema(element: object): StandardSchemaV1 | undefined {
+	const declaration = markedValue(element);
+	if (!declaration) return undefined;
+	let schema = valueSchemas.get(element);
+	if (schema === undefined) {
+		schema = declaration(element as never);
+		valueSchemas.set(element, schema);
+	}
+	return schema;
+}
 
 /**
  * Whether an element's `false` is no answer, so `required` refuses it: its registration sets `falseIsUnanswered`.
@@ -305,5 +324,5 @@ export function countsFalseAsUnanswered(element: object): boolean {
  * fact as the submission schema. An element no engine normalized carries no answer and is taken to hold a value.
  */
 export function holdsOwnValue(element: object): boolean {
-	return markedHoldsValue(element) !== false;
+	return markedValue(element) !== false;
 }

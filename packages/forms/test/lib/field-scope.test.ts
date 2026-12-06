@@ -481,7 +481,7 @@ test('revalidation keeps or replaces whether an element holds a value of its own
 
 	expect(holdsOwnValue(element)).toBe(false);
 	expect(markNormalizedElementConfig(element)).toBe(element);
-	const revalidated = markNormalizedElementConfig(element, undefined, true);
+	const revalidated = markNormalizedElementConfig(element, undefined, () => z.string());
 	expect(revalidated).not.toBe(element);
 	expect(holdsOwnValue(revalidated)).toBe(true);
 	expect(holdsOwnValue({ $type: 'note', name: 'raw' })).toBe(true);

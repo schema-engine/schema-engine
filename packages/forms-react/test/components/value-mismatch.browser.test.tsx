@@ -54,18 +54,19 @@ function Probe() {
 	return null;
 }
 
-test('a control that writes a value its declaration rejects fails the submission at its path, and onSubmit is not called', async () => {
+test('a control that writes a value its declaration rejects makes its field invalid, and onSubmit is not called', async () => {
 	const onSubmit = vi.fn();
-	vi.spyOn(console, 'error').mockImplementation(() => undefined);
 	render(
 		<FormRenderer engine={engine} config={config} onSubmit={onSubmit}>
 			<Probe />
 		</FormRenderer>,
 	);
+	const input = screen.getByRole('textbox', { name: 'Count' });
 
-	await userEvent.type(screen.getByRole('textbox', { name: 'Count' }), '3');
+	await userEvent.type(input, '3');
 	await userEvent.click(screen.getByRole('button', { name: 'Send' }));
 
-	await expect.poll(() => failures).toMatchObject([{ type: 'valueMismatch', params: { path: 'count' } }]);
+	await expect.element(input).toHaveAttribute('aria-invalid', 'true');
+	expect(failures).toEqual([]);
 	expect(onSubmit).not.toHaveBeenCalled();
 });

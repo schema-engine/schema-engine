@@ -61,13 +61,34 @@ describe('the element contracts', () => {
 		expect(withoutValue.toSorted()).toEqual(['arrayElements', 'fieldSet', 'submission-alert', 'submit']);
 	});
 
-	test('take the value of a masked input as text, whatever its unmask', () => {
-		for (const unmask of [true, false]) {
-			const value = maskedInputFieldValue({ unmask });
+	test('take the value of a masked input as text that fills its mask: the display, or with unmask the slots', () => {
+		const masked = maskedInputFieldValue({ mask: '00-00' });
+		const unmasked = maskedInputFieldValue({ mask: '00-00', unmask: true });
 
-			expect(safeParseStandardSchema(value, '12-34').success).toBe(true);
-			expect(safeParseStandardSchema(value, 5).success).toBe(false);
+		expect(safeParseStandardSchema(masked, '12-34').success).toBe(true);
+		expect(safeParseStandardSchema(unmasked, '1234').success).toBe(true);
+		for (const value of [5, '12-3', '12-', '1234', '12-3x', '12-345']) {
+			expect(safeParseStandardSchema(masked, value).success, String(value)).toBe(false);
 		}
+		for (const value of ['123', '12-34', '12345', '12a4']) {
+			expect(safeParseStandardSchema(unmasked, value).success, value).toBe(false);
+		}
+	});
+
+	test('read a masked input slot as its definition, an escaped slot character as a separator, and an astral character as one', () => {
+		const value = maskedInputFieldValue({ mask: 'XX\\0-**', definitions: { X: '[A-F]' } });
+
+		expect(safeParseStandardSchema(value, 'AF0-😀b').success).toBe(true);
+		expect(safeParseStandardSchema(value, 'AG0-ab').success).toBe(false);
+		expect(safeParseStandardSchema(value, 'AF1-ab').success).toBe(false);
+	});
+
+	test('refuse an incomplete masked value with the mask in its params, for the formatter', () => {
+		const result = maskedInputFieldValue({ mask: '00/00' })['~standard'].validate('12/');
+
+		expect(result).toMatchObject({
+			issues: [{ message: expect.stringContaining('00/00'), params: { mask: '00/00' } }],
+		});
 	});
 
 	test('hold a slider value to the bounds of its configuration', () => {

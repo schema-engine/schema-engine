@@ -10,11 +10,10 @@ import { FormRenderer } from '@/components/internals/form-renderer';
 import { FormField } from '@/elements/form-field';
 import { createRadiantFormEngine } from '@/registries/builder-registry';
 import { schemaFormRegistrations } from '@/registrations';
-import { logger } from '@/lib/logger';
 
 afterEach(() => document.body.replaceChildren());
 
-/** A control that declares a number and writes the text of a native input, which the runtime reports as a mismatch. */
+/** A control that declares a number and writes the text of a native input, which its field reports as a mismatch. */
 const count = defineInput({
 	$type: 'count',
 	schema: z.extend(BaseFieldSchema, { $type: z.literal('count') }),
@@ -72,7 +71,6 @@ test('a submit refused for an error in a field fires the form_submit_invalid ent
 });
 
 test('a submit refused for a value its control cannot declare fires both as well, at the mismatching path', async () => {
-	vi.spyOn(logger, 'error').mockImplementation(() => logger);
 	const { host, events } = await mount([{ $type: 'count', id: 'count', name: 'count', label: 'Count' }]);
 
 	await userEvent.type(host.querySelector<HTMLInputElement>('input[name="count"]')!, '3');

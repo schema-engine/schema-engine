@@ -80,7 +80,7 @@ function createGate() {
 	};
 }
 
-const element = (config: Record<string, unknown>, containerKind?: 'array' | 'object', holdsValue?: boolean) =>
+const element = (config: Record<string, unknown>, containerKind?: 'array' | 'object', holdsValue?: false) =>
 	markNormalizedElementConfig(config as unknown as ElementConfig, containerKind, holdsValue);
 
 /** The timing a normalized form config always carries, for a container built without a config. */

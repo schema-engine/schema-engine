@@ -43,9 +43,15 @@ After `container.submit()` passes and before the submit actions, the runtime par
 `engine.submissionSchema(config)` (the schema composed from each input's `value` declaration), and then with the
 application's schema when the form was bound to one by `engine.validateForm(json, { values })`. The parse output is what
 `onSubmit`, `onAction` and the action context's `formData` receive; `submitNatively` gets the values the form declares (the derived schema's output, before the application's schema), so a native post sends what the fields hold even when the application's schema turns them into a `Date`.
+Each field's value declaration has already run with its rules in `container.submit()`, so a value it refuses is the
+field's error (`valueMismatch`, `source: 'validation'`), shown and focused like a rule's, and the submit ends `invalid`.
+What is left for the parse is what no field holds: a list or a group whose value has the wrong shape, an asynchronous
+value schema, and the application's schema.
 A mismatch is a broken element contract, not a user error: the submission ends `failed` with status `error` and a
 form-level failure of type `valueMismatch` (`params: { path }`, one per mismatched path), the error is logged, and
 neither the actions nor `onSubmit` run. It is not an attempt (`submitCount` does not move), like a `validationFailed`.
+A field error that no rendered control shows is not moved to form level: the runtime cannot tell which controls show
+errors, so the submit ends `invalid` and `form_submit_invalid` names the path in `invalid`.
 
 ## The values a form starts with
 

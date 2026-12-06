@@ -181,8 +181,9 @@ Every registration of an input declares the value its control writes, with `valu
 that returns a Standard Schema. The rating above writes a whole number from one to its `max`, a text field a string. The
 engine composes these into the schema every submission is checked against and the type of `onSubmit` (see
 [Submitted values](/docs/forms/form-state#submitted-values)), so the control writes exactly what it declares: a select
-with number options writes the number, not its text, and a checkbox writes a boolean. A control that writes something its
-declaration rejects fails the submission with a `valueMismatch` issue at its path. A static element, such as the submit
+with number options writes the number, not its text, and a checkbox writes a boolean. The declaration runs with the field's rules, so a
+value it rejects is the field's `valueMismatch` error, with the schema's own message: a refinement in `value` shows on
+the field like a rule. A static element, such as the submit
 button, uses `defineStatic` and declares none.
 
 ## What the form does for an uncontrolled field
