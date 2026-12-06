@@ -1,5 +1,212 @@
 # @schema-engine/forms-react
 
+## 0.8.0
+
+### Minor Changes
+
+- [#595](https://github.com/schema-engine/schema-engine/pull/595) [`a736e9e`](https://github.com/schema-engine/schema-engine/commit/a736e9ed272a770ac600c4e71b696fd3fbd63363) Thanks [@andeeplus](https://github.com/andeeplus)! - - An option of `radio`, `checkbox-group`, `select` and `combobox` takes an optional `description`, text about the option read after its label: `ChoiceOptionSchema` gains the key. Before, a `description` on an option was dropped without a word. The value reads only `value` and `disabled`, so it is unchanged.
+    - The shadcn registry's `radio` and `checkbox-group` (Base UI, Radix and React Aria) render an option's `description` under its label, linked by `aria-describedby` to that option's control, so the label alone stays its name. `select` and `combobox` render it in the listbox option, and the trigger or input shows the label only; the Radix `combobox` still renders its own option list, without it. Re-run `shadcn add` to update the copied widgets. Forms Radiant does not render `description` yet.
+
+- [#604](https://github.com/schema-engine/schema-engine/pull/604) [`075f877`](https://github.com/schema-engine/schema-engine/commit/075f8772284b54e9f8f25b2f34c5738859c7dcdc) Thanks [@andeeplus](https://github.com/andeeplus)! - - The header slot (`StepHeaderConfigSchema`) takes `showTitle`, default `true`, and the exported JSON Schema lists it. With `view.header.showTitle: false` the title stays in the page as the heading, visually hidden, so a screen reader still names the form or step by it; the description and the step counter are unchanged.
+    - When the hidden title is all a header shows (no description, no counter), the whole header is visually hidden and the shell leaves no empty band: the card's header section, the hero's header margin and the gap of a stack, sidebar or split screen drop out.
+    - Forms Radiant hides it with its `se-visually-hidden` class. The shadcn registry's `step-header` hides it with Tailwind's `sr-only`, and its `card-shell.css` and `hero-shell.css` collapse the header wrapper; copy `step-header` and the recipe styles again (`shadcn add`) to pick up `showTitle`.
+
+- [#607](https://github.com/schema-engine/schema-engine/pull/607) [`ae402f8`](https://github.com/schema-engine/schema-engine/commit/ae402f83155864fcd237a6b809252f35bd0d2e53) Thanks [@andeeplus](https://github.com/andeeplus)! - A new config no longer clears what the user typed. When `FormRenderer` (React or Radiant) receives a new config or engine while the form is in use, as in a live editor or builder, the new form keeps each value the user changed wherever the new config still has a field at the same path with the same `$type`. A list keeps its rows, and their ids, by the same rule. A removed field is dropped. A new field, a field whose `$type` changed and a field the user never changed start from their defaults, so an edited `defaultValue` shows. A kept value the new field cannot hold, such as a select option that is gone, starts from its default too; a value only the new rules refuse is kept, and validation reports it. Dirty is measured against the new defaults, touched marks and errors start empty, and a wizard stays on its current step when the new config still has a step with its id. When the values changed, `onChange` and one `form_change` action, with the changed paths in `changed`, report it.
+
+    `createFormRuntime` takes `previous`, the runtime the new one replaces, which is how both renderers do it. In Radiant, new `defaultValues` still start a fresh form.
+
+- [#549](https://github.com/schema-engine/schema-engine/pull/549) [`87087fc`](https://github.com/schema-engine/schema-engine/commit/87087fc0f66518e44becee4ad719cb04e3a8d245) Thanks [@andeeplus](https://github.com/andeeplus)! - - The shadcn registry's `FormSubmissionAlert` keeps a success alert until the next submission when `autoDismiss` is unset, as Forms Radiant does. Before, it hid after 5000 ms by default. Set `autoDismiss` (milliseconds) to hide it.
+    - The registry's `date` element derives its `date` rule through `derivedRules`, as the built-in elements do, instead of a transform on its schema's `rules`. `DateFieldSchema` is a plain object schema, so `generateFormConfigSchema({ io: 'output' })` no longer throws for an engine that registers it, and `DateFieldConfig` is its inferred type.
+
+- [#574](https://github.com/schema-engine/schema-engine/pull/574) [`c61d2de`](https://github.com/schema-engine/schema-engine/commit/c61d2de6c868feacf7028e992712490485c104ac) Thanks [@andeeplus](https://github.com/andeeplus)! - `useFormField(config, { focus })` moves focus into a field whose root takes none, such as a date picker of segments or a slider whose thumb is the focusable part. Whenever the form moves focus into the field (`setFocus`, a failed submit or step, a new row) it calls `focus(element)` with the element `fieldProps.ref` is on instead of focusing it, and that element then only places the field in document order and needs no focusable wrapper. A focus that `focus` moves before it returns is reported as the program's.
+
+- [#505](https://github.com/schema-engine/schema-engine/pull/505) [`7951f7b`](https://github.com/schema-engine/schema-engine/commit/7951f7bbd627e524716de51bcc83e5e52453644b) Thanks [@andeeplus](https://github.com/andeeplus)! - `useFormField` returns `focusProps` (`{ onFocus, onBlur }`), which reports one focus and one blur per visit to a field, so blur validation, `touched` and the `field_focus` and `field_commit` actions follow the user leaving the field and not focus moving inside it. Spread it once per field, on the element that holds the field's controls (the control itself when there is only one), never nested inside another field's.
+
+    These are no longer a blur: a move between two controls of the field, a move into a popup the field renders in a portal (a select's list, a date picker), a press of the label of one of the field's controls, and a window or tab focus loss (tabbing away and back is one visit). A label bound to no control that takes focus, such as a group's, is still a leave when pressed. A field that unmounts while the user is in it is left, whether or not its widget forwards `fieldProps.ref`; a row that code removes or a reset ends the visit with no blur. The focus the form moves itself (`setFocus`, the first error after a failed submit, a row just added) reaches the actions as `source: 'program'`.
+
+    Before, the shadcn registry widgets wired `onBlur` to inner elements, so a required checkbox group under `validationMode: 'onBlur'` showed "required" as the user tabbed from its first box to its second, a select showed it as its list opened, and the drop zone was never touched. They now spread `focusProps` on the field's root, and `FieldGroup` takes a `focusProps` prop for it. Re-run `shadcn add` to update the copied widgets.
+
+    `fieldProps.onBlur` (uncontrolled) and the `onBlur` that `{ controlled: true }` returned are removed, since the handler's place is the field's root and not a control. `focusProps` replaces them: spread it once per field, on the element that holds all of the field's controls. A field of one control takes it on that control; a group of several inputs (radios, checkboxes, the inputs of a range) takes it on the group element, not on each input, or a move from one input to the next is a blur. Spread on one part of the field only, it reports a leave when focus moves to another part; left off, the field reports no visit of its own. To run your own code on a visit, pass `useFormField(config, { onFocus, onBlur })`: each is called once per visit.
+
+    Before:
+
+    ```tsx
+    const { defaultValue, fieldProps } = useFormField(config);
+    return <input {...fieldProps} defaultValue={fieldText(defaultValue)} />;
+    ```
+
+    ```tsx
+    const { value, onChange, onBlur } = useFormField(config, { controlled: true });
+    return <Rating value={value} onChange={onChange} onBlur={onBlur} />;
+    ```
+
+    After:
+
+    ```tsx
+    const { defaultValue, fieldProps, focusProps } = useFormField(config);
+    return <input {...fieldProps} {...focusProps} defaultValue={fieldText(defaultValue)} />;
+    ```
+
+    ```tsx
+    const { value, onChange, focusProps } = useFormField(config, { controlled: true });
+    return (
+    	<div {...focusProps}>
+    		<Rating value={value} onChange={onChange} />
+    	</div>
+    );
+    ```
+
+    A group of several inputs, before (each radio took `fieldProps.onBlur`, so tabbing between them was a blur):
+
+    ```tsx
+    const { defaultValue, fieldProps } = useFormField(config);
+    return (
+    	<div role="radiogroup" aria-label={config.label}>
+    		{config.options.map(({ value }) => (
+    			<input
+    				key={value}
+    				type="radio"
+    				value={value}
+    				{...fieldProps}
+    				id={`${config.id}-${value}`}
+    				defaultChecked={defaultValue === value}
+    			/>
+    		))}
+    	</div>
+    );
+    ```
+
+    After (one `focusProps` on the group; the radios keep `fieldProps`):
+
+    ```tsx
+    const { defaultValue, fieldProps, focusProps } = useFormField(config);
+    return (
+    	<div role="radiogroup" aria-label={config.label} {...focusProps}>
+    		{config.options.map(({ value }) => (
+    			<input
+    				key={value}
+    				type="radio"
+    				value={value}
+    				{...fieldProps}
+    				id={`${config.id}-${value}`}
+    				defaultChecked={defaultValue === value}
+    			/>
+    		))}
+    	</div>
+    );
+    ```
+
+- [#596](https://github.com/schema-engine/schema-engine/pull/596) [`088b5b2`](https://github.com/schema-engine/schema-engine/commit/088b5b29ca8c28295b4c5dbfdc1a3c6b55869e69) Thanks [@andeeplus](https://github.com/andeeplus)! - A recipe takes any number of steps, and the `wizard` recipe takes a `shell`. Behavior change: `validateForm` used to refuse a single-step recipe (`card`, `split-screen`, `hero-background`) on a form of several steps and a wizard recipe on a form of one step; both configs now validate. A form with no step is still `forms/no-steps`, with or without a `view`.
+
+    A recipe's kind now says how the steps are shown, not how many there are:
+
+    - A wizard recipe shows one step at a time, even a single one: the step header, progress at 1 of 1 and the submit button.
+    - A single-step recipe shows every step on one page inside its shell. Its header names the form (its `title` and `description`, no step counter) when more than one step is shown, and one press of the submit button validates and submits every step: the runtime submits from any step, every trigger runs the form's actions and those of every active step, and an invalid submission focuses the fields in error on every step without moving.
+
+    So a form builder can switch `view.$type` between `card` and `wizard`, and add or remove steps, without rewriting `view` or `steps`.
+
+    ```ts
+    engine.validateForm({
+    	id: 'signup',
+    	view: { $type: 'card', shell: { appearance: { surface: 'flat' } } },
+    	steps: [contact, address], // shown together, submitted together
+    });
+    engine.validateForm({
+    	id: 'signup',
+    	view: { $type: 'wizard', shell: { appearance: { surface: 'flat' } } }, // keeps the card's shell
+    	steps: [contact], // progress at 1 of 1
+    });
+    ```
+
+    The `wizard` recipe declares a `shell` slot that takes the card's `appearance` (`size` and `surface`). Its stack shell stays frameless until the `shell` picks a `surface`, which frames it with the card's border, shadow and background, in both renderers and the shadcn registry's `stack-shell`.
+
+    For renderer authors: `getRenderableSteps(config, currentStep, recipe)` takes the recipe the `view` selects (only the current step for a wizard recipe, every step otherwise), the new `stepHeaderContent` from `@schema-engine/forms/recipes/built-in` is what a step header shows, `FormRuntimeConfig` takes the form's `view`, and a Forms Radiant slot factory receives the recipe's `kind`. The shadcn registry's `step-header` and `stack-shell` changed; copy them again.
+
+    Breaking for renderer authors: `getRenderableSteps` needs its third argument, or it paints every step; pass `getViewRecipe(engine, config)`. A recipe bound to `wizardSpec` with `defineRecipe` or `defineFormRecipe` now covers its `shell` slot.
+
+- [#594](https://github.com/schema-engine/schema-engine/pull/594) [`a2cb14c`](https://github.com/schema-engine/schema-engine/commit/a2cb14c3de1a73dfc9ecbc155d74e2692c5e2d22) Thanks [@andeeplus](https://github.com/andeeplus)! - An element config refuses a key its schema does not declare. `BaseFieldSchema` is now a strict object, and `z.extend` keeps it strict, so every default element, the `date` and `date-range` registry elements and every custom element built on `BaseFieldSchema` refuse an unknown key with the config issue `forms/unknown-element-key` (`{ type, key }`) at the key. Before, the key was dropped and did nothing, so a misspelled or wrong-cased key, such as React's `readOnly` where the schema read `readonly`, failed silently. A custom element that wants an open config spreads the shape instead: `z.looseObject({ ...BaseFieldSchema.shape, ... })`. A schema of another library keeps the strictness its author gave it. The exported JSON Schema of each element says `additionalProperties: false`.
+
+    Element keys follow the DOM and React property names. Renamed and removed keys:
+
+    | Element        | Before                                                               | After                                                               |
+    | -------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------- |
+    | every field    | `readonly`                                                           | `readOnly`                                                          |
+    | `input-otp`    | `pattern: 'numeric' \| 'alphanumeric'`                               | `allowedCharacters` (in the DOM, `pattern` is a regular expression) |
+    | `checkbox`     | `checked`, `form`                                                    | removed: no renderer read them; the start value is `defaultValue`   |
+    | `switch`       | `size: 'sm' \| 'md' \| 'lg'`                                         | removed: no renderer read it; use the `size` appearance axis        |
+    | `masked-input` | `lazy`, `overwrite`, `placeholderChar` (ignored since their removal) | refused                                                             |
+
+    Before:
+
+    ```json
+    { "$type": "textarea", "name": "notes", "readonly": true, "lable": "Notes" }
+    ```
+
+    `readonly` made the field read-only in Forms React, `lable` was dropped so the field had no label, and `validateForm` reported nothing; an author who wrote React's `readOnly` got an editable field. After, `validateForm` refuses `readonly` and `lable` with `forms/unknown-element-key`; write `{ "$type": "textarea", "name": "notes", "readOnly": true, "label": "Notes" }`.
+
+    Forms React reads `readOnly` from the config for the control's `readOnly` prop; `useFormField`'s config type takes `readOnly` in place of `readonly`. Forms Radiant reads `allowedCharacters` for `input-otp`.
+
+- [#603](https://github.com/schema-engine/schema-engine/pull/603) [`46429a3`](https://github.com/schema-engine/schema-engine/commit/46429a328a54443f5403b3b4ed6fa0eac8a0bf73) Thanks [@andeeplus](https://github.com/andeeplus)! - Add `themeStyle` to `FormRenderer` in both renderers, `true` by default. `themeStyle={false}` renders no inline `<style data-se-theme-css>` for the form, for a page that ships `engine.getLayout().css` itself, as a file or a `<style>` of its own after its `@layer` order statement: for example under a Content Security Policy without `'unsafe-inline'` styles, or one that allows only a `<style>` with its nonce. Otherwise each form renders its own copy, as before. In React, switching the prop keeps the form's state.
+
+- [#575](https://github.com/schema-engine/schema-engine/pull/575) [`5ea8053`](https://github.com/schema-engine/schema-engine/commit/5ea80537226be1010b9caad8cfe68e3670641e18) Thanks [@andeeplus](https://github.com/andeeplus)! - `FormRenderer` and `FormProvider` (React) and `FormRenderer` (Radiant) take a `snapshot`, the values and row ids of a container that rendered the form elsewhere (`toHydration(container.getServerSnapshot())`), and start the form from it. A server can render a form again with what a visitor typed, rows they added included, and the client hydrates the same values and row ids; `defaultValues` stay what `reset` restores. In both, only the first form starts from the snapshot, the hydration of one server render: a new config or engine starts a fresh form from `defaultValues`. In Radiant a form rendered only on the client starts from its `snapshot` too, and `se-form-instance` uses a `hydration` it is given for its first form whether or not the server rendered it.
+
+- [#568](https://github.com/schema-engine/schema-engine/pull/568) [`a40eed8`](https://github.com/schema-engine/schema-engine/commit/a40eed8877e4603f6f491dd3026ea278db90dff8) Thanks [@andeeplus](https://github.com/andeeplus)! - Put the layout theme sheet in a cascade layer, so your own rules on a grid item win. The sheet a renderer injects at runtime was unlayered, and unlayered styles beat every layered one: a field whose class in `@layer components` made it a flex column became `display: block`, and a button you spanned with `grid-column: 1 / -1` took one track of a 12-column grid. Only the custom property `--se-item-display-mode` could change the `display`.
+
+    `theme.css` now sits in one `schema-engine` layer, wrapped as `@layer schema-engine { ... }` with no order statement of its own, so a rule of yours wins when it is unlayered or in a layer you list after `schema-engine`. Both renderers render the sheet with each form, after your stylesheets, so a host with layers of its own names the layer in its order statement, before any stylesheet: after its reset layer and before its components.
+
+    ```css
+    @layer theme, base, schema-engine, components, utilities;
+    @import 'tailwindcss';
+    ```
+
+    `createLayoutTheme({ layer })` names another layer; a nested name such as `components.schema-engine` needs no order statement. A name that is not a cascade layer name throws, and a name other than `schema-engine` is part of the theme id.
+
+    The sheet sets no `display` on an item any more. `hidden` in `grid.responsive` is a class now, not a custom property: `gridElement` gives the item `se-grid-hide-<slot>` for each width its `hidden` resolves to `true` at, and the sheet sets `display: none !important` in that width range only, so a `display` of yours cannot show a hidden item and a shown item keeps its own `display`. In a theme that queries the container, the ranges are container queries, so `hidden` applies only inside the `se-grid-container` wrapper the renderers add; a hand-built grid without it hides no item. A child of a grid that is not an item takes the grid's default column, so in a grid of named widths it spans the row, as an item with no `width` does; in a grid with a column count it takes the next track, as before.
+
+    Forms Radiant: the rules `index.css` gives the renderer's own elements (field hosts, fieldsets, array rows, the drop zone and the masked and OTP inputs) sit in a `schema-engine` layer, whatever `layer` the theme names, so keep `schema-engine` in your order statement; the rules that adjust Radiant UI's own components stay unlayered. The step grid no longer sets `align-items` and `align-content`, and the fieldset no longer sets its block margins or column gap, so the grid config of a step and of a fieldset applies. Forms React: the theme sheet is a `<style>` rendered just before each form, as Radiant renders one with each form, instead of one stylesheet hoisted to the head. React puts a hoisted stylesheet at the start of the head, which named the theme's layer before your order statement and put it below your reset. `useFieldClassName()` now includes the classes that hide a field where its `grid` sets `hidden`, so the registry's `FieldGroupRoot` keeps hiding it.
+
+    Migration:
+
+    - With cascade layers of your own, add `schema-engine` to your `@layer` order statement, as above. Without it, the layer is created when the sheet arrives, after the layers you declared before, and the theme's rules beat those layers. Name it in every `@layer` order statement you ship, not only the main one: the templates or starters a generator writes and a stylesheet built on its own, such as an embed's, included. A statement that loads before yours, or is the only one on a page (an embed's), and leaves `schema-engine` out puts the layer after every layer it lists. That fails silently: nothing throws or warns, and the only sign is a theme rule (a grid's `display`, an item's `grid-column` or margin) beating your class.
+    - `--se-item-display-mode` is gone: give the item its `display` with a class.
+    - `getGridItemVariables` no longer writes `--se-item-display` and its per-breakpoint variants. A host that wrote its own classes beside them takes the item's classes from `gridElement(theme, 'item', { grid })`. A React widget that builds its own host on `containerStyles` adds `useFieldClassName()` to the host's classes, as `FieldGroupRoot` does.
+    - Rules of yours that lost to the sheet before now apply. A class that sets `display`, `grid-column`, `margin` or `justify-self` on an item (yours, or one a component library gives it) overrides what the item's `grid` config sets, so check the classes your fields and buttons carry. A UA margin is still reset by the item's zero block margins.
+
+### Patch Changes
+
+- [#516](https://github.com/schema-engine/schema-engine/pull/516) [`0f33b3f`](https://github.com/schema-engine/schema-engine/commit/0f33b3f792b71c06ccbd394edd74522ac35387d1) Thanks [@andeeplus](https://github.com/andeeplus)! - Name the built-in action buttons by their visible text. The submit, next and previous buttons of the `actions` slot set an `aria-label`, so a screen reader heard "Submit form" while the button showed "Submitting...", and an author's `aria-label` that did not contain the visible text broke voice control ("click Send" found nothing; WCAG 2.5.3, label in name). Forms Radiant and the shadcn registry's `form-actions` and `wizard-actions` blocks now set no `aria-label` on these buttons, so their accessible name is the label you see, the submitting label included.
+
+    Breaking: `WizardActionsConfigSchema` drops the `previousAriaLabel`, `nextAriaLabel` and `submitAriaLabel` labels, and `FormActionsConfigSchema` drops `submitAriaLabel`. The schemas are strict, so a form that still sets them fails validation. Put the text you want read in the visible label instead. The progress region's `regionAriaLabel` stays, since no visible text names that region.
+
+    Before:
+
+    ```ts
+    view: {
+    	$type: 'card-wizard',
+    	actions: { labels: { next: 'Next', nextAriaLabel: 'Go to next step', submit: 'Send', submitAriaLabel: 'Send application' } },
+    }
+    ```
+
+    After:
+
+    ```ts
+    view: {
+    	$type: 'card-wizard',
+    	actions: { labels: { next: 'Next', submit: 'Send application' } },
+    }
+    ```
+
+    A recipe block you wrote or copied (a registry block, or one from the docs examples) that reads `labels.submitAriaLabel`, `labels.nextAriaLabel` or `labels.previousAriaLabel` no longer type-checks: delete those `aria-label` attributes, or run `shadcn add` again for the recipes item you installed (such as `schema-engine-form-recipes`).
+
+- [#573](https://github.com/schema-engine/schema-engine/pull/573) [`fb67699`](https://github.com/schema-engine/schema-engine/commit/fb67699304ec4691926b6eea84c61f9636fce434) Thanks [@andeeplus](https://github.com/andeeplus)! - A controlled field reads its control's native validity on an `onChange` that keeps the value, as an uncontrolled field reads every change. A component that sets its own custom validity while the value stays the same, such as a date whose text is not complete yet, no longer keeps a stale verdict, and the form no longer stays invalid until the user leaves the field.
+
+- [#593](https://github.com/schema-engine/schema-engine/pull/593) [`3a67609`](https://github.com/schema-engine/schema-engine/commit/3a6760985d703af25a2f3b9f2d6813ecca7dbac3) Thanks [@andeeplus](https://github.com/andeeplus)! - The shadcn registry's React Aria `radio`, `select` and `combobox` write the value the chosen option declares, so an option with a number value submits a number. Before, they wrote the text React Aria holds the option as (`"1"` for `1`), which the element's value declaration refused at submit. The React Aria `combobox` with `multiple` now keeps every chosen option; before, it kept none. Re-run `shadcn add` to update the copied widgets.
+
+- [#597](https://github.com/schema-engine/schema-engine/pull/597) [`880ab51`](https://github.com/schema-engine/schema-engine/commit/880ab517b104f9a55a39e5caa1b7610ad7453687) Thanks [@andeeplus](https://github.com/andeeplus)! - The shadcn registry's Radix `combobox` lists each option by its `label`, and typing a label in its search finds that option. Before, its option list showed the text of each option's `value`, and the search matched only that text. Re-run `shadcn add` to update the copied primitive.
+- Updated dependencies [[`0f33b3f`](https://github.com/schema-engine/schema-engine/commit/0f33b3f792b71c06ccbd394edd74522ac35387d1), [`a736e9e`](https://github.com/schema-engine/schema-engine/commit/a736e9ed272a770ac600c4e71b696fd3fbd63363), [`cba9997`](https://github.com/schema-engine/schema-engine/commit/cba9997df77aade300d8d5d55ad921c1c27302d4), [`4d37a60`](https://github.com/schema-engine/schema-engine/commit/4d37a60eea7ca3a596260a92aa0f077c11dc70dc), [`93750c8`](https://github.com/schema-engine/schema-engine/commit/93750c8c28e611c817e9258f82766b287be5a34b), [`f078311`](https://github.com/schema-engine/schema-engine/commit/f078311a1498eccdb9a5666bf851906cee5c3f23), [`539423d`](https://github.com/schema-engine/schema-engine/commit/539423d374dd511653d48e503064d43171d47ef2), [`5a41371`](https://github.com/schema-engine/schema-engine/commit/5a4137158c0ae0a88703f8b45ad41f63ab26edea), [`87fc176`](https://github.com/schema-engine/schema-engine/commit/87fc176b269f2c3f3979547bec7a61ecb1e36871), [`2c016a9`](https://github.com/schema-engine/schema-engine/commit/2c016a9ddb83a8684ade03834db7c244550f27df), [`ed20c36`](https://github.com/schema-engine/schema-engine/commit/ed20c36e05e0d1eb909ab53c03a60efd9a993d8d), [`32a0ba4`](https://github.com/schema-engine/schema-engine/commit/32a0ba4c3b52aea6377d88cb3d272f84695fe671), [`86389f3`](https://github.com/schema-engine/schema-engine/commit/86389f39c0fc22e14530de84af24e805ed9f1828), [`0555505`](https://github.com/schema-engine/schema-engine/commit/0555505f0abe3e7e60522570a05110196e5f6a08), [`8c4ab59`](https://github.com/schema-engine/schema-engine/commit/8c4ab59bb24e8ec05805bfa367e239dbcd647390), [`679d489`](https://github.com/schema-engine/schema-engine/commit/679d48963ea1996c12af0e0ad2f1e23c86d2eaa1), [`8292128`](https://github.com/schema-engine/schema-engine/commit/8292128bf2cf08a9be70e960ccc09373557d84d9), [`b8507a3`](https://github.com/schema-engine/schema-engine/commit/b8507a39faf9a25306f484f931e1f04d7d4e0efc), [`d2cce45`](https://github.com/schema-engine/schema-engine/commit/d2cce457b7cf45e64135ee7f282a773500373bec), [`82c66fb`](https://github.com/schema-engine/schema-engine/commit/82c66fb181451921308d9a049e3e7a4073aa416e), [`be50cac`](https://github.com/schema-engine/schema-engine/commit/be50cacedade81b7507b5236c5f72a8d0fece0af), [`e5f0604`](https://github.com/schema-engine/schema-engine/commit/e5f060409e25b98825d954d4fae2f2d4f9f9d55b), [`9f7e782`](https://github.com/schema-engine/schema-engine/commit/9f7e7822c9ed508e37253c688727585adf81f271), [`def4850`](https://github.com/schema-engine/schema-engine/commit/def48507e46e1dd3da380a7c2d6e7e6e96ef670a), [`60f7941`](https://github.com/schema-engine/schema-engine/commit/60f7941a85a4d78b8f2c99e82b736140e0b28b82), [`04d5ed7`](https://github.com/schema-engine/schema-engine/commit/04d5ed77324d25c6b856b8fdce6c9b23cd05fe8e), [`5ba3cb9`](https://github.com/schema-engine/schema-engine/commit/5ba3cb90807951d49918647c3c41f7fb5fc05a22), [`9b660e0`](https://github.com/schema-engine/schema-engine/commit/9b660e069aa0fd0687f80d8253c46e5c7f3bd23d), [`9e5822b`](https://github.com/schema-engine/schema-engine/commit/9e5822b0a4aa6f2e04d7f135b6fd7cfe7b9ac604), [`9c4402f`](https://github.com/schema-engine/schema-engine/commit/9c4402f7896a87047eec11785b37d3f9f76c2e82), [`9c4402f`](https://github.com/schema-engine/schema-engine/commit/9c4402f7896a87047eec11785b37d3f9f76c2e82), [`f4e302d`](https://github.com/schema-engine/schema-engine/commit/f4e302d11103f067b14a2278215d255f6c490bf5), [`e9da839`](https://github.com/schema-engine/schema-engine/commit/e9da83981d600bcb831b37cdb399d9502cb984a0), [`075f877`](https://github.com/schema-engine/schema-engine/commit/075f8772284b54e9f8f25b2f34c5738859c7dcdc), [`f5f7019`](https://github.com/schema-engine/schema-engine/commit/f5f70191eb66ed392d0190751081fa915886d50e), [`ad78c79`](https://github.com/schema-engine/schema-engine/commit/ad78c79774f10a476074b15ec6979cb26eb92a8b), [`ae402f8`](https://github.com/schema-engine/schema-engine/commit/ae402f83155864fcd237a6b809252f35bd0d2e53), [`ac74199`](https://github.com/schema-engine/schema-engine/commit/ac7419951f1b0ece0d0317083a8828cc07c9cbb3), [`cbfb83a`](https://github.com/schema-engine/schema-engine/commit/cbfb83ab425d38602d150f95eff91a98b1f9bb33), [`70aaa7e`](https://github.com/schema-engine/schema-engine/commit/70aaa7e19b14c1fe0b2e306562f430b910abc01d), [`088b5b2`](https://github.com/schema-engine/schema-engine/commit/088b5b29ca8c28295b4c5dbfdc1a3c6b55869e69), [`a8ea338`](https://github.com/schema-engine/schema-engine/commit/a8ea338904a5e6d8914c645eb1542b989caa91e0), [`ac74199`](https://github.com/schema-engine/schema-engine/commit/ac7419951f1b0ece0d0317083a8828cc07c9cbb3), [`61ed704`](https://github.com/schema-engine/schema-engine/commit/61ed704f9e04cac85e8e2869d8eeffd0b184f164), [`a6ad9c5`](https://github.com/schema-engine/schema-engine/commit/a6ad9c51686c045e9f6c31978c7e16c3d11e4461), [`4e98530`](https://github.com/schema-engine/schema-engine/commit/4e98530647551db5728b507e740a277ed8e354a9), [`7cfd1a7`](https://github.com/schema-engine/schema-engine/commit/7cfd1a7dc2590c4982e733e0c81bcf87f4a187ff), [`59acf52`](https://github.com/schema-engine/schema-engine/commit/59acf5242217eabba089918b91b6b6316e17a85c), [`84464fe`](https://github.com/schema-engine/schema-engine/commit/84464feac6da66a2cd016a1d1576eb08666c7aef), [`5c1893d`](https://github.com/schema-engine/schema-engine/commit/5c1893d98a0f0a68802909fb3debd77f37137b9f), [`f4ecb29`](https://github.com/schema-engine/schema-engine/commit/f4ecb290eab7e2f3539a1f53b968513556b51457), [`541bab4`](https://github.com/schema-engine/schema-engine/commit/541bab46a3f0e093f6fb32b506365c305bb34497), [`a2cb14c`](https://github.com/schema-engine/schema-engine/commit/a2cb14c3de1a73dfc9ecbc155d74e2692c5e2d22), [`9190f08`](https://github.com/schema-engine/schema-engine/commit/9190f0836360e5252864d9c0ec0b91494f92d9f9), [`50dd60f`](https://github.com/schema-engine/schema-engine/commit/50dd60f7f52b27b03b3ad0be287aa42b82767e0f), [`5c060ce`](https://github.com/schema-engine/schema-engine/commit/5c060ce3be377fe7d58264e548782e61afc8dfb2), [`855fcb1`](https://github.com/schema-engine/schema-engine/commit/855fcb160d08d24870da11352f0a4b1086046cd7), [`238fc58`](https://github.com/schema-engine/schema-engine/commit/238fc58b637e9e535bf8c9c3f90f3def12865f45), [`cbe6f84`](https://github.com/schema-engine/schema-engine/commit/cbe6f840417653ad2a3ac42652a0ab64f2fb2756), [`9316fa7`](https://github.com/schema-engine/schema-engine/commit/9316fa7d88a1f6a3b2135eed5c83053f5aa9a810), [`e0b16b3`](https://github.com/schema-engine/schema-engine/commit/e0b16b38d4b3b16e321bea519b748d5249b0f4d6), [`ab0386d`](https://github.com/schema-engine/schema-engine/commit/ab0386d62c5ff5630cd6626c88913e016628ddbc), [`10c9d51`](https://github.com/schema-engine/schema-engine/commit/10c9d51a15a1639966a083fb4f0ce37a976d3c68), [`87087fc`](https://github.com/schema-engine/schema-engine/commit/87087fc0f66518e44becee4ad719cb04e3a8d245), [`a40eed8`](https://github.com/schema-engine/schema-engine/commit/a40eed8877e4603f6f491dd3026ea278db90dff8), [`530a48b`](https://github.com/schema-engine/schema-engine/commit/530a48b7c2ec9147adc330f900637f70d0be898d)]:
+    - @schema-engine/forms@0.8.0
+    - @schema-engine/layout@0.8.0
+
 ## 0.7.0
 
 ### Minor Changes

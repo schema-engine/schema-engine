@@ -1,5 +1,15 @@
 # @schema-engine/registry
 
+## 0.8.0
+
+### Minor Changes
+
+- [#503](https://github.com/schema-engine/schema-engine/pull/503) [`591cf88`](https://github.com/schema-engine/schema-engine/commit/591cf8810d7d901d487b17a6d8c60a0e67a15c80) Thanks [@andeeplus](https://github.com/andeeplus)! - New `RegistryErrorCode` `'action-arguments-not-an-object'`: a domain package (forms) refused to write the JSON Schema of an action (`$type`) whose arguments schema does not export as a plain object schema at its root. `registry` itself never throws it, like `'invalid-declaration'`. A `switch` over `RegistryErrorCode` that checks it covers every code needs a case for it.
+
+### Patch Changes
+
+- [#559](https://github.com/schema-engine/schema-engine/pull/559) [`530a48b`](https://github.com/schema-engine/schema-engine/commit/530a48b7c2ec9147adc330f900637f70d0be898d) Thanks [@andeeplus](https://github.com/andeeplus)! - An own `__proto__` key in a JSON config (as `JSON.parse` gives it) now stays a key wherever the config is copied, and never becomes the prototype of the copy. Before, `validateForm` turned such a key in a `defaultValue` into the prototype of the normalized default, so the default was refused and the form started without it. The same could happen to an action entry, whose own schema then read fields from that prototype, to a recipe view merged over its slot defaults, and to a JSON Schema the registry rewrites. The key itself is still never a value of the form: a path segment of `__proto__` is reserved.
+
 ## 0.7.0
 
 ### Minor Changes
