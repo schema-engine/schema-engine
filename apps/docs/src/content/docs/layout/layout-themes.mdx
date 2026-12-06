@@ -140,16 +140,11 @@ const profile = createFormEngine({ elements, layout: theme });
 export const sameTheme = checkout.getLayout() === profile.getLayout(); // true
 ```
 
-How the stylesheet reaches the page differs by renderer, by design:
-
-- **React** hoists equal stylesheets to one `<style>` element in the head.
-- **Radiant** has no head hoisting, so each form carries an identical, self-contained copy of the stylesheet. Every form is styled before hydration, whatever the render order, streaming, caching or removal of the other forms.
-
-The stylesheet content is the same in both. A host that also wants the rules in its own head can serve `engine.getLayout().css`; the forms keep their copies, which hold the same rules.
+Both renderers render the stylesheet with each form, as a `<style>` element (Radiant inside the form, React just before it), so every form comes with an identical, self-contained copy. Every form is styled before hydration, whatever the render order, streaming, caching or removal of the other forms, and the copy comes after your own stylesheets, so the order statement of [Your rules and the theme sheet](/docs/layout/theming#your-rules-and-the-theme-sheet) places its cascade layer. React does not hoist it to the head: a stylesheet React hoists goes to the start of the head, before your order statement. A host that also wants the rules in its own head can serve `engine.getLayout().css` after the stylesheet that holds its order statement, since the first stylesheet to name the layer places it; the forms keep their copies, which hold the same rules.
 
 ### One static stylesheet
 
-A page of many cards, or a host that cannot rely on each form carrying its copy, can write the theme's stylesheet to a file at build time and link it once. `theme.css` is already the whole sheet: grid, axis tokens and token overrides, each rule scoped by the theme's id, so there is no selector to write by hand.
+A page of many cards, or a host that cannot rely on each form carrying its copy, can write the theme's stylesheet to a file at build time and link it once, after the stylesheet that holds its `@layer` order statement. `theme.css` is already the whole sheet: grid, axis tokens and token overrides, each rule scoped by the theme's id, so there is no selector to write by hand.
 
 ```ts title="theme.ts"
 import { createLayoutTheme } from '@schema-engine/layout';
@@ -175,7 +170,7 @@ The [themed form example](/docs/examples/theming) builds its engine on one compi
 
 ## The neutral hooks
 
-The stylesheet selects three things and nothing else: `.se-grid`, `.se-grid-item` and `[data-se-theme]`. A theme that queries the container adds a fourth, `.se-grid-container`. There is no alias for another class name.
+The stylesheet selects `.se-grid`, `.se-grid-item` and `[data-se-theme]`, and the classes `gridElement` adds beside them: `se-grid-hide-<slot>` on an item hidden at a width, and `.se-subgrid` on a subgrid chain. A theme that queries the container adds `.se-grid-container`. There is no alias for another class name.
 
 | Hook                 | A renderer puts it on                                                                                                                                     |
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -200,20 +195,20 @@ The grid and item rules read custom properties, which the renderer writes inline
 | `--se-item-grid-column`, `--se-item-grid-row`                                                              | An item     | Placement: a `width` or `offset` becomes a span, a numeric `span` a span clamped to `--se-grid-track-count`, an `area` both.           |
 | `--se-item-justify-self`, `--se-item-align-self`                                                           | An item     | Alignment of the item in its cell.                                                                                                     |
 | `--se-item-margin-block-start`, `--se-item-margin-block-end`                                               | An item     | Rhythm above and below, from the gap tokens.                                                                                           |
-| `--se-item-display`                                                                                        | An item     | `none` when `hidden` at that breakpoint.                                                                                               |
 
-Two more properties are part of the contract, though a renderer does not write them:
+One more property is part of the contract, though a renderer does not write it:
 
-| Property                 | Who                | Meaning                                                                                                                                                                                                                                                                  |
-| ------------------------ | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `--se-grid-track-count`  | The stylesheet     | The number of tracks the grid has at the width it is at: declared on every grid from `--se-grid-tracks` through the breakpoint cascade, inherited by its items and by a subgrid. Read it in your own CSS (`span min(3, var(--se-grid-track-count, 1))`); never write it. |
-| `--se-item-display-mode` | A host, on an item | The `display` a visible item takes, such as `flex`; see below.                                                                                                                                                                                                           |
+| Property                | Who            | Meaning                                                                                                                                                                                                                                                                  |
+| ----------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--se-grid-track-count` | The stylesheet | The number of tracks the grid has at the width it is at: declared on every grid from `--se-grid-tracks` through the breakpoint cascade, inherited by its items and by a subgrid. Read it in your own CSS (`span min(3, var(--se-grid-track-count, 1))`); never write it. |
 
-**Which properties are stable.** The properties in the two tables, their per-breakpoint variants and the public gap tokens below are the contract: a renderer writes the first table, a host may read `--se-grid-track-count`, set `--se-item-display-mode` and override a gap token. Every other custom property in `theme.css` (the gates that implement the breakpoint cascade, `--se-grid-gap-base-*`, and the like) is private and may change in any release, so do not read or write it.
+**Which properties are stable.** The properties in the two tables, their per-breakpoint variants and the public gap tokens below are the contract: a renderer writes the first table, a host may read `--se-grid-track-count` and override a gap token. Every other custom property in `theme.css` (the gates that implement the breakpoint cascade, `--se-grid-gap-base-*`, and the like) is private and may change in any release, so do not read or write it.
 
 Each property has a variant per breakpoint (`--se-item-grid-column-md`, `--se-grid-template-lg`, and so on) that applies from that width up. The stylesheet falls back through the narrower variants, so you set only the widths that change.
 
-An item that needs its own `display` (a flex field, for example) sets `--se-item-display-mode` instead of `display`. The item rule outranks a component's own class, and `--se-item-display-mode` is what a responsive `hidden` toggles against, so a hidden item comes back as the mode you set, not forced to `block`. The mode applies to that item only: each grid resets it, so the fields inside a fieldset that sets `grid` stay `block`.
+The stylesheet sets no `display` on an item, so a field that is a flex column keeps it from its own class. `hidden` is not a custom property: `gridElement` gives the item a class for each width its `hidden` resolves to `true` at, through the cascade from narrower widths (`se-grid-hide-default`, `se-grid-hide-sm` up to `se-grid-hide-2xl`), and the stylesheet sets `display: none !important` on each class in the width range of its breakpoint only, up to the next one. The rule is important so a `display` of yours on the item cannot show it where it is hidden; where it shows, no rule of the theme touches its `display`. In a `query: 'container'` theme the ranges are container queries, so an item hides only inside its grid's wrapper.
+
+A child of a grid that is not an item (a button you render yourself) takes the grid's default column: in a grid whose items use named widths it spans the row, as an item with no `width` does, and in a grid with a column count it takes the next track.
 
 The gap tokens (`--se-grid-gap-none`, `-compact`, `-default`, `-loose`, `-wide`) are public: set them to restyle every grid. See [Theming](/docs/layout/theming).
 
@@ -275,7 +270,7 @@ In a 20rem card the grid has one column and the name field spans one; in a 40rem
 - **The forms renderers add the wrapper themselves**, around every grid: the step's, and the inner grid of each fieldset and array row, so a nested grid follows its own box. A theme that queries the window gets no wrapper and the markup it always had. A container element you write (a fieldset or a row of your own) lays out its children with `ChildGrid` of `@schema-engine/forms-react/primitives` or `@schema-engine/forms-radiant/primitives`: it renders the grid and, under a container theme, the wrapper around it; under a media theme, the grid alone.
 - **A subgrid has no wrapper.** A container with `grid: { subgrid: true }` lays its children on the tracks of the grid it sits in, so its inner grid takes `<ChildGrid subgrid>`, which renders the grid with the `se-subgrid` class and no wrapper, and its breakpoints follow the container of the grid around it. Hand-written markup puts `GRID_SUBGRID_CLASS` (`se-subgrid`) and `data-se-theme` on the item, on every box between the item and the inner grid, and on the inner `se-grid`, and never `container-type` on any of them: containment makes a box an independent formatting context, and a subgrid in one silently falls back to a single column. Keep a `<fieldset>` out of the chain, since Chromium does not make one a subgrid: use a `div` with `role="group"` and `aria-labelledby` its heading, as the renderers do. A renderer's test calls `findSubgridChainBreaks(container)` from `@schema-engine/layout/testing` to list each break in the chain, such as a box without the class; see [Write a renderer](/docs/renderer-authors/write-a-renderer#test-the-subgrid-chain).
 - **Your own markup wraps each grid**, as above, including a grid inside a grid.
-- **A grid with no wrapper is not an error.** No container matches the query, so it keeps its narrowest layout at every width.
+- **A grid with no wrapper is not an error.** No container matches the query, so it keeps its narrowest layout at every width. The one exception is `hidden`: its rules are container queries for every width, the narrowest included, so a grid with no wrapper hides no item.
 
 ### An item that is its own container
 
@@ -316,25 +311,25 @@ Container size queries are supported by every current browser (Baseline 2023), s
 
 Every grid and item carries `data-se-theme`, so a form of theme B rendered inside a grid item of theme A has both themes above it. The token rules do not leak between them: an element takes the tokens of its nearest theme, whichever stylesheet comes later. A pick made on the element that carries the theme, or below it with no other theme in between, uses that theme's tokens. A form embedded in a page grid therefore keeps its own `tone: brand` while the page picks another.
 
-The token rules (the tokens an axis value sets) stay at zero specificity, so a class of yours still wins. The grid and item rules do not: `.se-grid[data-se-theme="<id>"]` and `.se-grid-item[data-se-theme="<id>"]` outrank a lone class, so change placement through the properties above (and `--se-item-display-mode` for an item's own `display`), not with a class that sets `grid-column` or `display`. Two limits follow from the cascade:
+The whole sheet sits in the theme's cascade layer ([Your rules and the theme sheet](/docs/layout/theming#your-rules-and-the-theme-sheet)), so a rule of yours that is unlayered, or in a layer listed after it, wins over the grid, item and token rules alike. Two limits follow from the cascade:
 
 - Tokens are custom properties, so they inherit. A pick made outside the embedded form still reaches it, on an axis the form does not pick, until the form picks a value that declares those tokens. A value that sets a token to `initial` (the built-in `size.default`) hands it back to the component.
-- A theme re-entered below another theme (A inside B inside A) is exact in a browser with `@scope`, which is Baseline since late 2025. A browser without it ignores that part and is right for every other nesting. In a browser with `@scope`, scope proximity outranks source order, so a zero-specificity rule such as `:where(.x)` of yours loses to a token rule on the same element. A class with any specificity still wins; prefer one.
+- A theme re-entered below another theme (A inside B inside A) is exact in a browser with `@scope`, which is Baseline since late 2025. A browser without it ignores that part and is right for every other nesting. Scope proximity outranks source order only within one layer, so in a browser with `@scope` a zero-specificity rule such as `:where(.x)` in the theme's own layer loses to a token rule on the same element. A rule of yours that is unlayered, or in a later layer, wins whatever its specificity.
 
 ## A hand-built host
 
 Any code that places items in a container can use the theme: a marketing page, a dashboard, a document type. A renderer does three things: it emits the stylesheet, puts the classes and `data-se-theme` on the container and its items, and writes the custom properties. `gridElement(theme, role, config)` does the last two, so every renderer writes the same markup. The [quick start](/docs/layout/overview#quick-start) builds one in a single file.
 
-| Role             | For                                                                                                                                           | Reads                                                                |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `container`      | The wrapper a `query: 'container'` theme measures its grid against.                                                                           | Nothing: the class and the theme id.                                 |
-| `grid`           | A grid. With `subgrid: true`, a grid on the tracks of the grid around it, which has no style.                                                 | `grid` (the `GridLayoutConfig`) and `elements`, the items it places. |
-| `item`           | An element a grid places. An element that sets `grid.subgrid` also takes `GRID_SUBGRID_CLASS`.                                                | `grid` (the item's `ElementGridConfig`).                             |
-| `item-container` | An item that is also the container its own grid is measured against: [an item that is its own container](#an-item-that-is-its-own-container). | `grid` (the item's `ElementGridConfig`).                             |
+| Role             | For                                                                                                                                                                  | Reads                                                                |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `container`      | The wrapper a `query: 'container'` theme measures its grid against.                                                                                                  | Nothing: the class and the theme id.                                 |
+| `grid`           | A grid. With `subgrid: true`, a grid on the tracks of the grid around it, which has no style.                                                                        | `grid` (the `GridLayoutConfig`) and `elements`, the items it places. |
+| `item`           | An element a grid places. An element that sets `grid.subgrid` also takes `GRID_SUBGRID_CLASS`, and one that sets `hidden` a `se-grid-hide-*` class per hidden width. | `grid` (the item's `ElementGridConfig`).                             |
+| `item-container` | An item that is also the container its own grid is measured against: [an item that is its own container](#an-item-that-is-its-own-container).                        | `grid` (the item's `ElementGridConfig`).                             |
 
 It returns `{ className, attributes, style, styleText }`: the neutral classes (add your own beside them), `{ 'data-se-theme': theme.id }`, the custom properties as a record that fits React's `style` and a plain `style` object, and the same as text for a `style` attribute. `cssVariablesToText(style)` is that text for a record you built; it does not escape for HTML, so set it with `style.cssText` or `setAttribute`.
 
-`elements` matters only when the items use named widths: the container then gets 12 tracks and a `1 / -1` default placement, and a grid that places none of them leaves it out. A grid that draws `areas` gets the template of its rows. `getGridVariables(grid, theme.grid, elements?)` and `getGridItemVariables(item.grid)` are what `gridElement` calls, for a host that writes its own classes. Both return a record of `--se-*` custom properties; [Custom properties of a container and an item](#custom-properties-of-a-container-and-an-item) lists them.
+`elements` matters only when the items use named widths: the container then gets 12 tracks and a `1 / -1` default placement, and a grid that places none of them leaves it out. A grid that draws `areas` gets the template of its rows. `getGridVariables(grid, theme.grid, elements?)` and `getGridItemVariables(item.grid)` are what `gridElement` calls, for a host that writes its own classes; `hidden` is a class, so only `gridElement` writes it. Both return a record of `--se-*` custom properties; [Custom properties of a container and an item](#custom-properties-of-a-container-and-an-item) lists them.
 
 ## A theme for a new domain
 

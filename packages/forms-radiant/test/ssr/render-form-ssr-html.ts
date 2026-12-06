@@ -36,7 +36,7 @@ function SsrFixtureInput(config: SsrInputConfig) {
 	const label = config.label ?? config.name;
 
 	return jsx('div', {
-		class: 'se-form-field se-grid-item',
+		class: `se-form-field ${host.className}`,
 		'data-se-theme': host.themeId,
 		style: host.style,
 		children: [

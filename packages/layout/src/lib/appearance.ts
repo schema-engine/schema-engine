@@ -379,10 +379,10 @@ export interface CompiledAppearance {
  * element of another theme. A browser without `@scope` drops the block and keeps the plain rules;
  * one with it is exact, A in B in A included. About 1.1 KB per theme with the built-in axes.
  *
- * The `@scope` rules change one cascade detail: scope proximity outranks source order, and an
- * unscoped rule is the farthest from any root. A zero-specificity author rule such as `:where(.x)`
- * therefore loses to a token rule in a browser with `@scope`, where it won on order alone before;
- * a class with any specificity still wins.
+ * The `@scope` rules change one cascade detail: within a layer, scope proximity outranks source order,
+ * and an unscoped rule is the farthest from any root. A zero-specificity author rule such as `:where(.x)`
+ * in the theme's own layer therefore loses to a token rule in a browser with `@scope`; an unlayered rule,
+ * or one in a later layer, wins whatever its specificity.
  */
 export function getAppearanceCss(appearance: CompiledAppearance, themeId: string): string {
 	const plain: string[] = [];

@@ -397,11 +397,12 @@ later disables the rows but not the buttons.
 Grid and appearance live in `@schema-engine/layout`, which knows nothing about
 forms, so any container of items can use it. `createLayoutTheme({ grid,
 appearance }, { reservedNames })` compiles both into one **layout theme**: one
-`id` and one stylesheet (`css`). Renderers put that id on
+`id` and one stylesheet (`css`), which sits in one cascade layer (`schema-engine`
+unless the `layer` option names another), so a host rule that is unlayered or in a
+later layer beats it. Renderers put that id on
 the form, grid and item elements as the single `data-se-theme` attribute and
-emit the stylesheet for each form: React hoists equal stylesheets to one element,
-while Radiant, which has no head hoisting, carries an identical self-contained copy in
-every form (by design: each form is styled before hydration whatever the render
+emit the stylesheet with each form: both renderers render an identical self-contained copy with
+every form (by design, after the host's stylesheets so its layer order holds, and each form is styled before hydration whatever the render
 order, streaming, caching or removal of the others). `createFormEngine` and `createRadiantFormEngine` take
 the theme as `layout`, either a compiled theme or inline `{ grid, appearance }`
 options; there are no separate `grid` or `appearance` options. Engines built on
@@ -411,8 +412,9 @@ compiler input: each domain lists the `data-se-*` attributes its renderers
 already write, and an axis cannot reuse one (forms passes
 `RENDERER_DATA_ATTRIBUTES`; an engine re-checks a theme compiled elsewhere).
 
-The layout stylesheet knows no domain. It selects only `.se-grid`,
-`.se-grid-item` and `[data-se-theme]`, and there is no alias for another class.
+The layout stylesheet knows no domain. It selects `.se-grid`,
+`.se-grid-item` and `[data-se-theme]`, plus the classes `gridElement` adds beside
+them (`se-grid-hide-<slot>`, `se-subgrid`, `se-grid-container`), and there is no alias for another class.
 A renderer adds those two classes beside its own (`se-form-grid se-grid`,
 `se-form-field se-grid-item`) on step grids, field hosts and container inner
 grids; the forms classes stay as styling hooks. `gridElement(theme, role, config)` is the one writer
@@ -518,9 +520,9 @@ inheritance resets and one system keeps owning the block axis. They apply to any
 element that renders a `.se-grid-item` host (`se-form-field se-grid-item`) carrying the engine's theme id —
 inputs get it from the field primitive, and a content or decoration element opts
 in with `useFieldHost` (React) or `mergeFieldGridHost` (Radiant). An element
-without that host ignores its `grid` config entirely. And an item host with
-its own layout sets `--se-item-display-mode` instead of `display`, which
-responsive `hidden` toggles against rather than forcing `block`.
+without that host ignores its `grid` config entirely. The theme sheet sets no
+`display` on an item: responsive `hidden` is a `se-grid-hide-<slot>` class from
+`gridElement`, so an item host keeps its own `display` wherever it is shown.
 
 ## Appearance axis
 
@@ -585,9 +587,9 @@ carries the theme and the pick together, or a descendant of the theme's root wit
 between, so the nearest theme wins: a form of one engine nested in a grid item of another takes its
 own tokens, whichever stylesheet comes later. The same rules are emitted again in one `@scope (theme) to
 (other theme)` block, which a browser without `@scope` ignores; they make a theme re-entered below
-another theme exact too, and, because scope proximity outranks source order, a zero-specificity author
-rule such as `:where(.x)` loses to a token rule in a browser that has `@scope` (the layout README,
-"Nested themes", has the details). Shells read
+another theme exact too, and, because scope proximity outranks source order within a layer, a
+zero-specificity author rule such as `:where(.x)` in the theme's own layer loses to a token rule in a
+browser that has `@scope` (the docs page Layout themes has the details). Shells read
 the tokens (`var(--se-space, 1.5rem)`) and keep the look of an unstyled form as the
 fallback. The built-in tokens name no host theme: a renderer's fallback is where its host theme
 variables belong (Radiant's card reads `var(--se-space, var(--space-6, 1.5rem))`), and the

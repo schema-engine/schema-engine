@@ -1,60 +1,194 @@
 @import '../components/blocks/wizard-blocks.css';
 
-se-form-renderer,
-se-form-instance,
-se-form-step,
-se-step-header,
-se-minimal-progress,
-se-step-indicators,
-se-wizard-actions,
-se-form-actions {
-	display: block;
-	width: 100%;
+/*
+ * Rules for Schema Engine's own elements sit in the schema-engine layer, beside the layout theme sheet, so a host's
+ * own rule on the same element wins: unlayered, or in a layer the host lists after schema-engine. Leave the
+ * schema-engine layer out of the host's order statement and it is created here, after the layers declared before.
+ */
+@layer schema-engine {
+	se-form-renderer,
+	se-form-instance,
+	se-form-step,
+	se-step-header,
+	se-minimal-progress,
+	se-step-indicators,
+	se-wizard-actions,
+	se-form-actions {
+		display: block;
+		width: 100%;
+	}
+
+	se-field,
+	se-form-array,
+	se-drop-zone,
+	se-select,
+	se-combobox,
+	se-radio-group,
+	se-checkbox-group,
+	se-slider,
+	se-input-otp,
+	se-masked-input,
+	se-submission-alert,
+	.se-form-constraint,
+	se-constraint {
+		display: block;
+	}
+
+	.se-form-constraint[hidden],
+	se-form-step[hidden],
+	se-constraint[hidden] {
+		display: none !important;
+	}
+
+	se-split-screen-side {
+		display: flex;
+	}
+
+	se-form-renderer,
+	.se-form-renderer,
+	.se-form-elements {
+		width: 100%;
+		max-width: 100%;
+		box-sizing: border-box;
+	}
+
+	.se-form-story--full se-form-renderer,
+	.se-form-story--full se-form-instance,
+	.se-form-story--full .card-shell,
+	.se-form-story--full .hero-shell,
+	.se-form-story--full .split-screen-shell {
+		height: auto;
+		min-height: 100svh;
+	}
+
+	/* The step grid takes its alignment from the layout theme, so this rule sets none. */
+	.se-form-elements {
+		width: 100%;
+		max-width: 100%;
+		min-width: 0;
+		box-sizing: border-box;
+	}
+
+	.se-form-elements > * {
+		min-width: 0;
+	}
+
+	.se-stack-shell,
+	.se-sidebar-shell {
+		display: flex;
+		flex-direction: column;
+		gap: var(--se-space, var(--space-6, 1.5rem));
+		min-width: 0;
+		min-height: 0;
+		width: 100%;
+		max-width: 40rem;
+		margin-inline: auto;
+	}
+
+	.se-sidebar-shell__separator {
+		display: none;
+	}
+
+	.se-sidebar-shell__main {
+		display: contents;
+	}
+
+	.se-sidebar-shell__header {
+		order: 1;
+	}
+
+	.se-sidebar-shell__progress {
+		order: 2;
+	}
+
+	.se-sidebar-shell__content {
+		order: 3;
+	}
+
+	.se-sidebar-shell__actions {
+		order: 4;
+	}
+
+	.se-sidebar-shell__header,
+	.se-sidebar-shell__progress,
+	.se-sidebar-shell__content,
+	.se-sidebar-shell__actions {
+		min-width: 0;
+	}
+
+	@media (min-width: 768px) {
+		.se-sidebar-shell {
+			display: grid;
+			grid-template-columns: min(18rem, 33%) 1fr;
+			grid-template-areas: 'progress main';
+			column-gap: var(--se-space, var(--space-8, 2rem));
+			align-items: stretch;
+			max-width: none;
+			margin-inline: 0;
+		}
+
+		.se-sidebar-shell:not(.se-sidebar-shell--no-separator) {
+			grid-template-columns: min(18rem, 33%) 1px 1fr;
+			grid-template-areas: 'progress separator main';
+		}
+
+		.se-sidebar-shell__progress {
+			grid-area: progress;
+			order: unset;
+		}
+
+		.se-sidebar-shell__main {
+			display: flex;
+			grid-area: main;
+			flex-direction: column;
+			justify-content: flex-start;
+			gap: var(--se-space, var(--space-6, 1.5rem));
+			min-width: 0;
+		}
+
+		.se-sidebar-shell__header,
+		.se-sidebar-shell__content,
+		.se-sidebar-shell__actions {
+			order: unset;
+		}
+
+		.se-sidebar-shell:not(.se-sidebar-shell--no-separator) .se-sidebar-shell__separator {
+			display: block;
+			grid-area: separator;
+			align-self: stretch;
+			width: 1px;
+			margin: 0;
+			background: var(--color-border, var(--border, currentColor));
+		}
+	}
+
+	.se-stack-shell__content {
+		flex: 1 1 auto;
+		min-height: 0;
+	}
+
+	.se-wizard-actions {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+	}
+
+	.se-wizard-actions__forward {
+		display: flex;
+		gap: 0.5rem;
+	}
 }
 
-se-field,
-se-form-array,
-se-drop-zone,
-se-select,
-se-combobox,
-se-radio-group,
-se-checkbox-group,
-se-slider,
-se-input-otp,
-se-masked-input,
-se-submission-alert,
-.se-form-constraint,
-se-constraint {
-	display: block;
-}
-
-.se-form-constraint[hidden],
-se-form-step[hidden],
-se-constraint[hidden] {
-	display: none !important;
-}
-
-se-split-screen-side {
-	display: flex;
-}
-
-se-form-renderer,
-.se-form-renderer,
-.se-form-elements,
+/*
+ * Rules that adjust Radiant UI's own components stay unlayered: Radiant UI puts its rules in its components layer,
+ * which a host lists after schema-engine, and these must outrank them.
+ */
 rui-form,
 form.rui-form {
 	width: 100%;
 	max-width: 100%;
 	box-sizing: border-box;
-}
-
-.se-form-story--full se-form-renderer,
-.se-form-story--full se-form-instance,
-.se-form-story--full .card-shell,
-.se-form-story--full .hero-shell,
-.se-form-story--full .split-screen-shell {
-	height: auto;
-	min-height: 100svh;
 }
 
 form.rui-form:has(.card-shell),
@@ -63,131 +197,12 @@ form.rui-form:has(.split-screen-shell) {
 	align-items: stretch;
 }
 
-.se-form-elements {
-	align-items: stretch;
-	align-content: start;
-	width: 100%;
-	max-width: 100%;
-	min-width: 0;
-	box-sizing: border-box;
-}
-
 /* UA margins on <p> stack with .rui-field flex gap and inflate error spacing. */
 .rui-field__error,
 .rui-field__description {
 	margin: 0;
 }
 
-.se-form-elements > * {
-	min-width: 0;
-}
-
 [data-select-value]:has([data-tag]) [data-select-placeholder] {
 	display: none;
-}
-
-.se-stack-shell,
-.se-sidebar-shell {
-	display: flex;
-	flex-direction: column;
-	gap: var(--se-space, var(--space-6, 1.5rem));
-	min-width: 0;
-	min-height: 0;
-	width: 100%;
-	max-width: 40rem;
-	margin-inline: auto;
-}
-
-.se-sidebar-shell__separator {
-	display: none;
-}
-
-.se-sidebar-shell__main {
-	display: contents;
-}
-
-.se-sidebar-shell__header {
-	order: 1;
-}
-
-.se-sidebar-shell__progress {
-	order: 2;
-}
-
-.se-sidebar-shell__content {
-	order: 3;
-}
-
-.se-sidebar-shell__actions {
-	order: 4;
-}
-
-.se-sidebar-shell__header,
-.se-sidebar-shell__progress,
-.se-sidebar-shell__content,
-.se-sidebar-shell__actions {
-	min-width: 0;
-}
-
-@media (min-width: 768px) {
-	.se-sidebar-shell {
-		display: grid;
-		grid-template-columns: min(18rem, 33%) 1fr;
-		grid-template-areas: 'progress main';
-		column-gap: var(--se-space, var(--space-8, 2rem));
-		align-items: stretch;
-		max-width: none;
-		margin-inline: 0;
-	}
-
-	.se-sidebar-shell:not(.se-sidebar-shell--no-separator) {
-		grid-template-columns: min(18rem, 33%) 1px 1fr;
-		grid-template-areas: 'progress separator main';
-	}
-
-	.se-sidebar-shell__progress {
-		grid-area: progress;
-		order: unset;
-	}
-
-	.se-sidebar-shell__main {
-		display: flex;
-		grid-area: main;
-		flex-direction: column;
-		justify-content: flex-start;
-		gap: var(--se-space, var(--space-6, 1.5rem));
-		min-width: 0;
-	}
-
-	.se-sidebar-shell__header,
-	.se-sidebar-shell__content,
-	.se-sidebar-shell__actions {
-		order: unset;
-	}
-
-	.se-sidebar-shell:not(.se-sidebar-shell--no-separator) .se-sidebar-shell__separator {
-		display: block;
-		grid-area: separator;
-		align-self: stretch;
-		width: 1px;
-		margin: 0;
-		background: var(--color-border, var(--border, currentColor));
-	}
-}
-
-.se-stack-shell__content {
-	flex: 1 1 auto;
-	min-height: 0;
-}
-
-.se-wizard-actions {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 1rem;
-}
-
-.se-wizard-actions__forward {
-	display: flex;
-	gap: 0.5rem;
 }

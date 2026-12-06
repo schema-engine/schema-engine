@@ -41,7 +41,7 @@ The pipeline is the same in every renderer:
 4. The theme's stylesheet has a rule for that attribute that sets tokens: `--se-space`, `--se-font-size`, `--se-measure`, `--se-control-height`.
 5. Component CSS reads `var(--se-space, 1.5rem)` and keeps the look of an unstyled form as its fallback.
 
-Every token rule sits inside `:where()`, so it adds no specificity and a class of yours on the same element wins. (The grid and item rules are not zero-specificity; see [Layout themes](/docs/layout/layout-themes#custom-properties-of-a-container-and-an-item).)
+Every token rule sits inside `:where()`, so it adds no specificity and a class of yours on the same element wins. The grid and item rules sit in the theme's cascade layer, which [Your rules and the theme sheet](/docs/layout/theming#your-rules-and-the-theme-sheet) orders against yours.
 
 ## What makes a good axis
 

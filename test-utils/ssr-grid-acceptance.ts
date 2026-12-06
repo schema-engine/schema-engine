@@ -21,9 +21,18 @@ export interface LayoutThemeLike {
  * renderer emitted none (React drops an empty style object entirely).
  */
 function fieldStyle(html: string, label: string): string {
+	return /style="([^"]*)"/.exec(fieldHostTag(html, label))?.[1] ?? '';
+}
+
+/** Classes of the field host whose label matches. */
+function fieldClasses(html: string, label: string): string[] {
+	return (/class="([^"]*)"/.exec(fieldHostTag(html, label))?.[1] ?? '').split(' ');
+}
+
+function fieldHostTag(html: string, label: string): string {
 	const host = new RegExp(`<div class="[^"]*\\bse-grid-item\\b[^"]*"[^>]*?>\\s*<label[^>]*>${label}<`).exec(html);
 	if (!host) throw new Error(`No .se-grid-item host found for ${label}`);
-	return /style="([^"]*)"/.exec(host[0])?.[1] ?? '';
+	return host[0];
 }
 
 /**
@@ -46,7 +55,13 @@ export function expectSsrGridMarkup(html: string, layout: LayoutThemeLike): void
 	const tracked = fieldStyle(html, 'Tracked field');
 	expect(tracked).toMatch(/--se-item-grid-column:\s*span 1/);
 	expect(tracked).toMatch(/--se-item-grid-column-md:\s*span 2/);
-	expect(tracked).toMatch(/--se-item-display-md:\s*none/);
+	expect(tracked).not.toContain('display');
+	expect(fieldClasses(html, 'Tracked field').filter((name) => name.startsWith('se-grid-hide-'))).toEqual([
+		'se-grid-hide-md',
+		'se-grid-hide-lg',
+		'se-grid-hide-xl',
+		'se-grid-hide-2xl',
+	]);
 	expect(tracked).not.toContain('-lg');
 	expect(tracked).not.toContain('-2xl');
 
@@ -84,8 +99,7 @@ function themeIds(html: string): string[] {
  * The stylesheets in a document that carry the layout theme's rules.
  *
  * @remarks
- * Radiant marks its `style` with `data-se-theme-css`. React hoists a stylesheet by its `href` and
- * writes that back as `data-href`, dropping other attributes, so the harness reads that instead.
+ * Both renderers mark the `style` with `data-se-theme-css`.
  */
 function themeStylesheets(html: string, layout: LayoutThemeLike): string[] {
 	return Array.from(
@@ -96,7 +110,7 @@ function themeStylesheets(html: string, layout: LayoutThemeLike): string[] {
 
 /** Pattern for the opening tag of the layout theme's stylesheet, by its marker attribute. */
 function themeStylesheetOpening(layout: LayoutThemeLike): string {
-	return `<style[^>]*(?:data-se-theme-css="${layout.id}"|data-href="se-layout-theme-${layout.id}")[^>]*>`;
+	return `<style[^>]*data-se-theme-css="${layout.id}"[^>]*>`;
 }
 
 /** Each form element of a document, from its opening tag to the start of the next form. */
@@ -125,23 +139,23 @@ export function expectOneThemeOneStylesheet(html: string, layout: LayoutThemeLik
 
 /**
  * Asserts two forms of different engines on one page that share a compiled theme: both carry the
- * same `data-se-theme`, and every copy of the theme's stylesheet equals its `css`.
+ * same `data-se-theme`, and each form comes with its own copy of the theme's stylesheet, equal to its `css`, so it
+ * stays styled whatever the render order, streaming, caching or removal of the other forms.
  *
  * @param html The page holding both forms.
- * @param sharesElement Whether the renderer serves the forms one stylesheet element. React hoists
- * it by `href`, so the page holds exactly one, ahead of the first form. Radiant has no head
- * hoisting, so each form carries its own self-contained copy and stays styled whatever the render
- * order, streaming, caching or removal of the other forms.
+ *
+ * @remarks
+ * React renders the copy just before its form and Radiant inside it, so a copy right before a form counts as that
+ * form's.
  */
-export function expectSharedLayoutTheme(html: string, layout: LayoutThemeLike, sharesElement: boolean): void {
+export function expectSharedLayoutTheme(html: string, layout: LayoutThemeLike): void {
 	expect(new Set(themeIds(html))).toEqual(new Set([layout.id]));
-	const forms = formChunks(html);
+	const sheetBeforeForm = new RegExp(
+		`(${themeStylesheetOpening(layout)}[\\s\\S]*?</style>)(<(?:form|rui-form)\\b[^>]*>)`,
+		'g',
+	);
+	const forms = formChunks(html.replace(sheetBeforeForm, '$2$1'));
 	expect(forms.length).toBeGreaterThan(1);
-	if (sharesElement) {
-		expect(themeStylesheets(html, layout)).toEqual([layout.css]);
-		expect(html.search(new RegExp(themeStylesheetOpening(layout)))).toBeLessThan(html.indexOf(forms[0] ?? ''));
-		return;
-	}
 	for (const form of forms) expect(themeStylesheets(form, layout)).toEqual([layout.css]);
 }
 

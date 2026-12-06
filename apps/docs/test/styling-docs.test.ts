@@ -208,7 +208,7 @@ describe('layout themes page', () => {
 			Object.keys({ ...container, ...item }).map((name) => name.replace(/-(sm|md|lg|xl|2xl)$/, '')),
 		);
 		expect([...written].filter((name) => !documented.has(name))).toEqual([]);
-		const read = ['--se-grid-track-count', '--se-item-display-mode'];
+		const read = ['--se-grid-track-count'];
 		expect([...documented].filter((name) => !written.has(name) && !read.includes(name))).toEqual([]);
 		expect(theme.css).toContain('--se-grid-track-count');
 	});
@@ -229,13 +229,13 @@ describe('layout themes page', () => {
 			'--se-item-align-self',
 			'--se-item-margin-block-start',
 			'--se-item-margin-block-end',
-			'--se-item-display-md',
 		];
 		expect(Object.keys(variables).toSorted()).toEqual(documented.toSorted());
 		const pageText = readPage(page);
-		for (const name of [...documented.slice(0, -1), '--se-item-display', '--se-item-display-mode']) {
+		for (const name of documented) {
 			expect(pageText, name).toContain(name);
 		}
+		expect(pageText).toContain('se-grid-hide-');
 	});
 });
 

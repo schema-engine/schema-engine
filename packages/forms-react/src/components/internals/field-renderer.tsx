@@ -2,6 +2,7 @@ import type React from 'react';
 import { useFormEngine } from '../../hooks/index.js';
 import { useContainerSelector } from '../../hooks/form-state/context.js';
 import { applyFieldOverlay, type NormalizedElementConfig, isNormalizedElementConfig } from '@schema-engine/forms';
+import { GRID_ITEM_CLASS, gridElement, type LayoutTheme } from '@schema-engine/layout';
 import { selectFieldState } from '@schema-engine/forms/state-container';
 import { FieldHostContext } from '../../contexts/field-constraint-context.js';
 import { ElementError } from './element-error.js';
@@ -20,6 +21,13 @@ export interface FormElementProps {
 	instanceId?: string;
 	className?: string;
 	style?: React.CSSProperties;
+}
+
+/** The classes {@link gridElement} gives an item beyond {@link GRID_ITEM_CLASS}; see `FieldHostConfig.itemClassName`. */
+function itemClassName(layout: LayoutTheme, config: NormalizedElementConfig): string | undefined {
+	if (!config.grid) return undefined;
+	const classes = gridElement(layout, 'item', { grid: config.grid }).className.split(' ');
+	return classes.filter((name) => name !== GRID_ITEM_CLASS).join(' ') || undefined;
 }
 
 /**
@@ -65,7 +73,13 @@ export function FormElement({ config, name, id, instanceId, className, style }: 
 	const enhancedConfig = applyFieldOverlay({ ...config, disabled }, { name, id, instanceId });
 
 	return (
-		<FieldHostContext.Provider value={{ appearance: config.appearance, className: config.className }}>
+		<FieldHostContext.Provider
+			value={{
+				appearance: config.appearance,
+				className: config.className,
+				itemClassName: itemClassName(engine.getLayout(), config),
+			}}
+		>
 			<Component {...enhancedConfig} />
 		</FieldHostContext.Provider>
 	);

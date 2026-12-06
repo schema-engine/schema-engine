@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 import * as z from 'zod/mini';
 import { GRID_SUBGRID_CLASS, getGridItemVariables, getGridVariables, type GridThemeOptions } from '@/lib/grid-styles';
 import { createLayoutTheme, getDefaultLayoutTheme } from '@/lib/layout-theme';
+import { gridElement } from '@/lib/grid-element';
 import { usesGridWidths } from '@/lib/grid-placement';
 import { computeElement } from './resolve-stylesheet';
 import { ElementGridConfigSchema, GridGapTokens, GridLayoutConfigSchema, type GridLayoutConfig } from '@/schemas/grid';
@@ -87,13 +88,26 @@ describe('generated stylesheet', () => {
 		}
 	});
 
-	test('a visible field falls back to the component display mode, not block', () => {
+	test('an item rule sets no display, so an item keeps the display of its element', () => {
 		const sheet = layout();
-		const item = (inline: Record<string, string> = {}) =>
-			computeElement(sheet.css, sheet.id, 'item', 1200, { inline }).value('display');
-		expect(item()).toBe('block');
-		expect(item({ '--se-item-display-mode': 'flex' })).toBe('flex');
-		expect(item({ '--se-item-display-mode': 'flex', '--se-item-display': 'none' })).toBe('none');
+		expect(computeElement(sheet.css, sheet.id, 'item', 1200).value('display')).toBeUndefined();
+	});
+
+	test('hides an item only in the width range of each slot its class names, over any host display', () => {
+		const sheet = layout({ breakpoints: { md: '50rem' } });
+		const scope = `.se-grid-item[data-se-theme="${sheet.id}"]`;
+		const ranges = [
+			['default', '(width<40rem)'],
+			['sm', '(40rem<=width<50rem)'],
+			['md', '(50rem<=width<64rem)'],
+			['lg', '(64rem<=width<80rem)'],
+			['xl', '(80rem<=width<96rem)'],
+			['2xl', '(96rem<=width)'],
+		];
+		for (const [slot, range] of ranges) {
+			expect(sheet.css).toContain(`@media ${range}{${scope}.se-grid-hide-${slot}{display:none!important;}}`);
+		}
+		expect(sheet.css.match(/display:none/g)).toHaveLength(ranges.length);
 	});
 
 	test('declares no place-* shorthand that would reset the axis longhands', () => {
@@ -115,7 +129,6 @@ describe('generated stylesheet', () => {
 			['column-gap', 'se-grid-gap-x'],
 		],
 		item: [
-			['display', 'se-item-display'],
 			['grid-column', 'se-item-grid-column'],
 			['grid-row', 'se-item-grid-row'],
 			['justify-self', 'se-item-justify-self'],
@@ -202,15 +215,6 @@ describe('generated stylesheet', () => {
 			inherited: { '--se-grid-align-content': 'parent' },
 		});
 		expect(grid.value('align-content')).toBe('start');
-	});
-
-	test('a grid resets the display mode so its items do not inherit the mode of the item that holds it', () => {
-		const sheet = layout();
-		const grid = computeElement(sheet.css, sheet.id, 'grid', 1700, {
-			inherited: { '--se-item-display-mode': 'grid' },
-		});
-		expect(grid.custom['--se-item-display-mode']).toBeUndefined();
-		expect(computeElement(sheet.css, sheet.id, 'item', 1700).value('display')).toBe('block');
 	});
 
 	test('a theme does not read the slots an ancestor theme with other breakpoints declared', () => {
@@ -342,26 +346,13 @@ describe('getGridItemVariables', () => {
 		expect(variables['--se-item-grid-column-lg']).toBeUndefined();
 	});
 
-	test('keeps md placement and visibility through wider breakpoints', () => {
+	test('keeps md placement through wider breakpoints, and writes no property for hidden', () => {
 		const variables = getGridItemVariables({
 			column: 'span 1',
 			responsive: { md: { column: 'span 2', hidden: true } },
 		});
 		expect(variables['--se-item-grid-column-md']).toBe('span 2');
-		expect(variables['--se-item-display-md']).toBe('none');
-		expect(variables['--se-item-display']).toBeUndefined();
-	});
-
-	test('hidden false can undo an earlier hidden true', () => {
-		const variables = getGridItemVariables({
-			responsive: {
-				default: { hidden: true },
-				md: { hidden: false },
-			},
-		});
-		expect(variables['--se-item-display']).toBe('none');
-		expect(variables['--se-item-display-md']).toBe('var(--se-item-display-mode, block)');
-		expect(variables['--se-item-display-lg']).toBeUndefined();
+		expect(Object.keys(variables).filter((name) => name.includes('display'))).toEqual([]);
 	});
 
 	test('numeric columns are stringified', () => {
@@ -421,12 +412,47 @@ describe('getGridItemVariables', () => {
 			responsive: { md: { hidden: true } },
 		});
 		expect(variables['--se-item-grid-column']).toBe('1 / -1');
-		expect(variables['--se-item-display-md']).toBe('none');
 		expect(variables['--se-item-margin-block-start']).toBeDefined();
 	});
 
 	test('subgrid false emits nothing', () => {
 		expect(getGridItemVariables({ subgrid: false })).toEqual({});
+	});
+});
+
+const itemClasses = (grid: Parameters<typeof getGridItemVariables>[0]) =>
+	gridElement(getDefaultLayoutTheme(), 'item', { grid }).className.split(' ');
+
+describe('the hide classes of an item', () => {
+	test('an item hidden from md carries the class of md and of every wider slot', () => {
+		expect(itemClasses({ responsive: { md: { hidden: true } } })).toEqual([
+			'se-grid-item',
+			'se-grid-hide-md',
+			'se-grid-hide-lg',
+			'se-grid-hide-xl',
+			'se-grid-hide-2xl',
+		]);
+	});
+
+	test('hidden false undoes an earlier hidden true from its slot up', () => {
+		expect(itemClasses({ responsive: { default: { hidden: true }, md: { hidden: false } } })).toEqual([
+			'se-grid-item',
+			'se-grid-hide-default',
+			'se-grid-hide-sm',
+		]);
+	});
+
+	test('a subgrid keeps its hidden state', () => {
+		expect(itemClasses({ subgrid: true, responsive: { lg: { hidden: true }, xl: { hidden: false } } })).toEqual([
+			'se-grid-item',
+			'se-subgrid',
+			'se-grid-hide-lg',
+		]);
+	});
+
+	test('an item that never hides carries no hide class', () => {
+		expect(itemClasses({ responsive: { md: { hidden: false } } })).toEqual(['se-grid-item']);
+		expect(itemClasses(undefined)).toEqual(['se-grid-item']);
 	});
 });
 
@@ -468,7 +494,7 @@ describe('the subgrid stylesheet rules', () => {
 	test('the box rule turns a box into a column subgrid that uses its parent gap', () => {
 		const { css: stylesheet, id } = layout();
 		expect(body(stylesheet, `.se-subgrid${scope(id)}`)).toBe(
-			'--se-item-display-mode:grid;display:grid;grid-template-columns:subgrid;column-gap:normal;align-content:start;',
+			'display:grid;grid-template-columns:subgrid;column-gap:normal;align-content:start;',
 		);
 	});
 
@@ -871,9 +897,11 @@ describe('the query mode of a layout theme', () => {
 	 * know which documents will set `grid.subgrid` or a `span`. Removing exactly those lines and declarations gives
 	 * back, byte for byte, the stylesheet from before the query option existed, so neither feature changed any other
 	 * rule. The two fingerprints of the whole stylesheet are the current output, re-pinned when the track-count row
-	 * and `grid-auto-flow` joined the grid rule (F6).
+	 * and `grid-auto-flow` joined the grid rule (F6). All four were re-pinned when the sheet moved into its cascade
+	 * layer, which also took `display` out of the item rule into one range query per slot of `hidden` and gave a grid's
+	 * children that are no item the grid's default column.
 	 */
-	test('a theme without the option is the stylesheet it was before the option existed, plus the subgrid and span rules', () => {
+	test('a theme without the option is its pinned stylesheet, with and without the subgrid and span rules', () => {
 		const fingerprint = (stylesheet: string) => createHash('sha256').update(stylesheet).digest('hex');
 		const withoutSpan = (stylesheet: string, id: string) => {
 			const slots = '(?:sm|md|lg|xl|2xl)';
@@ -906,13 +934,13 @@ describe('the query mode of a layout theme', () => {
 		expect(plain.id).toBe('l1tvu4rv');
 		expect(ramp.id).toBe('l18hlk5k');
 		expect(fingerprint(original(plain.css, plain.id))).toBe(
-			'f9328bc203ab311cf795d976c88d3859ff0eb40b3d775c9ecc9dc5d815e244d3',
+			'34187b214cb14334e31ebe0f3c42389d34bd46ee25bd43761f9f02b15be749e8',
 		);
 		expect(fingerprint(original(ramp.css, ramp.id))).toBe(
-			'8037a078d6108414d8d7c2de8cb2860655eb5306db82c921cdc215d3042fe50a',
+			'32be4fec6db2b1caf869a9083a2041e67339974868c1b2826594a7eb059c74f7',
 		);
-		expect(fingerprint(plain.css)).toBe('9bca0daa047b867b334806b1788ce565bb7b5e10b11b8a0550331be1aca6aab4');
-		expect(fingerprint(ramp.css)).toBe('3fe6c06233aec7d9c221e22cb38fa86b1a404ecf729988801742c9ad9180fd83');
+		expect(fingerprint(plain.css)).toBe('f08fbdd01c07d8b6ca55f5c7952fddc27c684e9e5eaf5cc7b9bcf9ccceb0f642');
+		expect(fingerprint(ramp.css)).toBe('c82995dfa3900aabd89b3ec0cd12c5b2e7c9983faffda0496cd33cf91399d7c4');
 	});
 
 	test('media is the default, and naming it changes nothing', () => {
@@ -961,9 +989,10 @@ describe('the query mode of a layout theme', () => {
 			new Set(
 				Array.from(rule.matchAll(new RegExp(`--${sheet.id}-[gi]\\d+(?:sm|md|lg|xl|2xl):`, 'g')), (m) => m[0]),
 			);
-		const base = (scope: string) => lines.find((line) => line.startsWith(`${scope}[data-se-theme=`)) ?? '';
+		const base = (scope: string) =>
+			lines.find((line) => line.startsWith(`${scope}[data-se-theme="${sheet.id}"]{`)) ?? '';
 		const gates = Array.from(declared(lines.filter((line) => line.startsWith('@container')).join('')));
-		expect(gates.length).toBe(60);
+		expect(gates.length).toBe(55);
 		for (const [scope, table] of [
 			['.se-grid', 'g'],
 			['.se-grid-item', 'i'],
