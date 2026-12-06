@@ -64,8 +64,12 @@ export interface BuilderActionBaseContext {
 		 * @remarks Set when the runtime moves to the step, a reset back to the first step included; the form's first step starts when the runtime is created.
 		 */
 		stepStartTime: number;
-		/** Time spent on the current step so far (ms): the time of the dispatch minus `stepStartTime`. */
-		stepTime: number;
+		/**
+		 * Time spent on the current step so far (ms): the time of the dispatch minus `stepStartTime`.
+		 *
+		 * @remarks Optional so a context built by hand (a test of an action) need not set it; the runtime always sets it, and a reader without it can use `Date.now() - stepStartTime`.
+		 */
+		stepTime?: number;
 		/** Total time spent in form (ms) */
 		totalFormTime: number;
 		/** Number of user interactions */
