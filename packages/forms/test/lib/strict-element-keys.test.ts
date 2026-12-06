@@ -176,8 +176,8 @@ describe('an element config', () => {
 
 		expect(schema.$defs['element:textarea']).toMatchObject({ additionalProperties: false });
 		expect(schema.$defs['element:textarea']).toHaveProperty('properties.readOnly');
-		const select = schema.$defs['element:select'] as { properties: { options: { items: { $ref: string } } } };
-		const option = schema.$defs[select.properties.options.items.$ref.replace('#/$defs/', '')];
-		expect(option).toMatchObject({ additionalProperties: false });
+		expect(schema.$defs['element:select']).toMatchObject({
+			properties: { options: { items: { additionalProperties: false } } },
+		});
 	});
 });
