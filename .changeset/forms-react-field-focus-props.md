@@ -8,7 +8,7 @@ These are no longer a blur: a move between two controls of the field, a move int
 
 Before, the shadcn registry widgets wired `onBlur` to inner elements, so a required checkbox group under `validationMode: 'onBlur'` showed "required" as the user tabbed from its first box to its second, a select showed it as its list opened, and the drop zone was never touched. They now spread `focusProps` on the field's root, and `FieldGroup` takes a `focusProps` prop for it. Re-run `shadcn add` to update the copied widgets.
 
-`fieldProps.onBlur` (uncontrolled) and the `onBlur` that `{ controlled: true }` returned are removed, since the handler's place is the field's root and not a control. To run your own code on a visit, pass `useFormField(config, { onFocus, onBlur })`: each is called once per visit.
+`fieldProps.onBlur` (uncontrolled) and the `onBlur` that `{ controlled: true }` returned are removed, since the handler's place is the field's root and not a control. `focusProps` replaces them: spread it once per field, on the element that holds all of the field's controls. A field of one control takes it on that control; a group of several inputs (radios, checkboxes, the inputs of a range) takes it on the group element, not on each input, or a move from one input to the next is a blur. Spread on one part of the field only, it reports a leave when focus moves to another part; left off, the field reports no visit of its own. To run your own code on a visit, pass `useFormField(config, { onFocus, onBlur })`: each is called once per visit.
 
 Before:
 
@@ -34,6 +34,46 @@ const { value, onChange, focusProps } = useFormField(config, { controlled: true 
 return (
 	<div {...focusProps}>
 		<Rating value={value} onChange={onChange} />
+	</div>
+);
+```
+
+A group of several inputs, before (each radio took `fieldProps.onBlur`, so tabbing between them was a blur):
+
+```tsx
+const { defaultValue, fieldProps } = useFormField(config);
+return (
+	<div role="radiogroup" aria-label={config.label}>
+		{config.options.map(({ value }) => (
+			<input
+				key={value}
+				type="radio"
+				value={value}
+				{...fieldProps}
+				id={`${config.id}-${value}`}
+				defaultChecked={defaultValue === value}
+			/>
+		))}
+	</div>
+);
+```
+
+After (one `focusProps` on the group; the radios keep `fieldProps`):
+
+```tsx
+const { defaultValue, fieldProps, focusProps } = useFormField(config);
+return (
+	<div role="radiogroup" aria-label={config.label} {...focusProps}>
+		{config.options.map(({ value }) => (
+			<input
+				key={value}
+				type="radio"
+				value={value}
+				{...fieldProps}
+				id={`${config.id}-${value}`}
+				defaultChecked={defaultValue === value}
+			/>
+		))}
 	</div>
 );
 ```
