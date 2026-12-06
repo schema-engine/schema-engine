@@ -209,6 +209,17 @@ describe('evaluateResolvedConstraints', () => {
 			expect(result.shouldShow).toBe(true);
 		});
 
+		test('holds for an empty plain object, and not for a Date or a filled object', () => {
+			const constraints: ConstraintLogic[] = [
+				{ field: 'copy', operator: 'is_empty', value: null, $type: 'show' },
+			];
+			const shown = (copy: unknown) => evaluate({ constraints, fieldValues: { copy } }).shouldShow;
+
+			expect(shown({})).toBe(true);
+			expect(shown(new Date(0))).toBe(false);
+			expect(shown({ en: 'x' })).toBe(false);
+		});
+
 		test('should return false for non-empty arrays', () => {
 			const constraints: ConstraintLogic[] = [
 				{

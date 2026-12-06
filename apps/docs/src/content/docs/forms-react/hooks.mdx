@@ -34,6 +34,8 @@ function ProgressBlock() {
 and returns the slot schema's output: `validateForm` already filled every
 default, so blocks need no fallbacks. It is available only inside a `ViewProvider` (from `@schema-engine/forms-react/primitives`) or a slot block rendered by a recipe.
 
+A child of `FormRenderer` renders after the fields, inside the form provider, so the form hooks and `useFormWizard()` work there (`useFormWizard().current` is the active step's id). It is inside the view context only when the form has a `view`: a form without one (a single-step form that names no recipe) has no view context, so `useViewContext()`, `useActiveStep()`, `useFormNavigation()` and `useViewConfig()` throw in its children; read the step with `useFormWizard()` there, or `useOptionalViewContext()` (`null` outside a view context) for a component that may sit in either.
+
 ## Form hooks
 
 Import the form hooks from `@schema-engine/forms-react/hooks`.

@@ -88,7 +88,16 @@ type Node =
 	  }
 	| { readonly kind: 'any' };
 
-const isEmpty = (value: unknown): boolean => value === undefined || value === '' || value === null;
+/**
+ * Whether a leaf's value is absent or one of its {@link EMPTY} values, which skip its value schema unless it is required.
+ *
+ * @remarks
+ * An optional field left empty holds `''` (a cleared text control) or `null`, whatever its value schema says, so the
+ * schema runs on a value that is set, as the JSON Schema's `anyOf` with `EMPTY` describes. This is not the `required`
+ * rule's emptiness (`isEmpty` of the validation rules): an empty list or object is a value of its own type, which the
+ * value schema decides, so a string field never accepts `{}` here.
+ */
+const isUnset = (value: unknown): boolean => value === undefined || (EMPTY as readonly unknown[]).includes(value);
 
 const isRequired = (node: Node): boolean => node.kind !== 'any' && node.required;
 
@@ -204,7 +213,7 @@ function parse(node: Node, value: unknown, path: readonly Key[], partial: boolea
 		case 'any':
 			return value;
 		case 'leaf': {
-			if ((partial || !node.required) && isEmpty(value)) return value;
+			if ((partial || !node.required) && isUnset(value)) return value;
 			let result: StandardSchemaV1.Result<unknown>;
 			try {
 				result = validateLeaf(node.schema, value);

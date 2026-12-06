@@ -131,6 +131,13 @@ export interface FormRendererProps<
 	className?: string;
 	style?: React.CSSProperties;
 	engine?: FormEngine<TElements, TRecipes, TActions, TOutputs>;
+	/**
+	 * Rendered after the fields, inside the form provider.
+	 *
+	 * @remarks
+	 * Inside the view context only when the form has a `view`: in a form without one, `useViewContext()` and
+	 * `useActiveStep()` throw here, while `useFormWizard().current` reads the active step.
+	 */
 	children?: React.ReactNode;
 }
 

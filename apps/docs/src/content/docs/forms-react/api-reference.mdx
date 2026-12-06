@@ -66,6 +66,8 @@ resulting `NormalizedFormConfig`. Field renderers do not re-parse registration
 schemas. The selected recipe's blocks read a `ViewModel` (through `useViewContext()`) containing form metadata,
 active-step state, navigation, and the current slot configuration.
 
+A child of `FormRenderer` renders after the fields, inside the form provider, so the form hooks and `useFormWizard()` work there (`useFormWizard().current` is the active step's id). It is inside the view context only when the form has a `view`: a form without one (a single-step form that names no recipe) has no view context, so `useViewContext()`, `useActiveStep()`, `useFormNavigation()` and `useViewConfig()` throw in its children; read the step with `useFormWizard()` there, or `useOptionalViewContext()` (`null` outside a view context) for a component that may sit in either.
+
 ## View hooks
 
 ```ts
