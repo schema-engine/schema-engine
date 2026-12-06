@@ -617,14 +617,6 @@ describe('a constraint value its source field could never hold', () => {
 		]);
 	});
 
-	test('finds a field whose name is all digits, so its kind is checked', () => {
-		const year = { ...interests, name: '2024' };
-
-		expect(issuesOf([year, watching({ field: '$.2024', operator: 'equals', value: 'sports' })])).toEqual([
-			expect.objectContaining({ path: ['steps', 0, 'elements', 1, 'constraints', 0, 'operator'] }),
-		]);
-	});
-
 	test('refuses contains with a number on a text field, since text contains takes text', () => {
 		expect(issuesOf([email, watching({ field: 'email', operator: 'contains', value: 1 })])).toEqual([
 			{

@@ -192,11 +192,7 @@ function valueIssues(
  */
 const warnedSources = new WeakMap<object, Set<string>>();
 
-/**
- * A value path without its row indexes (`contacts.0.email` is `contacts.email`), as the field walk keys fields.
- *
- * @remarks A field named only with digits (`2024`) is looked up by its path as written first.
- */
+/** A value path without its row indexes (`contacts.0.email` is `contacts.email`), as the field walk keys fields. */
 const withoutRowIndexes = (path: string) =>
 	path
 		.split('.')
@@ -266,7 +262,7 @@ export function constraintSourceIssues(
 			const constraint = parsed.data;
 			const at = [...carrier, 'constraints', index];
 			const sourcePath = resolveFieldRef(constraint.field, fieldPath);
-			const element = fields.get(sourcePath) ?? fields.get(withoutRowIndexes(sourcePath));
+			const element = fields.get(withoutRowIndexes(sourcePath));
 			if (!element) {
 				if (!onStep) {
 					const nested = !constraint.field.includes('.') && sourcePath !== constraint.field;

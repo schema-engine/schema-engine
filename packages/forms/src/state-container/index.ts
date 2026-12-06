@@ -8,6 +8,8 @@
 export { createFormStateContainer } from './create-form-state-container.js';
 export { toFieldArrayValue } from './field-array.js';
 export { toHydration } from './hydration.js';
+export { FormPathError } from './path-error.js';
+export type { FormPathRefusalReason } from './path-error.js';
 export type { FieldArrayCommands, FieldArrayValue } from './field-array.js';
 export { issueText } from './issue-text.js';
 export { selectFieldState, selectValue } from './selectors.js';

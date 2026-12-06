@@ -6,6 +6,7 @@ import type { ElementConfig } from '@/schemas/field-config';
 import { createDefaultValidationRegistry } from '@/schemas/validation';
 import { createFormStateContainer } from '@/state-container/create-form-state-container';
 import { selectFieldState } from '@/state-container/selectors';
+import { FormPathError } from '@/state-container';
 import type { FormStateContainer, FormStateContainerOptions } from '@/state-container/types';
 import { createFormEngine } from '@/engine/create-form-engine';
 import {
@@ -89,6 +90,16 @@ const makeTagsStore = () =>
 	createFormStateContainer(containerOptions({ registry, elements: [], defaults: { tags: ['a', 'b'] } }));
 
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 5));
+
+/** The path and reason of the `FormPathError` that `run` throws, or what else it throws. */
+function refusal(run: () => unknown) {
+	try {
+		run();
+	} catch (error) {
+		return error instanceof FormPathError ? { path: error.path, reason: error.reason } : error;
+	}
+	return undefined;
+}
 
 describe('createFormStateContainer', () => {
 	describe('a failed check of one step', () => {
@@ -255,6 +266,50 @@ describe('createFormStateContainer', () => {
 			const store = createFormStateContainer(containerOptions({ registry, elements: [] }));
 			expect(() => store.setValue('__proto__.polluted', true)).toThrow(/reserved segment/);
 			expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+		});
+
+		test('a refused path throws a FormPathError that names the path and why, for every command that takes paths', async () => {
+			const store = createFormStateContainer(
+				containerOptions({
+					registry,
+					elements: [
+						element({ $type: 'input', name: 'name' }),
+						element({ $type: 'input', name: 'rows' }, 'array'),
+					],
+				}),
+			);
+			expect(refusal(() => store.setValue('__proto__', 1))).toEqual({
+				path: '__proto__',
+				reason: 'reserved-segment',
+			});
+			expect(refusal(() => store.setValue('rows.0.x', 1))).toEqual({ path: 'rows.0.x', reason: 'missing-row' });
+			expect(refusal(() => store.blur('a.constructor'))).toEqual({
+				path: 'a.constructor',
+				reason: 'reserved-segment',
+			});
+			expect(refusal(() => store.focus('__x', { source: 'user' }))).toEqual({
+				path: '__x',
+				reason: 'reserved-segment',
+			});
+			expect(refusal(() => store.reportNative({ __x: null }))).toEqual({
+				path: '__x',
+				reason: 'reserved-segment',
+			});
+			expect(refusal(() => store.fieldArray('rows.__proto__'))).toEqual({
+				path: 'rows.__proto__',
+				reason: 'reserved-segment',
+			});
+			store.setValue('name', 'Ada');
+			const submitted = await store.submit();
+			if (submitted.outcome !== 'passed') throw new Error(submitted.outcome);
+			expect(refusal(() => submitted.setServerErrors({ prototype: { type: 'x' } }))).toEqual({
+				path: 'prototype',
+				reason: 'reserved-segment',
+			});
+			expect(refusal(() => submitted.setServerErrors({ 'rows.2': { type: 'x' } }))).toEqual({
+				path: 'rows.2',
+				reason: 'missing-row',
+			});
 		});
 	});
 

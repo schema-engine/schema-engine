@@ -35,6 +35,7 @@ import {
 import { submittedTree, submittedValues, toFormPath, type SubmissionRecord } from './submission.js';
 import { createRunTracker } from './stale-results.js';
 import { buildSubmissionShape } from '../lib/submission-shape.js';
+import { FormPathError } from './path-error.js';
 import {
 	clearAround,
 	clearAt,
@@ -329,11 +330,17 @@ function serverIssues(input: FormStateErrorInput | readonly FormStateErrorInput[
 	);
 }
 
-/** Rejects a path whose segment the engine reserves, as no field can be named that. */
+/**
+ * Rejects a path whose segment the engine reserves, as no field can be named that.
+ *
+ * @throws {FormPathError} With the reason `'reserved-segment'`.
+ */
 function assertFieldPath(path: string, command: string): void {
 	const reserved = path.split('.').find(isReservedPathKey);
 	if (reserved !== undefined) {
-		throw new Error(
+		throw new FormPathError(
+			path,
+			'reserved-segment',
 			`${command}: '${path}' has the reserved segment '${reserved}'; a segment cannot start with '__' or be constructor, prototype or __proto__.`,
 		);
 	}
@@ -343,7 +350,9 @@ function assertFieldPath(path: string, command: string): void {
 function assertRowsExist(path: string, values: NullMap): void {
 	const missing = missingRow(path, values);
 	if (missing) {
-		throw new Error(
+		throw new FormPathError(
+			path,
+			'missing-row',
 			`setServerErrors: '${path}' names row '${missing.segment}' of '${missing.above}', which has ${missing.length} rows.`,
 		);
 	}
@@ -1002,7 +1011,9 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		assertFieldPath(path, command);
 		const missing = missingRow(path, state.values);
 		if (missing) {
-			throw new Error(
+			throw new FormPathError(
+				path,
+				'missing-row',
 				`${command}: '${path}' names row '${missing.segment}' of '${missing.above}', which has ${missing.length} rows; add rows with fieldArray.`,
 			);
 		}
@@ -1260,6 +1271,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 	function fieldArray(path: string): FieldArrayCommands {
 		const known = fieldArrays.get(path);
 		if (known) return known;
+		assertFieldPath(path, 'fieldArray');
 		const insert = (index: number, value: unknown): void => {
 			const rows = rowsAt(path);
 			const added = asRows(value);

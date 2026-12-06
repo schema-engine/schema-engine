@@ -116,7 +116,7 @@ A field state is the same object in every snapshot while it is unchanged. A bind
 | `fieldArray(path)`        | The array's commands: `append`, `prepend`, `insert`, `swap`, `move`, `update`, `replace` and `remove`. Each is one update, and a row's state moves with it.                     |
 | `reset(values?)`          | Restores the defaults, or replaces them with `values` first, and clears errors, marks and native facts. Every row gets a new id.                                                |
 
-Every command is one atomic update and notifies subscribers once. A path with a segment that starts with `__`, or is `constructor` or `prototype`, is rejected, and so is a write to a row the array does not have: make rows with `fieldArray`.
+Every command is one atomic update and notifies subscribers once. A path with a segment that starts with `__`, or is `constructor` or `prototype`, is rejected, and so is a write to a row the array does not have: make rows with `fieldArray`. A rejected path throws a `FormPathError` (from `@schema-engine/forms/state-container`) with the `path` and a `reason`, `'reserved-segment'` or `'missing-row'`, so a server that writes the keys of a posted body can catch it and answer with a validation result rather than fail.
 
 ## Field events
 
@@ -140,6 +140,8 @@ A write that is not a visit is never an event: `setValue` from code, `reset`, a 
 | `'passed'`    | Nothing blocks. `values` are exactly the values that passed, frozen, without the paths that took no part and the keys no field that holds a value declares (a named submit button's), plus the config's `payload`. `setServerErrors` hands back the server's answer. |
 | `'invalid'`   | An error blocks. Show the errors and focus the first control.                                                                                                                                                                                                        |
 | `'overtaken'` | An edit, a row move, a reset or a later submission outran the check. There is no verdict: ask again and show nothing the user did not cause.                                                                                                                         |
+
+The `values` are plain objects with `Object.prototype`, like `snapshot.values`, so test a key with `Object.hasOwn(values, key)`: `in` also finds `toString` and the other members of `Object.prototype`.
 
 A rendered form wraps this in its [runtime](/docs/renderer-authors/runtime#the-submission), which adds the submission state, the actions and your `onSubmit`.
 
