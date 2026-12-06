@@ -77,7 +77,7 @@ test('the instance runs mount actions again after its engine changes', async () 
 	expect(executeA).toHaveBeenCalledTimes(1);
 });
 
-test('a new config starts a fresh form: its container and its mount actions', async () => {
+test('a new config starts a new container and its mount actions, and drops a value no field of it declares', async () => {
 	const execute = vi.fn(async () => ({ success: true }));
 	const engine = createFormEngine({ elements: [], actions: [testAction('mount', ['form_mount'], execute)] });
 	const define = () => engine.defineForm({ ...oneStep('new-config'), actions: [{ id: 'mount', $type: 'mount' }] });

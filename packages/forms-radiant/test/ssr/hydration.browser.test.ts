@@ -241,8 +241,8 @@ test.each(typedControls.flatMap((control) => (['before', 'after'] as const).map(
 	},
 );
 
-test('a masked input whose typed text a form adopted does not hand it to the next engine', async () => {
-	const { root, renderer } = mount({
+test('a masked input whose typed text a form adopted does not hand it to a fresh form of the next engine', async () => {
+	const { root, renderer, instance } = mount({
 		bindAfterUpgrade: true,
 		beforeUpgrade: (inert) => {
 			inert.querySelector<HTMLInputElement>('se-masked-input input')!.value = '1234';
@@ -253,6 +253,7 @@ test('a masked input whose typed text a form adopted does not hand it to the nex
 	const first = await containerOf(field);
 	await expect.poll(() => first.getValue('phone')).toBe('+1234');
 
+	instance.defaultValues = {};
 	renderer.engine = createHydrationEngine();
 	await expect.poll(() => new FormController(field).container).not.toBe(first);
 

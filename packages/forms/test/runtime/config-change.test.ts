@@ -1,0 +1,228 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import * as z from 'zod/mini';
+import { createFormEngine } from '@/engine/create-form-engine';
+import {
+	ArrayElementContract,
+	FieldSetContract,
+	InputElementContract,
+	SelectElementContract,
+} from '@/default-elements';
+import { logger } from '@/lib/logger';
+import { createFormRuntime, type FormRuntime } from '@/runtime';
+import type { BuilderActionRegistration } from '@/types';
+
+const seen: Array<{ trigger: string; changed?: readonly string[] }> = [];
+const probe: BuilderActionRegistration<'probe', z.ZodMiniObject> = {
+	$type: 'probe',
+	schema: z.object({}),
+	metadata: { name: 'Probe', defaultTriggers: ['form_change'] },
+	execute: async ({ trigger, changed }) => {
+		seen.push({ trigger, ...(changed ? { changed } : {}) });
+		return { success: true };
+	},
+};
+
+const engine = createFormEngine({
+	elements: [
+		{ ...InputElementContract, render: () => null },
+		{ ...SelectElementContract, render: () => null },
+		{ ...ArrayElementContract, render: () => null },
+		{ ...FieldSetContract, render: () => null },
+	],
+	actions: [probe],
+});
+
+const input = (name: string, extra: Record<string, unknown> = {}) => ({ $type: 'input', name, ...extra });
+const plan = (options: string[]) => ({
+	$type: 'select',
+	name: 'plan',
+	options: options.map((value) => ({ value, label: value })),
+});
+const step = (id: string, elements: unknown[]) => ({ id, title: id, elements });
+const form = (...steps: ReturnType<typeof step>[]) =>
+	engine.validateForm({ id: 'live', steps, actions: [{ $type: 'probe', id: 'probe' }] });
+
+const group = (elements: unknown[]) => ({ $type: 'fieldSet', name: 'address', elements });
+const list = (elements: unknown[]) => ({ $type: 'arrayElements', name: 'contacts', elements });
+const wizard = (...ids: string[]) => form(...ids.map((id) => step(id, [input(id)])));
+const host = () => ({ focus: vi.fn(), sync: vi.fn() });
+const started: Array<() => void> = [];
+function start(config: ReturnType<typeof form>, previous?: FormRuntime, onChange?: (values: unknown) => void) {
+	const runtime = createFormRuntime({ engine, config, host: host(), previous, onChange });
+	started.push(runtime.mount());
+	return runtime;
+}
+/** Starts a runtime for `next` in place of `runtime`, unmounting it first, as a renderer does. */
+function replace(runtime: FormRuntime, next: ReturnType<typeof form>, onChange?: (values: unknown) => void) {
+	started.pop()?.();
+	return start(next, runtime, onChange);
+}
+
+beforeEach(() => {
+	seen.length = 0;
+	vi.spyOn(logger, 'warn').mockImplementation(() => logger);
+});
+afterEach(() => {
+	for (const stop of started.splice(0)) stop();
+	vi.restoreAllMocks();
+});
+
+describe('a runtime that replaces another after a config change', () => {
+	test('keeps a typed value whose path and $type survive, drops a removed field and defaults a new one', () => {
+		const first = start(form(step('main', [input('name'), input('note')])));
+		first.container.setValue('name', 'Ada');
+		first.container.setValue('note', 'gone soon');
+
+		const next = replace(first, form(step('main', [input('name'), input('email', { defaultValue: 'a@b.co' })])));
+
+		expect(next.container.getSnapshot().values).toEqual({ name: 'Ada', email: 'a@b.co' });
+	});
+
+	test('starts a field whose $type changed from its new default', () => {
+		const first = start(form(step('main', [input('plan')])));
+		first.container.setValue('plan', 'pro');
+
+		const next = replace(first, form(step('main', [plan(['free', 'pro'])])));
+
+		expect(next.container.getSnapshot().values['plan']).toBeUndefined();
+	});
+
+	test('takes the new default of a field the user never changed, so an edited defaultValue shows', () => {
+		const first = start(form(step('main', [input('city', { defaultValue: 'Madrid' }), input('name')])));
+		first.container.setValue('name', 'Ada');
+
+		const next = replace(
+			first,
+			form(step('main', [input('city', { defaultValue: 'Lisbon' }), input('name', { defaultValue: 'Grace' })])),
+		);
+
+		expect(next.container.getSnapshot().values).toEqual({ city: 'Lisbon', name: 'Ada' });
+	});
+
+	test('keeps a value inside a named group, by its path', () => {
+		const first = start(form(step('main', [group([input('city'), input('zip')])])));
+		first.container.setValue('address.city', 'Lisbon');
+		first.container.setValue('address.zip', '1000');
+
+		const next = replace(
+			first,
+			form(step('main', [group([input('city'), input('street', { defaultValue: 'Main' })])])),
+		);
+
+		expect(next.container.getSnapshot().values).toEqual({ address: { city: 'Lisbon', street: 'Main' } });
+	});
+
+	test('keeps a value by its path when the group around it becomes a dotted name', () => {
+		const first = start(form(step('main', [{ $type: 'fieldSet', name: 'address', elements: [input('city')] }])));
+		first.container.setValue('address.city', 'Lisbon');
+
+		const next = replace(first, form(step('main', [input('address.city')])));
+
+		expect(next.container.getSnapshot().values).toEqual({ address: { city: 'Lisbon' } });
+	});
+
+	test('keeps the rows of a list, with their ids, defaulting a child added to its rows and dropping a removed one', () => {
+		const first = start(form(step('main', [list([input('email'), input('phone')])])));
+		first.container.fieldArray('contacts').append({ email: 'a@b.co', phone: '1' });
+		first.container.fieldArray('contacts').append({ email: 'c@d.co', phone: '2' });
+		const ids = first.container.getSnapshot().rowIds['contacts'];
+
+		const next = replace(
+			first,
+			form(step('main', [list([input('email'), input('role', { defaultValue: 'member' })])])),
+		);
+
+		expect(next.container.getSnapshot().values['contacts']).toEqual([
+			{ email: 'a@b.co', role: 'member' },
+			{ email: 'c@d.co', role: 'member' },
+		]);
+		expect(next.container.getSnapshot().rowIds['contacts']).toEqual(ids);
+	});
+
+	test('keeps the rows of a list of values, and starts a list whose $type changed from its default', () => {
+		const tags = { $type: 'arrayElements', name: 'tags', elements: [input('tag')] };
+		const first = start(form(step('main', [tags, { ...tags, name: 'codes' }])));
+		first.container.fieldArray('tags').append('a');
+		first.container.fieldArray('tags').append('b');
+		first.container.fieldArray('codes').append('x');
+
+		const next = replace(first, form(step('main', [{ ...tags, label: 'Tags' }, input('codes')])));
+
+		expect(next.container.getSnapshot().values).toEqual({ tags: ['a', 'b'] });
+	});
+
+	test('falls back to the new default for a kept value the new value schema refuses', () => {
+		const first = start(form(step('main', [plan(['free', 'pro'])])));
+		first.container.setValue('plan', 'pro');
+
+		const next = replace(first, form(step('main', [plan(['free', 'team'])])));
+
+		expect(next.container.getSnapshot().values['plan']).toBeUndefined();
+	});
+
+	test('measures dirty against the new defaults and starts with no touched marks and no errors', async () => {
+		const first = start(form(step('main', [input('name', { rules: [{ $type: 'required' }] }), input('note')])));
+		first.container.setValue('name', 'Ada');
+		first.container.blur('name');
+		first.container.setValue('note', '');
+		await first.container.validate();
+		first.container.setValue('name', '');
+		await first.container.validate(['name']);
+		expect(first.container.getSnapshot().errors['name']).toBeDefined();
+		first.container.setValue('name', 'Ada');
+
+		const next = replace(first, form(step('main', [input('name', { rules: [{ $type: 'required' }] })])));
+
+		const snapshot = next.container.getSnapshot();
+		expect(snapshot.dirty).toEqual({ name: true });
+		expect(snapshot.touched).toEqual({});
+		expect(snapshot.errors).toEqual({});
+	});
+
+	test('stays on the current step when it survives, and starts on the first step when it does not', async () => {
+		const first = start(wizard('one', 'two', 'three'));
+		expect(await first.next()).toBe('moved');
+		expect(await first.next()).toBe('moved');
+
+		const kept = replace(first, wizard('one', 'two', 'three', 'four'));
+		expect(kept.getSnapshot().current).toBe('three');
+		expect(
+			kept
+				.getSnapshot()
+				.steps.filter((one) => one.visited)
+				.map((one) => one.id),
+		).toEqual(['one', 'two', 'three']);
+
+		const restarted = replace(kept, wizard('one', 'two'));
+		expect(restarted.getSnapshot().current).toBe('one');
+	});
+
+	test('reports what the config change did to the values through onChange and form_change, and nothing when it changed none', async () => {
+		const first = start(form(step('main', [input('name'), input('note')])));
+		first.container.setValue('name', 'Ada');
+		first.container.setValue('note', 'gone soon');
+		await vi.waitFor(() => expect(seen.at(-1)?.changed).toEqual(['note']));
+		seen.length = 0;
+
+		const onChange = vi.fn();
+		const next = replace(
+			first,
+			form(step('main', [input('name'), input('email', { defaultValue: 'x' })])),
+			onChange,
+		);
+
+		expect(onChange).toHaveBeenCalledWith({ name: 'Ada', email: 'x' });
+		await vi.waitFor(() => expect(seen).toEqual([{ trigger: 'form_change', changed: ['note', 'email'] }]));
+
+		seen.length = 0;
+		const quiet = vi.fn();
+		replace(
+			next,
+			form(step('main', [input('name', { label: 'Name' }), input('email', { defaultValue: 'x' })])),
+			quiet,
+		);
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(quiet).not.toHaveBeenCalled();
+		expect(seen).toEqual([]);
+	});
+});

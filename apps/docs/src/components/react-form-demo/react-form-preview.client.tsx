@@ -44,7 +44,7 @@ async function resolveEngine(element: HTMLElement): Promise<FormEngineRuntime> {
  * @remarks
  * The attribute is the one place a demo's config lives, so a page that restyles a demo (the themed form playground)
  * writes the new config there and the demo renders it through the React root it already holds. A config that is not
- * the same object starts a fresh form, as `FormRenderer` does for any new config.
+ * the same object starts a new form that keeps what was typed in the fields it still has, as `FormRenderer` does for any new config.
  */
 function followConfig(element: HTMLElement, root: Root, engine: FormEngineRuntime): void {
 	new MutationObserver(() => {

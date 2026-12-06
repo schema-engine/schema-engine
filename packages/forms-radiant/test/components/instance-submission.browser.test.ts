@@ -288,6 +288,30 @@ test('reset restores the defaults, and clears touched, errors and dirty', async 
 	expect(container.getSnapshot().dirty).toEqual({});
 });
 
+const textField = (name: string, extra: Record<string, unknown> = {}) => ({
+	$type: 'input',
+	id: name,
+	name,
+	label: name,
+	...extra,
+});
+
+test('a new config keeps a typed value, drops a removed field and starts a new one from its default', async () => {
+	const { host, form, make, render } = await mount([textField('name'), textField('note')]);
+	const first = form.container;
+	await userEvent.fill(host.querySelector<HTMLInputElement>('input[name="name"]')!, 'Ada');
+	await userEvent.fill(host.querySelector<HTMLInputElement>('input[name="note"]')!, 'Removed soon');
+
+	render(make([textField('name', { label: 'Full name' }), textField('email', { defaultValue: 'ada@example.com' })]));
+
+	await expect.poll(() => new FormController(host.querySelector('rui-form')!).container).not.toBe(first);
+	const next = new FormController(host.querySelector('rui-form')!).container;
+	expect(next?.getSnapshot().values).toEqual({ name: 'Ada', email: 'ada@example.com' });
+	await expect.poll(() => host.querySelector<HTMLInputElement>('input[name="name"]')?.value).toBe('Ada');
+	expect(host.querySelector('input[name="note"]')).toBeNull();
+	await expect.poll(() => host.querySelector<HTMLInputElement>('input[name="email"]')?.value).toBe('ada@example.com');
+});
+
 test('new default values with the same config start a fresh form', async () => {
 	const { host, form, config, render } = await mount([{ $type: 'input', id: 'name', name: 'name', label: 'Name' }], {
 		defaultValues: { name: 'A' },

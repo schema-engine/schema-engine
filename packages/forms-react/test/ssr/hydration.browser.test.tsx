@@ -160,16 +160,19 @@ describe('hydration from a snapshot', () => {
 		]);
 	});
 
-	test('a new config after hydration starts from the defaults, not from the snapshot of the first render', async () => {
+	test('a new config after hydration starts from the form it replaces, not from the snapshot of the first render', async () => {
 		const host = await serverRender();
 		vi.spyOn(console, 'error').mockImplementation(() => undefined);
 		const view = await act(async () => render(typed, { container: host, hydrate: true }));
+		fireEvent.change(host.querySelector('input')!, { target: { value: 'Edited' } });
 
 		act(() => view.rerender(typedIn(engine.validateForm({ ...config, id: 'hydration-next' }))));
 
 		expect([...host.querySelectorAll('input')].map((input) => input.value)).toEqual([
-			'Ada',
+			'Edited',
 			'row0@example.com',
+			'typed',
+			'added@example.com',
 			'',
 		]);
 	});

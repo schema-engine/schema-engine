@@ -230,7 +230,7 @@ export interface FormProviderProps<
 	 * The snapshot of a container that rendered the form elsewhere, such as the values a visitor typed before the server rendered the form again: the form starts from its values and row ids.
 	 *
 	 * @remarks
-	 * Pass the same snapshot to the server render and to the client that hydrates it, so both render the same markup, and the same `defaultValues`, which stay what the form started from and what `reset` restores: the fields that differ from them are dirty. `toHydration(container.getServerSnapshot())` is one. Only the first form instance starts from it: a new config or engine starts a form from `defaultValues`.
+	 * Pass the same snapshot to the server render and to the client that hydrates it, so both render the same markup, and the same `defaultValues`, which stay what the form started from and what `reset` restores: the fields that differ from them are dirty. `toHydration(container.getServerSnapshot())` is one. Only the first form instance starts from it: a new config or engine starts from the instance it replaces, keeping what the user changed wherever the new config still has the field.
 	 */
 	snapshot?: FormStateHydration;
 	/** React children to render inside the form context */
