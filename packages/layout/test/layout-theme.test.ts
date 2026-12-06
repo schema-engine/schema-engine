@@ -205,7 +205,7 @@ describe('createLayoutTheme', () => {
 		const theme = createLayoutTheme();
 		const brand = Symbol.for('@schema-engine/layout/theme');
 		expect(Object.getOwnPropertySymbols(theme)).toContain(brand);
-		expect(Object.keys(theme)).toEqual(['id', 'grid', 'axes', 'appearance', 'css', 'layer']);
+		expect(Object.keys(theme)).toEqual(['id', 'grid', 'axes', 'appearance', 'css']);
 		expect(JSON.stringify(theme)).not.toContain('layout/theme');
 		expect(isLayoutTheme(JSON.parse(JSON.stringify(theme)))).toBe(false);
 	});
@@ -221,7 +221,6 @@ describe('createLayoutTheme', () => {
 
 	test('the stylesheet sits in one schema-engine layer block, with no order statement', () => {
 		const theme = createLayoutTheme();
-		expect(theme.layer).toBe('schema-engine');
 		expect(theme.css.startsWith('@layer schema-engine{\n')).toBe(true);
 		expect(theme.css.endsWith('\n}')).toBe(true);
 		expect(theme.css.match(/@layer/g)).toHaveLength(1);

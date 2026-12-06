@@ -1,4 +1,5 @@
 import '@ecopages/radiant/client/install-hydrator';
+import './layer-order.css';
 import { afterEach, describe, expect, test } from 'vitest';
 import { createRoot } from '@ecopages/jsx/client';
 import type { FormConfigView } from '@schema-engine/forms';
@@ -92,8 +93,10 @@ describe('the Radiant stylesheet leaves the grid config to the theme sheet', () 
 				},
 			],
 		});
-		const [spaced, aligned] = Array.from(host.querySelectorAll<HTMLElement>('.se-fieldset'));
-		expect(getComputedStyle(spaced!).marginTop).toBe('12px');
-		expect(getComputedStyle(aligned!).columnGap).toBe('normal');
+		const spaced = host.querySelector<HTMLElement>('.se-fieldset')!;
+		expect(getComputedStyle(spaced).marginTop).toBe('12px');
+		const field = (name: string) =>
+			host.querySelector(`[name$="${name}"]`)!.closest('.se-grid-item')!.getBoundingClientRect();
+		expect(field('zip').left - field('city').right).toBe(24);
 	});
 });

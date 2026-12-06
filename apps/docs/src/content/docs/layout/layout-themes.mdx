@@ -140,12 +140,7 @@ const profile = createFormEngine({ elements, layout: theme });
 export const sameTheme = checkout.getLayout() === profile.getLayout(); // true
 ```
 
-How the stylesheet reaches the page differs by renderer, by design:
-
-- **React** hoists equal stylesheets to one `<style>` element in the head.
-- **Radiant** has no head hoisting, so each form carries an identical, self-contained copy of the stylesheet. Every form is styled before hydration, whatever the render order, streaming, caching or removal of the other forms.
-
-The stylesheet content is the same in both. A host that also wants the rules in its own head can serve `engine.getLayout().css`; the forms keep their copies, which hold the same rules.
+Both renderers render the stylesheet with each form, as a `<style>` element (Radiant inside the form, React just before it), so every form comes with an identical, self-contained copy. Every form is styled before hydration, whatever the render order, streaming, caching or removal of the other forms, and the copy comes after your own stylesheets, so the order statement of [Your rules and the theme sheet](/docs/layout/theming#your-rules-and-the-theme-sheet) places its cascade layer. React does not hoist it to the head: a stylesheet React hoists goes to the start of the head, before your order statement. A host that also wants the rules in its own head can serve `engine.getLayout().css`; the forms keep their copies, which hold the same rules.
 
 ### One static stylesheet
 
@@ -175,7 +170,7 @@ The [themed form example](/docs/examples/theming) builds its engine on one compi
 
 ## The neutral hooks
 
-The stylesheet selects three things and nothing else: `.se-grid`, `.se-grid-item` and `[data-se-theme]`. A theme that queries the container adds a fourth, `.se-grid-container`. There is no alias for another class name.
+The stylesheet selects `.se-grid`, `.se-grid-item` and `[data-se-theme]`, and the classes `gridElement` adds beside them: `se-grid-hide-<slot>` on an item hidden at a width, and `.se-subgrid` on a subgrid chain. A theme that queries the container adds `.se-grid-container`. There is no alias for another class name.
 
 | Hook                 | A renderer puts it on                                                                                                                                     |
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -275,7 +270,7 @@ In a 20rem card the grid has one column and the name field spans one; in a 40rem
 - **The forms renderers add the wrapper themselves**, around every grid: the step's, and the inner grid of each fieldset and array row, so a nested grid follows its own box. A theme that queries the window gets no wrapper and the markup it always had. A container element you write (a fieldset or a row of your own) lays out its children with `ChildGrid` of `@schema-engine/forms-react/primitives` or `@schema-engine/forms-radiant/primitives`: it renders the grid and, under a container theme, the wrapper around it; under a media theme, the grid alone.
 - **A subgrid has no wrapper.** A container with `grid: { subgrid: true }` lays its children on the tracks of the grid it sits in, so its inner grid takes `<ChildGrid subgrid>`, which renders the grid with the `se-subgrid` class and no wrapper, and its breakpoints follow the container of the grid around it. Hand-written markup puts `GRID_SUBGRID_CLASS` (`se-subgrid`) and `data-se-theme` on the item, on every box between the item and the inner grid, and on the inner `se-grid`, and never `container-type` on any of them: containment makes a box an independent formatting context, and a subgrid in one silently falls back to a single column. Keep a `<fieldset>` out of the chain, since Chromium does not make one a subgrid: use a `div` with `role="group"` and `aria-labelledby` its heading, as the renderers do. A renderer's test calls `findSubgridChainBreaks(container)` from `@schema-engine/layout/testing` to list each break in the chain, such as a box without the class; see [Write a renderer](/docs/renderer-authors/write-a-renderer#test-the-subgrid-chain).
 - **Your own markup wraps each grid**, as above, including a grid inside a grid.
-- **A grid with no wrapper is not an error.** No container matches the query, so it keeps its narrowest layout at every width.
+- **A grid with no wrapper is not an error.** No container matches the query, so it keeps its narrowest layout at every width. The one exception is `hidden`: its rules are container queries for every width, the narrowest included, so a grid with no wrapper hides no item.
 
 ### An item that is its own container
 
@@ -319,7 +314,7 @@ Every grid and item carries `data-se-theme`, so a form of theme B rendered insid
 The whole sheet sits in the theme's cascade layer ([Your rules and the theme sheet](/docs/layout/theming#your-rules-and-the-theme-sheet)), so a rule of yours that is unlayered, or in a layer listed after it, wins over the grid, item and token rules alike. Two limits follow from the cascade:
 
 - Tokens are custom properties, so they inherit. A pick made outside the embedded form still reaches it, on an axis the form does not pick, until the form picks a value that declares those tokens. A value that sets a token to `initial` (the built-in `size.default`) hands it back to the component.
-- A theme re-entered below another theme (A inside B inside A) is exact in a browser with `@scope`, which is Baseline since late 2025. A browser without it ignores that part and is right for every other nesting. In a browser with `@scope`, scope proximity outranks source order, so a zero-specificity rule such as `:where(.x)` of yours loses to a token rule on the same element. A class with any specificity still wins; prefer one.
+- A theme re-entered below another theme (A inside B inside A) is exact in a browser with `@scope`, which is Baseline since late 2025. A browser without it ignores that part and is right for every other nesting. In a browser with `@scope`, scope proximity outranks source order, so a zero-specificity rule such as `:where(.x)` in a layer listed before the theme's loses to a token rule on the same element. An unlayered rule, a rule in a later layer, or a class with any specificity still wins.
 
 ## A hand-built host
 

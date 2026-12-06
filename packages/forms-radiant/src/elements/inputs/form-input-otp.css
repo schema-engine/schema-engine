@@ -11,13 +11,14 @@
 		gap: 0.5rem;
 	}
 
-	.se-otp__slot {
-		width: 2.5rem;
-		text-align: center;
-		font-variant-numeric: tabular-nums;
-	}
-
 	.se-otp__separator {
 		opacity: 0.5;
 	}
+}
+
+/* On a Radiant UI component, so unlayered to outrank Radiant UI's components layer (see hosts.css). */
+.se-otp__slot {
+	width: 2.5rem;
+	text-align: center;
+	font-variant-numeric: tabular-nums;
 }

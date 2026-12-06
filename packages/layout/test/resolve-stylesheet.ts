@@ -8,7 +8,8 @@
  * `.se-grid` / `.se-grid-item` plus the theme attribute, `var()` with fallbacks, `initial`, and
  * custom property inheritance from a parent. Same-specificity rules apply in source order, and
  * an inline value beats the stylesheet. The `rem` threshold is read at a 16px root. A `@container se-grid`
- * query reads the width given as the container's, exactly as a `@media` query reads the viewport's.
+ * query reads the width given as the container's, exactly as a `@media` query reads the viewport's. The range
+ * queries that hide an item per slot are skipped: the browser test `host-cascade.browser.test.ts` covers them.
  */
 
 export type Kind = 'grid' | 'item';

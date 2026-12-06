@@ -62,7 +62,7 @@ describe('the layout theme in Radiant markup', () => {
 		const page = `${renderOnEngine(first)}${renderOnEngine(second)}`;
 
 		expect(first.getLayout()).toBe(second.getLayout());
-		expectSharedLayoutTheme(page, theme, false);
+		expectSharedLayoutTheme(page, theme);
 	});
 
 	test('engines on different themes keep separate ids and stylesheets', () => {

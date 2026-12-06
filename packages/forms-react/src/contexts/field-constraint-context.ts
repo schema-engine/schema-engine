@@ -6,7 +6,7 @@ import type { AppearanceSelection } from '@schema-engine/layout';
  *
  * @remarks
  * Field hosts (`FieldGroupRoot`, `useFieldHost`) read it through `useFieldAppearanceAttributes` and
- * `useFieldClassName`, so a registry component does not thread `appearance` or `className` into its
+ * `useFieldClassName` (`useFieldHost` reads `className` alone, since it writes the item classes itself), so a registry component does not thread `appearance` or `className` into its
  * host by hand. A nested element's own `FormElement` provides its own value, so a container's
  * appearance and class never reach its children's hosts.
  */

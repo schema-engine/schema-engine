@@ -25,7 +25,7 @@ export interface FormElementProps {
 
 /** The classes {@link gridElement} gives an item beyond {@link GRID_ITEM_CLASS}; see `FieldHostConfig.itemClassName`. */
 function itemClassName(layout: LayoutTheme, config: NormalizedElementConfig): string | undefined {
-	if (!('grid' in config) || !config.grid) return undefined;
+	if (!config.grid) return undefined;
 	const classes = gridElement(layout, 'item', { grid: config.grid }).className.split(' ');
 	return classes.filter((name) => name !== GRID_ITEM_CLASS).join(' ') || undefined;
 }

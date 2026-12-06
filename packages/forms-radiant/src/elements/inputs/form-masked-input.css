@@ -7,8 +7,9 @@
 	.se-masked {
 		position: relative;
 	}
+}
 
-	.se-masked__input {
-		width: 100%;
-	}
+/* On a Radiant UI component, so unlayered to outrank Radiant UI's components layer (see hosts.css). */
+.se-masked__input {
+	width: 100%;
 }

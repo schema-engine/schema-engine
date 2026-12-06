@@ -438,8 +438,8 @@ export function canonicalGridTheme(theme: NormalizedGridTheme) {
  * @remarks
  * Neutral on purpose: a domain's renderer adds this beside its own class,
  * so a step, a page section and a container of any domain share one set of rules. The stylesheet
- * keys on this class, {@link GRID_ITEM_CLASS} and `[data-se-theme]` only, with no alias for a
- * domain's own class.
+ * keys on this class, {@link GRID_ITEM_CLASS}, `[data-se-theme]` and the classes {@link gridElement} adds beside
+ * them, with no alias for a domain's own class.
  */
 export const GRID_CLASS = 'se-grid';
 
@@ -1005,7 +1005,7 @@ function emitItemEntry(
  * name written to both `grid-column` and `grid-row`, where a lone name reads as
  * that area's start and end lines. An element without a `grid` config produces
  * no inline style. `hidden` writes no property: {@link gridElement} gives the item a class per slot it hides at
- * ({@link gridHideClass}).
+ * (`se-grid-hide-<slot>`).
  * `placeSelf` is applied before the axis properties, so those win.
  *
  * `subgrid` makes the element span `1 / -1`, its parent's whole row. It is the only placement a

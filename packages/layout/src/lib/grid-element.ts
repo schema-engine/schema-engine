@@ -65,7 +65,7 @@ export interface ItemRoleConfig {
  *   grid that lays its children on the tracks of the grid around it, with no custom properties of its own.
  * - `item`: an element a grid places, with the custom properties of its `grid` config. An element that sets
  *   `grid.subgrid` also takes {@link GRID_SUBGRID_CLASS}, which its chain to the inner grid needs, and one that
- *   sets `hidden` takes a class for each slot the cascade of `hidden` hides it at ({@link gridHideClass}).
+ *   sets `hidden` takes a class for each slot the cascade of `hidden` hides it at (`se-grid-hide-<slot>`).
  * - `item-container`: an item that is also the container its own grid is measured against, so a card placed in a
  *   grid can hold a grid that follows the card's width. It carries both classes on one element.
  *

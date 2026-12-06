@@ -39,7 +39,7 @@ The token rules (the tokens an axis value sets) sit inside `:where()`, so a clas
 
 The renderer injects `theme.css` at runtime, as a `<style>` element, and the sheet sits in one cascade layer, `schema-engine`. A rule of yours on the same element wins over the theme's rules when it is unlayered, or in a layer that comes after `schema-engine`, whatever its specificity: a field whose class makes it a flex column stays one, and a button you span with `grid-column: 1 / -1` spans the row.
 
-A layer takes its place in the order where it is first named. The sheet only wraps its rules in `@layer schema-engine { ... }`, and it arrives after your stylesheets (or, server-rendered, wherever React hoists it), so name the layer in your own order statement, before any other stylesheet:
+A layer takes its place in the order where it is first named. The sheet only wraps its rules in `@layer schema-engine { ... }`, and both renderers render it with each form, after your stylesheets, so name the layer in your own order statement, before any other stylesheet:
 
 ```css title="globals.css"
 @layer theme, base, schema-engine, components, utilities;
@@ -50,7 +50,7 @@ Put it after your reset layer, so a reset's `margin: 0` does not undo the block 
 
 `createLayoutTheme({ layer })` names another layer. A nested name needs no order statement: `layer: 'components.schema-engine'` puts the sheet in a layer inside your `components` layer, which sits below the rules of `components` itself and above the layers before it. A name that is not a cascade layer name throws.
 
-Two rules of the sheet still decide on their own. An item that its `grid` config hides at a width is hidden there with `display: none !important`, so a `display` of yours cannot show it; where it shows, the sheet sets no `display` at all. A box in a subgrid chain is `display: grid` with `grid-template-columns: subgrid`, which a rule of yours can still replace, at the cost of the subgrid.
+One rule of the sheet still decides on its own: an item that its `grid` config hides at a width is hidden there with `display: none !important`, so a `display` of yours cannot show it; where it shows, the sheet sets no `display` at all. A box in a subgrid chain is `display: grid` with `grid-template-columns: subgrid`; a rule of yours can replace either, and the box then stops being a subgrid.
 
 A host override of a gap token replaces it at every width, including a width the theme ramps through `grid.responsive`: the public token is the first `var()` argument and a ramp only changes the fallback. A host that wants its own rhythm per width declares its own media queries.
 

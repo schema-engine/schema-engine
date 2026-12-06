@@ -4,18 +4,18 @@
  * @remarks
  * The theme sheet sits in the `schema-engine` cascade layer, so a host rule that is unlayered, or in a layer the
  * host lists after `schema-engine`, beats it on the same element. The form is authored once here and measured
- * the same way in both renderers. Each case loads its host stylesheet before mounting, so the renderer injects the
- * theme sheet after it, as it does in an app.
+ * the same way in both renderers. Each case appends its host stylesheet to the head before mounting, where an app's
+ * own stylesheets sit, and the renderer puts the theme sheet wherever it does in an app.
  */
 import { afterEach, describe, expect, test } from 'vitest';
 import type { FormConfigView } from '@schema-engine/forms';
 import type { ConformanceMount } from './renderer-conformance';
 
 /**
- * A 12-column step with an email field that spans the row, a phone field hidden at every width, and a submit button
- * that sets no placement, each with a host class.
+ * A 12-column step with an email field that spans the row under a loose block margin, a phone field hidden at every
+ * width, and a submit button that sets no placement, each with a host class.
  */
-export const hostCascadeForm: FormConfigView = {
+const hostCascadeForm: FormConfigView = {
 	id: 'host-cascade',
 	grid: { columns: 12 },
 	steps: [
@@ -29,7 +29,7 @@ export const hostCascadeForm: FormConfigView = {
 					name: 'email',
 					label: 'Email',
 					className: 'host-field',
-					grid: { span: 12 },
+					grid: { span: 12, marginBlockStart: 'loose' },
 				},
 				{
 					$type: 'input',
@@ -72,7 +72,7 @@ export function hostCascadeAcceptance(mount: ConformanceMount): void {
 		const render = async (hostCss: string) => {
 			stylesheet = document.createElement('style');
 			stylesheet.textContent = hostCss;
-			document.head.prepend(stylesheet);
+			document.head.append(stylesheet);
 			const view = await mount({ config: hostCascadeForm });
 			cleanup = view.cleanup;
 			const grid = view.host.querySelector<HTMLElement>('.se-grid');
@@ -97,6 +97,11 @@ export function hostCascadeAcceptance(mount: ConformanceMount): void {
 			expect(getComputedStyle(email).display).toBe('flex');
 			expect(getComputedStyle(email).rowGap).toBe('7px');
 			expect(submit.getBoundingClientRect().width).toBe(grid.getBoundingClientRect().width);
+		});
+
+		test('a reset in a layer listed before schema-engine leaves the block margin a field sets in its grid config', async () => {
+			const { email } = await render('@layer base, schema-engine, components;@layer base{*{margin:0}}');
+			expect(getComputedStyle(email).marginTop).toBe('24px');
 		});
 
 		test('a field its grid config hides stays hidden over a host rule that sets its display', async () => {

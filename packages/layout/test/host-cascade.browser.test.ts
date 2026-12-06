@@ -37,7 +37,7 @@ function make(doc: Document, tag: string, element: GridElement, className = ''):
 	return node;
 }
 
-/** A 12-column grid holding a field with a host class, an unplaced button item, and a plain child that is no item. */
+/** A 12-column grid holding a field with a host class and an unplaced button item. */
 function render(doc: Document, theme: LayoutTheme) {
 	const grid = make(doc, 'div', gridElement(theme, 'grid', { grid: { columns: 12, gap: 'none' } }));
 	const field = make(doc, 'div', gridElement(theme, 'item', { grid: { span: 12 } }), 'field');

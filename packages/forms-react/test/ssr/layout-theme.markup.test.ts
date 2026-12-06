@@ -30,14 +30,14 @@ describe('the layout theme in React markup', () => {
 		expect(html).toContain('--se-tone-accent:#f60');
 	});
 
-	test('two engines on one compiled theme carry the same data-se-theme and share one stylesheet', () => {
+	test('two engines on one compiled theme carry the same data-se-theme and the same stylesheet in each form', () => {
 		const theme = createLayoutTheme({ appearance: [...builtInAxes, tone] });
 		const first = createSsrAcceptanceEngine(theme);
 		const second = createSsrAcceptanceEngine(theme);
 		const page = renderSsrFormsOnOnePage([first, second]);
 
 		expect(first.getLayout()).toBe(second.getLayout());
-		expectSharedLayoutTheme(page, theme, true);
+		expectSharedLayoutTheme(page, theme);
 	});
 
 	test('engines on different themes keep separate ids and stylesheets', () => {
@@ -48,8 +48,8 @@ describe('the layout theme in React markup', () => {
 		expect(first.getLayout().id).not.toBe(second.getLayout().id);
 		expect(page).toContain(`data-se-theme="${first.getLayout().id}"`);
 		expect(page).toContain(`data-se-theme="${second.getLayout().id}"`);
-		expect(page).toContain(`se-layout-theme-${first.getLayout().id}`);
-		expect(page).toContain(`se-layout-theme-${second.getLayout().id}`);
+		expect(page).toContain(`data-se-theme-css="${first.getLayout().id}"`);
+		expect(page).toContain(`data-se-theme-css="${second.getLayout().id}"`);
 		expect(page).toContain(first.getLayout().css);
 		expect(page).toContain(second.getLayout().css);
 	});

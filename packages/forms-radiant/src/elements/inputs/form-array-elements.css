@@ -38,20 +38,9 @@
 		min-width: 0;
 	}
 
-	.se-form-array__remove {
-		position: absolute;
-		top: var(--space-4, 1rem);
-		right: var(--space-4, 1rem);
-		flex-shrink: 0;
-	}
-
 	.se-form-array__icon {
 		width: 1rem;
 		height: 1rem;
-	}
-
-	.se-form-array__add {
-		width: 100%;
 	}
 
 	.se-form-array__empty {
@@ -63,4 +52,16 @@
 		border: 1px dashed var(--border, currentColor);
 		border-radius: var(--radius-container, 0.5rem);
 	}
+}
+
+/* On a Radiant UI component, so unlayered to outrank Radiant UI's components layer (see hosts.css). */
+.se-form-array__remove {
+	position: absolute;
+	top: var(--space-4, 1rem);
+	right: var(--space-4, 1rem);
+	flex-shrink: 0;
+}
+
+.se-form-array__add {
+	width: 100%;
 }

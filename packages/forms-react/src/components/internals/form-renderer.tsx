@@ -30,12 +30,14 @@ import {
 import { getViewRecipe } from '@schema-engine/forms/recipes';
 import { RecipeRenderer } from './recipe-renderer.js';
 
+/**
+ * @remarks
+ * Rendered in place, just before the form, with no `precedence`, so each form carries its own copy, as in Radiant.
+ * React hoists a `precedence` stylesheet to the start of the head when no other one is there, which names the theme's
+ * cascade layer before the host's `@layer` order statement and puts it below the host's reset layer.
+ */
 function LayoutThemeStyle({ themeId, css }: { themeId: string; css: string }) {
-	return (
-		<style href={`se-layout-theme-${themeId}`} precedence="se-layout-theme" data-se-theme-css={themeId}>
-			{css}
-		</style>
-	);
+	return <style data-se-theme-css={themeId}>{css}</style>;
 }
 
 function StepFields({
@@ -156,23 +158,25 @@ function FormRendererInner<
 	layout: LayoutTheme;
 }) {
 	return (
-		<FormProvider
-			config={config}
-			defaultValues={defaultValues}
-			onSubmit={onSubmit}
-			onChange={onChange}
-			onAction={onAction}
-			onActionResults={onActionResults}
-			navigate={navigate}
-			formatIssue={formatIssue}
-		>
-			<div className={`se-form ${className}`.trim()} style={style}>
-				<LayoutThemeStyle themeId={layout.id} css={layout.css} />
-				<FormElementsRenderer config={config} layout={layout}>
-					{children}
-				</FormElementsRenderer>
-			</div>
-		</FormProvider>
+		<>
+			<LayoutThemeStyle themeId={layout.id} css={layout.css} />
+			<FormProvider
+				config={config}
+				defaultValues={defaultValues}
+				onSubmit={onSubmit}
+				onChange={onChange}
+				onAction={onAction}
+				onActionResults={onActionResults}
+				navigate={navigate}
+				formatIssue={formatIssue}
+			>
+				<div className={`se-form ${className}`.trim()} style={style}>
+					<FormElementsRenderer config={config} layout={layout}>
+						{children}
+					</FormElementsRenderer>
+				</div>
+			</FormProvider>
+		</>
 	);
 }
 

@@ -99,8 +99,7 @@ function themeIds(html: string): string[] {
  * The stylesheets in a document that carry the layout theme's rules.
  *
  * @remarks
- * Radiant marks its `style` with `data-se-theme-css`. React hoists a stylesheet by its `href` and
- * writes that back as `data-href`, dropping other attributes, so the harness reads that instead.
+ * Both renderers mark the `style` with `data-se-theme-css`.
  */
 function themeStylesheets(html: string, layout: LayoutThemeLike): string[] {
 	return Array.from(
@@ -111,7 +110,7 @@ function themeStylesheets(html: string, layout: LayoutThemeLike): string[] {
 
 /** Pattern for the opening tag of the layout theme's stylesheet, by its marker attribute. */
 function themeStylesheetOpening(layout: LayoutThemeLike): string {
-	return `<style[^>]*(?:data-se-theme-css="${layout.id}"|data-href="se-layout-theme-${layout.id}")[^>]*>`;
+	return `<style[^>]*data-se-theme-css="${layout.id}"[^>]*>`;
 }
 
 /** Each form element of a document, from its opening tag to the start of the next form. */
@@ -140,24 +139,16 @@ export function expectOneThemeOneStylesheet(html: string, layout: LayoutThemeLik
 
 /**
  * Asserts two forms of different engines on one page that share a compiled theme: both carry the
- * same `data-se-theme`, and every copy of the theme's stylesheet equals its `css`.
+ * same `data-se-theme`, and each form comes with its own copy of the theme's stylesheet, equal to its `css`, so it
+ * stays styled whatever the render order, streaming, caching or removal of the other forms.
  *
  * @param html The page holding both forms.
- * @param sharesElement Whether the renderer serves the forms one stylesheet element. React hoists
- * it by `href`, so the page holds exactly one, ahead of the first form. Radiant has no head
- * hoisting, so each form carries its own self-contained copy and stays styled whatever the render
- * order, streaming, caching or removal of the other forms.
  */
-export function expectSharedLayoutTheme(html: string, layout: LayoutThemeLike, sharesElement: boolean): void {
+export function expectSharedLayoutTheme(html: string, layout: LayoutThemeLike): void {
 	expect(new Set(themeIds(html))).toEqual(new Set([layout.id]));
 	const forms = formChunks(html);
 	expect(forms.length).toBeGreaterThan(1);
-	if (sharesElement) {
-		expect(themeStylesheets(html, layout)).toEqual([layout.css]);
-		expect(html.search(new RegExp(themeStylesheetOpening(layout)))).toBeLessThan(html.indexOf(forms[0] ?? ''));
-		return;
-	}
-	for (const form of forms) expect(themeStylesheets(form, layout)).toEqual([layout.css]);
+	expect(themeStylesheets(html, layout)).toEqual(forms.map(() => layout.css));
 }
 
 async function waitForFrameLayout(): Promise<void> {

@@ -52,7 +52,7 @@ export interface LayoutThemeOptions<
 	 * A layer name, dotted for a nested layer (`components.schema-engine`); a name that is not one, or that uses a
 	 * CSS-wide keyword, throws. Any host rule that is unlayered, or in a layer that comes later, beats the theme's
 	 * rules on the same element. A layer takes its place in the order where it is first named, and a renderer
-	 * injects the sheet at runtime, after the host's own stylesheets (or, server-rendered, wherever React hoists it),
+	 * renders the sheet with each form, after the host's own stylesheets,
 	 * so a host names the layer in its `@layer` order statement: after its reset layer, so a reset's `margin: 0` does
 	 * not undo an item's authored margins, and before its components (`@layer theme, base, schema-engine, components,
 	 * utilities;` with Tailwind). A nested name such as `components.schema-engine` needs no order statement: a layer
@@ -96,8 +96,7 @@ export interface LayoutThemeCompilerOptions {
  * Produced once by {@link createLayoutTheme}, frozen, and safe to share between consumers: engines
  * built on the same theme carry the same `data-se-theme` and the same stylesheet content.
  * A renderer puts `id` on the elements the stylesheet should reach, as `data-se-theme`, and
- * emits `css` for each form it renders: React hoists equal stylesheets to one element, while
- * Radiant inlines an identical copy per form, by design.
+ * emits `css` with each form it renders, an identical copy per form, by design.
  */
 export interface LayoutTheme<TAxes extends Record<string, string> = Record<string, string>> {
 	/** Identity of the whole theme; the value of `data-se-theme` and the scope of every rule in `css`. */
@@ -108,10 +107,8 @@ export interface LayoutTheme<TAxes extends Record<string, string> = Record<strin
 	readonly axes: Readonly<{ [A in keyof TAxes]: readonly TAxes[A][] }>;
 	/** The theme's axes as registrations: values, tokens, default and metadata. */
 	readonly appearance: AxisRegistry;
-	/** The stylesheet for grid and appearance together, scoped by `[data-se-theme="<id>"]`, in the cascade layer `layer`. */
+	/** The stylesheet for grid and appearance together, scoped by `[data-se-theme="<id>"]`, in its cascade layer. */
 	readonly css: string;
-	/** The cascade layer {@link css} sits in. */
-	readonly layer: string;
 }
 
 /** What an engine accepts as its `layout` option: a compiled theme, or options to compile one. */
@@ -206,7 +203,7 @@ export function createLayoutTheme<const TAppearance extends readonly AnyAxisRegi
 	);
 	const rules = [getGridThemeCss(grid, id), getAppearanceCss(appearance, id)].filter(Boolean).join('\n');
 	const css = `@layer ${layer}{\n${rules}\n}`;
-	const theme = { id, grid, axes: appearance.axes, appearance: appearance.registry, css, layer };
+	const theme = { id, grid, axes: appearance.axes, appearance: appearance.registry, css };
 	Object.defineProperty(theme, LAYOUT_THEME_BRAND, { value: true, enumerable: false });
 	Object.freeze(theme);
 	return theme as unknown as LayoutTheme<ResolvedAppearanceAxes<TAppearance>>;
