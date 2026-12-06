@@ -48,10 +48,11 @@ jobs:
                   github-token: ${{ github.token }}
                   version-script: pnpm run version-packages
 
-            # A push made with the workflow token starts no workflow, so the Version Packages PR would carry no CI
-            # run. A dispatch is the one event that token can start: run CI on the PR's branch so its head has checks.
+            # The PR's own pull_request run is held as `action_required` (the push came from the workflow token), so
+            # its head would carry no checks. A dispatch from that token runs unheld: run CI on the PR's branch.
+            # `pr-number` is the action's output for the PR it opened or refreshed.
             - name: Run CI on the Version Packages PR
-              if: steps.changesets.outputs.pullRequestNumber != ''
+              if: steps.changesets.outputs.pr-number != ''
               env:
                   GH_TOKEN: ${{ github.token }}
               run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref changeset-release/next
