@@ -25,51 +25,30 @@ export interface FormActionContextFormState {
 	submitCount: number;
 }
 
-interface StepTiming {
-	mountedAt: number;
-	stepId: string;
-	stepStartTime: number;
-}
-
 interface BuildFormActionContextOptions<TForm extends BuilderActionBaseContext['form']> {
 	/** What the trigger adds to the context, beside what every context has. */
 	detail?: Pick<BuilderActionBaseContext, 'changed' | 'invalid' | 'field'>;
 	config: { id?: string };
 	values: Record<string, unknown>;
 	formState: FormActionContextFormState;
-	/** The current step: its id, its position among the steps that are not skipped and how many there are. */
-	step: { id: string; position: number; total: number };
+	/**
+	 * The current step: its id, its position among the steps that are not skipped, how many there are and when it became
+	 * current (`startedAt`, a `Date.now()` timestamp).
+	 */
+	step: { id: string; position: number; total: number; startedAt: number };
 	mountedAt: number;
 	form: TForm;
 	/** The engine's `fetch`, which the context hands to actions. */
 	fetch: FormFetch;
 }
 
-const stepTimings = new WeakMap<object, StepTiming>();
-
 const countTouched = (touched: Readonly<Partial<Record<string, boolean>>>): number =>
 	Object.values(touched).filter((isTouched) => isTouched === true).length;
-
-function getStepStartTime(form: object, stepId: string, mountedAt: number, now: number): number {
-	const timing = stepTimings.get(form);
-	if (!timing || timing.mountedAt !== mountedAt) {
-		stepTimings.set(form, { mountedAt, stepId, stepStartTime: mountedAt });
-		return mountedAt;
-	}
-
-	if (timing.stepId !== stepId) {
-		timing.stepId = stepId;
-		timing.stepStartTime = now;
-	}
-
-	return timing.stepStartTime;
-}
 
 /**
  * Builds the framework-neutral action context used by form action dispatch.
  *
  * @remarks
- * Step start times are kept per form instance and reset when its current step changes.
  * `userInteractions` counts touched fields plus submissions.
  */
 export function buildFormActionContext<TForm extends BuilderActionBaseContext['form']>({
@@ -93,7 +72,8 @@ export function buildFormActionContext<TForm extends BuilderActionBaseContext['f
 		isValid: formState.isValid,
 		errors: formState.errors,
 		metadata: {
-			stepStartTime: getStepStartTime(form, step.id, mountedAt, now),
+			stepStartTime: step.startedAt,
+			stepTime: now - step.startedAt,
 			totalFormTime: now - mountedAt,
 			userInteractions: countTouched(formState.touched) + formState.submitCount,
 		},

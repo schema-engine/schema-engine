@@ -58,8 +58,14 @@ export interface BuilderActionBaseContext {
 	errors: Readonly<Record<string, FormStateError>>;
 	/** Form metadata and timing information */
 	metadata: {
-		/** Timestamp when current step started */
+		/**
+		 * When the current step became current, a `Date.now()` timestamp.
+		 *
+		 * @remarks Set when the runtime moves to the step, a reset back to the first step included; the form's first step starts when the runtime is created.
+		 */
 		stepStartTime: number;
+		/** Time spent on the current step so far (ms): the time of the dispatch minus `stepStartTime`. */
+		stepTime: number;
 		/** Total time spent in form (ms) */
 		totalFormTime: number;
 		/** Number of user interactions */

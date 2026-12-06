@@ -237,6 +237,8 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	const firstStep = config.steps[0]?.id ?? '';
 
 	let progress: StepProgress = startProgress(firstStep);
+	/** When `progress.current` became current, for the action context's step timing. */
+	let stepStartedAt = mountedAt;
 	let submission: FormSubmissionState = IDLE;
 	let navigating = false;
 	let operation: Operation | undefined;
@@ -358,9 +360,15 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		publish();
 	}
 
+	/** Replaces `progress` without publishing, restarting the step's clock when `current` changes. */
+	const replaceProgress = (next: StepProgress): void => {
+		if (next.current !== progress.current) stepStartedAt = Date.now();
+		progress = next;
+	};
+
 	const setProgress = (next: StepProgress): void => {
 		if (next === progress) return;
-		progress = next;
+		replaceProgress(next);
 		publish();
 	};
 
@@ -404,6 +412,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 				id: progress.current,
 				position: Math.max(active.indexOf(progress.current), 0),
 				total: active.length,
+				startedAt: stepStartedAt,
 			},
 			mountedAt,
 			form,
@@ -967,7 +976,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		triggerAbort.abort();
 		triggerAbort = new AbortController();
 		submission = IDLE;
-		progress = startProgress(firstStep);
+		replaceProgress(startProgress(firstStep));
 		void dispatchTrigger('form_reset');
 	}
 
