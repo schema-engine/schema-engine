@@ -85,10 +85,11 @@ function FormElementsRenderer<
 	layout: LayoutTheme;
 	children?: React.ReactNode;
 }) {
-	const { current } = useFormWizard();
+	const { current, steps: states } = useFormWizard();
 	const engineContext = useOptionalFormEngine<TElements, TRecipes, TActions, TOutputs>();
 	const recipe = engineContext ? getViewRecipe(engineContext.engine, config) : undefined;
-	const steps = getRenderableSteps(config, current, recipe);
+	const skipped = new Set(states.filter((state) => state.skipped).map((state) => state.id));
+	const steps = getRenderableSteps(config, current, recipe).filter((step) => !skipped.has(step.id));
 
 	if (steps.length === 0) return null;
 

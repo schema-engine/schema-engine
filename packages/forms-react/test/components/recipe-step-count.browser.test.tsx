@@ -45,6 +45,19 @@ describe('a single-step recipe shows every step on one page', () => {
 		expect(onSubmit.mock.calls[0]?.[0]).toEqual({ email: 'a@b.c', street: 'Main 1' });
 	});
 
+	test('a card leaves out a skipped step, so its shell keeps one gap between the steps it shows', () => {
+		const skippedUnlessMore = {
+			id: 'extra',
+			title: 'Extra',
+			constraints: [{ $type: 'show', field: 'email', operator: 'equals', value: 'more' }],
+			elements: [{ $type: 'input', id: 'note', name: 'note', label: 'Note' }],
+		};
+		const { container } = renderForm({ $type: 'card' }, [contact, skippedUnlessMore, address]);
+
+		expect(container.querySelectorAll('.se-form-step')).toHaveLength(2);
+		expect(container.querySelector('[data-se-step="extra"]')).toBeNull();
+	});
+
 	test('a card with one step keeps the step title in its header', () => {
 		renderForm({ $type: 'card' }, [contact]);
 
