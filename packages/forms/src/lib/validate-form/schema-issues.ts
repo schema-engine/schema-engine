@@ -1,5 +1,5 @@
 import type { StandardSchemaIssue } from '@schema-engine/registry';
-import { issueAt, type FormValidationIssue, type Path } from './issues.js';
+import { isRecord, issueAt, type FormValidationIssue, type Path } from './issues.js';
 
 /** A schema issue's path as plain keys, with each path segment flattened to its key. */
 export function schemaIssuePath(path: StandardSchemaIssue['path']): PropertyKey[] {
@@ -24,6 +24,7 @@ interface SchemaIssueDetails {
 	format?: unknown;
 	pattern?: unknown;
 	keys?: unknown;
+	params?: unknown;
 }
 
 function issueKeys(details: SchemaIssueDetails): PropertyKey[] {
@@ -100,9 +101,17 @@ const PARAM_NAMES = [
 	'keys',
 ] as const satisfies ReadonlyArray<keyof SchemaIssueDetails>;
 
-/** The code a schema issue carries and the details that code reports, left out when there is no code. */
+/**
+ * The code a schema issue carries and the details that code reports, left out when there is no code.
+ *
+ * @remarks An issue of forms' own (a `forms/` code) keeps the `params` it was written with; any other schema's
+ * `params` are not read, so a refinement of a host's schema reports only the details its code names.
+ */
 function issueCode(details: SchemaIssueDetails): Pick<FormValidationIssue, 'code' | 'params'> {
 	if (typeof details.code !== 'string') return {};
+	if (details.code.startsWith('forms/') && isRecord(details.params)) {
+		return { code: details.code, params: details.params };
+	}
 	const params: Record<string, unknown> = {};
 	for (const name of PARAM_NAMES) {
 		if (details[name] !== undefined) params[name] = details[name];

@@ -6,7 +6,7 @@ import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { AnyRecipeRegistration } from '../../types/registration.js';
 import { logger } from '../logger.js';
 import type { AppearanceScope } from '../resolve-appearance.js';
-import { issueAt, isTaggedConfig, type FormValidationIssue } from './issues.js';
+import { codedIssue, isTaggedConfig, type FormConfigIssue, type FormValidationIssue } from './issues.js';
 import type { ValidateFormOptions } from './options.js';
 import { fromSchemaIssues } from './schema-issues.js';
 
@@ -41,6 +41,28 @@ function recipeLookup(
 }
 
 /**
+ * Why a recipe does not take the form's number of steps, or `undefined` when it does.
+ *
+ * @remarks A schema issue, with the code and params `fromSchemaIssues` keeps for a `forms/` code.
+ */
+function stepCountIssue(recipe: AnyRecipeRegistration, steps: number): StandardSchemaIssue | undefined {
+	const message =
+		recipe.kind === 'single-step' && steps !== 1
+			? `Recipe '${recipe.$type}' is single-step only (kind: 'single-step') but the form has ${steps} steps.`
+			: recipe.kind === 'wizard' && steps < 2
+				? `Recipe '${recipe.$type}' requires at least 2 steps (kind: 'wizard') but the form has ${steps} step(s).`
+				: undefined;
+	if (message === undefined) return undefined;
+	const issue: StandardSchemaIssue & FormConfigIssue = {
+		path: ['$type'],
+		message,
+		code: 'forms/recipe-step-count',
+		params: { recipe: recipe.$type, kind: recipe.kind, steps },
+	};
+	return issue;
+}
+
+/**
  * The schema of a view: the recipe's kind against the number of steps, then the view as `resolveRecipeView` resolves it.
  *
  * @remarks
@@ -50,18 +72,8 @@ function recipeLookup(
 function viewSchema(recipe: AnyRecipeRegistration, stepCount: number, appearance: AppearanceScope): StandardSchemaV1 {
 	return standardSchema((value) => {
 		const issues: StandardSchemaIssue[] = [];
-		if (recipe.kind === 'single-step' && stepCount !== 1) {
-			issues.push({
-				path: ['$type'],
-				message: `Recipe '${recipe.$type}' is single-step only (kind: 'single-step') but the form has ${stepCount} steps.`,
-			});
-		}
-		if (recipe.kind === 'wizard' && stepCount < 2) {
-			issues.push({
-				path: ['$type'],
-				message: `Recipe '${recipe.$type}' requires at least 2 steps (kind: 'wizard') but the form has ${stepCount} step(s).`,
-			});
-		}
+		const stepCountMismatch = stepCountIssue(recipe, stepCount);
+		if (stepCountMismatch) issues.push(stepCountMismatch);
 		const resolved = resolveRecipeView(recipe, value as RecipeViewInput, appearance);
 		issues.push(...resolved.issues, ...(resolved.schemaIssues ?? []));
 		return issues.length > 0 ? { issues } : { value: resolved.view };
@@ -78,7 +90,9 @@ export function parseView(
 	const stepCount = form.stepCount;
 	let view = authored;
 	if (!view) {
-		if (stepCount === 0) return { issues: [issueAt(['steps'], 'Form must have at least one step.')] };
+		if (stepCount === 0) {
+			return { issues: [codedIssue(['steps'], 'Form must have at least one step.', 'forms/no-steps', {})] };
+		}
 		if (stepCount < 2) return { issues: [] };
 		const defaultRecipe = options.defaultWizardRecipe ?? DEFAULT_WIZARD_RECIPE;
 		if (!recipes.get(defaultRecipe)) {

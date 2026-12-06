@@ -316,7 +316,14 @@ describe('ValidationRegistry', () => {
 			});
 			expect(registry.check({ $type: 'faulty' })).toEqual({
 				ok: false,
-				issues: [{ path: ['$type'], message: expect.stringMatching(/could not be built: no good/) }],
+				issues: [
+					{
+						path: ['$type'],
+						message: expect.stringMatching(/could not be built: no good/),
+						code: 'forms/rule-not-built',
+						params: { type: 'faulty', reason: 'no good' },
+					},
+				],
 			});
 		});
 

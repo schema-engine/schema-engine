@@ -373,7 +373,8 @@ about the whole form has the path `[]`.
   relative to the thing they checked; forms lays them under that thing's location.
 - **Schema issues.** One a schema reported also carries `code` and `params` (Zod's `too_small`, `minimum`,
   `values` and so on), so an editor can localize a diagnostic without parsing the English `message`. The
-  engine's own checks have neither. A failed union is reported at the key that failed in the branch the
+  engine's own checks carry a stable `forms/` code and the offending data as `params` (`FormConfigIssue`),
+  but for the grid and appearance checks, which have none yet. A failed union is reported at the key that failed in the branch the
   value was closest to, or at the union when no branch is clearly closest.
 - **Ids are decoration.** The `error.message` lines name the id of each element, step or action the path
   passes; `issue.path` and `issue.message` never do.
