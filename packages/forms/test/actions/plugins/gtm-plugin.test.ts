@@ -54,6 +54,7 @@ function createGTMContext(
 	context.totalSteps = 3;
 	context.metadata = {
 		stepStartTime: Date.now(),
+		stepTime: 2000,
 		totalFormTime: 5000,
 		userInteractions: 10,
 	};

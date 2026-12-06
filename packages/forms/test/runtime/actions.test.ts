@@ -135,6 +135,69 @@ describe('the action context', () => {
 		expect(runtime.getSnapshot().submission).toEqual({ status: 'success', failures: [], submitCount: 1 });
 	});
 
+	test('times the current step from when the step was entered, not from when an action first reads it', async () => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		try {
+			vi.setSystemTime(1_000);
+			const seen: Seen[] = [];
+			const engine = createFormEngine({
+				actions: [
+					{
+						$type: 'record',
+						schema: z.object({}),
+						metadata: { name: 'Record' },
+						execute: async (context: Seen) => {
+							seen.push(context);
+							return { success: true };
+						},
+					},
+				],
+			});
+			const runtime = createFormRuntime({
+				engine,
+				config: engine.validateForm({
+					id: 'timed',
+					steps: [
+						{ id: 'one', title: 'One', elements: [] },
+						{ id: 'two', title: 'Two', elements: [] },
+					],
+					actions: [record('timing', ['form_submit_start', 'form_reset'])],
+				}),
+				host: { focus: vi.fn() },
+			});
+			runtime.mount();
+
+			vi.setSystemTime(4_000);
+			expect(await runtime.next()).toBe('moved');
+			vi.setSystemTime(9_000);
+			await runtime.submit();
+			vi.setSystemTime(12_000);
+			runtime.container.reset();
+			await vi.waitFor(() => expect(seen).toHaveLength(2));
+
+			expect(seen.map(({ trigger, stepId, metadata }) => ({ trigger, stepId, ...metadata }))).toEqual([
+				{
+					trigger: 'form_submit_start',
+					stepId: 'two',
+					stepStartTime: 4_000,
+					stepTime: 5_000,
+					totalFormTime: 8_000,
+					userInteractions: 0,
+				},
+				{
+					trigger: 'form_reset',
+					stepId: 'one',
+					stepStartTime: 12_000,
+					stepTime: 0,
+					totalFormTime: 11_000,
+					userInteractions: 0,
+				},
+			]);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	test('a reset by a submit action does not abort the submit actions in flight', async () => {
 		const { runtime, seen } = setup(
 			[[record('reset', ['form_submit_success']), record('notify', ['form_submit_success'])]],

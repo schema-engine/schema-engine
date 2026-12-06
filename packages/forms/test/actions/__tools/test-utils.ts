@@ -30,6 +30,7 @@ export function createMockBuilderContext<TConfig = unknown>(
 		formData: { field1: 'value1' },
 		metadata: {
 			stepStartTime: Date.now(),
+			stepTime: 500,
 			totalFormTime: 1000,
 			userInteractions: 5,
 		},
