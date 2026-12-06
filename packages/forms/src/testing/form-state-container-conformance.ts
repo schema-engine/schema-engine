@@ -2887,9 +2887,9 @@ const cases: FormStateContainerCase[] = [
 					{ path: 'copy.__proto__', reason: 'reserved-segment' },
 				],
 			});
-			assertEqual(await store.submit({ strict: true, values: { copy: { constructor: 'y' } } }), {
+			assertEqual(await store.submit({ strict: true, values: { copy: { a: { prototype: 'y' } } } }), {
 				outcome: 'invalid',
-				refused: [{ path: 'copy.constructor', reason: 'reserved-segment' }],
+				refused: [{ path: 'copy.a.prototype', reason: 'reserved-segment' }],
 			});
 
 			const plain = await store.submit({ values: posted });
