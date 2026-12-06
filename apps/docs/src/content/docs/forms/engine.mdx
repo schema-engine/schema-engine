@@ -358,7 +358,7 @@ An issue forms finds itself has a stable `forms/` code with the offending data a
 
 `{ strict: true }` refuses what is otherwise only a warning: a constraint whose `field` resolves to no field the form declares. Without it the console warns once per form, since a host may render that field itself ([Constraints](/docs/forms/constraints)); a server that publishes authored forms turns it on. A form the engine already normalized is checked too.
 
-Ids are unique where a host keys something by them: step ids among the steps, element ids across the whole form (every step, inside groups and rows too, since an element's `id` is its control's HTML id and focus, analytics and translations are keyed by it), and rule ids among the rules of one element. A step and an element may share an id, and two elements may reuse a rule id. The issue is at the second occurrence.
+Ids are unique where a host keys something by them: step ids among the steps, element ids across the whole form (every step, inside groups and rows too, since an element's `id` is the base of its control's HTML id and focus, analytics and translations are keyed by the authored id, in a row as anywhere else), and rule ids among the rules of one element. A step and an element may share an id, and two elements may reuse a rule id. The issue is at the second occurrence.
 
 A malformed form envelope (its own shape, such as `steps` not being an array) stops the deeper checks and is reported alone. An unrecognized key is reported at the key itself, for example `['view', 'shell', 'bogus']`.
 

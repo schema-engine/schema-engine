@@ -93,7 +93,8 @@ export function stepStructureIssues(
  * The elements whose `id` an earlier element of the form already has, in any step and at any depth.
  *
  * @remarks
- * An element's `id` is its control's HTML id, and a host keys focus, analytics and translations by it, so two
+ * An element's `id` is the base of its control's HTML id (a row child's gets the row's suffix), and a host keys
+ * focus, analytics and translations by the authored one, so two
  * elements with one id would merge. A step id is another namespace (step ids are checked by
  * {@link stepStructureIssues}), so a step and an element may share one.
  */

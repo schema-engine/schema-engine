@@ -42,7 +42,11 @@ function checkElementRules(
 	const rules: unknown[] = [];
 	const ids = new Set<string>();
 	for (const [index, rule] of item.rules.entries()) {
-		if (typeof rule === 'object' && rule !== null && 'id' in rule && typeof rule.id === 'string') {
+		if (typeof rule !== 'object' || rule === null || !('$type' in rule) || typeof rule.$type !== 'string') {
+			rules.push(rule);
+			continue;
+		}
+		if ('id' in rule && typeof rule.id === 'string' && rule.id.length > 0) {
 			if (ids.has(rule.id)) {
 				issues.push(
 					issueAt(
@@ -52,10 +56,6 @@ function checkElementRules(
 				);
 			}
 			ids.add(rule.id);
-		}
-		if (typeof rule !== 'object' || rule === null || !('$type' in rule) || typeof rule.$type !== 'string') {
-			rules.push(rule);
-			continue;
 		}
 		const checked = checkRule(rule as { $type: string });
 		if (checked.ok) {
