@@ -177,7 +177,8 @@ function ComboboxList({
 	className?: string;
 	children?: (item: unknown) => React.ReactNode;
 }) {
-	const { items, multiple, value, onValueChange, itemToStringValue, setOpen } = useComboboxContext();
+	const { items, multiple, value, onValueChange, itemToStringValue, itemToStringLabel, setOpen } =
+		useComboboxContext();
 	const selectedValues = multiple
 		? ((value as unknown[]) ?? []).map((item) => (itemToStringValue ? itemToStringValue(item) : String(item)))
 		: [];
@@ -208,7 +209,7 @@ function ComboboxList({
 							}
 						}}
 					>
-						{children ? children(item) : itemKey}
+						{children ? children(item) : (itemToStringLabel?.(item) ?? itemKey)}
 						{isSelected ? <Check className="ml-auto size-4" /> : null}
 					</CommandItem>
 				);
