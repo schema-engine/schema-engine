@@ -1,4 +1,4 @@
-import { StrictMode, useState, type ReactNode } from 'react';
+import { StrictMode, useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { describe, expect, test, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
@@ -71,6 +71,24 @@ function FocusButtons() {
 		<button type="button" onClick={() => setFocus('topics')}>
 			Focus topics
 		</button>
+	);
+}
+
+/** Moves focus to the field `topics` from its mount effect, which runs before the form's. */
+function FocusOnMount() {
+	const { setFocus } = useFormContext();
+	useEffect(() => setFocus('topics'), [setFocus]);
+	return null;
+}
+
+/** A field whose control takes focus while it mounts. */
+function AutoFocusedRival() {
+	const { focusProps, fieldProps } = useFormField({ $type: 'input', name: 'rival', id: 'rival' });
+	return (
+		<div {...focusProps}>
+			{/* oxlint-disable-next-line jsx-a11y/no-autofocus -- the case under test */}
+			<input aria-label="Rival" autoFocus {...fieldProps} />
+		</div>
 	);
 }
 
@@ -279,6 +297,18 @@ describe('the source of a focus', () => {
 		expect(events).toEqual([{ type: 'focus', path: 'topics', source: 'program' }]);
 	});
 
+	test('is the program when a component sets focus in its mount effect, before the form listens', async () => {
+		const { events } = mount(
+			<>
+				<Cluster />
+				<FocusOnMount />
+			</>,
+		);
+
+		expect(screen.getByLabelText('First')).toHaveFocus();
+		expect(events).toEqual([{ type: 'focus', path: 'topics', source: 'program' }]);
+	});
+
 	test('a value typed in a visit is a commit when the user leaves', async () => {
 		const { container, events } = mount();
 
@@ -346,6 +376,36 @@ describe('a field whose row moved while the user was in it', () => {
 			{ type: 'commit', path: 'contacts.0.email', value: 'b@b.bb', previous: 'b@b.b', source: 'user' },
 		]);
 		expect(container.getSnapshot().touched).toEqual({ 'contacts.0.email': true });
+	});
+
+	test('is left by the path its row has when it blurs before React commits the move', async () => {
+		const container = createTestContainer({
+			defaults: { contacts: [{ email: 'a@a.a' }, { email: 'b@b.b' }] },
+			elements: [
+				engine.validateElement({
+					$type: 'arrayElements',
+					name: 'contacts',
+					elements: [{ $type: 'input', name: 'email' }],
+				}),
+			],
+		});
+		const blur = vi.spyOn(container, 'blur');
+		render(
+			<ContainerHarness container={container}>
+				<Contacts />
+				<Outside />
+			</ContainerHarness>,
+		);
+
+		await userEvent.click(screen.getByLabelText('contacts.0.email'));
+		await act(async () => {
+			container.fieldArray('contacts').move(0, 1);
+			screen.getByLabelText('Outside').focus();
+		});
+
+		expect(blur.mock.calls).toEqual([['contacts.1.email']]);
+		expect(container.getFocusedPath()).toBeUndefined();
+		expect(container.getSnapshot().touched).toEqual({ 'contacts.1.email': true });
 	});
 });
 
@@ -1063,6 +1123,42 @@ describe('a field that unmounts in the middle of a visit', () => {
 		expect(verdicts).toHaveLength(1);
 		await expect(verdicts[0]).resolves.toBe(false);
 		expect(container.getSnapshot().values.email).toBe('not an address');
+	});
+
+	test('is left as a field that is gone when another field takes focus in the commit that removed it: its native validity is reported and its application is not told', async () => {
+		const container = createTestContainer({
+			defaults: { email: '', rival: '' },
+			elements: [
+				{ $type: 'input', name: 'email', id: 'email' },
+				{ $type: 'input', name: 'rival', id: 'rival' },
+			],
+		});
+		const onBlur = vi.fn();
+		const verdicts: Array<Promise<boolean>> = [];
+		container.subscribeFieldEvents((event) => {
+			if (event.type === 'commit') verdicts.push(container.checkValidity(['email']));
+		});
+		function Email() {
+			const { focusProps, fieldProps } = useFormField({ $type: 'input', name: 'email', id: 'email' }, { onBlur });
+			return (
+				<div {...focusProps}>
+					<input aria-label="Email" type="email" {...fieldProps} />
+				</div>
+			);
+		}
+		const tree = (email: boolean) => (
+			<ContainerHarness container={container}>{email ? <Email /> : <AutoFocusedRival />}</ContainerHarness>
+		);
+		const view = render(tree(true));
+
+		await userEvent.type(screen.getByLabelText('Email'), 'not an address');
+		await act(async () => view.rerender(tree(false)));
+
+		expect(screen.getByLabelText('Rival')).toHaveFocus();
+		expect(container.getFocusedPath()).toBe('rival');
+		expect(onBlur).not.toHaveBeenCalled();
+		expect(verdicts).toHaveLength(1);
+		await expect(verdicts[0]).resolves.toBe(false);
 	});
 
 	test('is not a leave when the field mounts again in the commit that unmounted it, as StrictMode and a move with its row do, and is one when it does not', async () => {

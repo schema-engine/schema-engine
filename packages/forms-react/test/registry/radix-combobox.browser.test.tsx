@@ -74,6 +74,15 @@ describe('the Radix combobox', () => {
 		expect(onSubmit.mock.calls[0]?.[0]).toEqual({ flavour: 2 });
 	});
 
+	test('names each option by its label and describes it by its description', async () => {
+		renderCombobox(vi.fn(), { options: [{ ...stars[0], description: 'The least' }, stars[1]] });
+
+		await userEvent.click(screen.getByRole('combobox'));
+
+		expect(await screen.findByRole('option', { name: 'One star', description: 'The least' })).toBeVisible();
+		expect(screen.getByRole('option', { name: 'Two stars' })).not.toHaveAccessibleDescription();
+	});
+
 	test('read-only, it stays closed and focusable, says so and submits the value it holds', async () => {
 		const onSubmit = renderCombobox(vi.fn(), { readOnly: true }, { flavour: 1 });
 		const trigger = screen.getByRole('combobox');
