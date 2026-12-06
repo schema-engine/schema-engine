@@ -44,7 +44,7 @@ function addArrayInitialValues(
 	ssrRowIds?: readonly string[];
 	initialFormValues: Record<string, unknown>;
 } {
-	const path = 'name' in config ? config.name : '';
+	const path = config.name ?? '';
 	return {
 		...config,
 		ssrRowIds: rowIds?.[path],

@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import * as z from 'zod/mini';
-import { createFormEngine, defineInput, defineStatic, BaseFieldSchema } from '@schema-engine/forms';
+import { createFormEngine, defineInput, defineStatic, BaseFieldSchema, BaseStaticSchema } from '@schema-engine/forms';
 import { fieldText, useFormField } from '@schema-engine/forms-react/hooks';
 
 const TextSchema = z.extend(BaseFieldSchema, { $type: z.literal('text') });
@@ -40,7 +40,7 @@ function RatingField(config: z.output<typeof RatingSchema>) {
 	);
 }
 
-const SubmitSchema = z.extend(BaseFieldSchema, { $type: z.literal('submit') });
+const SubmitSchema = z.extend(BaseStaticSchema, { $type: z.literal('submit') });
 
 function SubmitButton(config: z.output<typeof SubmitSchema>) {
 	return <button type="submit">{config.label}</button>;

@@ -55,7 +55,7 @@ A recipe written by hand states its `schema` and `slots` and may leave out `slot
 
 ## A renderer in one file
 
-This renderer draws a text field for each element of the first step, the issue of each field and a submit button, in the DOM. It does five things, and every renderer does the same five:
+This renderer draws a text field for each named element of the first step, the issue of each field and a submit button, in the DOM. It does five things, and every renderer does the same five:
 
 1. **Create the runtime** with the engine, the config and a `host`. The host is the part only the renderer can do: here, focusing the first control with an error.
 2. **Draw the elements** from `config.steps`. A real renderer looks each `$type` up in the engine and calls its `render`.
@@ -73,7 +73,7 @@ import {
 import { issueText } from '@schema-engine/forms/state-container';
 
 /**
- * Draws the first step of a form into `root`: a text field and an error for each element, and a submit button.
+ * Draws the first step of a form into `root`: a text field and an error for each named element, and a submit button.
  *
  * @returns Stops the form: the runtime revokes any command in flight, and the markup is removed.
  *
@@ -123,18 +123,20 @@ export function renderForm(
 	const errors = new Map<string, HTMLElement>();
 
 	for (const element of config.steps[0]?.elements ?? []) {
+		const { name } = element;
+		if (!name) continue;
 		const label = document.createElement('label');
 		const control = document.createElement('input');
-		control.name = element.name;
-		control.addEventListener('input', () => container.setValue(element.name, control.value));
-		control.addEventListener('focus', () => container.focus(element.name, { source: moving ? 'program' : 'user' }));
+		control.name = name;
+		control.addEventListener('input', () => container.setValue(name, control.value));
+		control.addEventListener('focus', () => container.focus(name, { source: moving ? 'program' : 'user' }));
 		control.addEventListener('blur', (event) => {
-			if (!windowBlur(event)) container.blur(element.name);
+			if (!windowBlur(event)) container.blur(name);
 		});
 		const error = document.createElement('p');
 		error.role = 'alert';
-		errors.set(element.name, error);
-		label.append(element.label ?? element.name, control);
+		errors.set(name, error);
+		label.append(element.label ?? name, control);
 		form.append(label, error);
 	}
 

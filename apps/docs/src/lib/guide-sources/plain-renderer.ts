@@ -7,7 +7,7 @@ import {
 import { issueText } from '@schema-engine/forms/state-container';
 
 /**
- * Draws the first step of a form into `root`: a text field and an error for each element, and a submit button.
+ * Draws the first step of a form into `root`: a text field and an error for each named element, and a submit button.
  *
  * @returns Stops the form: the runtime revokes any command in flight, and the markup is removed.
  *
@@ -57,18 +57,20 @@ export function renderForm(
 	const errors = new Map<string, HTMLElement>();
 
 	for (const element of config.steps[0]?.elements ?? []) {
+		const { name } = element;
+		if (!name) continue;
 		const label = document.createElement('label');
 		const control = document.createElement('input');
-		control.name = element.name;
-		control.addEventListener('input', () => container.setValue(element.name, control.value));
-		control.addEventListener('focus', () => container.focus(element.name, { source: moving ? 'program' : 'user' }));
+		control.name = name;
+		control.addEventListener('input', () => container.setValue(name, control.value));
+		control.addEventListener('focus', () => container.focus(name, { source: moving ? 'program' : 'user' }));
 		control.addEventListener('blur', (event) => {
-			if (!windowBlur(event)) container.blur(element.name);
+			if (!windowBlur(event)) container.blur(name);
 		});
 		const error = document.createElement('p');
 		error.role = 'alert';
-		errors.set(element.name, error);
-		label.append(element.label ?? element.name, control);
+		errors.set(name, error);
+		label.append(element.label ?? name, control);
 		form.append(label, error);
 	}
 
