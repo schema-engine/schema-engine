@@ -10,6 +10,7 @@ import {
 	FormActionsConfigSchema,
 	StepHeaderConfigSchema,
 	WizardActionsConfigSchema,
+	stepHeaderContent,
 } from '@/recipes/slot-schemas';
 import { buildViewModel, createViewNavigation, getSlotConfig, projectViewSteps } from '@/recipes/view-model';
 import type { FormStepState } from '@/engine/step-machine';
@@ -51,8 +52,16 @@ describe('defineRecipeSpec', () => {
 	});
 
 	test('omits empty shell slots from the view schema', () => {
-		expect(wizardSpec.slots).toEqual(['header', 'progress', 'actions']);
-		expect(accepts(wizardSpec.schema, { $type: 'wizard', shell: {} })).toBe(false);
+		const bare = builtInRecipeSpecs['bare-controls'];
+		expect(bare.slots).toEqual(['actions']);
+		expect(accepts(bare.schema, { $type: 'bare-controls', shell: {} })).toBe(false);
+	});
+
+	test('the wizard takes the shell appearance a card takes', () => {
+		const shell = { appearance: { size: 'compact', surface: 'flat' } };
+		expect(accepts(cardSpec.schema, { $type: 'card', shell })).toBe(true);
+		expect(accepts(wizardSpec.schema, { $type: 'wizard', shell })).toBe(true);
+		expect(wizardSpec.appearanceAxes).toEqual(cardSpec.appearanceAxes);
 	});
 });
 
@@ -120,6 +129,39 @@ describe('built-in recipe specs', () => {
 				shell: { showSeparator: false },
 			}),
 		).toBe(true);
+	});
+});
+
+describe('stepHeaderContent', () => {
+	const header = {
+		fallbackToFormTitle: true,
+		showStepCounter: true,
+		labels: { stepCounter: 'Step {current} of {total}' },
+	};
+	const form = { title: 'Sign up', description: 'About you' };
+	const step = { title: 'Contact', description: 'How to reach you', index: 0, total: 2 };
+
+	test('a single-step recipe showing several steps names the form, with no counter', () => {
+		expect(stepHeaderContent(header, { kind: 'single-step', form, step })).toEqual({
+			title: 'Sign up',
+			description: 'About you',
+		});
+	});
+
+	test('a single-step recipe showing one step names that step', () => {
+		expect(stepHeaderContent(header, { kind: 'single-step', form, step: { ...step, total: 1 } })).toEqual({
+			title: 'Contact',
+			description: 'How to reach you',
+			counter: 'Step 1 of 1',
+		});
+	});
+
+	test('a wizard names the current step and counts it, even when it is the only one', () => {
+		expect(stepHeaderContent(header, { kind: 'wizard', form, step: { ...step, total: 1 } })).toEqual({
+			title: 'Contact',
+			description: 'How to reach you',
+			counter: 'Step 1 of 1',
+		});
 	});
 });
 

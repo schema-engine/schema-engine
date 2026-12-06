@@ -54,10 +54,6 @@ export function RecipeRenderer({
 	const layout = engine.getLayout();
 	const viewConfig = (config.view as Record<string, unknown> | undefined) ?? {};
 	const meta = createFormMeta(config);
-	const slotContext = (slot: Exclude<RecipeSlot, 'shell'>) => ({
-		meta,
-		slotConfig: viewConfig[slot] as Record<string, unknown> | undefined,
-	});
 	const isWizard = recipe?.kind === 'wizard';
 
 	const content = (
@@ -111,6 +107,11 @@ export function RecipeRenderer({
 
 	const adapter = recipe.render as RadiantRecipeAdapterPayload;
 	if (!adapter?.slots) throw new Error(`Recipe '${recipe.$type}' is missing a Radiant adapter payload.`);
+	const slotContext = (slot: Exclude<RecipeSlot, 'shell'>) => ({
+		meta,
+		kind: recipe.kind,
+		slotConfig: viewConfig[slot] as Record<string, unknown> | undefined,
+	});
 	const slots = {
 		header: adapter.slots.header?.(slotContext('header')),
 		progress: adapter.slots.progress?.(slotContext('progress')),

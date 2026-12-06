@@ -1,5 +1,6 @@
 import * as z from 'zod/mini';
 import { AppearanceConfigSchema } from '@schema-engine/layout';
+import type { RecipeKind } from './protocol.js';
 
 /**
  * Appearance pick for a slot that declares axes in its spec's `appearanceAxes`.
@@ -134,4 +135,36 @@ export type FormActionsConfig = z.infer<typeof FormActionsConfigSchema>;
  */
 export function formatStepLabel(template: string, current: number, total: number): string {
 	return template.replaceAll('{current}', String(current)).replaceAll('{total}', String(total));
+}
+
+/**
+ * What a step header shows: the active step's title (else the form's, with `fallbackToFormTitle`), the step's
+ * description (else the form's) and, with `showStepCounter`, the counter.
+ *
+ * @param step - The active step, with its position among the steps that are not skipped (`index` from 0) and their number
+ *
+ * @remarks
+ * A single-step recipe shows every step on one page, so when more than one is shown the header names the form, by its
+ * title and description, and shows no counter.
+ */
+export function stepHeaderContent(
+	config: Pick<StepHeaderConfig, 'fallbackToFormTitle' | 'showStepCounter' | 'labels'>,
+	{
+		kind,
+		form,
+		step,
+	}: {
+		kind: RecipeKind;
+		form: { title?: string; description?: string };
+		step: { title?: string; description?: string; index: number; total: number };
+	},
+): { title?: string; description?: string; counter?: string } {
+	if (kind === 'single-step' && step.total > 1) return { title: form.title, description: form.description };
+	return {
+		title: step.title || (config.fallbackToFormTitle ? form.title : undefined),
+		description: step.description || form.description,
+		counter: config.showStepCounter
+			? formatStepLabel(config.labels.stepCounter, step.index + 1, step.total)
+			: undefined,
+	};
 }

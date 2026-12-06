@@ -18,7 +18,7 @@ describe('the forms recipe protocol', () => {
 	});
 
 	test('lists the slots of a spec in protocol order', () => {
-		expect(wizardSpec.slots).toEqual(['header', 'progress', 'actions']);
+		expect(wizardSpec.slots).toEqual(['shell', 'header', 'progress', 'actions']);
 		expect(cardSpec.slots[0]).toBe('shell');
 
 		const reversed = defineRecipeSpec({

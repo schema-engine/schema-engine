@@ -6,7 +6,7 @@ import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { AnyRecipeRegistration } from '../../types/registration.js';
 import { logger } from '../logger.js';
 import type { AppearanceScope } from '../resolve-appearance.js';
-import { codedIssue, isTaggedConfig, type FormConfigIssue, type FormValidationIssue } from './issues.js';
+import { codedIssue, isTaggedConfig, type FormValidationIssue } from './issues.js';
 import type { ValidateFormOptions } from './options.js';
 import { fromSchemaIssues } from './schema-issues.js';
 
@@ -28,54 +28,31 @@ const warnedMissingWizardRecipe = new WeakMap<object, Set<string>>();
  */
 function recipeLookup(
 	recipes: ValidateFormOptions['recipes'],
-	stepCount: number,
 	appearance: AppearanceScope,
 ): NodeLookup<{ schema: StandardSchemaV1 }> {
 	return {
 		get(type) {
 			const recipe = recipes.get(type);
-			return recipe && { schema: viewSchema(recipe, stepCount, appearance) };
+			return recipe && { schema: viewSchema(recipe, appearance) };
 		},
 		hint: recipes.hint,
 	};
 }
 
 /**
- * Why a recipe does not take the form's number of steps, or `undefined` when it does.
- *
- * @remarks A schema issue, with the code and params `fromSchemaIssues` keeps for a `forms/` code.
- */
-function stepCountIssue(recipe: AnyRecipeRegistration, steps: number): StandardSchemaIssue | undefined {
-	const message =
-		recipe.kind === 'single-step' && steps !== 1
-			? `Recipe '${recipe.$type}' is single-step only (kind: 'single-step') but the form has ${steps} steps.`
-			: recipe.kind === 'wizard' && steps < 2
-				? `Recipe '${recipe.$type}' requires at least 2 steps (kind: 'wizard') but the form has ${steps} step(s).`
-				: undefined;
-	if (message === undefined) return undefined;
-	const issue: StandardSchemaIssue & FormConfigIssue = {
-		path: ['$type'],
-		message,
-		code: 'forms/recipe-step-count',
-		params: { recipe: recipe.$type, kind: recipe.kind, steps },
-	};
-	return issue;
-}
-
-/**
- * The schema of a view: the recipe's kind against the number of steps, then the view as `resolveRecipeView` resolves it.
+ * The schema of a view: the view as `resolveRecipeView` resolves it.
  *
  * @remarks
+ * A recipe takes any number of steps: a wizard recipe shows one step at a time, even when there is only one, and a
+ * single-step recipe shows every step on one page.
+ *
  * The `value as RecipeViewInput` cast relies on the lookup contract: {@link recipeLookup} hands this schema only to
  * `safeParseNode`, which runs it after it has checked that the view is an object with a string `$type`.
  */
-function viewSchema(recipe: AnyRecipeRegistration, stepCount: number, appearance: AppearanceScope): StandardSchemaV1 {
+function viewSchema(recipe: AnyRecipeRegistration, appearance: AppearanceScope): StandardSchemaV1 {
 	return standardSchema((value) => {
-		const issues: StandardSchemaIssue[] = [];
-		const stepCountMismatch = stepCountIssue(recipe, stepCount);
-		if (stepCountMismatch) issues.push(stepCountMismatch);
 		const resolved = resolveRecipeView(recipe, value as RecipeViewInput, appearance);
-		issues.push(...resolved.issues, ...(resolved.schemaIssues ?? []));
+		const issues: StandardSchemaIssue[] = [...resolved.issues, ...(resolved.schemaIssues ?? [])];
 		return issues.length > 0 ? { issues } : { value: resolved.view };
 	});
 }
@@ -88,11 +65,11 @@ export function parseView(
 ): { issues: FormValidationIssue[]; view?: FormTaggedConfig } {
 	const { recipes } = options;
 	const stepCount = form.stepCount;
+	if (stepCount === 0) {
+		return { issues: [codedIssue(['steps'], 'Form must have at least one step.', 'forms/no-steps', {})] };
+	}
 	let view = authored;
 	if (!view) {
-		if (stepCount === 0) {
-			return { issues: [codedIssue(['steps'], 'Form must have at least one step.', 'forms/no-steps', {})] };
-		}
 		if (stepCount < 2) return { issues: [] };
 		const defaultRecipe = options.defaultWizardRecipe ?? DEFAULT_WIZARD_RECIPE;
 		if (!recipes.get(defaultRecipe)) {
@@ -108,7 +85,7 @@ export function parseView(
 		view = { $type: defaultRecipe };
 	}
 
-	const parsed = safeParseNode(recipeLookup(recipes, form.stepCount, appearance), view, { path: ['view'] });
+	const parsed = safeParseNode(recipeLookup(recipes, appearance), view, { path: ['view'] });
 	if (!parsed.success) return { issues: fromSchemaIssues(parsed.issues, []) };
 	return { issues: [], view: isTaggedConfig(parsed.data) ? parsed.data : view };
 }

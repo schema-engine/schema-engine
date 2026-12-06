@@ -21,7 +21,6 @@ The config issues `validateForm` and `safeValidateForm` find themselves, and a r
 | `forms/contradictory-bounds`         | `{ type, lowerKey, lower, upperKey, upper }`                       |
 | `forms/no-child-path`                | `{ type }`                                                         |
 | `forms/rule-not-built`               | `{ type, reason }`                                                 |
-| `forms/recipe-step-count`            | `{ recipe, kind, steps }`                                          |
 | `forms/no-steps`                     | `{}`                                                               |
 | `forms/foreign-normalized`           | `{ formId }`                                                       |
 

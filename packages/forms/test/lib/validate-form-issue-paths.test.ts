@@ -260,19 +260,6 @@ describe('validation issue paths', () => {
 		expect(issuesOf(form).map((issue) => issue.path)).toContainEqual(['steps', 0, 'grid', 'areas']);
 	});
 
-	test('a recipe kind that does not fit the step count points at view.$type', () => {
-		const issues = issuesOf({
-			id: 'paths',
-			view: { $type: 'card' },
-			steps: [
-				{ id: 'one', title: 'One', elements: [] },
-				{ id: 'two', title: 'Two', elements: [] },
-			],
-		});
-
-		expect(issues.map((issue) => issue.path)).toEqual([['view', '$type']]);
-	});
-
 	test('a standalone element that is not an object is an issue at the element, and one without a $type is at its $type', () => {
 		const issuesOfElement = (config: unknown) => {
 			try {

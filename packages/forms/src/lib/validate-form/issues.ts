@@ -61,7 +61,6 @@ export type ConstraintSourceKind = 'rows' | 'list' | 'text' | 'boolean' | 'scala
  *   from Zod's `unrecognized_keys` at the element itself, so it covers every schema built on the strict
  *   `BaseFieldSchema`.
  * - `forms/rule-not-built`: a validation rule's handler threw while it was built, with the thrown message as `reason`.
- * - `forms/recipe-step-count`: the view's recipe does not take the form's number of steps.
  * - `forms/foreign-normalized`: the config was normalized by another engine.
  * - `forms/grid-width-and-column`: named widths (`keys`, `width` and `offset`) beside a raw `column`.
  * - `forms/grid-width-overflow`: a `width` and `offset` that span `tracks` of the `max` named-width tracks at `slot`.
@@ -108,7 +107,6 @@ export interface FormConfigIssueParams {
 	'forms/no-child-path': { type: string };
 	'forms/unknown-element-key': { type: string; key: string };
 	'forms/rule-not-built': { type: string; reason: string };
-	'forms/recipe-step-count': { recipe: string; kind: 'single-step' | 'wizard'; steps: number };
 	'forms/no-steps': Record<string, never>;
 	'forms/foreign-normalized': { formId: string };
 	'forms/grid-width-and-column': { keys: string[] };

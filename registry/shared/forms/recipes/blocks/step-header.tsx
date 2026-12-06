@@ -1,5 +1,5 @@
 import type { ElementType } from 'react';
-import { formatStepLabel, StepHeaderConfigSchema } from '@schema-engine/forms/recipes/built-in';
+import { StepHeaderConfigSchema, stepHeaderContent } from '@schema-engine/forms/recipes/built-in';
 import { useActiveStep, useViewConfig, useViewContext } from '@schema-engine/forms-react/hooks';
 import { cn } from '@/components/schema-engine/forms/lib/utils';
 
@@ -10,23 +10,12 @@ const titleSizes = {
 } as const;
 
 export function StepHeader() {
-	const { form } = useViewContext();
+	const { form, kind } = useViewContext();
 	const step = useActiveStep();
-	const {
-		showDescription,
-		showStepCounter,
-		labels,
-		size,
-		align,
-		fallbackToFormTitle,
-		titleAs,
-		inheritColor,
-		counterPlacement,
-	} = useViewConfig('header', StepHeaderConfigSchema);
+	const config = useViewConfig('header', StepHeaderConfigSchema);
+	const { showDescription, size, align, titleAs, inheritColor, counterPlacement } = config;
 
-	const title = step.title || (fallbackToFormTitle ? form.title : undefined);
-	const description = step.description || form.description;
-	const counterText = showStepCounter ? formatStepLabel(labels.stepCounter, step.index + 1, step.total) : null;
+	const { title, description, counter: counterText } = stepHeaderContent(config, { kind, form, step });
 	const Title = titleAs as ElementType;
 
 	if (!title && !description && !counterText) return null;

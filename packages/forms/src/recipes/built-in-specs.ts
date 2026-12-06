@@ -24,7 +24,7 @@ export const cardSpec = defineRecipeSpec({
 	slotSchemas: { shell: CardShellConfigSchema, header: StepHeaderConfigSchema, actions: FormActionsConfigSchema },
 	slotDefaults: { header: CENTERED_HEADER },
 	appearanceAxes: { shell: CARD_SHELL_AXES },
-	metadata: { name: 'Card', description: 'Single-step form in a centered card shell.', category: 'layout' },
+	metadata: { name: 'Card', description: 'One-page form in a centered card shell.', category: 'layout' },
 });
 
 export const splitScreenSpec = defineRecipeSpec({
@@ -32,7 +32,7 @@ export const splitScreenSpec = defineRecipeSpec({
 	kind: 'single-step',
 	slotSchemas: { shell: SplitScreenShellConfigSchema, actions: FormActionsConfigSchema },
 	appearanceAxes: { shell: SPACED_SHELL_AXES },
-	metadata: { name: 'Split screen', description: 'Single-step form with a side panel.', category: 'layout' },
+	metadata: { name: 'Split screen', description: 'One-page form with a side panel.', category: 'layout' },
 });
 
 export const heroBackgroundSpec = defineRecipeSpec({
@@ -43,7 +43,7 @@ export const heroBackgroundSpec = defineRecipeSpec({
 	appearanceAxes: { shell: SPACED_SHELL_AXES },
 	metadata: {
 		name: 'Hero background',
-		description: 'Single-step form over a hero image or video.',
+		description: 'One-page form over a hero image or video.',
 		category: 'layout',
 	},
 });
@@ -54,7 +54,7 @@ export const bareControlsSpec = defineRecipeSpec({
 	slotSchemas: { actions: WizardActionsConfigSchema },
 	metadata: {
 		name: 'Bare controls',
-		description: 'Multi-step form with previous, next, and submit controls only.',
+		description: 'Step-by-step form with previous, next, and submit controls only.',
 		category: 'wizard',
 	},
 });
@@ -72,7 +72,7 @@ export const cardWizardSpec = defineRecipeSpec({
 	appearanceAxes: { shell: CARD_SHELL_AXES },
 	metadata: {
 		name: 'Card wizard',
-		description: 'Multi-step wizard inside a card shell with progress bar.',
+		description: 'Step-by-step wizard inside a card shell with progress bar.',
 		category: 'wizard',
 	},
 });
@@ -81,13 +81,15 @@ export const wizardSpec = defineRecipeSpec({
 	$type: 'wizard',
 	kind: 'wizard',
 	slotSchemas: {
+		shell: CardShellConfigSchema,
 		header: StepHeaderConfigSchema,
 		progress: StepIndicatorsConfigSchema,
 		actions: WizardActionsConfigSchema,
 	},
+	appearanceAxes: { shell: CARD_SHELL_AXES },
 	metadata: {
 		name: 'Wizard',
-		description: 'Multi-step wizard with horizontal step indicators.',
+		description: 'Step-by-step wizard with horizontal step indicators.',
 		category: 'wizard',
 	},
 });
@@ -105,7 +107,7 @@ export const sidebarWizardSpec = defineRecipeSpec({
 	appearanceAxes: { shell: SPACED_SHELL_AXES },
 	metadata: {
 		name: 'Sidebar wizard',
-		description: 'Multi-step wizard with step indicators in a sidebar.',
+		description: 'Step-by-step wizard with step indicators in a sidebar.',
 		category: 'wizard',
 	},
 });
@@ -121,7 +123,7 @@ export const heroWizardSpec = defineRecipeSpec({
 	},
 	slotDefaults: { header: { ...HERO_HEADER, ...WIZARD_PROGRESS_HEADER }, actions: MINIMAL_ACTIONS },
 	appearanceAxes: { shell: SPACED_SHELL_AXES },
-	metadata: { name: 'Hero wizard', description: 'Multi-step wizard over a hero background.', category: 'wizard' },
+	metadata: { name: 'Hero wizard', description: 'Step-by-step wizard over a hero background.', category: 'wizard' },
 });
 
 export const splitScreenWizardSpec = defineRecipeSpec({
@@ -137,7 +139,7 @@ export const splitScreenWizardSpec = defineRecipeSpec({
 	appearanceAxes: { shell: SPACED_SHELL_AXES },
 	metadata: {
 		name: 'Split screen wizard',
-		description: 'Multi-step wizard with a marketing side panel.',
+		description: 'Step-by-step wizard with a marketing side panel.',
 		category: 'wizard',
 	},
 });

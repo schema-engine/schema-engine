@@ -599,6 +599,28 @@
 						"type": "string",
 						"const": "wizard"
 					},
+					"shell": {
+						"default": {},
+						"type": "object",
+						"properties": {
+							"appearance": {
+								"description": "Named appearance values, one per declared axis",
+								"type": "object",
+								"properties": {
+									"size": {
+										"type": "string",
+										"enum": ["compact", "default", "comfortable"]
+									},
+									"surface": {
+										"type": "string",
+										"enum": ["flat", "outlined", "elevated"]
+									}
+								},
+								"additionalProperties": false
+							}
+						},
+						"additionalProperties": false
+					},
 					"header": {
 						"default": {},
 						"type": "object",
@@ -2751,7 +2773,7 @@
 				"slots": ["shell", "header", "actions"],
 				"metadata": {
 					"name": "Card",
-					"description": "Single-step form in a centered card shell.",
+					"description": "One-page form in a centered card shell.",
 					"category": "layout"
 				},
 				"viewSchema": {
@@ -2885,7 +2907,7 @@
 							"required": ["$type"],
 							"additionalProperties": false,
 							"title": "Card",
-							"description": "Single-step form in a centered card shell.",
+							"description": "One-page form in a centered card shell.",
 							"componentType": "recipe",
 							"category": "layout"
 						}
@@ -2899,7 +2921,7 @@
 				"slots": ["shell", "actions"],
 				"metadata": {
 					"name": "Split screen",
-					"description": "Single-step form with a side panel.",
+					"description": "One-page form with a side panel.",
 					"category": "layout"
 				},
 				"viewSchema": {
@@ -2986,7 +3008,7 @@
 							"required": ["$type"],
 							"additionalProperties": false,
 							"title": "Split screen",
-							"description": "Single-step form with a side panel.",
+							"description": "One-page form with a side panel.",
 							"componentType": "recipe",
 							"category": "layout"
 						}
@@ -3000,7 +3022,7 @@
 				"slots": ["shell", "header", "actions"],
 				"metadata": {
 					"name": "Hero background",
-					"description": "Single-step form over a hero image or video.",
+					"description": "One-page form over a hero image or video.",
 					"category": "layout"
 				},
 				"viewSchema": {
@@ -3141,7 +3163,7 @@
 							"required": ["$type"],
 							"additionalProperties": false,
 							"title": "Hero background",
-							"description": "Single-step form over a hero image or video.",
+							"description": "One-page form over a hero image or video.",
 							"componentType": "recipe",
 							"category": "layout"
 						}
@@ -3155,7 +3177,7 @@
 				"slots": ["actions"],
 				"metadata": {
 					"name": "Bare controls",
-					"description": "Multi-step form with previous, next, and submit controls only.",
+					"description": "Step-by-step form with previous, next, and submit controls only.",
 					"category": "wizard"
 				},
 				"viewSchema": {
@@ -3223,7 +3245,7 @@
 							"required": ["$type"],
 							"additionalProperties": false,
 							"title": "Bare controls",
-							"description": "Multi-step form with previous, next, and submit controls only.",
+							"description": "Step-by-step form with previous, next, and submit controls only.",
 							"componentType": "recipe",
 							"category": "wizard"
 						}
@@ -3237,7 +3259,7 @@
 				"slots": ["shell", "header", "progress", "actions"],
 				"metadata": {
 					"name": "Card wizard",
-					"description": "Multi-step wizard inside a card shell with progress bar.",
+					"description": "Step-by-step wizard inside a card shell with progress bar.",
 					"category": "wizard"
 				},
 				"viewSchema": {
@@ -3421,7 +3443,7 @@
 							"required": ["$type"],
 							"additionalProperties": false,
 							"title": "Card wizard",
-							"description": "Multi-step wizard inside a card shell with progress bar.",
+							"description": "Step-by-step wizard inside a card shell with progress bar.",
 							"componentType": "recipe",
 							"category": "wizard"
 						}
@@ -3432,10 +3454,10 @@
 			{
 				"$type": "wizard",
 				"kind": "wizard",
-				"slots": ["header", "progress", "actions"],
+				"slots": ["shell", "header", "progress", "actions"],
 				"metadata": {
 					"name": "Wizard",
-					"description": "Multi-step wizard with horizontal step indicators.",
+					"description": "Step-by-step wizard with horizontal step indicators.",
 					"category": "wizard"
 				},
 				"viewSchema": {
@@ -3448,6 +3470,28 @@
 								"$type": {
 									"type": "string",
 									"const": "wizard"
+								},
+								"shell": {
+									"default": {},
+									"type": "object",
+									"properties": {
+										"appearance": {
+											"description": "Named appearance values, one per declared axis",
+											"type": "object",
+											"properties": {
+												"size": {
+													"type": "string",
+													"enum": ["compact", "default", "comfortable"]
+												},
+												"surface": {
+													"type": "string",
+													"enum": ["flat", "outlined", "elevated"]
+												}
+											},
+											"additionalProperties": false
+										}
+									},
+									"additionalProperties": false
 								},
 								"header": {
 									"default": {},
@@ -3615,7 +3659,7 @@
 							"required": ["$type"],
 							"additionalProperties": false,
 							"title": "Wizard",
-							"description": "Multi-step wizard with horizontal step indicators.",
+							"description": "Step-by-step wizard with horizontal step indicators.",
 							"componentType": "recipe",
 							"category": "wizard"
 						}
@@ -3629,7 +3673,7 @@
 				"slots": ["shell", "header", "progress", "actions"],
 				"metadata": {
 					"name": "Sidebar wizard",
-					"description": "Multi-step wizard with step indicators in a sidebar.",
+					"description": "Step-by-step wizard with step indicators in a sidebar.",
 					"category": "wizard"
 				},
 				"viewSchema": {
@@ -3831,7 +3875,7 @@
 							"required": ["$type"],
 							"additionalProperties": false,
 							"title": "Sidebar wizard",
-							"description": "Multi-step wizard with step indicators in a sidebar.",
+							"description": "Step-by-step wizard with step indicators in a sidebar.",
 							"componentType": "recipe",
 							"category": "wizard"
 						}
@@ -3845,7 +3889,7 @@
 				"slots": ["shell", "header", "progress", "actions"],
 				"metadata": {
 					"name": "Hero wizard",
-					"description": "Multi-step wizard over a hero background.",
+					"description": "Step-by-step wizard over a hero background.",
 					"category": "wizard"
 				},
 				"viewSchema": {
@@ -4036,7 +4080,7 @@
 							"required": ["$type"],
 							"additionalProperties": false,
 							"title": "Hero wizard",
-							"description": "Multi-step wizard over a hero background.",
+							"description": "Step-by-step wizard over a hero background.",
 							"componentType": "recipe",
 							"category": "wizard"
 						}
@@ -4050,7 +4094,7 @@
 				"slots": ["shell", "header", "progress", "actions"],
 				"metadata": {
 					"name": "Split screen wizard",
-					"description": "Multi-step wizard with a marketing side panel.",
+					"description": "Step-by-step wizard with a marketing side panel.",
 					"category": "wizard"
 				},
 				"viewSchema": {
@@ -4266,7 +4310,7 @@
 							"required": ["$type"],
 							"additionalProperties": false,
 							"title": "Split screen wizard",
-							"description": "Multi-step wizard with a marketing side panel.",
+							"description": "Step-by-step wizard with a marketing side panel.",
 							"componentType": "recipe",
 							"category": "wizard"
 						}
