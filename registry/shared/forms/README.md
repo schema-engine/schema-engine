@@ -50,7 +50,7 @@ const engine = createFormEngine({ elements: schemaFormRegistrations, recipes: sc
 
 `FormSelect` is single-select. Use `FormCombobox` with `multiple` for chips-based multi-selection.
 
-`FormSubmissionAlert` hides a success alert after `autoDismiss` milliseconds. Without `autoDismiss`, or with 0, the alert stays, and an error or submitting alert never hides by itself, as in Forms Radiant.
+`FormSubmissionAlert` hides a success alert after `autoDismiss` milliseconds. Without `autoDismiss`, or with 0, the alert stays, and an error or submitting alert never hides by itself, as in Forms Radiant. An error alert lists the text of each submission failure (the form's `formatIssue`, else the failure's `message`, such as a Problem Details `detail` the server gave the form), and `errorMessage` for a failure with no text, as in Forms Radiant.
 
 ## Source
 

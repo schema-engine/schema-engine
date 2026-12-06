@@ -4,6 +4,8 @@ import { FormRenderer } from '@/components/internals/form-renderer';
 import { createRadiantFormEngine } from '@/registries/builder-registry';
 import { schemaFormRegistrations } from '@/registrations';
 import { CardRecipe, WizardRecipe } from '@/recipes';
+import { fromProblemDetails } from '@schema-engine/forms/server-errors';
+import type { FormSubmitContext } from '@/adapters/types';
 import { testAction } from '../adapters/test-actions';
 
 afterEach(() => {
@@ -46,7 +48,7 @@ function deferred() {
 }
 
 async function mount(
-	onSubmit: () => Promise<void>,
+	onSubmit: (values: unknown, context: FormSubmitContext) => Promise<void>,
 	options: { actions?: boolean; steps?: number; autoDismiss?: number } = {},
 ) {
 	const host = document.createElement('div');
@@ -115,7 +117,7 @@ test('the alert reports pending, then the real outcome of a resolved submission'
 	await expect.poll(() => host.querySelector('se-submission-alert')?.textContent).toContain('Sent');
 });
 
-test('the alert reports an error for a rejected submission and never reports success', async () => {
+test('the alert reports an error for a rejected submission with no text and never reports success', async () => {
 	vi.spyOn(console, 'error').mockImplementation(() => {});
 	const pending = deferred();
 	const { host, submit, events } = await mount(() => pending.promise);
@@ -129,11 +131,51 @@ test('the alert reports an error for a rejected submission and never reports suc
 
 	submit().click();
 	await expect.poll(() => alertElement.textContent).toContain('Sending');
-	pending.reject(new Error('500'));
+	pending.reject(new Error());
 
 	await expect.poll(() => alertElement.textContent).toContain('Failed');
 	await expect.poll(() => events).toEqual(['start', 'complete:false']);
 	expect(seen.some((text) => text.includes('Sent'))).toBe(false);
+});
+
+test("the alert shows the server's answer about the form, not the alert's errorMessage or the rejection's text", async () => {
+	vi.spyOn(console, 'error').mockImplementation(() => {});
+	const { host, submit } = await mount(async (_values, { setServerErrors }) => {
+		setServerErrors(fromProblemDetails({ status: 429, detail: 'Too many tries, wait a minute' }));
+		throw new Error('HTTP 429');
+	});
+	const alertElement = host.querySelector('se-submission-alert')!;
+
+	submit().click();
+
+	await expect.poll(() => alertElement.textContent).toContain('Too many tries, wait a minute');
+	expect(alertElement.textContent).not.toContain('Failed');
+	expect(alertElement.textContent).not.toContain('HTTP 429');
+});
+
+test("the alert words a failure through the form's formatter, else shows the failure's own text", async () => {
+	vi.spyOn(console, 'error').mockImplementation(() => {});
+	const config = engine.validateForm({
+		id: 'formatted-failure',
+		view: { $type: 'card' },
+		steps: [{ id: 'main', title: 'Main', elements: [alert] }],
+	});
+	const onSubmit = async () => {
+		throw new Error('The server said no');
+	};
+	const failWith = async (formatIssue?: (issue: { type: string }, field: { path: string }) => string) => {
+		const host = document.createElement('div');
+		document.body.append(host);
+		createRoot(host).render(FormRenderer({ config, engine, onSubmit, formatIssue }));
+		await expect.poll(() => host.querySelector('rui-form button[type="submit"]')).toBeTruthy();
+		host.querySelector<HTMLButtonElement>('rui-form button[type="submit"]')!.click();
+		return () => host.querySelector('se-submission-alert')?.textContent;
+	};
+
+	await expect
+		.poll(await failWith((issue, { path }) => `${path}: ${issue.type}`))
+		.toContain('__root__: callbackFailed');
+	await expect.poll(await failWith()).toContain('The server said no');
 });
 
 test('with autoDismiss the success alert hides by itself', async () => {
@@ -162,7 +204,7 @@ test('with autoDismiss only the success alert schedules its dismissal, never the
 
 	submit().click();
 	await expect.poll(() => alertElement.textContent).toContain('Sending');
-	outcome.reject(new Error('500'));
+	outcome.reject(new Error());
 	await expect.poll(() => alertElement.textContent).toContain('Failed');
 	expect(dismissals()).toBe(0);
 

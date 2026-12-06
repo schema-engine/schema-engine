@@ -128,7 +128,10 @@ interface FormStepState {
 
 `getSnapshot()` keeps its identity while nothing it reports changed, even when the values did, so it is safe in
 `useSyncExternalStore`. `failures` are issues (`callbackFailed`, `triggerFailed`, `actionFailed`,
-`validationFailed`, `valueMismatch`), so the form's one formatter words them. `submitCount` counts submissions that passed or
+`validationFailed`, `valueMismatch`), so the form's one formatter words them. An `onSubmit` that rejects after its
+`setServerErrors` gave the form itself (`FORM_ROOT`) an issue fails with those issues instead of `callbackFailed`:
+each keeps its `type`, `params` and `message` (a Problem Details `type` and `detail`, through `fromProblemDetails`),
+so the `submission-alert` shows the server's words and a formatter can word them by `type`. `submitCount` counts submissions that passed or
 failed validation: a Next is not one, and neither is a validation that could not run or one an edit outran.
 `steps` holds every step in config order with its `id` and `title` from the config, and `reachable` says whether `goTo` can move there (a step before the current one, or after it when the form is `free` or the step was visited); only `visited` and `complete` are stored, by step id, and `skipped`
 (the step's constraints hide it) and `invalid` (an error at one of its fields) are derived from the container,

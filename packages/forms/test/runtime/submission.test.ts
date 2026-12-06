@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
 import { FORM_ROOT } from '@/state-container';
+import { fromProblemDetails } from '@/server-errors';
 import { fill, gateReached, releaseGate, setup, wizardConfig } from './fixture';
 
 const toLastStep = async (runtime: ReturnType<typeof setup>['runtime']) => {
@@ -194,6 +195,66 @@ describe('what a failed submission reports', () => {
 			failures: [{ type: 'callbackFailed', source: 'submission', message: 'server down' }],
 			submitCount: 1,
 		});
+	});
+
+	test('an onSubmit that rejects after the server answered about the form itself fails with that answer, its message included', async () => {
+		const { runtime } = setup(wizardConfig(), {
+			onSubmit: (_values, { setServerErrors }) => {
+				setServerErrors(
+					fromProblemDetails({
+						type: 'https://example.com/problems/rate-limited',
+						status: 429,
+						detail: 'Too many tries, wait a minute',
+					}),
+				);
+				throw new Error('HTTP 429');
+			},
+		});
+		await toLastStep(runtime);
+		fill(runtime, { card: 'c' });
+		expect(await runtime.submit()).toBe('failed');
+		expect(runtime.getSnapshot().submission).toEqual({
+			status: 'error',
+			failures: [
+				{
+					type: 'https://example.com/problems/rate-limited',
+					source: 'submission',
+					message: 'Too many tries, wait a minute',
+				},
+			],
+			submitCount: 1,
+		});
+	});
+
+	test('a server answer about a field leaves the rejection a callback failure, and every answer about the form is a failure', async () => {
+		const fieldOnly = setup(wizardConfig(), {
+			onSubmit: (_values, { setServerErrors }) => {
+				setServerErrors({ card: { type: 'declined', message: 'Card declined' } });
+				throw new Error('HTTP 422');
+			},
+		});
+		await toLastStep(fieldOnly.runtime);
+		fill(fieldOnly.runtime, { card: 'c' });
+		expect(await fieldOnly.runtime.submit()).toBe('failed');
+		expect(fieldOnly.runtime.getSnapshot().submission.failures).toEqual([
+			{ type: 'callbackFailed', source: 'submission', message: 'HTTP 422' },
+		]);
+
+		const formLevel = setup(wizardConfig(), {
+			onSubmit: (_values, { setServerErrors }) => {
+				setServerErrors({
+					[FORM_ROOT]: [{ message: 'The form is closed' }, { type: 'consent', params: { version: 2 } }],
+				});
+				throw new Error('HTTP 403');
+			},
+		});
+		await toLastStep(formLevel.runtime);
+		fill(formLevel.runtime, { card: 'c' });
+		expect(await formLevel.runtime.submit()).toBe('failed');
+		expect(formLevel.runtime.getSnapshot().submission.failures).toEqual([
+			{ type: 'server', source: 'submission', message: 'The form is closed' },
+			{ type: 'consent', source: 'submission', params: { version: 2 } },
+		]);
 	});
 
 	test('an action that stops the submission is an action failure naming the action', async () => {

@@ -1,11 +1,21 @@
 import { customElement, prop, RadiantElement, state } from '@ecopages/radiant';
+import { contextSelector } from '@ecopages/radiant/context';
 import { RuiAlert, RuiAlertIcon } from '@ecopages/radiant-ui/alert';
+import { FORM_ROOT, issueText, type FormSubmissionIssue } from '@schema-engine/forms/state-container';
+import { formInstanceContext, type FormInstanceContextValue } from '../../contexts/form-instance-context.js';
+import type { SubmissionCompleteDetail } from '../../components/form-instance.script.js';
 import { mergeFieldGridHost } from '../../hooks/grid-styles.js';
 import type { JSX_PROPS, JsxRenderable } from '@ecopages/jsx';
 import type { SubmissionAlertProps } from './form-submission-alert.types.js';
 
 type AlertStatus = 'idle' | 'submitting' | 'success' | 'error';
 
+/**
+ * @remarks
+ * On an error it shows the text of each failure `se-action-submit-complete` carries (the form's `formatIssue` at
+ * `FORM_ROOT`, else the failure's `message`, such as the server's answer about the form), and `errorMessage`, else
+ * its default, where there is no such text, as the React registry alert does.
+ */
 @customElement('se-submission-alert')
 export class SeSubmissionAlert extends RadiantElement {
 	declare readonly [JSX_PROPS]?: { config: SubmissionAlertProps };
@@ -13,6 +23,11 @@ export class SeSubmissionAlert extends RadiantElement {
 	@prop({ type: Object }) config!: SubmissionAlertProps;
 
 	@state protected status: AlertStatus = 'idle';
+	/** Why the last submission failed, from `se-action-submit-complete`. */
+	@state protected failures: readonly FormSubmissionIssue[] = [];
+
+	@contextSelector({ context: formInstanceContext })
+	protected instance?: FormInstanceContextValue;
 	private dismissTimer?: ReturnType<typeof setTimeout>;
 
 	private setStatus(next: AlertStatus): void {
@@ -36,13 +51,16 @@ export class SeSubmissionAlert extends RadiantElement {
 		}
 
 		const onSubmitStart = () => {
+			this.failures = [];
 			this.setStatus('submitting');
 		};
 		const onSubmitComplete = (event: Event) => {
-			const custom = event as CustomEvent<{ succeeded?: boolean }>;
-			this.setStatus(custom.detail?.succeeded !== false ? 'success' : 'error');
+			const { detail } = event as CustomEvent<Partial<SubmissionCompleteDetail> | undefined>;
+			this.failures = detail?.failures ?? [];
+			this.setStatus(detail?.succeeded !== false ? 'success' : 'error');
 		};
 		const onInvalid = () => {
+			this.failures = [];
 			this.setStatus('error');
 		};
 
@@ -89,10 +107,22 @@ export class SeSubmissionAlert extends RadiantElement {
 		}
 
 		if (this.status === 'error') {
+			const fallback = config.errorMessage || 'An error occurred during submission';
+			const texts = this.failures.map(
+				(failure) => issueText(failure, FORM_ROOT, this.instance?.formatIssue) ?? fallback,
+			);
 			return (
 				<RuiAlert variant="error" layout="inline">
 					<RuiAlertIcon variant="error" />
-					{config.errorMessage || 'An error occurred during submission'}
+					{texts.length > 1 ? (
+						<ul>
+							{texts.map((text) => (
+								<li>{text}</li>
+							))}
+						</ul>
+					) : (
+						(texts[0] ?? fallback)
+					)}
 				</RuiAlert>
 			);
 		}
