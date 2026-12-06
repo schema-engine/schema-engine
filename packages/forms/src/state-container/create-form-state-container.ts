@@ -991,12 +991,31 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		events: { readonly change: boolean; readonly blur: boolean } = { change: true, blur: false },
 	): void {
 		const names = new Set(dependentsOfChange(previousValues));
-		const validatesSelf =
-			(events.change && validatesOn('change', changedPath)) || (events.blur && validatesOn('blur', changedPath));
-		if (validatesSelf && !exact) names.add(changedPath);
+		const selves = validatedByChange(changedPath, events);
+		if (!exact) for (const path of selves) names.add(path);
 		const quiet = { record: true, markFailed: false } as const;
 		if (names.size > 0) validateQuietly([...names], quiet);
-		if (validatesSelf && exact) validateQuietly([changedPath], { ...quiet, exact });
+		if (exact && selves.length > 0) validateQuietly(selves, { ...quiet, exact });
+	}
+
+	/**
+	 * The paths a change at `changedPath` validates by the mode.
+	 *
+	 * @remarks
+	 * A change of the whole form, `''` from `setValues`, that the mode does not validate still validates each path a
+	 * failed check or a blur marked when its own mode says so, as a `setValue` there would: only a marked path can
+	 * answer differently from the form.
+	 */
+	function validatedByChange(
+		changedPath: string,
+		events: { readonly change: boolean; readonly blur: boolean },
+	): string[] {
+		const validates = (path: string): boolean =>
+			(events.change && validatesOn('change', path)) || (events.blur && validatesOn('blur', path));
+		if (validates(changedPath)) return [changedPath];
+		if (changedPath !== '') return [];
+		const marked = new Set([...entries(state.failed), ...entries(state.touched)].map(([path]) => path));
+		return [...marked].filter(validates);
 	}
 
 	/** What a host set no longer describes the value at `path`, or the paths around it, once it changed. */

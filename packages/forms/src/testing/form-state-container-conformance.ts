@@ -2871,6 +2871,18 @@ const cases: FormStateContainerCase[] = [
 			await settle();
 			await waitFor(() => assertSame(isValidating(failed), false));
 			assertSame(errorsOf(failed).name?.type, 'required');
+
+			const fieldFailed = createStore(fixture().options);
+			fieldFailed.setValue('name', '');
+			assertSame((await fieldFailed.validate(['name'])).outcome, 'invalid');
+			fieldFailed.setValues({ name: 'Ada' });
+			await waitFor(() => assertUndefined(errorsOf(fieldFailed).name));
+
+			const touched = createStore(fixture({ validationMode: 'onTouched', defaults: { name: 'x' } }).options);
+			touched.blur('name');
+			await waitFor(() => assertSame(isValidating(touched), false));
+			touched.setValues({ name: '' });
+			await waitFor(() => assertSame(errorsOf(touched).name?.type, 'required'));
 		},
 	},
 	{

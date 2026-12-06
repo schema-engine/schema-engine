@@ -332,7 +332,8 @@ export interface FormStateContainer {
 	 * For values that come whole, such as the body a browser posted: the rows its arrays hold are made, with ids, and
 	 * what it leaves out is gone, the defaults included. A key with a reserved segment, at any depth and inside a field's
 	 * own value too, is dropped and returned as a {@link FormValueRefusal}, never thrown, so a server can answer it as a
-	 * validation result. It is one change, as `setValue` is. Throws a `TypeError` when `values` is not a plain record.
+	 * validation result. It is one change, as `setValue` is: a field the mode validates on a change, such as one a
+	 * failed check marked under `reValidateMode: 'onChange'`, is validated as a `setValue` there would validate it. Throws a `TypeError` when `values` is not a plain record.
 	 */
 	setValues(values: Readonly<Record<string, unknown>>): readonly FormValueRefusal[];
 	/**
