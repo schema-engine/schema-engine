@@ -9,6 +9,36 @@ export const toHydration = (snapshot: FormStateSnapshot): FormStateHydration => 
 	rowIds: snapshot.rowIds,
 });
 
+/**
+ * A hydration of `values`, whose arrays keep the row ids `previous` gives at the same path and index and mint the rest.
+ *
+ * @remarks For values carried over from another container: a row that stayed in place keeps its identity, and a minted id never repeats one of `previous`.
+ */
+export function carryHydration(
+	values: Readonly<Record<string, unknown>>,
+	previous: Readonly<Record<string, readonly string[]>>,
+): FormStateHydration {
+	const taken = new Set(Object.values(previous).flat());
+	let counter = 0;
+	const mint = (): string => {
+		let id = `row-${++counter}`;
+		while (taken.has(id)) id = `row-${++counter}`;
+		taken.add(id);
+		return id;
+	};
+	const rowIds: Record<string, readonly string[]> = {};
+	const walk = (value: unknown, path: string): void => {
+		if (!isStructural(value)) return;
+		if (Array.isArray(value)) {
+			const before = Object.hasOwn(previous, path) ? previous[path] : [];
+			rowIds[path] = value.map((_, index) => before[index] ?? mint());
+		}
+		for (const key of Object.keys(value)) walk((value as NullMap)[key], join(path, key));
+	};
+	walk(values, '');
+	return { values, rowIds };
+}
+
 /** A hydration as the container holds it: the values, the ids tree they carry, and every id used. */
 export interface ReadHydration {
 	readonly values: NullMap;

@@ -166,6 +166,22 @@ export interface CreateFormRuntimeOptions<TAction extends FormActionConfig = For
 	defaults?: DefaultValuesOf<TValues>;
 	/** The snapshot of a container that rendered the form on the server, to start from. */
 	snapshot?: FormStateHydration;
+	/**
+	 * The runtime this one replaces because the form's config (or engine) changed while the form was in use, so the user keeps what they entered.
+	 *
+	 * @remarks
+	 * The new runtime starts from the values the new config starts with, holding each value the user changed whose path
+	 * the new config still has with the same `$type` (a list keeps its rows by the same rule); a removed field is dropped,
+	 * and a new field, a field whose `$type` changed, a field the user never changed and a kept value the new value schema
+	 * refuses start from their defaults. A list keeps its row ids. Dirty is measured against the new defaults, which are
+	 * also what a reset restores. Touched marks, errors, warnings, native facts and server errors start empty, since they
+	 * were the previous rules' verdicts, and the submission starts idle. The current step is kept when the new config
+	 * has a step with its id (on mount the runtime moves back off it if it is skipped), with the visited and complete
+	 * steps that still exist; otherwise the form starts on its first step. When the values differ from the previous
+	 * runtime's, `onChange` reports them on mount and one `form_change`, once `form_mount` settled, names the paths that
+	 * changed. `form_mount` runs as for any new runtime. `snapshot` is ignored.
+	 */
+	previous?: FormRuntime;
 	host: FormRuntimeHost;
 	/** Called with the values that passed validation and matched the form's value schemas, after the submit actions and before the success trigger. */
 	onSubmit?: (data: TValues, helpers: FormSubmitHelpers) => void | Promise<void>;

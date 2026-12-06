@@ -18,7 +18,8 @@ import { collectStepFieldPaths } from '../engine/value-validation.js';
 import { loggableError, logger } from '../lib/logger.js';
 import { issuePath } from '../engine/submission-schema.js';
 import { matchesFields } from '../lib/field-pattern.js';
-import { collectStartValues } from './start-values.js';
+import { carryValues, collectStartValues } from './start-values.js';
+import { carryHydration } from '../state-container/hydration.js';
 import { getNormalizedFormValues } from '../lib/normalized-form-config.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { createFormStateContainer } from '../state-container/create-form-state-container.js';
@@ -151,6 +152,18 @@ interface Operation {
 	readonly kind: 'navigation' | 'submission';
 }
 
+/** Where `previous` was, over `steps`: its current step and the visited and complete steps that still exist, or `undefined` when its current step is gone. */
+function carryProgress(
+	{ current, steps: before }: FormRuntimeSnapshot,
+	steps: readonly { readonly id: string }[],
+): StepProgress | undefined {
+	const ids = new Set(steps.map(({ id }) => id));
+	if (!ids.has(current)) return undefined;
+	const still = (flag: 'visited' | 'complete') =>
+		before.filter((step) => step[flag] && ids.has(step.id)).map(({ id }) => id);
+	return { current, visited: still('visited'), complete: still('complete') };
+}
+
 const sameSteps = (a: readonly FormStepState[], b: readonly FormStepState[]): boolean =>
 	a.length === b.length &&
 	a.every(
@@ -208,11 +221,19 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	const { engine, config, host, onSubmit, onChange, onAction, onActionResults, navigate = defaultNavigate } = options;
 	const derivedSchema = engine.submissionSchema(config);
 	const appSchema = getNormalizedFormValues(config);
+	const defaults = collectStartValues(engine, config, options.defaults);
+	const replaced = options.previous && {
+		config: options.previous.config,
+		snapshot: options.previous.container.getSnapshot(),
+		runtime: options.previous.getSnapshot(),
+	};
 	const container = createFormStateContainer({
 		config,
 		registry: engine.validations,
-		defaults: collectStartValues(engine, config, options.defaults),
-		snapshot: options.snapshot,
+		defaults,
+		snapshot: replaced
+			? carryHydration(carryValues(engine, config, defaults, replaced), replaced.snapshot.rowIds)
+			: options.snapshot,
 	});
 	async function reportResults(
 		results: readonly SubmissionActionResult[],
@@ -238,7 +259,8 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	/** The view is a single-step recipe, which shows every step on one page; see {@link FormRuntime.submit}. */
 	const onePage = config.view !== undefined && engine.recipes.get(config.view.$type)?.kind === 'single-step';
 
-	let progress: StepProgress = startProgress(firstStep);
+	let progress: StepProgress =
+		(replaced && carryProgress(replaced.runtime, config.steps)) ?? startProgress(firstStep);
 	/** When `progress.current` became current, for the action context's step timing. */
 	let stepStartedAt = mountedAt;
 	let submission: FormSubmissionState = IDLE;
@@ -246,7 +268,10 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	let operation: Operation | undefined;
 	let generation = container.getSnapshot().generation;
 	let version = 0;
-	let changeBaseline = container.getServerSnapshot().values;
+	let changeBaseline =
+		replaced && changedPaths(replaced.snapshot.values, container.getServerSnapshot().values).length > 0
+			? replaced.snapshot.values
+			: container.getServerSnapshot().values;
 	let reportedValues = changeBaseline;
 	let observedGeneration = generation;
 	let mountState: 'pending' | 'running' | 'done' = 'pending';

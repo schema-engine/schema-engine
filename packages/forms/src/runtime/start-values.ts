@@ -8,6 +8,7 @@ import {
 import { ELEMENT_CHILDREN_KEY, getElementChildren } from '../lib/element-children.js';
 import {
 	collectDefaultValues,
+	createArrayRowDefault,
 	flattenStepElements,
 	usesScalarArrayItem,
 	walkNamedElements,
@@ -15,10 +16,15 @@ import {
 	type DefaultSource,
 	type StrippedDefault,
 } from '../lib/field-scope.js';
+import { isPlainObject } from '../lib/is-plain-object.js';
 import { logger } from '../lib/logger.js';
 import { getElementContainerKind } from '../lib/normalized-form-config.js';
 import { omitPaths } from '../lib/omit-paths.js';
 import { getValueAtPath, setValueAtPath, templatePath } from '../lib/path-values.js';
+import { buildSubmissionShape, type SubmissionShape } from '../lib/submission-shape.js';
+import { selectFieldState } from '../state-container/selectors.js';
+import type { FormStateSnapshot } from '../state-container/types.js';
+import { join } from '../state-container/value-tree.js';
 
 /** A default the form starts without, because its field refuses it or its value schema cannot check it. */
 export interface DroppedDefault {
@@ -291,4 +297,90 @@ export function collectStartValues(
 	const check = checkStartValues(engine, config, defaults);
 	if (firstReport(config, defaults ?? NO_DEFAULTS)) report(check);
 	return check.values;
+}
+
+/** The value `next` holds where `before` held `value`: see {@link carryValues}. */
+function carryNode(
+	before: SubmissionShape | undefined,
+	next: SubmissionShape,
+	value: unknown,
+	start: unknown,
+	path: string,
+	keep: (path: string) => boolean,
+): unknown {
+	if (before?.kind !== next.kind) return start;
+	if (next.kind !== 'object' && before.element?.$type !== next.element?.$type) return start;
+	if (next.kind === 'field') return value !== undefined && keep(path) ? value : start;
+	if (next.kind === 'array' && before.kind === 'array') {
+		if (!Array.isArray(value) || !keep(path)) return start;
+		const rows: readonly unknown[] = Array.isArray(start) ? start : [];
+		const scalar = usesScalarArrayItem(next.element, (getElementChildren(next.element) ?? []) as object[]);
+		return value.map((row: unknown, index) =>
+			carryNode(
+				before.row,
+				next.row,
+				row,
+				index < rows.length ? rows[index] : createArrayRowDefault(next.element, scalar),
+				join(path, String(index)),
+				keep,
+			),
+		);
+	}
+	if (next.kind !== 'object' || before.kind !== 'object' || !isPlainObject(value)) return start;
+	const carried: Record<string, unknown> = isPlainObject(start) ? { ...start } : {};
+	for (const [key, shape] of Object.entries(next.fields)) {
+		const kept = carryNode(before.fields[key], shape, value[key], carried[key], join(path, key), keep);
+		if (kept === undefined) delete carried[key];
+		else carried[key] = kept;
+	}
+	return carried;
+}
+
+/**
+ * The values a form starts with when its config changes while it is in use: `start`, the values the new config starts
+ * with, holding what the user changed under the previous config wherever the new config still has that field.
+ *
+ * @remarks
+ * A value is carried when the user changed it (its path is dirty in `previous.snapshot`) and the new config has a field
+ * at the same path with the same `$type`. A named group or a dotted name is followed into, so a field keeps its value
+ * by its path, whatever moved around it. A list whose path and `$type` survive keeps its rows, and inside each row a
+ * child keeps its value by the same rule: a child added to the rows starts each kept row from its default, and a
+ * removed one is dropped. Everything else starts as on a first mount: a removed field is dropped with its value, a field
+ * whose `$type` changed and a new field start from their defaults, and so does a field the user never changed, so an
+ * edited `defaultValue` shows.
+ *
+ * A carried value the new field's value schema refuses (a select option that is gone, a rating above a lowered `max`)
+ * starts from its default too: the control could not show it, and a submission holding it would fail as
+ * `valueMismatch`, a broken element contract the user cannot fix. A default the field refuses as well (a row added past
+ * the rows the new config starts with takes an unchecked row default) is dropped as `checkStartValues` drops one: a cell
+ * goes alone and a row of a list of values keeps its place. A value only the new rules refuse is kept, and validation
+ * reports it.
+ */
+export function carryValues(
+	engine: Pick<FormEngineRuntime, 'submissionSchema'>,
+	config: SubmissionSchemaConfig,
+	start: Readonly<Record<string, unknown>>,
+	previous: { readonly config: SubmissionSchemaConfig; readonly snapshot: FormStateSnapshot },
+): Record<string, unknown> {
+	const before = buildSubmissionShape(previous.config.steps);
+	const next = buildSubmissionShape(config.steps);
+	const carry = (refused: ReadonlySet<string>) =>
+		carryNode(
+			before,
+			next,
+			previous.snapshot.values,
+			start,
+			'',
+			(path) => !refused.has(path) && selectFieldState(previous.snapshot, path).isDirty,
+		) as Record<string, unknown>;
+	const schema = engine.submissionSchema(config);
+	const carried = carry(new Set());
+	const first = refusals(schema, carried, 'config').keys;
+	if (!first.length) return carried;
+	const fallen = carry(new Set(first.map((path) => path.join('.'))));
+	const { keys } = refusals(schema, fallen, 'config');
+	if (!keys.length) return fallen;
+	const values = omitPaths(fallen, keys);
+	holdRowPlaces(config, values, keys);
+	return values;
 }

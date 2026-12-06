@@ -210,6 +210,19 @@ The type of a choice field (select, combobox, radio, checkbox group) is the unio
 
 `reset` of `useFormContext`, an action's `form.reset`, a native reset button and `FormController.container.reset()` do the same: the values return to the defaults, the errors, marks and native facts are cleared, every row gets a new id, the submission returns to idle and a wizard returns to its first step, with no step trigger fired. A command whose values were not yet captured is cancelled. A submission whose values were already captured is committed: its lifecycle runs to its end and its outcome is published after the reset.
 
+## Config changes
+
+A live editor or builder hands the renderer a new config while someone is filling the form. Both renderers then start a new container that keeps what the user entered:
+
+- A value the user changed is kept when the new config has a field at the same path with the same `$type`. A list keeps its rows by the same rule, and so does each field in its rows.
+- A removed field is dropped. A new field, a field whose `$type` changed and a field the user never changed start from their defaults, so an edited `defaultValue` shows.
+- A kept value the new field cannot hold, such as a select option that is gone, starts from its default. A value the new rules refuse is kept, and validation reports it.
+- Dirty is measured against the new defaults, which a reset restores. Touched marks and errors start empty, and the submission starts idle.
+- A wizard stays on the current step when the new config still has a step with its id, and otherwise starts on its first step.
+- When the values changed, `onChange` and a `form_change` action report it, with the changed paths in `changed`. `form_mount` runs again, as for any new form.
+
+New `defaultValues` with the same config start a fresh form in Radiant; React reads `defaultValues` only when a form starts.
+
 ## Native validity
 
 Both renderers read what the browser says about a control, such as a number input that holds `1e` or an email that is not one, and show it as an issue with `source: 'native'` beside the rules' own. When both apply, the rule's error is the one shown. Both render the form with `novalidate`, so the browser never shows its own bubbles or blocks a submit: the form decides validity. A Radiant form with an `action` or `method` and no `onSubmit` posts natively once the submission passed, with the [CSRF field](/docs/forms/csrf) when the policy allows it, and a React form submits through `onSubmit` only. How a renderer reports the facts is in [Native validity](/docs/renderer-authors/native-validity).

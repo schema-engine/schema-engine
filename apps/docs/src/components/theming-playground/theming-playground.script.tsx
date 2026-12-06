@@ -15,9 +15,10 @@ import { applyPicks, describePicks, readPicks, shufflePicks } from './picks';
  * - Radiant: the preview's host is rendered again with `FormRenderer` and the new config, through the Radiant JSX
  *   `createRoot`, which replaces the server-rendered form.
  *
- * Every shuffle lays new picks over the config of the page and writes them into the status line. A new config starts a
- * new form in each renderer, so what a visitor typed is cleared when the style changes. The script runs on the first
- * load and after each client-side navigation.
+ * Every shuffle lays new picks over the config of the page and writes them into the status line. The React demo keeps
+ * what a visitor typed, since a new config keeps the values of the fields it still has; the Radiant preview is
+ * unmounted and rendered again, so what a visitor typed there is cleared when the style changes. The script runs on the
+ * first load and after each client-side navigation.
  */
 const PLAYGROUND_SELECTOR = '[data-theming-playground]';
 const REACT_CONFIG_ATTR = 'data-se-form-config';

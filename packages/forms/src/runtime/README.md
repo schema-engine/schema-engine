@@ -11,6 +11,7 @@ const runtime = createFormRuntime({
 	config, // the normalized form config
 	defaults, // optional: over the defaults of the fields
 	snapshot, // optional: the server's container snapshot, to hydrate from
+	previous, // optional: the runtime this one replaces after a config change, whose values it keeps
 	host: { focus: (paths) => …, sync: () => ruiForm.sync(), submitNatively: () => … },
 	onSubmit, onChange, onAction, onActionResults, // onAction is typed by the engine's actions
 });
@@ -55,6 +56,18 @@ neither the actions nor `onSubmit` run. It is not an attempt (`submitCount` does
 Among config defaults the outer one wins, at every level: a group's record `defaultValue`, a list's own `defaultValue` rows, the rows an outer default gives a list and a list's `initialValues` (the record a new row starts from) beat a field's own `defaultValue` for what they give, and the field's own fills only what they leave out, in seeded and added rows alike. That is ordinary authoring, not a conflict, and is not reported. Of two defaults at the same level (one name with a default in two steps), the first in document order is used, key by key: that is a conflict, and a warning names the field and the config key of both. The config is never refused for it, since it may come from a server the application does not control. A conflict a `defaults` entry decides (it gives the field's value, or its rows end before a row a list's own `defaultValue` gives) is not reported.
 
 The same `defaults` object (or none) computed again for the same config is not reported again, so a renderer that computes the values for its markup and then starts its runtime warns once.
+
+## A config change
+
+A form whose config (or engine) changes while it is in use, as in a live editor or builder, gets a new runtime created with `previous`, the runtime it replaces, so the user keeps what they entered. Both renderers do this. The rule:
+
+- A value is kept when the user changed it (its path is dirty) and the new config has a field at the same path with the same `$type`. A named group or a dotted name is followed into, so a field keeps its value by its path.
+- A list whose path and `$type` survive keeps its rows and their row ids; in each row a child follows the same rule, so a child added to the rows starts each kept row from its default and a removed one is dropped.
+- A removed field is dropped. A new field, a field whose `$type` changed and a field the user never changed start from their defaults, so an edited `defaultValue` shows.
+- A kept value the new field's value schema refuses (a select option that is gone) starts from its default: the control could not show it, and a submission would fail as `valueMismatch`. A value only the new rules refuse is kept, and validation reports it.
+- Dirty is measured against the new defaults, which `reset()` restores. Touched marks and every issue start empty, since they were the old rules' verdicts, and the submission starts idle.
+- The current step is kept when the new config has a step with its id, with the visited and complete steps that survive (a kept step that is now skipped is left on mount, as always); otherwise the form starts on its first step.
+- When the values differ from the previous runtime's, `onChange` reports them on mount and one `form_change` names the changed paths once `form_mount` settled; a change that touched no value reports nothing. `form_mount` runs as for any new runtime, and `snapshot` is ignored.
 
 `createFormRuntime<TAction,
 TValues>` types the callbacks by `TValues`, the values type of the config, which a renderer passes.
