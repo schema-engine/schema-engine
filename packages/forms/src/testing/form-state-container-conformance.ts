@@ -2894,6 +2894,8 @@ const cases: FormStateContainerCase[] = [
 
 			const plain = await store.submit({ values: posted });
 			assertEqual(plain.outcome === 'passed' ? plain.values : plain, { copy: { en: 'x' } });
+			store.setValue('copy', (posted as { copy: unknown }).copy);
+			assertEqual(store.getValue('copy'), { en: 'x' });
 			assertUndefined(({} as Record<string, unknown>).polluted);
 		},
 	},
