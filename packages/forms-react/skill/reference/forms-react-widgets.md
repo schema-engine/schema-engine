@@ -2,7 +2,7 @@
 
 Task: add or change a field widget for the React renderer, and test it. A widget is the render function of an element registration; the engine owns the state, so a widget only reads the field's status and hands the user's changes back. Registering it (`defineInput`) is in `forms.md`; the config shape and the container are there too.
 
-Call `useFormField` with the config the widget receives. It returns the field's status (`error`, `warning`, `invalid`, `issue`, `isTouched`, `isDirty`, `isValidating`), `required` and `disabled` (a `require` constraint counts), and the props of the label, the error and the control: `labelProps`, `errorProps` (`null` while there is no text to show), `containerStyles` and `fieldProps`. Give every element an `id`: the label and the error are tied to the control by it.
+Call `useFormField` with the config the widget receives. It returns the field's status (`error`, `warning`, `invalid`, `issue`, `isTouched`, `isDirty`, `isValidating`), `required` and `disabled` (a `require` constraint counts), and the props of the label, the error and the control: `labelProps`, `errorProps` (`null` while there is no text to show), `containerStyles`, `fieldProps` and `focusProps` (see Focus and blur). Give every element an `id`: the label and the error are tied to the control by it.
 
 ## Uncontrolled or controlled
 
