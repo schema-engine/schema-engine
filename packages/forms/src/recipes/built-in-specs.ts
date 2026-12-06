@@ -24,7 +24,7 @@ export const cardSpec = defineRecipeSpec({
 	slotSchemas: { shell: CardShellConfigSchema, header: StepHeaderConfigSchema, actions: FormActionsConfigSchema },
 	slotDefaults: { header: CENTERED_HEADER },
 	appearanceAxes: { shell: CARD_SHELL_AXES },
-	metadata: { name: 'Card', description: 'Single-step form in a centered card shell.', category: 'layout' },
+	metadata: { name: 'Card', description: 'One-page form in a centered card shell.', category: 'layout' },
 });
 
 export const splitScreenSpec = defineRecipeSpec({
@@ -32,7 +32,7 @@ export const splitScreenSpec = defineRecipeSpec({
 	kind: 'single-step',
 	slotSchemas: { shell: SplitScreenShellConfigSchema, actions: FormActionsConfigSchema },
 	appearanceAxes: { shell: SPACED_SHELL_AXES },
-	metadata: { name: 'Split screen', description: 'Single-step form with a side panel.', category: 'layout' },
+	metadata: { name: 'Split screen', description: 'One-page form with a side panel.', category: 'layout' },
 });
 
 export const heroBackgroundSpec = defineRecipeSpec({
@@ -43,7 +43,7 @@ export const heroBackgroundSpec = defineRecipeSpec({
 	appearanceAxes: { shell: SPACED_SHELL_AXES },
 	metadata: {
 		name: 'Hero background',
-		description: 'Single-step form over a hero image or video.',
+		description: 'One-page form over a hero image or video.',
 		category: 'layout',
 	},
 });
@@ -81,10 +81,12 @@ export const wizardSpec = defineRecipeSpec({
 	$type: 'wizard',
 	kind: 'wizard',
 	slotSchemas: {
+		shell: CardShellConfigSchema,
 		header: StepHeaderConfigSchema,
 		progress: StepIndicatorsConfigSchema,
 		actions: WizardActionsConfigSchema,
 	},
+	appearanceAxes: { shell: CARD_SHELL_AXES },
 	metadata: {
 		name: 'Wizard',
 		description: 'Multi-step wizard with horizontal step indicators.',

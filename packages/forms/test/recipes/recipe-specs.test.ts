@@ -51,8 +51,16 @@ describe('defineRecipeSpec', () => {
 	});
 
 	test('omits empty shell slots from the view schema', () => {
-		expect(wizardSpec.slots).toEqual(['header', 'progress', 'actions']);
-		expect(accepts(wizardSpec.schema, { $type: 'wizard', shell: {} })).toBe(false);
+		const bare = builtInRecipeSpecs['bare-controls'];
+		expect(bare.slots).toEqual(['actions']);
+		expect(accepts(bare.schema, { $type: 'bare-controls', shell: {} })).toBe(false);
+	});
+
+	test('the wizard takes the shell appearance a card takes', () => {
+		const shell = { appearance: { size: 'compact', surface: 'flat' } };
+		expect(accepts(cardSpec.schema, { $type: 'card', shell })).toBe(true);
+		expect(accepts(wizardSpec.schema, { $type: 'wizard', shell })).toBe(true);
+		expect(wizardSpec.appearanceAxes).toEqual(cardSpec.appearanceAxes);
 	});
 });
 

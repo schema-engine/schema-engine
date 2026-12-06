@@ -19,13 +19,18 @@ export function stepGrid<TGrid>(
 }
 
 /**
- * Steps to paint for a normalized form.
+ * Steps to paint for a normalized form, given the recipe its `view` selects (`undefined` without a view).
  *
- * A recipe owns wizard navigation, so with a `view` only the current step is rendered.
- * Without a `view`, every step is flattened onto one page so later fields stay reachable.
+ * @remarks
+ * A wizard recipe owns step navigation, so only the current step is rendered, even when the form has one step. A
+ * single-step recipe, or no view, renders every step on one page so every field stays reachable.
  */
-export function getRenderableSteps<T extends FormConfigView>(config: T, currentStep: string): T['steps'] {
-	if (config.view) {
+export function getRenderableSteps<T extends FormConfigView>(
+	config: T,
+	currentStep: string,
+	recipe: { readonly kind: string } | undefined,
+): T['steps'] {
+	if (recipe?.kind === 'wizard') {
 		const step = config.steps.find(({ id }) => id === currentStep) ?? config.steps[0];
 		return step ? [step] : [];
 	}

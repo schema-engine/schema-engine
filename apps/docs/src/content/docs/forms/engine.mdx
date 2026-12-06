@@ -304,7 +304,7 @@ export const config: FormConfig = {
 };
 ```
 
-The recipe determines its kind and its allowed slots. Single-step recipes require exactly one step, cannot declare a progress slot, and still render a submit-only actions bar. Wizard recipes require at least two steps. Do not place shell, header, progress or action configuration on individual steps. A single-step form may omit `view` to render fields directly.
+The recipe determines its kind and its allowed slots. The kind says how the steps are shown, not how many a form has: a single-step recipe shows every step on one page with a submit-only actions bar (its header names the form when there is more than one step, and one submit submits every step) and cannot declare a progress slot, and a wizard recipe shows one step at a time, even when there is only one. Do not place shell, header, progress or action configuration on individual steps. A single-step form may omit `view` to render fields directly.
 
 Validation writes the resolved `view` into the normalized config: a multi-step form that omits `view` gets `{ $type: 'bare-controls' }` (or the engine's `defaultWizardRecipe`), and each slot config is the recipe's `slotDefaults` under the author's keys, merged deep. When the default recipe is not registered the form validates without a `view`, validation warns, and the renderer paints fields without chrome. Renderers read the normalized `view` and apply no defaults of their own.
 
@@ -354,7 +354,6 @@ An issue forms finds itself has a stable `forms/` code with the offending data a
 | `forms/contradictory-bounds`         | A lower bound is above its upper one                                                                                                  | `{ type, lowerKey, lower, upperKey, upper }` |
 | `forms/no-child-path`                | `elements` on an element that declares no child path                                                                                  | `{ type }`                                   |
 | `forms/rule-not-built`               | A rule's handler threw while it was built                                                                                             | `{ type, reason }`                           |
-| `forms/recipe-step-count`            | The view's recipe does not take the form's number of steps                                                                            | `{ recipe, kind, steps }`                    |
 | `forms/no-steps`                     | The form has no step                                                                                                                  | `{}`                                         |
 | `forms/foreign-normalized`           | Another engine normalized the config                                                                                                  | `{ formId }`                                 |
 | `forms/grid-width-and-column`        | Named widths beside a raw `column`                                                                                                    | `{ keys }`                                   |

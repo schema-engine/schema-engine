@@ -5,7 +5,7 @@ import { FormValidationError, getRenderableSteps } from '@/lib/validate-form';
 import { isNormalizedFormConfig, isNormalizedElementConfig } from '@/lib/normalized-form-config';
 import { defineFormRecipe } from '@/recipes/define-form-recipe';
 import { defineRecipeSpec } from '@/recipes/define-recipe-spec';
-import { sidebarWizardSpec } from '@/recipes/built-in-specs';
+import { cardSpec, sidebarWizardSpec, wizardSpec } from '@/recipes/built-in-specs';
 import { defineInput } from '@/types';
 import { ElementGridConfigSchema } from '@schema-engine/layout';
 import { elementChildrenSchema } from '@/lib/element-children';
@@ -378,31 +378,32 @@ describe('validateFormConfig', () => {
 		).toThrow(FormValidationError);
 	});
 
-	test('rejects single-step recipe on multi-step form', () => {
+	test('accepts a single-step recipe on a multi-step form', () => {
 		const engine = createEngine();
 
-		expect(() =>
-			engine.validateForm({
-				id: 'bad',
-				view: { $type: 'card' },
-				steps: [
-					{ id: 'one', title: 'One', elements: [] },
-					{ id: 'two', title: 'Two', elements: [] },
-				],
-			}),
-		).toThrow(/single-step/i);
+		const form = engine.validateForm({
+			id: 'one-page',
+			view: { $type: 'card' },
+			steps: [
+				{ id: 'one', title: 'One', elements: [] },
+				{ id: 'two', title: 'Two', elements: [] },
+			],
+		});
+
+		expect(form.view).toMatchObject({ $type: 'card' });
+		expect(form.steps).toHaveLength(2);
 	});
 
-	test('rejects wizard recipe on single-step form', () => {
+	test('accepts a wizard recipe on a one-step form', () => {
 		const engine = createEngine();
 
-		expect(() =>
-			engine.validateForm({
-				id: 'bad',
-				view: { $type: 'wizard' },
-				steps: [{ id: 'one', title: 'One', elements: [] }],
-			}),
-		).toThrow(/wizard/i);
+		const form = engine.validateForm({
+			id: 'short-wizard',
+			view: { $type: 'wizard' },
+			steps: [{ id: 'one', title: 'One', elements: [] }],
+		});
+
+		expect(form.view).toMatchObject({ $type: 'wizard' });
 	});
 
 	test('rejects extra view keys for the recipe schema', () => {
@@ -456,6 +457,26 @@ describe('validateFormConfig', () => {
 		).not.toThrow();
 	});
 
+	test('the wizard keeps the shell of a card view it replaces, appearance included', () => {
+		const engine = createFormEngine({
+			recipes: [
+				defineFormRecipe(cardSpec, { shell: null, slots: {} }),
+				defineFormRecipe(wizardSpec, { slots: {} }),
+			],
+		});
+		const shell = { appearance: { size: 'compact', surface: 'flat' } };
+		const steps = [
+			{ id: 'one', title: 'One', elements: [] },
+			{ id: 'two', title: 'Two', elements: [] },
+		];
+
+		const card = engine.validateForm({ id: 'switch', view: { $type: 'card', shell }, steps });
+		const wizard = engine.validateForm({ id: 'switch', view: { $type: 'wizard', shell }, steps });
+
+		expect(card.view).toMatchObject({ shell });
+		expect(wizard.view).toMatchObject({ $type: 'wizard', shell });
+	});
+
 	test('describeRecipe emits viewSchema from the recipe schema', () => {
 		const engine = createEngine();
 		const descriptor = engine.describeRecipe('card');
@@ -483,8 +504,26 @@ describe('validateFormConfig', () => {
 			],
 		};
 
-		expect(getRenderableSteps(config, 'one').map((step) => step.id)).toEqual(['one', 'two']);
-		expect(getRenderableSteps({ ...config, view: { $type: 'wizard' } }, 'two').map((step) => step.id)).toEqual([
+		expect(getRenderableSteps(config, 'one', undefined).map((step) => step.id)).toEqual(['one', 'two']);
+		expect(
+			getRenderableSteps({ ...config, view: { $type: 'wizard' } }, 'two', { kind: 'wizard' }).map(
+				(step) => step.id,
+			),
+		).toEqual(['two']);
+	});
+
+	test('a single-step view paints every step on one page', () => {
+		const config = {
+			id: 'one-page',
+			view: { $type: 'card' },
+			steps: [
+				{ id: 'one', title: 'One', elements: [] },
+				{ id: 'two', title: 'Two', elements: [] },
+			],
+		};
+
+		expect(getRenderableSteps(config, 'one', { kind: 'single-step' }).map((step) => step.id)).toEqual([
+			'one',
 			'two',
 		]);
 	});

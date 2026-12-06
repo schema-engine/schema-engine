@@ -1,10 +1,18 @@
 import type { JsxRenderable } from '@ecopages/jsx';
 import type { FormMeta } from '../lib/instance-view.js';
-import type { FormShellLayout, RecipeRenderPayload, RecipeSlot, RecipeSlotSchemas } from '@schema-engine/forms/recipes';
+import type {
+	FormShellLayout,
+	RecipeKind,
+	RecipeRenderPayload,
+	RecipeSlot,
+	RecipeSlotSchemas,
+} from '@schema-engine/forms/recipes';
 
 /** Serializable render inputs handed to recipe slot factories. */
 export interface RecipeSlotContext<TConfig = Record<string, unknown>> {
 	meta?: FormMeta;
+	/** The kind of the recipe being rendered: a single-step recipe shows every step on one page. */
+	kind?: RecipeKind;
 	/**
 	 * The config of the slot being rendered, taken from the normalized view.
 	 *

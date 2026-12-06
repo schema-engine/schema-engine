@@ -1,6 +1,6 @@
 import { expectTypeOf } from 'vitest';
 import { defineRecipeSpec } from '@/recipes';
-import { CardShellConfigSchema, wizardSpec } from '@/recipes/built-in';
+import { bareControlsSpec, CardShellConfigSchema, wizardSpec } from '@/recipes/built-in';
 
 const extendedWizard = defineRecipeSpec({
 	$type: 'extended-wizard',
@@ -17,8 +17,8 @@ expectTypeOf(extendedWizard.slotSchemas).toHaveProperty('header');
 defineRecipeSpec({
 	$type: 'shell-less-wizard',
 	kind: 'wizard',
-	metadata: wizardSpec.metadata,
-	slotSchemas: wizardSpec.slotSchemas,
+	metadata: bareControlsSpec.metadata,
+	slotSchemas: bareControlsSpec.slotSchemas,
 	// @ts-expect-error a slot default must name a declared slot
 	slotDefaults: { shell: {} },
 });
@@ -26,8 +26,8 @@ defineRecipeSpec({
 defineRecipeSpec({
 	$type: 'shell-less-wizard',
 	kind: 'wizard',
-	metadata: wizardSpec.metadata,
-	slotSchemas: wizardSpec.slotSchemas,
+	metadata: bareControlsSpec.metadata,
+	slotSchemas: bareControlsSpec.slotSchemas,
 	// @ts-expect-error an appearance axis must name a declared slot
 	appearanceAxes: { shell: ['size'] },
 });

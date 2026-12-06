@@ -599,6 +599,28 @@
 						"type": "string",
 						"const": "wizard"
 					},
+					"shell": {
+						"default": {},
+						"type": "object",
+						"properties": {
+							"appearance": {
+								"description": "Named appearance values, one per declared axis",
+								"type": "object",
+								"properties": {
+									"size": {
+										"type": "string",
+										"enum": ["compact", "default", "comfortable"]
+									},
+									"surface": {
+										"type": "string",
+										"enum": ["flat", "outlined", "elevated"]
+									}
+								},
+								"additionalProperties": false
+							}
+						},
+						"additionalProperties": false
+					},
 					"header": {
 						"default": {},
 						"type": "object",
@@ -2751,7 +2773,7 @@
 				"slots": ["shell", "header", "actions"],
 				"metadata": {
 					"name": "Card",
-					"description": "Single-step form in a centered card shell.",
+					"description": "One-page form in a centered card shell.",
 					"category": "layout"
 				},
 				"viewSchema": {
@@ -2885,7 +2907,7 @@
 							"required": ["$type"],
 							"additionalProperties": false,
 							"title": "Card",
-							"description": "Single-step form in a centered card shell.",
+							"description": "One-page form in a centered card shell.",
 							"componentType": "recipe",
 							"category": "layout"
 						}
@@ -2899,7 +2921,7 @@
 				"slots": ["shell", "actions"],
 				"metadata": {
 					"name": "Split screen",
-					"description": "Single-step form with a side panel.",
+					"description": "One-page form with a side panel.",
 					"category": "layout"
 				},
 				"viewSchema": {
@@ -2986,7 +3008,7 @@
 							"required": ["$type"],
 							"additionalProperties": false,
 							"title": "Split screen",
-							"description": "Single-step form with a side panel.",
+							"description": "One-page form with a side panel.",
 							"componentType": "recipe",
 							"category": "layout"
 						}
@@ -3000,7 +3022,7 @@
 				"slots": ["shell", "header", "actions"],
 				"metadata": {
 					"name": "Hero background",
-					"description": "Single-step form over a hero image or video.",
+					"description": "One-page form over a hero image or video.",
 					"category": "layout"
 				},
 				"viewSchema": {
@@ -3141,7 +3163,7 @@
 							"required": ["$type"],
 							"additionalProperties": false,
 							"title": "Hero background",
-							"description": "Single-step form over a hero image or video.",
+							"description": "One-page form over a hero image or video.",
 							"componentType": "recipe",
 							"category": "layout"
 						}
@@ -3432,7 +3454,7 @@
 			{
 				"$type": "wizard",
 				"kind": "wizard",
-				"slots": ["header", "progress", "actions"],
+				"slots": ["shell", "header", "progress", "actions"],
 				"metadata": {
 					"name": "Wizard",
 					"description": "Multi-step wizard with horizontal step indicators.",
@@ -3448,6 +3470,28 @@
 								"$type": {
 									"type": "string",
 									"const": "wizard"
+								},
+								"shell": {
+									"default": {},
+									"type": "object",
+									"properties": {
+										"appearance": {
+											"description": "Named appearance values, one per declared axis",
+											"type": "object",
+											"properties": {
+												"size": {
+													"type": "string",
+													"enum": ["compact", "default", "comfortable"]
+												},
+												"surface": {
+													"type": "string",
+													"enum": ["flat", "outlined", "elevated"]
+												}
+											},
+											"additionalProperties": false
+										}
+									},
+									"additionalProperties": false
 								},
 								"header": {
 									"default": {},

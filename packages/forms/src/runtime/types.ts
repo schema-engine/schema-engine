@@ -145,6 +145,12 @@ export interface FormRuntimeConfig<
 	readonly navigation?: StepNavigationMode;
 	readonly actions?: ParsedActionSequence<TAction>;
 	readonly steps: readonly FormRuntimeStep<TAction>[];
+	/**
+	 * The form's view, whose recipe says how the steps are shown.
+	 *
+	 * @remarks A single-step recipe shows every step on one page, so the runtime treats them as one: see {@link FormRuntime.submit}.
+	 */
+	readonly view?: { readonly $type: string };
 }
 
 /**
@@ -217,7 +223,14 @@ export interface FormRuntime {
 	back: () => Promise<NavigationOutcome>;
 	/** Moves to the step `id`: back always, forward as the form's `navigation` allows. */
 	goTo: (id: string) => Promise<NavigationOutcome>;
-	/** Acts as `next()` before the last active step; on it, validates every active step, runs the actions and `onSubmit`. */
+	/**
+	 * Acts as `next()` before the last active step; on it, validates every active step, runs the actions and `onSubmit`.
+	 *
+	 * @remarks
+	 * When the form's view is a single-step recipe, every step is on one page, so it submits from any step. Then every
+	 * active step is current: each trigger runs the form's actions and those of every active step, and an invalid
+	 * submission focuses the fields in error on every step without moving.
+	 */
 	submit: () => Promise<SubmitOutcome>;
 	/** Hides the outcome of the last submission: the status goes back to `idle` and the failures are dropped. */
 	clearSubmission: () => void;

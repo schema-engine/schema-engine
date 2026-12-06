@@ -296,29 +296,20 @@ describe('every issue forms finds itself carries a code and its offending data',
 		]);
 	});
 
-	test("a recipe of the wrong kind for the step count is 'forms/recipe-step-count' with the recipe, kind and steps", () => {
+	test('a single-step recipe takes several steps and a wizard recipe takes one', () => {
 		const config = {
 			id: 'f',
 			view: { $type: 'single' },
 			steps: [step([plan]), { ...step([{ $type: 'input', name: 'email' }]), id: 't' }],
 		};
 
-		expect(codesOf(config)).toEqual([
-			{
-				path: ['view', '$type'],
-				code: 'forms/recipe-step-count',
-				params: { recipe: 'single', kind: 'single-step', steps: 2 },
-			},
-		]);
+		expect(codesOf(config)).toEqual([]);
+		expect(codesOf(formOf([plan], { view: { $type: 'steps' } }))).toEqual([]);
 	});
 
-	test("a wizard recipe for one step is 'forms/recipe-step-count' too", () => {
-		expect(codesOf(formOf([plan], { view: { $type: 'steps' } }))).toEqual([
-			{
-				path: ['view', '$type'],
-				code: 'forms/recipe-step-count',
-				params: { recipe: 'steps', kind: 'wizard', steps: 1 },
-			},
+	test("a form with a view and no step is 'forms/no-steps'", () => {
+		expect(codesOf({ id: 'f', view: { $type: 'single' }, steps: [] })).toEqual([
+			{ path: ['steps'], code: 'forms/no-steps', params: {} },
 		]);
 	});
 

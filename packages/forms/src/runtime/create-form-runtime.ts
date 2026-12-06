@@ -235,6 +235,8 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	const mountedAt = Date.now();
 	const mode = config.navigation ?? 'linear';
 	const firstStep = config.steps[0]?.id ?? '';
+	/** The view is a single-step recipe, which shows every step on one page; see {@link FormRuntime.submit}. */
+	const onePage = config.view !== undefined && engine.recipes.get(config.view.$type)?.kind === 'single-step';
 
 	let progress: StepProgress = startProgress(firstStep);
 	/** When `progress.current` became current, for the action context's step timing. */
@@ -395,6 +397,13 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		return stepPaths(id).filter((path) => Object.hasOwn(errors, path));
 	}
 
+	/** The actions a trigger runs now: the form's, then the current step's, or every active step's on one page. */
+	function currentActions() {
+		if (!onePage) return collectStepActions(config, progress.current);
+		const steps = activeStepIds(currentStates()).flatMap((id) => collectStepActions({ steps: config.steps }, id));
+		return [...(config.actions ?? []), ...steps];
+	}
+
 	function buildContext(values?: FormValues, detail: TriggerDetail = {}): BuilderActionBaseContext {
 		const snapshot = container.getSnapshot();
 		const active = activeStepIds(currentStates());
@@ -484,7 +493,9 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		if (!mounted) return;
 		const { signal } = triggerAbort;
 		try {
-			const stepActions = collectStepActions(config, step ?? context?.stepId ?? progress.current);
+			const stepActions = onePage
+				? currentActions()
+				: collectStepActions(config, step ?? context?.stepId ?? progress.current);
 			const actions = only ? keepActions(stepActions, only) : stepActions;
 			if (!dispatcher.hasMatching(actions, trigger, accept)) return;
 			await dispatchActions(
@@ -528,7 +539,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		const { signal } = triggerAbort;
 		const ofField = (item: TriggerItem): boolean => matchesFields(item.fields, [path]);
 		const step = visitStep ?? progress.current;
-		const actions = collectStepActions(config, step);
+		const actions = onePage ? currentActions() : collectStepActions(config, step);
 		if (!dispatcher.hasMatching(actions, 'field_commit', ofField)) return;
 		dispatcher.dispatchSync({
 			actions,
@@ -588,7 +599,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	 */
 	function dispatchUnmount(): void {
 		try {
-			const actions = collectStepActions(config, progress.current);
+			const actions = currentActions();
 			if (!dispatcher.hasMatching(actions, 'form_unmount')) return;
 			dispatcher.dispatchSync({ actions, trigger: 'form_unmount', context: buildContext() });
 		} catch (error) {
@@ -614,7 +625,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	 */
 	function dispatchMount(): void {
 		if (mountState !== 'pending') return;
-		const stepActions = collectStepActions(config, progress.current);
+		const stepActions = currentActions();
 		if (!dispatcher.hasMatching(mountOwed ? keepActions(stepActions, mountOwed) : stepActions, 'form_mount')) {
 			finishMount();
 			return;
@@ -715,9 +726,16 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	/**
 	 * Moves to the first active step that has an error and focuses its fields, or stays when none has: an error about the form itself belongs to no step.
 	 *
-	 * @remarks It serves a submission that was invalid and a server error that arrived after `onSubmit`, so an error is never on a step nobody can see.
+	 * @remarks
+	 * It serves a submission that was invalid and a server error that arrived after `onSubmit`, so an error is never on a step nobody can see.
+	 * On one page every step is seen, so it focuses the fields in error on every step and moves nowhere.
 	 */
 	async function landOnErrors(op: Operation): Promise<boolean> {
+		if (onePage) {
+			const invalid = activeStepIds(currentStates()).flatMap(errorPaths);
+			if (invalid.length > 0) host.focus(invalid);
+			return live(op);
+		}
 		const first = activeStepIds(currentStates()).find((id) => errorPaths(id).length > 0);
 		if (first === undefined) return live(op);
 		if (first !== progress.current && !(await move(op, first))) return false;
@@ -892,7 +910,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		const { succeeded, results, failure } = await runSubmissionLifecycle<TAction>(
 			(input) => dispatchActions(input, signal, false),
 			{
-				actions: collectStepActions(config, progress.current),
+				actions: currentActions(),
 				context: () => buildContext(values),
 				hasMatching: (actions, trigger) => dispatcher.hasMatching(actions, trigger),
 				onAction: (action) => onAction?.(action, values),
@@ -949,7 +967,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	}
 
 	async function submit(): Promise<SubmitOutcome> {
-		const before = stepAfter(currentStates(), progress.current) !== undefined;
+		const before = !onePage && stepAfter(currentStates(), progress.current) !== undefined;
 		const op = begin(before ? 'navigation' : 'submission');
 		if (!op) return 'busy';
 		try {

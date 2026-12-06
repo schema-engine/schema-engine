@@ -88,7 +88,7 @@ function FormElementsRenderer<
 	const { current } = useFormWizard();
 	const engineContext = useOptionalFormEngine<TElements, TRecipes, TActions, TOutputs>();
 	const recipe = engineContext ? getViewRecipe(engineContext.engine, config) : undefined;
-	const steps = getRenderableSteps(config, current);
+	const steps = getRenderableSteps(config, current, recipe);
 
 	if (steps.length === 0) return null;
 

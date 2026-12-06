@@ -56,6 +56,7 @@ export function RecipeRenderer({
 	const meta = createFormMeta(config);
 	const slotContext = (slot: Exclude<RecipeSlot, 'shell'>) => ({
 		meta,
+		kind: recipe?.kind,
 		slotConfig: viewConfig[slot] as Record<string, unknown> | undefined,
 	});
 	const isWizard = recipe?.kind === 'wizard';
