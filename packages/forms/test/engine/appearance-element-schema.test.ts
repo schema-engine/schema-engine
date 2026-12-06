@@ -8,6 +8,7 @@ import { defineInput } from '@/types';
 import { defineFormRecipe } from '@/recipes';
 import { cardSpec, cardWizardSpec } from '@/recipes/built-in-specs';
 import { anyValue } from '../lib/any-value';
+import { inlineHoisted } from '../lib/inline-hoisted';
 
 const tone = defineAxis({
 	$type: 'tone',
@@ -67,7 +68,7 @@ const axesOf = (appearance: AppearanceJsonSchema | undefined) => Object.keys(app
 
 describe('an element lists the axes it declares', () => {
 	const engine = createFormEngine({ elements: [sized, surfaced, plain] });
-	const schema = engine.generateFormConfigSchema() as Schema;
+	const schema = inlineHoisted(engine.generateFormConfigSchema()) as Schema;
 
 	test('a field that declares size lists it as an enum', () => {
 		const appearance = appearanceOfElement(schema, 'sized');
@@ -96,7 +97,7 @@ describe('an element lists the axes it declares', () => {
 	});
 
 	test('the input schema agrees', () => {
-		const input = engine.generateFormConfigSchema({ io: 'input' }) as Schema;
+		const input = inlineHoisted(engine.generateFormConfigSchema({ io: 'input' })) as Schema;
 		expect(axesOf(appearanceOfElement(input, 'sized'))).toEqual(['size']);
 	});
 
@@ -112,7 +113,7 @@ describe('a host axis appears where it is declared', () => {
 		elements: [sized, toned],
 		layout: { appearance: [...builtInAxes, tone] },
 	});
-	const schema = engine.generateFormConfigSchema() as Schema;
+	const schema = inlineHoisted(engine.generateFormConfigSchema()) as Schema;
 
 	test('only the element that declares tone lists it, with its values', () => {
 		expect(appearanceOfElement(schema, 'toned')?.properties?.tone.enum).toEqual(['neutral', 'brand']);
@@ -127,7 +128,7 @@ describe('a host axis appears where it is declared', () => {
 
 describe('a recipe slot lists the axes it declares', () => {
 	const engine = createFormEngine({ elements: [sized], recipes: [card, cardWizard] });
-	const schema = engine.generateFormConfigSchema() as Schema;
+	const schema = inlineHoisted(engine.generateFormConfigSchema()) as Schema;
 
 	test('the card shell lists size and surface as enums', () => {
 		const appearance = appearanceOfSlot(schema, 'card', 'shell');
@@ -156,7 +157,7 @@ describe('a recipe slot lists the axes it declares', () => {
 			recipes: [card],
 			layout: { appearance: [...builtInAxes, tone] },
 		});
-		const themedSchema = themed.generateFormConfigSchema() as Schema;
+		const themedSchema = inlineHoisted(themed.generateFormConfigSchema()) as Schema;
 		expect(axesOf(appearanceOfSlot(themedSchema, 'card', 'shell'))).toEqual(['size', 'surface']);
 	});
 });
@@ -190,7 +191,7 @@ describe('a Standard Schema element', () => {
 			render: () => null,
 		};
 		const engine = createFormEngine({ elements: [native as never] });
-		const schema = engine.generateFormConfigSchema() as Schema;
+		const schema = inlineHoisted(engine.generateFormConfigSchema()) as Schema;
 		expect(axesOf(appearanceOfElement(schema, 'native'))).toEqual(['size']);
 	});
 });
@@ -207,7 +208,7 @@ describe('the children of a container are typed like top-level elements', () => 
 		render: () => null,
 	});
 	const engine = createFormEngine({ elements: [sized, plain, fieldset] });
-	const schema = engine.generateFormConfigSchema() as Schema;
+	const schema = inlineHoisted(engine.generateFormConfigSchema()) as Schema;
 	const children = (definitions(schema)['element:fieldset'].properties as Record<string, Schema>).elements as {
 		minItems?: number;
 		items: Schema;

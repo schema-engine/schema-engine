@@ -12,6 +12,7 @@ import { ElementCategory } from '@/types/categories';
 import { defineInput } from '@/types/define-element';
 import { compileCollectionEntry, compileDocument } from '../lib/compile-json-schema';
 import { anyValue } from '../lib/any-value';
+import { inlineHoisted } from '../lib/inline-hoisted';
 
 const metadata = (name: string) => ({ name, category: ElementCategory.INPUT });
 
@@ -321,7 +322,7 @@ describe('the children of a container are a list whatever its schema leaves open
 	const list = { description: 'Anything', type: 'array', items: { anyOf: [{ $ref: '#/$defs/element:tab' }] } };
 
 	test('an open slot of a Standard JSON Schema container is an array in the document', () => {
-		const document = open.generateFormConfigSchema() as unknown as {
+		const document = inlineHoisted(open.generateFormConfigSchema()) as unknown as {
 			$defs: Record<string, { properties: Record<string, unknown> }>;
 		};
 
@@ -363,7 +364,7 @@ describe('a container without accepts', () => {
 	const everyElement = ['group', 'tab', 'text'];
 
 	test('takes every element of the engine, as a reference to each definition', () => {
-		const document = engine.generateFormConfigSchema() as unknown as {
+		const document = inlineHoisted(engine.generateFormConfigSchema()) as unknown as {
 			$defs: Record<string, { properties: { elements: { items: unknown } } }>;
 		};
 
@@ -383,7 +384,7 @@ describe('a container without accepts', () => {
 	});
 
 	test('refers to a draft-07 definition under definitions', () => {
-		const document = engine.generateFormConfigSchema({ target: 'draft-07' }) as unknown as {
+		const document = inlineHoisted(engine.generateFormConfigSchema({ target: 'draft-07' })) as unknown as {
 			definitions: Record<string, { properties: { elements: { items: unknown } } }>;
 		};
 

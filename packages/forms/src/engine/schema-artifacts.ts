@@ -5,6 +5,7 @@ import { assertJSONSchemaTarget } from '@schema-engine/registry/json-schema';
 import { ComponentType } from './component-type.js';
 import { composeCollectionChildSlots, composeDocumentChildSlots, type ChildSlotOwner } from './child-slots.js';
 import { SchemaMetadataCatalog } from './schema-metadata-catalog.js';
+import { hoistRepeatedSubschemas } from '../lib/hoist-repeated-subschemas.js';
 import { isZodType } from '../lib/is-zod-type.js';
 import {
 	defaultCollectionURI,
@@ -158,7 +159,7 @@ function generateFormConfigJSONSchemaForIO(
 		schemaId: FORM_CONFIG_SCHEMA_ID,
 	});
 	composeDocumentChildSlots(document, elements, target);
-	return document;
+	return hoistRepeatedSubschemas(document, target);
 }
 
 /**
