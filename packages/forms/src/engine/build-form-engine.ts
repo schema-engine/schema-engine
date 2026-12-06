@@ -267,8 +267,8 @@ function exportSchemaOf(
  * @remarks
  * Zod writes a schema its registry gives an id as a definition and a `$ref` wherever it is used, in the form the
  * target takes (`$defs`, `definitions`, an `allOf` around a `$ref` with siblings), so the export stays lossless.
- * Written in place, the grid and the constraints of each element made most of the document: 103 KB for three
- * elements, 37 KB with them defined once. An element that declares its own grid schema, not this one, is written in place.
+ * Written in place, the grid and the constraints of each element made most of the document. An element that declares
+ * its own grid schema, not this one, is written in place.
  */
 const SHARED_EXPORT_SCHEMAS: readonly SharedExportSchema[] = [
 	{ schema: ElementGridConfigSchema, metadata: { id: 'grid-item' } },

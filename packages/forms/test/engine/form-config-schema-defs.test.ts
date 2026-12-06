@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import type { SchemaObject } from 'ajv';
 import { createFormEngine } from '@/engine/create-form-engine';
 import { CheckboxElementContract, InputElementContract, SelectElementContract } from '@/default-elements';
-import { compileDocument } from '../lib/compile-json-schema';
+import { compileCollectionEntry, compileDocument } from '../lib/compile-json-schema';
 
 const engine = createFormEngine({
 	elements: [InputElementContract, SelectElementContract, CheckboxElementContract].map((contract) => ({
@@ -105,6 +105,7 @@ describe('the form config JSON Schema defines the subschemas its elements share 
 			'Name of the cell group this item fills in the grid areas template.',
 			'The source field. A bare name is a sibling',
 		]) {
+			expect(occurrences(single, phrase), phrase).toBeGreaterThan(0);
 			expect(occurrences(text, phrase), phrase).toBe(occurrences(single, phrase));
 		}
 	});
@@ -126,5 +127,21 @@ describe('the form config JSON Schema defines the subschemas its elements share 
 		expect(JSON.stringify(inlined)).not.toMatch(/(?:\$defs|definitions)\/(?:grid-|constraint")/);
 		expect(verdicts).toEqual(Object.entries(documents).map(([name, config]) => [name, written(config)]));
 		expect(new Set(verdicts.map(([, valid]) => valid))).toEqual(new Set([true, false]));
+	});
+
+	test.each(TARGETS)('and the collection entry of an element resolves them, for %s', (target) => {
+		const uri = (id: string) => `https://example.test/schemas/${id}.json`;
+		const collection = engine.generateJSONSchemaCollection({ io: 'input', target, uri }) as unknown as {
+			schemas: Record<string, SchemaObject>;
+		};
+		const accepts = compileCollectionEntry(collection, uri('element:input'), target);
+
+		expect(Object.keys(collection.schemas)).toEqual(expect.arrayContaining(SHARED));
+		expect(accepts(field({ grid: { area: 'contact', responsive: { md: { span: 2 } } } }))).toBe(true);
+		expect(accepts(field({ grid: { responsive: { md: { colour: 'red' } } } }))).toBe(false);
+		expect(
+			accepts(field({ constraints: [{ field: 'plan', $type: 'show', operator: 'equals', value: 'pro' }] })),
+		).toBe(true);
+		expect(accepts(field({ constraints: [{ field: 'plan', $type: 'show', operator: 'resembles' }] }))).toBe(false);
 	});
 });
