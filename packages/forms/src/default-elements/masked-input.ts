@@ -20,48 +20,57 @@ export const MaskedInputFieldExtensionSchema = z.object({
 });
 
 /**
- * The masked-input config.
+ * The masked-input config, without the check of its `mask` and `definitions` ({@link maskedInputConfigCheck}).
  *
  * @remarks
  * `mask` is a fixed-width pattern (see `maskPatternProblem`): slots and plain separators only, so every renderer
  * reads an accepted pattern alike. For a phone number use `phone-input`; for a value of varying length, such as an
- * IBAN, use `input` with validation.
+ * IBAN, use `input` with validation. The schema is a plain object so that `z.extend` takes it, a new `$type`
+ * included, which Zod refuses for an object that carries a check: {@link MaskedInputElementContract} applies the
+ * check, and an extension applies it again with `.check(maskedInputConfigCheck)`.
  */
-export const MaskedInputFieldSchema = z
-	.extend(BaseFieldSchema, {
-		$type: z.literal('masked-input'),
-		...MaskedInputFieldExtensionSchema.shape,
-	})
-	.check(
-		z.superRefine((config, ctx) => {
-			const definitions = config.definitions ?? {};
-			const problem = maskPatternProblem(config.mask, definitions);
-			if (problem) {
-				const { message, ...reason } = problem;
-				ctx.addIssue({
-					code: 'custom',
-					input: config.mask,
-					path: ['mask'],
-					message: `mask ${message}`,
-					params: refinementParams('forms/mask-pattern', { ...reason, mask: config.mask }),
-				});
-			}
-			for (const [key, source] of Object.entries(definitions)) {
-				const definitionProblem = maskDefinitionProblem(key, source);
-				if (definitionProblem) {
-					ctx.addIssue({
-						code: 'custom',
-						input: source,
-						path: ['definitions', key],
-						message: definitionProblem.message,
-						params: refinementParams('forms/mask-definition', { key, reason: definitionProblem.reason }),
-					});
-				}
-			}
-		}),
-	);
+export const MaskedInputFieldSchema = z.extend(BaseFieldSchema, {
+	$type: z.literal('masked-input'),
+	...MaskedInputFieldExtensionSchema.shape,
+});
 
 export type MaskedInputFieldConfig = z.infer<typeof MaskedInputFieldSchema>;
+
+/**
+ * Checks a masked-input config's `mask` against the fixed-width grammar (`forms/mask-pattern`, on `mask`) and each
+ * `definitions` entry (`forms/mask-definition`, on its key).
+ *
+ * @remarks
+ * It checks the whole config rather than one key, as the slots of a mask depend on `definitions`.
+ */
+export const maskedInputConfigCheck = z.superRefine<Pick<MaskedInputFieldConfig, 'mask' | 'definitions'>>(
+	(config, ctx) => {
+		const definitions = config.definitions ?? {};
+		const problem = maskPatternProblem(config.mask, definitions);
+		if (problem) {
+			const { message, ...reason } = problem;
+			ctx.addIssue({
+				code: 'custom',
+				input: config.mask,
+				path: ['mask'],
+				message: `mask ${message}`,
+				params: refinementParams('forms/mask-pattern', { ...reason, mask: config.mask }),
+			});
+		}
+		for (const [key, source] of Object.entries(definitions)) {
+			const definitionProblem = maskDefinitionProblem(key, source);
+			if (definitionProblem) {
+				ctx.addIssue({
+					code: 'custom',
+					input: source,
+					path: ['definitions', key],
+					message: definitionProblem.message,
+					params: refinementParams('forms/mask-definition', { key, reason: definitionProblem.reason }),
+				});
+			}
+		}
+	},
+);
 
 export const maskedInputFieldExample: MaskedInputFieldConfig = {
 	$type: 'masked-input',
@@ -84,7 +93,7 @@ export const maskedInputFieldValue = (_config?: Pick<MaskedInputFieldConfig, 'un
 export const MaskedInputElementContract = defineInputContract({
 	$type: 'masked-input',
 	appearanceAxes: ['size'],
-	schema: MaskedInputFieldSchema,
+	schema: MaskedInputFieldSchema.check(maskedInputConfigCheck),
 	value: maskedInputFieldValue,
 	metadata: {
 		name: 'Masked Input',

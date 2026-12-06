@@ -1,7 +1,9 @@
 import { safeParseStandardSchema } from '@schema-engine/registry';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { describe, expect, test } from 'vitest';
+import * as z from 'zod/mini';
 import { createDefaultValidationRegistry } from '../../src/schemas/validation/validation-registry';
+import * as defaultElementsEntry from '../../src/default-elements';
 import {
 	completeCodeRule,
 	defaultElementContracts,
@@ -230,4 +232,26 @@ describe('the options of a choice element', () => {
 		expect(result).toMatchObject({ success: true, data: { options } });
 		expect(acceptsConfig($type, { options: [{ value: 1, label: 'One', description: 2 }] })).toBe(false);
 	});
+});
+
+describe('the config schema of every default element', () => {
+	const configSchemas = Object.entries<unknown>(defaultElementsEntry).filter(
+		(entry): entry is [string, z.ZodMiniObject] =>
+			entry[1] instanceof z.ZodMiniObject && '$type' in entry[1].shape && 'name' in entry[1].shape,
+	);
+
+	test('is exported for each default element', () => {
+		expect(configSchemas).toHaveLength(defaultElementContracts.size);
+	});
+
+	test.each(configSchemas)(
+		'%s takes z.extend with a new $type and a key of its own, and stays strict',
+		(_, schema) => {
+			const extended = z.extend(schema, { $type: z.literal('custom'), brand: z.optional(z.string()) });
+
+			expect(extended.safeParse({ $type: 'custom', brand: 'x', other: 1 }).error?.issues).toContainEqual(
+				expect.objectContaining({ code: 'unrecognized_keys', keys: ['other'] }),
+			);
+		},
+	);
 });
