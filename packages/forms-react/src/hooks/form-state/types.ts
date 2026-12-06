@@ -102,7 +102,7 @@ export interface FormControlProps {
 	/**
 	 * Registers the control with the form: `setFocus` and a failed submit focus it, and when it is an input, select or textarea the form reports what the browser says about its value.
 	 *
-	 * @remarks A control that is not native can take it too, for focus alone. With the field's `focus` option it can be any element of the field, such as a group with no focusable root: the option moves focus, and the element only places the field in document order for a failed submit.
+	 * @remarks A control that is not native can take it too, for focus alone. With the field's `focus` option it can be any element of the field, such as a group with no focusable root: the option moves focus, and the element only places the field in document order.
 	 */
 	ref: RefCallback<HTMLElement | null>;
 	'aria-invalid': boolean;
@@ -193,10 +193,10 @@ export interface FormFieldOptions {
 	onFocus?: () => void;
 	onBlur?: () => void;
 	/**
-	 * Moves focus into the field, for `setFocus`, a failed submit and a new row, in place of focusing `element`, the element `fieldProps.ref` is on.
+	 * Moves focus into the field whenever the form does (`setFocus`, a failed submit or step, a new row), in place of focusing `element`, the element `fieldProps.ref` is on.
 	 *
 	 * @remarks
-	 * For a widget whose root takes no focus, such as a date picker's group of segments or a slider whose thumb is the focusable part: `fieldProps.ref` goes on the root, which places the field in document order, and `focus` hands focus to the part that takes it, found from `element` or held in a ref. It must move focus before it returns, so the form reports that focus as the program's. The field's `ref` is still needed: without it the field is not registered and `focus` is never called.
+	 * For a widget whose root takes no focus, such as a date picker's group of segments or a slider whose thumb is the focusable part: `fieldProps.ref` goes on the root, which places the field in document order, and `focus` hands focus to the part that takes it, found from `element` or held in a ref. It must move focus before it returns, or the form reports that focus as the user's. The field's `ref` is still needed: without it the field is not registered and `focus` is never called.
 	 */
 	focus?: (element: HTMLElement) => void;
 }

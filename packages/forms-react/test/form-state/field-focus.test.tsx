@@ -1072,7 +1072,11 @@ describe('a field that unmounts in the middle of a visit', () => {
 		});
 		const blur = vi.spyOn(container, 'blur');
 		const fields = createFieldRegistry(container);
-		const listener = { onFocus: () => undefined, onBlur: () => undefined };
+		const listener = {
+			onFocus: () => undefined,
+			onBlur: () => undefined,
+			focus: (element: HTMLElement) => element.focus(),
+		};
 		const input = document.createElement('input');
 		document.body.append(input);
 		input.addEventListener('focusin', (event) => fields.claim('rival', event, listener));

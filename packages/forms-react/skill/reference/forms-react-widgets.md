@@ -43,7 +43,7 @@ export const textFieldRegistration = defineInput({
 });
 ```
 
-**Controlled** adds `value` and `onChange(value)`. `fieldProps` has no change handler, and its `ref` still serves focus. A controlled widget that is not a native control puts `ref` where focus should land and `focusProps` on its root. When nothing at its root takes focus, such as the segments of a date picker or the thumb of a slider, it puts `ref` on the root and passes `useFormField(config, { controlled: true, focus })`: `setFocus`, a failed submit and a new row call `focus(root)` instead of focusing the root, which only places the field in document order, as in `focus: (root) => root.querySelector('[role=spinbutton]')?.focus()`. `focus` moves focus before it returns, so the form reports that focus as the program's.
+**Controlled** adds `value` and `onChange(value)`. `fieldProps` has no change handler, and its `ref` still serves focus. A controlled widget that is not a native control puts `ref` where focus should land and `focusProps` on its root. When nothing at its root takes focus, such as the segments of a date picker or the thumb of a slider, it puts `ref` on the root and passes `useFormField(config, { controlled: true, focus })`: whenever the form moves focus into the field (`setFocus`, a failed submit or step, a new row) it calls `focus(root)` instead of focusing the root, which only places the field in document order, as in `focus: (root) => root.querySelector<HTMLElement>('[role=spinbutton]')?.focus()`. `focus` must move focus before it returns, or the form reports that focus as the user's.
 
 ```tsx title="react/rating-field.tsx"
 import * as z from 'zod/mini';

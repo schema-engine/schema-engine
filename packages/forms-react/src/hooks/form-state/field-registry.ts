@@ -19,19 +19,15 @@ export type FieldBinding =
 	{ readonly mode: 'controlled' } | { readonly mode: 'uncontrolled'; readonly rendered: unknown };
 
 /**
- * What a field tells its application about a visit: its `onFocus` and `onBlur` options, which the registry calls after the form has heard.
+ * What a field tells its application about a visit, its `onFocus` and `onBlur` options, which the registry calls after the form has heard, and how the registry moves focus into the field.
  *
  * @remarks The object is the field's identity: one per field, the same while the field's path changes with its row, so the registry follows the field to its new path.
  */
 export interface FieldVisitListener {
 	onFocus: () => void;
 	onBlur: () => void;
-	/**
-	 * Moves focus into the field, whose control registered with `element`: the field's `focus` option, else `element.focus()`.
-	 *
-	 * @remarks Left out, the registry focuses `element` itself.
-	 */
-	focus?: (element: HTMLElement) => void;
+	/** Moves focus into the field, whose control registered with `element`. */
+	focus: (element: HTMLElement) => void;
 }
 
 /**
@@ -266,8 +262,7 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 		const { element, listener } = registration;
 		moving = true;
 		try {
-			if (listener.focus) listener.focus(element);
-			else element.focus();
+			listener.focus(element);
 		} finally {
 			moving = false;
 		}

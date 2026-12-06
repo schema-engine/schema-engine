@@ -2,7 +2,11 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { createFieldRegistry } from '@/hooks/form-state/field-registry';
 import { createTestContainer } from '../utils/container-harness';
 
-const listener = { onFocus: () => undefined, onBlur: () => undefined };
+const listener = {
+	onFocus: () => undefined,
+	onBlur: () => undefined,
+	focus: (element: HTMLElement) => element.focus(),
+};
 const registryOf = () => createFieldRegistry(createTestContainer({ defaults: {} }));
 
 const elements: HTMLElement[] = [];
@@ -74,7 +78,11 @@ describe('the field registry', () => {
 			['name', name],
 			['email', email],
 		] as const) {
-			const listener = { onFocus: () => undefined, onBlur: () => undefined };
+			const listener = {
+				onFocus: () => undefined,
+				onBlur: () => undefined,
+				focus: (element: HTMLElement) => element.focus(),
+			};
 			element.addEventListener('focusin', (event) => registry.claim(path, event, listener));
 			element.addEventListener('focusout', (event) =>
 				registry.release(path, event as FocusEvent, listener, element),
