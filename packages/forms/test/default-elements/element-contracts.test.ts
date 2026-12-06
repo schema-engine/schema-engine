@@ -9,6 +9,8 @@ import {
 	maskedInputFieldValue,
 	NumberElementContract,
 	numberFieldValue,
+	optionList,
+	optionValue,
 	SliderElementContract,
 	sliderFieldValue,
 } from '../../src/default-elements';
@@ -194,5 +196,20 @@ describe('the element contracts', () => {
 		const { heldBy } = completeCodeRule({ length: 4 });
 		expect(heldBy({ $type: 'minLength', value: 4 })).toBe(true);
 		expect(heldBy({ $type: 'minLength', value: 3 })).toBe(false);
+	});
+});
+
+describe('the option value helpers of the default-elements entry', () => {
+	const options = [{ value: 1 }, { value: 'b' }, { value: 'c', disabled: true }];
+	const accepts = (schema: StandardSchemaV1, value: unknown) => safeParseStandardSchema(schema, value).success;
+
+	test('optionValue takes the value as the option declares it, so a text key is not a number option', () => {
+		expect(accepts(optionValue(options), 1)).toBe(true);
+		expect(accepts(optionValue(options), '1')).toBe(false);
+	});
+
+	test('optionList takes a list of those values', () => {
+		expect(accepts(optionList(options), [1, 'b'])).toBe(true);
+		expect(accepts(optionList(options), ['1'])).toBe(false);
 	});
 });

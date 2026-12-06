@@ -9,6 +9,10 @@ import { spawnSync } from 'node:child_process';
  */
 const canaryVersionPattern = /^\d+\.\d+\.\d+-canary-\d{14}-[0-9a-f]{7}$/u;
 
+export function isCanaryVersion(version: string | undefined): boolean {
+	return version !== undefined && canaryVersionPattern.test(version);
+}
+
 export type PlannedRelease = {
 	kind: string;
 	name: string;
@@ -98,7 +102,7 @@ export async function findPlanProblems(
 			problems.push(`${release.name} is planned as ${release.kind}, not a publish`);
 		}
 
-		if (!canaryVersionPattern.test(release.version)) {
+		if (!isCanaryVersion(release.version)) {
 			problems.push(`${release.name}@${release.version} is not a canary version`);
 		}
 

@@ -86,6 +86,26 @@ test('the focus the form moves to the first invalid field is the program, and th
 	expect(sources).toEqual(['name:program', 'email:user']);
 });
 
+test('a window focus loss is not a leave, and coming back is the same visit', async () => {
+	renderForm(engine, signup, document.body, vi.fn());
+	const { container } = runtimes[0] as FormRuntime;
+	const events: string[] = [];
+	container.subscribeFieldEvents((event) => events.push(`${event.type}:${event.path}`));
+	const name = document.querySelector<HTMLInputElement>('[name="name"]')!;
+
+	await userEvent.type(name, 'Ada');
+	name.dispatchEvent(new FocusEvent('blur', { relatedTarget: null }));
+	expect(document.activeElement, 'the browser keeps the control active when the window loses focus').toBe(name);
+	name.dispatchEvent(new FocusEvent('focus'));
+
+	expect(container.getFocusedPath()).toBe('name');
+	expect(container.getSnapshot().touched).toEqual({});
+	expect(events).toEqual(['focus:name']);
+
+	await userEvent.click(document.querySelector('[name="email"]')!);
+	expect(events).toEqual(['focus:name', 'commit:name', 'focus:email']);
+});
+
 test('the cleanup removes the form', () => {
 	const stop = renderForm(engine, signup, document.body, () => {});
 	expect(document.querySelector('form')).not.toBeNull();

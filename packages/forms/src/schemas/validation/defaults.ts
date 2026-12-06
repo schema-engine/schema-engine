@@ -61,7 +61,7 @@ import {
 } from './types.js';
 import { createAsyncValidationHandler } from './async/handler.js';
 import { relateValidation } from './relations.js';
-import { isBlank } from './empty.js';
+import { isBlank, trimInvisible } from './empty.js';
 import { isOnStep } from '../../lib/number-step.js';
 
 /** The options that are set, or `undefined` when none is. */
@@ -117,7 +117,8 @@ export const defaultValidations: readonly AnyValidationRegistration[] = [
 		schema: MinLengthRuleSchema,
 		metadata: {
 			name: 'Minimum length',
-			description: 'The text has at least `value` characters, counted after trimming when `trim` is set.',
+			description:
+				'The text has at least `value` characters, counted without the whitespace and invisible characters at either end when `trim` is set.',
 		},
 		category: 'string',
 		params: (rule: MinLengthRule) => definedParams({ minLength: rule.value, trim: rule.trim }),
@@ -126,7 +127,7 @@ export const defaultValidations: readonly AnyValidationRegistration[] = [
 				.string()
 				.check(
 					rule.trim
-						? z.refine((value) => value.trim().length >= rule.value, rule.message)
+						? z.refine((value) => trimInvisible(value).length >= rule.value, rule.message)
 						: z.minLength(rule.value, rule.message),
 				),
 	},
@@ -135,7 +136,8 @@ export const defaultValidations: readonly AnyValidationRegistration[] = [
 		schema: MaxLengthRuleSchema,
 		metadata: {
 			name: 'Maximum length',
-			description: 'The text has at most `value` characters, counted after trimming when `trim` is set.',
+			description:
+				'The text has at most `value` characters, counted without the whitespace and invisible characters at either end when `trim` is set.',
 		},
 		category: 'string',
 		params: (rule: MaxLengthRule) => definedParams({ maxLength: rule.value, trim: rule.trim }),
@@ -144,7 +146,7 @@ export const defaultValidations: readonly AnyValidationRegistration[] = [
 				.string()
 				.check(
 					rule.trim
-						? z.refine((value) => value.trim().length <= rule.value, rule.message)
+						? z.refine((value) => trimInvisible(value).length <= rule.value, rule.message)
 						: z.maxLength(rule.value, rule.message),
 				),
 	},
