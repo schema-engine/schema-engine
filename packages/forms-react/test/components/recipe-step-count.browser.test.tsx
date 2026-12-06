@@ -1,10 +1,13 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
+import * as z from 'zod/mini';
+import type { FormRuntime } from '@schema-engine/forms';
 import { userEvent } from 'vitest/browser';
 import { describe, expect, test, vi } from 'vitest';
 import { createFormEngine } from '@schema-engine/forms';
 import { InputElementRegistration } from '@/components/schema-engine/forms/inputs/form-input.registration';
 import { schemaFormRecipeRegistrations } from '@/components/schema-engine/forms/recipes/registrations';
 import { FormRenderer } from '@/components/internals/form-renderer';
+import { useFormRuntime } from '@/hooks';
 import '@/components/schema-engine/forms/recipes/recipes.css';
 
 const engine = createFormEngine({ elements: [InputElementRegistration], recipes: [...schemaFormRecipeRegistrations] });
@@ -80,6 +83,64 @@ describe('a wizard recipe shows one step at a time, even a single one', () => {
 		await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
 		expect(onSubmit.mock.calls[0]?.[0]).toEqual({ email: 'a@b.c' });
 	});
+});
+
+test('a wizard keeps its current step while it moves off it once the step became skipped', async () => {
+	let release = () => {};
+	const held = new Promise<void>((resolve) => (release = resolve));
+	const heldEngine = createFormEngine({
+		elements: [InputElementRegistration],
+		recipes: [...schemaFormRecipeRegistrations],
+		actions: [
+			{
+				$type: 'hold',
+				schema: z.object({}),
+				metadata: { name: 'Hold' },
+				execute: async () => {
+					await held;
+					return { success: true };
+				},
+			},
+		],
+	});
+	const config = heldEngine.validateForm({
+		id: 'held',
+		view: { $type: 'wizard' },
+		steps: [
+			contact,
+			{
+				id: 'company',
+				title: 'Company',
+				constraints: [{ $type: 'show', field: 'email', operator: 'equals', value: 'co' }],
+				elements: [{ $type: 'input', id: 'org', name: 'org', label: 'Organisation' }],
+				actions: [{ id: 'hold', $type: 'hold', triggers: ['step_leave'] }],
+			},
+			address,
+		],
+	});
+	let runtime: FormRuntime | undefined;
+	function Grab() {
+		runtime = useFormRuntime();
+		return null;
+	}
+	render(
+		<FormRenderer config={config} engine={heldEngine}>
+			<Grab />
+		</FormRenderer>,
+	);
+	runtime!.container.setValue('email', 'co');
+	expect(await runtime!.next()).toBe('moved');
+	await screen.findByLabelText(/Organisation/);
+
+	runtime!.container.setValue('email', 'a@b.c');
+	await waitFor(() => expect(runtime!.getSnapshot().navigating).toBe(true));
+
+	expect(runtime!.getSnapshot().current).toBe('company');
+	expect(document.querySelector('[data-se-step="company"]')).not.toBeNull();
+	expect(screen.getByRole('banner')).toBeInTheDocument();
+
+	release();
+	await screen.findByLabelText(/Email/);
 });
 
 describe('the wizard shell takes a surface', () => {

@@ -89,7 +89,9 @@ function FormElementsRenderer<
 	const engineContext = useOptionalFormEngine<TElements, TRecipes, TActions, TOutputs>();
 	const recipe = engineContext ? getViewRecipe(engineContext.engine, config) : undefined;
 	const skipped = new Set(states.filter((state) => state.skipped).map((state) => state.id));
-	const steps = getRenderableSteps(config, current, recipe).filter((step) => !skipped.has(step.id));
+	const steps = getRenderableSteps(config, current, recipe).filter(
+		(step) => step.id === current || !skipped.has(step.id),
+	);
 
 	if (steps.length === 0) return null;
 
