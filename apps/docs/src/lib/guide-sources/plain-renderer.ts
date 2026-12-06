@@ -25,6 +25,12 @@ export function renderForm(
 	const form = document.createElement('form');
 	form.noValidate = true;
 
+	/**
+	 * Whether a `blur` is the window or tab losing focus, which is no leave: focus goes to no element, and the control
+	 * is still the active element.
+	 */
+	const windowBlur = (event: FocusEvent) => event.relatedTarget === null && document.activeElement === event.target;
+
 	let moving = false;
 	/** @remarks `focus` fires before `focus()` returns, so the flag is up for the listener. */
 	const moveFocus = (control: HTMLElement | null | undefined) => {
@@ -56,7 +62,9 @@ export function renderForm(
 		control.name = element.name;
 		control.addEventListener('input', () => container.setValue(element.name, control.value));
 		control.addEventListener('focus', () => container.focus(element.name, { source: moving ? 'program' : 'user' }));
-		control.addEventListener('blur', () => container.blur(element.name));
+		control.addEventListener('blur', (event) => {
+			if (!windowBlur(event)) container.blur(element.name);
+		});
 		const error = document.createElement('p');
 		error.role = 'alert';
 		errors.set(element.name, error);

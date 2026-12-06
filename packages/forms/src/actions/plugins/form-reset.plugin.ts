@@ -104,7 +104,7 @@ export function formResetPlugin(
 		$type: 'reset' as const,
 		metadata: {
 			name: 'Reset Form',
-			description: 'Reset form to initial state or defaults',
+			description: 'Remove the saved draft and reset the form to its defaults',
 			icon: 'refresh',
 			defaultTriggers: ['form_submit_success' as const],
 		},

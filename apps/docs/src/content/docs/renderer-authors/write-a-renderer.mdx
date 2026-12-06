@@ -59,7 +59,7 @@ This renderer draws a text field for each element of the first step, the issue o
 
 1. **Create the runtime** with the engine, the config and a `host`. The host is the part only the renderer can do: here, focusing the first control with an error.
 2. **Draw the elements** from `config.steps`. A real renderer looks each `$type` up in the engine and calls its `render`.
-3. **Forward what the user does** to the container: `setValue(path, value)` when a control changes, `focus(path, { source: 'user' })` when focus enters a field (`'program'` when the renderer moved focus itself, as it does to the first invalid field) and `blur(path)` when it leaves it. A field with several controls reports one of each per visit.
+3. **Forward what the user does** to the container: `setValue(path, value)` when a control changes, `focus(path, { source: 'user' })` when focus enters a field (`'program'` when the renderer moved focus itself, as it does to the first invalid field) and `blur(path)` when it leaves it, but not when the window loses focus. A field with several controls reports one of each per visit.
 4. **Show what the container reports.** `getSnapshot()` holds the errors, `subscribe` says when they change, and `issueText` turns an issue into the words of the form's formatter.
 5. **Submit and mount.** A submit event calls `runtime.submit()`, and `runtime.mount()` starts the lifecycle. The function it returns is the cleanup.
 
@@ -90,6 +90,12 @@ export function renderForm(
 ): () => void {
 	const form = document.createElement('form');
 	form.noValidate = true;
+
+	/**
+	 * Whether a `blur` is the window or tab losing focus, which is no leave: focus goes to no element, and the control
+	 * is still the active element.
+	 */
+	const windowBlur = (event: FocusEvent) => event.relatedTarget === null && document.activeElement === event.target;
 
 	let moving = false;
 	/** @remarks `focus` fires before `focus()` returns, so the flag is up for the listener. */
@@ -122,7 +128,9 @@ export function renderForm(
 		control.name = element.name;
 		control.addEventListener('input', () => container.setValue(element.name, control.value));
 		control.addEventListener('focus', () => container.focus(element.name, { source: moving ? 'program' : 'user' }));
-		control.addEventListener('blur', () => container.blur(element.name));
+		control.addEventListener('blur', (event) => {
+			if (!windowBlur(event)) container.blur(element.name);
+		});
 		const error = document.createElement('p');
 		error.role = 'alert';
 		errors.set(element.name, error);
@@ -191,7 +199,7 @@ The example leaves out what a real renderer needs, and each part has a page of i
 
 - **Commands and steps.** `next()`, `back()`, `goTo(id)`, the outcome each returns and the step state a progress bar reads: [Form runtime](/docs/renderer-authors/runtime).
 - **The whole container.** Field state, field arrays with stable row ids, warnings, validity and the server's snapshot to hydrate from: [State container](/docs/renderer-authors/state-container).
-- **Field visits.** One `focus` and one `blur` per field, not per control, with no leave on a window focus loss or a press of the field's label, and a `blur` when a field unmounts while the container still has its visit: [Form runtime](/docs/renderer-authors/runtime#create-a-runtime). The example blurs on a window focus loss.
+- **Field visits.** One `focus` and one `blur` per field, not per control, with no leave on a window focus loss or a press of the field's label, and a `blur` when a field unmounts while the container still has its visit: [Form runtime](/docs/renderer-authors/runtime#create-a-runtime). The example ignores a window focus loss, but a press of its label still ends the visit.
 - **What the browser says.** A control's `validity`, reported with `reportNative` so a number input that holds `1e` is not read as empty: [Native validity](/docs/renderer-authors/native-validity).
 - **Proof.** `formStateContainerConformance` runs the contract against a container of your own, as [State container](/docs/renderer-authors/state-container#test-a-container) shows.
 
