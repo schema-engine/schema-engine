@@ -6,14 +6,25 @@ import { schemaFormRegistrations } from '@/components/schema-engine/forms/regist
 import { FormRenderer } from '@/components/internals/form-renderer';
 
 /**
- * The Radix port ships the shared combobox with its own primitive.
+ * The Radix port ships the shared combobox with its own primitive, over the app's shadcn `command`, which wraps cmdk.
  *
- * @remarks The config alias resolves the primitive to the Base UI port, whose export names the Radix one shares, so a browser-mode `vi.mock` can stand in for it.
+ * @remarks The config alias resolves the primitive to the Base UI port, whose export names the Radix one shares, and `@/components/ui/command` to a stub that does not filter, so a browser-mode `vi.mock` stands in for both.
  */
 vi.mock(
 	'@/components/ui/schema-engine/components/combobox',
 	async () => await import('../../../../registry/radix/primitives/combobox'),
 );
+vi.mock('@/components/ui/command', async () => {
+	const { Command } = await import('cmdk');
+	return {
+		Command,
+		CommandInput: Command.Input,
+		CommandList: Command.List,
+		CommandEmpty: Command.Empty,
+		CommandGroup: Command.Group,
+		CommandItem: Command.Item,
+	};
+});
 
 const engine = createFormEngine({ elements: schemaFormRegistrations });
 
@@ -22,23 +33,37 @@ const stars = [
 	{ value: 2, label: 'Two stars' },
 ];
 
+function renderCombobox(onSubmit = vi.fn()) {
+	const config = engine.validateForm({
+		id: 'values',
+		steps: [
+			{
+				id: 'main',
+				title: 'Main',
+				elements: [
+					{ $type: 'combobox', id: 'flavour', name: 'flavour', label: 'Flavour', options: stars },
+					{ $type: 'submit', id: 'send', name: 'send', label: 'Send' },
+				],
+			},
+		],
+	});
+	render(<FormRenderer engine={engine} config={config} onSubmit={onSubmit} />);
+	return onSubmit;
+}
+
 describe('the Radix combobox', () => {
+	test('filters the options by the label typed in its search', async () => {
+		renderCombobox();
+
+		await userEvent.click(screen.getByRole('combobox'));
+		await userEvent.fill(screen.getByPlaceholderText('Search...'), 'Two');
+
+		await expect.element(screen.getByRole('option', { name: 'Two stars' })).toBeVisible();
+		expect(screen.queryByRole('option', { name: 'One star' })).toBeNull();
+	});
+
 	test('lists each option by its label and submits its declared value', async () => {
-		const onSubmit = vi.fn();
-		const config = engine.validateForm({
-			id: 'values',
-			steps: [
-				{
-					id: 'main',
-					title: 'Main',
-					elements: [
-						{ $type: 'combobox', id: 'flavour', name: 'flavour', label: 'Flavour', options: stars },
-						{ $type: 'submit', id: 'send', name: 'send', label: 'Send' },
-					],
-				},
-			],
-		});
-		render(<FormRenderer engine={engine} config={config} onSubmit={onSubmit} />);
+		const onSubmit = renderCombobox();
 
 		await userEvent.click(screen.getByRole('combobox'));
 		await userEvent.click(screen.getByRole('option', { name: 'Two stars' }));
