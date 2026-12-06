@@ -143,10 +143,15 @@ export const ConstraintLogicSchema = constraintSchema(['show', 'hide', 'enable',
 export const StepConstraintSchema = constraintSchema(['show', 'hide']);
 
 /**
- * Base field configuration schema that all field types extend
- * This contains all common properties shared by all form fields
+ * The keys every element config takes, which each element's schema extends with its own.
+ *
+ * @remarks
+ * The object is strict, and `z.extend` keeps it strict, so an element config built on it refuses a key it does not
+ * declare: a misspelled or wrong-cased key such as `readonly` is the issue `forms/unknown-element-key`. Keys follow the DOM and React property names (`readOnly`, `autoComplete`). A custom element that wants an
+ * open config spreads the shape instead: `z.looseObject({ ...BaseFieldSchema.shape, ... })`. Extend it with
+ * `z.extend`, never `z.intersection`, which holds every key of the other side to this strict object.
  */
-export const BaseFieldSchema = z.object({
+export const BaseFieldSchema = z.strictObject({
 	name: z.string().check(z.describe('Form field name used for form submission')),
 	id: z.optional(z.string()).check(z.describe('HTML element ID')),
 	$type: z.string().check(z.describe('Field component identifier')),
@@ -156,7 +161,7 @@ export const BaseFieldSchema = z.object({
 	placeholder: z.optional(z.string()).check(z.describe('Placeholder text')),
 
 	disabled: z.optional(z.boolean()).check(z.describe('Whether the field is disabled')),
-	readonly: z.optional(z.boolean()).check(z.describe('Whether the field is read-only')),
+	readOnly: z.optional(z.boolean()).check(z.describe('Whether the field is read-only')),
 	/**
 	 * Field values are element-specific and may be unconstrained in the shared schema.
 	 * @remarks The registered element schema validates configuration; field-value rules validate submitted values.

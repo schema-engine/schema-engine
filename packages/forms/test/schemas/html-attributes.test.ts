@@ -86,9 +86,9 @@ describe('BaseFieldSchema htmlAttributes', () => {
 		});
 	});
 
-	test('strips undeclared top-level data attributes', () => {
+	test('refuses a data attribute at the top level, which belongs in htmlAttributes', () => {
 		const engine = createFormEngine({ elements: [probeElement] });
-		const config = engine.defineForm({
+		const result = engine.safeValidateForm({
 			id: 'probe-form',
 			steps: [
 				{
@@ -101,15 +101,14 @@ describe('BaseFieldSchema htmlAttributes', () => {
 							id: 'email',
 							'data-testid': 'lost',
 							htmlAttributes: { 'data-testid': 'kept' },
-						} as never,
+						},
 					],
 				},
 			],
 		});
 
-		expect(config.steps[0]?.elements[0]).toMatchObject({
-			htmlAttributes: { 'data-testid': 'kept' },
-		});
-		expect(config.steps[0]?.elements[0]).not.toHaveProperty('data-testid');
+		expect(result.success ? [] : result.issues.map(({ path, code }) => ({ path, code }))).toEqual([
+			{ path: ['steps', 0, 'elements', 0, 'data-testid'], code: 'forms/unknown-element-key' },
+		]);
 	});
 });

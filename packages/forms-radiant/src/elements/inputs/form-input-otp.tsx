@@ -165,7 +165,7 @@ export function FormInputOTP(config: InputOTPFieldProps) {
 			<SeInputOtp
 				name={config.name}
 				length={config.length ?? 6}
-				pattern={config.pattern ?? 'numeric'}
+				pattern={config.allowedCharacters ?? 'numeric'}
 				disabled={config.disabled}
 			/>
 		</FieldGroup>

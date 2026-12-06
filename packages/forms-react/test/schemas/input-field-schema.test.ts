@@ -103,7 +103,7 @@ describe('Input Field Schema', () => {
 			description: 'Test description',
 			label: 'Test Label',
 			disabled: false,
-			readonly: false,
+			readOnly: false,
 		};
 
 		const result = InputFieldSchema.safeParse(configWithOptionals);
@@ -147,7 +147,7 @@ describe('Input Field Schema', () => {
 			autoFocus: true,
 			spellCheck: false,
 			placeholder: 'test',
-			readonly: false,
+			readOnly: false,
 			disabled: false,
 		};
 

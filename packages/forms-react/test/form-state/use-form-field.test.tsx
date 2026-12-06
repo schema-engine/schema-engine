@@ -357,6 +357,20 @@ describe('useFormField with a config', () => {
 		expect(screen.getByTestId('alert')).toHaveAttribute('role', 'alert');
 	});
 
+	test('makes the control read-only from the readOnly of its config', () => {
+		function ReadOnlyWidget() {
+			const field = useFormField({ $type: 'input', name: 'code', id: 'code-id', readOnly: true });
+			return <input data-testid="control" {...field.fieldProps} />;
+		}
+		render(
+			<ContainerHarness container={createTestContainer({ defaults: { code: 'A1' } })}>
+				<ReadOnlyWidget />
+			</ContainerHarness>,
+		);
+
+		expect(screen.getByTestId('control')).toHaveAttribute('readonly');
+	});
+
 	test('throws for a config with no name', () => {
 		const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 		function Nameless() {

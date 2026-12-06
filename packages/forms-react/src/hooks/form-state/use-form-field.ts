@@ -227,7 +227,7 @@ export function useFormField(
 			name: path,
 			required,
 			disabled,
-			readOnly: config.readonly,
+			readOnly: config.readOnly,
 			ref,
 			'aria-invalid': status.invalid,
 			'aria-describedby': status.error ? `${config.id}-error` : undefined,

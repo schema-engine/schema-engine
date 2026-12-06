@@ -61,7 +61,7 @@ describe('Masked input field schema', () => {
 		}
 	});
 
-	test('parses a document that still sets lazy, overwrite or placeholderChar', () => {
+	test('refuses a document that still sets lazy, overwrite or placeholderChar', () => {
 		const result = MaskedInputFieldSchema.safeParse({
 			$type: 'masked-input',
 			id: 'old',
@@ -71,6 +71,8 @@ describe('Masked input field schema', () => {
 			overwrite: true,
 			placeholderChar: '_',
 		});
-		expect(result.success).toBe(true);
+		expect(result.error?.issues).toMatchObject([
+			{ code: 'unrecognized_keys', keys: ['lazy', 'overwrite', 'placeholderChar'] },
+		]);
 	});
 });

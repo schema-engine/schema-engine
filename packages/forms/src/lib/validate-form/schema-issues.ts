@@ -11,7 +11,7 @@ export function schemaIssuePath(path: StandardSchemaIssue['path']): PropertyKey[
 /** The message a schema library falls back to when it has no locale loaded, such as `zod/mini`. */
 const GENERIC_SCHEMA_MESSAGE = 'Invalid input';
 
-interface SchemaIssueDetails {
+export interface SchemaIssueDetails {
 	code?: unknown;
 	errors?: unknown;
 	values?: unknown;
@@ -27,7 +27,8 @@ interface SchemaIssueDetails {
 	params?: unknown;
 }
 
-function issueKeys(details: SchemaIssueDetails): PropertyKey[] {
+/** The keys a schema issue names, such as Zod's `unrecognized_keys`. */
+export function issueKeys(details: SchemaIssueDetails): PropertyKey[] {
 	return Array.isArray(details.keys)
 		? details.keys.filter(
 				(key): key is PropertyKey =>
