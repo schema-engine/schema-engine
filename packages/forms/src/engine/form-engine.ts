@@ -400,8 +400,6 @@ export class FormEngine<
 	}
 
 	/**
-	 * The form config JSON Schema as a Standard JSON Schema.
-	 *
 	 * @remarks
 	 * Its converters write what {@link FormEngine.generateFormConfigSchema} writes for the same target, and take
 	 * `libraryOptions: { hoist: 'repeated' }` for its `hoist` option.
@@ -446,8 +444,8 @@ export class FormEngine<
 	 * `target` is a Standard JSON Schema name: `'draft-2020-12'` (the default), `'draft-07'`, `'draft-04'` or
 	 * `'openapi-3.0'`. Any other value throws before a schema is converted.
 	 *
-	 * The document defines the five shared subschemas (`grid-item`, `grid-item-breakpoint`, `grid-layout`,
-	 * `grid-layout-breakpoint`, `constraint`) once. `hoist: 'repeated'` also defines every other subschema it would
+	 * The document defines each registration (`element:<type>`), the `validation-rule` union and the shared
+	 * subschemas (`grid-item`, `grid-item-breakpoint`, `grid-layout`, `grid-layout-breakpoint`, `constraint`) once. `hoist: 'repeated'` also defines every other subschema it would
 	 * write more than once, under a name of its content; see {@link FormConfigSchemaHoist}. Any other value throws.
 	 */
 	generateFormConfigSchema(options?: {

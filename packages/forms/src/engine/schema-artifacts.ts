@@ -168,7 +168,7 @@ function generateFormConfigJSONSchemaForIO(
 ): JSONSchemaObject {
 	const hoist = options?.hoist;
 	if (hoist !== undefined && hoist !== 'repeated') {
-		throw new Error(`The form config schema hoist '${String(hoist)}' is not supported. Use 'repeated'.`);
+		throw new Error(`The form config schema hoist ${JSON.stringify(hoist)} is not supported. Use 'repeated'.`);
 	}
 	const target = options?.target ?? 'draft-2020-12';
 	const document = generateZodJSONSchemaDocument(formConfigValidator, metadataRegistry, {

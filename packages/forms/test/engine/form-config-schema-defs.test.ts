@@ -212,12 +212,13 @@ describe('the form config JSON Schema defines nothing else by default', () => {
 	});
 
 	test('and refuses a hoist it does not know', () => {
-		expect(() => engine.generateFormConfigSchema({ hoist: 'all' as 'repeated' })).toThrow(/hoist 'all'/);
+		// @ts-expect-error -- 'all' is not a hoist
+		expect(() => engine.generateFormConfigSchema({ hoist: 'all' })).toThrow(/hoist "all"/);
 		expect(() =>
 			engine
 				.getFormConfigStandardSchema()
 				['~standard'].jsonSchema.input({ target: 'draft-2020-12', libraryOptions: { hoist: true } }),
-		).toThrow(/hoist 'true'/);
+		).toThrow(/hoist true/);
 	});
 });
 
