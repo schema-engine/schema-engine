@@ -177,7 +177,8 @@ function ComboboxList({
 	className?: string;
 	children?: (item: unknown) => React.ReactNode;
 }) {
-	const { items, multiple, value, onValueChange, itemToStringValue, setOpen } = useComboboxContext();
+	const { items, multiple, value, onValueChange, itemToStringValue, itemToStringLabel, setOpen } =
+		useComboboxContext();
 	const selectedValues = multiple
 		? ((value as unknown[]) ?? []).map((item) => (itemToStringValue ? itemToStringValue(item) : String(item)))
 		: [];
@@ -186,6 +187,7 @@ function ComboboxList({
 		<CommandGroup className={cn('max-h-60 overflow-y-auto', className)} {...props}>
 			{items.map((item) => {
 				const itemKey = itemToStringValue ? itemToStringValue(item) : String(item);
+				const label = itemToStringLabel?.(item);
 				const isSelected = multiple
 					? selectedValues.includes(itemKey)
 					: value != null && itemToStringValue?.(value) === itemKey;
@@ -194,6 +196,7 @@ function ComboboxList({
 					<CommandItem
 						key={itemKey}
 						value={itemKey}
+						keywords={label === undefined ? undefined : [label]}
 						onSelect={() => {
 							if (multiple) {
 								const current = (value as unknown[]) ?? [];
@@ -208,7 +211,7 @@ function ComboboxList({
 							}
 						}}
 					>
-						{children ? children(item) : itemKey}
+						{children ? children(item) : (label ?? itemKey)}
 						{isSelected ? <Check className="ml-auto size-4" /> : null}
 					</CommandItem>
 				);
