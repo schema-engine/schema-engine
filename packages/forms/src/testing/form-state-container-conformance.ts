@@ -2829,7 +2829,7 @@ const cases: FormStateContainerCase[] = [
 	{
 		rule: 'paths of writes',
 		name: 'setValues replaces every value with a whole tree: it makes the rows it holds, drops what it leaves out, and returns each key with a reserved segment instead of throwing',
-		run(createStore) {
+		async run(createStore) {
 			const store = createStore(fixture().options);
 			const listener = createSpy();
 			store.subscribe(listener);
@@ -2852,9 +2852,25 @@ const cases: FormStateContainerCase[] = [
 			assertLength(store.getSnapshot().rowIds.contacts, 1);
 			assertLength(store.getSnapshot().rowIds['groups.0.members'], 1);
 			assertUndefined(({} as Record<string, unknown>).polluted);
+			const before = store.getSnapshot();
 			assertThrows(() => store.setValues([] as unknown as Record<string, unknown>), TypeError);
-			assertEqual(store.setValues({ name: 'Ada' }), []);
-			assertEqual(store.getSnapshot().values, { name: 'Ada' });
+			assertSame(store.getSnapshot(), before);
+			const opaque = [new Date(0)];
+			assertEqual(store.setValues({ name: 'Ada', files: opaque }), []);
+			assertSame(store.getSnapshot().values.files, opaque);
+			assertUndefined(store.getSnapshot().rowIds.files);
+
+			const onChange = createStore(fixture({ validationMode: 'onChange' }).options);
+			onChange.setValues({ name: '' });
+			await waitFor(() => assertSame(errorsOf(onChange).name?.type, 'required'));
+
+			const failed = createStore(fixture().options);
+			failed.setValue('name', '');
+			assertSame((await failed.validate()).outcome, 'invalid');
+			failed.setValues({ name: '', nickname: 'ada' });
+			await settle();
+			await waitFor(() => assertSame(isValidating(failed), false));
+			assertSame(errorsOf(failed).name?.type, 'required');
 		},
 	},
 	{

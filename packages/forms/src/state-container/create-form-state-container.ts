@@ -1024,37 +1024,47 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 
 	function setValue(path: string, value: unknown): void {
 		assertWritable('setValue', path);
-		write(path, value);
+		writeChange(path, value);
 	}
 
 	function setValues(values: Readonly<Record<string, unknown>>): readonly FormValueRefusal[] {
 		if (!isPlainObject(values)) throw new TypeError('setValues: the values must be a plain record.');
 		const refused = reservedKeyPaths(values).map((path) => ({ path, reason: 'reserved-segment' as const }));
-		write('', values);
+		writeChange('', values);
 		return refused;
 	}
 
-	/** Replaces the branch at a path already checked, `''` being the whole tree. */
-	function write(path: string, value: unknown): void {
+	/** Writes a branch as a change: it validates when the mode says so and re-validates the dependents. */
+	function writeChange(path: string, value: unknown): void {
+		batch(() => {
+			const previousValues = write(path, value);
+			if (previousValues) afterChange(previousValues, path, false);
+		});
+	}
+
+	/**
+	 * Replaces the branch at a path already checked, `''` being the whole tree, and returns the values it replaced.
+	 *
+	 * @remarks Returns `undefined`, and commits nothing, when the branch already holds the value.
+	 */
+	function write(path: string, value: unknown): NullMap | undefined {
 		const previousValues = state.values;
 		const branch = reconcile(readAt(previousValues, path), toInternal(value));
 		const values = setIn(previousValues, path, branch);
-		if (values === previousValues) return;
+		if (values === previousValues) return undefined;
 		const root = path.split('.')[0];
-		batch(() => {
-			commit({
-				values,
-				ids: replaceIdsAt(state.ids, root, syncIds(idsAt(state.ids, root), readAt(values, root), mintId)),
-				server: dropHostErrors(path, true),
-				validation: conformAt(state.validation, path, branch),
-				native: stable(state.native, conformAt(state.native, path, branch)),
-				touched: conformAt(state.touched, path, branch),
-				failed: conformAt(state.failed, path, branch),
-				validated: conformAt(state.validated, path, branch),
-				validating: conformAt(state.validating, path, branch),
-			});
-			afterChange(previousValues, path, false);
+		commit({
+			values,
+			ids: replaceIdsAt(state.ids, root, syncIds(idsAt(state.ids, root), readAt(values, root), mintId)),
+			server: dropHostErrors(path, true),
+			validation: conformAt(state.validation, path, branch),
+			native: stable(state.native, conformAt(state.native, path, branch)),
+			touched: conformAt(state.touched, path, branch),
+			failed: conformAt(state.failed, path, branch),
+			validated: conformAt(state.validated, path, branch),
+			validating: conformAt(state.validating, path, branch),
 		});
+		return previousValues;
 	}
 
 	/**

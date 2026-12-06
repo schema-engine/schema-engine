@@ -319,7 +319,7 @@ publishes `{ type: 'focus', path, source }` and `{ type: 'commit', path, value, 
 reacts without comparing snapshots. They are not state: `getSnapshot` and `subscribe` never see them, `focus`
 changes no state except that it ends the visit before it, and a commit is published after the blur has marked the path touched and started its validation (an async rule may still be running).
 
-A write that is not a visit is never an event: `setValue` from code, a reset, a row operation, `sync` and hydration.
+A write that is not a visit is never an event: `setValue` from code, `setValues`, a reset, a row operation, `sync` and hydration.
 A reset or row operation inside a visit starts the visit over from the value it left: a row operation on the array
 that holds the visit's path moves the visit with its row, and a reset or row operation that leaves no row for it ends
 it, with no commit. Focusing a second path
