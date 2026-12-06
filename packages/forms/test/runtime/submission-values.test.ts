@@ -53,34 +53,30 @@ function setup(options: { values?: z.ZodMiniType; defaults?: Record<string, unkn
 afterEach(() => vi.restoreAllMocks());
 
 describe('the check of submitted values', () => {
-	test('a value a control wrote that its declaration rejects fails the submission at its path, and onSubmit never runs', async () => {
-		const error = vi.spyOn(logger, 'error').mockImplementation(() => logger);
+	test('a value a control wrote that its declaration rejects is the error of its field, and onSubmit never runs', async () => {
 		const { runtime, onSubmit } = setup();
 		runtime.container.setValue('rating', 2);
 		runtime.container.setValue('service', '3');
 
-		expect(await runtime.submit()).toBe('failed');
+		expect(await runtime.submit()).toBe('invalid');
 
 		expect(onSubmit).not.toHaveBeenCalled();
-		expect(runtime.getSnapshot().submission).toMatchObject({
-			status: 'error',
-			failures: [{ type: 'valueMismatch', source: 'submission', params: { path: 'service' } }],
+		expect(runtime.container.getSnapshot().errors.service).toMatchObject({
+			type: 'valueMismatch',
+			source: 'validation',
 		});
-		expect(error).toHaveBeenCalledWith(expect.stringContaining('do not match'), expect.anything());
+		expect(runtime.getSnapshot().submission).toMatchObject({ status: 'idle', failures: [] });
 	});
 
-	test('every mismatched path is a failure, and a bound beyond the configured max is one', async () => {
-		vi.spyOn(logger, 'error').mockImplementation(() => logger);
+	test('every mismatched field has its error, and a bound beyond the configured max is one', async () => {
 		const { runtime } = setup();
 		runtime.container.setValue('rating', 4);
 		runtime.container.setValue('service', 0);
 
 		await runtime.submit();
 
-		expect(runtime.getSnapshot().submission.failures.map((failure) => failure.params)).toEqual([
-			{ path: 'rating' },
-			{ path: 'service' },
-		]);
+		const { errors } = runtime.container.getSnapshot();
+		expect([errors.rating?.type, errors.service?.type]).toEqual(['valueMismatch', 'valueMismatch']);
 	});
 
 	test('matching values reach onSubmit as the parsed values, frozen', async () => {
@@ -312,8 +308,8 @@ describe('the check of submitted values', () => {
 
 	test('a failure carries the path and no library text, so the form words it', async () => {
 		vi.spyOn(logger, 'error').mockImplementation(() => logger);
-		const { runtime } = setup();
-		runtime.container.setValue('rating', 'x');
+		const { runtime } = setup({ values: z.object({ rating: z.literal(3), service: z.number() }) });
+		runtime.container.setValue('rating', 1);
 		runtime.container.setValue('service', 1);
 
 		await runtime.submit();

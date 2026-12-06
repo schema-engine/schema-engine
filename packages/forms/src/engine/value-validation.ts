@@ -7,7 +7,9 @@ import {
 } from '../lib/path-values.js';
 import { getElementName, listTemplatePaths, walkNamedElements } from '../lib/field-scope.js';
 import { frozenCopy } from '../lib/frozen-copy.js';
-import { countsFalseAsUnanswered } from '../lib/normalized-form-config.js';
+import { countsFalseAsUnanswered, elementValueSchema } from '../lib/normalized-form-config.js';
+import { isPlainObject } from '../lib/is-plain-object.js';
+import { isUnset } from './submission-schema.js';
 import type { ReadonlyConstraint } from '../schemas/base-field.js';
 import {
 	createValidationContext,
@@ -275,6 +277,43 @@ export function effectiveRulesFor({
 /** What a rule reports when its check was replaced before it ran. */
 const SUPERSEDED = Symbol('superseded');
 
+/** The `type` of a field's value-schema issue, which the submission's form-level failure for the same refusal has too. */
+const VALUE_MISMATCH = 'valueMismatch';
+
+/**
+ * What the element's value schema (its registration's `value`) says about a field's value: an issue, a failure when
+ * the schema could not run, or `undefined` when it accepts the value or does not run.
+ *
+ * @remarks
+ * It runs on the value as the submission schema does: an unset value (absent, `''` or `null`) skips it unless the
+ * field is required. The issue is `{ type: 'valueMismatch', message, params? }` from the first issue the schema
+ * reports, as a rule reports one issue: `message` is the contract's own text, and a `params` record on that issue (a
+ * Zod refinement's) is kept for the issue formatter. An element no engine normalized carries no value schema.
+ */
+async function checkValueSchema(
+	element: ValidationElement,
+	value: unknown,
+	fieldPath: string,
+	required: boolean,
+): Promise<ValidationIssue | FormValidationFailure | undefined> {
+	const schema = elementValueSchema(element);
+	if (schema === undefined || (isUnset(value) && !required)) return undefined;
+	try {
+		const result = await schema['~standard'].validate(value);
+		if (result.issues === undefined) return undefined;
+		const [first] = result.issues;
+		const params = (first as { readonly params?: unknown } | undefined)?.params;
+		return Object.freeze({
+			type: VALUE_MISMATCH,
+			...(isPlainObject(params) ? { params: frozenCopy(params) } : {}),
+			...(first?.message ? { message: first.message } : {}),
+			severity: 'error' as const,
+		});
+	} catch (cause) {
+		return new FormValidationFailure(fieldPath, { $type: VALUE_MISMATCH }, cause);
+	}
+}
+
 type AuthoredRule = BaseValidationRule & { readonly id?: string; readonly severity?: ValidationSeverity };
 
 /**
@@ -284,6 +323,10 @@ type AuthoredRule = BaseValidationRule & { readonly id?: string; readonly severi
  * `issues` lists the rules the value fails in rule order, whatever order they finish in, one issue per
  * rule. A rule that cannot run is a failure rather than an issue, and the other rules still report: it
  * says nothing about the value.
+ *
+ * Once no rule reports an error, the element's value schema checks the value too ({@link checkValueSchema}), and its
+ * issue comes after the rules' warnings. A value a rule refuses is not reported twice: `required` on an empty value,
+ * or a derived bound the value schema also holds, is the one error.
  */
 export async function validateFieldValue({
 	element,
@@ -335,14 +378,16 @@ export async function validateFieldValue({
 			}
 		}),
 	);
-	return {
-		issues: results.filter(
-			(found): found is ValidationIssue =>
-				found !== undefined && found !== SUPERSEDED && !(found instanceof Error),
-		),
-		failures: results.filter((found): found is FormValidationFailure => found instanceof FormValidationFailure),
-		superseded: results.includes(SUPERSEDED),
-	};
+	const issues = results.filter(
+		(found): found is ValidationIssue => found !== undefined && found !== SUPERSEDED && !(found instanceof Error),
+	);
+	const failures = results.filter((found): found is FormValidationFailure => found instanceof FormValidationFailure);
+	const checked = issues.some(({ severity }) => severity === 'error')
+		? undefined
+		: await checkValueSchema(element, value, fieldPath, required);
+	if (checked instanceof FormValidationFailure) failures.push(checked);
+	else if (checked) issues.push(checked);
+	return { issues, failures, superseded: results.includes(SUPERSEDED) };
 }
 
 /** Whether `path` is an excluded path or lies below one. */
