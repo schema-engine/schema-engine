@@ -25,7 +25,8 @@ export interface FormEngineSchemaMetadata {
 	id?: string;
 	title?: string;
 	description?: string;
-	componentType: ComponentType;
+	/** The kind of registration the entry is; absent for a {@link SharedExportSchema}, which is none. */
+	componentType?: ComponentType;
 	category?: string;
 	examples?: unknown[];
 }
@@ -58,14 +59,10 @@ type ZodSchemaWithRegister = z.ZodMiniType & {
 	register: (registry: FormEngineSchemaMetadataRegistry, metadata: FormEngineSchemaMetadata) => void;
 };
 
-/**
- * A schema the JSON Schema export defines once and refers to by its id, though it is no registration of the catalog.
- *
- * @remarks Without an id a schema is written out at every place that uses it.
- */
+/** A schema the JSON Schema export defines once and refers to by its id, though it is no registration of the catalog. */
 export interface SharedExportSchema {
 	readonly schema: z.ZodMiniType;
-	readonly metadata: FormEngineSchemaMetadata;
+	readonly metadata: FormEngineSchemaMetadata & { readonly id: string };
 }
 
 /**
