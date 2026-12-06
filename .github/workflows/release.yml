@@ -3,7 +3,7 @@ name: Release
 # Publishes through npm trusted publishing: each package on npmjs.com trusts this workflow file.
 #
 # `next` is where pull requests merge; `main` is what is released, and Cloudflare deploys the docs from it.
-# - A push to `next` with pending changesets opens or refreshes the Version Packages PR against `next`.
+# - A push to `next` with pending changesets opens or refreshes the Version Packages PR against `next` and runs CI on it.
 # - Merging `next` into `main` (after that PR is merged) publishes the versions not yet on npm, so the
 #   packages and the docs go live together.
 on:
@@ -17,6 +17,7 @@ jobs:
         if: github.ref_name == 'next'
         concurrency: ${{ github.workflow }}-${{ github.ref }}
         permissions:
+            actions: write
             contents: write
             pull-requests: write
 
@@ -41,10 +42,20 @@ jobs:
 
             # No publish script: on `next` the action only versions, it never publishes.
             - name: Open or refresh the Version Packages PR
+              id: changesets
               uses: changesets/action@v2
               with:
                   github-token: ${{ github.token }}
                   version-script: pnpm run version-packages
+
+            # The PR's own pull_request run is held as `action_required` (the push came from the workflow token), so
+            # its head would carry no checks. A dispatch from that token runs unheld: run CI on the PR's branch.
+            # `pr-number` is the action's output for the PR it opened or refreshed.
+            - name: Run CI on the Version Packages PR
+              if: steps.changesets.outputs.pr-number != ''
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref changeset-release/next
 
     publish:
         name: Publish

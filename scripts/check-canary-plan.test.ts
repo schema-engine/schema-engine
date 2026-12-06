@@ -3,8 +3,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { onTestFinished, test, vi } from 'vitest';
-import { findPlanProblems, lookupPublishedVersion, type PlannedRelease } from './canary-plan.ts';
+import { onTestFinished, test } from 'vitest';
+import { findPlanProblems, publishedVersionOf, type PlannedRelease } from './canary-plan.ts';
 
 const root = resolve(import.meta.dirname, '..');
 const version = '0.7.1-canary-20261204221742-2e6bfd4';
@@ -137,16 +137,29 @@ test('an unreadable registry fails the check closed', async () => {
 	]);
 });
 
-test('npm view throws, not answers unpublished, when the registry cannot be read', async () => {
-	vi.stubEnv('npm_config_registry', hermeticEnv.npm_config_registry);
-	vi.stubEnv('npm_config_fetch_retries', '0');
-	onTestFinished(() => {
-		vi.unstubAllEnvs();
-	});
+test('npm view throws, not answers unpublished, when the registry cannot be read', () => {
+	const refused = {
+		status: 1,
+		stdout: '',
+		stderr: 'npm error code ECONNREFUSED\nnpm error connect ECONNREFUSED 127.0.0.1:9',
+	};
 
-	await assert.rejects(
-		lookupPublishedVersion('@fixture/a'),
+	assert.throws(
+		() => publishedVersionOf('@fixture/a', refused),
 		/npm view @fixture\/a version failed[\s\S]*127\.0\.0\.1:9/,
+	);
+});
+
+test('npm view answers the published version, and unpublished for a 404 or an empty answer', () => {
+	assert.equal(publishedVersionOf('@fixture/a', { status: 0, stdout: '0.7.0\n', stderr: '' }), '0.7.0');
+	assert.equal(publishedVersionOf('@fixture/a', { status: 0, stdout: '', stderr: '' }), undefined);
+	assert.equal(
+		publishedVersionOf('@fixture/a', {
+			status: 1,
+			stdout: '',
+			stderr: 'npm error code E404\nnpm error 404 Not Found',
+		}),
+		undefined,
 	);
 });
 
@@ -282,8 +295,15 @@ test('the canary:check command fails, and says why, when the checkout was not ve
 	);
 });
 
-test('the canary:check command refuses when the registry cannot be read, even for a versioned checkout', () => {
-	const { dir, run } = snapshotWorkspace({}, version);
+/**
+ * The one test that meets a real registry client: the plan step's `pnpm info` against the closed port of `hermeticEnv`.
+ *
+ * @remarks
+ * Only `@fixture/d`, outside `packages/`, is at a canary version, so reaching the plan at all shows the workspace read
+ * found it. The port refuses at once and retries are off, so the time is that of starting the processes.
+ */
+test('the canary:check command reads a package outside packages/, and refuses when the registry cannot be read', () => {
+	const { dir, run } = snapshotWorkspace({}, '0.7.0', { 'tools/d': { name: '@fixture/d', version } });
 	onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
 
 	assert.throws(
@@ -293,17 +313,6 @@ test('the canary:check command refuses when the registry cannot be read, even fo
 			/Refusing to publish a canary/.test(error.stderr ?? '') &&
 			/could not read the publish plan/.test(error.stderr ?? '') &&
 			/127\.0\.0\.1:9/.test(`${error.stdout}${error.stderr}`),
-	);
-});
-
-test('the canary:check command reads a package outside packages/ that the workspace lists', () => {
-	const { dir, run } = snapshotWorkspace({}, '0.7.0', { 'tools/d': { name: '@fixture/d', version } });
-	onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
-
-	assert.throws(
-		() => run('node', [join(root, 'scripts/check-canary-plan.ts')]),
-		(error: { status?: number; stderr?: string }) =>
-			error.status === 1 && /could not read the publish plan/.test(error.stderr ?? ''),
 	);
 });
 

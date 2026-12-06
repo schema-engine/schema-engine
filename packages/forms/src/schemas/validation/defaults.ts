@@ -197,6 +197,7 @@ export const defaultValidations: readonly AnyValidationRegistration[] = [
 		metadata: { name: 'Phone', description: 'The text is an E.164 phone number.' },
 		category: 'string',
 		handler: (rule: PhoneRule) => z.e164(rule.message),
+		defaultFor: ['phone-input'],
 	},
 	{
 		$type: 'cidr',
