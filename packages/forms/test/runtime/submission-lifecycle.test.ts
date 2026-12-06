@@ -39,7 +39,7 @@ async function dispatchSuccessfulSubmitActions({
 /** Runs only the actions whose triggers include the dispatched one, as the dispatcher does. */
 async function dispatchRejectingSecond({ actions, trigger }: ActionDispatchInput): Promise<ActionExecutionResult[]> {
 	return actions
-		.filter((action) => 'id' in action && action.triggers?.includes(trigger))
+		.filter((action) => 'id' in action && action.triggers?.some((item) => item.trigger === trigger))
 		.map((action) =>
 			'id' in action && action.id === 'second'
 				? { success: false, shouldContinue: false, error: 'Rejected' }

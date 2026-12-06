@@ -112,12 +112,11 @@ describe('the masked-input contract', () => {
 		expect(MaskedInputFieldSchema.safeParse(field({ mask: '0000', unmask: true })).success).toBe(true);
 	});
 
-	test('parses a document that still sets lazy, overwrite or placeholderChar, and ignores them', () => {
-		const result = MaskedInputFieldSchema.safeParse(
-			field({ mask: '0000', lazy: false, overwrite: true, placeholderChar: '_' }),
-		);
-
-		expect(result.success).toBe(true);
+	test('refuses a document that still sets lazy, overwrite or placeholderChar', () => {
+		for (const removed of ['lazy', 'overwrite', 'placeholderChar']) {
+			const result = MaskedInputFieldSchema.safeParse(field({ mask: '0000', [removed]: true }));
+			expect(result.error?.issues, removed).toMatchObject([{ code: 'unrecognized_keys', keys: [removed] }]);
+		}
 	});
 
 	test('rejects a definition that is not one character or a regular expression', () => {

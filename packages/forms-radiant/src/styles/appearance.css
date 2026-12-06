@@ -19,7 +19,7 @@
 /*
  * The layout theme's loose and wide grid gaps read --space-block-lg and --space-block-xl, hooks Radiant UI
  * does not define. Radiant maps them to its spacing scale on :root, at zero specificity, so a spacing pack
- * reaches the gaps and an app's own unlayered rule for either hook wins (this package's index.css is unlayered, so a
+ * reaches the gaps and an app's own unlayered rule for either hook wins (this file is unlayered, so a
  * rule an app puts in a cascade layer loses to it). A gap the engine's grid theme sets itself
  * never reads them.
  */

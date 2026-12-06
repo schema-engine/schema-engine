@@ -1,5 +1,5 @@
 import { ActionDispatcher } from '@schema-engine/actions';
-import type { ActionDispatchInput } from '@schema-engine/actions';
+import type { ActionDispatchInput, TriggerItem } from '@schema-engine/actions';
 import type { FormActionTrigger } from '../actions/index.js';
 import { buildFormActionContext, collectStepActions } from '../engine/form-action-context.js';
 import {
@@ -15,18 +15,22 @@ import {
 } from '../engine/step-machine.js';
 import { runSubmissionLifecycle, type FormActionConfig, type SubmissionActionResult } from './submission-lifecycle.js';
 import { collectStepFieldPaths } from '../engine/value-validation.js';
-import { collectInitialValues, flattenStepElements } from '../lib/field-scope.js';
 import { loggableError, logger } from '../lib/logger.js';
-import { DEFAULT_NOT_CHECKED, issuePath, type SubmissionSchema } from '../engine/submission-schema.js';
-import { omitPaths } from '../lib/omit-paths.js';
+import { issuePath } from '../engine/submission-schema.js';
+import { matchesFields } from '../lib/field-pattern.js';
+import { carryValues, collectStartValues } from './start-values.js';
+import { carryHydration } from '../state-container/hydration.js';
 import { getNormalizedFormValues } from '../lib/normalized-form-config.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { createFormStateContainer } from '../state-container/create-form-state-container.js';
-import type {
-	FormStateSnapshot,
-	FormSubmissionIssue,
-	FormSubmitResult,
-	FormValidateResult,
+import { changedPaths } from '../state-container/value-tree.js';
+import {
+	FORM_ROOT,
+	type FormFieldEvent,
+	type FormStateSnapshot,
+	type FormSubmissionIssue,
+	type FormSubmitResult,
+	type FormValidateResult,
 } from '../state-container/types.js';
 import type { BuilderActionBaseContext } from '../types/index.js';
 import {
@@ -83,55 +87,81 @@ export function defaultNavigate(url: string): void {
 	if (typeof globalThis.location !== 'undefined') globalThis.location.assign(url);
 }
 
-const errorMessage = (error: unknown): string | undefined => (error instanceof Error ? error.message : undefined);
-
-/**
- * The defaults with the default of every field whose value is not the one it declares dropped, so the field starts as if it had none.
- *
- * @remarks
- * A default is a start the application gave, not a submission: a mismatch is the application's, and a form that cannot
- * render until it is fixed would take the user's form down with it. The whole default of a field goes, never part of
- * it: a list is one field, and a leaf inside a group is its own. The warning names each dropped field. A default a
- * value schema cannot check (it throws, or is asynchronous) is dropped too, and an error names its field, because a
- * default never keeps the form from rendering. The
- * field's own rules (a required one, say) then ask the user for the value.
- */
-function withoutMismatchedDefaults(
-	schema: SubmissionSchema,
-	defaults: Readonly<Record<string, unknown>>,
-): Record<string, unknown> {
-	const { issues } = schema.partial['~standard'].validate(defaults);
-	if (!issues) return { ...defaults };
-	const unchecked = issues.filter((issue) => issue.message.startsWith(DEFAULT_NOT_CHECKED));
-	const mismatched = issues.filter((issue) => !unchecked.includes(issue));
-	const listed = (found: typeof issues) =>
-		Array.from(
-			new Map(found.map((issue) => [issuePath(issue) || '(form)', issue.message])),
-			([path, message]) => `'${path}': ${message}`,
-		);
-	if (unchecked.length) {
-		logger.error(
-			`The defaultValues of these fields could not be checked, so they start without a default: ${listed(unchecked).join(', ')}.`,
-		);
-	}
-	if (mismatched.length) {
-		logger.warn(
-			`The defaultValues do not match what the form declares, so those fields start without a default: ${listed(mismatched).join(', ')}.`,
-		);
-	}
-	return omitPaths(
-		defaults,
-		issues.map((issue) =>
-			(issue.path ?? []).map((segment) => (typeof segment === 'object' ? segment.key : segment)),
-		),
-	);
+function isGroup<TEntry>(entry: TEntry | readonly TEntry[]): entry is readonly TEntry[] {
+	return Array.isArray(entry);
 }
 
+/**
+ * The entries of `actions` that still hold an action in `owed`, groups keeping only those members and their shape.
+ *
+ * @remarks
+ * Actions are told apart by identity and never by `id`, which a config does not keep unique.
+ */
+function keepActions<TEntry extends object>(
+	actions: ReadonlyArray<TEntry | readonly TEntry[]>,
+	owed: ReadonlySet<object>,
+): Array<TEntry | readonly TEntry[]> {
+	return actions.flatMap<TEntry | readonly TEntry[]>((entry) => {
+		if (!isGroup(entry)) return owed.has(entry) ? [entry] : [];
+		const members = entry.filter((member) => owed.has(member));
+		return members.length > 0 ? [members] : [];
+	});
+}
+
+/**
+ * The actions of `dispatched` that `results` report at their `sequenceIndex` and `groupIndex`.
+ *
+ * @remarks
+ * The positions are those of the sequence the dispatch was given, which a retry that kept only some entries shortens, so
+ * they are turned into the actions themselves before the next dispatch.
+ */
+function actionsAt<TEntry extends object>(
+	dispatched: ReadonlyArray<TEntry | readonly TEntry[]>,
+	results: ReadonlyArray<{ sequenceIndex?: number; groupIndex?: number }>,
+): Set<object> {
+	const found = new Set<object>();
+	for (const { sequenceIndex, groupIndex } of results) {
+		const entry = sequenceIndex === undefined ? undefined : dispatched[sequenceIndex];
+		const action = isGroup(entry) ? (groupIndex === undefined ? undefined : entry[groupIndex]) : entry;
+		if (action) found.add(action);
+	}
+	return found;
+}
+
+const errorMessage = (error: unknown): string | undefined => (error instanceof Error ? error.message : undefined);
+
 type Verdict = FormValidateResult['outcome'] | 'failed';
+
+/**
+ * What the check of a commit could say of the value it carries: `'unknown'` when the check could not run, or when the field held another value by then.
+ *
+ * @remarks `field.valid` is `false` for it, since nothing says the value passed, and no `validity` of `'valid'` or `'invalid'` runs for it, since nothing says it failed either.
+ */
+type CommitVerdict = 'valid' | 'invalid' | 'unknown';
+
+/** Whether the `validity` option of a `field_commit` item lets a commit with this verdict through. */
+function answersValidity(validity: unknown, verdict: CommitVerdict): boolean {
+	return validity === 'valid' || validity === 'invalid' ? validity === verdict : true;
+}
+
+/** What a trigger adds to the action context: `changed` for `form_change`, `invalid` for the two invalid triggers, `field` for the two field triggers. */
+type TriggerDetail = Pick<BuilderActionBaseContext, 'changed' | 'invalid' | 'field'>;
 
 /** A command in flight, which a reset or an unmount revokes by replacing it. */
 interface Operation {
 	readonly kind: 'navigation' | 'submission';
+}
+
+/** Where `previous` was, over `steps`: its current step and the visited and complete steps that still exist, or `undefined` when its current step is gone. */
+function carryProgress(
+	{ current, steps: before }: FormRuntimeSnapshot,
+	steps: readonly { readonly id: string }[],
+): StepProgress | undefined {
+	const ids = new Set(steps.map(({ id }) => id));
+	if (!ids.has(current)) return undefined;
+	const still = (flag: 'visited' | 'complete') =>
+		before.filter((step) => step[flag] && ids.has(step.id)).map(({ id }) => id);
+	return { current, visited: still('visited'), complete: still('complete') };
 }
 
 const sameSteps = (a: readonly FormStepState[], b: readonly FormStepState[]): boolean =>
@@ -157,9 +187,11 @@ const sameSteps = (a: readonly FormStepState[], b: readonly FormStepState[]): bo
  * the application's own if the form was bound to one, after `container.submit()` passes and before the submit
  * actions: a mismatch is a broken element contract, so it fails the submission with a form-level `valueMismatch`
  * issue (`params.path`) and `onSubmit` never receives the values. That check is what makes `TValues`, the type of the
- * form's config, true of what the callbacks receive. `defaults` are checked against a partial of the same schema once:
- * a field whose default is not the value it declares, or cannot be checked, starts without one, and a warning or an error names its path, so a form
- * is never kept from rendering by what the application gave it.
+ * form's config, true of what the callbacks receive. `defaults` are checked against a partial of the same schema, and
+ * then again the values the form starts with, the config's own defaults merged under them: a field whose default is not
+ * the value it declares, or cannot be checked, starts without it, and a warning or an error names its path, so a form
+ * is never kept from rendering by what the application or the config gave it. A dropped `defaults` entry falls back to
+ * the config's default, and a dropped config default to the `defaults` entry.
  *
  * The values type is read from the config's brand ({@link ValuesBrand}), so only a normalized config can name one. A config
  * that is not normalized (the second signature) has none, its callbacks take {@link FormValues}, and naming a type for
@@ -189,26 +221,64 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	const { engine, config, host, onSubmit, onChange, onAction, onActionResults, navigate = defaultNavigate } = options;
 	const derivedSchema = engine.submissionSchema(config);
 	const appSchema = getNormalizedFormValues(config);
-	const defaults = withoutMismatchedDefaults(derivedSchema, options.defaults ?? {});
+	const defaults = collectStartValues(engine, config, options.defaults);
+	const replaced = options.previous && {
+		config: options.previous.config,
+		snapshot: options.previous.container.getSnapshot(),
+		runtime: options.previous.getSnapshot(),
+	};
 	const container = createFormStateContainer({
 		config,
 		registry: engine.validations,
-		defaults: collectInitialValues(flattenStepElements(config.steps), defaults),
-		snapshot: options.snapshot,
+		defaults,
+		snapshot: replaced
+			? carryHydration(carryValues(engine, config, defaults, replaced), replaced.snapshot.rowIds)
+			: options.snapshot,
 	});
-	const dispatcher = new ActionDispatcher<BuilderActionBaseContext, FormActionTrigger>(engine.actions);
+	async function reportResults(
+		results: readonly SubmissionActionResult[],
+		trigger: FormActionTrigger,
+	): Promise<void> {
+		try {
+			await onActionResults?.(results, trigger);
+		} catch (error) {
+			logger.error('Action results callback failed:', loggableError(error));
+		}
+	}
+
+	const dispatcher = new ActionDispatcher<BuilderActionBaseContext, FormActionTrigger>(engine.actions, {
+		onResults: (results, trigger) => reportResults(results, trigger),
+		mergeContext: (pending, next) =>
+			pending.changed && next.changed
+				? { ...next, changed: Array.from(new Set([...pending.changed, ...next.changed])) }
+				: next,
+	});
 	const mountedAt = Date.now();
 	const mode = config.navigation ?? 'linear';
 	const firstStep = config.steps[0]?.id ?? '';
+	/** The view is a single-step recipe, which shows every step on one page; see {@link FormRuntime.submit}. */
+	const onePage = config.view !== undefined && engine.recipes.get(config.view.$type)?.kind === 'single-step';
 
-	let progress: StepProgress = startProgress(firstStep);
+	let progress: StepProgress =
+		(replaced && carryProgress(replaced.runtime, config.steps)) ?? startProgress(firstStep);
+	/** When `progress.current` became current, for the action context's step timing. */
+	let stepStartedAt = mountedAt;
 	let submission: FormSubmissionState = IDLE;
 	let navigating = false;
 	let operation: Operation | undefined;
 	let generation = container.getSnapshot().generation;
 	let version = 0;
-	let previousValues = container.getServerSnapshot().values;
-	let mountedOnce = false;
+	let changeBaseline =
+		replaced && changedPaths(replaced.snapshot.values, container.getServerSnapshot().values).length > 0
+			? replaced.snapshot.values
+			: container.getServerSnapshot().values;
+	let reportedValues = changeBaseline;
+	let observedGeneration = generation;
+	let mountState: 'pending' | 'running' | 'done' = 'pending';
+	let mountRun = 0;
+	let mountSignal: AbortSignal | undefined;
+	let mountCut: number | undefined;
+	let mountOwed: ReadonlySet<object> | undefined;
 	let mounted = false;
 	let lifecycleAbort = new AbortController();
 	let triggerAbort = new AbortController();
@@ -317,9 +387,15 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		publish();
 	}
 
+	/** Replaces `progress` without publishing, restarting the step's clock when `current` changes. */
+	const replaceProgress = (next: StepProgress): void => {
+		if (next.current !== progress.current) stepStartedAt = Date.now();
+		progress = next;
+	};
+
 	const setProgress = (next: StepProgress): void => {
 		if (next === progress) return;
-		progress = next;
+		replaceProgress(next);
 		publish();
 	};
 
@@ -330,15 +406,39 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		return step ? collectStepFieldPaths(step, { ...container.getSnapshot().values }) : [];
 	}
 
+	/**
+	 * The id of the step that was current when the visit in progress began.
+	 *
+	 * @remarks
+	 * A field trigger answers for the step of the visit, not the current one: a field that a step change unmounts leaves its visit
+	 * after the change, when the next step is current already, and a path two steps hold belongs to the step the user was in. The
+	 * container has one visit at a time and delivers its events in order, so the `focus` that opens a visit is the last one heard
+	 * when the visit's `commit` arrives.
+	 */
+	let visitStep: string | undefined;
+
 	function errorPaths(id: string): string[] {
 		const { errors } = container.getSnapshot();
 		return stepPaths(id).filter((path) => Object.hasOwn(errors, path));
 	}
 
-	function buildContext(values?: FormValues): BuilderActionBaseContext {
+	/**
+	 * The actions a trigger runs for the step `stepId`: the form's, then that step's.
+	 *
+	 * @remarks On one page every active step is shown, so `stepId` is ignored and every active step's actions follow the form's.
+	 */
+	function actionsFor(stepId: string) {
+		if (!onePage) return collectStepActions(config, stepId);
+		const active = activeStepIds(currentStates());
+		const steps = config.steps.filter(({ id }) => active.includes(id)).flatMap((step) => step.actions ?? []);
+		return [...(config.actions ?? []), ...steps];
+	}
+
+	function buildContext(values?: FormValues, detail: TriggerDetail = {}): BuilderActionBaseContext {
 		const snapshot = container.getSnapshot();
 		const active = activeStepIds(currentStates());
 		return buildFormActionContext({
+			detail,
 			config,
 			values: { ...(values ?? snapshot.values) },
 			formState: {
@@ -351,6 +451,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 				id: progress.current,
 				position: Math.max(active.indexOf(progress.current), 0),
 				total: active.length,
+				startedAt: stepStartedAt,
 			},
 			mountedAt,
 			form,
@@ -372,18 +473,35 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		},
 	};
 
+	type DispatchedActions = ActionDispatchInput<TAction, BuilderActionBaseContext, FormActionTrigger>['actions'];
+	type OnDispatched = (results: readonly SubmissionActionResult[], dispatched: DispatchedActions) => void;
+
+	/**
+	 * How a dispatch is narrowed and observed: the lane its runs wait in, which trigger items answer it, a context built
+	 * earlier than the dispatch, a callback for when its actions ended (with the results and the sequence that was dispatched), before their results are reported, the step whose
+	 * actions answer, and the actions to keep of that step.
+	 */
+	interface TriggerScope {
+		readonly lane?: string;
+		readonly accept?: (item: TriggerItem) => boolean | 'supersede';
+		readonly context?: BuilderActionBaseContext;
+		readonly onDispatched?: OnDispatched;
+		/** The step whose actions answer, when it is not the one `context` is of, or the current one. */
+		readonly step?: string;
+		/** When given, only these actions of the step's sequence are dispatched, in their shape. */
+		readonly only?: ReadonlySet<object>;
+	}
+
 	async function dispatchActions(
 		input: Omit<ActionDispatchInput<TAction, BuilderActionBaseContext, FormActionTrigger>, 'signal'>,
 		signal: AbortSignal,
 		reportSubmit = true,
+		onDispatched?: OnDispatched,
 	): Promise<SubmissionActionResult[]> {
 		const results = await dispatcher.dispatch({ ...input, signal });
+		onDispatched?.(results, input.actions);
 		if (results.length && !signal.aborted && (reportSubmit || input.trigger !== 'form_submit')) {
-			try {
-				await onActionResults?.(results, input.trigger);
-			} catch (error) {
-				logger.error('Action results callback failed:', loggableError(error));
-			}
+			await reportResults(results, input.trigger);
 		}
 		return results;
 	}
@@ -391,18 +509,179 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	/**
 	 * Dispatches a trigger for the current step's actions, which never rejects: a failing trigger is logged and reported.
 	 *
-	 * @remarks It does nothing while the runtime is not mounted, and its actions are cancelled by an unmount or a reset.
+	 * @remarks
+	 * It does nothing while the runtime is not mounted, and its actions are cancelled by an unmount or a reset. A caller that
+	 * publishes a state before dispatching passes the `context` it built before publishing, since a listener of the
+	 * state may reset the form and change what the context would say, and the actions are those of the step that context
+	 * is of, and not of the step the form is on by then (on one page, every active step's: see {@link actionsFor}).
 	 */
-	async function dispatchTrigger(trigger: FormActionTrigger): Promise<void> {
+	async function dispatchTrigger(
+		trigger: FormActionTrigger,
+		detail?: TriggerDetail,
+		{ lane, accept, context, onDispatched, step, only }: TriggerScope = {},
+	): Promise<void> {
 		if (!mounted) return;
 		const { signal } = triggerAbort;
 		try {
-			const actions = collectStepActions(config, progress.current);
-			if (!dispatcher.hasMatching(actions, trigger)) return;
-			await dispatchActions({ actions, trigger, context: buildContext() }, signal);
+			const stepActions = actionsFor(step ?? context?.stepId ?? progress.current);
+			const actions = only ? keepActions(stepActions, only) : stepActions;
+			if (!dispatcher.hasMatching(actions, trigger, accept)) return;
+			await dispatchActions(
+				{ actions, trigger, context: context ?? buildContext(undefined, detail), lane, accept },
+				signal,
+				true,
+				onDispatched,
+			);
 		} catch (error) {
 			logger.error(`Form action trigger ${trigger} failed`, loggableError(error));
 		}
+	}
+
+	/** The latest commit of each field that is waiting for its check, so a newer commit of the field supersedes the wait. */
+	const checking = new Map<string, symbol>();
+
+	/**
+	 * Dispatches `field_commit` for a commit the container published, once the committed value has been checked.
+	 *
+	 * @remarks
+	 * The context's `field.valid` answers for the value of the commit, so the dispatch waits for `container.checkValidity` of the path,
+	 * which waits for a rule still pending (a debounced or asynchronous one) and records and shows nothing, whatever the form's
+	 * validation mode. The entries of `fields` that do not name the field are left alone before the wait. The commit ends the
+	 * debounced run of every entry that names the field, pending or queued, when it arrives, so the value it replaced is not saved while
+	 * the check is still pending, or when the check ends in no run; only then are the entries of `validity` kept
+	 * for the value that suits them. A newer commit of the same field, a reset or an unmount ends the wait without a run.
+	 *
+	 * The check reads the value the field holds, which is the commit's unless a subscriber of the container wrote another one while
+	 * the blur was published, so a commit whose value is no longer held is not checked: its verdict is `'unknown'`, like that of a
+	 * check whose rules could not run (logged), and the commit that carries the new value, if any, answers for it. The lane is the
+	 * field's path, so fields never wait on each other. The actions are those of the step that was current when the visit began, since a
+	 * field that a step change unmounts commits after the change, and two steps can hold one path; on one page, every active
+	 * step's (see {@link actionsFor}).
+	 */
+	async function dispatchCommit({
+		path,
+		value,
+		previous,
+		source,
+	}: Extract<FormFieldEvent, { type: 'commit' }>): Promise<void> {
+		if (!mounted) return;
+		const { signal } = triggerAbort;
+		const ofField = (item: TriggerItem): boolean => matchesFields(item.fields, [path]);
+		const step = visitStep ?? progress.current;
+		const actions = actionsFor(step);
+		if (!dispatcher.hasMatching(actions, 'field_commit', ofField)) return;
+		dispatcher.dispatchSync({
+			actions,
+			trigger: 'field_commit',
+			context: buildContext(),
+			lane: path,
+			accept: (item) => ofField(item) && 'supersede',
+			signal,
+		});
+		const turn = Symbol(path);
+		checking.set(path, turn);
+		try {
+			let verdict: CommitVerdict = 'unknown';
+			if (changedPaths(value, container.getValue(path)).length === 0) {
+				try {
+					verdict = (await container.checkValidity([path])) ? 'valid' : 'invalid';
+				} catch (error) {
+					logger.error(`The rules of '${path}' could not run for its field_commit`, loggableError(error));
+				}
+			}
+			if (signal.aborted || checking.get(path) !== turn) return;
+			await dispatchTrigger(
+				'field_commit',
+				{ field: { path, value, previous, valid: verdict === 'valid', source } },
+				{ lane: path, accept: (item) => ofField(item) && answersValidity(item.validity, verdict), step },
+			);
+		} finally {
+			if (checking.get(path) === turn) checking.delete(path);
+		}
+	}
+
+	/** Turns what the container publishes of a visit into the field triggers. */
+	function onFieldEvent(event: FormFieldEvent): void {
+		if (event.type === 'commit') {
+			void dispatchCommit(event);
+			return;
+		}
+		const value = container.getValue(event.path);
+		visitStep = progress.current;
+		void dispatchTrigger(
+			'field_focus',
+			{ field: { path: event.path, value, previous: value, valid: undefined, source: event.source } },
+			{
+				lane: event.path,
+				accept: (item) => matchesFields(item.fields, [event.path]),
+			},
+		);
+	}
+
+	/**
+	 * Dispatches `form_unmount` for the current step's actions and does not wait for them, as the cleanup of `mount()` asks.
+	 *
+	 * @remarks
+	 * It takes no signal, so nothing the unmount does aborts the actions and a request they started can finish, and nothing
+	 * reports their results: the form is gone by then. `keepalive` and `sendBeacon` matter only when the page itself
+	 * unloads, which is not an unmount. A failure is logged.
+	 */
+	function dispatchUnmount(): void {
+		try {
+			const actions = actionsFor(progress.current);
+			if (!dispatcher.hasMatching(actions, 'form_unmount')) return;
+			dispatcher.dispatchSync({ actions, trigger: 'form_unmount', context: buildContext() });
+		} catch (error) {
+			logger.error('Form action trigger form_unmount failed', loggableError(error));
+		}
+	}
+
+	/**
+	 * Dispatches `form_mount` unless it ran to its end, and settles it when it did.
+	 *
+	 * @remarks
+	 * It runs once per runtime, and it is settled when its dispatch ended, before the results are reported. An unmount
+	 * that aborted it before it ended puts back the actions the dispatcher reported as `skipped` (never started) or
+	 * `cancelled` (threw an `AbortError`), and only those: an action whose handler returned is done, however late the
+	 * abort was processed, and an action that stopped the run on purpose leaves what follows unrun. The actions put back are the ones at the `sequenceIndex` and `groupIndex` of those results, and not those with the same `id`, which a config does not keep unique. The retry runs once the
+	 * cut run ended while the form is mounted, or on the next mount: under React's StrictMode, and when Radiant moves the
+	 * element in the DOM, a mount is followed by an unmount and a mount before the first dispatch ends. A dispatch a reset
+	 * aborted counts as settled, since a reset is not the form going away, and so does one whose results callback unmounts
+	 * the form.
+	 *
+	 * Until it settled, `form_change` waits (see {@link reportValues}). With no `form_mount` action to run, in the form's
+	 * and the current step's actions or among the actions a cut run owes, it is settled at once, without a dispatch.
+	 */
+	function dispatchMount(): void {
+		if (mountState !== 'pending') return;
+		const stepActions = actionsFor(progress.current);
+		if (!dispatcher.hasMatching(mountOwed ? keepActions(stepActions, mountOwed) : stepActions, 'form_mount')) {
+			finishMount();
+			return;
+		}
+		mountState = 'running';
+		const run = ++mountRun;
+		mountSignal = triggerAbort.signal;
+		const settle = (results: readonly SubmissionActionResult[] = [], dispatched: DispatchedActions = []): void => {
+			if (mountRun !== run || mountState !== 'running') return;
+			const unfinished = results.filter((result) => result.status === 'skipped' || result.status === 'cancelled');
+			const owed = mountCut === run ? actionsAt(dispatched, unfinished) : new Set<object>();
+			if (owed.size === 0) {
+				finishMount();
+				return;
+			}
+			mountOwed = owed;
+			mountState = 'pending';
+			if (mounted) dispatchMount();
+		};
+		void dispatchTrigger('form_mount', undefined, { onDispatched: settle, only: mountOwed }).then(() => settle());
+	}
+
+	/** Settles `form_mount` and lets `form_change` report what changed while it ran. */
+	function finishMount(): void {
+		mountState = 'done';
+		mountOwed = undefined;
+		if (mounted) reportValues();
 	}
 
 	/** Moves to `to`, marking `completed` steps complete: `step_leave`, then the new state, then `step_change` and `step_enter`. */
@@ -411,6 +690,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			setProgress(moveProgress(progress, to, completed));
 			return live(op);
 		}
+		void dispatcher.flush();
 		await dispatchTrigger('step_leave');
 		if (!live(op)) return false;
 		setProgress(moveProgress(progress, to, completed));
@@ -457,9 +737,12 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		const verdict = await validateStep(from);
 		if (!live(op)) return 'cancelled';
 		if (verdict === 'invalid') {
-			host.focus(errorPaths(from));
+			const invalid = errorPaths(from);
+			host.focus(invalid);
+			void dispatchTrigger('step_invalid', { invalid });
 			return 'invalid';
 		}
+		if (verdict === 'failed') void dispatchTrigger('step_invalid', { invalid: [] });
 		if (verdict === 'overtaken' || verdict === 'failed') return verdict;
 		const target = stepAfter(currentStates(), from);
 		if (target === undefined) {
@@ -472,9 +755,16 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	/**
 	 * Moves to the first active step that has an error and focuses its fields, or stays when none has: an error about the form itself belongs to no step.
 	 *
-	 * @remarks It serves a submission that was invalid and a server error that arrived after `onSubmit`, so an error is never on a step nobody can see.
+	 * @remarks
+	 * It serves a submission that was invalid and a server error that arrived after `onSubmit`, so an error is never on a step nobody can see.
+	 * On one page every step is seen, so it focuses the fields in error on every step and moves nowhere.
 	 */
 	async function landOnErrors(op: Operation): Promise<boolean> {
+		if (onePage) {
+			const invalid = activeStepIds(currentStates()).flatMap(errorPaths);
+			if (invalid.length > 0) host.focus(invalid);
+			return live(op);
+		}
 		const first = activeStepIds(currentStates()).find((id) => errorPaths(id).length > 0);
 		if (first === undefined) return live(op);
 		if (first !== progress.current && !(await move(op, first))) return false;
@@ -518,10 +808,14 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			for (const step of [progress.current, ...order.slice(at + 1, to)]) {
 				const verdict = await validateStep(step);
 				if (!live(op)) return 'cancelled';
+				if (verdict === 'failed') void dispatchTrigger('step_invalid', { invalid: [] });
 				if (verdict === 'overtaken' || verdict === 'failed') return verdict;
 				if (verdict === 'invalid') {
+					const invalid = errorPaths(step);
 					if (!(await move(op, step, passed))) return 'cancelled';
-					host.focus(errorPaths(step));
+					const stillInvalid = errorPaths(step);
+					if (stillInvalid.length > 0) host.focus(stillInvalid);
+					void dispatchTrigger('step_invalid', { invalid });
 					return 'invalid';
 				}
 				passed.push(step);
@@ -554,6 +848,38 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		}
 	}
 
+	/**
+	 * Records a refused submission and fires `form_submit_invalid` for it, once, whatever a listener of the new state does.
+	 *
+	 * @remarks The context is built before the state is published, because a listener may reset the form or clear its errors.
+	 */
+	function refuseSubmission(refused: FormSubmissionState, invalid: readonly string[]): void {
+		submission = refused;
+		const context = buildContext(undefined, { invalid });
+		publish();
+		void dispatchTrigger('form_submit_invalid', { invalid }, { context });
+	}
+
+	/**
+	 * The issues `setServerErrors` gave the form itself in this submission, as submission failures with their own `type`,
+	 * `params` and `message`.
+	 *
+	 * @remarks
+	 * A submission clears the server's answers when it starts, so every server issue at {@link FORM_ROOT} is this
+	 * submission's: what the host passed for the form, and the paths it named that the form does not declare. When
+	 * `onSubmit` rejects after giving them, they are why it failed, so a Problem Details `detail` reaches the alert.
+	 */
+	function serverAnswerAboutForm(): readonly FormSubmissionIssue[] {
+		return (container.getSnapshot().errors[FORM_ROOT]?.all ?? [])
+			.filter((issue) => issue.source === 'server')
+			.map(({ type, params, message }) => ({
+				type,
+				source: 'submission',
+				...(params === undefined ? {} : { params }),
+				...(message ? { message } : {}),
+			}));
+	}
+
 	async function submitLastStep(op: Operation): Promise<SubmitOutcome> {
 		host.sync?.();
 		setSubmission({ status: 'validating', failures: NO_FAILURES, submitCount: submission.submitCount });
@@ -563,11 +889,14 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		} catch (error) {
 			if (!live(op)) return 'cancelled';
 			logger.error('Form validation failed:', loggableError(error));
-			setSubmission({
-				status: 'error',
-				failures: [submissionIssue('validationFailed', { message: errorMessage(error) })],
-				submitCount: submission.submitCount,
-			});
+			refuseSubmission(
+				{
+					status: 'error',
+					failures: [submissionIssue('validationFailed', { message: errorMessage(error) })],
+					submitCount: submission.submitCount,
+				},
+				[],
+			);
 			return 'failed';
 		}
 		if (!live(op)) return 'cancelled';
@@ -576,7 +905,10 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			return 'overtaken';
 		}
 		if (result.outcome === 'invalid') {
-			setSubmission({ status: 'idle', failures: NO_FAILURES, submitCount: submission.submitCount + 1 });
+			refuseSubmission(
+				{ status: 'idle', failures: NO_FAILURES, submitCount: submission.submitCount + 1 },
+				Object.keys(container.getSnapshot().errors),
+			);
 			return (await landOnErrors(op)) ? 'invalid' : 'cancelled';
 		}
 
@@ -586,22 +918,28 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			logger.error('The submitted values do not match what the form declares:', {
 				issues: parsed.issues.map((issue) => `${issuePath(issue) || '(form)'}: ${issue.message}`),
 			});
-			setSubmission({
-				status: 'error',
-				failures: parsed.issues.map((issue) => submissionIssue('valueMismatch', { path: issuePath(issue) })),
-				submitCount: submission.submitCount,
-			});
+			refuseSubmission(
+				{
+					status: 'error',
+					failures: parsed.issues.map((issue) =>
+						submissionIssue('valueMismatch', { path: issuePath(issue) }),
+					),
+					submitCount: submission.submitCount,
+				},
+				parsed.issues.map((issue) => issuePath(issue) || FORM_ROOT),
+			);
 			return 'failed';
 		}
 
 		setSubmission({ status: 'submitting', failures: NO_FAILURES, submitCount: submission.submitCount });
+		void dispatcher.flush();
 		const { setServerErrors } = result;
 		const { values, declared } = parsed;
 		const { signal } = lifecycleAbort;
 		const { succeeded, results, failure } = await runSubmissionLifecycle<TAction>(
 			(input) => dispatchActions(input, signal, false),
 			{
-				actions: collectStepActions(config, progress.current),
+				actions: actionsFor(progress.current),
 				context: () => buildContext(values),
 				hasMatching: (actions, trigger) => dispatcher.hasMatching(actions, trigger),
 				onAction: (action) => onAction?.(action, values),
@@ -629,13 +967,17 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			setSubmission({ status: 'success', failures: NO_FAILURES, submitCount: count });
 		} else if (failure) {
 			logger.error('Form submission failed:', loggableError(failure.error));
+			const answered = failure.phase === 'callback' ? serverAnswerAboutForm() : NO_FAILURES;
 			setSubmission({
 				status: 'error',
-				failures: [
-					submissionIssue(failure.phase === 'callback' ? 'callbackFailed' : 'triggerFailed', {
-						message: errorMessage(failure.error),
-					}),
-				],
+				failures:
+					answered.length > 0
+						? answered
+						: [
+								submissionIssue(failure.phase === 'callback' ? 'callbackFailed' : 'triggerFailed', {
+									message: errorMessage(failure.error),
+								}),
+							],
 				submitCount: count,
 			});
 		} else {
@@ -654,7 +996,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	}
 
 	async function submit(): Promise<SubmitOutcome> {
-		const before = stepAfter(currentStates(), progress.current) !== undefined;
+		const before = !onePage && stepAfter(currentStates(), progress.current) !== undefined;
 		const op = begin(before ? 'navigation' : 'submission');
 		if (!op) return 'busy';
 		try {
@@ -665,34 +1007,72 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		}
 	}
 
-	/** Returns the submission and the steps to the start, and cancels what a reset leaves behind, when the container was reset. */
+	/**
+	 * Returns the submission and the steps to the start, and cancels what a reset leaves behind, when the container was reset.
+	 *
+	 * @remarks
+	 * The one place that sees every reset, whoever made it, so it dispatches `form_reset` once, for the first step's
+	 * actions and on the new trigger signal the reset installed. A reset that happened while the runtime was not mounted fires nothing.
+	 */
 	function syncGeneration(): void {
 		const { generation: current } = container.getSnapshot();
 		if (current === generation) return;
 		generation = current;
 		revoke();
+		dispatcher.cancel();
 		triggerAbort.abort();
 		triggerAbort = new AbortController();
 		submission = IDLE;
-		progress = startProgress(firstStep);
+		replaceProgress(startProgress(firstStep));
+		void dispatchTrigger('form_reset');
+	}
+
+	/**
+	 * Moves the baseline `form_change` compares against to the values a reset restored, as soon as the container announces it.
+	 *
+	 * @remarks
+	 * It listens from the start of the runtime, first, so that it sees a reset before anything else does: a listener of the
+	 * runtime that changes the container while the reset is announced starts a nested notification, and a reset made while
+	 * the runtime is unmounted is seen as well, so an edit made after it is compared with the values the reset restored. A
+	 * reset is `form_reset`, never a `form_change`; `onChange` still reports it, from its own baseline.
+	 */
+	container.subscribe(() => {
+		const snapshot = container.getSnapshot();
+		if (snapshot.generation === observedGeneration) return;
+		observedGeneration = snapshot.generation;
+		changeBaseline = snapshot.values;
+	});
+
+	/**
+	 * Reports a change of the values to the `form_change` actions, with the paths that changed since the last report, and to `onChange`.
+	 *
+	 * @remarks
+	 * Until `form_mount` settled, `form_change` is not dispatched and the baseline stays where it was, so the report that
+	 * {@link finishMount} makes then names every path that changed meanwhile, with the values current then. `onChange`
+	 * does not wait.
+	 *
+	 * `onChange` gets the values the container holds when it is called, read after the actions were started: an action
+	 * that resets the form synchronously has already announced the reset to `onChange`, and the values it was about to
+	 * report are the discarded edit.
+	 */
+	function reportValues(): void {
+		const { values } = container.getSnapshot();
+		if (mountState === 'done' && !Object.is(changeBaseline, values)) {
+			const changed = changedPaths(changeBaseline, values);
+			changeBaseline = values;
+			void dispatchTrigger('form_change', { changed }, { accept: (item) => matchesFields(item.fields, changed) });
+		}
+		const { values: current } = container.getSnapshot();
+		if (Object.is(reportedValues, current)) return;
+		reportedValues = current;
+		onChange?.(current);
 	}
 
 	function onContainerChange(): void {
 		syncGeneration();
 		publish();
 		reconcile();
-	}
-
-	function watchChanges(): () => void {
-		const report = (): void => {
-			const { values } = container.getSnapshot();
-			if (Object.is(previousValues, values)) return;
-			previousValues = values;
-			void dispatchTrigger('form_change');
-			onChange?.(values);
-		};
-		report();
-		return container.subscribe(report);
+		reportValues();
 	}
 
 	return {
@@ -701,22 +1081,26 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		submissionSchema: derivedSchema,
 		formatIssue: engine.getIssueFormatter(),
 		mount() {
-			mounted = true;
 			if (lifecycleAbort.signal.aborted) lifecycleAbort = new AbortController();
 			if (triggerAbort.signal.aborted) triggerAbort = new AbortController();
 			syncGeneration();
+			mounted = true;
 			const stopObserving = container.subscribe(onContainerChange);
-			const stopWatching = watchChanges();
+			const stopFieldEvents = container.subscribeFieldEvents(onFieldEvent);
+			reportValues();
 			publish();
 			reconcile();
-			if (!mountedOnce) {
-				mountedOnce = true;
-				void dispatchTrigger('form_mount');
-			}
+			dispatchMount();
+			let stopped = false;
 			return () => {
+				if (stopped) return;
+				stopped = true;
 				mounted = false;
-				stopWatching();
 				stopObserving();
+				stopFieldEvents();
+				void dispatcher.flush();
+				dispatchUnmount();
+				if (mountState === 'running' && !mountSignal?.aborted) mountCut = mountRun;
 				lifecycleAbort.abort();
 				triggerAbort.abort();
 				revoke();

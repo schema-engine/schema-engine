@@ -416,7 +416,7 @@ export class SeFormArray extends RadiantElement {
  * `this.slotted`, which lets Radiant mark their position instead of serializing a second copy in a slotted template.
  */
 export function FormArrayElements(config: ArrayElementsProps) {
-	const { ssrInitialRows: _ssrInitialRows, ssrRowIds, initialFormValues, ...fieldConfig } = config;
+	const { ssrRowIds, initialFormValues, ...fieldConfig } = config;
 	const engine = resolveFormEngine();
 	const fieldHost = mergeFieldGridHost(fieldConfig.grid, fieldConfig.style, engine?.getLayout());
 	const initialValues = structuredClone(initialFormValues ?? {});
@@ -424,7 +424,6 @@ export function FormArrayElements(config: ArrayElementsProps) {
 	if (initialRows) setValueAtPath(initialValues, fieldConfig.name, initialRows);
 	const arrayConfig = {
 		...fieldConfig,
-		ssrInitialRows: initialRows ?? [],
 		ssrRowIds: ssrRowIds ?? [],
 		initialFormValues,
 	};

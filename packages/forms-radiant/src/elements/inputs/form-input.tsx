@@ -18,6 +18,7 @@ export function FormInput(config: InputFieldProps) {
 				inputMode={config.inputMode}
 				spellcheck={config.spellCheck}
 				disabled={config.disabled}
+				readonly={config.readOnly}
 			/>
 		</FieldGroup>
 	);

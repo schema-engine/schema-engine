@@ -3,6 +3,7 @@ import {
 	FieldLabel,
 	FieldInputContainer,
 	FieldContent,
+	FieldDescription,
 	FieldHint,
 } from '@/components/ui/schema-engine/components/field';
 import { useFormField, combineHandlers } from '@schema-engine/forms-react/hooks';
@@ -16,8 +17,10 @@ export function FormCheckboxGroup({
 	onFocus: propsOnFocus,
 	...config
 }: CheckboxGroupFieldProps) {
-	const { value, error, onChange, onBlur, fieldProps, required, containerStyles } = useFormField(config, {
+	const { focusProps, value, error, onChange, fieldProps, required, containerStyles } = useFormField(config, {
 		controlled: true,
+		onFocus: propsOnFocus,
+		onBlur: propsOnBlur,
 	});
 
 	const selectedValues = Array.isArray(value) ? value : [];
@@ -29,7 +32,7 @@ export function FormCheckboxGroup({
 	};
 
 	return (
-		<FieldGroupRoot style={containerStyles}>
+		<FieldGroupRoot style={containerStyles} {...focusProps}>
 			{config.label ? (
 				<FieldLabel htmlFor={config.id} required={required} error={error} className="mb-4">
 					{config.label}
@@ -37,20 +40,32 @@ export function FormCheckboxGroup({
 			) : null}
 			<FieldContent>
 				<div className={isHorizontal ? 'flex flex-wrap gap-4' : 'space-y-3'}>
-					{config.options.map((option) => (
-						<FieldInputContainer key={option.value}>
-							<Checkbox
-								id={`${config.id}-${option.value}`}
-								isSelected={selectedValues.includes(option.value)}
-								onChange={(checked: boolean) => handleChange(option.value, Boolean(checked))}
-								onBlur={combineHandlers(onBlur, propsOnBlur)}
-								onFocus={propsOnFocus}
-								isDisabled={fieldProps.disabled || option.disabled}
-								autoFocus={config.autoFocus}
-							/>
-							<Label htmlFor={`${config.id}-${option.value}`}>{option.label}</Label>
-						</FieldInputContainer>
-					))}
+					{config.options.map((option, index) => {
+						const descriptionId = option.description
+							? `${config.id}-option-${index}-description`
+							: undefined;
+						return (
+							<FieldInputContainer
+								key={option.value}
+								className={descriptionId ? 'items-start' : undefined}
+							>
+								<Checkbox
+									id={`${config.id}-${option.value}`}
+									isSelected={selectedValues.includes(option.value)}
+									onChange={(checked: boolean) => handleChange(option.value, Boolean(checked))}
+									isDisabled={fieldProps.disabled || option.disabled}
+									autoFocus={config.autoFocus}
+									aria-describedby={descriptionId}
+								/>
+								<div className="grid gap-0.5">
+									<Label htmlFor={`${config.id}-${option.value}`}>{option.label}</Label>
+									{descriptionId ? (
+										<FieldDescription id={descriptionId}>{option.description}</FieldDescription>
+									) : null}
+								</div>
+							</FieldInputContainer>
+						);
+					})}
 				</div>
 				<FieldHint error={error} description={config.description} display="alternate" />
 			</FieldContent>

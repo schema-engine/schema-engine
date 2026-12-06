@@ -144,7 +144,7 @@ An **appearance axis** is one independent dimension of appearance with 2 to 5 na
 
 Names cover the common cases. Three hatches stay open for the rest, and they work the same in every renderer:
 
-- `className` on the form, a step or a field. The theme's token rules sit inside `:where()`, so a class of yours always wins over them on the same element. Its grid and item rules do not, so change placement with `grid` config or the `--se-grid-*` and `--se-item-*` properties.
+- `className` on the form, a step or a field. The theme's token rules sit inside `:where()`, so a class of yours always wins over them on the same element. Its grid and item rules sit in the theme's cascade layer, so an unlayered class of yours, or one in a later layer, wins over them too ([Your rules and the theme sheet](/docs/layout/theming#your-rules-and-the-theme-sheet)).
 - `style` on the form, a step or a field. It accepts only CSS custom properties (keys starting with `--`, string or number values), because that is the one style shape that means the same in React, Radiant, JSON and YAML. A value cannot contain `;`, `{` or `}`.
 - Raw `column`, `row` and `placeSelf` on a field.
 

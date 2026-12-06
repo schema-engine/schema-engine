@@ -23,13 +23,17 @@ export function useFieldAppearanceAttributes(): Record<string, string> {
 }
 
 /**
- * The authored `className` of the element `FormElement` is rendering, for its field host.
+ * The classes the field host of the element `FormElement` is rendering takes from it: the grid classes beyond
+ * `se-grid-item` (those that hide it where its `grid` sets `hidden`), then its authored `className`.
  *
- * @remarks `FieldGroupRoot` and {@link useFieldHost} already apply it. The host is the element that
- * carries the field's `style` and `data-se-*` attributes, in both renderers.
+ * @remarks `FieldGroupRoot` already applies it, and {@link useFieldHost} applies the same grid classes from the
+ * `grid` it is given. The host is the element that carries the field's `style` and `data-se-*` attributes, in both
+ * renderers. A host built by hand on `containerStyles` applies it too, or a field its config hides at a breakpoint
+ * stays visible there.
  */
 export function useFieldClassName(): string | undefined {
-	return useContext(FieldHostContext)?.className;
+	const host = useContext(FieldHostContext);
+	return [host?.itemClassName, host?.className].filter(Boolean).join(' ') || undefined;
 }
 
 /**
@@ -51,7 +55,7 @@ export function useFieldClassName(): string | undefined {
 export function useFieldHost(grid?: ElementGridConfig, style?: React.CSSProperties): FieldHostProps {
 	const item = gridElement(useLayoutTheme(), 'item', { grid });
 	const appearance = useFieldAppearanceAttributes();
-	const className = useFieldClassName();
+	const className = useContext(FieldHostContext)?.className;
 
 	return {
 		className: ['se-form-field', item.className, className].filter(Boolean).join(' '),

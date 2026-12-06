@@ -2,7 +2,8 @@ import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { formatIssuePath, RegistryError, safeParseStandardSchema, standardSchema } from '@schema-engine/registry';
 import type { AppearanceAxisList, SlotAppearanceAxes } from '../lib/appearance.js';
 import { assertRecipeRules, type RecipeProtocol } from './protocol.js';
-import { unknownViewKeyMessage } from './resolve-recipe-view.js';
+import { layoutIssue } from '../lib/layout-issue.js';
+import { unknownViewKeyIssue } from './resolve-recipe-view.js';
 import type { RecipeMetadata, RecipeSlotDefaults, ProtocolRecipeSlotSchemas, ProtocolRecipeSpec } from './types.js';
 
 type Flat<T> = { [K in keyof T]: T[K] };
@@ -80,16 +81,16 @@ function createRecipeViewSchema<const TType extends string, const TSlots extends
 ): RecipeViewSchema<TType, TSlots> {
 	return standardSchema<RecipeViewSchemaOutput<TType, TSlots>, RecipeViewSchemaInput<TType, TSlots>>((value) => {
 		if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-			return { issues: [{ message: 'Expected a view object.', path: [] }] };
+			return { issues: [layoutIssue([], 'Expected a view object.', 'layout/view-not-object', {})] };
 		}
 		const view = value as Record<string, unknown>;
 		const issues: StandardSchemaV1.Issue[] = [];
 		if (view.$type !== $type) {
-			issues.push({ message: `Expected $type '${$type}'.`, path: ['$type'] });
+			issues.push(layoutIssue(['$type'], `Expected $type '${$type}'.`, 'layout/view-type', { expected: $type }));
 		}
 		for (const key of Object.keys(view)) {
 			if (key !== '$type' && !slots.includes(key)) {
-				issues.push({ message: unknownViewKeyMessage($type, key, slots), path: [key] });
+				issues.push(unknownViewKeyIssue($type, key, slots));
 			}
 		}
 		const output: Record<string, unknown> = { $type };

@@ -1,5 +1,28 @@
 import { describe, expect, test } from 'vitest';
-import { areaClaimIssues, areaTemplateIssues, elementIsSubgrid, subgridPlacementIssue } from '@/index';
+import * as z from 'zod/mini';
+import {
+	areaClaimIssues,
+	areaTemplateIssues,
+	ElementGridConfigSchema,
+	elementIsSubgrid,
+	subgridPlacementIssue,
+} from '@/index';
+
+const accepts = (grid: Record<string, unknown>) => z.safeParse(ElementGridConfigSchema, grid).success;
+
+describe('grid line numbers', () => {
+	test('column and row take a whole line number other than 0, or a CSS line value as text, at every breakpoint', () => {
+		for (const key of ['column', 'row'] as const) {
+			for (const line of [2, -1, '1 / 3', 'span 2']) {
+				expect(accepts({ [key]: line }), `${key} ${line}`).toBe(true);
+			}
+			for (const line of [1.5, 0, -0.5]) {
+				expect(accepts({ [key]: line }), `${key} ${line}`).toBe(false);
+				expect(accepts({ responsive: { md: { [key]: line } } }), `responsive ${key} ${line}`).toBe(false);
+			}
+		}
+	});
+});
 
 describe('subgrid placement', () => {
 	test('elementIsSubgrid reads only the top-level flag', () => {
@@ -51,13 +74,13 @@ describe('areaTemplateIssues reports issues with paths relative to the grid', ()
 	test('a ragged template in the array form points at areas', () => {
 		const issues = areaTemplateIssues({ areas: ['a b', 'c'] });
 
-		expect(issues).toEqual([{ path: ['areas'], message: 'row 2 has 1 cell but row 1 has 2.' }]);
+		expect(issues).toMatchObject([{ path: ['areas'], message: 'row 2 has 1 cell but row 1 has 2.' }]);
 	});
 
 	test('a ragged template of a breakpoint points at areas and the breakpoint', () => {
 		const issues = areaTemplateIssues({ areas: { default: ['a b'], md: ['a b', 'c'] } });
 
-		expect(issues).toEqual([{ path: ['areas', 'md'], message: 'row 2 has 1 cell but row 1 has 2.' }]);
+		expect(issues).toMatchObject([{ path: ['areas', 'md'], message: 'row 2 has 1 cell but row 1 has 2.' }]);
 	});
 
 	test('a default template written as a record points at its own key', () => {
@@ -83,7 +106,7 @@ describe('areaClaimIssues', () => {
 
 	test('reports a claim outside the template at the area key the author wrote, by item index', () => {
 		const issues = areaClaimIssues({ areas: ['a b'] }, claiming('a', 'b', 'z'));
-		expect(issues).toEqual([
+		expect(issues).toMatchObject([
 			{
 				path: [2, 'grid', 'area'],
 				message: "claims area 'z', which is not in the grid areas (a, b).",
@@ -93,7 +116,7 @@ describe('areaClaimIssues', () => {
 
 	test('reports a claim at the breakpoint where the template drops the area, then the area it leaves unclaimed', () => {
 		const grid = { areas: { default: ['a', 'b'], md: ['a c'] } };
-		expect(areaClaimIssues(grid, claiming('a', 'b'))).toEqual([
+		expect(areaClaimIssues(grid, claiming('a', 'b'))).toMatchObject([
 			{
 				path: [1, 'grid', 'area'],
 				message: "claims area 'b' at 'md', which is not in the grid areas (a, c).",
@@ -119,7 +142,7 @@ describe('areaClaimIssues', () => {
 
 	test('points to responsive.default when it overrides the top-level area', () => {
 		const item = { grid: { area: 'a', responsive: { default: { area: 'missing' } } } };
-		expect(areaClaimIssues({ areas: ['a'] }, [item])).toEqual([
+		expect(areaClaimIssues({ areas: ['a'] }, [item])).toMatchObject([
 			{
 				path: [0, 'grid', 'responsive', 'default', 'area'],
 				message: "claims area 'missing', which is not in the grid areas (a).",
@@ -137,11 +160,13 @@ describe('areaClaimIssues', () => {
 	test('reports an unclaimed area once, at the template that first draws it, by the authored key', () => {
 		const grid = { areas: { default: ['a'], md: ['a b'], lg: ['a b'] } };
 		const issues = areaClaimIssues(grid, claiming('a'));
-		expect(issues).toEqual([{ path: ['areas', 'md'], message: "area 'b' at 'md' is not claimed by any item." }]);
+		expect(issues).toMatchObject([
+			{ path: ['areas', 'md'], message: "area 'b' at 'md' is not claimed by any item." },
+		]);
 	});
 
 	test('the array form of the template is written at areas itself', () => {
-		expect(areaClaimIssues({ areas: ['a b'] }, claiming('a'))).toEqual([
+		expect(areaClaimIssues({ areas: ['a b'] }, claiming('a'))).toMatchObject([
 			{ path: ['areas'], message: "area 'b' is not claimed by any item." },
 		]);
 	});

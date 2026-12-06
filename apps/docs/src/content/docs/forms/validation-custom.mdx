@@ -63,11 +63,15 @@ export const form = engine.defineForm({
 
 A `$type` nothing registers is rejected when the form is validated, with the types that are registered: `No registration for $type 'postalcode'. Register it with createFormEngine({ validations: [...] }). Registered rules: required, minLength, ...`. The issue is at `steps[0].elements[0].rules[0].$type`. An option the registration's `schema` refuses is reported at its key, such as `steps[0].elements[0].rules[0].country`.
 
+### Empty values
+
+The `category` decides what the rule does with an empty value. A rule in the `string`, `date` or `number` category passes `undefined`, `null` and `''` without checking them against the schema its handler returns, so an optional field can be left blank: `required` is the rule that rejects a blank field. On a required field it also passes text of only whitespace and invisible characters, which `required` reports alone. The `postalCode` rule above is a `string` rule, so the `z.string()` schema it returns never sees an empty value. A rule of any other category (`boolean`, `array`, `generic`, `cross-field`) is checked against every value, empty ones included, so the schema its handler returns decides what an empty value means.
+
 ## What the form shows
 
 The handler decides only whether the value passes. The text a schema carries, such as the message of a `z.regex`, is never shown. The engine reports an issue as data: the rule's `$type` as `type`, its `id` as `ruleId`, the `params` the registration exposes and the author's `message` when the rule has one. Words come from the [formatter](/docs/forms/issue-text), so a handler writes no message and never reads `rule.message` itself.
 
-`params` is how a registration shares its options with that formatter. The built-in `minLength` returns `{ minLength: rule.value }`, named like the native constraint, so a sentence can say "at least 8 characters". Return only serializable values, and nothing for a rule whose options are configuration. The optional `message` hook decides the fallback text when the author gave none; return `reported` only for text that comes from outside the engine, such as the answer of an endpoint.
+`params` is how a registration shares its options with that formatter. The built-in `minLength` returns `{ minLength: rule.value }`, with `trim` when the rule sets it, named like the native constraint, so a sentence can say "at least 8 characters". Return only serializable values, and nothing for a rule whose options are configuration. The optional `message` hook decides the fallback text when the author gave none; return `reported` only for text that comes from outside the engine, such as the answer of an endpoint.
 
 ## Check with an algorithm
 
@@ -102,7 +106,7 @@ export const engine = createFormEngine({ validations: [iban] });
 
 ## Rules that read other fields
 
-Every handler receives a `ValidationContext` as its second argument. Read other fields through `context.resolve`, which resolves a reference relative to the field being validated: a bare name is a sibling, a dotted name is absolute from the form root. `context.values` holds the whole form as a nested tree when a rule needs more than one reference.
+Every handler receives a `ValidationContext` as its second argument. Read other fields through `context.resolve`, which resolves a reference relative to the field being validated: a bare name is a sibling, a dotted name is absolute from the form root, and a name that starts with `$.` is anchored at the root. `context.values` holds the whole form as a nested tree when a rule needs more than one reference. `context.falseIsUnanswered` says whether the field's element counts `false` as no answer, as a checkbox does: a `required` of your own that replaces the built-in reads it to keep a required checkbox from passing unticked.
 
 ```typescript
 import * as z from 'zod/mini';
@@ -146,24 +150,26 @@ export const usernameRule = {
 } satisfies AsyncRule;
 ```
 
-| Property           | Type       | Description                                                           |
-| ------------------ | ---------- | --------------------------------------------------------------------- |
-| `url`              | `string`   | API endpoint for validation                                           |
-| `method`           | `string`   | `GET`, `POST`, `PUT`, `PATCH` or `DELETE`                             |
-| `headers`          | `object`   | Optional HTTP headers                                                 |
-| `extraPayload`     | `object`   | Extra request fields. `value` and `dependsOn` are added automatically |
-| `expectedResponse` | `object`   | The response body that means the value is valid                       |
-| `dependencies`     | `string[]` | Fields that trigger re-validation when they change                    |
-| `debounce`         | `number`   | Delay in ms before the request is made                                |
-| `cacheTTL`         | `number`   | Cache time-to-live in milliseconds (default: 5 minutes)               |
-| `disableCache`     | `boolean`  | Turn the cache off (default: false)                                   |
-| `message`          | `string`   | The text to show when the server says the value is not valid          |
+| Property           | Type       | Description                                                                                                |
+| ------------------ | ---------- | ---------------------------------------------------------------------------------------------------------- |
+| `url`              | `string`   | API endpoint for validation                                                                                |
+| `method`           | `string`   | `GET`, `POST` (default), `PUT`, `PATCH` or `DELETE`                                                        |
+| `headers`          | `object`   | Optional HTTP headers                                                                                      |
+| `extraPayload`     | `object`   | Extra request fields. Must not name `value`, `dependsOn` or a dotted name under them: the rule sends those |
+| `expectedResponse` | `object`   | The response body that means the value is valid                                                            |
+| `dependencies`     | `string[]` | Fields that trigger re-validation when they change                                                         |
+| `debounce`         | `number`   | Delay in ms before the request is made (0 or more)                                                         |
+| `cacheTTL`         | `number`   | Oldest cached answer the rule reads, in ms, 0 or more (default: 5 min)                                     |
+| `disableCache`     | `boolean`  | Turn the cache off (default: false)                                                                        |
+| `message`          | `string`   | The text to show when the server says the value is not valid                                               |
 
-With `debounce`, a newer validation of the same field replaces a pending one and only the latest request is sent. A replaced validation of the same value shares that request's result. One of a different value has no result, neither a pass nor an issue, so a submit-time check superseded by a later edit never passes. Nothing is shown for it while the user types: each renderer shows the result for the latest value. Debouncing replaces pending timers; it does not cancel a request that has already started.
+The request goes through the engine's `fetch`. A server that validates form configs it did not write should not let the author choose the address: see [Server use](/docs/forms/engine#server-use).
+
+With `debounce`, a newer validation of the same field and request (method, URL, headers, `extraPayload` and dependency values) replaces a pending one and only the latest request is sent. A replaced validation of the same value shares that request's answer and reads it by its own options. One of a different value has no result, neither a pass nor an issue, so a submit-time check superseded by a later edit never passes. Nothing is shown for it while the user types: each renderer shows the result for the latest value. Debouncing replaces pending timers; it does not cancel a request that has already started.
 
 ### Dependencies
 
-`dependencies` are field references and resolve exactly like `relate`'s `fields`: a bare name is a sibling, including a sibling inside the declaring array row, and a dotted name is absolute from the form root. The request body carries a `dependsOn` object keyed by the reference as authored:
+`dependencies` are field references and resolve exactly like `relate`'s `fields`: a bare name is a sibling, including a sibling inside the declaring array row, a dotted name is absolute from the form root, and `$.name` is anchored at the root. The payload carries a `dependsOn` object keyed by the reference as authored (for `GET`, as `dependsOn.<reference>` parameters):
 
 ```json
 {
@@ -175,9 +181,15 @@ With `debounce`, a newer validation of the same field replaces a pending one and
 }
 ```
 
+### GET requests
+
+A `GET` rule has no body: it sends the payload as query parameters on its `url`, merged with any query the URL already has. The parameters are the entries the [`submit` action](/docs/forms/actions) sends (`formDataEntries`), the form's one wire format: a nested key has a dotted name, a row of a list of objects an indexed one (`contacts.0.email`), and a list of plain values repeats its name. Keys are joined by `.` without escaping, so the dependency `billing.country` arrives as `dependsOn.billing.country`, as a nested key would. A number or a `Date` is its text, `true` is `on`, and `false`, `null` and an empty object or list send nothing; an endpoint that must tell those apart uses another method, which sends JSON. The payload owns the names of its keys: a parameter the URL already has under a payload key, or a dotted name under one, is replaced, even when that key sends nothing. A relative `url` stays relative and the fragment is dropped.
+
+For example, a rule with `url: '/api/check-username?lang=en'`, `dependencies: ['email']` and `extraPayload: { tags: ['a', 'b'], filter: { active: true } }` checks `ada`, with `email` set to `ada@example.com`, by requesting `/api/check-username?lang=en&value=ada&dependsOn.email=ada%40example.com&tags=a&tags=b&filter.active=on`.
+
 ### Caching and outages
 
-- Successful answers are cached for five minutes by default. The key is the URL and the request payload. Expired entries are evicted on cache reads and writes.
+- Answers are cached for five minutes by default. The key is the request: its method, URL, headers and payload. The cache holds the endpoint's answer, not a verdict, so a rule whose request was already answered reuses that answer, read by its own `expectedResponse`, `message` and `cacheTTL`. Each `fetch` has a cache of its own, so an engine whose `fetch` refuses still calls it when another engine has answered the same request. Engines on the global `fetch` share one; a [CSRF policy](/docs/forms/csrf) wraps the `fetch` per engine, so it gives each engine its own. Expired entries are evicted on cache reads and writes.
 - A non-ok response or a network failure is not an answer about the value. The rule throws `ValidationUnavailable`, which is reported as a failure to run (`validate()` rejects), and it is never cached.
 
 ## A custom async rule
@@ -296,7 +308,7 @@ export const schema = testRegistry.createSchema({ $type: 'testOnly' }, createVal
 
 ## The endpoint
 
-The endpoint of the built-in rule receives `value`, `dependsOn` when the rule has `dependencies`, and every key of `extraPayload`. It answers with the `expectedResponse` body when the value is valid, and `message` can carry the text to show when it is not:
+The endpoint of the built-in rule receives `value`, `dependsOn` when the rule has `dependencies`, and every other key of `extraPayload`. A `GET` rule's endpoint reads them from the query instead, in the submit body's format (see [GET requests](#get-requests)). It answers with the `expectedResponse` body when the value is valid, and `message` can carry the text to show when it is not:
 
 ```ts title="check-username-endpoint.ts"
 const unavailable = new Set(['admin', 'root']);

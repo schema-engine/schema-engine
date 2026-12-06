@@ -145,7 +145,7 @@ describe('what carries the token', () => {
 			config: { id: 'signup' },
 			values: {},
 			formState: { isValid: true, errors: {}, touched: {}, submitCount: 0 },
-			step: { id: 'main', position: 0, total: 1 },
+			step: { id: 'main', position: 0, total: 1, startedAt: 0 },
 			mountedAt: 0,
 			form: createMockBuilderContext({}).form,
 			fetch: engine.fetch,

@@ -6,6 +6,7 @@ import { getAppearanceAttributes } from '@schema-engine/layout';
 import { getSlotConfig } from '@schema-engine/forms/recipes';
 import {
 	CardShellConfigSchema,
+	type CardShellConfig,
 	HeroShellConfigSchema,
 	SidebarShellConfigSchema,
 	SplitScreenShellConfigSchema,
@@ -17,9 +18,15 @@ import './card-shell.css';
 import './hero-shell.css';
 import './split-screen-shell.css';
 
-export function StackShell({ slots }: FormShellProps): JsxRenderable {
+/**
+ * @remarks
+ * The wizard declares a `shell` slot with the card's `appearance` and `bare-controls` declares none, so the shell config
+ * may be missing. A `surface` pick frames the stack as it frames a card; without one it stays frameless.
+ */
+export function StackShell({ slots, viewConfig }: FormShellProps): JsxRenderable {
+	const shell: CardShellConfig | undefined = getSlotConfig(viewConfig, 'shell', CardShellConfigSchema);
 	return (
-		<div class="se-stack-shell">
+		<div class="se-stack-shell" {...getAppearanceAttributes(shell?.appearance)}>
 			{slots.header ? <div class="se-stack-shell__header">{slots.header}</div> : null}
 			{slots.progress ? <div class="se-stack-shell__progress">{slots.progress}</div> : null}
 			<div class="se-stack-shell__content">{slots.content}</div>

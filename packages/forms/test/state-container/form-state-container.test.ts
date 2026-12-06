@@ -6,7 +6,17 @@ import type { ElementConfig } from '@/schemas/field-config';
 import { createDefaultValidationRegistry } from '@/schemas/validation';
 import { createFormStateContainer } from '@/state-container/create-form-state-container';
 import { selectFieldState } from '@/state-container/selectors';
+import { FormPathError } from '@/state-container';
 import type { FormStateContainer, FormStateContainerOptions } from '@/state-container/types';
+import { createFormEngine } from '@/engine/create-form-engine';
+import { BaseFieldSchema } from '@/schemas/base-field';
+import { defineInput } from '@/types/define-element';
+import {
+	ArrayElementContract,
+	CheckboxElementContract,
+	InputElementContract,
+	SwitchElementContract,
+} from '@/default-elements';
 
 const registry = createDefaultValidationRegistry();
 const isValidating = (store: FormStateContainer): boolean => Object.keys(store.getSnapshot().validating).length > 0;
@@ -82,6 +92,16 @@ const makeTagsStore = () =>
 	createFormStateContainer(containerOptions({ registry, elements: [], defaults: { tags: ['a', 'b'] } }));
 
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 5));
+
+/** The path and reason of the `FormPathError` that `run` throws, or what else it throws. */
+function refusal(run: () => unknown) {
+	try {
+		run();
+	} catch (error) {
+		return error instanceof FormPathError ? { path: error.path, reason: error.reason } : error;
+	}
+	return undefined;
+}
 
 describe('createFormStateContainer', () => {
 	describe('a failed check of one step', () => {
@@ -248,6 +268,50 @@ describe('createFormStateContainer', () => {
 			const store = createFormStateContainer(containerOptions({ registry, elements: [] }));
 			expect(() => store.setValue('__proto__.polluted', true)).toThrow(/reserved segment/);
 			expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+		});
+
+		test('a refused path throws a FormPathError that names the path and why, for every command that takes paths', async () => {
+			const store = createFormStateContainer(
+				containerOptions({
+					registry,
+					elements: [
+						element({ $type: 'input', name: 'name' }),
+						element({ $type: 'input', name: 'rows' }, 'array'),
+					],
+				}),
+			);
+			expect(refusal(() => store.setValue('__proto__', 1))).toEqual({
+				path: '__proto__',
+				reason: 'reserved-segment',
+			});
+			expect(refusal(() => store.setValue('rows.0.x', 1))).toEqual({ path: 'rows.0.x', reason: 'missing-row' });
+			expect(refusal(() => store.blur('a.constructor'))).toEqual({
+				path: 'a.constructor',
+				reason: 'reserved-segment',
+			});
+			expect(refusal(() => store.focus('__x', { source: 'user' }))).toEqual({
+				path: '__x',
+				reason: 'reserved-segment',
+			});
+			expect(refusal(() => store.reportNative({ __x: null }))).toEqual({
+				path: '__x',
+				reason: 'reserved-segment',
+			});
+			expect(refusal(() => store.fieldArray('rows.__proto__'))).toEqual({
+				path: 'rows.__proto__',
+				reason: 'reserved-segment',
+			});
+			store.setValue('name', 'Ada');
+			const submitted = await store.submit();
+			if (submitted.outcome !== 'passed') throw new Error(submitted.outcome);
+			expect(refusal(() => submitted.setServerErrors({ prototype: { type: 'x' } }))).toEqual({
+				path: 'prototype',
+				reason: 'reserved-segment',
+			});
+			expect(refusal(() => submitted.setServerErrors({ 'rows.2': { type: 'x' } }))).toEqual({
+				path: 'rows.2',
+				reason: 'missing-row',
+			});
 		});
 	});
 
@@ -920,6 +984,243 @@ describe('createFormStateContainer', () => {
 				fetchSpy.mockRestore();
 				vi.useRealTimers();
 			}
+		});
+	});
+});
+
+describe('required on a boolean and the bounds of a list', () => {
+	/** A team's own yes or no input: its value is a boolean, and `false` is the answer no. */
+	const yesNo = defineInput({
+		$type: 'yes-no',
+		schema: z.extend(BaseFieldSchema, { $type: z.literal('yes-no') }),
+		value: () => z.boolean(),
+		metadata: { name: 'Yes or no', category: 'input' },
+		render: () => null,
+	});
+	const engine = createFormEngine({
+		elements: [
+			...[InputElementContract, CheckboxElementContract, SwitchElementContract, ArrayElementContract].map(
+				(contract) => ({ ...contract, render: () => null }),
+			),
+			yesNo,
+		],
+	});
+	/** Submits a form of `elements` that starts from `defaults`, and returns the outcome and each error's type and params by path. */
+	const submit = async (elements: Record<string, unknown>[], defaults: Record<string, unknown>) => {
+		const config = engine.validateForm({ id: 'f', steps: [{ id: 's', title: 'S', elements }] });
+		const store = createFormStateContainer({ config, registry: engine.validations, defaults });
+		const { outcome } = await store.submit();
+		const errors = Object.fromEntries(
+			Object.entries(store.getSnapshot().errors).map(([path, { type, params }]) => [
+				path,
+				params ? { type, params } : { type },
+			]),
+		);
+		return { outcome, errors };
+	};
+	const people = (bounds: Record<string, unknown>) => ({
+		$type: 'arrayElements',
+		name: 'people',
+		...bounds,
+		elements: [
+			{ $type: 'input', name: 'who', rules: [{ $type: 'required' }] },
+			{ $type: 'input', name: 'age' },
+		],
+	});
+
+	test.each(['checkbox', 'switch'])(
+		'a required %s left unticked fails to submit, and passes ticked',
+		async ($type) => {
+			const consent = [{ $type, name: 'consent', rules: [{ $type: 'required' }] }];
+
+			expect(await submit(consent, { consent: false })).toEqual({
+				outcome: 'invalid',
+				errors: { consent: { type: 'required' } },
+			});
+			expect(await submit(consent, { consent: true })).toEqual({ outcome: 'passed', errors: {} });
+		},
+	);
+
+	test('a required custom boolean element answers it with false, as its registration does not count false as no answer', async () => {
+		const answer = [{ $type: 'yes-no', name: 'smoker', rules: [{ $type: 'required' }] }];
+
+		expect(await submit(answer, { smoker: false })).toEqual({ outcome: 'passed', errors: {} });
+		expect(await submit(answer, { smoker: true })).toEqual({ outcome: 'passed', errors: {} });
+		expect(await submit(answer, {})).toEqual({ outcome: 'invalid', errors: { smoker: { type: 'required' } } });
+	});
+
+	test('the submission schema refuses false where the element counts it as no answer, and only there', () => {
+		const config = engine.validateForm({
+			id: 'f',
+			steps: [
+				{
+					id: 's',
+					title: 'S',
+					elements: [
+						{ $type: 'checkbox', name: 'consent', rules: [{ $type: 'required' }] },
+						{ $type: 'checkbox', name: 'newsletter' },
+						{ $type: 'yes-no', name: 'smoker', rules: [{ $type: 'required' }] },
+					],
+				},
+			],
+		});
+		const schema = engine.submissionSchema(config);
+		const issuesOf = (value: unknown) =>
+			((schema['~standard'].validate(value) as { issues?: { path?: unknown[] }[] }).issues ?? []).map(
+				({ path }) => path,
+			);
+		const json = schema['~standard'].jsonSchema.input({ target: 'draft-2020-12' }) as {
+			properties: Record<string, unknown>;
+		};
+
+		expect(issuesOf({ consent: false, newsletter: false, smoker: false })).toEqual([['consent']]);
+		expect(issuesOf({ consent: true, newsletter: false, smoker: false })).toEqual([]);
+		expect(json.properties.consent).toMatchObject({ allOf: [{ type: 'boolean' }, { not: { const: false } }] });
+		expect(json.properties.newsletter).toEqual({ anyOf: [{ type: 'boolean' }, { const: '' }, { const: null }] });
+		expect(json.properties.smoker).toEqual({ type: 'boolean' });
+	});
+
+	test('the partial submission schema keeps an unticked default of a required checkbox', () => {
+		const config = engine.validateForm({
+			id: 'f',
+			steps: [
+				{
+					id: 's',
+					title: 'S',
+					elements: [{ $type: 'checkbox', name: 'consent', rules: [{ $type: 'required' }] }],
+				},
+			],
+		});
+		const partial = engine.submissionSchema(config).partial['~standard'].validate({ consent: false }) as {
+			issues?: unknown[];
+		};
+
+		expect(partial.issues).toBeUndefined();
+	});
+
+	test('a required checkbox in a list row still fails unticked after its config went through JSON', async () => {
+		const authored = engine.validateForm({
+			id: 'f',
+			steps: [
+				{
+					id: 's',
+					title: 'S',
+					elements: [
+						{
+							$type: 'arrayElements',
+							name: 'terms',
+							elements: [
+								{ $type: 'checkbox', name: 'accepted', rules: [{ $type: 'required' }] },
+								{ $type: 'input', name: 'note' },
+							],
+						},
+					],
+				},
+			],
+		});
+		const config = engine.validateForm(JSON.parse(JSON.stringify(authored)));
+		const store = createFormStateContainer({
+			config,
+			registry: engine.validations,
+			defaults: { terms: [{ accepted: false, note: '' }] },
+		});
+
+		expect((await store.submit()).outcome).toBe('invalid');
+		expect(Object.keys(store.getSnapshot().errors)).toEqual(['terms.0.accepted']);
+	});
+
+	test('a list below its minItems, or above its maxItems, fails to submit with the issue at the list', async () => {
+		const row = { who: 'Ada', age: '' };
+		const bounded = [people({ minItems: 2, maxItems: 3 })];
+
+		expect(await submit(bounded, { people: [row] })).toEqual({
+			outcome: 'invalid',
+			errors: { people: { type: 'minItems', params: { minItems: 2 } } },
+		});
+		expect(await submit(bounded, { people: [row, row, row, row] })).toEqual({
+			outcome: 'invalid',
+			errors: { people: { type: 'maxItems', params: { maxItems: 3 } } },
+		});
+		expect(await submit(bounded, { people: [row, row] })).toEqual({ outcome: 'passed', errors: {} });
+	});
+
+	test('a list with no rows reports its own issues at the list, never at a row field it does not hold', async () => {
+		expect(await submit([people({ minItems: 1 })], {})).toEqual({
+			outcome: 'invalid',
+			errors: { people: { type: 'minItems', params: { minItems: 1 } } },
+		});
+		expect(await submit([people({ maxItems: 3 })], {})).toEqual({ outcome: 'passed', errors: {} });
+		expect(await submit([people({ minItems: 0 })], {})).toEqual({ outcome: 'passed', errors: {} });
+		expect(await submit([people({})], { people: [] })).toEqual({ outcome: 'passed', errors: {} });
+	});
+
+	describe('the attribute is the hard bound of the list, and the submission schema holds the list to the same bound', () => {
+		const row = { who: 'Ada', age: '' };
+		/** A form whose list has `minItems` as its attribute and `rules` beside it, started with `rows` rows. */
+		const bounded = async (minItems: number, rules: Record<string, unknown>[], rows: number) => {
+			const config = engine.validateForm({
+				id: 'f',
+				steps: [{ id: 's', title: 'S', elements: [{ ...people({ minItems }), rules }] }],
+			});
+			const store = createFormStateContainer({
+				config,
+				registry: engine.validations,
+				defaults: { people: Array.from({ length: rows }, () => row) },
+			});
+			const { outcome } = await store.submit();
+			const { errors, warnings } = store.getSnapshot();
+			const values = { people: Array.from({ length: rows }, () => row) };
+			const schemaIssues =
+				(engine.submissionSchema(config)['~standard'].validate(values) as { issues?: unknown[] }).issues ?? [];
+			return { outcome, error: errors.people, warning: warnings.people, schemaIssues };
+		};
+
+		test('a looser rule cannot relax it: the attribute still blocks, and a warning names the list once', async () => {
+			const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+			try {
+				const { outcome, error, schemaIssues } = await bounded(3, [{ $type: 'minItems', value: 2 }], 2);
+
+				expect(outcome).toBe('invalid');
+				expect(error).toMatchObject({ type: 'minItems', params: { minItems: 3 } });
+				expect(schemaIssues).toHaveLength(1);
+				const named = warn.mock.calls.filter((call) => call.some((part) => String(part).includes("'people'")));
+				expect(named).toHaveLength(1);
+				expect(String(named[0])).toContain("'minItems' attribute");
+			} finally {
+				warn.mockRestore();
+			}
+		});
+
+		test('a tighter rule subsumes it: its bound and message hold, in one issue where both would fail', async () => {
+			const { outcome, error, schemaIssues } = await bounded(
+				2,
+				[{ $type: 'minItems', value: 3, message: 'Three please' }],
+				1,
+			);
+
+			expect(outcome).toBe('invalid');
+			expect(error).toMatchObject({ type: 'minItems', params: { minItems: 3 }, message: 'Three please' });
+			expect(error?.all).toHaveLength(1);
+			expect(schemaIssues).toHaveLength(1);
+		});
+
+		test('an equal rule subsumes it: one issue, with the rule message and id', async () => {
+			const { error } = await bounded(2, [{ $type: 'minItems', value: 2, id: 'two', message: 'Two please' }], 1);
+
+			expect(error).toMatchObject({ params: { minItems: 2 }, message: 'Two please', ruleId: 'two' });
+			expect(error?.all).toHaveLength(1);
+		});
+
+		test('a warning rule adds a warning and leaves the attribute blocking', async () => {
+			const advice = [{ $type: 'minItems', value: 4, severity: 'warning', message: 'Four is better' }];
+			const enough = await bounded(3, advice, 3);
+			const short = await bounded(3, advice, 2);
+
+			expect(enough).toMatchObject({ outcome: 'passed', error: undefined, schemaIssues: [] });
+			expect(enough.warning).toMatchObject({ type: 'minItems', message: 'Four is better' });
+			expect(short.outcome).toBe('invalid');
+			expect(short.error).toMatchObject({ type: 'minItems', params: { minItems: 3 } });
+			expect(short.schemaIssues).toHaveLength(1);
 		});
 	});
 });

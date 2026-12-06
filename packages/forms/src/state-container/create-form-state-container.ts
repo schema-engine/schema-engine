@@ -32,9 +32,11 @@ import {
 	type IdTree,
 	type RowNode,
 } from './row-ids.js';
-import { submittedTree, submittedValues, toFormPath, type SubmissionRecord } from './submission.js';
+import { refusedKeys, submittedTree, submittedValues, toFormPath, type SubmissionRecord } from './submission.js';
 import { createRunTracker } from './stale-results.js';
 import { buildSubmissionShape } from '../lib/submission-shape.js';
+import { isPlainObject } from '../lib/is-plain-object.js';
+import { FormPathError } from './path-error.js';
 import {
 	clearAround,
 	clearAt,
@@ -54,6 +56,8 @@ import {
 } from './state-tree.js';
 import {
 	FORM_ROOT,
+	type FormFieldEvent,
+	type FormFieldSource,
 	type FormStateContainer,
 	type FormStateContainerOptions,
 	type FormStateError,
@@ -61,8 +65,10 @@ import {
 	type FormStateErrorsInput,
 	type FormStateIssue,
 	type FormStateSnapshot,
+	type FormSubmitOptions,
 	type FormSubmitResult,
 	type FormValidateResult,
+	type FormValueRefusal,
 	type NativeValidity,
 } from './types.js';
 import {
@@ -71,6 +77,7 @@ import {
 	isStructural,
 	isWithin,
 	reconcile,
+	reservedKeyPaths,
 	setIn,
 	stabilize,
 	toInternal,
@@ -251,6 +258,14 @@ function missingRow(
 	return undefined;
 }
 
+/** Where the row `path` is in went when an operation on `array` put its rows in `order`, or none when the operation removed it. */
+function movedPath(path: string, array: string, order: ReadonlyArray<number | undefined>): string | undefined {
+	if (!path.startsWith(`${array}.`)) return path;
+	const [row = '', ...rest] = path.slice(array.length + 1).split('.');
+	const moved = order.indexOf(Number(row));
+	return moved === -1 ? undefined : [array, moved, ...rest].join('.');
+}
+
 /** The marks that belong to paths taking part. */
 function withoutExcluded(flat: NullMap<true>, excluded: readonly string[]): NullMap<true> {
 	if (excluded.length === 0) return flat;
@@ -319,21 +334,39 @@ function serverIssues(input: FormStateErrorInput | readonly FormStateErrorInput[
 	);
 }
 
-/** Rejects a path whose segment the engine reserves, as no field can be named that. */
+/**
+ * Rejects a path whose segment the engine reserves, as no field can be named that.
+ *
+ * @throws {FormPathError} With the reason `'reserved-segment'`.
+ */
 function assertFieldPath(path: string, command: string): void {
 	const reserved = path.split('.').find(isReservedPathKey);
 	if (reserved !== undefined) {
-		throw new Error(
+		throw new FormPathError(
+			path,
+			'reserved-segment',
 			`${command}: '${path}' has the reserved segment '${reserved}'; a segment cannot start with '__' or be constructor, prototype or __proto__.`,
 		);
 	}
+}
+
+/**
+ * The keys of a whole tree that a write drops, each with a reserved segment.
+ *
+ * @throws {TypeError} When `values` is not a plain record, before anything is written.
+ */
+function refusedOnWrite(command: string, values: unknown): FormValueRefusal[] {
+	if (!isPlainObject(values)) throw new TypeError(`${command}: the values must be a plain record.`);
+	return reservedKeyPaths(values).map((path) => ({ path, reason: 'reserved-segment' }));
 }
 
 /** Rejects a path that names a row its array does not have; a path below an absent object is allowed. */
 function assertRowsExist(path: string, values: NullMap): void {
 	const missing = missingRow(path, values);
 	if (missing) {
-		throw new Error(
+		throw new FormPathError(
+			path,
+			'missing-row',
 			`setServerErrors: '${path}' names row '${missing.segment}' of '${missing.above}', which has ${missing.length} rows.`,
 		);
 	}
@@ -374,6 +407,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 	const tracker = createRunTracker();
 	const debounceScope = createDebounceScope();
 	const listeners = new Set<() => void>();
+	const fieldListeners = new Set<(event: FormFieldEvent) => void>();
 	const participates = hasParticipationRules(config.steps);
 	let rowCounter = 0;
 	const adoptedIds = new Set<string>();
@@ -569,7 +603,9 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 	let notifyAfterBatch = false;
 
 	function notify(): void {
-		for (const listener of listeners) listener();
+		dispatch(() => {
+			for (const listener of listeners) listener();
+		});
 	}
 
 	/**
@@ -966,12 +1002,31 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		events: { readonly change: boolean; readonly blur: boolean } = { change: true, blur: false },
 	): void {
 		const names = new Set(dependentsOfChange(previousValues));
-		const validatesSelf =
-			(events.change && validatesOn('change', changedPath)) || (events.blur && validatesOn('blur', changedPath));
-		if (validatesSelf && !exact) names.add(changedPath);
+		const selves = validatedByChange(changedPath, events);
+		if (!exact) for (const path of selves) names.add(path);
 		const quiet = { record: true, markFailed: false } as const;
 		if (names.size > 0) validateQuietly([...names], quiet);
-		if (validatesSelf && exact) validateQuietly([changedPath], { ...quiet, exact });
+		if (exact && selves.length > 0) validateQuietly(selves, { ...quiet, exact });
+	}
+
+	/**
+	 * The paths a change at `changedPath` validates by the mode.
+	 *
+	 * @remarks
+	 * A change of the whole form, `''` from `setValues`, that the mode does not validate still validates each path a
+	 * failed check or a blur marked when its own mode says so, as a `setValue` there would: only a marked path can
+	 * answer differently from the form.
+	 */
+	function validatedByChange(
+		changedPath: string,
+		events: { readonly change: boolean; readonly blur: boolean },
+	): string[] {
+		const validates = (path: string): boolean =>
+			(events.change && validatesOn('change', path)) || (events.blur && validatesOn('blur', path));
+		if (validates(changedPath)) return [changedPath];
+		if (changedPath !== '') return [];
+		const marked = new Set([...entries(state.failed), ...entries(state.touched)].map(([path]) => path));
+		return [...marked].filter(validates);
 	}
 
 	/** What a host set no longer describes the value at `path`, or the paths around it, once it changed. */
@@ -981,15 +1036,17 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 	}
 
 	/**
-	 * Rejects a path `setValue` or `blur` may not write.
+	 * Rejects a path `setValue`, `blur` or `focus` may not write.
 	 *
 	 * @remarks A path must name rows its arrays have: rows are made with `fieldArray`, so a write cannot leave holes or rows without an id.
 	 */
-	function assertWritable(command: 'setValue' | 'blur', path: string): void {
+	function assertWritable(command: 'setValue' | 'blur' | 'focus', path: string): void {
 		assertFieldPath(path, command);
 		const missing = missingRow(path, state.values);
 		if (missing) {
-			throw new Error(
+			throw new FormPathError(
+				path,
+				'missing-row',
 				`${command}: '${path}' names row '${missing.segment}' of '${missing.above}', which has ${missing.length} rows; add rows with fieldArray.`,
 			);
 		}
@@ -997,33 +1054,210 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 
 	function setValue(path: string, value: unknown): void {
 		assertWritable('setValue', path);
-		const previousValues = state.values;
-		const branch = reconcile(readAt(previousValues, path), toInternal(value));
-		const values = setIn(previousValues, path, branch);
-		if (values === previousValues) return;
-		const root = path.split('.')[0];
+		writeChange(path, value);
+	}
+
+	function setValues(values: Readonly<Record<string, unknown>>): readonly FormValueRefusal[] {
+		const refused = refusedOnWrite('setValues', values);
+		writeChange('', values);
+		return refused;
+	}
+
+	/** Writes a branch as a change: it validates when the mode says so and re-validates the dependents. */
+	function writeChange(path: string, value: unknown): void {
 		batch(() => {
-			commit({
-				values,
-				ids: replaceIdsAt(state.ids, root, syncIds(idsAt(state.ids, root), readAt(values, root), mintId)),
-				server: dropHostErrors(path, true),
-				validation: conformAt(state.validation, path, branch),
-				native: stable(state.native, conformAt(state.native, path, branch)),
-				touched: conformAt(state.touched, path, branch),
-				failed: conformAt(state.failed, path, branch),
-				validated: conformAt(state.validated, path, branch),
-				validating: conformAt(state.validating, path, branch),
-			});
-			afterChange(previousValues, path, false);
+			const previousValues = write(path, value);
+			if (previousValues) afterChange(previousValues, path, false);
 		});
 	}
 
-	function blur(path: string): void {
-		assertWritable('blur', path);
+	/**
+	 * Replaces the branch at a path already checked, `''` being the whole tree, and returns the values it replaced.
+	 *
+	 * @remarks Returns `undefined`, and commits nothing, when the branch already holds the value.
+	 */
+	function write(path: string, value: unknown): NullMap | undefined {
+		const previousValues = state.values;
+		const branch = reconcile(readAt(previousValues, path), toInternal(value));
+		const values = setIn(previousValues, path, branch);
+		if (values === previousValues) return undefined;
+		const root = path.split('.')[0];
+		commit({
+			values,
+			ids: replaceIdsAt(state.ids, root, syncIds(idsAt(state.ids, root), readAt(values, root), mintId)),
+			server: dropHostErrors(path, true),
+			validation: conformAt(state.validation, path, branch),
+			native: stable(state.native, conformAt(state.native, path, branch)),
+			touched: conformAt(state.touched, path, branch),
+			failed: conformAt(state.failed, path, branch),
+			validated: conformAt(state.validated, path, branch),
+			validating: conformAt(state.validating, path, branch),
+		});
+		return previousValues;
+	}
+
+	/**
+	 * The one visit the form is in: the path the user is in, who moved there, and the value it held on arrival.
+	 *
+	 * @remarks `at` is internal, so the comparison with the value now is the one `dirty` makes.
+	 */
+	let visit: { path: string; readonly source: FormFieldSource; at: unknown } | undefined;
+
+	/**
+	 * A `focus` or `blur` that has not finished: where its row is now, or none once the row is gone.
+	 *
+	 * @remarks A command is keyed by a row path, which means another row once a row operation has moved the rows, so the container follows it exactly as it follows the open visit.
+	 */
+	interface Command {
+		path: string | undefined;
+		readonly run: (path: string, command: Command) => void;
+	}
+
+	/** How many notifications of subscribers or field events are being delivered, so a command a listener issues can wait for them. */
+	let dispatching = 0;
+	const waiting: Command[] = [];
+	const running: Command[] = [];
+
+	/**
+	 * Runs `work` as one delivery of notifications; the commands queued while it ran are run when the outermost one has ended.
+	 *
+	 * @remarks A delivery that throws drops the queue, so a command is never run on behalf of a delivery that failed.
+	 */
+	function dispatch<T>(work: () => T): T {
+		dispatching += 1;
+		let completed = false;
+		try {
+			const result = work();
+			completed = true;
+			return result;
+		} finally {
+			dispatching -= 1;
+			if (dispatching === 0) {
+				if (completed) {
+					while (waiting.length > 0) runCommand(waiting.shift());
+				} else {
+					waiting.length = 0;
+				}
+			}
+		}
+	}
+
+	/** Runs a command unless its row is gone, with the command listed as running so a row operation it provokes still moves it. */
+	function runCommand(command: Command | undefined): void {
+		if (!command || command.path === undefined || missingRow(command.path, state.values)) return;
+		running.push(command);
+		try {
+			command.run(command.path, command);
+		} finally {
+			running.splice(running.indexOf(command), 1);
+		}
+	}
+
+	/**
+	 * Runs a `focus` or `blur` now, or after the notification that is being delivered when a listener issued it.
+	 *
+	 * @remarks
+	 * A command finishes its whole state change, the visit included, before it notifies anyone, so what a
+	 * listener sees is final. A listener that moves focus is a new command on that final state, run in order once
+	 * the delivery is over, so a visit that was published is the open one until it ends the usual way. Until it
+	 * runs it follows its row as the visit does, and it does nothing when the row is gone by then, so it never
+	 * resolves by index alone.
+	 */
+	function whenIdle(path: string, run: Command['run']): void {
+		const command: Command = { path, run };
+		if (dispatching === 0) return runCommand(command);
+		waiting.push(command);
+	}
+
+	/** Applies `change` to the path of every command that has not finished. */
+	function eachCommand(change: (path: string) => string | undefined): void {
+		for (const command of [...waiting, ...running]) {
+			if (command.path !== undefined) command.path = change(command.path);
+		}
+	}
+
+	/** The commit that ending the visit says, when its value is not the one the visit began with. */
+	function endVisit(): FormFieldEvent[] {
+		if (!visit) return [];
+		const { path, source, at } = visit;
+		visit = undefined;
+		const value = readAt(state.values, path);
+		if (dirtyTree(value, at) === undefined) return [];
+		return [{ type: 'commit', path, value: toPlain(value), previous: toPlain(at), source }];
+	}
+
+	/** Starts the visit over from the value now: a write that is not the user's, such as a reset or a row operation, is no commit. */
+	function rebaseVisit(): void {
+		if (visit) visit.at = readAt(state.values, visit.path);
+	}
+
+	/** Ends the visit, with no commit, and drops the commands, of a path whose row the form no longer has: the field is gone. */
+	function dropMissingRows(): void {
+		if (visit && missingRow(visit.path, state.values)) visit = undefined;
+		eachCommand((path) => (missingRow(path, state.values) ? undefined : path));
+	}
+
+	/**
+	 * Follows the open visit to where a row operation put its row, then starts it over from the value there.
+	 *
+	 * @remarks
+	 * `order` is the one the per-path state moves by: the row now at index `i` was at `order[i]`. A visit in a
+	 * row the operation removed is over, with no commit: the field it was in is gone. A visit of the array
+	 * itself, or of a path the array is in, is started over, since the operation changed its value. An operation
+	 * on any other array leaves the visit alone.
+	 */
+	function followVisit(array: string, order: ReadonlyArray<number | undefined>): void {
+		eachCommand((path) => movedPath(path, array, order));
+		if (!visit) return;
+		if (visit.path === array || array.startsWith(`${visit.path}.`)) return rebaseVisit();
+		if (!visit.path.startsWith(`${array}.`)) return;
+		const moved = movedPath(visit.path, array, order);
+		if (moved === undefined) {
+			visit = undefined;
+			return;
+		}
+		visit.path = moved;
+		rebaseVisit();
+	}
+
+	/**
+	 * Ends the visit if it is the path's, then marks `path` touched and starts the validation the mode asks of a blur.
+	 *
+	 * @remarks The visit is over, and its commit is captured, before any subscriber is notified, so a subscriber that writes or resets on seeing the path touched cannot change what the visit committed.
+	 *
+	 * @returns The events of the end of the visit, to publish once the whole command is done.
+	 */
+	function leave(path: string): FormFieldEvent[] {
+		const events = visit?.path === path ? endVisit() : [];
 		batch(() => {
 			commit({ touched: markAt(state.touched, path, isArrayNow) });
 			afterChange(state.values, path, false, { change: false, blur: true });
 		});
+		return events;
+	}
+
+	/** Delivers field events to the listeners, in order, as one delivery. */
+	function publish(events: readonly FormFieldEvent[]): void {
+		for (const event of events) for (const listener of fieldListeners) listener(event);
+	}
+
+	function focus(path: string, { source }: { readonly source: FormFieldSource }): void {
+		assertWritable('focus', path);
+		whenIdle(path, (at, command) =>
+			dispatch(() => {
+				if (visit?.path === at) return;
+				const events = visit ? leave(visit.path) : [];
+				const target = command.path;
+				if (target === undefined || missingRow(target, state.values)) return publish(events);
+				visit = { path: target, source, at: readAt(state.values, target) };
+				publish([...events, { type: 'focus', path: target, source }]);
+			}),
+		);
+	}
+
+	function blur(path: string): void {
+		assertWritable('blur', path);
+		whenIdle(path, (at) => dispatch(() => publish(leave(at))));
 	}
 
 	/** The array at `path` as rows with their ids, minting an id for a row that has none. */
@@ -1078,6 +1312,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 				validating: reorderAt(state.validating, path, order),
 			});
 			afterChange(previousValues, path, true);
+			followVisit(path, order);
 		});
 	}
 
@@ -1090,6 +1325,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 	function fieldArray(path: string): FieldArrayCommands {
 		const known = fieldArrays.get(path);
 		if (known) return known;
+		assertFieldPath(path, 'fieldArray');
 		const insert = (index: number, value: unknown): void => {
 			const rows = rowsAt(path);
 			const added = asRows(value);
@@ -1229,35 +1465,47 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		commit({ server: stable(known, fromEntries(applied, isArrayNow)) });
 	}
 
-	async function submit(): Promise<FormSubmitResult> {
-		const record: SubmissionRecord = {
-			values: state.values,
-			ids: state.ids,
-			excluded: state.excluded,
-			payload: config.payload ?? NO_PAYLOAD,
-			shape: submissionShape,
-			epoch: tracker.epoch(),
-		};
-		latestSubmission = record;
+	/** What a submission is about: the values, rows and exclusions held now. */
+	const captureSubmission = (): SubmissionRecord => ({
+		values: state.values,
+		ids: state.ids,
+		excluded: state.excluded,
+		payload: config.payload ?? NO_PAYLOAD,
+		shape: submissionShape,
+		epoch: tracker.epoch(),
+	});
+
+	async function submit({ strict = false, values }: FormSubmitOptions = {}): Promise<FormSubmitResult> {
+		const reserved = values === undefined ? [] : refusedOnWrite('submit', values);
+		let record = captureSubmission();
 		const outcome = await batch(() => {
+			if (values !== undefined) {
+				write('', values);
+				record = captureSubmission();
+			}
+			latestSubmission = record;
 			commit({ server: undefined });
 			return runValidation(undefined, {
 				record: true,
 				markFailed: true,
-				retry: true,
+				retry: values === undefined,
 				reject: true,
 				submission: record,
 			});
 		});
-		if (latestSubmission !== record) return { outcome: 'overtaken' };
-		if (outcome === 'passed') {
+		if (latestSubmission !== record || outcome === 'overtaken') return { outcome: 'overtaken' };
+		const stripped = strict ? refusedKeys(record) : [];
+		const refused = strict
+			? [...reserved.filter(({ path }) => !stripped.some((key) => isWithin(path, key.path))), ...stripped]
+			: undefined;
+		if (outcome === 'passed' && !refused?.length) {
 			return {
 				outcome,
 				values: submittedValues(record),
 				setServerErrors: (errors) => setServerErrors(record, errors),
 			};
 		}
-		return { outcome };
+		return refused ? { outcome: 'invalid', refused } : { outcome: 'invalid' };
 	}
 
 	return {
@@ -1270,32 +1518,45 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		getSnapshot: () => snapshot,
 		getServerSnapshot: () => serverSnapshot,
 		getValue: (path) => toPlain(readAt(state.values, path)),
+		subscribeFieldEvents(listener) {
+			fieldListeners.add(listener);
+			return () => {
+				fieldListeners.delete(listener);
+			};
+		},
 		setValue,
+		setValues,
+		focus,
 		blur,
+		getFocusedPath: () => visit?.path,
 		reportNative,
 		reset(values) {
 			const defaults = values ? toInternalRecord(values) : state.defaults;
 			tracker.reset();
 			latestSubmission = undefined;
-			commit({
-				values: defaults,
-				defaults,
-				validation: undefined,
-				server: undefined,
-				native: undefined,
-				touched: undefined,
-				failed: undefined,
-				validated: undefined,
-				validating: undefined,
-				ids: syncIds(undefined, defaults, mintId),
-				generation: state.generation + 1,
+			batch(() => {
+				commit({
+					values: defaults,
+					defaults,
+					validation: undefined,
+					server: undefined,
+					native: undefined,
+					touched: undefined,
+					failed: undefined,
+					validated: undefined,
+					validating: undefined,
+					ids: syncIds(undefined, defaults, mintId),
+					generation: state.generation + 1,
+				});
+				dropMissingRows();
+				rebaseVisit();
 			});
 		},
 		validate: async (paths) => ({
 			outcome: await runValidation(paths, { record: true, markFailed: true, retry: true, reject: true }),
 		}),
-		checkValidity: async () =>
-			(await runValidation(undefined, { record: false, markFailed: false, reject: true })) === 'passed',
+		checkValidity: async (paths) =>
+			(await runValidation(paths, { record: false, markFailed: false, reject: true })) === 'passed',
 		submit,
 		fieldArray,
 	};

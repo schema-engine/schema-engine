@@ -15,11 +15,12 @@ import type { RequiredFlagSource } from '../is-element-required.js';
 import type {
 	FormIssueFormatter,
 	FormStateError,
+	FormStateHydration,
 	FormStateIssue,
 	FormSubmissionIssue,
 	FormValidateResult,
 } from '@schema-engine/forms/state-container';
-import type { ChangeEvent, CSSProperties, ReactNode, RefCallback } from 'react';
+import type { ChangeEvent, CSSProperties, FocusEvent, ReactNode, RefCallback } from 'react';
 
 /**
  * What `useFormContext` returns: the commands over the form and a lazily tracked `formState`.
@@ -39,7 +40,7 @@ export interface FormContextValue {
 	validate: (name?: string | readonly string[]) => Promise<FormValidateResult>;
 	/** Restores the defaults, or replaces them with `values` first, and clears the errors, marks and the submission state: a fresh form. */
 	reset: (values?: Record<string, unknown>) => void;
-	/** Focuses the control a field registered with the `ref` of `useFormField`. */
+	/** Focuses the control a field registered with the `ref` of `useFormField`, or calls the field's `focus` option. */
 	setFocus: (name: string) => void;
 	/**
 	 * The text of an issue, an issue of a field or why a submission failed, as the form's formatter says.
@@ -88,7 +89,7 @@ export interface FormFieldStatus {
  */
 export type FormFieldConfig = Pick<
 	ElementConfig,
-	'name' | 'id' | 'disabled' | 'readonly' | 'htmlAttributes' | 'grid' | 'style' | 'constraints'
+	'name' | 'id' | 'disabled' | 'readOnly' | 'htmlAttributes' | 'grid' | 'style' | 'constraints'
 > &
 	RequiredFlagSource;
 
@@ -102,17 +103,36 @@ export interface FormControlProps {
 	/**
 	 * Registers the control with the form: `setFocus` and a failed submit focus it, and when it is an input, select or textarea the form reports what the browser says about its value.
 	 *
-	 * @remarks A control that is not native can take it too, for focus alone.
+	 * @remarks A control that is not native can take it too, for focus alone. With the field's `focus` option it can be any element of the field, such as a group with no focusable root: the option moves focus, and the element only places the field in document order.
 	 */
 	ref: RefCallback<HTMLElement | null>;
 	'aria-invalid': boolean;
 	'aria-describedby': string | undefined;
 }
 
-/** What an uncontrolled field puts on its native control: {@link FormControlProps} and the handlers that carry the user's changes into the form. */
+/**
+ * The focus and blur of a field, reported to the form once per visit.
+ *
+ * @remarks
+ * Spread one pair per field, on the one element that holds the field's controls, such as the field's root or, for
+ * a field of one control, the control itself, and never inside the element of another field: React's `onFocus`
+ * and `onBlur` bubble, so every control and every popup the field renders under it counts, and a nested field's
+ * events would reach both. A move of focus inside that element, or into a popup rendered from it, is
+ * neither a blur nor a second focus, so `validationMode: 'onBlur'` validates when the user leaves the field and
+ * not while they are choosing in it. Spread on one part of the field only, focus moving into a popup outside that
+ * part, or a press of a label whose control is outside it, is a leave; left off, the field reports no visit, so it is
+ * never blurred.
+ *
+ * The pair is the same object on every render while the field's path is the same, so a memoized widget it is passed to is not re-rendered by it.
+ */
+export interface FieldFocusProps {
+	onFocus: (event: FocusEvent<HTMLElement>) => void;
+	onBlur: (event: FocusEvent<HTMLElement>) => void;
+}
+
+/** What an uncontrolled field puts on its native control: {@link FormControlProps} and the handler that carries the user's changes into the form. */
 export interface NativeControlProps extends FormControlProps {
 	onChange: (event: ChangeEvent<HTMLElement>) => void;
-	onBlur: () => void;
 }
 
 /**
@@ -123,6 +143,8 @@ export interface NativeControlProps extends FormControlProps {
 interface FormFieldElement extends FormFieldStatus {
 	required: boolean;
 	disabled: boolean;
+	/** The field's focus and blur, for the element that holds its controls. */
+	focusProps: FieldFocusProps;
 	labelProps: { htmlFor: string | undefined };
 	/** Props for the element that shows the error; `null` when there is no text to show. */
 	errorProps: { id: string; role: 'alert' } | null;
@@ -150,19 +172,34 @@ export interface FormField extends FormFieldElement {
  *
  * @remarks
  * The field re-renders whenever its value changes, since the component shows it. `onChange` writes a value
- * and `onBlur` marks the field blurred. `fieldProps` has no change handler, and its `ref` still serves focus
- * and, when it lands on a native control, the facts the browser reports.
+ * and `focusProps` marks the field blurred when the user leaves it. `fieldProps` has no change handler, and its
+ * `ref` still serves focus and, when it lands on a native control, the facts the browser reports.
  */
 export interface ControlledFormField extends FormFieldElement {
 	value: unknown;
 	onChange: (value: unknown) => void;
-	onBlur: () => void;
 	fieldProps: FormControlProps;
 }
 
-/** How a field is bound: left out it is uncontrolled, and `controlled: true` is for a component that takes `value` and `onChange`. */
+/**
+ * How a field is bound.
+ *
+ * @remarks
+ * Left out it is uncontrolled, and `controlled: true` is for a component that takes `value` and `onChange`.
+ * `onFocus` and `onBlur` are called once per visit to the field, after the form has been told: they are how an
+ * application listens to a widget, and take no event.
+ */
 export interface FormFieldOptions {
 	controlled?: boolean;
+	onFocus?: () => void;
+	onBlur?: () => void;
+	/**
+	 * Moves focus into the field whenever the form does (`setFocus`, a failed submit or step, a new row), in place of focusing `element`, the element `fieldProps.ref` is on.
+	 *
+	 * @remarks
+	 * For a widget whose root takes no focus, such as a date picker's group of segments or a slider whose thumb is the focusable part: `fieldProps.ref` goes on the root, which places the field in document order, and `focus` hands focus to the part that takes it, found from `element` or held in a ref. It must move focus before it returns, or the form reports that focus as the user's. The field's `ref` is still needed: without it the field is not registered and `focus` is never called.
+	 */
+	focus?: (element: HTMLElement) => void;
 }
 
 /**
@@ -189,6 +226,13 @@ export interface FormProviderProps<
 	config: NormalizedFormConfig<TOutputs['elements'], TOutputs['recipes'], TOutputs['actions'], TValues>;
 	/** Optional default values for form fields */
 	defaultValues?: DefaultValuesOf<NoInfer<TValues>>;
+	/**
+	 * The snapshot of a container that rendered the form elsewhere, such as the values a visitor typed before the server rendered the form again: the form starts from its values and row ids.
+	 *
+	 * @remarks
+	 * Pass the same snapshot to the server render and to the client that hydrates it, so both render the same markup, and the same `defaultValues`, which stay what the form started from and what `reset` restores: the fields that differ from them are dirty. `toHydration(container.getServerSnapshot())` is one. Only the first form instance starts from it: a new config or engine starts from the instance it replaces, keeping what the user changed wherever the new config still has the field.
+	 */
+	snapshot?: FormStateHydration;
 	/** React children to render inside the form context */
 	children: ReactNode;
 	/**

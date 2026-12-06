@@ -1,6 +1,6 @@
 import type { GridBreakpointConfig, GridOffsetName, GridWidthName } from '../schemas/grid.js';
 import type { NormalizedGridTheme } from './grid-styles.js';
-import type { LayoutIssue } from './layout-issue.js';
+import { layoutIssue, type LayoutIssue } from './layout-issue.js';
 
 /**
  * Reads of an element's grid placement shared by the stylesheet emitter and
@@ -118,13 +118,15 @@ const SUBGRID_EXCLUSIVE_KEYS = ['width', 'offset', 'column', 'area', 'span', 'ju
  */
 export function subgridPlacementIssue(element: unknown): LayoutIssue | undefined {
 	if (!elementIsSubgrid(element)) return undefined;
-	for (const { entry, path } of elementGridSlots(element)) {
+	for (const { slot, entry, path } of elementGridSlots(element)) {
 		const key = SUBGRID_EXCLUSIVE_KEYS.find((name) => entry[name] !== undefined);
 		if (key === undefined) continue;
-		return {
-			path: [...path, key],
-			message: `sets grid 'subgrid' and '${key}'; a subgrid spans its parent's full row, so it takes no 'width', 'offset', 'column', 'area', 'span', 'justifySelf' or 'placeSelf'.`,
-		};
+		return layoutIssue(
+			[...path, key],
+			`sets grid 'subgrid' and '${key}'; a subgrid spans its parent's full row, so it takes no 'width', 'offset', 'column', 'area', 'span', 'justifySelf' or 'placeSelf'.`,
+			'layout/subgrid-placement',
+			{ key, slot },
+		);
 	}
 	return undefined;
 }
@@ -147,10 +149,12 @@ export function spanPlacementIssue(element: unknown): LayoutIssue | undefined {
 		if (entry.span === undefined) continue;
 		const key = SPAN_EXCLUSIVE_KEYS.find((name) => entry[name] !== undefined);
 		if (key === undefined) continue;
-		return {
-			path: [...path, key],
-			message: `sets grid 'span' and '${key}'${slot === 'default' ? '' : ` at '${slot}'`}; a span is a placement of its own, so use 'span' or one of 'width', 'offset', 'column' and 'area' in a breakpoint, not together.`,
-		};
+		return layoutIssue(
+			[...path, key],
+			`sets grid 'span' and '${key}'${slot === 'default' ? '' : ` at '${slot}'`}; a span is a placement of its own, so use 'span' or one of 'width', 'offset', 'column' and 'area' in a breakpoint, not together.`,
+			'layout/span-placement',
+			{ key, slot },
+		);
 	}
 	return undefined;
 }
@@ -196,10 +200,14 @@ export function gridSpanIssues(grid: unknown, elements: readonly unknown[]): Lay
 		const offending = cascadeValues(placements).find(({ slot, value }) => autoSlots.has(slot) && value?.spanPath);
 		const spanPath = offending?.value?.spanPath;
 		if (!offending || !spanPath) return;
-		issues.push({
-			path: [index, ...spanPath],
-			message: `sets grid 'span' where the grid's columns are 'auto'${offending.slot === 'default' ? '' : ` at '${offending.slot}'`}; CSS cannot know how many tracks 'auto' makes, so the span falls back to one track. Set 'columns' to a number, per breakpoint if it changes, and use a theme with query 'container' so the breakpoints follow the grid's container.`,
-		});
+		issues.push(
+			layoutIssue(
+				[index, ...spanPath],
+				`sets grid 'span' where the grid's columns are 'auto'${offending.slot === 'default' ? '' : ` at '${offending.slot}'`}; CSS cannot know how many tracks 'auto' makes, so the span falls back to one track. Set 'columns' to a number, per breakpoint if it changes, and use a theme with query 'container' so the breakpoints follow the grid's container.`,
+				'layout/span-auto-columns',
+				{ slot: offending.slot },
+			),
+		);
 	});
 	return issues;
 }
@@ -227,10 +235,12 @@ export function gridTracksIssues(grid: unknown, theme: Pick<NormalizedGridTheme,
 	).find((setter) => setter?.entry.columns === 'tracks');
 	if (!found) return [];
 	return [
-		{
-			path: [...found.path.slice(1), 'columns'],
-			message: `sets columns 'tracks'${atSlot(found.slot)} but the theme declares no grid.tracks to take the counts from; declare grid.tracks on the layout theme or set a number of columns.`,
-		},
+		layoutIssue(
+			[...found.path.slice(1), 'columns'],
+			`sets columns 'tracks'${atSlot(found.slot)} but the theme declares no grid.tracks to take the counts from; declare grid.tracks on the layout theme or set a number of columns.`,
+			'layout/undeclared-tracks',
+			{ slot: found.slot },
+		),
 	];
 }
 
@@ -402,18 +412,32 @@ export function areaTemplateIssues(grid: unknown): LayoutIssue[] {
 		const width = rows[0]?.length ?? 0;
 		const ragged = rows.findIndex((row) => row.length !== width);
 		if (ragged !== -1) {
-			issues.push({
-				path,
-				message: `row ${ragged + 1} has ${cellCount(rows[ragged]?.length ?? 0)} but row 1 has ${width}.`,
-			});
+			const cells = rows[ragged]?.length ?? 0;
+			issues.push(
+				layoutIssue(
+					path,
+					`row ${ragged + 1} has ${cellCount(cells)} but row 1 has ${width}.`,
+					'layout/ragged-area-row',
+					{
+						slot,
+						row: ragged + 1,
+						cells,
+						expected: width,
+					},
+				),
+			);
 			continue;
 		}
 		for (const name of areaNames(rows)) {
 			if (!isRectangle(rows, name)) {
-				issues.push({
-					path,
-					message: `area '${name}' is not rectangular; CSS drops the whole template unless every area fills a rectangle.`,
-				});
+				issues.push(
+					layoutIssue(
+						path,
+						`area '${name}' is not rectangular; CSS drops the whole template unless every area fills a rectangle.`,
+						'layout/area-not-rectangular',
+						{ slot, area: name },
+					),
+				);
 			}
 		}
 	}
@@ -509,10 +533,14 @@ export function areaClaimIssues(
 			if (area === undefined || rows === undefined || hiddenBySlot[position]?.value) continue;
 			const names = areaNames(rows);
 			if (names.includes(area)) continue;
-			issues.push({
-				path: [index, ...areaKeyPath(item, authoredSlot(authored, slot))],
-				message: `claims area '${area}'${atSlot(slot)}, which is not in the grid areas (${names.join(', ')}).`,
-			});
+			issues.push(
+				layoutIssue(
+					[index, ...areaKeyPath(item, authoredSlot(authored, slot))],
+					`claims area '${area}'${atSlot(slot)}, which is not in the grid areas (${names.join(', ')}).`,
+					'layout/unknown-area',
+					{ slot, area, areas: names },
+				),
+			);
 			break;
 		}
 	});
@@ -523,10 +551,14 @@ export function areaClaimIssues(
 		for (const name of areaNames(rows)) {
 			if (reported.has(name) || claims.some(({ bySlot }) => bySlot[position]?.value === name)) continue;
 			reported.add(name);
-			issues.push({
-				path: arrayForm ? ['areas'] : ['areas', authoredSlot(templates, slot)],
-				message: `area '${name}'${atSlot(slot)} is not claimed by any ${itemNoun}${unclaimedNote}.`,
-			});
+			issues.push(
+				layoutIssue(
+					arrayForm ? ['areas'] : ['areas', authoredSlot(templates, slot)],
+					`area '${name}'${atSlot(slot)} is not claimed by any ${itemNoun}${unclaimedNote}.`,
+					'layout/unclaimed-area',
+					{ slot, area: name },
+				),
+			);
 		}
 	}
 	return issues;

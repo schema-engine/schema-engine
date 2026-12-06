@@ -96,7 +96,7 @@ describe('Clean Enhanced Field System', () => {
 			description: 'This is a comprehensive test field',
 			placeholder: 'Enter email...',
 			disabled: false,
-			readonly: false,
+			readOnly: false,
 			defaultValue: '',
 			className: 'test-class',
 			style: { '--field-color': 'blue' },
@@ -268,7 +268,6 @@ describe('Clean Enhanced Field System', () => {
 			id: 'notifications',
 			name: 'notifications',
 			label: 'Enable notifications',
-			size: 'md',
 			autoFocus: true,
 			defaultValue: true,
 		};
@@ -277,7 +276,6 @@ describe('Clean Enhanced Field System', () => {
 		expect(result.success).toBe(true);
 		if (result.success) {
 			expect(result.data.$type).toBe('switch');
-			expect(result.data.size).toBe('md');
 			expect(result.data.autoFocus).toBe(true);
 		}
 	});

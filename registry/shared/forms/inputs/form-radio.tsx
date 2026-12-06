@@ -4,6 +4,7 @@ import {
 	FieldLabel,
 	FieldInputContainer,
 	FieldContent,
+	FieldDescription,
 	FieldHint,
 } from '@/components/ui/schema-engine/components/field';
 import { useFormField, combineHandlers, fieldText } from '@schema-engine/forms-react/hooks';
@@ -16,12 +17,14 @@ export function FormRadio({
 	onFocus: propsOnFocus,
 	...config
 }: RadioFieldProps) {
-	const { value, error, onChange, onBlur, fieldProps, required, containerStyles } = useFormField(config, {
+	const { focusProps, value, error, onChange, fieldProps, required, containerStyles } = useFormField(config, {
 		controlled: true,
+		onFocus: propsOnFocus,
+		onBlur: propsOnBlur,
 	});
 
 	return (
-		<FieldGroupRoot style={containerStyles}>
+		<FieldGroupRoot style={containerStyles} {...focusProps}>
 			{config.label && (
 				<FieldLabel htmlFor={config.id} required={required} error={error} className="mb-4">
 					{config.label}
@@ -37,21 +40,33 @@ export function FormRadio({
 							propsOnChange,
 						)(config.options.find((option) => String(option.value) === String(val))?.value ?? String(val))
 					}
-					onBlur={combineHandlers(onBlur, propsOnBlur)}
-					onFocus={propsOnFocus}
 					className={config.orientation === 'horizontal' ? 'flex space-x-4' : 'space-y-2'}
 					autoFocus={config.autoFocus}
 				>
-					{config.options.map((option) => (
-						<FieldInputContainer key={option.value}>
-							<RadioGroupItem
-								value={String(option.value)}
-								disabled={fieldProps.disabled || option.disabled}
-								id={`${config.id}-${option.value}`}
-							/>
-							<Label htmlFor={`${config.id}-${option.value}`}>{option.label}</Label>
-						</FieldInputContainer>
-					))}
+					{config.options.map((option, index) => {
+						const descriptionId = option.description
+							? `${config.id}-option-${index}-description`
+							: undefined;
+						return (
+							<FieldInputContainer
+								key={option.value}
+								className={descriptionId ? 'items-start' : undefined}
+							>
+								<RadioGroupItem
+									value={String(option.value)}
+									disabled={fieldProps.disabled || option.disabled}
+									id={`${config.id}-${option.value}`}
+									aria-describedby={descriptionId}
+								/>
+								<div className="grid gap-0.5">
+									<Label htmlFor={`${config.id}-${option.value}`}>{option.label}</Label>
+									{descriptionId ? (
+										<FieldDescription id={descriptionId}>{option.description}</FieldDescription>
+									) : null}
+								</div>
+							</FieldInputContainer>
+						);
+					})}
 				</RadioGroup>
 				<FieldHint error={error} description={config.description} display="alternate" />
 			</FieldContent>

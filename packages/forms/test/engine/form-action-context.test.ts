@@ -15,30 +15,27 @@ describe('buildFormActionContext', () => {
 		vi.useRealTimers();
 	});
 
-	test('keeps a step start time stable, then advances it when the active step changes', () => {
+	test('reports the start of the step it is given and the time since, beside the time since the form was created', () => {
 		vi.useFakeTimers();
 		vi.setSystemTime(1_000);
 		const input = {
 			config: { id: 'contact' },
 			values: { email: 'person@example.com' },
 			formState: { isValid: true, errors: {}, touched: { email: true }, submitCount: 2 },
-			step: { id: 'first', position: 0, total: 2 },
+			step: { id: 'second', position: 1, total: 2, startedAt: 950 },
 			mountedAt: 900,
 			form,
 			fetch,
 		};
 
-		const first = buildFormActionContext(input);
+		const context = buildFormActionContext(input);
 		vi.advanceTimersByTime(50);
-		const sameStep = buildFormActionContext(input);
-		const nextStep = buildFormActionContext({ ...input, step: { id: 'second', position: 1, total: 2 } });
+		const later = buildFormActionContext(input);
 
-		expect(first.formData).toEqual(input.values);
-		expect([first.stepId, first.currentStep, first.totalSteps]).toEqual(['first', 0, 2]);
-		expect([nextStep.stepId, nextStep.currentStep, nextStep.totalSteps]).toEqual(['second', 1, 2]);
-		expect(first.metadata).toEqual({ stepStartTime: 900, totalFormTime: 100, userInteractions: 3 });
-		expect(sameStep.metadata.stepStartTime).toBe(900);
-		expect(nextStep.metadata).toEqual({ stepStartTime: 1_050, totalFormTime: 150, userInteractions: 3 });
+		expect(context.formData).toEqual(input.values);
+		expect([context.stepId, context.currentStep, context.totalSteps]).toEqual(['second', 1, 2]);
+		expect(context.metadata).toEqual({ stepStartTime: 950, stepTime: 50, totalFormTime: 100, userInteractions: 3 });
+		expect(later.metadata).toEqual({ stepStartTime: 950, stepTime: 100, totalFormTime: 150, userInteractions: 3 });
 	});
 
 	test('counts each touched field by path as one interaction', () => {
@@ -56,7 +53,7 @@ describe('buildFormActionContext', () => {
 				},
 				submitCount: 1,
 			},
-			step: { id: 'main', position: 0, total: 1 },
+			step: { id: 'main', position: 0, total: 1, startedAt: 1_900 },
 			mountedAt: 1_800,
 			form,
 			fetch,
@@ -69,7 +66,7 @@ describe('buildFormActionContext', () => {
 		const input = {
 			config: { id: 'contact' },
 			values: {},
-			step: { id: 'main', position: 0, total: 1 },
+			step: { id: 'main', position: 0, total: 1, startedAt: 1_900 },
 			mountedAt: 1_900,
 			form,
 			fetch,
@@ -150,7 +147,7 @@ describe('buildFormActionContext', () => {
 		const context = buildFormActionContext({
 			config: { id: 'contact' },
 			values: {},
-			step: { id: 'main', position: 0, total: 1 },
+			step: { id: 'main', position: 0, total: 1, startedAt: 1_900 },
 			mountedAt: 1_900,
 			form,
 			fetch,

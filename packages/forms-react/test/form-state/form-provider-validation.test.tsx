@@ -141,7 +141,7 @@ describe('a submission that ends without a verdict', () => {
 });
 
 describe('a provider used directly', () => {
-	it('starts a fresh form when it gets a new normalized config', () => {
+	it('keeps an edited value when it gets a new normalized config that still has the field', () => {
 		const view = (formConfig: FormConfig) => (
 			<FormEngineContext.Provider value={{ engine: testEngine }}>
 				<FormProvider
@@ -158,7 +158,7 @@ describe('a provider used directly', () => {
 
 		rerender(view({ ...config, id: 'other-form' }));
 
-		expect(screen.getByTestId('email')).toHaveValue('first@example.com');
+		expect(screen.getByTestId('email')).toHaveValue('edited@example.com');
 	});
 });
 
@@ -352,7 +352,7 @@ describe('the answer of the server', () => {
 });
 
 describe('the form instance', () => {
-	it('starts over with the defaults when the engine changes, though the config object is the same', () => {
+	it('starts a new instance that keeps an edited value when the engine changes, though the config object is the same', () => {
 		const first = createFormEngine({ elements: [InputElementRegistration] });
 		const second = createFormEngine({ elements: [InputElementRegistration] });
 		const normalized = first.validateForm(config);
@@ -370,6 +370,6 @@ describe('the form instance', () => {
 		expect(screen.getByTestId('email')).toHaveValue('edited@example.com');
 
 		rerender(view(second));
-		expect(screen.getByTestId('email')).toHaveValue('default@example.com');
+		expect(screen.getByTestId('email')).toHaveValue('edited@example.com');
 	});
 });

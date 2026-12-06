@@ -59,7 +59,7 @@ describe('resolveRecipeView', () => {
 			},
 			scope(),
 		);
-		expect(resolved.issues).toEqual([
+		expect(resolved.issues).toMatchObject([
 			{
 				path: ['shell', 'appearance', 'size'],
 				message: expect.stringContaining("Slot 'shell' of recipe 'hero' does not support the axis 'size'"),
@@ -87,7 +87,7 @@ describe('resolveRecipeView', () => {
 	test('rejects an undeclared slot key a hand-written, non-strict schema lets through', () => {
 		const lenient = { ...hero, $type: 'lenient', schema: z.looseObject({ $type: z.literal('lenient') }) };
 		const resolved = resolveRecipeView(lenient, { $type: 'lenient', aside: {} }, scope());
-		expect(resolved.issues).toEqual([
+		expect(resolved.issues).toMatchObject([
 			{
 				path: ['aside'],
 				message: "Recipe 'lenient' does not accept view key 'aside'. Allowed: shell, media, content.",
@@ -98,7 +98,7 @@ describe('resolveRecipeView', () => {
 
 	test('names a recipe with no slots in the rejection', () => {
 		const bare = { ...hero, $type: 'bare', slots: [], schema: z.looseObject({ $type: z.literal('bare') }) };
-		expect(resolveRecipeView(bare, { $type: 'bare', content: {} }, scope()).issues).toEqual([
+		expect(resolveRecipeView(bare, { $type: 'bare', content: {} }, scope()).issues).toMatchObject([
 			{ path: ['content'], message: "Recipe 'bare' does not accept view key 'content'. Allowed: (none)." },
 		]);
 	});
@@ -107,7 +107,7 @@ describe('resolveRecipeView', () => {
 		const stripped = { ...hero, $type: 'stripped', schema: z.object({}) };
 		const resolved = resolveRecipeView(stripped, { $type: 'stripped' }, scope());
 		expect(resolved.view).toBeUndefined();
-		expect(resolved.issues).toEqual([
+		expect(resolved.issues).toMatchObject([
 			{
 				path: ['$type'],
 				message: "Invalid view configuration for recipe 'stripped': parsed output is missing $type.",

@@ -1,6 +1,8 @@
 import type { FormTaggedConfig } from '../../schemas/form-config.js';
 import type { ElementConfig } from '../../schemas/field-config.js';
 import { safeParseTree, type NodeLookup, type ParsedNode, type PartialNode } from '@schema-engine/registry';
+import { mergeDerivedRules } from '../../schemas/validation/utils.js';
+import type { BaseValidationRule } from '../../schemas/validation/types.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { markNormalizedElementConfig, type NormalizedElementConfig } from '../normalized-form-config.js';
 import {
@@ -11,12 +13,14 @@ import {
 } from '../element-children.js';
 import { resolveAppearance, withAppearance, type AppearanceScope } from '../resolve-appearance.js';
 import { areaPlacementIssue, namedPlacementIssue, spanIssue, subgridIssue, type PlacedElement } from './grid-checks.js';
-import { childPath, issueAt, type FormValidationIssue, type Path } from './issues.js';
+import { childPath, codedIssue, type FormValidationIssue, type Path } from './issues.js';
 import type { ValidateFormOptions } from './options.js';
-import { fromSchemaIssues, schemaIssuePath } from './schema-issues.js';
+import { fromSchemaIssues, schemaIssuePath, unknownElementKeyIssues } from './schema-issues.js';
 import { containerKindOf } from '../container-kind-of.js';
+import { constraintSchemaIssues } from './constraint-checks.js';
 import type { AnyElementRegistration } from '../../types/registration.js';
-import { ENGINE_KEY_PREFIX, isReservedPathKey } from '../reserved-path-keys.js';
+import type { ReadonlyConstraint } from '../../schemas/base-field.js';
+import { ENGINE_KEY_PREFIX, isReservedNameSegment, isRowIndexSegment } from '../reserved-path-keys.js';
 
 /**
  * Holds each rule of an element to its registration, and replaces it with the rule as the registration parses it.
@@ -36,10 +40,24 @@ function checkElementRules(
 
 	const issues: FormValidationIssue[] = [];
 	const rules: unknown[] = [];
+	const ids = new Set<string>();
 	for (const [index, rule] of item.rules.entries()) {
 		if (typeof rule !== 'object' || rule === null || !('$type' in rule) || typeof rule.$type !== 'string') {
 			rules.push(rule);
 			continue;
+		}
+		if ('id' in rule && typeof rule.id === 'string' && rule.id.length > 0) {
+			if (ids.has(rule.id)) {
+				issues.push(
+					codedIssue(
+						[...path, 'rules', index, 'id'],
+						`Rule id '${rule.id}' is a duplicate: the rule ids of an element must be unique.`,
+						'forms/duplicate-rule-id',
+						{ id: rule.id },
+					),
+				);
+			}
+			ids.add(rule.id);
 		}
 		const checked = checkRule(rule as { $type: string });
 		if (checked.ok) {
@@ -53,9 +71,56 @@ function checkElementRules(
 	return { issues, item: { ...item, rules } };
 }
 
+/** The pairs of attributes that bound one quantity from below and from above. */
+const BOUND_PAIRS = [
+	['min', 'max'],
+	['minLength', 'maxLength'],
+	['minItems', 'maxItems'],
+	['minSize', 'maxSize'],
+] as const;
+
+/**
+ * The first pair of numeric bounds whose lower bound is above its upper one, which no value can meet.
+ *
+ * @remarks Read from the attributes, defaults applied, so a slider's `min: 150` contradicts its default `max` of 100.
+ */
+function contradictoryBounds(config: FormTaggedConfig, path: Path): FormValidationIssue | undefined {
+	for (const [lower, upper] of BOUND_PAIRS) {
+		const low = config[lower];
+		const high = config[upper];
+		if (typeof low === 'number' && typeof high === 'number' && low > high) {
+			return codedIssue(
+				[...path, lower],
+				`Element '${config.$type}' has ${lower} ${low} above its ${upper} ${high}, so no value can meet both.`,
+				'forms/contradictory-bounds',
+				{ type: config.$type, lowerKey: lower, lower: low, upperKey: upper, upper: high },
+			);
+		}
+	}
+	return undefined;
+}
+
+/**
+ * The config with the rules its registration derives from it (its `derivedRules`) merged into its
+ * `rules` by `mergeDerivedRules`.
+ *
+ * @remarks Merged into the validated config, so every check reads one set of rules. Validating it again merges nothing
+ * twice: each derived rule is already there, and holds itself.
+ */
+function withDerivedRules(config: FormTaggedConfig, registration: AnyElementRegistration): FormTaggedConfig {
+	const derived = registration.kind === 'input' ? registration.derivedRules?.(config) : undefined;
+	if (!derived?.length) return config;
+	const authored = Array.isArray(config.rules) ? (config.rules as BaseValidationRule[]) : [];
+	const element = {
+		name: typeof config.name === 'string' ? config.name : undefined,
+		id: typeof config.id === 'string' ? config.id : undefined,
+	};
+	return { ...config, rules: mergeDerivedRules(element, authored, derived) };
+}
+
 /** The first segment of an element's name that the engine reserves. */
 function reservedNameSegment(item: FormTaggedConfig): string | undefined {
-	return typeof item.name === 'string' ? item.name.split('.').find(isReservedPathKey) : undefined;
+	return typeof item.name === 'string' ? item.name.split('.').find(isReservedNameSegment) : undefined;
 }
 
 /**
@@ -71,6 +136,13 @@ export interface RetainedElement {
 	config: FormTaggedConfig;
 	path: Path;
 	children: RetainedElement[];
+}
+
+/** A step as the checks that read a whole step see it: its retained elements and its own constraints. */
+export interface RetainedStep {
+	readonly id: string;
+	readonly elements: readonly RetainedElement[];
+	readonly constraints?: readonly ReadonlyConstraint[];
 }
 
 /** What {@link parseElementNode} returns: the issues found, the element when it has none, and what parsed. */
@@ -91,32 +163,44 @@ export function placedFromRetained({ config, path, children }: RetainedElement):
 
 const lookupRegistrations = new WeakMap<AnyElementRegistration, AnyElementRegistration>();
 
-/** Runs a schema on the node without its `appearance`, which the engine resolves and writes back itself. */
-function withoutAppearance(schema: StandardSchemaV1): StandardSchemaV1 {
-	const standard = schema['~standard'];
+/**
+ * Runs an element's schema on the node without the keys the engine reads itself, and words an unknown key in the
+ * node's config as `forms/unknown-element-key` ({@link unknownElementKeyIssues}).
+ *
+ * @remarks
+ * `appearance` is left out because forms resolves it down the tree and writes the resolved pick back after the schema.
+ * `elements` is left out of an element that declares no child path, so `checkElementNode` reports it once as
+ * `forms/no-child-path` and still runs the node's other checks. So a strict schema never sees a key the engine owns.
+ *
+ * An unknown key is read from Zod's `unrecognized_keys`, on the node or in an object it holds; a strict schema of
+ * another library reports its own issue.
+ */
+function elementSchema(registration: AnyElementRegistration): StandardSchemaV1 {
+	const standard = registration.schema['~standard'];
+	const engineKeys = registration.childPaths === undefined ? ['appearance', ELEMENT_CHILDREN_KEY] : ['appearance'];
+	const reword = (result: StandardSchemaV1.Result<unknown>): StandardSchemaV1.Result<unknown> =>
+		result.issues ? { issues: unknownElementKeyIssues(result.issues, registration.$type) } : result;
 	return {
 		'~standard': {
 			version: 1,
 			vendor: standard.vendor,
 			validate: (value, options) => {
-				if (typeof value !== 'object' || value === null || !('appearance' in value)) {
-					return standard.validate(value, options);
-				}
-				const { appearance: _appearance, ...rest } = value;
-				return standard.validate(rest, options);
+				const input =
+					typeof value === 'object' && value !== null && engineKeys.some((key) => key in value)
+						? Object.fromEntries(Object.entries(value).filter(([key]) => !engineKeys.includes(key)))
+						: value;
+				const result = standard.validate(input, options);
+				return result instanceof Promise ? result.then(reword) : reword(result);
 			},
 		},
 	};
 }
 
 /**
- * The element registry as {@link safeParseTree} reads it: each registration's schema runs without the node's
- * `appearance`, so a strict element schema never sees a key the engine owns.
+ * The element registry as {@link safeParseTree} reads it: each registration's schema runs as {@link elementSchema}
+ * runs it.
  *
- * @remarks
- * Forms resolves `appearance` itself, down the tree, and writes the resolved pick back after the schema, so the rule is
- * the engine's and not each schema's to allow the key. A wrapped registration is made once per registration, and the
- * lookup carries the registry's `kind` and `hint`.
+ * @remarks A wrapped registration is made once per registration, and the lookup carries the registry's `kind` and `hint`.
  */
 function elementTreeLookup(registry: ValidateFormOptions['elements']): NodeLookup<AnyElementRegistration> {
 	return {
@@ -127,7 +211,7 @@ function elementTreeLookup(registry: ValidateFormOptions['elements']): NodeLooku
 			if (!registration) return undefined;
 			let wrapped = lookupRegistrations.get(registration);
 			if (!wrapped) {
-				wrapped = { ...registration, schema: withoutAppearance(registration.schema) };
+				wrapped = { ...registration, schema: elementSchema(registration) };
 				lookupRegistrations.set(registration, wrapped);
 			}
 			return wrapped;
@@ -167,7 +251,7 @@ function gridIssue(
 	config: FormTaggedConfig,
 	nested: boolean,
 	registration: AnyElementRegistration,
-): { message: string; path: Path } | undefined {
+): FormValidationIssue | undefined {
 	return (
 		namedPlacementIssue(config) ??
 		areaPlacementIssue(config, nested) ??
@@ -206,30 +290,37 @@ function checkElementNode(
 		typeof authored === 'object' && authored !== null && Object.hasOwn(authored, ELEMENT_CHILDREN_KEY);
 	if (holdsNone && (authoredChildren || declared[ELEMENT_CHILDREN_KEY] !== undefined)) {
 		issues.push(
-			issueAt(
+			codedIssue(
 				[...path, ELEMENT_CHILDREN_KEY],
 				`Element '${node.$type}' declares no child path, so it cannot hold elements.`,
+				'forms/no-child-path',
+				{ type: node.$type },
 			),
 		);
 	}
 	const own: FormTaggedConfig = holdsNone ? (withoutElementChildren(declared) as FormTaggedConfig) : declared;
 
 	const checkedRules = checkElementRules(own, pass.checkRule, path);
-	issues.push(...checkedRules.issues);
-	const config = checkedRules.issues.length > 0 ? own : checkedRules.item;
+	issues.push(...checkedRules.issues, ...constraintSchemaIssues(own, path));
+	const config = checkedRules.issues.length > 0 ? own : withDerivedRules(checkedRules.item, node.registration);
 
 	const reserved = reservedNameSegment(config);
 	if (reserved) {
 		issues.push(
-			issueAt(
+			codedIssue(
 				[...path, 'name'],
-				`Field name '${String(config.name)}' uses the reserved segment '${reserved}': a name cannot start with '${ENGINE_KEY_PREFIX}' or be one of __proto__, constructor and prototype.`,
+				`Field name '${String(config.name)}' uses the reserved segment '${reserved}': a name cannot start with '${ENGINE_KEY_PREFIX}', be all digits, or be one of $, __proto__, constructor and prototype.`,
+				isRowIndexSegment(reserved) ? 'forms/digit-segment' : 'forms/reserved-segment',
+				{ name: String(config.name), segment: reserved },
 			),
 		);
 	}
 
+	const bounds = contradictoryBounds(config, path);
+	if (bounds) issues.push(bounds);
+
 	const grid = gridIssue(config, nested, node.registration);
-	if (grid) issues.push(issueAt([...path, ...grid.path], grid.message));
+	if (grid) issues.push({ ...grid, path: [...path, ...grid.path] });
 
 	const authoredAppearance =
 		typeof authored === 'object' && authored !== null && 'appearance' in authored ? authored.appearance : undefined;
@@ -324,6 +415,12 @@ export function parseElementList(
 	return { issues, items: next, retained };
 }
 
+/** Whether an element registration declares the value its element holds: only an input can, and a container does not. */
+const declaresValue = (
+	registration: AnyElementRegistration | undefined,
+): registration is Extract<AnyElementRegistration, { kind: 'input' }> =>
+	registration?.kind === 'input' && typeof registration.value === 'function';
+
 export function brandElementTree(
 	config: FormTaggedConfig,
 	elementRegistry: ValidateFormOptions['elements'],
@@ -335,8 +432,11 @@ export function brandElementTree(
 				children.map((child) => brandElementTree(child as FormTaggedConfig, elementRegistry)),
 			)
 		: config;
+	const registration = elementRegistry.get(config.$type);
 	return markNormalizedElementConfig(
 		next as unknown as ElementConfig,
-		containerKindOf(elementRegistry.get(config.$type)),
+		containerKindOf(registration),
+		declaresValue(registration),
+		declaresValue(registration) && registration.falseIsUnanswered === true,
 	);
 }

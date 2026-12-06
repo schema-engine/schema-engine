@@ -13,8 +13,19 @@ describe('omitPaths', () => {
 		expect(omitPaths({ ranks: [1, 'x', 3], other: [1] }, [['ranks']])).toEqual({ other: [1] });
 	});
 
-	test('leaves a list alone when a path goes inside it, since a list is one field', () => {
-		expect(omitPaths({ ranks: [1, 'x', 3] }, [['ranks', 1]])).toEqual({ ranks: [1, 'x', 3] });
+	test('leaves a row in its place with no value, and removes a key inside a row', () => {
+		const input = { ranks: [1, 'x', 3], rows: [{ a: 1, b: 2 }, { a: 3 }] };
+
+		expect(
+			omitPaths(input, [
+				['ranks', 1],
+				['rows', 0, 'b'],
+			]),
+		).toEqual({
+			ranks: [1, undefined, 3],
+			rows: [{ a: 1 }, { a: 3 }],
+		});
+		expect(input.ranks).toEqual([1, 'x', 3]);
 	});
 
 	test('reuses a value that is not a plain object, and ignores a path that names nothing', () => {

@@ -16,7 +16,7 @@ export function FormActions() {
 
 	return (
 		<div className={cn('se-form-actions', `se-form-actions--align-${align}`)}>
-			<Button data-se-control type="submit" aria-label={labels.submitAriaLabel}>
+			<Button data-se-control type="submit">
 				{form.isSubmitting ? labels.submitting : labels.submit}
 			</Button>
 		</div>

@@ -22,21 +22,33 @@ interface PatternNode {
 	pattern?: string;
 }
 
+interface GridAreasNode {
+	properties: { areas: { anyOf: Array<{ items?: PatternNode }> } };
+}
+
 interface JsonSchemaShape {
-	$defs: Record<string, { properties: { grid: { properties: { area: PatternNode } } } }>;
+	$defs: Record<string, { properties: { grid: { $ref: string } } }> & {
+		'grid-item': { properties: { area: PatternNode } };
+		'grid-layout': GridAreasNode;
+	};
 	properties: {
-		grid: { properties: { areas: { anyOf: Array<{ items?: PatternNode }> } } };
-		steps: {
-			items: { properties: { grid: { properties: { areas: { anyOf: Array<{ items?: PatternNode }> } } } } };
-		};
+		grid: { $ref: string };
+		steps: { items: { properties: { grid: { $ref: string } } } };
 	};
 }
 
+/** The area patterns of the export, read where the element, form and step grids refer to their shared definitions. */
 function exported() {
 	const schema = createFormEngine({ elements: [field] }).generateFormConfigSchema() as unknown as JsonSchemaShape;
-	const name = schema.$defs['element:field']?.properties.grid.properties.area.pattern;
-	const row = schema.properties.grid.properties.areas.anyOf[0]?.items?.pattern;
-	const stepRow = schema.properties.steps.items.properties.grid.properties.areas.anyOf[0]?.items?.pattern;
+	const definition = (ref: string) => schema.$defs[ref.replace('#/$defs/', '')] as unknown;
+	const item = definition(
+		schema.$defs['element:field']!.properties.grid.$ref,
+	) as JsonSchemaShape['$defs']['grid-item'];
+	const form = definition(schema.properties.grid.$ref) as GridAreasNode;
+	const step = definition(schema.properties.steps.items.properties.grid.$ref) as GridAreasNode;
+	const name = item.properties.area.pattern;
+	const row = form.properties.areas.anyOf[0]?.items?.pattern;
+	const stepRow = step.properties.areas.anyOf[0]?.items?.pattern;
 	if (!name || !row || !stepRow) throw new Error('Expected the area patterns in the exported JSON Schema');
 	return { name: new RegExp(name), row: new RegExp(row), stepRow: new RegExp(stepRow) };
 }

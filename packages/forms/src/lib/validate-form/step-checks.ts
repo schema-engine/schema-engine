@@ -1,17 +1,12 @@
 import { containerKindOf } from '../container-kind-of.js';
 import { getElementChildren } from '../element-children.js';
-import { getElementName } from '../field-scope.js';
+import { getElementId, getElementName } from '../field-scope.js';
 import { resolveFieldRef } from '../field-ref.js';
-import { issueAt, type FormValidationIssue } from './issues.js';
+import { codedIssue, type FormValidationIssue } from './issues.js';
 import type { ValidateFormOptions } from './options.js';
+import type { RetainedElement, RetainedStep } from './parse-elements.js';
 
 const isObject = (value: unknown): value is object => typeof value === 'object' && value !== null;
-
-interface CheckedStep {
-	readonly id: string;
-	readonly elements: readonly object[];
-	readonly constraints?: ReadonlyArray<{ readonly field: string }>;
-}
 
 /**
  * The paths of the named fields outside array rows: what a step constraint may read.
@@ -46,7 +41,7 @@ function readablePaths(
  * is deterministic, at least one step is active and the constraints cannot form a cycle.
  */
 export function stepStructureIssues(
-	steps: readonly CheckedStep[],
+	steps: readonly RetainedStep[],
 	elementRegistry: ValidateFormOptions['elements'],
 ): FormValidationIssue[] {
 	const issues: FormValidationIssue[] = [];
@@ -55,28 +50,74 @@ export function stepStructureIssues(
 	steps.forEach((step, index) => {
 		if (seen.has(step.id)) {
 			issues.push(
-				issueAt(['steps', index, 'id'], `Step id '${step.id}' is a duplicate: step ids must be unique.`),
+				codedIssue(
+					['steps', index, 'id'],
+					`Step id '${step.id}' is a duplicate: step ids must be unique.`,
+					'forms/duplicate-step-id',
+					{ id: step.id },
+				),
 			);
 		}
 		seen.add(step.id);
 		if (index === 0 && step.constraints?.length) {
 			issues.push(
-				issueAt(['steps', 0, 'constraints'], 'The first step cannot have constraints: it is always active.'),
+				codedIssue(
+					['steps', 0, 'constraints'],
+					'The first step cannot have constraints: it is always active.',
+					'forms/first-step-constraints',
+					{},
+				),
 			);
 		} else {
 			step.constraints?.forEach((constraint, at) => {
 				const path = resolveFieldRef(constraint.field);
 				if (!earlier.has(path)) {
 					issues.push(
-						issueAt(
+						codedIssue(
 							['steps', index, 'constraints', at, 'field'],
 							`Step '${step.id}' reads '${constraint.field}', which is not a field of an earlier step outside an array row: a step constraint may read only those.`,
+							'forms/step-constraint-source',
+							{ step: step.id, field: constraint.field },
 						),
 					);
 				}
 			});
 		}
-		for (const path of readablePaths(step.elements, elementRegistry)) earlier.add(path);
+		const configs = step.elements.map(({ config }) => config);
+		for (const path of readablePaths(configs, elementRegistry)) earlier.add(path);
 	});
+	return issues;
+}
+
+/**
+ * The elements whose `id` an earlier one of `elements` or of their children already has: for a form, every step's
+ * elements; for one element, that element.
+ *
+ * @remarks
+ * An element's `id` is the base of its control's HTML id (a row child's gets the row's suffix), so two elements with
+ * one id would give the document two equal HTML ids. A step id is another namespace (step ids are checked by
+ * {@link stepStructureIssues}), so a step and an element may share one.
+ */
+export function elementIdIssues(elements: readonly RetainedElement[]): FormValidationIssue[] {
+	const issues: FormValidationIssue[] = [];
+	const seen = new Set<string>();
+	const visit = ({ config, path, children }: RetainedElement): void => {
+		const id = getElementId(config);
+		if (id !== undefined) {
+			if (seen.has(id)) {
+				issues.push(
+					codedIssue(
+						[...path, 'id'],
+						`Element id '${id}' is a duplicate: element ids must be unique.`,
+						'forms/duplicate-element-id',
+						{ id },
+					),
+				);
+			}
+			seen.add(id);
+		}
+		children.forEach(visit);
+	};
+	elements.forEach(visit);
 	return issues;
 }

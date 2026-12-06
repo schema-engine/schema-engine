@@ -7,7 +7,7 @@ const meta = {
 	...recipeStoryMeta({
 		layout: 'padded',
 		description:
-			'Multi-step `wizard` recipe — bare horizontal step indicators with no shell. Configure progress display via `view.progress`.',
+			'Multi-step `wizard` recipe — horizontal step indicators in a stack shell, frameless until `view.shell.appearance.surface` is picked. Configure progress display via `view.progress`.',
 	}),
 	title: 'Recipes/Wizard',
 	argTypes: {

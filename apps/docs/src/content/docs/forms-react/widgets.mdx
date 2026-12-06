@@ -13,9 +13,11 @@ A widget is the React component a registration renders for one field. It binds t
 | A native `input`, `textarea` or `select`                 | `useFormField(config)`                       | For an error, a warning or a flag, never for a keystroke. |
 | A component that takes only `value` and `onChange` props | `useFormField(config, { controlled: true })` | Whenever its value changes.                               |
 
-**Uncontrolled is the default.** The DOM holds what the user types and a keystroke writes to the container without rendering anything. Spread `fieldProps` on the control (`ref`, `id`, `name`, `required`, `disabled`, `aria-*`, `onChange(event)` and `onBlur()`) and give it `defaultValue`, which is frozen when the field mounts and is the server's value while the form hydrates. A checkbox takes `defaultChecked`, and a radio group takes `defaultChecked={defaultValue === option}` on each radio, all sharing `fieldProps`.
+**Uncontrolled is the default.** The DOM holds what the user types and a keystroke writes to the container without rendering anything. Spread `fieldProps` on the control (`ref`, `id`, `name`, `required`, `disabled`, `aria-*` and `onChange(event)`) and give it `defaultValue`, which is frozen when the field mounts and is the server's value while the form hydrates. A checkbox takes `defaultChecked`, and a radio group takes `defaultChecked={defaultValue === option}` on each radio, all sharing `fieldProps`.
 
-**Controlled is for a component with no native element to read**: a Radix, Base UI or react-aria checkbox, select or slider, a date picker, a phone input, a drop zone. It takes `value`, `onChange(value)` and `onBlur()`. `fieldProps` keeps its `ref`, which focuses the control and reports the browser's verdict when it lands on a native element.
+**Every widget spreads `focusProps` once**, on the element that holds the field's controls: the control itself when there is one, the group or root when there are several. One `focusProps` per field, never nested: a field inside another field's element would be heard by both. They report one focus and one blur per visit to the field, so a move between two checkboxes, into the popup of a select, a press of the label of one of the field's controls or a window focus loss is neither, and `validationMode: 'onBlur'` validates when the user leaves the field, not while they are choosing in it. Spread on one part of the field only, focus moving into a popup outside that part is a leave, and left off, the field reports no visit and is never blurred. The field's focus and blur reach the form's container, which keeps the value the field held on arrival and reports a commit when the user leaves it changed ([Field events](/docs/renderer-authors/state-container#field-events)). Options `onFocus` and `onBlur` of `useFormField(config, { onFocus, onBlur })` tell your own code, once per visit.
+
+**Controlled is for a component with no native element to read**: a Radix, Base UI or react-aria checkbox, select or slider, a date picker, a phone input, a drop zone. It takes `value` and `onChange(value)`, and `focusProps` goes on the element around the component. `fieldProps` keeps its `ref`, which focuses the control and reports the browser's verdict when it lands on a native element. A component with no focusable root, such as a date picker of segments or a slider whose thumb takes focus, puts `ref` on its root and passes a `focus` option, `useFormField(config, { controlled: true, focus: (root) => root.querySelector<HTMLElement>('[role=spinbutton]')?.focus() })`, which the form calls with the root instead of focusing it whenever it moves focus into the field (`setFocus`, a failed submit or step, a new row).
 
 Both modes are in this file: a text field that is uncontrolled, a rating that is controlled and a submit button.
 
@@ -28,11 +30,11 @@ const TextSchema = z.extend(BaseFieldSchema, { $type: z.literal('text') });
 
 /** A native control: uncontrolled, so a keystroke renders nothing. */
 function TextField(config: z.output<typeof TextSchema>) {
-	const { defaultValue, error, fieldProps, labelProps, errorProps } = useFormField(config);
+	const { defaultValue, error, fieldProps, focusProps, labelProps, errorProps } = useFormField(config);
 	return (
 		<div>
 			<label {...labelProps}>{config.label}</label>
-			<input {...fieldProps} defaultValue={fieldText(defaultValue)} />
+			<input {...fieldProps} {...focusProps} defaultValue={fieldText(defaultValue)} />
 			{errorProps && <p {...errorProps}>{error}</p>}
 		</div>
 	);
@@ -42,9 +44,9 @@ const RatingSchema = z.extend(BaseFieldSchema, { $type: z.literal('rating'), max
 
 /** A component that takes `value` and `onChange`: controlled, so it renders with its value. */
 function RatingField(config: z.output<typeof RatingSchema>) {
-	const { value, onChange, onBlur, fieldProps, error, errorProps } = useFormField(config, { controlled: true });
+	const { value, onChange, focusProps, fieldProps, error, errorProps } = useFormField(config, { controlled: true });
 	return (
-		<div role="radiogroup" aria-label={config.label} onBlur={onBlur}>
+		<div role="radiogroup" aria-label={config.label} {...focusProps}>
 			{Array.from({ length: config.max }, (_, index) => index + 1).map((star) => (
 				<button
 					key={star}
@@ -95,7 +97,7 @@ export const engine = createFormEngine({ elements: [TextRegistration, RatingRegi
 
 ## A checkbox and a radio group
 
-A checkbox takes `defaultChecked`, and a radio group takes `defaultChecked={defaultValue === option}` on each radio, all sharing `fieldProps` (give each radio its own `id` after the spread):
+A checkbox takes `defaultChecked`, and a radio group takes `defaultChecked={defaultValue === option}` on each radio, all sharing `fieldProps` (give each radio its own `id` after the spread). The radios sit in one group element that takes `focusProps`, so tabbing between them is not a blur:
 
 ```tsx
 import * as z from 'zod/mini';
@@ -110,28 +112,32 @@ const RadioSchema = z.extend(BaseFieldSchema, {
 });
 
 export function CheckboxField(config: z.output<typeof CheckboxSchema>) {
-	const { defaultValue, fieldProps } = useFormField(config);
-	return <input type="checkbox" {...fieldProps} defaultChecked={Boolean(defaultValue)} />;
+	const { defaultValue, fieldProps, focusProps } = useFormField(config);
+	return <input type="checkbox" {...fieldProps} {...focusProps} defaultChecked={Boolean(defaultValue)} />;
 }
 
 export function RadioField(config: z.output<typeof RadioSchema>) {
-	const { defaultValue, fieldProps } = useFormField(config);
-	return config.options.map(({ value }) => (
-		<input
-			key={value}
-			type="radio"
-			value={value}
-			{...fieldProps}
-			id={`${config.id}-${value}`}
-			defaultChecked={defaultValue === value}
-		/>
-	));
+	const { defaultValue, fieldProps, focusProps } = useFormField(config);
+	return (
+		<div role="radiogroup" aria-label={config.label} {...focusProps}>
+			{config.options.map(({ value }) => (
+				<input
+					key={value}
+					type="radio"
+					value={value}
+					{...fieldProps}
+					id={`${config.id}-${value}`}
+					defaultChecked={defaultValue === value}
+				/>
+			))}
+		</div>
+	);
 }
 ```
 
 ## A component that takes value and onChange
 
-Pass `{ controlled: true }` and hand the component what the hook returns. The field re-renders whenever its value changes:
+Pass `{ controlled: true }` and hand the component what the hook returns, with `focusProps` on the element around it. The field re-renders whenever its value changes:
 
 ```tsx
 import * as z from 'zod/mini';
@@ -143,16 +149,14 @@ const DateSchema = z.extend(BaseFieldSchema, { $type: z.literal('date') });
 interface DatePickerProps {
 	value: Date | undefined;
 	onChange(value: string): void;
-	onBlur(): void;
 }
 
-function DatePicker({ value, onChange, onBlur }: DatePickerProps) {
+function DatePicker({ value, onChange }: DatePickerProps) {
 	return (
 		<input
 			type="date"
 			value={value?.toISOString().slice(0, 10) ?? ''}
 			onChange={(event) => onChange(event.target.value)}
-			onBlur={onBlur}
 		/>
 	);
 }
@@ -162,8 +166,12 @@ function toDate(value: unknown): Date | undefined {
 }
 
 export function DateField(config: z.output<typeof DateSchema>) {
-	const { value, onChange, onBlur } = useFormField(config, { controlled: true });
-	return <DatePicker value={toDate(value)} onChange={onChange} onBlur={onBlur} />;
+	const { value, onChange, focusProps } = useFormField(config, { controlled: true });
+	return (
+		<div {...focusProps}>
+			<DatePicker value={toDate(value)} onChange={onChange} />
+		</div>
+	);
 }
 ```
 

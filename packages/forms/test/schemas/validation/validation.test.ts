@@ -6,6 +6,7 @@ import {
 	createZodSchemaFromRules,
 	generateFormSchema,
 	getValidationRulesForElement,
+	isFieldRequired,
 	createDefaultValidationRegistry,
 	ValidationPresets,
 	PhoneRuleSchema,
@@ -14,6 +15,15 @@ import {
 } from '../../../src/schemas/validation/';
 
 const validationRegistry = createDefaultValidationRegistry();
+
+describe('isFieldRequired', () => {
+	test('counts a blocking required rule, not one that is only a warning', () => {
+		expect(isFieldRequired([{ $type: 'required' }])).toBe(true);
+		expect(isFieldRequired([{ $type: 'required', severity: 'error' }])).toBe(true);
+		expect(isFieldRequired([{ $type: 'required', severity: 'warning' }])).toBe(false);
+		expect(isFieldRequired([{ $type: 'required', severity: 'warning' }, { $type: 'required' }])).toBe(true);
+	});
+});
 
 describe('Validation', () => {
 	describe('ValidationPresets', () => {
@@ -103,12 +113,34 @@ describe('Validation', () => {
 			return z.safeParse(createZodSchemaFromRules([rule], createValidationContext(), validationRegistry), value);
 		}
 
-		test('required rejects empty arrays while accepting false and zero', () => {
+		test('required rejects empty arrays while accepting false and zero, for a field whose element counts false as an answer', () => {
 			const required = ValidationPresets.array.required();
 
 			expect(parse(required, []).success).toBe(false);
 			expect(parse(ValidationPresets.boolean.required(), false).success).toBe(true);
 			expect(parse(ValidationPresets.number.required(), 0).success).toBe(true);
+		});
+
+		test('required rejects false, as a native required checkbox does, for a field whose element counts false as no answer', () => {
+			const context = createValidationContext({ falseIsUnanswered: true });
+			const parseIn = (value: unknown) =>
+				z.safeParse(
+					createZodSchemaFromRules([ValidationPresets.boolean.required()], context, validationRegistry),
+					value,
+				).success;
+
+			expect(parseIn(false)).toBe(false);
+			expect(parseIn(true)).toBe(true);
+		});
+
+		test('required rejects an empty plain object, and accepts a filled one, a Date and a class instance', () => {
+			const required = { $type: 'required' };
+
+			expect(parse(required, {}).success).toBe(false);
+			expect(parse(required, Object.create(null)).success).toBe(false);
+			expect(parse(required, { en: 'x' }).success).toBe(true);
+			expect(parse(required, new Date(0)).success).toBe(true);
+			expect(parse(required, new (class Empty {})()).success).toBe(true);
 		});
 
 		test('email, URL, UUID, CIDR, phone, and datetime options affect their schemas', () => {

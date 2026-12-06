@@ -23,6 +23,7 @@ pnpm dlx shadcn@latest add schema-engine/schema-engine/schema-engine-form-recipe
 The recipes item also copies the recipe stylesheets (`recipes/recipes.css` and one file per shell and block, beside its component: every rule is a `:where()` rule, so your own class beats it, and the Tailwind classes left on the components are mostly colours and type from your shadcn theme, plus the few that override a shadcn `Button`). Import the entry point once in your global stylesheet, after Tailwind and into the `components` layer so Tailwind utilities and your own classes win:
 
 ```css
+@layer theme, base, schema-engine, components, utilities;
 @import 'tailwindcss';
 @import './components/schema-engine/forms/recipes/recipes.css' layer(components);
 ```
@@ -48,6 +49,8 @@ const engine = createFormEngine({ elements: schemaFormRegistrations, recipes: sc
 ```
 
 `FormSelect` is single-select. Use `FormCombobox` with `multiple` for chips-based multi-selection.
+
+`FormSubmissionAlert` hides a success alert after `autoDismiss` milliseconds. Without `autoDismiss`, or with 0, the alert stays, and an error or submitting alert never hides by itself, as in Forms Radiant. An error alert lists the text of each submission failure (the form's `formatIssue`, else the failure's `message`, such as a Problem Details `detail` the server gave the form), and `errorMessage` for a failure with no text, as in Forms Radiant.
 
 ## Source
 

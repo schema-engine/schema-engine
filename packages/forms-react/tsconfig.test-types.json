@@ -5,5 +5,5 @@
 		"noEmit": true
 	},
 	"include": ["test", "vitest.setup.ts"],
-	"exclude": ["test/consumer"]
+	"exclude": ["test/consumer", "test/registry/aria-choice-values.browser.test.tsx"]
 }

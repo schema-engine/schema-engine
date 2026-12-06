@@ -8,11 +8,11 @@ const TextFieldSchema = z.extend(BaseFieldSchema, {
 });
 
 function TextField(config: z.output<typeof TextFieldSchema>) {
-	const { defaultValue, error, fieldProps, labelProps, errorProps } = useFormField(config);
+	const { defaultValue, error, fieldProps, focusProps, labelProps, errorProps } = useFormField(config);
 	return (
 		<div>
 			<label {...labelProps}>{config.label}</label>
-			<input {...fieldProps} type={config.inputType} defaultValue={fieldText(defaultValue)} />
+			<input {...fieldProps} {...focusProps} type={config.inputType} defaultValue={fieldText(defaultValue)} />
 			{errorProps && <p {...errorProps}>{error}</p>}
 		</div>
 	);

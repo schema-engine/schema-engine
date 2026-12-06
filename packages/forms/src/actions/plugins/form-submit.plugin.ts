@@ -1,6 +1,10 @@
 import * as z from 'zod/mini';
+import { isAbortError } from '@schema-engine/actions';
 import type { BuilderActionRuntimeContext, BuilderActionRegistration, BuilderActionConfig } from '../../types/index.js';
 import { loggableError, logger } from '../../lib/logger.js';
+import { formDataEntries } from '../../lib/form-data-entries.js';
+import { isPlainObject } from '../../lib/is-plain-object.js';
+import { ENGINE_KEY_PREFIX } from '../../lib/reserved-path-keys.js';
 
 /**
  * Form Submit Plugin Configuration
@@ -8,7 +12,12 @@ import { loggableError, logger } from '../../lib/logger.js';
 export interface FormSubmitPluginConfig {
 	/** Custom request adapter (axios, etc.); the engine's `context.fetch` by default. */
 	request?: (url: string, options: RequestInit) => Promise<Response>;
-	/** Transform data before sending */
+	/**
+	 * Transform data before sending.
+	 *
+	 * @remarks `data` is the form's values plus the context's `metadata` under `__metadata`, an engine-reserved key
+	 * that no field or payload key can take.
+	 */
 	transformData?: (
 		data: Record<string, unknown>,
 		context: BuilderActionRuntimeContext<FormSubmitAction>,
@@ -29,13 +38,52 @@ export const FormSubmitActionSchema = z.object({
 	method: z._default(z.enum(['POST', 'PUT', 'PATCH']), 'POST'),
 	/** Message to show on successful submission */
 	successMessage: z.optional(z.string()),
-	/** Message to show on submission failure */
+	/** Message of a failure the response gives no `error`, `message` or `detail` for (a bare status, a network error). */
 	errorMessage: z.optional(z.string()),
 	/** URL to redirect to after successful submission (supports both full URLs and relative paths) */
 	redirectUrl: z.optional(z.string().check(z.minLength(1, 'Redirect URL cannot be empty'))),
 });
 
 export type FormSubmitAction = BuilderActionConfig<'submit', typeof FormSubmitActionSchema>;
+
+/** Whether a content type is JSON: a `json` subtype (`application/json`) or the `+json` suffix (RFC 6839), such as `application/problem+json`. */
+function isJsonContentType(contentType: string | null): boolean {
+	const essence = contentType?.split(';')[0].trim().toLowerCase() ?? '';
+	return /^[^/]+\/(?:[^/]+\+)?json$/.test(essence);
+}
+
+/**
+ * The data of a response: its JSON when its content type is JSON, its text otherwise, and `undefined` when it has
+ * no body.
+ *
+ * @remarks
+ * A 204, or any success with no body or a body that is not JSON, is still a success. A JSON body that does not parse
+ * is logged and passed on as its text, since the server already answered.
+ */
+async function readResponseData(response: Response): Promise<unknown> {
+	const text = await response.text();
+	if (!text) return undefined;
+	if (!isJsonContentType(response.headers.get('content-type'))) return text;
+	try {
+		return JSON.parse(text) as unknown;
+	} catch (parseError) {
+		logger.warn('Failed to parse JSON response', { error: loggableError(parseError) });
+		return text;
+	}
+}
+
+/**
+ * The message a failed response's JSON body gives: its `error`, `message` or `detail`, the first that is text.
+ *
+ * @remarks `detail` is the RFC 9457 Problem Details explanation, the member `fromProblemDetails` reads as a message;
+ * like it, `title` is not read, since it names the kind of problem rather than this occurrence.
+ */
+function errorMessageOf(data: unknown): string | undefined {
+	if (!isPlainObject(data)) return undefined;
+	return [data.error, data.message, data.detail].find(
+		(text): text is string => typeof text === 'string' && text !== '',
+	);
+}
 
 /** Creates a configured `submit` action registration. */
 export function formSubmitPlugin(
@@ -46,29 +94,20 @@ export function formSubmitPlugin(
 	const handler = async (context: BuilderActionRuntimeContext<FormSubmitAction>) => {
 		const action = context.config;
 		const request = config.request ?? context.fetch;
+		/** The failed response's own message, which outranks the action's `errorMessage`. */
+		let serverMessage: string | undefined;
 
 		try {
 			const transformedData = transformData(
 				{
 					...context.formData,
-					metadata: context.metadata,
+					[`${ENGINE_KEY_PREFIX}metadata`]: context.metadata,
 				},
 				context,
 			);
 
 			const formData = new FormData();
-
-			for (const [key, value] of Object.entries(transformedData)) {
-				if (value !== null && value !== undefined) {
-					if (value instanceof File || value instanceof Blob) {
-						formData.append(key, value);
-					} else if (typeof value === 'object') {
-						formData.append(key, JSON.stringify(value));
-					} else {
-						formData.append(key, String(value as string | number | boolean | bigint));
-					}
-				}
-			}
+			for (const [name, value] of formDataEntries(transformedData)) formData.append(name, value);
 			const requestOptions = {
 				method: action.method,
 				body: formData,
@@ -78,24 +117,11 @@ export function formSubmitPlugin(
 			const response = await request(action.endpoint, requestOptions);
 
 			if (!response.ok) {
-				let errorMessage = `HTTP ${response.status}: ${response.statusText}`;
-				const contentType = response.headers.get('content-type');
-
-				if (contentType?.includes('application/json')) {
-					try {
-						const errorData = await response.json();
-						const message = errorData.error || errorData.message;
-						if (typeof message === 'string' && message) {
-							errorMessage = message;
-						}
-					} catch (parseError) {
-						logger.warn('Failed to parse JSON error response', { error: loggableError(parseError) });
-					}
-				}
-				throw new Error(errorMessage);
+				serverMessage = errorMessageOf(await readResponseData(response));
+				throw new Error(serverMessage ?? `HTTP ${response.status}: ${response.statusText}`);
 			}
 
-			const responseData = await response.json();
+			const responseData = await readResponseData(response);
 
 			onSuccess(responseData, context);
 
@@ -107,14 +133,14 @@ export function formSubmitPlugin(
 				shouldContinue: true,
 			};
 		} catch (error) {
-			if (context.signal?.aborted && error instanceof Error && error.name === 'AbortError') throw error;
+			if (context.signal?.aborted && isAbortError(error)) throw error;
 			const err = error instanceof Error ? error : new Error('Submit failed');
 
 			onError(err, context);
 
 			return {
 				success: false,
-				error: action.errorMessage || err.message,
+				error: serverMessage ?? (action.errorMessage || err.message),
 				cause: error,
 				shouldContinue: false,
 			};

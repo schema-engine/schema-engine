@@ -10,7 +10,7 @@
  * (`/state-container`, `/recipes`, `/csrf`, `/server-errors`, `/browser`, `/testing`, `/agent-tool`).
  */
 
-export { autoSavePlugin } from './actions/plugins/auto-save.plugin.js';
+export { autoSavePlugin, getAutoSaveDraftStorageKey, loadDraft } from './actions/plugins/auto-save.plugin.js';
 export type { AutoSaveAction, AutoSavePluginConfig, AutoSaveStorage } from './actions/plugins/auto-save.plugin.js';
 export { formResetPlugin } from './actions/plugins/form-reset.plugin.js';
 export type { FormResetAction, FormResetPluginConfig } from './actions/plugins/form-reset.plugin.js';
@@ -24,7 +24,7 @@ export type { NotificationAction, NotificationPluginConfig } from './actions/plu
 export { NotificationActionRegistration } from './actions/plugins/notification.registration.js';
 export { FormActionTriggerSchema } from './actions/triggers.js';
 export type { FormActionTrigger } from './actions/triggers.js';
-export type { ActionExecutionResult, FormActionConfig } from './actions/types.js';
+export type { ActionExecutionResult, FormActionConfig, FormActionInput } from './actions/types.js';
 export type { DefaultValuesOf, ValuesOf } from './builder/form-values.js';
 export type {
 	ActionRegistrationConstraint,
@@ -42,6 +42,8 @@ export type {
 export type { FormActionContextFormState } from './engine/form-action-context.js';
 export type { FormEngine } from './engine/form-engine.js';
 export type { FormEngineRuntime } from './engine/form-engine.js';
+export type { FormConfigSchemaHoist } from './engine/schema-artifacts.js';
+export type { ValidateFormStrictOption, ValidateFormValuesOption } from './engine/form-engine.js';
 export type { FormStepState, StepNavigationMode } from './engine/step-machine.js';
 export type { SubmissionSchema, SubmissionSchemaConfig } from './engine/submission-schema.js';
 export {
@@ -77,6 +79,7 @@ export {
 	usesScalarArrayItem,
 } from './lib/field-scope.js';
 export type { FieldOverlay, FieldScope } from './lib/field-scope.js';
+export { formDataEntries } from './lib/form-data-entries.js';
 export type { FormFetch } from './lib/form-fetch.js';
 export { gridTrackItems } from './lib/grid-track-items.js';
 export { DEFAULT_WIZARD_RECIPE, assertFormEngine, getRenderableSteps, stepGrid } from './lib/form-view.js';
@@ -92,10 +95,21 @@ export type {
 	ValuesBrand,
 } from './lib/normalized-form-config.js';
 export { getValueAtPath, setValueAtPath } from './lib/path-values.js';
-export type { FormValidationIssue, FormValidationResult } from './lib/validate-form/issues.js';
+export type {
+	ConstraintSourceKind,
+	FormConfigIssue,
+	FormConfigIssueCode,
+	FormConfigIssueParams,
+	MaskDefinitionReason,
+	MaskPatternProblemParams,
+	FormValidationIssue,
+	FormValidationResult,
+} from './lib/validate-form/issues.js';
 export { FormValidationError } from './lib/validate-form/validation-error.js';
 export type { ActionRegistry, ElementRegistry, RecipeRegistry } from './registries/index.js';
 export { createFormRuntime, defaultNavigate } from './runtime/create-form-runtime.js';
+export { checkStartValues, collectStartValues } from './runtime/start-values.js';
+export type { DroppedDefault, StartValuesCheck, StartValuesConflict } from './runtime/start-values.js';
 export type { SubmissionActionResult } from './runtime/submission-lifecycle.js';
 export { isSubmissionBusy } from './runtime/types.js';
 export type {
@@ -136,13 +150,16 @@ export {
 	Ipv4RuleSchema,
 	Ipv6RuleSchema,
 	JwtRuleSchema,
+	MaxDateRuleSchema,
 	MaxItemsRuleSchema,
 	MaxLengthRuleSchema,
 	MaxRuleSchema,
+	MinDateRuleSchema,
 	MinItemsRuleSchema,
 	MinLengthRuleSchema,
 	MinRuleSchema,
 	PatternRuleSchema,
+	StepRuleSchema,
 	PhoneRuleSchema,
 	RelateRuleSchema,
 	RequiredRuleSchema,
@@ -167,9 +184,11 @@ export type {
 	Ipv4Rule,
 	Ipv6Rule,
 	JwtRule,
+	MaxDateRule,
 	MaxItemsRule,
 	MaxLengthRule,
 	MaxRule,
+	MinDateRule,
 	MinItemsRule,
 	MinLengthRule,
 	MinRule,
@@ -178,6 +197,7 @@ export type {
 	RelateRule,
 	RelationAssert,
 	RequiredRule,
+	StepRule,
 	TimeRule,
 	UlidRule,
 	UrlRule,
@@ -189,6 +209,7 @@ export type {
 	ValidationScope,
 } from './schemas/validation/types.js';
 export { createValidationContext, getValidationRulesForElement, isFieldRequired } from './schemas/validation/utils.js';
+export type { DerivedRule } from './schemas/validation/utils.js';
 export type { ValidationContextInput } from './schemas/validation/utils.js';
 export { createDefaultValidationRegistry, createValidationRegistry } from './schemas/validation/validation-registry.js';
 export type {
@@ -196,7 +217,7 @@ export type {
 	ValidationRegistry,
 	ValidationRegistryOptions,
 } from './schemas/validation/validation-registry.js';
-export type { BuilderActionBaseContext, BuilderActionRuntimeContext } from './types/actions.js';
+export type { BuilderActionBaseContext, BuilderActionRuntimeContext, FormActionField } from './types/actions.js';
 export { defineInput, defineStatic } from './types/define-element.js';
 export type { ElementRenderProps } from './types/define-element.js';
 export type { ElementMetadata } from './types/metadata.js';
@@ -209,6 +230,7 @@ export type {
 	ContainerKind,
 	ElementChildPaths,
 	ElementKind,
+	DerivedRules,
 	InputRegistration,
 	RecipeRegistration,
 	StaticRegistration,

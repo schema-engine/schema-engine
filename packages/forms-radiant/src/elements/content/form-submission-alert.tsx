@@ -1,11 +1,20 @@
 import { customElement, prop, RadiantElement, state } from '@ecopages/radiant';
+import { contextSelector } from '@ecopages/radiant/context';
 import { RuiAlert, RuiAlertIcon } from '@ecopages/radiant-ui/alert';
+import { FORM_ROOT, issueText } from '@schema-engine/forms/state-container';
+import { formInstanceContext, type FormInstanceContextValue } from '../../contexts/form-instance-context.js';
 import { mergeFieldGridHost } from '../../hooks/grid-styles.js';
 import type { JSX_PROPS, JsxRenderable } from '@ecopages/jsx';
 import type { SubmissionAlertProps } from './form-submission-alert.types.js';
 
 type AlertStatus = 'idle' | 'submitting' | 'success' | 'error';
 
+/**
+ * @remarks
+ * On an error it shows the text of each failure of the instance's submission (the form's `formatIssue` at
+ * `FORM_ROOT`, else the failure's `message`, such as the server's answer about the form), and `errorMessage`, else
+ * its default, where there is no such text: the texts the React registry alert shows, as a list only when there are several.
+ */
 @customElement('se-submission-alert')
 export class SeSubmissionAlert extends RadiantElement {
 	declare readonly [JSX_PROPS]?: { config: SubmissionAlertProps };
@@ -13,6 +22,9 @@ export class SeSubmissionAlert extends RadiantElement {
 	@prop({ type: Object }) config!: SubmissionAlertProps;
 
 	@state protected status: AlertStatus = 'idle';
+
+	@contextSelector({ context: formInstanceContext })
+	protected instance?: FormInstanceContextValue;
 	private dismissTimer?: ReturnType<typeof setTimeout>;
 
 	private setStatus(next: AlertStatus): void {
@@ -22,7 +34,7 @@ export class SeSubmissionAlert extends RadiantElement {
 			this.dismissTimer = undefined;
 		}
 		const config = this.config;
-		if (config?.autoDismiss && next !== 'idle') {
+		if (config?.autoDismiss && next === 'success') {
 			this.dismissTimer = setTimeout(() => {
 				this.status = 'idle';
 			}, config.autoDismiss);
@@ -89,10 +101,22 @@ export class SeSubmissionAlert extends RadiantElement {
 		}
 
 		if (this.status === 'error') {
+			const fallback = config.errorMessage || 'An error occurred during submission';
+			const texts = (this.instance?.submission.failures ?? []).map(
+				(failure) => issueText(failure, FORM_ROOT, this.instance?.formatIssue) ?? fallback,
+			);
 			return (
 				<RuiAlert variant="error" layout="inline">
 					<RuiAlertIcon variant="error" />
-					{config.errorMessage || 'An error occurred during submission'}
+					{texts.length > 1 ? (
+						<ul>
+							{texts.map((text) => (
+								<li>{text}</li>
+							))}
+						</ul>
+					) : (
+						(texts[0] ?? fallback)
+					)}
 				</RuiAlert>
 			);
 		}

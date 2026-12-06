@@ -25,9 +25,15 @@ import { createLayoutTheme } from '@/lib/layout-theme';
  * `inherit` are the rest. Each is emitted in every theme, because a stylesheet cannot know which documents will set
  * `span` or `autoFlow`, and the row cannot be dropped: the count must follow the template through the same gates, or
  * the clamp would switch at a different width than the tracks do.
+ *
+ * Moving the sheet into its cascade layer then added 167 raw bytes and took the gzipped size to 1784. The
+ * `@layer schema-engine{ }` block wraps the sheet, a rule gives a grid's children that are no item its default column,
+ * and `hidden` moved out of the item rule: its `display` chain, resets and gates are gone, and six range queries, one
+ * per slot, set `display: none` on the items whose class hides them there. Each is emitted in every theme: the layer is
+ * what lets a host rule win, and a stylesheet cannot know which documents set `hidden`.
  */
-const RAW_BUDGET_BYTES = 12_135;
-const GZIP_BUDGET_BYTES = 1_765;
+const RAW_BUDGET_BYTES = 12_302;
+const GZIP_BUDGET_BYTES = 1_800;
 
 describe('the default theme stylesheet size', () => {
 	const css = createLayoutTheme().css;

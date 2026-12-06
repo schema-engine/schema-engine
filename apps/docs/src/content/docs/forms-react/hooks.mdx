@@ -34,6 +34,8 @@ function ProgressBlock() {
 and returns the slot schema's output: `validateForm` already filled every
 default, so blocks need no fallbacks. It is available only inside a `ViewProvider` (from `@schema-engine/forms-react/primitives`) or a slot block rendered by a recipe.
 
+A child of `FormRenderer` renders after the fields, inside the form provider, so the form hooks and `useFormWizard()` work there (`useFormWizard().current` is the active step's id). It is inside the view context only when the form has a `view`: a form without one (a single-step form that names no recipe) has no view context, so `useViewContext()`, `useActiveStep()`, `useFormNavigation()` and `useViewConfig()` throw in its children; read the step with `useFormWizard()` there, or `useOptionalViewContext()` (`null` outside a view context) for a component that may sit in either.
+
 ## Form hooks
 
 Import the form hooks from `@schema-engine/forms-react/hooks`.
@@ -54,13 +56,44 @@ or a list of paths) and `useFieldArray` cover observation and array editing.
 
 `useFormField` binds a widget to one field. [Writing a widget](/docs/forms-react/widgets) has the full uncontrolled and controlled examples, what the form reads from a native control and how it reports the browser's validity. It has three forms:
 
-| Call                                         | Returns                                                                                                                                                                                                                                 |
-| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `useFormField(config)`                       | An uncontrolled field: the state (`error`, `warning`, `issue`, `invalid`, `isTouched`, `isDirty`, `isValidating`), `required`, `disabled`, `defaultValue`, and the props `fieldProps`, `labelProps`, `errorProps` and `containerStyles` |
-| `useFormField(config, { controlled: true })` | The same, plus `value`, `onChange(value)` and `onBlur()`. `fieldProps` has no change handler                                                                                                                                            |
-| `useFormField(path)`                         | The state and texts of a path alone (`FORM_ROOT`, from `@schema-engine/forms/state-container`, is the form), with no value. `useWatch(path)` reads the value                                                                            |
+| Call                                         | Returns                                                                                                                                                                                                                                               |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `useFormField(config)`                       | An uncontrolled field: the state (`error`, `warning`, `issue`, `invalid`, `isTouched`, `isDirty`, `isValidating`), `required`, `disabled`, `defaultValue`, and the props `fieldProps`, `focusProps`, `labelProps`, `errorProps` and `containerStyles` |
+| `useFormField(config, { controlled: true })` | The same without `defaultValue`, plus `value` and `onChange(value)`. `fieldProps` has no change handler                                                                                                                                               |
+| `useFormField(path)`                         | The state and texts of a path alone (`FORM_ROOT`, from `@schema-engine/forms/state-container`, is the form), with no value. `useWatch(path)` reads the value                                                                                          |
 
-`fieldProps` carries `ref`, `id`, `name`, `required`, `disabled`, `aria-*`, `onChange` and `onBlur`. A widget receives its configuration as props, so it takes the config itself: `function TextField(config: TextFieldConfig)`.
+`fieldProps` carries `ref`, `id`, `name`, `required`, `disabled`, `aria-*` and, uncontrolled, `onChange`. `focusProps` is `{ onFocus, onBlur }`, spread once per field on the element that holds the field's controls, never nested inside another field's: it reports one focus and one blur per visit to the field, whichever control inside it, or popup it renders, has focus. A window or tab focus loss is not a leave: tabbing away and back is one visit. A field that unmounts while the user is in it tells the form it was left. These are the visits that `field_focus` and `field_commit` [actions](/docs/forms/actions#form-triggers) answer. `useFormField(config, { onFocus, onBlur })` also calls your own handlers once per visit, and `{ focus }` is how the form moves focus into a field whose root takes none (`setFocus`, a failed submit or step, a new row). A widget receives its configuration as props, so it takes the config itself: `function TextField(config: TextFieldConfig)`.
+
+`focusProps` replaces the `onBlur` that `fieldProps` and `{ controlled: true }` returned in earlier releases. A field of one control spreads it on that control; a field of several inputs spreads it once on the element around them and keeps `fieldProps` on each input, so tabbing from one input to the next is not a blur:
+
+```tsx
+import * as z from 'zod/mini';
+import { BaseFieldSchema } from '@schema-engine/forms';
+import { useFormField } from '@schema-engine/forms-react/hooks';
+
+const RadioSchema = z.extend(BaseFieldSchema, {
+	$type: z.literal('radio'),
+	options: z.array(z.object({ value: z.string() })),
+});
+
+export function RadioField(config: z.output<typeof RadioSchema>) {
+	const { defaultValue, fieldProps, focusProps } = useFormField(config);
+	return (
+		<div role="radiogroup" aria-label={config.label} {...focusProps}>
+			{config.options.map(({ value }) => (
+				<input
+					key={value}
+					type="radio"
+					value={value}
+					{...fieldProps}
+					id={`${config.id}-${value}`}
+					defaultChecked={defaultValue === value}
+				/>
+			))}
+		</div>
+	);
+}
+```
 
 ## Engine hooks
 

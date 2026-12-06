@@ -1,33 +1,15 @@
 import * as z from 'zod/mini';
-import { asyncValidationCache } from './cache.js';
-import type { AsyncRule, ValidationContext } from '../types.js';
+import type { FormFetch } from '../../../lib/form-fetch.js';
+import { formDataEntries } from '../../../lib/form-data-entries.js';
+import { asyncRequestKey, asyncValidationCacheFor, type AsyncValidationRequest } from './cache.js';
+import { isOwnAsyncPayloadKey, type AsyncRule, type ValidationContext } from '../types.js';
 import { isEmpty } from '../empty.js';
 import { REPORTED_TEXT, ValidationSuperseded, ValidationUnavailable } from '../errors.js';
-
-/**
- * HTTP methods supported for async validation requests
- */
-export type AsyncValidationMethod = NonNullable<AsyncRule['method']>;
 
 /**
  * Expected response format for validation success determination
  */
 export type AsyncValidationResponse = NonNullable<AsyncRule['expectedResponse']>;
-
-/**
- * Cached validation result structure
- */
-interface CachedValidationResult {
-	valid: boolean;
-	message?: string;
-}
-
-/**
- * Cache TTL for an answer of the service; an outage is never cached
- */
-export const CACHE_TTL = {
-	DEFAULT: 5 * 60 * 1000,
-} as const;
 
 /**
  * Resolves dependency values through the field's validation context.
@@ -49,26 +31,23 @@ function resolveDependencies(dependencies: string[] | undefined, context: Valida
 }
 
 /**
- * Creates the validation request payload with value, dependencies, and extra payload.
+ * The request payload: the field's `value`, the resolved `dependsOn` and the rule's `extraPayload`.
+ *
+ * @remarks
+ * `value` and `dependsOn` are the rule's own, so an `extraPayload` key that names them, or a dotted name under them
+ * (keys `validateForm` already refuses), is dropped rather than replacing them. `dependsOn` is absent with no
+ * dependency value.
  */
 function createValidationPayload(
 	value: unknown,
 	dependsOn: Record<string, unknown>,
-	extraPayload?: Record<string, unknown>,
+	extraPayload: Record<string, unknown> = {},
 ): Record<string, unknown> {
-	const payload: Record<string, unknown> = {
+	return {
 		value,
+		...(Object.keys(dependsOn).length > 0 && { dependsOn }),
+		...Object.fromEntries(Object.entries(extraPayload).filter(([key]) => !isOwnAsyncPayloadKey(key))),
 	};
-
-	if (Object.keys(dependsOn).length > 0) {
-		payload.dependsOn = dependsOn;
-	}
-
-	if (extraPayload) {
-		Object.assign(payload, extraPayload);
-	}
-
-	return payload;
 }
 
 /** Whether two answers hold the same data, whatever the order of their keys. */
@@ -130,8 +109,57 @@ function handleValidationFailure(ctx: z.core.$RefinementCtx, text: string | unde
 }
 
 /**
+ * `url` with `body`, the JSON payload, set in its query as the entries of {@link formDataEntries}, the form's one
+ * wire format, as the `submit` action sends them. The payload owns the names of its keys: a parameter the URL
+ * already has under a payload key, or a dotted name under one, is replaced, even when that key sends nothing.
+ *
+ * @remarks
+ * The entries come from the parsed JSON body, so the query holds what the body would: a `Date` is its ISO text, and
+ * a `File` and an `undefined` send nothing; the string filter only narrows the entry type, as no `Blob` survives the
+ * round trip. The URL is split by hand rather than parsed with `URL`, which needs a base and would rewrite a
+ * path-relative URL: the path stays as authored, for `fetch` to resolve, while the query the URL already has is
+ * re-serialized by `URLSearchParams`. The fragment is dropped, as `fetch` never sends it.
+ */
+function withQuery(url: string, body: string): string {
+	const [target] = url.split('#', 1);
+	const queryAt = target.indexOf('?');
+	const params = new URLSearchParams(queryAt === -1 ? '' : target.slice(queryAt + 1));
+	const payload = JSON.parse(body) as Record<string, unknown>;
+	const keys = Object.keys(payload);
+	for (const name of new Set(params.keys())) {
+		if (keys.some((key) => name === key || name.startsWith(`${key}.`))) params.delete(name);
+	}
+	for (const [name, text] of formDataEntries(payload)) if (typeof text === 'string') params.append(name, text);
+	return `${queryAt === -1 ? target : target.slice(0, queryAt)}?${params}`;
+}
+
+/**
+ * Sends `request` through `fetch` and returns the endpoint's answer: a GET carries the payload in the URL's
+ * query, any other method as a JSON body. A failed request, a non-ok status or a non-JSON body throws
+ * `ValidationUnavailable`.
+ */
+async function fetchAnswer(fetch: FormFetch, { method, url, headers, payload }: AsyncValidationRequest) {
+	try {
+		const body = JSON.stringify(payload);
+		const response =
+			method === 'GET'
+				? await fetch(withQuery(url, body), { method, headers })
+				: await fetch(url, { method, headers: { 'Content-Type': 'application/json', ...headers }, body });
+		if (!response.ok) throw new Error(`HTTP ${response.status}`);
+		return (await response.json()) as unknown;
+	} catch (cause) {
+		throw new ValidationUnavailable({ cause });
+	}
+}
+
+/**
  * Creates a Zod Mini async validation handler for server-side validation.
- * Includes debouncing, dependency resolution, and performance optimizations.
+ *
+ * @remarks
+ * A debounced request replaced by one of the same value shares that request's answer, which each rule reads by
+ * its own options, as it does a cached one. An answer is cached only once the rule that requested it could read
+ * it, so an outage or no answer for that rule is never cached; a rule that cannot read another rule's cached
+ * answer reports it unavailable until that answer expires.
  */
 export function createAsyncValidationHandler(rule: AsyncRule, context: ValidationContext) {
 	return z.unknown().check(
@@ -158,75 +186,32 @@ export function createAsyncValidationHandler(rule: AsyncRule, context: Validatio
 			}
 
 			const payload = createValidationPayload(value, dependsOn, rule.extraPayload);
-
-			/** Check cache first to avoid unnecessary delays for cached results */
-			if (!rule.disableCache) {
-				const cachedResult = asyncValidationCache.get(rule.url, payload) as CachedValidationResult | null;
-				if (cachedResult !== null) {
-					if (!cachedResult.valid) {
-						handleValidationFailure(ctx, cachedResult.message);
-					}
-					return;
-				}
-			}
-
-			/**
-			 * Create unique debounce key excluding the changing value to ensure proper debouncing.
-			 */
-			const stablePayload = { dependsOn, ...rule.extraPayload };
-			const debounceKey = `async-validation:${context.fieldPath}:${rule.url}:${JSON.stringify(stablePayload)}`;
-
-			/** Core validation function that performs the HTTP request and processes the response */
-			const performValidation = async (): Promise<CachedValidationResult> => {
-				const method = rule.method ?? 'POST';
-				const hasBody = method !== 'GET';
-				let data: unknown;
-				try {
-					const response = await context.fetch(rule.url, {
-						method,
-						headers: {
-							...(hasBody ? { 'Content-Type': 'application/json' } : {}),
-							...rule.headers,
-						},
-						...(hasBody ? { body: JSON.stringify(payload) } : {}),
-					});
-					if (!response.ok) throw new Error(`HTTP ${response.status}`);
-					data = await response.json();
-				} catch (cause) {
-					throw new ValidationUnavailable({ cause });
-				}
-
-				const isValid = isValidationSuccessful(data, rule.expectedResponse);
-				const cacheResult: CachedValidationResult = {
-					valid: isValid,
-					message: isValid ? undefined : getErrorMessage(data, rule.message),
-				};
-
-				if (!rule.disableCache) {
-					asyncValidationCache.set(rule.url, payload, cacheResult, rule.cacheTTL);
-				}
-
-				return cacheResult;
+			const request: AsyncValidationRequest = {
+				method: rule.method ?? 'POST',
+				url: rule.url,
+				headers: rule.headers,
+				payload,
 			};
+			const cache = rule.disableCache ? undefined : asyncValidationCacheFor(context.fetch);
 
-			/** Execute validation with optional debouncing based on rule configuration */
-			let result: CachedValidationResult;
-			if (rule.debounce && rule.debounce > 0) {
+			const requestAnswer = async (): Promise<unknown> => {
+				if (!rule.debounce || rule.debounce <= 0) return fetchAnswer(context.fetch, request);
+				const stablePayload = createValidationPayload(undefined, dependsOn, rule.extraPayload);
 				const outcome = await context.debounceScope.debounce(
-					performValidation,
+					() => fetchAnswer(context.fetch, request),
 					rule.debounce,
-					debounceKey,
+					`async-validation:${context.fieldPath}:${asyncRequestKey({ ...request, payload: stablePayload })}`,
 					JSON.stringify(value),
 				);
 				if (outcome.status !== 'completed') throw new ValidationSuperseded();
-				result = outcome.value;
-			} else {
-				result = await performValidation();
-			}
+				return outcome.value;
+			};
 
-			if (!result.valid) {
-				handleValidationFailure(ctx, result.message);
-			}
+			const cached = cache?.get(request, rule.cacheTTL);
+			const answer = cached === undefined ? await requestAnswer() : cached;
+			const valid = isValidationSuccessful(answer, rule.expectedResponse);
+			if (cached === undefined) cache?.set(request, answer, rule.cacheTTL);
+			if (!valid) handleValidationFailure(ctx, getErrorMessage(answer, rule.message));
 		}),
 	);
 }

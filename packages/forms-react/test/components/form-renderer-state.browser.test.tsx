@@ -35,6 +35,14 @@ function createEngine(onAction?: () => void) {
 	});
 }
 
+const field = (name: string, label: string, extra: { defaultValue?: string } = {}) => ({
+	$type: 'input' as const,
+	id: name,
+	name,
+	label,
+	...extra,
+});
+
 describe('FormRenderer state boundaries', () => {
 	test('resetting a React form clears a field with no configured default', async () => {
 		const engine = createFormEngine({
@@ -136,9 +144,9 @@ describe('FormRenderer state boundaries', () => {
 			<FormRenderer config={firstConfig} defaultValues={{ first: 'old default' }} engine={engine} />,
 		);
 
-		await userEvent.click(screen.getByRole('button', { name: 'Go to next step' }));
+		await userEvent.click(screen.getByRole('button', { name: 'Next' }));
 		await waitFor(() => expect(screen.getByText('Step 2 of 3')).toBeInTheDocument());
-		await userEvent.click(screen.getByRole('button', { name: 'Go to next step' }));
+		await userEvent.click(screen.getByRole('button', { name: 'Next' }));
 		await waitFor(() => expect(screen.getByText('Step 3 of 3')).toBeInTheDocument());
 
 		view.rerender(<FormRenderer config={secondConfig} defaultValues={{ first: 'new default' }} engine={engine} />);
@@ -147,6 +155,38 @@ describe('FormRenderer state boundaries', () => {
 			expect(screen.getByText('Step 1 of 2')).toBeInTheDocument();
 			expect(screen.getByRole('textbox', { name: 'First' })).toHaveValue('new default');
 		});
+	});
+
+	test('a new config keeps a typed value, drops a removed field and starts a new one from its default', async () => {
+		const engine = createEngine();
+		const define = (elements: ReturnType<typeof field>[]) =>
+			engine.defineForm({ id: 'live-edit', steps: [{ id: 'main', title: 'Main', elements }] });
+		const onChange = vi.fn();
+		const view = render(
+			<FormRenderer
+				config={define([field('name', 'Name'), field('note', 'Note')])}
+				engine={engine}
+				onChange={onChange}
+			/>,
+		);
+		await userEvent.fill(screen.getByRole('textbox', { name: 'Name' }), 'Ada');
+		await userEvent.fill(screen.getByRole('textbox', { name: 'Note' }), 'Removed soon');
+
+		view.rerender(
+			<FormRenderer
+				config={define([
+					field('name', 'Full name'),
+					field('email', 'Email', { defaultValue: 'ada@example.com' }),
+				])}
+				engine={engine}
+				onChange={onChange}
+			/>,
+		);
+
+		await waitFor(() => expect(screen.getByRole('textbox', { name: 'Full name' })).toHaveValue('Ada'));
+		expect(screen.queryByRole('textbox', { name: 'Note' })).not.toBeInTheDocument();
+		expect(screen.getByRole('textbox', { name: 'Email' })).toHaveValue('ada@example.com');
+		expect(onChange).toHaveBeenLastCalledWith({ name: 'Ada', email: 'ada@example.com' });
 	});
 
 	test('parent renders do not emit form changes or form_change actions', async () => {
@@ -193,5 +233,30 @@ describe('FormRenderer state boundaries', () => {
 		await waitFor(() => expect(screen.getByLabelText('Parent renders')).toHaveTextContent('1'));
 		expect(onChange).toHaveBeenCalledTimes(onChangeCalls);
 		expect(action).toHaveBeenCalledTimes(actionCalls);
+	});
+
+	test('switching themeStyle drops the stylesheet and keeps the form, its inputs and what was typed', async () => {
+		const engine = createEngine();
+		const config = engine.defineForm({
+			id: 'theme-style',
+			steps: [
+				{
+					id: 'main',
+					title: 'Main',
+					elements: [{ $type: 'input', id: 'full-name', name: 'fullName', label: 'Full name' }],
+				},
+			],
+		});
+		const page = (themeStyle: boolean) => <FormRenderer engine={engine} config={config} themeStyle={themeStyle} />;
+		const { container, rerender } = render(page(true));
+		const input = screen.getByLabelText('Full name');
+		expect(container.querySelectorAll('style[data-se-theme-css]')).toHaveLength(1);
+		await userEvent.type(input, 'Grace');
+
+		rerender(page(false));
+
+		expect(container.querySelectorAll('style[data-se-theme-css]')).toHaveLength(0);
+		expect(screen.getByLabelText('Full name')).toBe(input);
+		expect(input).toHaveValue('Grace');
 	});
 });

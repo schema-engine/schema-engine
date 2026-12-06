@@ -30,6 +30,7 @@ export function createMockBuilderContext<TConfig = unknown>(
 		formData: { field1: 'value1' },
 		metadata: {
 			stepStartTime: Date.now(),
+			stepTime: 500,
 			totalFormTime: 1000,
 			userInteractions: 5,
 		},
@@ -170,7 +171,7 @@ export function createMockFetch(responses: Record<string, any> = {}, shouldFail 
 					},
 				},
 				json: () => Promise.resolve({ error: 'Server error' }),
-				text: () => Promise.resolve('Server error'),
+				text: () => Promise.resolve(JSON.stringify({ error: 'Server error' })),
 			});
 		}
 
@@ -180,7 +181,7 @@ export function createMockFetch(responses: Record<string, any> = {}, shouldFail 
 			status: response.status ?? 200,
 			statusText: response.statusText ?? 'OK',
 			json: () => Promise.resolve(response.data || {}),
-			text: () => Promise.resolve(response.text || ''),
+			text: () => Promise.resolve(JSON.stringify(response.data || {})),
 			headers: {
 				get: (name: string) => {
 					if (name.toLowerCase() === 'content-type') return 'application/json';

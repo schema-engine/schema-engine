@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { Check, X } from 'lucide-react';
+import { Text } from 'react-aria-components';
 import { FieldGroup } from '@/components/ui/schema-engine/components/field';
 import { combineHandlers, fieldText, useFormField } from '@schema-engine/forms-react/hooks';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -9,14 +10,21 @@ function optionKey(option: SelectOption) {
 	return String(option.value);
 }
 
+/** The value of the option a key stands for, as the option declares it: a number stays a number. */
+function optionValueOf(options: readonly SelectOption[], key: string) {
+	return options.find((option) => optionKey(option) === key)?.value ?? key;
+}
+
 export function FormSelect({
 	onChange: propsOnChange,
 	onBlur: propsOnBlur,
 	onFocus: propsOnFocus,
 	...config
 }: SelectFieldProps) {
-	const { value, error, onChange, onBlur, fieldProps, required, containerStyles } = useFormField(config, {
+	const { focusProps, value, error, onChange, fieldProps, required, containerStyles } = useFormField(config, {
 		controlled: true,
+		onFocus: propsOnFocus,
+		onBlur: propsOnBlur,
 	});
 	const isMultiple = Boolean(config.multiple);
 	const [open, setOpen] = React.useState(false);
@@ -25,9 +33,10 @@ export function FormSelect({
 	const selectedValues = isMultiple ? (Array.isArray(value) ? value : []).map(String) : [];
 	const selectedOptions = config.options.filter((option) => selectedValues.includes(optionKey(option)));
 	const selectValue = fieldText(value);
+	const selectedLabel = config.options.find((option) => optionKey(option) === selectValue)?.label;
 
 	const commitMultiple = (next: string[]) => {
-		combineHandlers(onChange, propsOnChange)(next);
+		combineHandlers(onChange, propsOnChange)(next.map((key) => optionValueOf(config.options, key)));
 	};
 
 	const toggleValue = (nextValue: string) => {
@@ -37,6 +46,7 @@ export function FormSelect({
 
 	return (
 		<FieldGroup
+			focusProps={focusProps}
 			label={config.label || config.name}
 			htmlFor={config.id}
 			hiddenLabel={!config.label}
@@ -66,7 +76,7 @@ export function FormSelect({
 						});
 						return;
 					}
-					combineHandlers(onChange, propsOnChange)(String(key ?? ''));
+					combineHandlers(onChange, propsOnChange)(optionValueOf(config.options, String(key ?? '')));
 				}}
 				isDisabled={fieldProps.disabled}
 			>
@@ -74,8 +84,6 @@ export function FormSelect({
 					data-se-control={isMultiple ? undefined : ''}
 					{...fieldProps}
 					className={isMultiple ? 'h-auto min-h-8 w-full' : undefined}
-					onBlur={combineHandlers(onBlur, propsOnBlur)}
-					onFocus={propsOnFocus}
 				>
 					{isMultiple ? (
 						selectedOptions.length > 0 ? (
@@ -112,17 +120,30 @@ export function FormSelect({
 							<span className="text-muted-foreground">{config.placeholder || 'Select options'}</span>
 						)
 					) : (
-						<SelectValue placeholder={config.placeholder} />
+						<SelectValue placeholder={config.placeholder}>
+							{({ isPlaceholder, defaultChildren }) => (isPlaceholder ? defaultChildren : selectedLabel)}
+						</SelectValue>
 					)}
 				</SelectTrigger>
 				<SelectContent>
 					{config.options.map((option) => {
 						const key = optionKey(option);
 						const isSelected = selectedValues.includes(key);
+						const text = (
+							<span className="grid">
+								<Text slot="label">{option.label}</Text>
+								{option.description ? (
+									<Text slot="description" className="text-muted-foreground text-xs">
+										{option.description}
+									</Text>
+								) : null}
+							</span>
+						);
 						return (
 							<SelectItem
 								key={key}
 								id={key}
+								textValue={option.label}
 								isDisabled={option.disabled}
 								className={isMultiple ? 'pr-2 [&_.absolute]:hidden' : undefined}
 							>
@@ -138,10 +159,10 @@ export function FormSelect({
 										>
 											{isSelected ? <Check className="size-2.5" /> : null}
 										</span>
-										{option.label}
+										{text}
 									</span>
 								) : (
-									option.label
+									text
 								)}
 							</SelectItem>
 						);

@@ -21,10 +21,10 @@ const contacts = engine.validateElement({
 });
 
 function Row({ path }: { path: string }) {
-	const { defaultValue, error, fieldProps } = useFormField({ $type: 'input', name: path, id: path });
+	const { defaultValue, error, fieldProps, focusProps } = useFormField({ $type: 'input', name: path, id: path });
 	return (
 		<>
-			<input {...fieldProps} aria-label={path} defaultValue={fieldText(defaultValue)} />
+			<input {...fieldProps} {...focusProps} aria-label={path} defaultValue={fieldText(defaultValue)} />
 			<output data-testid={`${path}-error`}>{error ?? ''}</output>
 		</>
 	);
@@ -135,6 +135,19 @@ describe('useFieldArray', () => {
 		screen.getByRole('textbox', { name: 'tags.1' }).focus();
 		act(() => array().insert(99, ''));
 		expect(screen.getByRole('textbox', { name: 'tags.1' })).toHaveFocus();
+	});
+
+	test('reports the focus it moves into an added row as the focus of the program', () => {
+		const { container, array } = mount({ tags: ['', 'b'] });
+		const sources: string[] = [];
+		container.subscribeFieldEvents((event) => {
+			if (event.type === 'focus') sources.push(`${event.path}:${event.source}`);
+		});
+
+		act(() => array().append(''));
+		screen.getByRole('textbox', { name: 'tags.0' }).focus();
+
+		expect(sources).toEqual(['tags.2:program', 'tags.0:user']);
 	});
 
 	test('returns the same object until the rows change', () => {

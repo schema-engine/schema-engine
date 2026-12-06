@@ -1,6 +1,5 @@
 import { loggableError, logger } from '../../lib/logger.js';
-import { getAutoSaveDraftStorageKey } from '../../actions/plugins/auto-save.plugin.js';
-import { clearTrackedAutoSaveDrafts, createLocalStorageAutoSaveStorage } from './auto-save-storage.js';
+import { clearTrackedAutoSaveDrafts } from './auto-save-storage.js';
 
 const consentKey = 'gdpr_consent_form_autosave';
 const consentVersion = '1.0';
@@ -24,9 +23,6 @@ export interface GDPRConsentTool {
 	grantConsent: () => void;
 	revokeConsent: () => void;
 	needsConsentUpdate: () => boolean;
-	saveDraft: (formId: string, data: Record<string, unknown>) => boolean;
-	loadDraft: (formId: string) => Record<string, unknown> | null;
-	clearDraft: (formId: string) => void;
 }
 
 function browserLocalStorage(): BrowserStorage | undefined {
@@ -51,16 +47,14 @@ function isConsentStatus(value: unknown): value is GDPRConsentStatus {
 }
 
 /**
- * Creates consent and draft tools backed by browser storage.
+ * Creates a consent store backed by browser storage.
  *
  * @remarks Supplying a storage adapter keeps consent behavior testable without
- * a browser and lets hosts provide an isolated storage instance. Drafts go
- * through the same tracked adapter as the auto-save action, so revoking consent
- * clears both.
+ * a browser and lets hosts provide an isolated storage instance. Revoking consent
+ * also removes the drafts the auto-save adapters over the same storage wrote,
+ * after any save of theirs still writing.
  */
 export function createGDPRConsent(storage: BrowserStorage | undefined = browserLocalStorage()): GDPRConsentTool {
-	const drafts = storage ? createLocalStorageAutoSaveStorage(storage) : undefined;
-
 	const isLocalStorageAvailable = (): boolean => {
 		if (!storage) return false;
 
@@ -122,39 +116,6 @@ export function createGDPRConsent(storage: BrowserStorage | undefined = browserL
 
 	const needsConsentUpdate = (): boolean => getConsent()?.version !== consentVersion;
 
-	const saveDraft = (formId: string, data: Record<string, unknown>): boolean => {
-		if (!hasConsent()) return false;
-		if (!isLocalStorageAvailable()) return false;
-
-		try {
-			drafts?.save(getAutoSaveDraftStorageKey(formId), data);
-			return true;
-		} catch (error) {
-			logger.error('Failed to save form draft', { formId, error: loggableError(error) });
-			return false;
-		}
-	};
-
-	const loadDraft = (formId: string): Record<string, unknown> | null => {
-		if (!hasConsent() || !drafts) return null;
-
-		try {
-			const draft = drafts.load(getAutoSaveDraftStorageKey(formId));
-			return isRecord(draft) ? draft : null;
-		} catch (error) {
-			logger.error('Failed to load form draft', { formId, error: loggableError(error) });
-			return null;
-		}
-	};
-
-	const clearDraft = (formId: string): void => {
-		try {
-			drafts?.remove(getAutoSaveDraftStorageKey(formId));
-		} catch (error) {
-			logger.error('Failed to clear form draft', { formId, error: loggableError(error) });
-		}
-	};
-
 	return {
 		isLocalStorageAvailable,
 		getConsent,
@@ -162,11 +123,8 @@ export function createGDPRConsent(storage: BrowserStorage | undefined = browserL
 		grantConsent,
 		revokeConsent,
 		needsConsentUpdate,
-		saveDraft,
-		loadDraft,
-		clearDraft,
 	};
 }
 
-/** Consent and draft tools backed by the browser's `localStorage`. */
+/** Consent store backed by the browser's `localStorage`. */
 export const GDPRConsent: GDPRConsentTool = createGDPRConsent();

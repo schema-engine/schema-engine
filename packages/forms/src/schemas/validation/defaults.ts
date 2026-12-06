@@ -11,6 +11,7 @@ import type {
 	PhoneRule,
 	MinRule,
 	MaxRule,
+	StepRule,
 	MinItemsRule,
 	MaxItemsRule,
 	Ipv4Rule,
@@ -46,6 +47,7 @@ import {
 	MaxItemsRuleSchema,
 	MaxLengthRuleSchema,
 	MaxRuleSchema,
+	StepRuleSchema,
 	MinItemsRuleSchema,
 	MinLengthRuleSchema,
 	MinRuleSchema,
@@ -59,7 +61,9 @@ import {
 } from './types.js';
 import { createAsyncValidationHandler } from './async/handler.js';
 import { relateValidation } from './relations.js';
-import { isEmpty } from './empty.js';
+import { maxDateValidation, minDateValidation } from './date-bounds.js';
+import { isBlank, trimInvisible } from './empty.js';
+import { isOnStep } from '../../lib/number-step.js';
 
 /** The options that are set, or `undefined` when none is. */
 function definedParams(options: Record<string, unknown>): Record<string, unknown> | undefined {
@@ -102,9 +106,9 @@ export const defaultValidations: readonly AnyValidationRegistration[] = [
 		schema: RequiredRuleSchema,
 		metadata: { name: 'Required', description: 'The field must have a value.' },
 		category: 'generic',
-		handler: (rule: RequiredRule) =>
+		handler: (rule: RequiredRule, context: ValidationContext) =>
 			z.unknown().check(
-				z.refine((val) => !isEmpty(val), {
+				z.refine((val) => !isBlank(val, context.falseIsUnanswered), {
 					message: rule.message,
 				}),
 			),
@@ -112,18 +116,40 @@ export const defaultValidations: readonly AnyValidationRegistration[] = [
 	{
 		$type: 'minLength',
 		schema: MinLengthRuleSchema,
-		metadata: { name: 'Minimum length', description: 'The text has at least `value` characters.' },
+		metadata: {
+			name: 'Minimum length',
+			description:
+				'The text has at least `value` characters, counted without the whitespace and invisible characters at either end when `trim` is set.',
+		},
 		category: 'string',
-		params: (rule: MinLengthRule) => ({ minLength: rule.value }),
-		handler: (rule: MinLengthRule) => z.string().check(z.minLength(rule.value, rule.message)),
+		params: (rule: MinLengthRule) => definedParams({ minLength: rule.value, trim: rule.trim }),
+		handler: (rule: MinLengthRule) =>
+			z
+				.string()
+				.check(
+					rule.trim
+						? z.refine((value) => trimInvisible(value).length >= rule.value, rule.message)
+						: z.minLength(rule.value, rule.message),
+				),
 	},
 	{
 		$type: 'maxLength',
 		schema: MaxLengthRuleSchema,
-		metadata: { name: 'Maximum length', description: 'The text has at most `value` characters.' },
+		metadata: {
+			name: 'Maximum length',
+			description:
+				'The text has at most `value` characters, counted without the whitespace and invisible characters at either end when `trim` is set.',
+		},
 		category: 'string',
-		params: (rule: MaxLengthRule) => ({ maxLength: rule.value }),
-		handler: (rule: MaxLengthRule) => z.string().check(z.maxLength(rule.value, rule.message)),
+		params: (rule: MaxLengthRule) => definedParams({ maxLength: rule.value, trim: rule.trim }),
+		handler: (rule: MaxLengthRule) =>
+			z
+				.string()
+				.check(
+					rule.trim
+						? z.refine((value) => trimInvisible(value).length <= rule.value, rule.message)
+						: z.maxLength(rule.value, rule.message),
+				),
 	},
 	{
 		$type: 'email',
@@ -219,6 +245,18 @@ export const defaultValidations: readonly AnyValidationRegistration[] = [
 		handler: (rule: MaxRule) => z.number().check(z.lte(rule.value, rule.message)),
 	},
 	{
+		$type: 'step',
+		schema: StepRuleSchema,
+		metadata: {
+			name: 'Step',
+			description: 'The number is a whole number of `value` steps from `base` (0 when absent).',
+		},
+		category: 'number',
+		params: (rule: StepRule) => ({ step: rule.value, base: rule.base ?? 0 }),
+		handler: (rule: StepRule) =>
+			z.number().check(z.refine((value: number) => isOnStep(value, rule.value, rule.base ?? 0), rule.message)),
+	},
+	{
 		$type: 'minItems',
 		schema: MinItemsRuleSchema,
 		metadata: { name: 'Minimum items', description: 'The list has at least `value` items.' },
@@ -229,10 +267,13 @@ export const defaultValidations: readonly AnyValidationRegistration[] = [
 	{
 		$type: 'maxItems',
 		schema: MaxItemsRuleSchema,
-		metadata: { name: 'Maximum items', description: 'The list has at most `value` items.' },
+		metadata: {
+			name: 'Maximum items',
+			description: 'The list has at most `value` items, or has no value.',
+		},
 		category: 'array',
 		params: (rule: MaxItemsRule) => ({ maxItems: rule.value }),
-		handler: (rule: MaxItemsRule) => z.array(z.unknown()).check(z.maxLength(rule.value, rule.message)),
+		handler: (rule: MaxItemsRule) => z.nullish(z.array(z.unknown()).check(z.maxLength(rule.value, rule.message))),
 	},
 	{
 		$type: 'jwt',
@@ -311,6 +352,10 @@ export const defaultValidations: readonly AnyValidationRegistration[] = [
 		category: 'date',
 		handler: (rule: DateRule) => z.iso.date({ error: rule.message }),
 	},
+
+	minDateValidation,
+
+	maxDateValidation,
 
 	{
 		$type: 'time',

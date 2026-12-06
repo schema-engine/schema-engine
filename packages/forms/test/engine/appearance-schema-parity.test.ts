@@ -172,7 +172,7 @@ describe('the JSON Schema and validation accept the same appearance picks', () =
 			steps: Array.from({ length: steps }, (_, index) => ({
 				id: `s${index}`,
 				title: 'S',
-				elements: [{ $type: 'plain', id: 'a', name: 'a' }],
+				elements: [{ $type: 'plain', id: `a${index}`, name: 'a' }],
 			})),
 			view: { $type: recipe.$type, [slot]: { appearance } },
 		});

@@ -9,10 +9,11 @@ import type { FieldArrayCommands } from './field-array.js';
  * The container owns the nested value tree, field state (errors, touched, dirty), field-array row ids and
  * the atomic updates that keep them consistent. A path is a plain dotted path with the row index in it
  * (`contacts.1.email`) wherever the API takes one, and {@link FORM_ROOT} names the form itself. It holds
- * no submission state (`isSubmitting`, `submitCount`, a submit guard): the runtime owns those. Focus,
+ * no submission state (`isSubmitting`, `submitCount`, a submit guard): the runtime owns those. Moving focus,
  * native controls and native submit belong to the host, and there is no control registration: a host
- * bridges a control into the container with {@link FormStateContainer.setValue} and
- * {@link FormStateContainer.blur}, reports the control's native validity with
+ * bridges a control into the container with {@link FormStateContainer.setValue},
+ * {@link FormStateContainer.focus} and {@link FormStateContainer.blur} (the container keeps which field is in
+ * focus and publishes its visits through {@link FormStateContainer.subscribeFieldEvents}), reports the control's native validity with
  * {@link FormStateContainer.reportNative}, and submits with {@link FormStateContainer.submit}, whose result
  * carries the way to hand back the server's answer.
  *
@@ -164,14 +165,27 @@ export type FormValidateResult =
  *
  * @remarks
  * `'passed'`: the scope was current and nothing blocks; `values` are exactly the values that passed, frozen,
- * nested like `snapshot.values`, without the paths that took no part and with the config's `payload`. An
- * edit during the check followed by a retry that passes leaves the edit in them. `setServerErrors` hands back
- * the server's answer to that submission. `'invalid'`: the scope was current and an error blocks, so show the
+ * nested like `snapshot.values`, without the paths that took no part and the keys no field that holds a value
+ * declares (a static element's name too), and with the config's `payload`. They are plain objects with
+ * `Object.prototype`, like `snapshot.values`: test a key with `Object.hasOwn`, since `in` also finds
+ * `Object.prototype`'s members. An edit during the check followed by a retry that passes leaves the edit in them. `setServerErrors` hands back
+ * the server's answer to that submission. `'invalid'`: the scope was current and an error blocks, or a strict
+ * submission refused a key (`refused`), so show the
  * errors and focus. `'overtaken'`: an edit, a row move, a reset, a later submission or a superseded check outran
  * it, so there is no verdict on anything: ask again, and do not show errors the user did not cause.
  */
 export type FormSubmitResult =
-	| Exclude<FormValidateResult, { readonly outcome: 'passed' }>
+	| { readonly outcome: 'overtaken' }
+	| {
+			readonly outcome: 'invalid';
+			/**
+			 * Each key a strict submission refused: those with a reserved segment first, then the others in the order of the
+			 * values, and none below another; present only for `submit({ strict: true })`.
+			 *
+			 * @remarks Empty when only the fields' own errors block: those are in `snapshot.errors`, as for any submission.
+			 */
+			readonly refused?: readonly FormValueRefusal[];
+	  }
 	| {
 			readonly outcome: 'passed';
 			readonly values: Readonly<Record<string, unknown>>;
@@ -181,7 +195,7 @@ export type FormSubmitResult =
 			 * @remarks
 			 * Each path takes one issue or a list, and {@link FORM_ROOT} stands for the form. Throws for a path with
 			 * a reserved `__` segment other than `FORM_ROOT`, and for a path that names a row the submitted values
-			 * did not have. Paths are as they are in `values`: an index counts only the rows that took part, and the container maps it to the form's row (so with the middle one of three rows left out, `rows.1` is the third row). An error for `contacts.0.email` lands
+			 * did not have, with a `FormPathError`. Paths are as they are in `values`: an index counts only the rows that took part, and the container maps it to the form's row (so with the middle one of three rows left out, `rows.1` is the third row). An error for `contacts.0.email` lands
 			 * on that row wherever it is now, and is dropped when the row is gone. A path no field declares cannot be
 			 * shown at a field, so its issues move to `FORM_ROOT`, keeping their type, params and message. An error is applied only when its
 			 * target, and every value its rules read, are unchanged since the submission, and only while this is the
@@ -189,6 +203,75 @@ export type FormSubmitResult =
 			 * when its path, or a path its rules read, is edited.
 			 */
 			readonly setServerErrors: (errors: FormStateErrorsInput) => void;
+	  };
+
+/**
+ * Why the container did not take a key of a whole tree of values, or a strict submission refused it.
+ *
+ * @remarks
+ * `'reserved-segment'`: a segment of the key is reserved, so it was never written. The others are refused by
+ * `submit({ strict: true })`: `'payload'`, a top-level key the config's `payload` replaces; `'undeclared'`, a key no
+ * field that holds a value declares (a static element's name too); `'excluded'`, a value at a path that takes no part
+ * (a hidden or disabled field, a field of a skipped step, and what is inside them).
+ */
+export type FormValueRefusalReason = 'reserved-segment' | 'payload' | 'undeclared' | 'excluded';
+
+/**
+ * A key of a whole tree of values that the container did not take, and why.
+ *
+ * @remarks `path` is the dotted path of the key in that tree, with the row index in it (`contacts.0.__x`).
+ */
+export interface FormValueRefusal {
+	readonly path: string;
+	readonly reason: FormValueRefusalReason;
+}
+
+/** How {@link FormStateContainer.submit} reads what it submits. */
+export interface FormSubmitOptions {
+	/**
+	 * Refuse what the submitted values would not carry as given, instead of dropping it.
+	 *
+	 * @remarks
+	 * The submission is `'invalid'` with one {@link FormValueRefusal} for each key a passed submission would leave out
+	 * or replace: a key no field declares, a value at a path that takes no part, a top-level key the `payload`
+	 * replaces, and, with `values`, a key with a reserved segment. The fields are validated all the same, so their
+	 * errors are in the snapshot. It compares the values the container holds, defaults included, so a server that
+	 * checks a posted body passes it as `values`. It does not check that a value is the kind its field declares: that
+	 * is the submission schema's (`engine.submissionSchema(config)`), which a runtime applies after the container.
+	 */
+	readonly strict?: boolean;
+	/**
+	 * A whole tree to submit: it replaces every value, as {@link FormStateContainer.setValues} does, in the same update.
+	 *
+	 * @remarks
+	 * Written without the validation a change starts, since the submission validates the form. An edit while the
+	 * submission is validated makes it `'overtaken'` rather than retried, so its verdict is about these values. The
+	 * submission rejects with a `TypeError`, before anything is written, when it is not a plain record.
+	 */
+	readonly values?: Readonly<Record<string, unknown>>;
+}
+
+/** Who moved focus into a field: the `'user'`, or the `'program'` when the form moved it itself (to the first error, `setFocus`, a row that was just added). */
+export type FormFieldSource = 'user' | 'program';
+
+/**
+ * What happened to a field the user visited, as {@link FormStateContainer.subscribeFieldEvents} publishes it.
+ *
+ * @remarks
+ * A visit is the time focus is in a field, from `focus` to `blur`. `commit` is published when the visit ends
+ * with a value that differs from the one it began with: `previous` is that value and `value` the one now, both
+ * plain. It carries the `source` of the focus that began the visit. A visit ends by `blur` or by a `focus` of another path, and in both the
+ * path is touched and its validation started before the commit is published. A visit that ends where it began commits
+ * nothing, and there is no event for a blur alone.
+ */
+export type FormFieldEvent =
+	| { readonly type: 'focus'; readonly path: string; readonly source: FormFieldSource }
+	| {
+			readonly type: 'commit';
+			readonly path: string;
+			readonly value: unknown;
+			readonly previous: unknown;
+			readonly source: FormFieldSource;
 	  };
 
 /**
@@ -279,7 +362,7 @@ export interface FormStateContainer {
 	 * Replaces the whole branch at `path`.
 	 *
 	 * @remarks
-	 * Throws for a path with a reserved segment (one that starts with `__`, or `constructor`, `prototype`, `__proto__`) and for a path that names a row its array does not
+	 * Throws a `FormPathError` for a path with a reserved segment (one that starts with `__`, or `constructor`, `prototype`, `__proto__`) and for a path that names a row its array does not
 	 * have: rows are made with `fieldArray`, so a write cannot leave holes or rows without an id. It is a change: it validates when the mode says so, re-validates dependents, and drops what describes
 	 * a value that is gone: the errors a server answered with at the path and below, and on the paths around it, the form included,
 	 * and the native facts of the value. The state of rows and objects the branch no longer holds is dropped with
@@ -287,14 +370,67 @@ export interface FormStateContainer {
 	 */
 	setValue(path: string, value: unknown): void;
 	/**
+	 * Replaces every value with `values`, as `setValue` replaces one branch, and returns the keys it did not take.
+	 *
+	 * @remarks
+	 * For values that come whole, such as the body a browser posted: the rows its arrays hold are made, with ids, and
+	 * what it leaves out is gone, the defaults included. A key with a reserved segment, at any depth and inside a field's
+	 * own value too, is dropped and returned as a {@link FormValueRefusal}, never thrown, so a server can answer it as a
+	 * validation result. It is one change, as `setValue` is: a field the mode validates on a change, such as one a
+	 * failed check marked under `reValidateMode: 'onChange'`, is validated as a `setValue` there would validate it. Throws a `TypeError` when `values` is not a plain record.
+	 */
+	setValues(values: Readonly<Record<string, unknown>>): readonly FormValueRefusal[];
+	/**
+	 * Says the user is in the field at `path`, so a later `blur` can tell whether the visit changed its value.
+	 *
+	 * @remarks
+	 * The path is checked as in `setValue`. It publishes a `focus` event and keeps the value the field holds
+	 * now. A host reports one `focus` per visit: a second one for the path in focus is the same visit and
+	 * publishes nothing, and one for another path ends the visit before it first, exactly as `blur` of that
+	 * path does: it marks it touched, starts its validation as the mode says, and then publishes the commit when
+	 * the value changed. A `focus` of the path that is not in focus changes no state otherwise. `source` is
+	 * `'program'` when the host moved focus itself.
+	 *
+	 * Called from a listener (of the snapshot or of the field events), `focus` and `blur` run after the delivery
+	 * that is in progress, not inside it, so a listener always hears a state that is final.
+	 */
+	focus(path: string, options: { readonly source: FormFieldSource }): void;
+	/**
 	 * Marks `path` touched, and validates it when the mode says so.
 	 *
 	 * @remarks
 	 * The path is checked as in `setValue`. A control whose value the host has not written yet is written with
 	 * `setValue` first: the two are separate commands, and the end state is the one a single command would
-	 * leave.
+	 * leave. When `path` is the field in focus it ends the visit, and publishes a `commit` if the value now is not
+	 * the one the visit began with (compared as `dirty` compares, so a list that is put back is no change). A
+	 * `blur` of any other path is never a commit. A `focus` of another path ends the visit the same way, so a
+	 * commit always follows the touch and the start of the validation of the field it commits.
 	 */
 	blur(path: string): void;
+	/**
+	 * The path of the visit that is open, or none when the user is in no field the container knows of.
+	 *
+	 * @remarks
+	 * It is where the visit is now: a row operation moves it with its row, and a reset or a row operation that
+	 * leaves no row for it ends it, so a host that mirrors the visit asks the container instead of keeping the
+	 * path it reported. A `focus` a listener issued is open once the delivery it came from is over.
+	 */
+	getFocusedPath(): string | undefined;
+	/**
+	 * Registers a listener for the visits to fields; returns the function that removes it.
+	 *
+	 * @remarks
+	 * It hears the `focus` and `commit` of {@link FormFieldEvent}, for a host that must react to a field being
+	 * entered or committed without comparing snapshots. Only `focus` and `blur` make events: a value written
+	 * with no visit around it, a reset, a row operation, a `sync` or hydration is never a focus or a commit.
+	 * A reset or row operation during a visit starts the visit over from the value it left; a row operation on the
+	 * array that holds the visit's path moves the visit with its row, and a reset or row operation that leaves no
+	 * row for it ends it, with no commit. A write with
+	 * `setValue` inside a visit is the visit's, whoever made it. A `commit` is published after `blur` has marked
+	 * the path touched and started its validation, so a listener reads the state the blur left. It is not part of
+	 * the snapshot, and `subscribe` hears nothing of it.
+	 */
+	subscribeFieldEvents(listener: (event: FormFieldEvent) => void): () => void;
 	/**
 	 * Reports what the platform's controls say about the values the container holds, with no input from the user.
 	 *
@@ -307,7 +443,7 @@ export interface FormStateContainer {
 	 * and one call is one commit that re-validates, in a single run, only the changed paths that were validated
 	 * before, are in a failed scope, or have a check in flight, never to start validating a pristine one. A path no field
 	 * of the config expands to for the values held (a name no field has, a removed row, anything below a scalar) is
-	 * ignored. A reserved path throws, for the whole
+	 * ignored. A reserved path throws a `FormPathError`, for the whole
 	 * call and before anything is written. A fact is not part of the snapshot, so reporting alone notifies nobody.
 	 */
 	reportNative(facts: Readonly<Record<string, NativeValidity | null>>): void;
@@ -334,31 +470,33 @@ export interface FormStateContainer {
 	 */
 	validate(paths?: readonly string[]): Promise<FormValidateResult>;
 	/**
-	 * Whether the form is valid for the state at the moment of the call, by the same count as `validate`, without its writes.
+	 * Whether the form, or only `paths` and what is below them, is valid for the state at the moment of the call, by the same count as `validate`, without its writes.
 	 *
 	 * @remarks
+	 * `paths` is read as in `validate`: omitted is the whole form, and empty is nothing, which is valid.
 	 * It answers for the values, native facts, server errors and participation current when it was called,
 	 * and for no later state: it is never retried and never mixes those with errors set afterwards, so the
 	 * answer may already be out of date when it resolves. It writes no error and
 	 * changes no state. Errors recorded earlier do not count, as the check validates afresh. It rejects with
 	 * a `FormValidationFailure`, which keeps the `reason` and the `cause`, when a rule could not run.
 	 */
-	checkValidity(): Promise<boolean>;
+	checkValidity(paths?: readonly string[]): Promise<boolean>;
 	/**
 	 * Submits the form: clears the server's answer to the last submission, validates the whole form and says how that ended.
 	 *
 	 * @remarks
-	 * It validates as `validate()` does, with the same freshness and the one retry over the same rows, and
+	 * It validates as `validate()` does, with the same freshness and the one retry over the same rows (none when
+	 * `options.values` is given: an edit makes it `'overtaken'`), and
 	 * captures the submission the result speaks for: a later `submit` or a `reset` supersedes it, and the
 	 * earlier one ends `'overtaken'` or has its `setServerErrors` ignored. Like `validate`, it rejects with a
 	 * `FormValidationFailure` when a rule could not run, and a rejected call is no outcome.
 	 */
-	submit(): Promise<FormSubmitResult>;
+	submit(options?: FormSubmitOptions): Promise<FormSubmitResult>;
 	/**
 	 * The commands of the array at `path`, the same object each time.
 	 *
 	 * @remarks
-	 * Cached per path, and a path names a position: `contacts.0.phones` is whatever row is at index 0 now,
+	 * Throws a `FormPathError` for a path with a reserved segment. Cached per path, and a path names a position: `contacts.0.phones` is whatever row is at index 0 now,
 	 * not the row that was there when the commands were first asked for. Rows are read from
 	 * `snapshot.rowIds[path]`; `toFieldArrayValue` combines the two for a widget.
 	 */

@@ -1,8 +1,9 @@
-import { StrictMode, useEffect, type ReactNode } from 'react';
+import { StrictMode, useEffect, useState, type ReactNode, type RefCallback } from 'react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import { userEvent } from 'vitest/browser';
+import { Input as AriaInput, TextField as AriaTextField } from 'react-aria-components';
 import type { ElementConfig } from '@schema-engine/forms';
 import { selectFieldState, type FormStateContainer } from '@schema-engine/forms/state-container';
 import { useFieldArray, useFormField, type FormFieldConfig } from '@/hooks/form-state';
@@ -368,14 +369,14 @@ describe('native facts', () => {
 
 	test('a controlled field on a native control reports them too', async () => {
 		function Controlled() {
-			const { value, onChange, onBlur, fieldProps } = useFormField(config('email'), { controlled: true });
+			const { value, onChange, focusProps, fieldProps } = useFormField(config('email'), { controlled: true });
 			return (
 				<input
 					aria-label="email"
 					type="email"
 					value={fieldText(value)}
 					onChange={(event) => onChange(event.target.value)}
-					onBlur={onBlur}
+					{...focusProps}
 					{...fieldProps}
 				/>
 			);
@@ -386,6 +387,84 @@ describe('native facts', () => {
 		await act(() => container.validate(['email']));
 
 		expect(selectFieldState(container.getSnapshot(), 'email').error?.type).toBe('typeMismatch');
+	});
+
+	test('a controlled field reads the custom validity its component sets on a change that keeps the value', async () => {
+		/** Holds its own text and checks it as the user types; writes a date only once the text is one. */
+		function DateText({
+			onChange,
+			fieldRef,
+		}: {
+			onChange: (value: string) => void;
+			fieldRef: RefCallback<HTMLElement | null>;
+		}) {
+			const [text, setText] = useState('');
+			return (
+				<input
+					aria-label="when"
+					value={text}
+					ref={fieldRef}
+					onChange={(event) => {
+						const typed = event.target.value;
+						const complete = /^\d{4}-\d{2}-\d{2}$/.test(typed);
+						event.target.setCustomValidity(typed === '' || complete ? '' : 'Incomplete date');
+						setText(typed);
+						onChange(complete ? typed : '');
+					}}
+				/>
+			);
+		}
+		function DateField() {
+			const { onChange, fieldProps } = useFormField(config('when'), { controlled: true });
+			return <DateText onChange={onChange} fieldRef={fieldProps.ref} />;
+		}
+		const { container } = mount(<DateField />, { when: '' }, { elements: declared('when') });
+		const input = screen.getByRole('textbox', { name: 'when' });
+
+		await userEvent.type(input, '2026-1');
+		await act(() => container.validate(['when']));
+		expect(selectFieldState(container.getSnapshot(), 'when').error).toMatchObject({
+			type: 'customError',
+			source: 'native',
+			message: 'Incomplete date',
+		});
+
+		await userEvent.clear(input);
+		expect(selectFieldState(container.getSnapshot(), 'when').error).toBeUndefined();
+	});
+
+	test('a controlled React Aria field with native validation reports what its validate says as the value changes', async () => {
+		function AriaName() {
+			const {
+				value,
+				onChange,
+				fieldProps: { ref },
+			} = useFormField(config('name'), { controlled: true });
+			return (
+				<AriaTextField
+					aria-label="name"
+					value={fieldText(value)}
+					onChange={onChange}
+					validationBehavior="native"
+					validate={(text) => (text.length > 0 && text.length < 3 ? 'Too short' : null)}
+				>
+					<AriaInput ref={ref} />
+				</AriaTextField>
+			);
+		}
+		const { container } = mount(<AriaName />, { name: '' }, { elements: declared('name') });
+		const input = screen.getByRole('textbox', { name: 'name' });
+
+		await userEvent.type(input, 'ab');
+		await act(() => container.validate(['name']));
+		expect(selectFieldState(container.getSnapshot(), 'name').error).toMatchObject({
+			type: 'customError',
+			source: 'native',
+			message: 'Too short',
+		});
+
+		await userEvent.type(input, 'c');
+		expect(selectFieldState(container.getSnapshot(), 'name').error).toBeUndefined();
 	});
 });
 

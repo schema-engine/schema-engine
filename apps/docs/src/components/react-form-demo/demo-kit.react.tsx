@@ -67,7 +67,7 @@ export function DemoInput({
 	onChange?: (value: string) => void;
 	onBlur?: () => void;
 }) {
-	const { defaultValue, error, fieldProps, required } = useFormField(config);
+	const { defaultValue, error, fieldProps, focusProps, required } = useFormField(config, { onBlur: propsOnBlur });
 	const { inputType = 'text', placeholder } = config as { inputType?: string; placeholder?: string };
 
 	return (
@@ -82,6 +82,7 @@ export function DemoInput({
 		>
 			<input
 				{...fieldProps}
+				{...focusProps}
 				className="rui-input"
 				type={inputType}
 				placeholder={placeholder}
@@ -89,10 +90,6 @@ export function DemoInput({
 				onChange={(event) => {
 					fieldProps.onChange(event);
 					propsOnChange?.(event.target.value);
-				}}
-				onBlur={() => {
-					fieldProps.onBlur();
-					propsOnBlur?.();
 				}}
 			/>
 		</DemoField>
@@ -107,7 +104,7 @@ export function DemoTextarea({
 	onChange?: (value: string) => void;
 	onBlur?: () => void;
 }) {
-	const { defaultValue, error, fieldProps, required } = useFormField(config);
+	const { defaultValue, error, fieldProps, focusProps, required } = useFormField(config, { onBlur: propsOnBlur });
 	const rows = (config.rows as number | undefined) ?? 5;
 
 	return (
@@ -122,6 +119,7 @@ export function DemoTextarea({
 		>
 			<textarea
 				{...fieldProps}
+				{...focusProps}
 				className="rui-textarea"
 				rows={rows}
 				placeholder={config.placeholder as string}
@@ -129,10 +127,6 @@ export function DemoTextarea({
 				onChange={(event) => {
 					fieldProps.onChange(event);
 					propsOnChange?.(event.target.value);
-				}}
-				onBlur={() => {
-					fieldProps.onBlur();
-					propsOnBlur?.();
 				}}
 			/>
 		</DemoField>
@@ -147,7 +141,7 @@ export function DemoSelect({
 	onChange?: (value: string) => void;
 	onBlur?: () => void;
 }) {
-	const { defaultValue, error, fieldProps, required } = useFormField(config);
+	const { defaultValue, error, fieldProps, focusProps, required } = useFormField(config, { onBlur: propsOnBlur });
 	const placeholder = config.placeholder as string | undefined;
 	const options = ((config.options as Array<{ value: unknown; label: string; disabled?: boolean }>) ?? []).map(
 		(option) => ({ value: String(option.value), label: option.label, disabled: option.disabled }),
@@ -166,15 +160,12 @@ export function DemoSelect({
 			<span className="se-demo-select">
 				<select
 					{...fieldProps}
+					{...focusProps}
 					className="se-demo-select__control"
 					defaultValue={fieldText(defaultValue)}
 					onChange={(event) => {
 						fieldProps.onChange(event);
 						propsOnChange?.(event.target.value);
-					}}
-					onBlur={() => {
-						fieldProps.onBlur();
-						propsOnBlur?.();
 					}}
 				>
 					{placeholder === undefined ? null : <option value="">{placeholder}</option>}
@@ -197,7 +188,7 @@ export function DemoCheckbox({
 	onChange?: (value: boolean) => void;
 	onBlur?: () => void;
 }) {
-	const { defaultValue, error, fieldProps, required } = useFormField(config);
+	const { defaultValue, error, fieldProps, focusProps, required } = useFormField(config, { onBlur: propsOnBlur });
 
 	return (
 		<DemoField
@@ -209,6 +200,7 @@ export function DemoCheckbox({
 			<label className="rui-checkbox">
 				<input
 					{...fieldProps}
+					{...focusProps}
 					type="checkbox"
 					className="rui-checkbox__input"
 					data-rui-control-type="boolean"
@@ -216,10 +208,6 @@ export function DemoCheckbox({
 					onChange={(event) => {
 						fieldProps.onChange(event);
 						propsOnChange?.(event.target.checked);
-					}}
-					onBlur={() => {
-						fieldProps.onBlur();
-						propsOnBlur?.();
 					}}
 				/>
 				<span className="rui-checkbox__control" aria-hidden="true" />

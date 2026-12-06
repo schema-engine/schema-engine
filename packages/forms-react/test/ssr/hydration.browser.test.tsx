@@ -1,5 +1,5 @@
 import { act, fireEvent, render, waitFor } from '@testing-library/react';
-import { renderToString } from 'react-dom/server';
+import { renderToReadableStream, renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { createFormEngine } from '@schema-engine/forms';
 import { FormRenderer } from '@/components/internals/form-renderer';
@@ -98,3 +98,90 @@ describe('hydration', () => {
 		);
 	});
 });
+
+describe('hydration from a snapshot', () => {
+	/** What a visitor had typed when the server rendered the form again: a new name, a note and a second row. */
+	const snapshot = {
+		values: {
+			fullName: 'Grace',
+			contacts: [
+				{ email: 'row0@example.com', note: 'typed' },
+				{ email: 'added@example.com', note: '' },
+			],
+		},
+		rowIds: { contacts: ['row-first', 'row-added'] },
+	};
+	const typedIn = (formConfig: typeof config) => (
+		<FormRenderer
+			engine={engine}
+			config={formConfig}
+			defaultValues={{ fullName: 'Ada', contacts: rows(1) }}
+			snapshot={snapshot}
+		/>
+	);
+	const typed = typedIn(config);
+
+	/** Server-renders the typed form, streamed to its end, into a host on the page. */
+	async function serverRender() {
+		const stream = await renderToReadableStream(typed);
+		await stream.allReady;
+		const host = document.createElement('div');
+		host.innerHTML = await new Response(stream).text();
+		document.body.append(host);
+		hosts.push(host);
+		return host;
+	}
+
+	test('the server renders the values a visitor typed, and the client hydrates them with the rows they added', async () => {
+		const host = await serverRender();
+		const adopted = [...host.querySelectorAll('input')];
+		expect(adopted.map((input) => input.value)).toEqual([
+			'Grace',
+			'row0@example.com',
+			'typed',
+			'added@example.com',
+			'',
+		]);
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+		await act(async () => {
+			render(typed, { container: host, hydrate: true });
+		});
+
+		expect(hydrationErrors(logged.mock.calls)).toEqual([]);
+		const hydrated = [...host.querySelectorAll('input')];
+		hydrated.forEach((input, index) => expect(input).toBe(adopted[index]));
+		expect(hydrated.map((input) => input.value)).toEqual([
+			'Grace',
+			'row0@example.com',
+			'typed',
+			'added@example.com',
+			'',
+		]);
+	});
+
+	test('a new config after hydration starts from the form it replaces, not from the snapshot of the first render', async () => {
+		const host = await serverRender();
+		vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		const view = await act(async () => render(typed, { container: host, hydrate: true }));
+		fireEvent.change(host.querySelector('input')!, { target: { value: 'Edited' } });
+
+		act(() => view.rerender(typedIn(engine.validateForm({ ...config, id: 'hydration-next' }))));
+
+		expect([...host.querySelectorAll('input')].map((input) => input.value)).toEqual([
+			'Edited',
+			'row0@example.com',
+			'typed',
+			'added@example.com',
+			'',
+		]);
+	});
+});
+
+/**
+ * The errors React logged while it hydrated.
+ *
+ * @remarks Leaves out React's warning that two renderers render the same context provider at once: the streaming server renderer and the client share this page, which a real server and client never do.
+ */
+const hydrationErrors = (calls: unknown[][]) =>
+	calls.filter(([message]) => !String(message).startsWith('Detected multiple renderers'));

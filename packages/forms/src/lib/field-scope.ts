@@ -1,7 +1,9 @@
 import { getElementContainerKind } from './normalized-form-config.js';
 import { getElementChildren } from './element-children.js';
-import { clonePlainValue, getValueAtPath, mergePathValues, setValueAtPath } from './path-values.js';
+import { clonePlainValue, getValueAtPath, mergeDefaults, setValueAtPath } from './path-values.js';
+import { isReservedPathKey } from './reserved-path-keys.js';
 import { isPlainObject } from './is-plain-object.js';
+import { omitAt } from './omit-paths.js';
 
 /**
  * Shared field-path semantics for React and Radiant renderers.
@@ -78,7 +80,7 @@ export function arrayItemScope(
 	index: number,
 	instanceId: string,
 	options?: { readonly scalar?: boolean; readonly parentInstanceId?: string },
-): FieldScope {
+): FieldScope & { readonly namePrefix: string } {
 	return {
 		namePrefix: `${arrayName}.${index}`,
 		nameStrategy: options?.scalar ? 'replace' : 'join',
@@ -193,6 +195,15 @@ function walkScopedElements<T extends object>(
 	return nodes;
 }
 
+/** The template paths of the list containers among `nodes`, which path expansion reads to give a list without rows no row paths. */
+export function listTemplatePaths(nodes: readonly NamedElementNode[]): ReadonlySet<string> {
+	return new Set(
+		nodes.flatMap(({ path, element, hasChildren }) =>
+			hasChildren && getElementContainerKind(element) === 'array' ? [path] : [],
+		),
+	);
+}
+
 export function walkLeafFields<T extends object>(elements: readonly T[], basePath = ''): NamedElementNode<T>[] {
 	return walkNamedElements(elements, basePath).filter((node) => !node.hasChildren);
 }
@@ -214,42 +225,132 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function childDefaultValue(element: object): unknown {
-	const defaultValue = getDefaultValue(element);
-	if (defaultValue !== undefined) return clonePlainValue(defaultValue);
-	const children = getElementChildren(element) as object[] | undefined;
-	if (!children?.length) return '';
-	if (getElementContainerKind(element) === 'array') {
-		return seedArrayRows(element, undefined, usesScalarArrayItem(element, children));
-	}
-	return namedChildDefaults(children);
+/** Where the config holds a default: an element's own `defaultValue`, or the `initialValues` of a list for its rows. */
+export interface DefaultSource {
+	readonly element: object;
+	readonly key: 'defaultValue' | 'initialValues';
 }
 
-function namedChildDefaults(children: readonly object[]): Record<string, unknown> {
-	return Object.fromEntries(
-		children.flatMap((child) => {
-			const name = getElementName(child);
-			return name ? [[name, childDefaultValue(child)]] : [];
-		}),
-	);
+/** A default the config places at a field path. */
+interface FieldDefault {
+	readonly name: string;
+	readonly defaultValue: unknown;
+	readonly source: DefaultSource;
+}
+
+/** The config defaults of a form, in document order. */
+interface ConfigDefaults {
+	readonly defaults: FieldDefault[];
+	/**
+	 * `''` for a leaf, or `[]` for a list, standing in for a field of a seeded row that has no default: it fills only a
+	 * path no default reaches.
+	 */
+	readonly placeholders: { readonly name: string; readonly value: '' | readonly [] }[];
+}
+
+/**
+ * A part of one config default to leave out, because its field refused it: `path`, relative to the default (`''` for
+ * all of it), of the default at `index` in the document-order list of a form's defaults.
+ */
+export interface StrippedDefault {
+	readonly index: number;
+	readonly path: string;
+}
+
+/** Two config defaults that reach the field at `name` with different values: `kept` is used there, `dropped` is not. */
+export interface DefaultConflict {
+	readonly name: string;
+	readonly kept: DefaultSource;
+	readonly dropped: DefaultSource;
+	/** The path `dropped` is placed at. */
+	readonly droppedAt: string;
+}
+
+/**
+ * @remarks
+ * Defaults are plain config data, so their JSON tells them apart; two records that differ only in key order count as
+ * different, which costs a warning, never a value.
+ */
+function sameValue(a: unknown, b: unknown): boolean {
+	return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/**
+ * `top` over `base`, record by record and row by row: a key or a row of `top` replaces the same one of `base`, and the
+ * others of `base` stay. `overridden` holds the path, relative to both, of every different value of `base` that `top`
+ * replaced (`''` for the whole value).
+ */
+function layer(base: unknown, top: unknown): { value: unknown; overridden: string[] } {
+	if (top === undefined) return { value: base, overridden: [] };
+	if (Array.isArray(base) && Array.isArray(top)) {
+		const overridden: string[] = [];
+		const value = Array.from({ length: Math.max(base.length, top.length) }, (_, index) => {
+			const merged = layer(base[index], top[index]);
+			overridden.push(...merged.overridden.map((path) => joinPath(String(index), path)));
+			return merged.value;
+		});
+		return { value, overridden };
+	}
+	if (!isPlainObject(base) || !isPlainObject(top)) {
+		return { value: top, overridden: base !== undefined && !sameValue(base, top) ? [''] : [] };
+	}
+	const value: Record<string, unknown> = Object.create(null);
+	const overridden: string[] = [];
+	for (const [key, entry] of Object.entries(base)) {
+		if (!isReservedPathKey(key)) value[key] = entry;
+	}
+	for (const [key, entry] of Object.entries(top)) {
+		if (isReservedPathKey(key)) continue;
+		const merged = layer(value[key], entry);
+		value[key] = merged.value;
+		overridden.push(...merged.overridden.map((path) => joinPath(key, path)));
+	}
+	return { value, overridden };
+}
+
+const joinPath = (base: string, path: string) => (path ? `${base}.${path}` : base);
+
+const pathDepth = (name: string) => name.split('.').length;
+
+/** The path a row is built at by {@link createArrayRowDefault}, outside any form. */
+const ROW = 'row';
+
+function seededRowCount(element: object, rows: readonly unknown[] | undefined): number {
+	const { minItems = 0 } = getListBounds(element);
+	const children = (getElementChildren(element) ?? []) as object[];
+	return Math.max(rows?.length ?? 0, minItems, !rows && children.some(treeHasDefaultValue) ? 1 : 0);
 }
 
 /**
  * Value of one new row of an array container.
  *
  * @remarks
- * Every named child contributes its `defaultValue`, or `''` for a leaf without
- * one; an object container child contributes its own children's defaults and an
- * array container child its {@link seedArrayRows}. A record `initialValues` on
- * the container is then shallow-merged over those child defaults. A scalar row
- * ({@link usesScalarArrayItem}) is the single child's default.
+ * The row follows the priority of {@link resolveFieldDefaults}: the container's record `initialValues` beats a named
+ * child's own `defaultValue` for the keys it gives, and inside a group child the group's `defaultValue` beats a field's
+ * own. A child's `defaultValue` fills the rest, a leaf no default reaches is `''`, and an array child starts with the
+ * rows a default around it gives it, or else its {@link seedArrayRows}. A scalar row ({@link usesScalarArrayItem}) is
+ * the single child's default, without `initialValues`.
  */
 export function createArrayRowDefault(element: object, scalar: boolean): unknown {
-	const children = (getElementChildren(element) ?? []) as object[];
-	if (scalar) return children[0] ? childDefaultValue(children[0]) : '';
-	const row = namedChildDefaults(children);
-	const initialValues = 'initialValues' in element ? element.initialValues : undefined;
-	return isPlainObject(initialValues) ? Object.assign(row, clonePlainValue(initialValues)) : row;
+	const found: ConfigDefaults = { defaults: [], placeholders: [] };
+	const rowPath = `${ROW}.0`;
+	collectRowDefaults(element, {}, found, arrayItemScope(ROW, 0, ROW, { scalar }), true, undefined);
+	return getValueAtPath(resolveFieldDefaults(found).values, rowPath) ?? (scalar ? '' : {});
+}
+
+/** How many rows a list may hold. */
+export interface ListBounds {
+	readonly minItems?: number;
+	readonly maxItems?: number;
+}
+
+/** The row bounds an element declares: its `minItems` and `maxItems` attributes, where they are numbers. */
+export function getListBounds(element: object): ListBounds {
+	const { minItems, maxItems } = element as { minItems?: unknown; maxItems?: unknown };
+	return {
+		...(typeof minItems === 'number' ? { minItems } : {}),
+		...(typeof maxItems === 'number' ? { maxItems } : {}),
+	};
 }
 
 /**
@@ -262,90 +363,250 @@ export function createArrayRowDefault(element: object, scalar: boolean): unknown
  * with child defaults.
  */
 export function seedArrayRows(element: object, rows: readonly unknown[] | undefined, scalar: boolean): unknown[] {
-	const minItems = 'minItems' in element && typeof element.minItems === 'number' ? element.minItems : 0;
-	const children = (getElementChildren(element) ?? []) as object[];
-	const count = Math.max(rows?.length ?? 0, minItems, !rows && children.some(treeHasDefaultValue) ? 1 : 0);
-	return Array.from({ length: count }, (_, index) =>
+	return Array.from({ length: seededRowCount(element, rows) }, (_, index) =>
 		rows && index < rows.length ? rows[index] : createArrayRowDefault(element, scalar),
 	);
 }
 
 /**
- * Field defaults using the same path composition as renderers.
- *
  * @remarks
- * Fieldsets join (`address.street`). Arrays seed item indices and follow the
- * renderer scalar-item strategy (`tags.0` vs `contacts.0.name`). Child
- * defaults apply to every row supplied by provider `defaultValues` or the
- * array's own `defaultValue`; rows added by {@link seedArrayRows} are whole
- * {@link createArrayRowDefault} values. Validation still uses
- * {@link walkNamedElements} template paths without indices.
+ * `reaching` is the value the defaults around the row give it (the row of a list's own `defaultValue`, say), read for
+ * the rows of a list inside it. A seeded row of a list of records starts from the list's `initialValues`.
  */
-export function collectFieldDefaults(
-	elements: readonly object[],
-	userDefaults: Record<string, unknown> = {},
-): Array<{ name: string; defaultValue?: unknown }> {
-	return collectScopedDefaults(elements, userDefaults);
+function collectRowDefaults(
+	element: object,
+	userDefaults: Record<string, unknown>,
+	found: ConfigDefaults,
+	itemScope: ReturnType<typeof arrayItemScope>,
+	seeded: boolean,
+	reaching: unknown,
+): void {
+	const children = (getElementChildren(element) ?? []) as object[];
+	const initialValues = 'initialValues' in element ? element.initialValues : undefined;
+	const fromInitialValues = seeded && itemScope.nameStrategy !== 'replace' && isPlainObject(initialValues);
+	if (fromInitialValues) {
+		found.defaults.push({
+			name: itemScope.namePrefix,
+			defaultValue: initialValues,
+			source: { element, key: 'initialValues' },
+		});
+	}
+	collectScopedDefaults(
+		children,
+		userDefaults,
+		found,
+		itemScope,
+		seeded,
+		fromInitialValues ? initialValues : reaching,
+	);
 }
 
+/**
+ * `own` without the rows past the end of each list `outer` gives at the same place, since the outer default sets the
+ * row count.
+ */
+function cutRows(own: unknown, outer: unknown): unknown {
+	if (Array.isArray(own) && Array.isArray(outer)) {
+		return own.slice(0, outer.length).map((row, index) => cutRows(row, outer[index]));
+	}
+	if (!isPlainObject(own) || !isPlainObject(outer)) return own;
+	return Object.fromEntries(Object.entries(own).map(([key, entry]) => [key, cutRows(entry, outer[key])]));
+}
+
+/**
+ * Field defaults using the same path composition as renderers: fieldsets join (`address.street`), and arrays seed
+ * item indices and follow the renderer scalar-item strategy (`tags.0` vs `contacts.0.name`).
+ *
+ * @remarks
+ * Child defaults fill every row a list is given: by provider `defaultValues`, by a default that reaches it from a
+ * container around it, or by its own `defaultValue`, in that order. A row seeded by {@link seedArrayRows} also gets
+ * the container's `initialValues` and a placeholder for each field without a default. A container's own default loses
+ * the rows past the lists the defaults around it give ({@link cutRows}). `seeded` is true inside a row the config seeds
+ * rather than one a list is given: such a row also gets placeholders, and an array in it seeds its own rows.
+ * `reaching` is the value the defaults of the containers around `elements` give them, relative to `scope`; it decides
+ * only which rows a list is given, since those defaults are placed themselves. A container's `defaultValue` of `null`
+ * is none, as an element property that was never set holds `null`.
+ */
 function collectScopedDefaults(
 	elements: readonly object[],
 	userDefaults: Record<string, unknown>,
-	scope?: FieldScope,
-): Array<{ name: string; defaultValue?: unknown }> {
-	const fields: Array<{ name: string; defaultValue?: unknown }> = [];
-
+	found: ConfigDefaults,
+	scope: FieldScope | undefined,
+	seeded: boolean,
+	reaching: unknown,
+): void {
 	for (const element of elements) {
 		const children = getElementChildren(element) as object[] | undefined;
 		const path = composeFieldName(element, scope);
+		if (!path) continue;
+		const name = scope?.nameStrategy === 'replace' ? undefined : getElementName(element);
+		const around = name === undefined ? reaching : getValueAtPath(reaching, name);
+		const declared = getDefaultValue(element);
+		const own = children?.length && declared === null ? undefined : cutRows(declared, around);
+		const source: DefaultSource = { element, key: 'defaultValue' };
 
 		if (getElementContainerKind(element) === 'array' && children?.length) {
-			if (!path) continue;
-			fields.push({ name: path, defaultValue: getDefaultValue(element) });
+			const given = getValueAtPath(userDefaults, path);
+			const rows = [given, around, own].find(Array.isArray);
+			if (own !== undefined) found.defaults.push({ name: path, defaultValue: own, source });
+			if (seeded) found.placeholders.push({ name: path, value: [] });
 			const scalar = usesScalarArrayItem(element, children);
-			const providedRows = [getValueAtPath(userDefaults, path), getDefaultValue(element)].find(Array.isArray);
-			seedArrayRows(element, providedRows, scalar).forEach((row, index) => {
+			const reached = layer(own, around).value;
+			for (let index = 0; index < seededRowCount(element, rows); index += 1) {
 				const itemScope = arrayItemScope(path, index, `seed-${index}`, {
 					scalar,
 					parentInstanceId: scope?.instanceId,
 				});
-				if (providedRows && index < providedRows.length) {
-					fields.push(...collectScopedDefaults(children, userDefaults, itemScope));
-				} else if (itemScope.namePrefix) {
-					fields.push({ name: itemScope.namePrefix, defaultValue: row });
-				}
-			});
+				const rowSeeded = !rows || index >= rows.length;
+				const row = rowSeeded || !Array.isArray(reached) ? undefined : reached[index];
+				collectRowDefaults(element, userDefaults, found, itemScope, rowSeeded, row);
+			}
 			continue;
 		}
 
-		if (!path) continue;
-
-		fields.push({ name: path, defaultValue: getDefaultValue(element) });
-
+		if (own !== undefined) found.defaults.push({ name: path, defaultValue: own, source });
 		if (children?.length) {
-			fields.push(...collectScopedDefaults(children, userDefaults, objectFieldScope(path, scope)));
+			const inside = layer(own, around).value;
+			collectScopedDefaults(children, userDefaults, found, objectFieldScope(path, scope), seeded, inside);
+		} else if (seeded) {
+			found.placeholders.push({ name: path, value: '' });
 		}
 	}
-
-	return fields;
 }
 
 /**
- * Initial form values: {@link collectFieldDefaults} merged under provider
- * `defaultValues`, with every array container padded to `minItems` by
- * {@link seedArrayRows}.
+ * The value tree of `found`, with every pair of defaults at the same level that compete for one field.
  *
  * @remarks
- * The padding runs after the merge because a provider array sets the row
- * count, dropping seeded rows past its length.
+ * The outer default wins, and a field's own `defaultValue` fills only what its containers do not say: a default set at
+ * a shorter path (a group's record `defaultValue`, a list's own rows, a list's `initialValues` for a new row) beats the
+ * keys and rows it gives over one set at a longer path, whose other keys and rows still apply. That is ordinary
+ * authoring, so it is not a conflict. Of two at the same path (one name in two steps), the first in document order wins,
+ * key by key and row by row, and each value it replaces is a conflict. Two that agree do not compete. Placeholders then
+ * fill the paths no default reached. A config may come from a server the application does not control, so a conflict
+ * never refuses it: each one is returned for a warning.
  */
+function resolveFieldDefaults(found: ConfigDefaults): {
+	values: Record<string, unknown>;
+	conflicts: DefaultConflict[];
+} {
+	const values: Record<string, unknown> = {};
+	const conflicts: DefaultConflict[] = [];
+	const placed = new Map<string, { value: unknown; source: DefaultSource }>();
+	for (const { name, defaultValue, source } of found.defaults) {
+		const first = placed.get(name);
+		if (!first) {
+			placed.set(name, { value: clonePlainValue(defaultValue), source });
+			continue;
+		}
+		const merged = layer(clonePlainValue(defaultValue), first.value);
+		first.value = merged.value;
+		for (const path of merged.overridden) {
+			conflicts.push({ name: joinPath(name, path), kept: first.source, dropped: source, droppedAt: name });
+		}
+	}
+	for (const [name, { value }] of [...placed].toSorted(([a], [b]) => pathDepth(b) - pathDepth(a))) {
+		setValueAtPath(values, name, clonePlainValue(layer(getValueAtPath(values, name), value).value));
+	}
+	for (const { name, value } of found.placeholders) {
+		if (getValueAtPath(values, name) === undefined && underContainers(values, name)) {
+			setValueAtPath(values, name, clonePlainValue(value));
+		}
+	}
+	return { values, conflicts };
+}
+
+/**
+ * Whether every value on the way to `name` is a plain record, an array or nothing yet.
+ *
+ * @remarks
+ * A default of the wrong shape on the way (a string where a group goes) stays, so the check refuses it with a warning,
+ * rather than a placeholder writing over it, or into a value that is not plain config data.
+ */
+function underContainers(values: Record<string, unknown>, name: string): boolean {
+	const segments = name.split('.');
+	return segments.slice(1).every((_, index) => {
+		const value = getValueAtPath(values, segments.slice(0, index + 1).join('.'));
+		return value === undefined || isPlainObject(value) || Array.isArray(value);
+	});
+}
+
+/**
+ * The config's defaults ({@link resolveFieldDefaults}) without the `stripped` parts, with provider `defaultValues`
+ * merged over them, every array container padded to `minItems` by {@link seedArrayRows}, and the conflicts between
+ * config defaults that the provider does not cover. `providerOf` names the default whose value a path holds.
+ *
+ * @remarks
+ * The padding runs after the merge because a provider array sets the row count, dropping seeded rows past its length.
+ * A provider covers a conflict when its value decides the field: see {@link coveredBy}. A stripped part is not a value
+ * at all, so the next default in rank (a field's own under a refused group's, the second of two at one level) gives
+ * that path its value.
+ */
+export function collectDefaultValues(
+	elements: readonly object[],
+	userDefaults: Record<string, unknown> = {},
+	stripped: readonly StrippedDefault[] = [],
+): {
+	values: Record<string, unknown>;
+	conflicts: DefaultConflict[];
+	providerOf: (path: string) => StrippedDefault | undefined;
+} {
+	const found: ConfigDefaults = { defaults: [], placeholders: [] };
+	collectScopedDefaults(elements, userDefaults, found, undefined, false, undefined);
+	const defaults = found.defaults.flatMap((entry, index) => {
+		const parts = stripped.filter((part) => part.index === index).map(({ path }) => path);
+		if (parts.includes('')) return [];
+		const defaultValue = parts.length
+			? omitAt(
+					entry.defaultValue,
+					parts.map((path) => path.split('.')),
+				)
+			: entry.defaultValue;
+		return [{ ...entry, defaultValue, index }];
+	});
+	const { values: configValues, conflicts } = resolveFieldDefaults({ ...found, defaults });
+	const values = mergeDefaults(configValues, userDefaults);
+	padArrayRows(elements, values);
+	const ranked = defaults.toSorted((a, b) => pathDepth(a.name) - pathDepth(b.name));
+	const providerOf = (path: string) => {
+		for (const { name, defaultValue, index } of ranked) {
+			if (name !== path && !path.startsWith(`${name}.`)) continue;
+			const relative = name === path ? '' : path.slice(name.length + 1);
+			if (getValueAtPath(defaultValue, relative) !== undefined) return { index, path: relative };
+		}
+		return undefined;
+	};
+	return { values, conflicts: conflicts.filter((conflict) => !coveredBy(userDefaults, conflict)), providerOf };
+}
+
+/**
+ * Whether the provider's `userDefaults` decide the field of `conflict`, so the default it drops would never be used.
+ *
+ * @remarks
+ * A leaf on the way replaces what is under it. A record or an array on the way is merged into, and leaves the config
+ * defaults under it in place. A provider array sets the row count, and a row past its length is rebuilt from the row
+ * defaults ({@link createArrayRowDefault}), so a dropped default placed above that row is never used there.
+ */
+function coveredBy(userDefaults: Record<string, unknown>, { name, droppedAt }: DefaultConflict): boolean {
+	const segments = name.split('.');
+	let current: unknown = userDefaults;
+	for (const [index, segment] of segments.entries()) {
+		if (Array.isArray(current)) {
+			if (Number(segment) >= current.length) return pathDepth(droppedAt) <= index;
+		} else if (!isPlainObject(current)) {
+			return current !== undefined;
+		}
+		current = getValueAtPath(current, segment);
+	}
+	return current !== undefined && !isPlainObject(current) && !Array.isArray(current);
+}
+
+/** Initial form values: {@link collectDefaultValues} without its conflicts. */
 export function collectInitialValues(
 	elements: readonly object[],
 	userDefaults: Record<string, unknown> = {},
 ): Record<string, unknown> {
-	const values = mergePathValues(collectFieldDefaults(elements, userDefaults), userDefaults);
-	padArrayRows(elements, values);
-	return values;
+	return collectDefaultValues(elements, userDefaults).values;
 }
 
 function padArrayRows(elements: readonly object[], values: Record<string, unknown>, scope?: FieldScope): void {

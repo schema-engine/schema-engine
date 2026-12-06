@@ -40,7 +40,7 @@ export const newsletter: FormConfig = {
 			variant: 'success',
 			triggers: ['form_submit_success'],
 		},
-		{ id: 'clear', $type: 'reset', resetToDefaults: true, triggers: ['form_submit_success'] },
+		{ id: 'clear', $type: 'reset', triggers: ['form_submit_success'] },
 		{
 			id: 'sorry',
 			$type: 'show_notification',

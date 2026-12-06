@@ -7,8 +7,8 @@ afterEach(() => document.body.replaceChildren());
 
 const otp = { $type: 'input-otp', id: 'code', name: 'code', label: 'Verification code', length: 6 } as const;
 
-async function mountOtp() {
-	const { host, field } = await mountField(otp);
+async function mountOtp(extra: Record<string, unknown> = {}) {
+	const { host, field } = await mountField({ ...otp, ...extra });
 	const slots = () => Array.from(host.querySelectorAll<HTMLInputElement>('se-input-otp input'));
 	const values = () => slots().map((slot) => slot.value);
 	return { field, slots, values };
@@ -52,6 +52,18 @@ test('a paste fills the slots from the first one and drops characters the patter
 	expect(containerOf(field).getValue('code')).toBe('1234');
 });
 
+test('a read-only code takes neither typing nor a paste', async () => {
+	const { field, slots, values } = await mountOtp({ readOnly: true });
+	const data = new DataTransfer();
+	data.setData('text', '1234');
+
+	await userEvent.type(slots()[0]!, '9');
+	slots()[0]!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+
+	expect(values()).toEqual(['', '', '', '', '', '']);
+	expect(containerOf(field).getValue('code')).toBeUndefined();
+});
+
 test('Backspace in an empty slot moves focus to the previous slot', async () => {
 	const { slots } = await mountOtp();
 	await userEvent.type(slots()[0]!, '1');
@@ -69,7 +81,11 @@ test('an incomplete code is invalid by default and keeps its slots positional', 
 	await expect.poll(() => values()).toEqual(['1', '', '3', '4', '5', '6']);
 
 	await expect(containerOf(field).validate()).resolves.toEqual({ outcome: 'invalid' });
-	expect(selectFieldState(containerOf(field).getSnapshot(), 'code').error?.message).toBe('Enter all 6 characters');
+	expect(selectFieldState(containerOf(field).getSnapshot(), 'code').error).toMatchObject({
+		type: 'minLength',
+		ruleId: 'complete-code',
+		params: { minLength: 6 },
+	});
 	expect(values()).toEqual(['1', '', '3', '4', '5', '6']);
 
 	await userEvent.type(slots()[1]!, '2');

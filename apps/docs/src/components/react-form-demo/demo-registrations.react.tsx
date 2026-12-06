@@ -73,6 +73,7 @@ export const DemoCheckboxRegistration = defineInput({
 	render: DemoCheckbox,
 	schema: DemoCheckboxSchema,
 	value: () => z.boolean(),
+	falseIsUnanswered: true,
 	metadata: {
 		name: 'Demo Checkbox',
 		description: 'Radiant-styled checkbox for docs demos',

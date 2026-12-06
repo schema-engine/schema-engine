@@ -1,3 +1,5 @@
+import type { MaskDefinitionReason, MaskPatternProblemParams } from '../lib/validate-form/issues.js';
+
 const RESERVED = ['\\', '[', ']', '{', '}'];
 const BUILT_IN_SLOTS = ['0', 'a', '*'];
 const LINE_BREAKS = ['\n', '\r'];
@@ -17,10 +19,16 @@ const LINE_BREAKS = ['\n', '\r'];
  * A mask whose only would-be slots are `definitions` keys that `maskDefinitionProblem` rejects (an astral key) is
  * not reported as slotless: the rejected key is the root cause and is reported on its own entry.
  */
-export function maskPatternProblem(mask: string, definitions: Record<string, string>): string | undefined {
+export function maskPatternProblem(
+	mask: string,
+	definitions: Record<string, string>,
+): (MaskPatternProblemParams & { message: string }) | undefined {
 	const characters = Array.from(mask);
 	if (characters.some((char) => LINE_BREAKS.includes(char))) {
-		return 'has a line break, which a single-line input cannot hold, so it cannot be a separator';
+		return {
+			reason: 'line-break',
+			message: 'has a line break, which a single-line input cannot hold, so it cannot be a separator',
+		};
 	}
 	let hasSlot = false;
 	let hasRejectedSlot = false;
@@ -28,29 +36,44 @@ export function maskPatternProblem(mask: string, definitions: Record<string, str
 		const char = characters[index]!;
 
 		if (char === '\\') {
-			if (index === characters.length - 1) return 'ends with "\\", which escapes nothing';
+			if (index === characters.length - 1) {
+				return { reason: 'trailing-escape', message: 'ends with "\\", which escapes nothing' };
+			}
 			index += 1;
 			continue;
 		}
 		if (RESERVED.includes(char)) {
-			return `has "${char}", which a fixed-width mask does not use: fixed text and optional sections are not supported, so escape it with "\\${char}" to show it as a separator`;
+			return {
+				reason: 'reserved-character',
+				character: char,
+				message: `has "${char}", which a fixed-width mask does not use: fixed text and optional sections are not supported, so escape it with "\\${char}" to show it as a separator`,
+			};
 		}
 		hasSlot ||= BUILT_IN_SLOTS.includes(char) || (char.length === 1 && Object.hasOwn(definitions, char));
 		hasRejectedSlot ||= char.length !== 1 && Object.hasOwn(definitions, char);
 	}
 
-	return hasSlot || hasRejectedSlot ? undefined : 'must contain at least one slot';
+	return hasSlot || hasRejectedSlot ? undefined : { reason: 'no-slot', message: 'must contain at least one slot' };
 }
 
 /** What is wrong with one `definitions` entry of a `masked-input`, or `undefined`. */
-export function maskDefinitionProblem(key: string, source: string): string | undefined {
-	if (Array.from(key).length !== 1) return `definition "${key}" is not a single character`;
-	if (key.length !== 1) return `definition "${key}" must be a character in the Basic Multilingual Plane`;
-	if (RESERVED.includes(key)) return `definition "${key}" is a character the pattern grammar reserves`;
+export function maskDefinitionProblem(
+	key: string,
+	source: string,
+): { reason: MaskDefinitionReason; message: string } | undefined {
+	if (Array.from(key).length !== 1) {
+		return { reason: 'not-one-character', message: `definition "${key}" is not a single character` };
+	}
+	if (key.length !== 1) {
+		return { reason: 'astral', message: `definition "${key}" must be a character in the Basic Multilingual Plane` };
+	}
+	if (RESERVED.includes(key)) {
+		return { reason: 'reserved', message: `definition "${key}" is a character the pattern grammar reserves` };
+	}
 	try {
 		new RegExp(source);
 	} catch {
-		return `definition "${key}" is not a regular expression`;
+		return { reason: 'not-regex', message: `definition "${key}" is not a regular expression` };
 	}
 	return undefined;
 }

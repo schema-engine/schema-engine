@@ -3,6 +3,14 @@
 	"tasks": {
 		"build:lib": {
 			"outputs": []
+		},
+		"test:all": {
+			"inputs": [
+				"$TURBO_DEFAULT$",
+				"$TURBO_ROOT$/.github/workflows/release.yml",
+				"$TURBO_ROOT$/.changeset/config.json",
+				"$TURBO_ROOT$/package.json"
+			]
 		}
 	}
 }

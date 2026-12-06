@@ -1,5 +1,13 @@
 import type { StandardSchemaIssue } from '@schema-engine/registry';
-import { issueAt, type FormValidationIssue, type Path } from './issues.js';
+import {
+	codedIssue,
+	isEngineIssueCode,
+	isRecord,
+	issueAt,
+	type FormConfigIssue,
+	type FormValidationIssue,
+	type Path,
+} from './issues.js';
 
 /** A schema issue's path as plain keys, with each path segment flattened to its key. */
 export function schemaIssuePath(path: StandardSchemaIssue['path']): PropertyKey[] {
@@ -24,6 +32,7 @@ interface SchemaIssueDetails {
 	format?: unknown;
 	pattern?: unknown;
 	keys?: unknown;
+	params?: unknown;
 }
 
 function issueKeys(details: SchemaIssueDetails): PropertyKey[] {
@@ -100,9 +109,23 @@ const PARAM_NAMES = [
 	'keys',
 ] as const satisfies ReadonlyArray<keyof SchemaIssueDetails>;
 
-/** The code a schema issue carries and the details that code reports, left out when there is no code. */
+/**
+ * The code a schema issue carries and the details that code reports, left out when there is no code.
+ *
+ * @remarks An issue of forms' or layout's own (a `forms/` or `layout/` code) keeps the `params` it was written with,
+ * and so does a refinement of their own schemas, a `custom` issue whose `params.code` is such a code (see
+ * `refinementParams`). Any other schema's `params` are not read, so a refinement of a host's schema reports only the
+ * details its code names.
+ */
 function issueCode(details: SchemaIssueDetails): Pick<FormValidationIssue, 'code' | 'params'> {
 	if (typeof details.code !== 'string') return {};
+	if (isEngineIssueCode(details.code) && isRecord(details.params)) {
+		return { code: details.code, params: details.params };
+	}
+	if (details.code === 'custom' && isRecord(details.params) && isEngineIssueCode(details.params.code)) {
+		const { code, ...params } = details.params;
+		return { code, params };
+	}
 	const params: Record<string, unknown> = {};
 	for (const name of PARAM_NAMES) {
 		if (details[name] !== undefined) params[name] = details[name];
@@ -160,7 +183,7 @@ function closestBranch(details: SchemaIssueDetails): StandardSchemaIssue[] | und
  * union whose branches cannot be told apart keeps its one issue at the union.
  */
 export function fromSchemaIssues(issues: readonly StandardSchemaIssue[], base: Path): FormValidationIssue[] {
-	if (issues.length === 0) return [issueAt(base, 'Validation failed')];
+	if (issues.length === 0) return [codedIssue(base, 'Validation failed', 'forms/schema-failed', {})];
 	return issues.flatMap((issue) => {
 		const details = issue as StandardSchemaIssue & SchemaIssueDetails;
 		const path = [...base, ...schemaIssuePath(issue.path)];
@@ -179,5 +202,25 @@ export function fromSchemaIssues(issues: readonly StandardSchemaIssue[], base: P
 			);
 		}
 		return [issueAt(path, describeSchemaIssue(issue, details), issueCode(details))];
+	});
+}
+
+/**
+ * One `forms/unknown-element-key` issue for each key of a Zod `unrecognized_keys` issue in the config of an element of
+ * `type`, at the key: on the element itself or in any object it holds, such as a choice option, a constraint or its
+ * `grid`. Other issues are returned as they are.
+ */
+export function unknownElementKeyIssues(issues: readonly StandardSchemaIssue[], type: string): StandardSchemaIssue[] {
+	return issues.flatMap((issue) => {
+		const details = issue as StandardSchemaIssue & SchemaIssueDetails;
+		const keys = details.code === 'unrecognized_keys' ? issueKeys(details) : [];
+		if (keys.length === 0) return [issue];
+		const at = schemaIssuePath(issue.path);
+		return keys.map((key): StandardSchemaIssue & FormConfigIssue => ({
+			path: [...at, key],
+			message: `Element '${type}' has an unknown key '${String(key)}'${at.length > 0 ? ` at ${at.join('.')}` : ''}.`,
+			code: 'forms/unknown-element-key',
+			params: { type, key: String(key) },
+		}));
 	});
 }

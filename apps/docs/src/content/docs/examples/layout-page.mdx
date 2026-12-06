@@ -213,14 +213,9 @@ console.log(renderToStaticMarkup(renderPage(dashboard)));
 		<h1>Team dashboard</h1>
 	</header>
 	<nav
-		class="se-grid-item"
+		class="se-grid-item se-grid-hide-default se-grid-hide-sm"
 		data-se-theme="l168y9hq"
-		style="
-			--se-item-grid-column: nav;
-			--se-item-grid-row: nav;
-			--se-item-display: none;
-			--se-item-display-md: var(--se-item-display-mode, block);
-		"
+		style="--se-item-grid-column: nav; --se-item-grid-row: nav"
 	>
 		<a href="/overview">Overview</a>
 		<a href="/people">People</a>
@@ -252,7 +247,7 @@ console.log(renderToStaticMarkup(renderPage(dashboard)));
 </div>
 ```
 
-The container carries the drawn template of each breakpoint as `--se-grid-areas`, `--se-grid-areas-md` and `--se-grid-areas-lg`, with the track count each draws. Each item carries the area it claims, and the navigation also carries `--se-item-display:none` with a `--se-item-display-md` that shows it again.
+The container carries the drawn template of each breakpoint as `--se-grid-areas`, `--se-grid-areas-md` and `--se-grid-areas-lg`, with the track count each draws. Each item carries the area it claims, and the navigation also carries a class for each width it is hidden at, `se-grid-hide-default` and `se-grid-hide-sm`: the stylesheet hides it in those ranges only, so from `md` up it keeps its own `display`.
 
 ## What the tests check
 

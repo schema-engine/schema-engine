@@ -131,13 +131,14 @@ export function renderSsrNestedGridsHtml(layout?: Parameters<typeof createSsrAcc
 	layout: LayoutThemeLike;
 } {
 	const engine = createSsrAcceptanceEngine(layout);
-	const children = ssrNestedFields('Nest').map(({ id, label, grid }) => ({
-		$type: 'ssr-input',
-		id,
-		name: id,
-		label,
-		grid,
-	}));
+	const children = (prefix: 'Nest' | 'Row') =>
+		ssrNestedFields(prefix).map(({ id, label, grid }) => ({
+			$type: 'ssr-input',
+			id,
+			name: id,
+			label,
+			grid,
+		}));
 	const config = engine.validateForm({
 		id: 'ssr-nested-grids',
 		title: 'SSR nested grids',
@@ -146,14 +147,14 @@ export function renderSsrNestedGridsHtml(layout?: Parameters<typeof createSsrAcc
 				id: 'main',
 				title: 'Main',
 				elements: [
-					{ $type: 'fieldSet', id: 'group', name: 'group', legend: 'Group', elements: children },
+					{ $type: 'fieldSet', id: 'group', name: 'group', legend: 'Group', elements: children('Nest') },
 					{
 						$type: 'arrayElements',
 						id: 'rows',
 						name: 'rows',
 						label: 'Rows',
 						minItems: 1,
-						elements: children,
+						elements: children('Row'),
 					},
 				],
 			},
@@ -213,13 +214,16 @@ export function renderSsrSubgridHtml(variant: SsrSubgridVariant): string {
 	return `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>${body}</body></html>`;
 }
 
-/** One page holding a form per engine, to see how engines on shared or separate layout themes render together. */
-export function renderSsrFormsOnOnePage(engines: Array<ReturnType<typeof createSsrAcceptanceEngine>>): string {
+/** One page holding a form per engine, each with `themeStyle`, to see how engines on shared or separate layout themes render together. */
+export function renderSsrFormsOnOnePage(
+	engines: Array<ReturnType<typeof createSsrAcceptanceEngine>>,
+	themeStyle?: boolean,
+): string {
 	return renderToStaticMarkup(
 		<>
 			{engines.map((engine, index) => (
 				<FormEngineProvider key={index} engine={engine}>
-					<FormRenderer engine={engine} config={engine.validateForm(THEMED_FORM)} />
+					<FormRenderer engine={engine} config={engine.validateForm(THEMED_FORM)} themeStyle={themeStyle} />
 				</FormEngineProvider>
 			))}
 		</>,

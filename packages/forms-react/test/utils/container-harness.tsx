@@ -71,6 +71,7 @@ export function ContainerHarness({
 }) {
 	const [{ fields }] = useState(() => ({ fields: createFieldRegistry(container) }));
 	useEffect(() => runtimeOf(container).mount(), [container]);
+	useEffect(() => fields.mount(document), [fields]);
 	return (
 		<FormStateContext.Provider value={{ container, formatIssue, fields, runtime: runtimeOf(container) }}>
 			{children}

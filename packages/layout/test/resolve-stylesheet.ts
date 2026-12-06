@@ -3,11 +3,13 @@
  * computes at a viewport width instead of how the stylesheet is spelled.
  *
  * @remarks
- * It models only what the generator emits: plain rules and `min-width` media queries keyed on
+ * It models only what the generator emits: plain rules and `min-width` media queries, inside the
+ * theme's `@layer` block, keyed on
  * `.se-grid` / `.se-grid-item` plus the theme attribute, `var()` with fallbacks, `initial`, and
  * custom property inheritance from a parent. Same-specificity rules apply in source order, and
  * an inline value beats the stylesheet. The `rem` threshold is read at a 16px root. A `@container se-grid`
- * query reads the width given as the container's, exactly as a `@media` query reads the viewport's.
+ * query reads the width given as the container's, exactly as a `@media` query reads the viewport's. The range
+ * queries that hide an item per slot are skipped: the browser test `host-cascade.browser.test.ts` covers them.
  */
 
 export type Kind = 'grid' | 'item';
@@ -68,7 +70,9 @@ function parseRules(css: string): Rule[] {
 		const body = css.slice(open + 1, close);
 		index = close + 1;
 		const media = /^@(?:media|container se-grid) \(min-width:([^)]+)\)$/.exec(prelude);
-		if (media) {
+		if (prelude.startsWith('@layer ')) {
+			rules.push(...parseRules(body));
+		} else if (media) {
 			const minWidthPx = toPx(media[1] as string);
 			let inner = 0;
 			while (inner < body.length) {

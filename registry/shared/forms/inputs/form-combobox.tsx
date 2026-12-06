@@ -25,8 +25,10 @@ export function FormCombobox({
 	onFocus: propsOnFocus,
 	...config
 }: ComboboxFieldProps) {
-	const { value, error, onChange, onBlur, fieldProps, required, containerStyles } = useFormField(config, {
+	const { focusProps, value, error, onChange, fieldProps, required, containerStyles } = useFormField(config, {
 		controlled: true,
+		onFocus: propsOnFocus,
+		onBlur: propsOnBlur,
 	});
 	const isMultiple = Boolean(config.multiple);
 	const values = isMultiple ? (Array.isArray(value) ? value : []) : value == null || value === '' ? [] : [value];
@@ -46,6 +48,7 @@ export function FormCombobox({
 
 	return (
 		<FieldGroup
+			focusProps={focusProps}
 			label={config.label || config.name}
 			htmlFor={config.id}
 			hiddenLabel={!config.label}
@@ -69,28 +72,38 @@ export function FormCombobox({
 							{selected.map((item) => (
 								<ComboboxChip key={String(item.value)}>{item.label}</ComboboxChip>
 							))}
-							<ComboboxChipsInput
-								placeholder={config.placeholder}
-								onBlur={combineHandlers(onBlur, propsOnBlur)}
-								onFocus={propsOnFocus}
-							/>
+							<ComboboxChipsInput placeholder={config.placeholder} />
 						</ComboboxChips>
 					</div>
 				) : (
-					<ComboboxInput
-						placeholder={config.placeholder || 'Select an option...'}
-						onBlur={combineHandlers(onBlur, propsOnBlur)}
-						onFocus={propsOnFocus}
-					/>
+					<ComboboxInput placeholder={config.placeholder || 'Select an option...'} />
 				)}
 				<ComboboxContent anchor={anchor}>
 					<ComboboxEmpty>No options found.</ComboboxEmpty>
 					<ComboboxList>
-						{(item: ComboboxOption) => (
-							<ComboboxItem key={String(item.value)} value={item}>
-								{item.label}
-							</ComboboxItem>
-						)}
+						{(item: ComboboxOption, index: number) => {
+							const labelId = item.description ? `${config.id}-option-${index}-label` : undefined;
+							const descriptionId = item.description
+								? `${config.id}-option-${index}-description`
+								: undefined;
+							return (
+								<ComboboxItem
+									key={String(item.value)}
+									value={item}
+									aria-labelledby={labelId}
+									aria-describedby={descriptionId}
+								>
+									<span className="grid">
+										<span id={labelId}>{item.label}</span>
+										{descriptionId ? (
+											<span id={descriptionId} className="text-muted-foreground text-xs">
+												{item.description}
+											</span>
+										) : null}
+									</span>
+								</ComboboxItem>
+							);
+						}}
 					</ComboboxList>
 				</ComboboxContent>
 			</Combobox>

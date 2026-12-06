@@ -25,7 +25,7 @@ Each component follows a consistent 3-file pattern:
 
 ## Native and controlled fields
 
-`Input` and `Textarea` render native controls, so they bind with `useFormField(config)` and are uncontrolled: they spread `fieldProps`, take `defaultValue`, and the form reads, writes back and validates the browser's own `validity`. Every field that wraps a Radix, Base UI or react-aria component takes only `value` and `onChange` props, so it binds with `useFormField(config, { controlled: true })`. The array shell reads no value, so a keystroke in a row does not render it.
+`Input` and `Textarea` render native controls, so they bind with `useFormField(config)` and are uncontrolled: they spread `fieldProps`, take `defaultValue`, and the form reads, writes back and validates the browser's own `validity`. Every field that wraps a Radix, Base UI or react-aria component takes only `value` and `onChange` props, so it binds with `useFormField(config, { controlled: true })`. The array shell reads no value, so a keystroke in a row does not render it. Every field spreads the `focusProps` of `useFormField` once, on its root (`FieldGroup` takes them as `focusProps`, `FieldGroupRoot` as its `onFocus` and `onBlur`), never on each control: the root holds the field's controls and the popups it renders, so the form hears one focus and one blur per visit and `validationMode: 'onBlur'` validates when the user leaves the field, not while they open a select. The element's own `onFocus` and `onBlur` props are called once per visit too.
 
 ## Quick Start
 
@@ -161,6 +161,10 @@ const formConfig = {
 }
 ```
 
+### Choice options
+
+The options of `radio`, `checkbox-group`, `select` and `combobox` take `value`, `label`, an optional `disabled` and an optional `description`. The description renders after the label, linked by `aria-describedby` to the option (its radio or checkbox, or its listbox option in a `select` or `combobox`, whose trigger or input shows the label only), so the label alone stays the option's name. The Radix port's combobox primitive renders its own option list, which leaves the description out.
+
 ### Select Field
 
 ```typescript
@@ -187,7 +191,7 @@ when a chips-based multi-selection is needed.
 	name: 'fieldName',
 	label: 'Choose One',
 	options: [
-		{ value: 'opt1', label: 'Option 1' },
+		{ value: 'opt1', label: 'Option 1', description: 'Shown under the label' },
 		{ value: 'opt2', label: 'Option 2' },
 	],
 	orientation: 'vertical', // vertical, horizontal
@@ -231,19 +235,19 @@ when a chips-based multi-selection is needed.
 	name: 'fieldName',
 	label: 'Enter Code',
 	length: 6,
-	pattern: 'numeric', // numeric, alphanumeric
-	incompleteMessage: 'Enter all 6 characters', // optional, shown for a partly filled code
+	allowedCharacters: 'numeric', // numeric, alphanumeric
+	incompleteMessage: 'Enter all 6 characters', // optional fallback text; a formatIssue words ruleId 'complete-code' first
 }
 ```
 
-The field schema adds an exact-length rule that accepts an empty code or one with every slot filled, unless you write a `minLength`, `maxLength` or `pattern` rule. Headless `validateFormValues` and the renderer apply the same rule.
+The element derives the rule `{ $type: 'minLength', id: 'complete-code', value: length }`, which accepts an empty code or one with every slot filled; a `minLength` rule you write at least as long replaces it, and a shorter one cannot relax it; the value holds at most `length` characters. Headless `validateFormValues` and the renderer apply the same rule.
 
 ## Features
 
 All Base UI form input elements:
 
 - ✅ Integrate seamlessly with form engine validation and state management
-- ✅ Support standard field properties (name, label, description, disabled, readonly, etc.)
+- ✅ Support standard field properties (name, label, description, disabled, readOnly, etc.)
 - ✅ Include proper error handling and display
 - ✅ Support custom event handlers (onChange, onBlur, onFocus)
 - ✅ Fully typed with TypeScript and Zod schemas

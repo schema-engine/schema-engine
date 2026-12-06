@@ -112,7 +112,7 @@ export type {
 } from './lib/grid-styles.js';
 
 export { assertAxesNotReserved, createLayoutTheme, getDefaultLayoutTheme, isLayoutTheme } from './lib/layout-theme.js';
-export type { LayoutIssue } from './lib/layout-issue.js';
+export type { LayoutIssue, LayoutIssueCode, LayoutIssueParams } from './lib/layout-issue.js';
 export type {
 	LayoutAxes,
 	LayoutInput,

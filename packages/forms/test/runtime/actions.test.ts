@@ -6,11 +6,11 @@ import { defineInput } from '@/types';
 import type { BuilderActionBaseContext } from '@/types';
 import { anyValue } from '../lib/any-value';
 
-type Seen = BuilderActionBaseContext & { trigger: string; config: { id: string } };
+type Seen = BuilderActionBaseContext & { trigger: string; config: { id: string }; signal: AbortSignal };
 
 /** An engine whose `record` action keeps every context it ran with, and answers as a test says. */
 function setup(
-	actions: ReadonlyArray<Record<string, unknown>>,
+	actions: ReadonlyArray<Record<string, unknown> | ReadonlyArray<Record<string, unknown>>>,
 	options: {
 		fields?: ReadonlyArray<Record<string, unknown>>;
 		defaults?: Record<string, unknown>;
@@ -133,6 +133,127 @@ describe('the action context', () => {
 		expect(seen.map(({ trigger }) => trigger)).toEqual(['form_submit_success', 'form_submit_complete']);
 		expect(runtime.container.getValue('email')).toBe('a');
 		expect(runtime.getSnapshot().submission).toEqual({ status: 'success', failures: [], submitCount: 1 });
+	});
+
+	/** A two-step runtime mounted at 1 s whose `timing` action keeps the context of each of `triggers`. */
+	function timedRuntime(triggers: string[]) {
+		vi.setSystemTime(1_000);
+		const seen: Seen[] = [];
+		const engine = createFormEngine({
+			actions: [
+				{
+					$type: 'record',
+					schema: z.object({}),
+					metadata: { name: 'Record' },
+					execute: async (context: Seen) => {
+						seen.push(context);
+						return { success: true };
+					},
+				},
+			],
+		});
+		const runtime = createFormRuntime({
+			engine,
+			config: engine.validateForm({
+				id: 'timed',
+				steps: [
+					{ id: 'one', title: 'One', elements: [] },
+					{ id: 'two', title: 'Two', elements: [] },
+				],
+				actions: [record('timing', triggers)],
+			}),
+			host: { focus: vi.fn() },
+		});
+		runtime.mount();
+		const timings = () =>
+			seen.map(({ trigger, stepId, metadata }) => ({
+				trigger,
+				stepId,
+				stepStartTime: metadata.stepStartTime,
+				stepTime: metadata.stepTime,
+			}));
+		return { runtime, seen, timings };
+	}
+
+	test('times the current step from when the step was entered, not from when an action first reads it', async () => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		try {
+			const { runtime, seen } = timedRuntime(['form_submit_start', 'form_reset']);
+
+			vi.setSystemTime(4_000);
+			expect(await runtime.next()).toBe('moved');
+			vi.setSystemTime(9_000);
+			await runtime.submit();
+			vi.setSystemTime(12_000);
+			runtime.container.reset();
+			await vi.waitFor(() => expect(seen).toHaveLength(2));
+
+			expect(seen.map(({ trigger, stepId, metadata }) => ({ trigger, stepId, ...metadata }))).toEqual([
+				{
+					trigger: 'form_submit_start',
+					stepId: 'two',
+					stepStartTime: 4_000,
+					stepTime: 5_000,
+					totalFormTime: 8_000,
+					userInteractions: 0,
+				},
+				{
+					trigger: 'form_reset',
+					stepId: 'one',
+					stepStartTime: 12_000,
+					stepTime: 0,
+					totalFormTime: 11_000,
+					userInteractions: 0,
+				},
+			]);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	test('keeps the start of a step the runtime stays on, and times the step it leaves up to the move', async () => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		try {
+			const { runtime, seen, timings } = timedRuntime(['step_leave', 'form_reset', 'form_submit_start']);
+
+			vi.setSystemTime(2_000);
+			runtime.container.reset();
+			vi.setSystemTime(3_000);
+			expect(await runtime.next()).toBe('moved');
+			vi.setSystemTime(5_000);
+			expect(await runtime.next()).not.toBe('moved');
+			vi.setSystemTime(6_000);
+			await runtime.submit();
+			await vi.waitFor(() => expect(seen).toHaveLength(3));
+
+			expect(timings()).toEqual([
+				{ trigger: 'form_reset', stepId: 'one', stepStartTime: 1_000, stepTime: 1_000 },
+				{ trigger: 'step_leave', stepId: 'one', stepStartTime: 1_000, stepTime: 2_000 },
+				{ trigger: 'form_submit_start', stepId: 'two', stepStartTime: 3_000, stepTime: 3_000 },
+			]);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	test('a reset by a submit action does not abort the submit actions in flight', async () => {
+		const { runtime, seen } = setup(
+			[[record('reset', ['form_submit_success']), record('notify', ['form_submit_success'])]],
+			{
+				answer: async ({ trigger, config, form }) => {
+					if (trigger !== 'form_submit_success') return;
+					if (config.id === 'reset') form.reset();
+					else await Promise.resolve();
+				},
+			},
+		);
+
+		expect(await runtime.submit()).toBe('submitted');
+
+		expect(seen.map(({ config, signal }) => [config.id, signal.aborted])).toEqual([
+			['reset', false],
+			['notify', false],
+		]);
 	});
 });
 

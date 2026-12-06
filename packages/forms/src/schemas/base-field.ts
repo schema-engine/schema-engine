@@ -2,6 +2,8 @@ import * as z from 'zod/mini';
 import { HtmlAttributesSchema } from './html-attributes.js';
 import { AppearanceConfigSchema, ElementGridConfigSchema } from '@schema-engine/layout';
 import { BaseValidationRuleSchema } from './validation/index.js';
+import type { DeepReadonly } from '../lib/deep-readonly.js';
+import { refinementParams } from '../lib/validate-form/issues.js';
 
 /**
  * Inline style: CSS custom properties only, keyed `--name`, with string or number values.
@@ -24,6 +26,7 @@ export const RendererStyleSchema = z.record(z.string(), z.union([z.string(), z.n
 					input: style,
 					path: [key],
 					message: `style accepts CSS custom properties only: '${key}' must start with '--'.`,
+					params: refinementParams('forms/style-key', { key }),
 				});
 			} else if (key.length === 2) {
 				ctx.addIssue({
@@ -31,6 +34,7 @@ export const RendererStyleSchema = z.record(z.string(), z.union([z.string(), z.n
 					input: style,
 					path: [key],
 					message: `style accepts CSS custom properties only: the name after '--' must not be empty.`,
+					params: refinementParams('forms/style-key', { key }),
 				});
 			}
 			if (typeof value === 'string' && /[;{}]/.test(value)) {
@@ -39,6 +43,7 @@ export const RendererStyleSchema = z.record(z.string(), z.union([z.string(), z.n
 					input: style,
 					path: [key],
 					message: `style '${key}' must be a single value: it cannot contain ';', '{' or '}', which would start another declaration.`,
+					params: refinementParams('forms/style-value', { key, value }),
 				});
 			}
 		}
@@ -47,30 +52,91 @@ export const RendererStyleSchema = z.record(z.string(), z.union([z.string(), z.n
 
 export type RendererStyle = z.infer<typeof RendererStyleSchema>;
 
-/**
- * Constraint operands can be values from any registered field.
- * @remarks Their concrete types are selected by the form's element registrations.
- */
-const ConstraintValueSchema = z.any();
+const EQUALITY_OPERATORS = ['equals', 'not_equals'] as const;
+const LIST_OPERATORS = ['in', 'not_in', 'contains_any', 'contains_all'] as const;
+const COMPARISON_OPERATORS = ['greater_than', 'less_than'] as const;
+const EMPTY_OPERATORS = ['is_empty', 'is_not_empty'] as const;
+const OPERATORS = [
+	...EQUALITY_OPERATORS,
+	...LIST_OPERATORS,
+	'contains',
+	'not_contains',
+	...COMPARISON_OPERATORS,
+	...EMPTY_OPERATORS,
+];
+
+const ITEM_ERROR = 'An item is text, a number or a boolean.';
+
+/** One item a constraint compares: what an option's value can be. */
+const constraintItem = (error = ITEM_ERROR) => z.union([z.string(), z.number(), z.boolean()], { error });
+
+/** Whether text reads as a finite number, as the comparison operators read it. */
+export const readsAsNumber = (text: string): boolean => text.trim() !== '' && Number.isFinite(Number(text));
+
+/** The value of `contains` and `not_contains`: one item, with the list operator to use instead when it is a list. */
+const containedItem = (operator: string, listOperator: string) =>
+	constraintItem(
+		`Operator '${operator}' takes one value (text, a number or a boolean): an item of a list or a substring of text. For 'the value is one of these', use '${listOperator}' with the list.`,
+	);
 
 /**
- * Constraint logic configuration schema
+ * A constraint, discriminated by `operator`, which decides the kind of `value`.
+ *
+ * @remarks
+ * `in`, `not_in`, `contains_any` and `contains_all` take a list; `contains` and `not_contains` take one item, so the
+ * former `contains: [...]` ("is one of") is an authoring error naming `in` instead of a silent change of meaning.
+ * `equals` and `not_equals` take an item, `null` or a list of items; the comparisons a number or text that reads as
+ * one; the empty checks no value. A value no operator could ever match (an object, a list of lists) is refused. The
+ * semantics are on `evaluateConstraint`.
  */
-export const ConstraintLogicSchema = z.object({
-	field: z.string(),
-	operator: z.enum([
-		'equals',
-		'not_equals',
-		'contains',
-		'not_contains',
-		'greater_than',
-		'less_than',
-		'is_empty',
-		'is_not_empty',
-	]),
-	value: ConstraintValueSchema,
-	$type: z.enum(['show', 'hide', 'enable', 'disable', 'require']),
-});
+function constraintSchema<const Types extends readonly [string, ...string[]]>(types: Types) {
+	const base = {
+		field: z
+			.string()
+			.check(
+				z.describe(
+					"The source field. A bare name is a sibling of the element that declares the constraint, a dotted name is a path from the form root, and a name that starts with '$.' is anchored at the root.",
+				),
+			),
+		$type: z.enum(types),
+	};
+	return z.discriminatedUnion(
+		'operator',
+		[
+			z.strictObject({
+				...base,
+				operator: z.enum(EQUALITY_OPERATORS),
+				value: z.union([constraintItem(), z.null(), z.array(constraintItem())], {
+					error: "Operators 'equals' and 'not_equals' take text, a number, a boolean, null or a list of those.",
+				}),
+			}),
+			z.strictObject({
+				...base,
+				operator: z.enum(LIST_OPERATORS),
+				value: z.array(constraintItem(), {
+					error: `Operators ${LIST_OPERATORS.map((operator) => `'${operator}'`).join(', ')} take a list of values.`,
+				}),
+			}),
+			z.strictObject({ ...base, operator: z.literal('contains'), value: containedItem('contains', 'in') }),
+			z.strictObject({
+				...base,
+				operator: z.literal('not_contains'),
+				value: containedItem('not_contains', 'not_in'),
+			}),
+			z.strictObject({
+				...base,
+				operator: z.enum(COMPARISON_OPERATORS),
+				value: z.union([z.number(), z.string().check(z.refine(readsAsNumber))], {
+					error: "Operators 'greater_than' and 'less_than' take a number, or text that reads as one.",
+				}),
+			}),
+			z.strictObject({ ...base, operator: z.enum(EMPTY_OPERATORS), value: z.optional(z.unknown()) }),
+		],
+		{ error: `Expected one of ${OPERATORS.join(', ')}.` },
+	);
+}
+
+export const ConstraintLogicSchema = constraintSchema(['show', 'hide', 'enable', 'disable', 'require']);
 
 /**
  * A step's constraint: the field constraint restricted to `show` and `hide`.
@@ -78,16 +144,18 @@ export const ConstraintLogicSchema = z.object({
  * @remarks
  * A step a constraint hides is skipped. Enabling, disabling and requiring apply to a field, not a step.
  */
-export const StepConstraintSchema = z.object({
-	...ConstraintLogicSchema.shape,
-	$type: z.enum(['show', 'hide']),
-});
+export const StepConstraintSchema = constraintSchema(['show', 'hide']);
 
 /**
- * Base field configuration schema that all field types extend
- * This contains all common properties shared by all form fields
+ * The keys every element config takes, which each element's schema extends with its own.
+ *
+ * @remarks
+ * The object is strict, and `z.extend` keeps it strict, so an element config built on it refuses a key it does not
+ * declare: a misspelled or wrong-cased key such as `readonly` is the issue `forms/unknown-element-key`. Keys follow the DOM and React property names (`readOnly`, `autoComplete`). A custom element that wants an
+ * open config spreads the shape instead: `z.looseObject({ ...BaseFieldSchema.shape, ... })`. Extend it with
+ * `z.extend`, never `z.intersection`, which holds every key of the other side to this strict object.
  */
-export const BaseFieldSchema = z.object({
+export const BaseFieldSchema = z.strictObject({
 	name: z.string().check(z.describe('Form field name used for form submission')),
 	id: z.optional(z.string()).check(z.describe('HTML element ID')),
 	$type: z.string().check(z.describe('Field component identifier')),
@@ -97,7 +165,7 @@ export const BaseFieldSchema = z.object({
 	placeholder: z.optional(z.string()).check(z.describe('Placeholder text')),
 
 	disabled: z.optional(z.boolean()).check(z.describe('Whether the field is disabled')),
-	readonly: z.optional(z.boolean()).check(z.describe('Whether the field is read-only')),
+	readOnly: z.optional(z.boolean()).check(z.describe('Whether the field is read-only')),
 	/**
 	 * Field values are element-specific and may be unconstrained in the shared schema.
 	 * @remarks The registered element schema validates configuration; field-value rules validate submitted values.
@@ -123,3 +191,5 @@ export type BaseField = z.infer<typeof BaseFieldSchema>;
 export type BaseFieldInput = z.input<typeof BaseFieldSchema>;
 export type ConstraintLogic = z.infer<typeof ConstraintLogicSchema>;
 export type StepConstraint = z.infer<typeof StepConstraintSchema>;
+/** A constraint as the engine reads it: an authored one, or one of a normalized (deeply read-only) config. */
+export type ReadonlyConstraint = DeepReadonly<ConstraintLogic>;

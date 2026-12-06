@@ -29,9 +29,7 @@ describe('the layout page', () => {
 		expect(html).toContain(
 			`<main class="se-grid-item" data-se-theme="${theme.id}" style="--se-item-grid-column:main;--se-item-grid-row:main">`,
 		);
-		expect(html).toMatch(
-			/<nav [^>]*--se-item-display:none;--se-item-display-md:var\(--se-item-display-mode, block\)/,
-		);
+		expect(html).toContain('<nav class="se-grid-item se-grid-hide-default se-grid-hide-sm"');
 		expect(html).toContain('data-se-surface="outlined"');
 		expect(placementOf(dashboard.regions[0]!)).toEqual({ area: 'header' });
 	});

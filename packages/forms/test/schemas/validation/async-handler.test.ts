@@ -3,6 +3,7 @@ import { createAsyncValidationHandler } from '../../../src/schemas/validation/as
 import { createValidationContext } from '../../../src/schemas/validation/utils';
 import { globalFetch } from '../../../src/lib/form-fetch';
 import { createDebounceScope } from '../../../src/lib/debounce';
+import { formDataEntries } from '../../../src/lib/form-data-entries';
 import { REPORTED_TEXT, ValidationSuperseded, ValidationUnavailable } from '../../../src/schemas/validation/errors';
 
 const contextWithFetch = (...input: Parameters<typeof createValidationContext>) => ({
@@ -23,24 +24,135 @@ describe('createAsyncValidationHandler HTTP method', () => {
 		fetchSpy.mockRestore();
 	});
 
-	test('uses GET without request body', async () => {
+	test('sends the GET payload in the query of the relative URL, without a body', async () => {
 		const schema = createAsyncValidationHandler(
 			{
 				$type: 'async',
-				url: '/api/check',
+				url: 'check?tenant=old&lang=en#top',
 				method: 'GET',
+				headers: { 'X-Tenant': 'a' },
+				dependencies: ['email'],
+				extraPayload: {
+					tenant: 'acme',
+					meta: { tags: ['a', 'b'], strict: true },
+					when: new Date(0),
+					skip: undefined,
+				},
+				disableCache: true,
+			},
+			contextWithFetch({ values: { email: 'a@b.c' }, fieldPath: 'username' }),
+		);
+
+		await schema.parseAsync(42);
+
+		const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
+		expect(url).toBe(
+			'check?lang=en&value=42&dependsOn.email=a%40b.c&tenant=acme&meta.tags=a&meta.tags=b&meta.strict=on&when=1970-01-01T00%3A00%3A00.000Z',
+		);
+		expect(init.method).toBe('GET');
+		expect(init.body).toBeUndefined();
+		expect(new Headers(init.headers).get('X-Tenant')).toBe('a');
+		expect(new Headers(init.headers).has('Content-Type')).toBe(false);
+	});
+
+	test('a GET endpoint receives each value', async () => {
+		const schema = createAsyncValidationHandler(
+			{ $type: 'async', url: 'https://api.example.com/check', method: 'GET' },
+			contextWithFetch(),
+		);
+
+		await schema.parseAsync('ada');
+		await schema.parseAsync('bob');
+
+		expect(fetchSpy.mock.calls.map(([url]: [string]) => url)).toEqual([
+			'https://api.example.com/check?value=ada',
+			'https://api.example.com/check?value=bob',
+		]);
+	});
+
+	test('a GET query carries the payload as the submit body entries do, replacing the URL parameters it names', async () => {
+		const payload = {
+			address: { street: 'Main', city: 'Rome' },
+			tags: ['a', 'b'],
+			contacts: [{ email: 'a@b.c' }],
+			news: true,
+			ads: false,
+			note: null,
+		};
+		const schema = createAsyncValidationHandler(
+			{
+				$type: 'async',
+				url: '/api/check?tags=old&ads=on&note=x&address.zip=1&lang=en',
+				method: 'GET',
+				extraPayload: payload,
 				disableCache: true,
 			},
 			contextWithFetch(),
 		);
 
-		await schema.parseAsync('test-value');
+		await schema.parseAsync('ada');
 
-		expect(fetchSpy).toHaveBeenCalled();
+		const query = new URLSearchParams((fetchSpy.mock.calls[0][0] as string).split('?')[1]);
+		expect([...query].slice(1)).toEqual(formDataEntries({ value: 'ada', ...payload }));
+		expect([...query]).toEqual([
+			['lang', 'en'],
+			['value', 'ada'],
+			['address.street', 'Main'],
+			['address.city', 'Rome'],
+			['tags', 'a'],
+			['tags', 'b'],
+			['contacts.0.email', 'a@b.c'],
+			['news', 'on'],
+		]);
+	});
+
+	const ownKeys = {
+		value: 'fixed',
+		dependsOn: { email: 'fixed' },
+		'dependsOn.email': 'fixed',
+		tenant: 'acme',
+	};
+	const ownKeysRule = (method: 'GET' | 'POST') =>
+		createAsyncValidationHandler(
+			{
+				$type: 'async',
+				url: '/api/check',
+				method,
+				dependencies: ['email'],
+				extraPayload: ownKeys,
+				disableCache: true,
+			},
+			contextWithFetch({ values: { email: 'a@b.c' }, fieldPath: 'username' }),
+		);
+
+	test('a GET request sends the field value and dependencies, never the extraPayload keys naming them', async () => {
+		await ownKeysRule('GET').parseAsync('typed');
+
+		const [url] = fetchSpy.mock.calls[0] as [string];
+		expect([...new URLSearchParams(url.split('?')[1])]).toEqual([
+			['value', 'typed'],
+			['dependsOn.email', 'a@b.c'],
+			['tenant', 'acme'],
+		]);
+	});
+
+	test('a POST request sends the field value and dependencies, never the extraPayload keys naming them', async () => {
+		await ownKeysRule('POST').parseAsync('typed');
+
 		const [, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
-		expect(init.method).toBe('GET');
-		expect(init.body).toBeUndefined();
-		expect(init.headers).not.toHaveProperty('Content-Type');
+		expect(init.body).toBe(JSON.stringify({ value: 'typed', dependsOn: { email: 'a@b.c' }, tenant: 'acme' }));
+	});
+
+	test('an extraPayload dependsOn is not sent when the rule has no dependencies', async () => {
+		const schema = createAsyncValidationHandler(
+			{ $type: 'async', url: '/api/check', extraPayload: { dependsOn: { email: 'fixed' } }, disableCache: true },
+			contextWithFetch(),
+		);
+
+		await schema.parseAsync('typed');
+
+		const [, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
+		expect(init.body).toBe(JSON.stringify({ value: 'typed' }));
 	});
 
 	test('defaults to POST with JSON body', async () => {
@@ -117,13 +229,25 @@ describe('createAsyncValidationHandler dependencies', () => {
 		expect(fetchSpy).not.toHaveBeenCalled();
 	});
 
-	test('skips empty arrays but validates false and zero values', async () => {
+	test('skips a dependency that holds an empty plain object', async () => {
+		const schema = createAsyncValidationHandler(
+			{ $type: 'async', url: '/api/check', dependencies: ['copy'], disableCache: true },
+			contextWithFetch({ values: { copy: {} }, fieldPath: 'slug' }),
+		);
+
+		await schema.parseAsync('home');
+
+		expect(fetchSpy).not.toHaveBeenCalled();
+	});
+
+	test('skips empty arrays and empty plain objects but validates false and zero values', async () => {
 		const schema = createAsyncValidationHandler(
 			{ $type: 'async', url: '/api/check', disableCache: true },
 			contextWithFetch(),
 		);
 
 		await schema.parseAsync([]);
+		await schema.parseAsync({});
 		await schema.parseAsync(false);
 		await schema.parseAsync(0);
 

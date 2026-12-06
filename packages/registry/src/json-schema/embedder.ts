@@ -56,17 +56,24 @@ function mapResource(
 	if (Array.isArray(node)) return node.map((item) => mapResource(item, target, rewrite, false));
 	if (!isPlainObject(node)) return node;
 	if (!isRoot && startsResource(node, target)) return structuredClone(node);
-	const copy: Record<string, unknown> = {};
-	for (const [key, value] of Object.entries(node)) {
-		if (typeof value === 'string') copy[key] = rewrite(key, value);
-		else if (DATA_KEYWORDS.has(key)) copy[key] = structuredClone(value);
-		else if (NAMED_SCHEMA_KEYWORDS.has(key) && isPlainObject(value)) {
-			copy[key] = Object.fromEntries(
-				Object.entries(value).map(([name, schema]) => [name, mapResource(schema, target, rewrite, false)]),
-			);
-		} else copy[key] = mapResource(value, target, rewrite, false);
-	}
-	return copy;
+	return Object.fromEntries(
+		Object.entries(node).map(([key, value]) => {
+			if (typeof value === 'string') return [key, rewrite(key, value)];
+			if (DATA_KEYWORDS.has(key)) return [key, structuredClone(value)];
+			if (NAMED_SCHEMA_KEYWORDS.has(key) && isPlainObject(value)) {
+				return [
+					key,
+					Object.fromEntries(
+						Object.entries(value).map(([name, schema]) => [
+							name,
+							mapResource(schema, target, rewrite, false),
+						]),
+					),
+				];
+			}
+			return [key, mapResource(value, target, rewrite, false)];
+		}),
+	);
 }
 
 /**

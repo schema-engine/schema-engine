@@ -51,7 +51,7 @@ import { createPhoneValidationRegistration } from './radiant-phone-number';
 export const engine = createFormEngine({ elements, validations: [createPhoneValidationRegistration()] });
 ```
 
-For a phone field with no library at all, use `{ $type: 'input', type: 'tel', rules: [{ $type: 'phone' }] }`.
+For a phone field with no library at all, use `{ $type: 'input', inputType: 'tel', rules: [{ $type: 'phone' }] }`.
 
 ## The source
 

@@ -11,349 +11,164 @@ function evaluate(input: {
 }
 
 describe('evaluateResolvedConstraints', () => {
-	describe('equals operator', () => {
-		test('should return true when values match exactly', () => {
-			const constraints: ConstraintLogic[] = [
-				{
-					field: 'status',
-					operator: 'equals',
-					value: 'active',
-					$type: 'show',
-				},
-			];
+	describe('operator semantics', () => {
+		type Operator = ConstraintLogic['operator'];
 
-			const result = evaluate({
-				constraints,
-				fieldValues: { status: 'active' },
-			});
+		/** Whether `operator` with `value` holds for `watched`, read through a `show` constraint. */
+		function holds(operator: Operator, value: unknown, watched: unknown): boolean {
+			const constraint = { field: 'source', operator, value, $type: 'show' } as ConstraintLogic;
+			return evaluate({ constraints: [constraint], fieldValues: { source: watched } }).shouldShow;
+		}
 
-			expect(result.shouldShow).toBe(true);
+		test.each<[Operator, unknown, unknown, boolean]>([
+			['equals', 'sports', 'sports', true],
+			['equals', 'sports', 'music', false],
+			['equals', 5, 5, true],
+			['equals', 'sports', ['sports'], false],
+			['equals', 'sports', ['sports', 'music'], false],
+			['equals', ['sports', 'music'], ['music', 'sports'], true],
+			['equals', ['sports'], ['sports', 'music'], false],
+			['equals', ['a', 'a', 'b'], ['a', 'b', 'b'], false],
+			['equals', ['a', 'b'], ['a', 'a', 'b'], false],
+			['equals', [], [], true],
+			['equals', 5, '5', false],
+			['equals', [5], ['5'], false],
+			['equals', ['sports'], 'sports', false],
+			['not_equals', 'sports', ['sports'], true],
+			['not_equals', ['a', 'b'], ['b', 'a'], false],
+			['equals', null, null, true],
+			['equals', null, undefined, false],
+			['not_equals', null, null, false],
+			['not_equals', null, undefined, true],
+		])('%s %j against %j is %s', (operator, value, watched, expected) => {
+			expect(holds(operator, value, watched)).toBe(expected);
 		});
 
-		test('should return false when values do not match', () => {
-			const constraints: ConstraintLogic[] = [
-				{
-					field: 'status',
-					operator: 'equals',
-					value: 'active',
-					$type: 'show',
-				},
-			];
-
-			const result = evaluate({
-				constraints,
-				fieldValues: { status: 'inactive' },
-			});
-
-			expect(result.shouldShow).toBe(false);
+		test.each<[Operator, unknown, unknown, boolean]>([
+			['in', ['sales', 'partnership'], 'sales', true],
+			['in', ['sales', 'partnership'], 'support', false],
+			['in', [1, 2], '1', false],
+			['in', ['1'], 1, false],
+			['in', [], 'sales', false],
+			['in', ['sales'], ['sales'], false],
+			['not_in', ['admin', 'superuser'], 'user', true],
+			['not_in', ['admin', 'superuser'], 'admin', false],
+			['not_in', [], 'admin', true],
+			['not_in', ['sales'], ['sales'], true],
+		])('%s %j against %j is %s', (operator, value, watched, expected) => {
+			expect(holds(operator, value, watched)).toBe(expected);
 		});
 
-		test('should handle numeric equality', () => {
-			const constraints: ConstraintLogic[] = [
-				{
-					field: 'count',
-					operator: 'equals',
-					value: 5,
-					$type: 'show',
-				},
-			];
-
-			const result = evaluate({
-				constraints,
-				fieldValues: { count: 5 },
-			});
-
-			expect(result.shouldShow).toBe(true);
-		});
-	});
-
-	describe('not_equals operator', () => {
-		test('should return true when values do not match', () => {
-			const constraints: ConstraintLogic[] = [
-				{
-					field: 'status',
-					operator: 'not_equals',
-					value: 'active',
-					$type: 'show',
-				},
-			];
-
-			const result = evaluate({
-				constraints,
-				fieldValues: { status: 'inactive' },
-			});
-
-			expect(result.shouldShow).toBe(true);
+		test.each<[Operator, unknown, unknown, boolean]>([
+			['contains', '@example.com', 'user@example.com', true],
+			['contains', '@example.com', 'user@other.com', false],
+			['contains', '', 'any text', true],
+			['contains', 'test', '', false],
+			['contains', 'sports', ['sports', 'music'], true],
+			['contains', 'sports', ['music'], false],
+			['contains', 'sport', ['sports'], false],
+			['contains', 1, ['1'], false],
+			['contains', '1', [1], false],
+			['contains', 1, [1, 2], true],
+			['contains', '2', 123, false],
+			['contains', 2, '123', false],
+			['contains', 'object', { name: 'object' }, false],
+			['not_contains', 'spam', 'user@example.com', true],
+			['not_contains', 'spam', 'spam@example.com', false],
+			['not_contains', 'sports', ['sports', 'music'], false],
+			['not_contains', 'sports', ['music'], true],
+			['not_contains', 'object', { name: 'object' }, true],
+		])('%s %j against %j is %s', (operator, value, watched, expected) => {
+			expect(holds(operator, value, watched)).toBe(expected);
 		});
 
-		test('should return false when values match', () => {
-			const constraints: ConstraintLogic[] = [
-				{
-					field: 'status',
-					operator: 'not_equals',
-					value: 'active',
-					$type: 'show',
-				},
-			];
-
-			const result = evaluate({
-				constraints,
-				fieldValues: { status: 'active' },
-			});
-
-			expect(result.shouldShow).toBe(false);
-		});
-	});
-
-	describe('contains operator', () => {
-		test('should check if watched value is in array', () => {
-			const constraints: ConstraintLogic[] = [
-				{
-					field: 'inquiryType',
-					operator: 'contains',
-					value: ['sales', 'partnership'],
-					$type: 'show',
-				},
-			];
-
-			const result1 = evaluate({
-				constraints,
-				fieldValues: { inquiryType: 'sales' },
-			});
-			expect(result1.shouldShow).toBe(true);
-
-			const result2 = evaluate({
-				constraints,
-				fieldValues: { inquiryType: 'partnership' },
-			});
-			expect(result2.shouldShow).toBe(true);
-
-			const result3 = evaluate({
-				constraints,
-				fieldValues: { inquiryType: 'support' },
-			});
-			expect(result3.shouldShow).toBe(false);
+		test.each<[Operator, unknown, unknown, boolean]>([
+			['contains_any', ['sports', 'art'], ['music', 'sports'], true],
+			['contains_any', ['art'], ['music', 'sports'], false],
+			['contains_any', [], ['music'], false],
+			['contains_any', ['music'], [], false],
+			['contains_any', [1], ['1'], false],
+			['contains_any', ['music'], 'music', false],
+			['contains_all', ['sports', 'music'], ['music', 'art', 'sports'], true],
+			['contains_all', ['sports', 'music'], ['sports'], false],
+			['contains_all', [], ['music'], true],
+			['contains_all', [], [], true],
+			['contains_all', [1], ['1'], false],
+			['contains_all', ['music'], 'music', false],
+			['contains_all', [], 'music', false],
+		])('%s %j against %j is %s', (operator, value, watched, expected) => {
+			expect(holds(operator, value, watched)).toBe(expected);
 		});
 
-		test('should check if string value is contained in watched value', () => {
-			const constraints: ConstraintLogic[] = [
-				{
-					field: 'email',
-					operator: 'contains',
-					value: '@example.com',
-					$type: 'show',
-				},
-			];
-
-			const result1 = evaluate({
-				constraints,
-				fieldValues: { email: 'user@example.com' },
-			});
-			expect(result1.shouldShow).toBe(true);
-
-			const result2 = evaluate({
-				constraints,
-				fieldValues: { email: 'user@other.com' },
-			});
-			expect(result2.shouldShow).toBe(false);
+		test.each<[Operator, unknown, unknown, boolean]>([
+			['greater_than', 18, 25, true],
+			['greater_than', 18, 18, false],
+			['greater_than', '10', '15', true],
+			['greater_than', -1, '', false],
+			['greater_than', -1, '  ', false],
+			['greater_than', -1, [], false],
+			['greater_than', 4, ['5'], false],
+			['greater_than', 0, true, false],
+			['less_than', 100, 50, true],
+			['less_than', 100, 100, false],
+			['less_than', 100, 150, false],
+			['less_than', 1, '', false],
+			['greater_than', null, 5, false],
+			['greater_than', '', 5, false],
+			['less_than', '', -1, false],
+			['less_than', [], -1, false],
+			['greater_than', 1, 'Infinity', false],
+		])('%s %j against %j is %s', (operator, value, watched, expected) => {
+			expect(holds(operator, value, watched)).toBe(expected);
 		});
 
-		test('should handle empty or null watched values when checking string contains', () => {
-			const constraints: ConstraintLogic[] = [
-				{
-					field: 'text',
-					operator: 'contains',
-					value: 'test',
-					$type: 'show',
-				},
-			];
-
-			const result1 = evaluate({
-				constraints,
-				fieldValues: { text: '' },
-			});
-			expect(result1.shouldShow).toBe(false);
-
-			const result2 = evaluate({
-				constraints,
-				fieldValues: { text: null },
-			});
-			expect(result2.shouldShow).toBe(false);
+		test.each<[Operator, unknown, boolean]>([
+			['equals', 'x', false],
+			['not_equals', 'x', true],
+			['in', ['x'], false],
+			['not_in', ['x'], true],
+			['contains', 'x', false],
+			['not_contains', 'x', true],
+			['contains_any', ['x'], false],
+			['contains_all', ['x'], false],
+			['contains_all', [], false],
+			['greater_than', -1, false],
+			['less_than', 1, false],
+			['is_empty', undefined, true],
+			['is_not_empty', undefined, false],
+		])('an absent source value: %s %j is %s', (operator, value, expected) => {
+			for (const watched of [undefined, null]) expect(holds(operator, value, watched)).toBe(expected);
 		});
 
-		test('does not stringify object values for text containment', () => {
-			const constraints: ConstraintLogic[] = [
-				{ field: 'value', operator: 'contains', value: 'object', $type: 'show' },
+		test('each negated operator is the complement of its positive operator, for every source value', () => {
+			const sources = [
+				undefined,
+				null,
+				'',
+				'sports',
+				'sport',
+				0,
+				5,
+				true,
+				[],
+				['sports'],
+				['sports', 'music'],
+				{},
 			];
-
-			const result = evaluate({ constraints, fieldValues: { value: { name: 'object' } } });
-
-			expect(result.shouldShow).toBe(false);
+			const pairs: Array<[Operator, Operator, unknown]> = [
+				['equals', 'not_equals', 'sports'],
+				['equals', 'not_equals', ['sports']],
+				['in', 'not_in', ['sports', 5]],
+				['contains', 'not_contains', 'sports'],
+				['is_empty', 'is_not_empty', undefined],
+			];
+			for (const [positive, negative, value] of pairs) {
+				for (const watched of sources) {
+					expect(holds(negative, value, watched)).toBe(!holds(positive, value, watched));
+				}
+			}
 		});
 	});
-
-	describe('not_contains operator', () => {
-		test('should check if watched value is not in array', () => {
-			const constraints: ConstraintLogic[] = [
-				{
-					field: 'role',
-					operator: 'not_contains',
-					value: ['admin', 'superuser'],
-					$type: 'show',
-				},
-			];
-
-			const result1 = evaluate({
-				constraints,
-				fieldValues: { role: 'user' },
-			});
-			expect(result1.shouldShow).toBe(true);
-
-			const result2 = evaluate({
-				constraints,
-				fieldValues: { role: 'admin' },
-			});
-			expect(result2.shouldShow).toBe(false);
-		});
-
-		test('should check if string value is not contained in watched value', () => {
-			const constraints: ConstraintLogic[] = [
-				{
-					field: 'email',
-					operator: 'not_contains',
-					value: 'spam',
-					$type: 'show',
-				},
-			];
-
-			const result1 = evaluate({
-				constraints,
-				fieldValues: { email: 'user@example.com' },
-			});
-			expect(result1.shouldShow).toBe(true);
-
-			const result2 = evaluate({
-				constraints,
-				fieldValues: { email: 'spam@example.com' },
-			});
-			expect(result2.shouldShow).toBe(false);
-		});
-
-		test('does not stringify object values for negative text containment', () => {
-			const constraints: ConstraintLogic[] = [
-				{ field: 'value', operator: 'not_contains', value: 'object', $type: 'show' },
-			];
-
-			const result = evaluate({ constraints, fieldValues: { value: { name: 'object' } } });
-
-			expect(result.shouldShow).toBe(false);
-		});
-	});
-
-	describe('greater_than operator', () => {
-		test('should return true when watched value is greater', () => {
-			const constraints: ConstraintLogic[] = [
-				{
-					field: 'age',
-					operator: 'greater_than',
-					value: 18,
-					$type: 'show',
-				},
-			];
-
-			const result = evaluate({
-				constraints,
-				fieldValues: { age: 25 },
-			});
-
-			expect(result.shouldShow).toBe(true);
-		});
-
-		test('should return false when watched value is less or equal', () => {
-			const constraints: ConstraintLogic[] = [
-				{
-					field: 'age',
-					operator: 'greater_than',
-					value: 18,
-					$type: 'show',
-				},
-			];
-
-			const result1 = evaluate({
-				constraints,
-				fieldValues: { age: 18 },
-			});
-			expect(result1.shouldShow).toBe(false);
-
-			const result2 = evaluate({
-				constraints,
-				fieldValues: { age: 15 },
-			});
-			expect(result2.shouldShow).toBe(false);
-		});
-
-		test('should handle string numbers', () => {
-			const constraints: ConstraintLogic[] = [
-				{
-					field: 'count',
-					operator: 'greater_than',
-					value: '10',
-					$type: 'show',
-				},
-			];
-
-			const result = evaluate({
-				constraints,
-				fieldValues: { count: '15' },
-			});
-
-			expect(result.shouldShow).toBe(true);
-		});
-	});
-
-	describe('less_than operator', () => {
-		test('should return true when watched value is less', () => {
-			const constraints: ConstraintLogic[] = [
-				{
-					field: 'price',
-					operator: 'less_than',
-					value: 100,
-					$type: 'show',
-				},
-			];
-
-			const result = evaluate({
-				constraints,
-				fieldValues: { price: 50 },
-			});
-
-			expect(result.shouldShow).toBe(true);
-		});
-
-		test('should return false when watched value is greater or equal', () => {
-			const constraints: ConstraintLogic[] = [
-				{
-					field: 'price',
-					operator: 'less_than',
-					value: 100,
-					$type: 'show',
-				},
-			];
-
-			const result1 = evaluate({
-				constraints,
-				fieldValues: { price: 100 },
-			});
-			expect(result1.shouldShow).toBe(false);
-
-			const result2 = evaluate({
-				constraints,
-				fieldValues: { price: 150 },
-			});
-			expect(result2.shouldShow).toBe(false);
-		});
-	});
-
 	describe('is_empty operator', () => {
 		test('should return true for empty values', () => {
 			const constraints: ConstraintLogic[] = [
@@ -392,6 +207,17 @@ describe('evaluateResolvedConstraints', () => {
 			});
 
 			expect(result.shouldShow).toBe(true);
+		});
+
+		test('holds for an empty plain object, and not for a Date or a filled object', () => {
+			const constraints: ConstraintLogic[] = [
+				{ field: 'copy', operator: 'is_empty', value: null, $type: 'show' },
+			];
+			const shown = (copy: unknown) => evaluate({ constraints, fieldValues: { copy } }).shouldShow;
+
+			expect(shown({})).toBe(true);
+			expect(shown(new Date(0))).toBe(false);
+			expect(shown({ en: 'x' })).toBe(false);
 		});
 
 		test('should return false for non-empty arrays', () => {
@@ -921,7 +747,7 @@ describe('evaluateResolvedConstraints', () => {
 			const constraints: ConstraintLogic[] = [
 				{
 					field: 'inquiryType',
-					operator: 'contains',
+					operator: 'in',
 					value: ['sales', 'partnership'],
 					$type: 'show',
 				},

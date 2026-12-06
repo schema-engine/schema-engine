@@ -70,3 +70,6 @@ void mutableDispatcher.dispatch({ actions, trigger: 'launch', context: { formId:
 
 declare const anyAction: AnyActionRegistration<Context, Trigger>;
 expectTypeOf(anyAction.$type).toEqualTypeOf<string>();
+
+// @ts-expect-error cancel is the one way to drop a dispatcher's work; there is no dispose
+mutableDispatcher.dispose();

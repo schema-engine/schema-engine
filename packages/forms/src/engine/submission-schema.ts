@@ -1,21 +1,19 @@
 import type { StandardJSONSchemaV1, StandardSchemaV1 } from '@standard-schema/spec';
-import * as z from 'zod/mini';
 import { frozenCopy } from '../lib/frozen-copy.js';
 import { isPlainObject } from '../lib/is-plain-object.js';
 import {
 	buildSubmissionShape,
+	type ObjectShape,
 	type ShapeElement,
 	type ShapeStep,
 	type SubmissionShape,
 } from '../lib/submission-shape.js';
-import { isZodType } from '../lib/is-zod-type.js';
+import type { ListBounds } from '../lib/field-scope.js';
+import { countsFalseAsUnanswered } from '../lib/normalized-form-config.js';
 import type { JSONSchemaTarget } from '@schema-engine/registry';
-import {
-	createJSONSchemaEmbedder,
-	readStandardJSONSchema,
-	type JSONSchemaEmbedder,
-} from '@schema-engine/registry/json-schema';
+import { createJSONSchemaEmbedder, type JSONSchemaEmbedder } from '@schema-engine/registry/json-schema';
 import type { JSONSchemaObject } from '../lib/standard-json-schema.js';
+import { valueJsonSchema, valueSchemaOf } from '../lib/value-json-schema.js';
 import type { ValidationRegistry } from '../schemas/validation/validation-registry.js';
 import { getValidationRulesForElement, isFieldRequired } from '../schemas/validation/utils.js';
 import type { BaseValidationRule } from '../schemas/validation/types.js';
@@ -28,14 +26,16 @@ import type { ElementRegistry } from '../registries/index.js';
  * `~standard.validate` checks a submission: the values the container submits, whose keys are the fields' names
  * (dotted names nested), and returns them without any key a field does not declare. A mismatch is a broken
  * element contract, not a user error. `partial` is the same schema with every key optional at every depth and
- * every leaf allowed to be empty, for the `defaultValues` of a form that has not been filled. A value schema that cannot
+ * every leaf allowed to be empty, for the defaults of a form not yet filled: its `defaultValues`, and the values it starts with. A value schema that cannot
  * check a default (it throws, or is asynchronous) is reported there as an issue at its field, so one default that cannot
  * be checked never stops the others from being.
  *
  * @remarks
- * An issue of `partial` is at the field, because a default is kept or dropped as a whole: a leaf is a field, a group is
- * not (its fields are), and a list is one field, so an issue inside a row is at the list (`tags`, not `tags.0` or
- * `tags.0.name`). `createFormRuntime` drops the default of each field `partial` reports.
+ * An issue of `partial` is at the deepest path the parse knows, never above it, so a default is dropped there and
+ * nowhere else: a leaf is the smallest unit (the path inside its own value schema is left out, so a union reporting at
+ * itself changes nothing), in a row too (`tags.0.name`, or `tags.1` for a list of values), and an issue the parse raises
+ * itself stays where it is raised (`Expected a list` at the list, `Expected an object` at a group or a row).
+ * `createFormRuntime` drops the default at each path `partial` reports.
  */
 export interface SubmissionSchema<TValues = Readonly<Record<string, unknown>>>
 	extends StandardSchemaV1<unknown, TValues>, StandardJSONSchemaV1<unknown, TValues> {
@@ -72,6 +72,8 @@ type Node =
 			readonly name: string;
 			readonly schema: StandardSchemaV1;
 			readonly required: boolean;
+			/** Required, and its element counts `false` as no answer ({@link countsFalseAsUnanswered}), as `required` does. */
+			readonly refusesFalse: boolean;
 			readonly description?: string;
 	  }
 	| {
@@ -80,15 +82,30 @@ type Node =
 			readonly required: boolean;
 			readonly description?: string;
 	  }
-	| { readonly kind: 'array'; readonly row: Node; readonly required: boolean; readonly description?: string }
+	| {
+			readonly kind: 'array';
+			readonly row: Node;
+			readonly required: boolean;
+			readonly bounds: ListBounds;
+			readonly description?: string;
+	  }
 	| { readonly kind: 'any' };
 
-const isEmpty = (value: unknown): boolean => value === undefined || value === '' || value === null;
+/**
+ * Whether a leaf's value is absent or one of its {@link EMPTY} values, which skip its value schema unless it is required.
+ *
+ * @remarks
+ * An optional field left empty holds `''` (a cleared text control) or `null`, whatever its value schema says, so the
+ * schema runs on a value that is set, as the JSON Schema's `anyOf` with `EMPTY` describes. This is not the `required`
+ * rule's emptiness (`isEmpty` of the validation rules): an empty list or object is a value of its own type, which the
+ * value schema decides, so a string field never accepts `{}` here.
+ */
+const isUnset = (value: unknown): boolean => value === undefined || EMPTY.some((empty) => empty === value);
 
 const isRequired = (node: Node): boolean => node.kind !== 'any' && node.required;
 
 /**
- * Whether a key is required: its field has a `required` rule and nothing can leave it out, or something inside it is required.
+ * Whether a key is required: its field has a blocking `required` rule ({@link isFieldRequired}) and nothing can leave it out, or something inside it is required.
  */
 function requiredOf(shape: SubmissionShape, source: SubmissionSchemaSource, inside = false): boolean {
 	const { element } = shape;
@@ -104,6 +121,32 @@ function requiredOf(shape: SubmissionShape, source: SubmissionSchemaSource, insi
 	return ruled || inside;
 }
 
+/**
+ * The bounds of a list as validation holds it to them: the strictest of its blocking `minItems` and `maxItems` rules,
+ * which always include its attributes' bound unless a rule at least as strict stands in for it.
+ *
+ * @remarks Read from the same rules validation runs, so a list that passes validation passes here. A `warning` rule
+ * blocks nothing and bounds nothing.
+ */
+function boundsOf(element: ShapeElement, source: SubmissionSchemaSource): ListBounds {
+	const blocking = (
+		getValidationRulesForElement(
+			element as { $type?: string; rules?: readonly BaseValidationRule[] },
+			source.validations,
+		) ?? []
+	).filter((rule) => rule.severity !== 'warning');
+	const min = blocking.flatMap((rule) =>
+		rule.$type === 'minItems' && typeof rule.value === 'number' ? [rule.value] : [],
+	);
+	const max = blocking.flatMap((rule) =>
+		rule.$type === 'maxItems' && typeof rule.value === 'number' ? [rule.value] : [],
+	);
+	return {
+		...(min.length ? { minItems: Math.max(...min) } : {}),
+		...(max.length ? { maxItems: Math.min(...max) } : {}),
+	};
+}
+
 /** What the JSON Schema says about a field: its label, then its help text. */
 function describeElement(element: ShapeElement | undefined): { description?: string } {
 	const { label, description } = (element ?? {}) as { label?: unknown; description?: unknown };
@@ -111,31 +154,49 @@ function describeElement(element: ShapeElement | undefined): { description?: str
 	return parts.length > 0 ? { description: parts.join(': ') } : {};
 }
 
-function leafOf(shape: Extract<SubmissionShape, { kind: 'field' }>, source: SubmissionSchemaSource): Node {
+/**
+ * The node of a leaf, or `undefined` when its registration declares no value schema.
+ *
+ * @remarks The shape already left out every element that declares no `value`; this only drops a leaf of a config no engine normalized, which carries no such mark, such as a static element of a raw config.
+ */
+function leafOf(shape: Extract<SubmissionShape, { kind: 'field' }>, source: SubmissionSchemaSource): Node | undefined {
 	const { element } = shape;
-	const registration = element.$type ? source.elements.get(element.$type) : undefined;
-	const schema = registration && 'value' in registration ? registration.value?.(element as never) : undefined;
-	if (schema === undefined) return { kind: 'any' };
+	const schema = valueSchemaOf(element, source.elements);
+	if (schema === undefined) return undefined;
+	const required = requiredOf(shape, source);
 	return {
 		kind: 'leaf',
 		name: element.name ?? '',
 		schema,
-		required: requiredOf(shape, source),
+		required,
+		refusesFalse: required && countsFalseAsUnanswered(element),
 		...describeElement(element),
 	};
 }
 
-function nodeOf(shape: SubmissionShape, source: SubmissionSchemaSource): Node {
+/** The node of a shape, or `undefined` for a leaf {@link leafOf} drops, and for an object or an array left with nothing to hold. */
+function nodeOf(shape: SubmissionShape, source: SubmissionSchemaSource): Node | undefined {
 	if (shape.kind === 'field') return leafOf(shape, source);
 	if (shape.kind === 'array') {
+		const row = nodeOf(shape.row, source);
+		if (row === undefined) return undefined;
 		return {
 			kind: 'array',
-			row: nodeOf(shape.row, source),
+			row,
 			required: requiredOf(shape, source),
+			bounds: boundsOf(shape.element, source),
 			...describeElement(shape.element),
 		};
 	}
-	const fields = Object.entries(shape.fields).map(([key, child]) => [key, nodeOf(child, source)] as const);
+	const node = objectOf(shape, source);
+	return node.fields.length > 0 ? node : undefined;
+}
+
+function objectOf(shape: ObjectShape, source: SubmissionSchemaSource): Extract<Node, { kind: 'object' }> {
+	const fields = Object.entries(shape.fields).flatMap(([key, child]) => {
+		const node = nodeOf(child, source);
+		return node === undefined ? [] : [[key, node] as const];
+	});
 	const inside = fields.some(([, child]) => isRequired(child));
 	return { kind: 'object', fields, required: requiredOf(shape, source, inside), ...describeElement(shape.element) };
 }
@@ -151,20 +212,17 @@ const joined = (path: readonly Key[], key: Key): readonly Key[] => [...path, key
 /** What an issue of a partial parse says when a default could not be checked at all, which the runtime reads to tell it from a mismatch. */
 export const DEFAULT_NOT_CHECKED = 'The default could not be checked: ';
 
-/** An issue of a partial parse, moved to the field it is about: a list is one field, so a path inside a row is its list's. */
-function atField(issue: StandardSchemaV1.Issue): StandardSchemaV1.Issue {
-	const path = issue.path ?? [];
-	const row = path.findIndex((segment) => typeof segment === 'number');
-	return row === -1 ? issue : { ...issue, path: path.slice(0, row) };
-}
-
 /** What parsing a node found: the value it keeps (`undefined` leaves the key out) and every issue, under `path`. */
 function parse(node: Node, value: unknown, path: readonly Key[], partial: boolean, issues: Issues): unknown {
 	switch (node.kind) {
 		case 'any':
 			return value;
 		case 'leaf': {
-			if ((partial || !node.required) && isEmpty(value)) return value;
+			if ((partial || !node.required) && isUnset(value)) return value;
+			if (!partial && node.refusesFalse && value === false) {
+				issues.push({ message: 'Expected an answer other than false', path });
+				return value;
+			}
 			let result: StandardSchemaV1.Result<unknown>;
 			try {
 				result = validateLeaf(node.schema, value);
@@ -188,6 +246,11 @@ function parse(node: Node, value: unknown, path: readonly Key[], partial: boolea
 			if (!Array.isArray(value)) {
 				issues.push({ message: 'Expected a list', path });
 				return value;
+			}
+			if (!partial) {
+				const { minItems = 0, maxItems = Infinity } = node.bounds;
+				if (value.length < minItems) issues.push({ message: `Expected at least ${minItems} items`, path });
+				if (value.length > maxItems) issues.push({ message: `Expected at most ${maxItems} items`, path });
 			}
 			return value.map((row, index) => parse(node.row, row, joined(path, index), partial, issues));
 		}
@@ -245,21 +308,11 @@ interface JsonContext {
 	readonly embedder: JSONSchemaEmbedder;
 }
 
-/**
- * The JSON Schema of a leaf's value schema, by the export's rule: Zod (classic or Mini) through the Zod converter,
- * any other schema by its own `~standard.jsonSchema`.
- *
- * @remarks
- * Zod comes first so a classic and a Mini value schema write the same JSON Schema, with an unrepresentable type (a
- * date) as `{}` rather than an error. Each result is embedded by the export's {@link JSONSchemaEmbedder}.
- */
+/** The JSON Schema of a leaf's value schema ({@link valueJsonSchema}), embedded by the export's {@link JSONSchemaEmbedder}. */
 function leafJsonSchema(name: string, schema: StandardSchemaV1, context: JsonContext): JSONSchemaObject {
 	const { io, target, options, embedder } = context;
-	if (isZodType(schema)) {
-		return embedder.embed(z.toJSONSchema(schema, { target, io, unrepresentable: 'any' }) as JSONSchemaObject);
-	}
-	const converter = readStandardJSONSchema(schema);
-	if (converter) return embedder.embed(converter[io](options));
+	const json = valueJsonSchema(schema, io, { ...options, target });
+	if (json) return embedder.embed(json);
 	throw new Error(`The value schema of '${name}' has no JSON Schema.`);
 }
 
@@ -274,10 +327,11 @@ function nodeJsonSchema(node: Node, context: JsonContext): JSONSchemaObject {
 			return {};
 		case 'leaf': {
 			const schema = leafJsonSchema(node.name, node.schema, context);
+			if (node.refusesFalse) return { allOf: [schema, { not: { const: false } }] };
 			return node.required ? schema : { anyOf: [schema, ...EMPTY.map((empty) => ({ const: empty }))] };
 		}
 		case 'array':
-			return { type: 'array', items: toJsonSchema(node.row, context) };
+			return { type: 'array', items: toJsonSchema(node.row, context), ...node.bounds };
 		case 'object': {
 			const required = node.fields.flatMap(([key, child]) => (isRequired(child) ? [key] : []));
 			return {
@@ -302,8 +356,10 @@ function treeJsonSchema(tree: Node, io: 'input' | 'output', options: StandardJSO
  *
  * @remarks
  * The rules are the container's, read from one {@link buildSubmissionShape}: dotted names nest, named containers
- * become objects, `containerKind: 'array'` becomes an array, a one-child row is a list of values (unless its child is a container of its own, which makes the rows objects) and the `payload`
- * keys are added as they are. A named element that declares no value (a static one) is carried as it is, so the keys of the schema are exactly the shape's. An optional
+ * become objects, `containerKind: 'array'` becomes an array of as many rows as validation allows it ({@link boundsOf}; `partial` leaves the count alone), a one-child row is a list of values (unless its child is a container of its own, which makes the rows objects) and the `payload`
+ * keys are added as they are. What holds no value (a static element, a container with no children, an object or an
+ * array of only such elements) has no key in the shape, as `ValuesOf` leaves it out: the schema drops what a submission
+ * puts at that name, as the container's `submit()` does, and the JSON Schema has no property for it. An optional
  * leaf field accepts its empty value (`''` or `null`) as well as its declared one, because a submission keeps what the
  * user cleared; a required field is held to its declaration. Its JSON Schema describes each field by its label, then its help text. A value schema is read once, when this is called.
  */
@@ -312,16 +368,16 @@ export function createSubmissionSchema(
 	source: SubmissionSchemaSource,
 ): SubmissionSchema {
 	const shape = buildSubmissionShape(config.steps);
-	const root = nodeOf(shape, source);
+	const root = objectOf(shape, source);
 	const payload = Object.entries(config.payload ?? {}).map(([key]) => [key, { kind: 'any' } as Node] as const);
-	const tree: Node = root.kind === 'object' ? { ...root, fields: [...root.fields, ...payload] } : root;
+	const tree: Node = { ...root, fields: [...root.fields, ...payload] };
 
 	const validator =
 		(partial: boolean) =>
 		(value: unknown): StandardSchemaV1.Result<Readonly<Record<string, unknown>>> => {
 			const issues: Issues = [];
 			const parsed = parse(tree, value, [], partial, issues);
-			if (issues.length) return { issues: partial ? issues.map(atField) : issues };
+			if (issues.length) return { issues };
 			return isPlainObject(parsed)
 				? { value: frozenCopy(parsed) }
 				: { issues: [{ message: 'Expected an object' }] };

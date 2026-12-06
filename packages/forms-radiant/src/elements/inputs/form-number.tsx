@@ -24,6 +24,7 @@ export function FormNumber(config: NumberFieldProps) {
 				maxValue={config.max}
 				step={config.step}
 				disabled={config.disabled}
+				prop:readOnly={Boolean(config.readOnly)}
 			>
 				<RuiNumberFieldGroup>
 					<RuiNumberFieldInput

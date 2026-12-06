@@ -10,6 +10,7 @@ import {
 	WizardActionsConfigSchema,
 	cardSpec,
 	formatStepLabel,
+	stepHeaderContent,
 	wizardSpec,
 } from '@schema-engine/forms/recipes/built-in';
 import { useActiveStep, useViewConfig, useViewContext } from '@schema-engine/forms-react/hooks';
@@ -44,10 +45,11 @@ function DemoCardShell({ slots, viewConfig }: ShellProps) {
 	);
 }
 
-/** @remarks The wizard binds `wizardSpec`, which declares no shell, so this stack is the kit's own, in Radiant's slot order. */
-function DemoStackShell({ slots }: ShellProps) {
+/** @remarks The wizard binds `wizardSpec`; this stack is the kit's own, in Radiant's slot order, and takes the card's `shell` appearance. */
+function DemoStackShell({ slots, viewConfig }: ShellProps) {
+	const { appearance } = getSlotConfig(viewConfig, 'shell', CardShellConfigSchema);
 	return (
-		<div className="se-demo-stack">
+		<div className="se-demo-stack" {...getAppearanceAttributes(appearance)}>
 			{slots.header ? <div className="se-demo-stack__header">{slots.header}</div> : null}
 			{slots.progress ? <div className="se-demo-stack__progress">{slots.progress}</div> : null}
 			<div className="se-demo-stack__content">{slots.content}</div>
@@ -57,21 +59,24 @@ function DemoStackShell({ slots }: ShellProps) {
 }
 
 function DemoStepHeader() {
-	const { form } = useViewContext();
+	const { form, kind } = useViewContext();
 	const step = useActiveStep();
-	const { showDescription, showStepCounter, labels, size, align, titleAs, counterPlacement, fallbackToFormTitle } =
-		useViewConfig('header', StepHeaderConfigSchema);
+	const config = useViewConfig('header', StepHeaderConfigSchema);
+	const { showTitle, showDescription, size, align, titleAs, counterPlacement } = config;
 	const Title = titleAs;
-	const title = step.title || (fallbackToFormTitle ? form.title : undefined);
-	const description = step.description || form.description;
-	const counter = showStepCounter ? formatStepLabel(labels.stepCounter, step.index + 1, step.total) : null;
+	const { title, description, counter } = stepHeaderContent(config, { kind, form, step });
 	if (!title && !description && !counter) return null;
+	const hidden = !(showTitle && title) && !(showDescription && description) && !counter;
 	return (
-		<header className="se-demo-step-header" data-size={size} data-align={align}>
+		<header
+			className={hidden ? 'se-demo-step-header se-demo-step-header--hidden sr-only' : 'se-demo-step-header'}
+			data-size={size}
+			data-align={align}
+		>
 			{counter && counterPlacement === 'before' ? (
 				<p className="se-demo-step-header__counter">{counter}</p>
 			) : null}
-			{title ? <Title className="se-demo-step-header__title">{title}</Title> : null}
+			{title ? <Title className={showTitle ? 'se-demo-step-header__title' : 'sr-only'}>{title}</Title> : null}
 			{showDescription && description ? <p className="se-demo-step-header__description">{description}</p> : null}
 			{counter && counterPlacement === 'after' ? <p className="se-demo-step-header__counter">{counter}</p> : null}
 		</header>
@@ -141,7 +146,6 @@ function DemoWizardActions() {
 				className={`rui-button rui-button--${variant === 'minimal' ? 'ghost' : 'outline'} rui-button--md`}
 				onClick={navigation.goToPreviousStep}
 				disabled={navigation.isFirstStep}
-				aria-label={labels.previousAriaLabel}
 			>
 				{labels.previous}
 			</button>
@@ -157,7 +161,6 @@ function DemoWizardActions() {
 						type="submit"
 						className="rui-button rui-button--filled rui-button--md"
 						disabled={form.isSubmitting}
-						aria-label={labels.submitAriaLabel}
 					>
 						{form.isSubmitting ? labels.submitting : labels.submit}
 					</button>
@@ -168,7 +171,6 @@ function DemoWizardActions() {
 						className="rui-button rui-button--filled rui-button--md"
 						onClick={navigation.goToNextStep}
 						disabled={!navigation.canGoNext}
-						aria-label={labels.nextAriaLabel}
 					>
 						{labels.next}
 					</button>
@@ -183,12 +185,7 @@ function DemoFormActions() {
 	const { labels, align } = useViewConfig('actions', FormActionsConfigSchema);
 	return (
 		<div className={`se-demo-actions se-demo-actions--${align}`}>
-			<button
-				type="submit"
-				className="rui-button rui-button--filled rui-button--md"
-				disabled={form.isSubmitting}
-				aria-label={labels.submitAriaLabel}
-			>
+			<button type="submit" className="rui-button rui-button--filled rui-button--md" disabled={form.isSubmitting}>
 				{form.isSubmitting ? labels.submitting : labels.submit}
 			</button>
 		</div>

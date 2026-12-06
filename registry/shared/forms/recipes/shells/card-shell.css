@@ -39,6 +39,11 @@
 	padding: var(--se-space, 1.5rem);
 }
 
+/* A header that shows nothing (its title visually hidden) leaves no padded band. */
+:where(.se-card-shell__header:has(> .se-step-header--hidden)) {
+	display: contents;
+}
+
 :where(.se-card-shell__header) {
 	border-bottom: 1px solid var(--border, currentColor);
 	text-align: center;

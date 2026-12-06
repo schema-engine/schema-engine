@@ -219,6 +219,27 @@ describe('createLayoutTheme', () => {
 		expect(other.isLayoutTheme(createLayoutTheme())).toBe(true);
 	});
 
+	test('the stylesheet sits in one schema-engine layer block, with no order statement', () => {
+		const theme = createLayoutTheme();
+		expect(theme.css.startsWith('@layer schema-engine{\n')).toBe(true);
+		expect(theme.css.endsWith('\n}')).toBe(true);
+		expect(theme.css.match(/@layer/g)).toHaveLength(1);
+	});
+
+	test('a theme names its own layer, nested or not, and the layer is part of its identity', () => {
+		const nested = createLayoutTheme({ layer: 'components.schema-engine' });
+		expect(nested.css.startsWith('@layer components.schema-engine{\n')).toBe(true);
+		expect(nested.id).not.toBe(getDefaultLayoutTheme().id);
+		expect(createLayoutTheme({ layer: 'schema-engine' }).id).toBe(getDefaultLayoutTheme().id);
+	});
+
+	test.each(['', 'two words', 'a..b', '1st', 'a{b', 'revert-layer', 'vendor.INHERIT'])(
+		'throws for the layer name %j, which is no cascade layer name',
+		(layer) => {
+			expect(() => createLayoutTheme({ layer })).toThrow(/is not a cascade layer name/);
+		},
+	);
+
 	test('the emitters take the grid half of the theme', () => {
 		const theme = createLayoutTheme({ grid: { minColumnWidth: '10rem' } });
 		expect(getGridVariables({ columns: 'auto' }, theme.grid, [])).toEqual({

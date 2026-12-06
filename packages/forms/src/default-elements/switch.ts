@@ -4,7 +4,6 @@ import { defineInputContract } from './define-contract.js';
 
 export const SwitchFieldExtensionSchema = z.object({
 	autoFocus: z.optional(z.boolean()),
-	size: z.optional(z.enum(['sm', 'md', 'lg'])),
 });
 
 export const SwitchFieldConfigSchema = z.extend(BaseFieldSchema, {
@@ -24,6 +23,7 @@ export const SwitchElementContract = defineInputContract({
 	appearanceAxes: ['size'],
 	schema: SwitchFieldConfigSchema,
 	value: switchFieldValue,
+	falseIsUnanswered: true,
 	metadata: {
 		name: 'Switch Field',
 		description: 'Toggle switch field for boolean values',

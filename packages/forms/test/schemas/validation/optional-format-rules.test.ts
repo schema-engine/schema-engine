@@ -21,7 +21,7 @@ const formatRules = [
 	{ $type: 'email', message: 'Bad email' },
 	{ $type: 'url', message: 'Bad url' },
 	{ $type: 'pattern', value: '^[a-z]+$', message: 'Bad pattern' },
-	{ $type: 'minLength', value: 3, message: 'Too short' },
+	{ $type: 'minLength', value: 4, message: 'Too short' },
 	{ $type: 'phone', message: 'Bad phone' },
 	{ $type: 'uuid', message: 'Bad uuid' },
 	{ $type: 'date', message: 'Bad date' },
@@ -56,6 +56,51 @@ describe('a format rule on a required field', () => {
 
 	test('the order of the rules does not matter', () => {
 		expect(errorFor([{ $type: 'email' }, { $type: 'required', message: 'Required' }], '')).toBe('Required');
+	});
+});
+
+/** The message of every issue the rules raise for a value, in authored order. */
+function issueMessagesFor(rules: Array<{ $type: string } & Record<string, unknown>>, value: unknown) {
+	const result = z.safeParse(createZodSchemaFromRules(rules, createValidationContext(), registry), value);
+	return result.success ? [] : result.error.issues.map((issue) => issue.message);
+}
+
+describe('whitespace-only text', () => {
+	test.each(formatRules)('$type skips it on a required field, so required reports alone', (rule) => {
+		expect(issueMessagesFor([{ ...rule }, { $type: 'required', message: 'Required' }], '   ')).toEqual([
+			'Required',
+		]);
+	});
+
+	test('a trimming minLength skips it on a required field', () => {
+		expect(
+			issueMessagesFor(
+				[
+					{ $type: 'required', message: 'Required' },
+					{ $type: 'minLength', value: 10, trim: true, message: 'Too short' },
+				],
+				' '.repeat(10),
+			),
+		).toEqual(['Required']);
+	});
+
+	test('a format rule still checks it on a field without required', () => {
+		expect(errorFor([{ $type: 'email', message: 'Bad email' }], '   ')).toBe('Bad email');
+		expect(errorFor([{ $type: 'minLength', value: 10, trim: true, message: 'Too short' }], ' '.repeat(10))).toBe(
+			'Too short',
+		);
+	});
+
+	test('a format rule still checks padded text on a required field', () => {
+		expect(
+			issueMessagesFor(
+				[
+					{ $type: 'required', message: 'Required' },
+					{ $type: 'email', message: 'Bad email' },
+				],
+				' x ',
+			),
+		).toEqual(['Bad email']);
 	});
 });
 

@@ -268,6 +268,21 @@ describe('JSONSchemaEmbedder.embed', () => {
 	});
 });
 
+describe('JSONSchemaEmbedder and an own __proto__ key', () => {
+	it('copies it as a key of the rewritten schema, never as its prototype', () => {
+		const own = JSON.parse(
+			'{"type":"object","properties":{"self":{"$ref":"#"}},"__proto__":{"x":1}}',
+		) as JSONSchemaObject;
+		const embedder = createJSONSchemaEmbedder('draft-2020-12', document);
+		embedder.embed(own);
+		const written = embedder.finish({}) as { $defs: Record<string, object> };
+		const rewritten = written.$defs['embedded-1']!;
+
+		expect(Object.getPrototypeOf(rewritten)).toBe(Object.prototype);
+		expect(Object.hasOwn(rewritten, '__proto__')).toBe(true);
+	});
+});
+
 describe('JSONSchemaEmbedder.embedDefinition', () => {
 	describe('Scenario: A schema that refers into itself stays at its own definition in a document', () => {
 		it('rewrites # and the pointers into its own definitions, and lifts the definitions it brought along', () => {

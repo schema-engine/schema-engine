@@ -4,6 +4,9 @@ import { FormRenderer } from '@/components/internals/form-renderer';
 import { createRadiantFormEngine } from '@/registries/builder-registry';
 import { schemaFormRegistrations } from '@/registrations';
 import { CardRecipe, WizardRecipe } from '@/recipes';
+import { fromProblemDetails } from '@schema-engine/forms/server-errors';
+import { FORM_ROOT } from '@schema-engine/forms/state-container';
+import type { FormSubmitContext } from '@/adapters/types';
 import { testAction } from '../adapters/test-actions';
 
 afterEach(() => {
@@ -45,13 +48,16 @@ function deferred() {
 	return { promise, resolve, reject };
 }
 
-async function mount(onSubmit: () => Promise<void>, options: { actions?: boolean; steps?: number } = {}) {
+async function mount(
+	onSubmit: (values: unknown, context: FormSubmitContext) => Promise<void>,
+	options: { actions?: boolean; steps?: number; autoDismiss?: number } = {},
+) {
 	const host = document.createElement('div');
 	document.body.append(host);
 	const steps = Array.from({ length: options.steps ?? 1 }, (_, index) => ({
 		id: `step-${index}`,
 		title: `Step ${index}`,
-		elements: index === (options.steps ?? 1) - 1 ? [alert] : [],
+		elements: index === (options.steps ?? 1) - 1 ? [{ ...alert, autoDismiss: options.autoDismiss }] : [],
 	}));
 	const config = {
 		id: 'submission-state',
@@ -112,7 +118,7 @@ test('the alert reports pending, then the real outcome of a resolved submission'
 	await expect.poll(() => host.querySelector('se-submission-alert')?.textContent).toContain('Sent');
 });
 
-test('the alert reports an error for a rejected submission and never reports success', async () => {
+test('the alert reports an error for a rejected submission with no text and never reports success', async () => {
 	vi.spyOn(console, 'error').mockImplementation(() => {});
 	const pending = deferred();
 	const { host, submit, events } = await mount(() => pending.promise);
@@ -126,11 +132,123 @@ test('the alert reports an error for a rejected submission and never reports suc
 
 	submit().click();
 	await expect.poll(() => alertElement.textContent).toContain('Sending');
-	pending.reject(new Error('500'));
+	pending.reject(new Error());
 
 	await expect.poll(() => alertElement.textContent).toContain('Failed');
 	await expect.poll(() => events).toEqual(['start', 'complete:false']);
 	expect(seen.some((text) => text.includes('Sent'))).toBe(false);
+});
+
+test("the alert shows the server's answer about the form, not the alert's errorMessage or the rejection's text", async () => {
+	vi.spyOn(console, 'error').mockImplementation(() => {});
+	const { host, submit } = await mount(async (_values, { setServerErrors }) => {
+		setServerErrors(fromProblemDetails({ status: 429, detail: 'Too many tries, wait a minute' }));
+		throw new Error('HTTP 429');
+	});
+	const alertElement = host.querySelector('se-submission-alert')!;
+
+	submit().click();
+
+	await expect.poll(() => alertElement.textContent).toContain('Too many tries, wait a minute');
+	expect(alertElement.textContent).not.toContain('Failed');
+	expect(alertElement.textContent).not.toContain('HTTP 429');
+});
+
+test('the alert lists each of several answers the server gave the form', async () => {
+	vi.spyOn(console, 'error').mockImplementation(() => {});
+	const { host, submit } = await mount(async (_values, { setServerErrors }) => {
+		setServerErrors({ [FORM_ROOT]: [{ message: 'The form is closed' }, { message: 'Try again tomorrow' }] });
+		throw new Error('HTTP 410');
+	});
+
+	submit().click();
+
+	await expect
+		.poll(() => [...host.querySelectorAll('se-submission-alert li')].map((item) => item.textContent))
+		.toEqual(['The form is closed', 'Try again tomorrow']);
+});
+
+test("a later failure with no text shows the alert's errorMessage, not the earlier server answer", async () => {
+	vi.spyOn(console, 'error').mockImplementation(() => {});
+	let attempt = 0;
+	const { host, submit } = await mount(async (_values, { setServerErrors }) => {
+		attempt += 1;
+		if (attempt === 1) setServerErrors({ [FORM_ROOT]: { message: 'Too many tries' } });
+		throw new Error();
+	});
+	const alertElement = host.querySelector('se-submission-alert')!;
+
+	submit().click();
+	await expect.poll(() => alertElement.textContent).toContain('Too many tries');
+	await expect.poll(() => submit().disabled).toBe(false);
+	submit().click();
+
+	await expect.poll(() => attempt).toBe(2);
+	await expect.poll(() => alertElement.textContent).toContain('Failed');
+	expect(alertElement.textContent).not.toContain('Too many tries');
+});
+
+test("the alert words a failure through the form's formatter, else shows the failure's own text", async () => {
+	vi.spyOn(console, 'error').mockImplementation(() => {});
+	const config = engine.validateForm({
+		id: 'formatted-failure',
+		view: { $type: 'card' },
+		steps: [{ id: 'main', title: 'Main', elements: [alert] }],
+	});
+	const onSubmit = async () => {
+		throw new Error('The server said no');
+	};
+	const failWith = async (formatIssue?: (issue: { type: string }, field: { path: string }) => string) => {
+		const host = document.createElement('div');
+		document.body.append(host);
+		createRoot(host).render(FormRenderer({ config, engine, onSubmit, formatIssue }));
+		await expect.poll(() => host.querySelector('rui-form button[type="submit"]')).toBeTruthy();
+		host.querySelector<HTMLButtonElement>('rui-form button[type="submit"]')!.click();
+		return () => host.querySelector('se-submission-alert')?.textContent;
+	};
+
+	await expect
+		.poll(await failWith((issue, { path }) => `${path}: ${issue.type}`))
+		.toContain(`${FORM_ROOT}: callbackFailed`);
+	await expect.poll(await failWith()).toContain('The server said no');
+});
+
+test('with autoDismiss the success alert hides by itself', async () => {
+	const { host, submit } = await mount(async () => {}, { autoDismiss: 1 });
+	const alertElement = host.querySelector('se-submission-alert')!;
+	const seen: string[] = [];
+	new MutationObserver(() => seen.push(alertElement.textContent ?? '')).observe(alertElement, {
+		childList: true,
+		subtree: true,
+		characterData: true,
+	});
+
+	submit().click();
+
+	await expect.poll(() => seen.some((text) => text.includes('Sent'))).toBe(true);
+	await expect.poll(() => alertElement.textContent).toBe('');
+});
+
+test('with autoDismiss only the success alert schedules its dismissal, never the submitting or error alert', async () => {
+	vi.spyOn(console, 'error').mockImplementation(() => {});
+	const timers = vi.spyOn(globalThis, 'setTimeout');
+	const dismissals = () => timers.mock.calls.filter(([, delay]) => delay === 4321).length;
+	let outcome = deferred();
+	const { host, submit } = await mount(() => outcome.promise, { autoDismiss: 4321 });
+	const alertElement = host.querySelector('se-submission-alert')!;
+
+	submit().click();
+	await expect.poll(() => alertElement.textContent).toContain('Sending');
+	outcome.reject(new Error());
+	await expect.poll(() => alertElement.textContent).toContain('Failed');
+	expect(dismissals()).toBe(0);
+
+	outcome = deferred();
+	submit().click();
+	await expect.poll(() => alertElement.textContent).toContain('Sending');
+	outcome.resolve();
+	await expect.poll(() => alertElement.textContent).toContain('Sent');
+	expect(dismissals()).toBe(1);
 });
 
 test('se-action-submit-complete carries the failure of a rejected onSubmit', async () => {

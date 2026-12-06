@@ -2,6 +2,7 @@ import * as z from 'zod/mini';
 import type { ElementGridConfig, LayoutInput } from '@schema-engine/layout';
 import { useFormField } from '@/hooks/form-state';
 import { useLayoutTheme } from '@/hooks/use-form-context';
+import { useFieldClassName } from '@/hooks/use-field';
 import {
 	type NormalizedFormConfig,
 	type FormEngineRuntime as FormEngine,
@@ -31,9 +32,10 @@ function SsrFixtureInput(config: SsrInputConfig) {
 	const { containerStyles } = useFormField(config);
 	const layoutThemeId = useLayoutTheme().id;
 	const label = config.label ?? config.name;
+	const className = ['se-form-field se-grid-item', useFieldClassName()].filter(Boolean).join(' ');
 
 	return (
-		<div className="se-form-field se-grid-item" data-se-theme={layoutThemeId} style={containerStyles}>
+		<div className={className} data-se-theme={layoutThemeId} style={containerStyles}>
 			<label htmlFor={config.id}>{label}</label>
 			<input id={config.id} name={config.name} aria-label={label} readOnly />
 		</div>

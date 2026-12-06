@@ -100,7 +100,7 @@ describe('Enhanced Form Field System', () => {
 				description: 'Test description',
 				label: 'Test Label',
 				disabled: false,
-				readonly: false,
+				readOnly: false,
 			};
 
 			const result = InputFieldSchema.safeParse(configWithOptionals);

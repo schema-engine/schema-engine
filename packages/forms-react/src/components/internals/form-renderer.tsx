@@ -30,12 +30,14 @@ import {
 import { getViewRecipe } from '@schema-engine/forms/recipes';
 import { RecipeRenderer } from './recipe-renderer.js';
 
+/**
+ * @remarks
+ * Rendered in place, just before the form, with no `precedence`, so each form carries its own copy, as in Radiant.
+ * React hoists a `precedence` stylesheet to the start of the head when no other one is there, which names the theme's
+ * cascade layer before the host's `@layer` order statement and puts it below the host's reset layer.
+ */
 function LayoutThemeStyle({ themeId, css }: { themeId: string; css: string }) {
-	return (
-		<style href={`se-layout-theme-${themeId}`} precedence="se-layout-theme" data-se-theme-css={themeId}>
-			{css}
-		</style>
-	);
+	return <style data-se-theme-css={themeId}>{css}</style>;
 }
 
 function StepFields({
@@ -83,10 +85,13 @@ function FormElementsRenderer<
 	layout: LayoutTheme;
 	children?: React.ReactNode;
 }) {
-	const { current } = useFormWizard();
+	const { current, steps: states } = useFormWizard();
 	const engineContext = useOptionalFormEngine<TElements, TRecipes, TActions, TOutputs>();
 	const recipe = engineContext ? getViewRecipe(engineContext.engine, config) : undefined;
-	const steps = getRenderableSteps(config, current);
+	const skipped = new Set(states.filter((state) => state.skipped).map((state) => state.id));
+	const steps = getRenderableSteps(config, current, recipe).filter(
+		(step) => step.id === current || !skipped.has(step.id),
+	);
 
 	if (steps.length === 0) return null;
 
@@ -129,7 +134,22 @@ export interface FormRendererProps<
 	className?: string;
 	style?: React.CSSProperties;
 	engine?: FormEngine<TElements, TRecipes, TActions, TOutputs>;
+	/**
+	 * Rendered after the fields, inside the form provider.
+	 *
+	 * @remarks
+	 * Inside the view context only when the form has a `view`: in a form without one, `useViewContext()` and
+	 * `useActiveStep()` throw here, while `useFormWizard().current` reads the active step.
+	 */
 	children?: React.ReactNode;
+	/**
+	 * Whether the form renders its layout theme's stylesheet, `true` by default.
+	 *
+	 * @remarks
+	 * `false` for a page that ships `engine.getLayout().css` itself, after its `@layer` order statement, such as under a
+	 * Content Security Policy without `'unsafe-inline'` styles. Otherwise each form renders its own copy.
+	 */
+	themeStyle?: boolean;
 }
 
 function FormRendererInner<
@@ -141,6 +161,7 @@ function FormRendererInner<
 >({
 	config,
 	defaultValues,
+	snapshot,
 	onSubmit,
 	onChange,
 	onAction,
@@ -150,29 +171,33 @@ function FormRendererInner<
 	className = '',
 	style,
 	layout,
+	themeStyle = true,
 	children,
 }: Omit<FormRendererProps<TElements, TRecipes, TActions, TOutputs, TValues>, 'engine' | 'config'> & {
 	config: NormalizedFormConfig<TOutputs['elements'], TOutputs['recipes'], TOutputs['actions'], TValues>;
 	layout: LayoutTheme;
 }) {
 	return (
-		<FormProvider
-			config={config}
-			defaultValues={defaultValues}
-			onSubmit={onSubmit}
-			onChange={onChange}
-			onAction={onAction}
-			onActionResults={onActionResults}
-			navigate={navigate}
-			formatIssue={formatIssue}
-		>
-			<div className={`se-form ${className}`.trim()} style={style}>
-				<LayoutThemeStyle themeId={layout.id} css={layout.css} />
-				<FormElementsRenderer config={config} layout={layout}>
-					{children}
-				</FormElementsRenderer>
-			</div>
-		</FormProvider>
+		<>
+			{themeStyle && <LayoutThemeStyle themeId={layout.id} css={layout.css} />}
+			<FormProvider
+				config={config}
+				defaultValues={defaultValues}
+				snapshot={snapshot}
+				onSubmit={onSubmit}
+				onChange={onChange}
+				onAction={onAction}
+				onActionResults={onActionResults}
+				navigate={navigate}
+				formatIssue={formatIssue}
+			>
+				<div className={`se-form ${className}`.trim()} style={style}>
+					<FormElementsRenderer config={config} layout={layout}>
+						{children}
+					</FormElementsRenderer>
+				</div>
+			</FormProvider>
+		</>
 	);
 }
 

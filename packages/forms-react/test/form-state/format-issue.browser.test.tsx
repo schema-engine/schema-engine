@@ -3,6 +3,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { userEvent } from 'vitest/browser';
 import { createFormEngine } from '@schema-engine/forms';
 import type { FormIssueFormatter } from '@schema-engine/forms/state-container';
+import { fromProblemDetails } from '@schema-engine/forms/server-errors';
 import { FormRenderer } from '@/components/internals/form-renderer';
 import { InputElementRegistration } from '@/components/schema-engine/forms/inputs/form-input.registration';
 import { SubmitButtonElementRegistration } from '@/components/schema-engine/forms/actions/submit-button.registration';
@@ -118,6 +119,27 @@ describe('submission failure text', () => {
 		);
 
 		expect(await screen.findByText('The server said no')).toBeVisible();
+	});
+
+	test("shows the server's answer about the form, which a Problem Details response gives, not the rejection's text", async () => {
+		await failToSubmit(
+			<FormRenderer
+				config={config}
+				engine={engine}
+				onSubmit={(_values, { setServerErrors }) => {
+					setServerErrors(
+						fromProblemDetails({
+							type: 'https://example.com/problems/closed',
+							detail: 'This form is closed',
+						}),
+					);
+					throw new Error('HTTP 410');
+				}}
+			/>,
+		);
+
+		expect(await screen.findByText('This form is closed')).toBeVisible();
+		expect(screen.queryByText('HTTP 410')).toBeNull();
 	});
 
 	test('falls back to the error message of the alert when there is no text at all', async () => {

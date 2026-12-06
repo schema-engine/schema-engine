@@ -1,12 +1,13 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, test } from 'vitest';
+import { beforeAll, describe, expect, test } from 'vitest';
 import { entryExportNames } from '../../../../test-utils/entry-exports';
 import {
 	bundlePublishedEntry,
-	consumerImport,
-	consumerResolve,
+	consumerImports,
+	consumerResolves,
+	type ConsumerImportResult,
 	scriptEntryKeys,
 	specifierOf,
 } from '../../../../test-utils/renderer-entries';
@@ -17,29 +18,41 @@ import {
  */
 const packageDir = path.resolve(import.meta.dirname, '../..');
 
+const scriptKeys = scriptEntryKeys(packageDir);
+const removedEntries = ['/contexts', '/components/form-debugger', '/global.css'];
+const stylesheets = ['debugger.css', 'global.css'];
+
 describe('a consumer of the published package', () => {
-	test.each(scriptEntryKeys(packageDir))('imports %s and gets the names the source entry exports', (key) => {
-		expect(consumerImport(packageDir, specifierOf(packageDir, key))).toEqual({
+	let imported: Record<string, ConsumerImportResult>;
+	let resolved: Record<string, ConsumerImportResult>;
+	beforeAll(async () => {
+		const importing = consumerImports(packageDir, [
+			...scriptKeys.map((key) => specifierOf(packageDir, key)),
+			...removedEntries.map((subpath) => `@schema-engine/forms-react${subpath}`),
+		]);
+		const resolving = consumerResolves(
+			packageDir,
+			stylesheets.map((stylesheet) => `@schema-engine/forms-react/${stylesheet}`),
+		);
+		entryExportNames(packageDir, '.', 'values');
+		[imported, resolved] = await Promise.all([importing, resolving]);
+	});
+
+	test.each(scriptKeys)('imports %s and gets the names the source entry exports', (key) => {
+		expect(imported[specifierOf(packageDir, key)]).toEqual({
 			exports: entryExportNames(packageDir, key, 'values'),
 		});
 	});
 
-	test.each(['/contexts', '/components/form-debugger', '/global.css'])(
-		'is refused the removed entry %s',
-		(subpath) => {
-			expect(consumerImport(packageDir, `@schema-engine/forms-react${subpath}`)).toEqual({
-				error: 'ERR_PACKAGE_PATH_NOT_EXPORTED',
-			});
-		},
-	);
+	test.each(removedEntries)('is refused the removed entry %s', (subpath) => {
+		expect(imported[`@schema-engine/forms-react${subpath}`]).toEqual({ error: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });
+	});
 
 	test('resolves the debugger stylesheet to a file and not the old global stylesheet', () => {
-		const resolved = consumerResolve(packageDir, '@schema-engine/forms-react/debugger.css').exports?.[0];
-		expect(resolved).toBeDefined();
-		expect(existsSync(fileURLToPath(resolved!))).toBe(true);
-		expect(consumerResolve(packageDir, '@schema-engine/forms-react/global.css')).toEqual({
-			error: 'ERR_PACKAGE_PATH_NOT_EXPORTED',
-		});
+		const file = resolved['@schema-engine/forms-react/debugger.css']?.exports?.[0];
+		expect(file).toBeDefined();
+		expect(existsSync(fileURLToPath(file!))).toBe(true);
+		expect(resolved['@schema-engine/forms-react/global.css']).toEqual({ error: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });
 	});
 
 	test('bundles the built dist, not the source the tsconfig paths map the package name to', async () => {
