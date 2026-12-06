@@ -11,6 +11,8 @@ interface InputOTPProps extends StubExtras {
 	className?: string;
 	containerClassName?: string;
 	autoFocus?: boolean;
+	pattern?: string;
+	inputMode?: 'numeric' | 'text';
 	onChange?: (value: string) => void;
 	onComplete?: (value: string) => void;
 	onBlur?: (value: unknown) => void;

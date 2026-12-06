@@ -1,12 +1,6 @@
 import type { FormTaggedConfig } from '../../schemas/form-config.js';
 import type { ElementConfig } from '../../schemas/field-config.js';
-import {
-	safeParseTree,
-	type NodeLookup,
-	type ParsedNode,
-	type PartialNode,
-	type StandardSchemaIssue,
-} from '@schema-engine/registry';
+import { safeParseTree, type NodeLookup, type ParsedNode, type PartialNode } from '@schema-engine/registry';
 import { mergeDerivedRules } from '../../schemas/validation/utils.js';
 import type { BaseValidationRule } from '../../schemas/validation/types.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
@@ -19,9 +13,9 @@ import {
 } from '../element-children.js';
 import { resolveAppearance, withAppearance, type AppearanceScope } from '../resolve-appearance.js';
 import { areaPlacementIssue, namedPlacementIssue, spanIssue, subgridIssue, type PlacedElement } from './grid-checks.js';
-import { childPath, codedIssue, type FormConfigIssue, type FormValidationIssue, type Path } from './issues.js';
+import { childPath, codedIssue, type FormValidationIssue, type Path } from './issues.js';
 import type { ValidateFormOptions } from './options.js';
-import { fromSchemaIssues, issueKeys, schemaIssuePath, type SchemaIssueDetails } from './schema-issues.js';
+import { fromSchemaIssues, schemaIssuePath, unknownElementKeyIssues } from './schema-issues.js';
 import { containerKindOf } from '../container-kind-of.js';
 import { constraintSchemaIssues } from './constraint-checks.js';
 import type { AnyElementRegistration } from '../../types/registration.js';
@@ -169,37 +163,17 @@ export function placedFromRetained({ config, path, children }: RetainedElement):
 
 const lookupRegistrations = new WeakMap<AnyElementRegistration, AnyElementRegistration>();
 
-/** The keys of Zod's `unrecognized_keys` issue at the node itself, else none. */
-function ownUnrecognizedKeys(issue: StandardSchemaIssue): PropertyKey[] {
-	const details = issue as StandardSchemaIssue & SchemaIssueDetails;
-	return details.code === 'unrecognized_keys' && schemaIssuePath(issue.path).length === 0 ? issueKeys(details) : [];
-}
-
-/** One `forms/unknown-element-key` issue for each key of an element's own `unrecognized_keys` issue. */
-function unknownElementKeyIssues(issues: readonly StandardSchemaIssue[], type: string): StandardSchemaIssue[] {
-	return issues.flatMap((issue) => {
-		const keys = ownUnrecognizedKeys(issue);
-		if (keys.length === 0) return [issue];
-		return keys.map((key): StandardSchemaIssue & FormConfigIssue => ({
-			path: [key],
-			message: `Element '${type}' does not declare the key '${String(key)}'.`,
-			code: 'forms/unknown-element-key',
-			params: { type, key: String(key) },
-		}));
-	});
-}
-
 /**
- * Runs an element's schema on the node without the keys the engine reads itself, and words an unknown key of the
- * node as `forms/unknown-element-key`.
+ * Runs an element's schema on the node without the keys the engine reads itself, and words an unknown key in the
+ * node's config as `forms/unknown-element-key` ({@link unknownElementKeyIssues}).
  *
  * @remarks
  * `appearance` is left out because forms resolves it down the tree and writes the resolved pick back after the schema.
  * `elements` is left out of an element that declares no child path, so `checkElementNode` reports it once as
  * `forms/no-child-path` and still runs the node's other checks. So a strict schema never sees a key the engine owns.
  *
- * An unknown key is read from Zod's `unrecognized_keys` at the node itself; one in a nested object (`grid`, a rule)
- * keeps its own code, and a strict schema of another library reports its own issue.
+ * An unknown key is read from Zod's `unrecognized_keys`, on the node or in an object it holds; a strict schema of
+ * another library reports its own issue.
  */
 function elementSchema(registration: AnyElementRegistration): StandardSchemaV1 {
 	const standard = registration.schema['~standard'];

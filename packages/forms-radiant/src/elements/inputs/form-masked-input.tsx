@@ -34,6 +34,7 @@ export class SeMaskedInput extends FormAssociatedElement {
 			SeMaskedInput,
 			| 'name'
 			| 'disabled'
+			| 'readOnly'
 			| 'value'
 			| 'inputId'
 			| 'mask'
@@ -50,6 +51,7 @@ export class SeMaskedInput extends FormAssociatedElement {
 	@prop({ type: String }) inputId = '';
 	@prop({ type: String }) mask = '';
 	@prop({ type: Boolean, defaultValue: false }) unmask = false;
+	@prop({ type: Boolean, defaultValue: false, attribute: 'readonly' }) readOnly = false;
 	@prop({ type: String }) placeholder = '';
 	@prop({ type: String }) autoComplete = '';
 	@prop({ type: String }) inputMode = '';
@@ -216,6 +218,7 @@ export class SeMaskedInput extends FormAssociatedElement {
 					inputmode={this.inputMode || undefined}
 					autofocus={this.autoFocus}
 					disabled={this.effectiveDisabled}
+					readonly={this.readOnly}
 					spellcheck={false}
 				/>
 			</div>
@@ -232,6 +235,7 @@ export function FormMaskedInput(config: MaskedInputFieldProps) {
 				name={config.name}
 				placeholder={config.placeholder}
 				disabled={config.disabled}
+				readOnly={Boolean(config.readOnly)}
 				inputId={config.id ?? ''}
 				mask={config.mask}
 				unmask={Boolean(config.unmask)}

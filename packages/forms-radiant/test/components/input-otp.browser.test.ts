@@ -7,8 +7,8 @@ afterEach(() => document.body.replaceChildren());
 
 const otp = { $type: 'input-otp', id: 'code', name: 'code', label: 'Verification code', length: 6 } as const;
 
-async function mountOtp() {
-	const { host, field } = await mountField(otp);
+async function mountOtp(extra: Record<string, unknown> = {}) {
+	const { host, field } = await mountField({ ...otp, ...extra });
 	const slots = () => Array.from(host.querySelectorAll<HTMLInputElement>('se-input-otp input'));
 	const values = () => slots().map((slot) => slot.value);
 	return { field, slots, values };
@@ -50,6 +50,18 @@ test('a paste fills the slots from the first one and drops characters the patter
 
 	await expect.poll(() => values()).toEqual(['1', '2', '3', '4', '', '']);
 	expect(containerOf(field).getValue('code')).toBe('1234');
+});
+
+test('a read-only code takes neither typing nor a paste', async () => {
+	const { field, slots, values } = await mountOtp({ readOnly: true });
+	const data = new DataTransfer();
+	data.setData('text', '1234');
+
+	await userEvent.type(slots()[0]!, '9');
+	slots()[0]!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+
+	expect(values()).toEqual(['', '', '', '', '', '']);
+	expect(containerOf(field).getValue('code')).toBeUndefined();
 });
 
 test('Backspace in an empty slot moves focus to the previous slot', async () => {

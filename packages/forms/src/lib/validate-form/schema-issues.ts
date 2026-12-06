@@ -1,5 +1,13 @@
 import type { StandardSchemaIssue } from '@schema-engine/registry';
-import { codedIssue, isEngineIssueCode, isRecord, issueAt, type FormValidationIssue, type Path } from './issues.js';
+import {
+	codedIssue,
+	isEngineIssueCode,
+	isRecord,
+	issueAt,
+	type FormConfigIssue,
+	type FormValidationIssue,
+	type Path,
+} from './issues.js';
 
 /** A schema issue's path as plain keys, with each path segment flattened to its key. */
 export function schemaIssuePath(path: StandardSchemaIssue['path']): PropertyKey[] {
@@ -11,7 +19,7 @@ export function schemaIssuePath(path: StandardSchemaIssue['path']): PropertyKey[
 /** The message a schema library falls back to when it has no locale loaded, such as `zod/mini`. */
 const GENERIC_SCHEMA_MESSAGE = 'Invalid input';
 
-export interface SchemaIssueDetails {
+interface SchemaIssueDetails {
 	code?: unknown;
 	errors?: unknown;
 	values?: unknown;
@@ -27,8 +35,7 @@ export interface SchemaIssueDetails {
 	params?: unknown;
 }
 
-/** The keys a schema issue names, such as Zod's `unrecognized_keys`. */
-export function issueKeys(details: SchemaIssueDetails): PropertyKey[] {
+function issueKeys(details: SchemaIssueDetails): PropertyKey[] {
 	return Array.isArray(details.keys)
 		? details.keys.filter(
 				(key): key is PropertyKey =>
@@ -195,5 +202,25 @@ export function fromSchemaIssues(issues: readonly StandardSchemaIssue[], base: P
 			);
 		}
 		return [issueAt(path, describeSchemaIssue(issue, details), issueCode(details))];
+	});
+}
+
+/**
+ * One `forms/unknown-element-key` issue for each key of a Zod `unrecognized_keys` issue in the config of an element of
+ * `type`, at the key: on the element itself or in any object it holds, such as a choice option, a constraint or its
+ * `grid`. Other issues are returned as they are.
+ */
+export function unknownElementKeyIssues(issues: readonly StandardSchemaIssue[], type: string): StandardSchemaIssue[] {
+	return issues.flatMap((issue) => {
+		const details = issue as StandardSchemaIssue & SchemaIssueDetails;
+		const keys = details.code === 'unrecognized_keys' ? issueKeys(details) : [];
+		if (keys.length === 0) return [issue];
+		const at = schemaIssuePath(issue.path);
+		return keys.map((key): StandardSchemaIssue & FormConfigIssue => ({
+			path: [...at, key],
+			message: `Element '${type}' has an unknown key '${String(key)}'${at.length > 0 ? ` at ${at.join('.')}` : ''}.`,
+			code: 'forms/unknown-element-key',
+			params: { type, key: String(key) },
+		}));
 	});
 }

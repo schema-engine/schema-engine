@@ -15,6 +15,7 @@ export function FormTextarea(config: TextareaFieldProps) {
 				spellcheck={config.spellCheck}
 				style={{ fontFamily: 'inherit', resize: config.resize }}
 				disabled={config.disabled}
+				readonly={config.readOnly}
 			/>
 		</FieldGroup>
 	);

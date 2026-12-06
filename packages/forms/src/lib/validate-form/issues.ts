@@ -57,9 +57,10 @@ export type ConstraintSourceKind = 'rows' | 'list' | 'text' | 'boolean' | 'scala
  * - `forms/contradictory-bounds`: a lower bound above its upper one, as `lowerKey` (`min`, `minLength`, ...) and its
  *   `upperKey`.
  * - `forms/no-child-path`: `elements` on an element that declares no child path.
- * - `forms/unknown-element-key`: a key the element's schema does not declare, such as the lowercase `readonly`. Read
- *   from Zod's `unrecognized_keys` at the element itself, so it covers every schema built on the strict
- *   `BaseFieldSchema`.
+ * - `forms/unknown-element-key`: a key the element's schema does not declare, such as the lowercase `readonly`, on the
+ *   element or in any object it holds, such as a choice option, a constraint or its `grid`; the issue's path ends at the
+ *   key. Read from Zod's `unrecognized_keys`, so it covers every schema built on the strict `BaseFieldSchema`, and the
+ *   engine's own check of `constraints` on an element whose schema is open.
  * - `forms/rule-not-built`: a validation rule's handler threw while it was built, with the thrown message as `reason`.
  * - `forms/foreign-normalized`: the config was normalized by another engine.
  * - `forms/grid-width-and-column`: named widths (`keys`, `width` and `offset`) beside a raw `column`.
