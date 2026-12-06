@@ -1,4 +1,5 @@
 import type * as React from 'react';
+import { Text } from 'react-aria-components';
 import { FieldGroup } from '@/components/ui/schema-engine/components/field';
 import { combineHandlers, useFormField } from '@schema-engine/forms-react/hooks';
 import {
@@ -79,7 +80,14 @@ export function FormCombobox({
 					<ComboboxList items={config.options}>
 						{(item: ComboboxOption) => (
 							<ComboboxItem key={String(item.value)} id={String(item.value)} textValue={item.label}>
-								{item.label}
+								<span className="grid">
+									<Text slot="label">{item.label}</Text>
+									{item.description ? (
+										<Text slot="description" className="text-muted-foreground text-xs">
+											{item.description}
+										</Text>
+									) : null}
+								</span>
 							</ComboboxItem>
 						)}
 					</ComboboxList>

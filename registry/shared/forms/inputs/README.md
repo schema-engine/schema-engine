@@ -161,6 +161,10 @@ const formConfig = {
 }
 ```
 
+### Choice options
+
+The options of `radio`, `checkbox-group`, `select` and `combobox` take `value`, `label`, an optional `disabled` and an optional `description`. The description renders after the label, linked by `aria-describedby` to the option (its radio or checkbox, or its listbox option in a `select` or `combobox`, whose trigger or input shows the label only), so the label alone stays the option's name. The Radix port's combobox primitive renders its own option list, which leaves the description out.
+
 ### Select Field
 
 ```typescript
@@ -187,7 +191,7 @@ when a chips-based multi-selection is needed.
 	name: 'fieldName',
 	label: 'Choose One',
 	options: [
-		{ value: 'opt1', label: 'Option 1' },
+		{ value: 'opt1', label: 'Option 1', description: 'Shown under the label' },
 		{ value: 'opt2', label: 'Option 2' },
 	],
 	orientation: 'vertical', // vertical, horizontal

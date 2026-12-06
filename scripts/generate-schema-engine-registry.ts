@@ -50,6 +50,8 @@ interface Base {
 	aggregateName: string;
 	label: string;
 	primitives?: Partial<Record<PrimitiveName, PrimitiveOverride>>;
+	/** npm deps an element's override in this base imports beyond the element's own, by element stem. */
+	elementDependencies?: Record<string, string[]>;
 }
 
 /** Same-repo item stems. Resolved to `owner/repo/<stem><suffix>` per base. */
@@ -183,6 +185,10 @@ const BASES: Base[] = [
 				dependencies: ['react-aria-components', 'lucide-react'],
 				description: 'Schema Engine dropzone primitive built on React Aria DropZone.',
 			},
+		},
+		elementDependencies: {
+			'inputs/form-select': ['react-aria-components'],
+			'inputs/form-combobox': ['react-aria-components'],
 		},
 	},
 ];
@@ -507,7 +513,13 @@ function buildElementItem(base: Base, spec: ElementSpec): CatalogItem {
 		title: spec.title,
 		description: spec.description ?? `Schema Engine ${slug} form element.`,
 		registryDependencies: (spec.registryDependencies ?? []).map((dep) => resolveDep(base, dep)),
-		dependencies: [...new Set([...(spec.dependencies ?? []), ...FORM_RUNTIME_DEPENDENCIES])],
+		dependencies: [
+			...new Set([
+				...(spec.dependencies ?? []),
+				...(base.elementDependencies?.[spec.stem] ?? []),
+				...FORM_RUNTIME_DEPENDENCIES,
+			]),
+		],
 		files: [
 			formFile(base, `${spec.stem}.tsx`),
 			formFile(base, `${spec.stem}.types.ts`),

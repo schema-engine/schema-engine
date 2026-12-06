@@ -172,3 +172,65 @@ describe.each(cases)('aria $name', ({ element, drive, submits }) => {
 		expect(onSubmit.mock.calls[0]?.[0]).toEqual(submits);
 	});
 });
+
+const plans = [
+	{ value: 'basic', label: 'Basic', description: 'Up to 5 users' },
+	{ value: 'pro', label: 'Pro' },
+];
+
+function renderPlan(element: Record<string, unknown>) {
+	const config = engine.validateForm({
+		id: 'plans',
+		steps: [
+			{
+				id: 'main',
+				title: 'Main',
+				elements: [{ id: 'plan', name: 'plan', label: 'Plan', options: plans, ...element }],
+			},
+		],
+	});
+	render(<FormRenderer engine={engine} config={config} />);
+}
+
+describe('the description of an aria choice option', () => {
+	test.each([
+		['radio', 'radio'],
+		['checkbox-group', 'checkbox'],
+	] as const)('%s names each option by its label and describes it by its description', ($type, role) => {
+		renderPlan({ $type });
+
+		expect(screen.getByRole(role, { name: 'Basic', description: 'Up to 5 users' })).toBeInTheDocument();
+		expect(screen.getByRole(role, { name: 'Pro' })).not.toHaveAccessibleDescription();
+	});
+
+	test('select describes an option in its list and shows only the label in its trigger', async () => {
+		renderPlan({ $type: 'select' });
+
+		await userEvent.click(screen.getByRole('button', { name: 'Select an item' }));
+		const basic = await screen.findByRole('option', { name: 'Basic', description: 'Up to 5 users' });
+		expect(screen.getByRole('option', { name: 'Pro' })).not.toHaveAccessibleDescription();
+		await userEvent.click(basic);
+
+		await expect.poll(() => screen.getByRole('button', { name: /Basic/ }).textContent).toBe('Basic');
+	});
+
+	test('select with multiple describes an option in its list', async () => {
+		renderPlan({ $type: 'select', multiple: true });
+
+		await userEvent.click(screen.getByText('Select options'));
+		expect(await screen.findByRole('option', { name: 'Basic', description: 'Up to 5 users' })).toBeInTheDocument();
+		expect(screen.getByRole('option', { name: 'Pro' })).not.toHaveAccessibleDescription();
+	});
+
+	test('combobox describes an option in its list and shows only the label in its input', async () => {
+		renderPlan({ $type: 'combobox' });
+
+		await userEvent.click(screen.getByRole('combobox', { name: 'Plan' }));
+		await userEvent.keyboard('{ArrowDown}');
+		const basic = await screen.findByRole('option', { name: 'Basic', description: 'Up to 5 users' });
+		expect(screen.getByRole('option', { name: 'Pro' })).not.toHaveAccessibleDescription();
+		await userEvent.click(basic);
+
+		expect(screen.getByRole('combobox', { name: 'Plan' })).toHaveValue('Basic');
+	});
+});

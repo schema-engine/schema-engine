@@ -2911,6 +2911,7 @@
       ],
       "dependencies": [
         "lucide-react",
+        "react-aria-components",
         "@schema-engine/forms-react",
         "@schema-engine/forms",
         "@schema-engine/layout",
@@ -2978,6 +2979,7 @@
         "schema-engine/schema-engine/schema-engine-form-field-primitive-aria"
       ],
       "dependencies": [
+        "react-aria-components",
         "@schema-engine/forms-react",
         "@schema-engine/forms",
         "@schema-engine/layout",

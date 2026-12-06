@@ -123,14 +123,30 @@ export function FormSelect({
 					)}
 				</SelectTrigger>
 				<SelectContent>
-					{config.options.map((option) => {
+					{config.options.map((option, index) => {
 						const key = optionKey(option);
 						const isSelected = selectedValues.includes(key);
+						const labelId = option.description ? `${config.id}-option-${index}-label` : undefined;
+						const descriptionId = option.description
+							? `${config.id}-option-${index}-description`
+							: undefined;
+						const text = (
+							<span className="grid">
+								<span id={labelId}>{option.label}</span>
+								{descriptionId ? (
+									<span id={descriptionId} className="text-muted-foreground text-xs">
+										{option.description}
+									</span>
+								) : null}
+							</span>
+						);
 						return (
 							<SelectItem
 								key={key}
 								value={key}
 								disabled={option.disabled}
+								aria-labelledby={labelId}
+								aria-describedby={descriptionId}
 								className={isMultiple ? 'pr-2 [&_.absolute]:hidden' : undefined}
 							>
 								{isMultiple ? (
@@ -145,10 +161,10 @@ export function FormSelect({
 										>
 											{isSelected ? <Check className="size-2.5" /> : null}
 										</span>
-										{option.label}
+										{text}
 									</span>
 								) : (
-									option.label
+									text
 								)}
 							</SelectItem>
 						);
