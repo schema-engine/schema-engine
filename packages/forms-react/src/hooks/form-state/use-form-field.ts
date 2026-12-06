@@ -57,6 +57,9 @@ function useControlledValue(path: string, controlled: boolean): unknown {
 
 const subscribeNever = () => () => undefined;
 
+/** The `onChange` of a read-only controlled field: the user cannot change its value, so the write is dropped. */
+const ignoreChange = (_value: unknown) => undefined;
+
 /**
  * The value an uncontrolled control starts with, frozen when the field mounts.
  *
@@ -173,6 +176,11 @@ function useFieldRequired(config: FormFieldConfig | undefined): boolean {
  * Given a path (a field, an array, or `FORM_ROOT` for the form itself) it is the state and formatted texts
  * of that path alone; `useWatch` reads values.
  *
+ * A `readOnly` config keeps the value as it is while the field stays focusable, submitted and validated:
+ * `fieldProps` carries `readOnly` and `aria-readonly`, and a controlled field's `onChange` ignores every write, so
+ * a control with no read-only state of its own (a select, a checkbox, a slider) keeps showing the value. Code still
+ * changes it (`setValue`, a reset).
+ *
  * By default the control keeps its own value (`defaultValue`, `fieldProps.onChange`) and the field
  * re-renders only when its error, warning or flags change, never for a keystroke. A component that takes only
  * `value` and `onChange` props passes `{ controlled: true }` and re-renders with its value. In both modes
@@ -221,6 +229,7 @@ export function useFormField(
 	if (!config) return status;
 
 	const disabled = Boolean(config.disabled);
+	const readOnly = config.readOnly === true;
 	const control = mergeControlProps(
 		{
 			id: config.id,
@@ -228,6 +237,7 @@ export function useFormField(
 			required,
 			disabled,
 			readOnly: config.readOnly,
+			...(readOnly ? { 'aria-readonly': true as const } : {}),
 			ref,
 			'aria-invalid': status.invalid,
 			'aria-describedby': status.error ? `${config.id}-error` : undefined,
@@ -244,7 +254,7 @@ export function useFormField(
 		containerStyles: { ...getGridItemVariables(config.grid), ...config.style } satisfies CSSProperties,
 	};
 	if (controlled) {
-		return { ...element, value, onChange: onValueChange, fieldProps: control };
+		return { ...element, value, onChange: readOnly ? ignoreChange : onValueChange, fieldProps: control };
 	}
 	return { ...element, defaultValue, fieldProps: { ...control, onChange: onNativeChange } };
 }

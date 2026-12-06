@@ -61,6 +61,7 @@ export function FormCombobox({
 				value={isMultiple ? selectedKeys : (selectedKeys[0] ?? null)}
 				onChange={handleChange}
 				isDisabled={fieldProps.disabled}
+				isReadOnly={fieldProps.readOnly}
 				allowsEmptyCollection
 				items={config.options}
 			>

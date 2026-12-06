@@ -100,6 +100,8 @@ export interface FormControlProps {
 	required: boolean;
 	disabled: boolean;
 	readOnly: boolean | undefined;
+	/** Present when the config is `readOnly`, for a control with no native read-only state, such as a `role="checkbox"` button. */
+	'aria-readonly'?: true;
 	/**
 	 * Registers the control with the form: `setFocus` and a failed submit focus it, and when it is an input, select or textarea the form reports what the browser says about its value.
 	 *
@@ -177,6 +179,7 @@ export interface FormField extends FormFieldElement {
  */
 export interface ControlledFormField extends FormFieldElement {
 	value: unknown;
+	/** Writes the value the user chose; it ignores every write when the config is `readOnly`. */
 	onChange: (value: unknown) => void;
 	fieldProps: FormControlProps;
 }

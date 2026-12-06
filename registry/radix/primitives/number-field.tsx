@@ -14,6 +14,7 @@ type NumberFieldProps = {
 	max?: number;
 	step?: number;
 	disabled?: boolean;
+	readOnly?: boolean;
 	placeholder?: string;
 	id?: string;
 	name?: string;
@@ -33,6 +34,7 @@ function NumberField({
 	max,
 	step,
 	disabled,
+	readOnly,
 	placeholder,
 	id,
 	name,
@@ -53,6 +55,7 @@ function NumberField({
 			maxValue={max}
 			step={step}
 			isDisabled={disabled}
+			isReadOnly={readOnly}
 			isRequired={required}
 			onChange={(next) => onChange?.(next ?? '')}
 			className={cn('w-full', className)}

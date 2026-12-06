@@ -24,4 +24,4 @@ Before:
 
 `readonly` made the field read-only in Forms React, `lable` was dropped so the field had no label, and `validateForm` reported nothing; an author who wrote React's `readOnly` got an editable field. After, `validateForm` refuses `readonly` and `lable` with `forms/unknown-element-key`; write `{ "$type": "textarea", "name": "notes", "readOnly": true, "label": "Notes" }`.
 
-Forms React reads `readOnly` from the config for the control's `readOnly` prop; `useFormField`'s config type takes `readOnly` in place of `readonly`. Forms Radiant reads `allowedCharacters` for `input-otp`.
+Forms React reads `readOnly` from the config for the `readOnly` of `fieldProps` (what every control does with it is in the read-only changeset of `forms-react` and `forms-radiant`); `useFormField`'s config type takes `readOnly` in place of `readonly`. Forms Radiant reads `allowedCharacters` for `input-otp`.

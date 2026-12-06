@@ -36,6 +36,8 @@ export type DropzoneProps = {
 	maxSize?: number;
 	minSize?: number;
 	disabled?: boolean;
+	/** Opens no file chooser and takes no drop, while the zone stays focusable. */
+	readOnly?: boolean;
 	onDrop?: (acceptedFiles: File[]) => void;
 	onError?: (error: Error) => void;
 	children?: ReactNode;
@@ -49,11 +51,27 @@ export const Dropzone = ({
 	onDrop,
 	onError,
 	disabled,
+	readOnly,
 	src,
 	className,
 	children,
 }: DropzoneProps) => {
 	const acceptString = accept ? Object.keys(accept).join(',') : undefined;
+	const surface = (
+		<Button
+			data-slot="dropzone"
+			className={cn(
+				'relative h-auto w-full flex-col overflow-hidden p-8 text-foreground hover:no-underline border-dashed border-2 border-input text-center justify-center transition-colors hover:bg-muted/50',
+				'group-data-[drop-target]:outline-none group-data-[drop-target]:ring-1 group-data-[drop-target]:ring-ring',
+				className,
+			)}
+			disabled={disabled}
+			type="button"
+			variant="link"
+		>
+			{children}
+		</Button>
+	);
 
 	return (
 		<DropzoneContext.Provider
@@ -67,6 +85,7 @@ export const Dropzone = ({
 					className,
 				)}
 				isDisabled={disabled}
+				getDropOperation={readOnly ? () => 'cancel' : undefined}
 				onDrop={async (event) => {
 					const files: File[] = [];
 					for (const item of event.items) {
@@ -94,33 +113,25 @@ export const Dropzone = ({
 					onDrop?.(files);
 				}}
 			>
-				<FileTrigger
-					allowsMultiple={maxFiles > 1}
-					acceptedFileTypes={acceptString?.split(',')}
-					onSelect={(fileList) => {
-						if (!fileList) return;
-						const files = Array.from(fileList);
-						if (files.length > maxFiles) {
-							onError?.(new Error(`Maximum ${maxFiles} file(s) allowed`));
-							return;
-						}
-						onDrop?.(files);
-					}}
-				>
-					<Button
-						data-slot="dropzone"
-						className={cn(
-							'relative h-auto w-full flex-col overflow-hidden p-8 text-foreground hover:no-underline border-dashed border-2 border-input text-center justify-center transition-colors hover:bg-muted/50',
-							'group-data-[drop-target]:outline-none group-data-[drop-target]:ring-1 group-data-[drop-target]:ring-ring',
-							className,
-						)}
-						disabled={disabled}
-						type="button"
-						variant="link"
+				{readOnly ? (
+					surface
+				) : (
+					<FileTrigger
+						allowsMultiple={maxFiles > 1}
+						acceptedFileTypes={acceptString?.split(',')}
+						onSelect={(fileList) => {
+							if (!fileList) return;
+							const files = Array.from(fileList);
+							if (files.length > maxFiles) {
+								onError?.(new Error(`Maximum ${maxFiles} file(s) allowed`));
+								return;
+							}
+							onDrop?.(files);
+						}}
 					>
-						{children}
-					</Button>
-				</FileTrigger>
+						{surface}
+					</FileTrigger>
+				)}
 			</DropZonePrimitive>
 		</DropzoneContext.Provider>
 	);

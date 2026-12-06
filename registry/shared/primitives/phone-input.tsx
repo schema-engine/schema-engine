@@ -107,12 +107,20 @@ type CountryEntry = { label: string; value: BasePhoneInput.Country | undefined }
 
 type CountrySelectProps = {
 	disabled?: boolean;
+	/** Keeps the country list closed, as the phone input's `readOnly` asks. */
+	readOnly?: boolean;
 	value: BasePhoneInput.Country;
 	options: CountryEntry[];
 	onChange: (country: BasePhoneInput.Country) => void;
 };
 
-function CountrySelect({ disabled, value: selectedCountry, options: countryList, onChange }: CountrySelectProps) {
+function CountrySelect({
+	disabled,
+	readOnly,
+	value: selectedCountry,
+	options: countryList,
+	onChange,
+}: CountrySelectProps) {
 	const api = useContext(PhoneInputApiContext);
 	const [searchValue, setSearchValue] = useState('');
 	const [isOpen, setIsOpen] = useState(false);
@@ -125,6 +133,7 @@ function CountrySelect({ disabled, value: selectedCountry, options: countryList,
 			open={isOpen}
 			modal
 			onOpenChange={(open) => {
+				if (open && readOnly) return;
 				setIsOpen(open);
 				if (open) {
 					setSearchValue('');
