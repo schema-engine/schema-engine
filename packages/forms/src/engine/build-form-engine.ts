@@ -10,7 +10,11 @@ import type {
 import type { ValidationRegistrationConstraint } from '../schemas/validation/types.js';
 import { FormEngine } from './form-engine.js';
 import { ComponentType } from './component-type.js';
-import { createActionExportSchemaMap, createFormEngineSchemaArtifacts } from './schema-artifacts.js';
+import {
+	createActionExportSchemaMap,
+	createFormEngineSchemaArtifacts,
+	type SharedExportSchema,
+} from './schema-artifacts.js';
 import { SchemaMetadataCatalog } from './schema-metadata-catalog.js';
 import { ELEMENT_CHILDREN_KEY } from '../lib/element-children.js';
 import { withExportedRules } from '../lib/exported-rules.js';
@@ -19,8 +23,12 @@ import {
 	assertAxesNotReserved,
 	createAppearanceSchema,
 	createLayoutTheme,
+	ElementGridConfigSchema,
 	getDefaultLayoutTheme,
+	GridBreakpointConfigSchema,
+	GridLayoutConfigSchema,
 	isLayoutTheme,
+	ItemGridBreakpointSchema,
 	withAppearanceAxes,
 	withSlotAppearanceAxes,
 	type LayoutInput,
@@ -29,6 +37,7 @@ import {
 import { RENDERER_DATA_ATTRIBUTES } from '../lib/renderer-data-attributes.js';
 import { createFormConfigShape } from '../schemas/form-config-shape.js';
 import * as z from 'zod/mini';
+import { ConstraintLogicSchema } from '../schemas/base-field.js';
 import { resolveExportSchema } from '../lib/export-schema.js';
 import { createExportedRecipeView } from '../lib/exported-recipe-view.js';
 import { assertDefaultWizardRecipe, createFormRecipeRegistry } from '../recipes/protocol.js';
@@ -251,6 +260,24 @@ function exportSchemaOf(
 	return ruleSchema ? withExportedRules(withAppearance, ruleSchema) : withAppearance;
 }
 
+/**
+ * The subschemas every element, step or form shares, which the JSON Schema export defines once under its definitions
+ * and refers to by id.
+ *
+ * @remarks
+ * Zod writes a schema its registry gives an id as a definition and a `$ref` wherever it is used, in the form the
+ * target takes (`$defs`, `definitions`, an `allOf` around a `$ref` with siblings), so the export stays lossless.
+ * Written in place, the grid and the constraints of each element made most of the document: 103 KB for three
+ * elements, 37 KB with them defined once. An element that declares its own grid schema, not this one, is written in place.
+ */
+const SHARED_EXPORT_SCHEMAS: readonly SharedExportSchema[] = [
+	{ schema: ElementGridConfigSchema, metadata: { id: 'grid-item' } },
+	{ schema: ItemGridBreakpointSchema, metadata: { id: 'grid-item-breakpoint' } },
+	{ schema: GridLayoutConfigSchema, metadata: { id: 'grid-layout' } },
+	{ schema: GridBreakpointConfigSchema, metadata: { id: 'grid-layout-breakpoint' } },
+	{ schema: ConstraintLogicSchema, metadata: { id: 'constraint' } },
+];
+
 /** The id the JSON Schema export defines the rule union by, so each element refers to it. */
 const RULE_EXPORT_ID = 'validation-rule';
 
@@ -472,6 +499,7 @@ export function buildFormEngine(lists: FormEngineRegistrationLists) {
 					componentType: ComponentType.Validation,
 				},
 			},
+			...SHARED_EXPORT_SCHEMAS,
 		],
 	);
 

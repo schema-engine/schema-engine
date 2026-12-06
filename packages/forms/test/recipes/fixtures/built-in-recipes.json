@@ -2122,6 +2122,624 @@
 						"required": ["$type", "fields", "assert"]
 					}
 				]
+			},
+			"grid-item": {
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"$id": "#/definitions/grid-item",
+				"type": "object",
+				"properties": {
+					"area": {
+						"description": "Name of the cell group this item fills in the grid areas template.",
+						"type": "string",
+						"pattern": "^(?!(?:[aA][uU][tT][oO]|[sS][pP][aA][nN]|[nN][oO][nN][eE]|[dD][eE][fF][aA][uU][lL][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|[rR][eE][vV][eE][rR][tT]-[lL][aA][yY][eE][rR])(?![\\w-]))-?[_a-zA-Z][_a-zA-Z0-9-]*$"
+					},
+					"width": {
+						"description": "Named share of the row (full | three-quarters | two-thirds | half | third | quarter).",
+						"type": "string",
+						"enum": ["full", "three-quarters", "two-thirds", "half", "third", "quarter"]
+					},
+					"offset": {
+						"description": "Named empty space before the item (three-quarters | two-thirds | half | third | quarter).",
+						"type": "string",
+						"enum": ["three-quarters", "two-thirds", "half", "third", "quarter"]
+					},
+					"span": {
+						"description": "Number of tracks to span, never more than the grid has, or `\"all\"` for every track. A number needs a grid with a known track count, so not `columns: \"auto\"`; `\"all\"` works in every grid.",
+						"anyOf": [
+							{
+								"type": "integer",
+								"exclusiveMinimum": 0,
+								"maximum": 9007199254740991
+							},
+							{
+								"type": "string",
+								"const": "all"
+							}
+						]
+					},
+					"column": {
+						"description": "Grid line the item starts at: a whole number other than 0, or a CSS line value such as `1 / 3`.",
+						"anyOf": [
+							{
+								"type": "integer",
+								"minimum": -9007199254740991,
+								"maximum": 9007199254740991
+							},
+							{
+								"type": "string"
+							}
+						]
+					},
+					"row": {
+						"description": "Grid row line the item starts at: a whole number other than 0, or a CSS line value such as `2 / span 2`.",
+						"anyOf": [
+							{
+								"type": "integer",
+								"minimum": -9007199254740991,
+								"maximum": 9007199254740991
+							},
+							{
+								"type": "string"
+							}
+						]
+					},
+					"justifySelf": {
+						"type": "string",
+						"enum": ["start", "end", "center", "stretch"]
+					},
+					"alignSelf": {
+						"type": "string",
+						"enum": ["start", "end", "center", "stretch"]
+					},
+					"placeSelf": {
+						"type": "string"
+					},
+					"subgrid": {
+						"description": "Spans the parent grid's full row and lays this element's children on the parent's column tracks and gap. Set on a container element, never per breakpoint.",
+						"type": "boolean"
+					},
+					"marginBlockStart": {
+						"description": "Extra space before this element, on top of the grid row gap.",
+						"anyOf": [
+							{
+								"type": "string",
+								"enum": ["none", "compact", "default", "loose", "wide"]
+							},
+							{
+								"type": "string"
+							}
+						]
+					},
+					"marginBlockEnd": {
+						"description": "Extra space after this element, on top of the grid row gap.",
+						"anyOf": [
+							{
+								"type": "string",
+								"enum": ["none", "compact", "default", "loose", "wide"]
+							},
+							{
+								"type": "string"
+							}
+						]
+					},
+					"responsive": {
+						"type": "object",
+						"properties": {
+							"default": {
+								"$ref": "#/definitions/grid-item-breakpoint"
+							},
+							"sm": {
+								"$ref": "#/definitions/grid-item-breakpoint"
+							},
+							"md": {
+								"$ref": "#/definitions/grid-item-breakpoint"
+							},
+							"lg": {
+								"$ref": "#/definitions/grid-item-breakpoint"
+							},
+							"xl": {
+								"$ref": "#/definitions/grid-item-breakpoint"
+							},
+							"2xl": {
+								"$ref": "#/definitions/grid-item-breakpoint"
+							}
+						},
+						"additionalProperties": false
+					}
+				},
+				"additionalProperties": false
+			},
+			"grid-item-breakpoint": {
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"$id": "#/definitions/grid-item-breakpoint",
+				"type": "object",
+				"properties": {
+					"area": {
+						"description": "Name of the cell group this item fills in the grid areas template.",
+						"type": "string",
+						"pattern": "^(?!(?:[aA][uU][tT][oO]|[sS][pP][aA][nN]|[nN][oO][nN][eE]|[dD][eE][fF][aA][uU][lL][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|[rR][eE][vV][eE][rR][tT]-[lL][aA][yY][eE][rR])(?![\\w-]))-?[_a-zA-Z][_a-zA-Z0-9-]*$"
+					},
+					"width": {
+						"description": "Named share of the row (full | three-quarters | two-thirds | half | third | quarter).",
+						"type": "string",
+						"enum": ["full", "three-quarters", "two-thirds", "half", "third", "quarter"]
+					},
+					"offset": {
+						"description": "Named empty space before the item (three-quarters | two-thirds | half | third | quarter).",
+						"type": "string",
+						"enum": ["three-quarters", "two-thirds", "half", "third", "quarter"]
+					},
+					"span": {
+						"description": "Number of tracks to span, never more than the grid has, or `\"all\"` for every track. A number needs a grid with a known track count, so not `columns: \"auto\"`; `\"all\"` works in every grid.",
+						"anyOf": [
+							{
+								"type": "integer",
+								"exclusiveMinimum": 0,
+								"maximum": 9007199254740991
+							},
+							{
+								"type": "string",
+								"const": "all"
+							}
+						]
+					},
+					"column": {
+						"description": "Grid line the item starts at: a whole number other than 0, or a CSS line value such as `1 / 3`.",
+						"anyOf": [
+							{
+								"type": "integer",
+								"minimum": -9007199254740991,
+								"maximum": 9007199254740991
+							},
+							{
+								"type": "string"
+							}
+						]
+					},
+					"row": {
+						"description": "Grid row line the item starts at: a whole number other than 0, or a CSS line value such as `2 / span 2`.",
+						"anyOf": [
+							{
+								"type": "integer",
+								"minimum": -9007199254740991,
+								"maximum": 9007199254740991
+							},
+							{
+								"type": "string"
+							}
+						]
+					},
+					"justifySelf": {
+						"type": "string",
+						"enum": ["start", "end", "center", "stretch"]
+					},
+					"alignSelf": {
+						"type": "string",
+						"enum": ["start", "end", "center", "stretch"]
+					},
+					"marginBlockStart": {
+						"description": "Extra space before this element, on top of the grid row gap.",
+						"anyOf": [
+							{
+								"type": "string",
+								"enum": ["none", "compact", "default", "loose", "wide"]
+							},
+							{
+								"type": "string"
+							}
+						]
+					},
+					"marginBlockEnd": {
+						"description": "Extra space after this element, on top of the grid row gap.",
+						"anyOf": [
+							{
+								"type": "string",
+								"enum": ["none", "compact", "default", "loose", "wide"]
+							},
+							{
+								"type": "string"
+							}
+						]
+					},
+					"hidden": {
+						"type": "boolean"
+					}
+				},
+				"additionalProperties": false
+			},
+			"grid-layout": {
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"$id": "#/definitions/grid-layout",
+				"type": "object",
+				"properties": {
+					"areas": {
+						"anyOf": [
+							{
+								"minItems": 1,
+								"type": "array",
+								"items": {
+									"type": "string",
+									"pattern": "^\\s*(?:\\.+|(?!(?:[aA][uU][tT][oO]|[sS][pP][aA][nN]|[nN][oO][nN][eE]|[dD][eE][fF][aA][uU][lL][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|[rR][eE][vV][eE][rR][tT]-[lL][aA][yY][eE][rR])(?![\\w-]))-?[_a-zA-Z][_a-zA-Z0-9-]*)(?:\\s+(?:\\.+|(?!(?:[aA][uU][tT][oO]|[sS][pP][aA][nN]|[nN][oO][nN][eE]|[dD][eE][fF][aA][uU][lL][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|[rR][eE][vV][eE][rR][tT]-[lL][aA][yY][eE][rR])(?![\\w-]))-?[_a-zA-Z][_a-zA-Z0-9-]*))*\\s*$"
+								}
+							},
+							{
+								"type": "object",
+								"properties": {
+									"default": {
+										"minItems": 1,
+										"type": "array",
+										"items": {
+											"type": "string",
+											"pattern": "^\\s*(?:\\.+|(?!(?:[aA][uU][tT][oO]|[sS][pP][aA][nN]|[nN][oO][nN][eE]|[dD][eE][fF][aA][uU][lL][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|[rR][eE][vV][eE][rR][tT]-[lL][aA][yY][eE][rR])(?![\\w-]))-?[_a-zA-Z][_a-zA-Z0-9-]*)(?:\\s+(?:\\.+|(?!(?:[aA][uU][tT][oO]|[sS][pP][aA][nN]|[nN][oO][nN][eE]|[dD][eE][fF][aA][uU][lL][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|[rR][eE][vV][eE][rR][tT]-[lL][aA][yY][eE][rR])(?![\\w-]))-?[_a-zA-Z][_a-zA-Z0-9-]*))*\\s*$"
+										}
+									},
+									"sm": {
+										"minItems": 1,
+										"type": "array",
+										"items": {
+											"type": "string",
+											"pattern": "^\\s*(?:\\.+|(?!(?:[aA][uU][tT][oO]|[sS][pP][aA][nN]|[nN][oO][nN][eE]|[dD][eE][fF][aA][uU][lL][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|[rR][eE][vV][eE][rR][tT]-[lL][aA][yY][eE][rR])(?![\\w-]))-?[_a-zA-Z][_a-zA-Z0-9-]*)(?:\\s+(?:\\.+|(?!(?:[aA][uU][tT][oO]|[sS][pP][aA][nN]|[nN][oO][nN][eE]|[dD][eE][fF][aA][uU][lL][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|[rR][eE][vV][eE][rR][tT]-[lL][aA][yY][eE][rR])(?![\\w-]))-?[_a-zA-Z][_a-zA-Z0-9-]*))*\\s*$"
+										}
+									},
+									"md": {
+										"minItems": 1,
+										"type": "array",
+										"items": {
+											"type": "string",
+											"pattern": "^\\s*(?:\\.+|(?!(?:[aA][uU][tT][oO]|[sS][pP][aA][nN]|[nN][oO][nN][eE]|[dD][eE][fF][aA][uU][lL][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|[rR][eE][vV][eE][rR][tT]-[lL][aA][yY][eE][rR])(?![\\w-]))-?[_a-zA-Z][_a-zA-Z0-9-]*)(?:\\s+(?:\\.+|(?!(?:[aA][uU][tT][oO]|[sS][pP][aA][nN]|[nN][oO][nN][eE]|[dD][eE][fF][aA][uU][lL][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|[rR][eE][vV][eE][rR][tT]-[lL][aA][yY][eE][rR])(?![\\w-]))-?[_a-zA-Z][_a-zA-Z0-9-]*))*\\s*$"
+										}
+									},
+									"lg": {
+										"minItems": 1,
+										"type": "array",
+										"items": {
+											"type": "string",
+											"pattern": "^\\s*(?:\\.+|(?!(?:[aA][uU][tT][oO]|[sS][pP][aA][nN]|[nN][oO][nN][eE]|[dD][eE][fF][aA][uU][lL][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|[rR][eE][vV][eE][rR][tT]-[lL][aA][yY][eE][rR])(?![\\w-]))-?[_a-zA-Z][_a-zA-Z0-9-]*)(?:\\s+(?:\\.+|(?!(?:[aA][uU][tT][oO]|[sS][pP][aA][nN]|[nN][oO][nN][eE]|[dD][eE][fF][aA][uU][lL][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|[rR][eE][vV][eE][rR][tT]-[lL][aA][yY][eE][rR])(?![\\w-]))-?[_a-zA-Z][_a-zA-Z0-9-]*))*\\s*$"
+										}
+									},
+									"xl": {
+										"minItems": 1,
+										"type": "array",
+										"items": {
+											"type": "string",
+											"pattern": "^\\s*(?:\\.+|(?!(?:[aA][uU][tT][oO]|[sS][pP][aA][nN]|[nN][oO][nN][eE]|[dD][eE][fF][aA][uU][lL][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|[rR][eE][vV][eE][rR][tT]-[lL][aA][yY][eE][rR])(?![\\w-]))-?[_a-zA-Z][_a-zA-Z0-9-]*)(?:\\s+(?:\\.+|(?!(?:[aA][uU][tT][oO]|[sS][pP][aA][nN]|[nN][oO][nN][eE]|[dD][eE][fF][aA][uU][lL][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|[rR][eE][vV][eE][rR][tT]-[lL][aA][yY][eE][rR])(?![\\w-]))-?[_a-zA-Z][_a-zA-Z0-9-]*))*\\s*$"
+										}
+									},
+									"2xl": {
+										"minItems": 1,
+										"type": "array",
+										"items": {
+											"type": "string",
+											"pattern": "^\\s*(?:\\.+|(?!(?:[aA][uU][tT][oO]|[sS][pP][aA][nN]|[nN][oO][nN][eE]|[dD][eE][fF][aA][uU][lL][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|[rR][eE][vV][eE][rR][tT]-[lL][aA][yY][eE][rR])(?![\\w-]))-?[_a-zA-Z][_a-zA-Z0-9-]*)(?:\\s+(?:\\.+|(?!(?:[aA][uU][tT][oO]|[sS][pP][aA][nN]|[nN][oO][nN][eE]|[dD][eE][fF][aA][uU][lL][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|[rR][eE][vV][eE][rR][tT]-[lL][aA][yY][eE][rR])(?![\\w-]))-?[_a-zA-Z][_a-zA-Z0-9-]*))*\\s*$"
+										}
+									}
+								},
+								"additionalProperties": false
+							}
+						],
+						"description": "Rows of area names separated by spaces (\".\" is an empty cell), or a record of them per breakpoint (default, sm ... 2xl)."
+					},
+					"columns": {
+						"description": "Number of columns, `\"auto\"` for as many as fit the minimum column width, or `\"tracks\"` for the track count the theme declares at each breakpoint (`grid.tracks`).",
+						"anyOf": [
+							{
+								"type": "integer",
+								"exclusiveMinimum": 0,
+								"maximum": 9007199254740991
+							},
+							{
+								"type": "string",
+								"const": "auto"
+							},
+							{
+								"type": "string",
+								"const": "tracks"
+							}
+						]
+					},
+					"gap": {
+						"anyOf": [
+							{
+								"type": "string",
+								"enum": ["none", "compact", "default", "loose", "wide"]
+							},
+							{
+								"type": "string"
+							}
+						],
+						"description": "Semantic gap token (none | compact | default | loose | wide) or a raw CSS length."
+					},
+					"gapX": {
+						"anyOf": [
+							{
+								"type": "string",
+								"enum": ["none", "compact", "default", "loose", "wide"]
+							},
+							{
+								"type": "string"
+							}
+						],
+						"description": "Semantic gap token (none | compact | default | loose | wide) or a raw CSS length."
+					},
+					"gapY": {
+						"anyOf": [
+							{
+								"type": "string",
+								"enum": ["none", "compact", "default", "loose", "wide"]
+							},
+							{
+								"type": "string"
+							}
+						],
+						"description": "Semantic gap token (none | compact | default | loose | wide) or a raw CSS length."
+					},
+					"minColumnWidth": {
+						"type": "string"
+					},
+					"justifyItems": {
+						"type": "string",
+						"enum": ["start", "end", "center", "stretch"]
+					},
+					"alignItems": {
+						"type": "string",
+						"enum": ["start", "end", "center", "stretch"]
+					},
+					"placeItems": {
+						"type": "string"
+					},
+					"justifyContent": {
+						"type": "string",
+						"enum": ["start", "end", "center", "stretch", "space-around", "space-between", "space-evenly"]
+					},
+					"alignContent": {
+						"type": "string",
+						"enum": ["start", "end", "center", "stretch", "space-around", "space-between", "space-evenly"]
+					},
+					"placeContent": {
+						"type": "string"
+					},
+					"autoFlow": {
+						"description": "How items without a position fill the tracks: 'row' in source order, 'dense' backfills earlier gaps with later, smaller items. Dense changes the visual order, not the DOM or focus order. Top level only.",
+						"type": "string",
+						"enum": ["row", "dense"]
+					},
+					"responsive": {
+						"type": "object",
+						"properties": {
+							"default": {
+								"$ref": "#/definitions/grid-layout-breakpoint"
+							},
+							"sm": {
+								"$ref": "#/definitions/grid-layout-breakpoint"
+							},
+							"md": {
+								"$ref": "#/definitions/grid-layout-breakpoint"
+							},
+							"lg": {
+								"$ref": "#/definitions/grid-layout-breakpoint"
+							},
+							"xl": {
+								"$ref": "#/definitions/grid-layout-breakpoint"
+							},
+							"2xl": {
+								"$ref": "#/definitions/grid-layout-breakpoint"
+							}
+						},
+						"additionalProperties": false
+					}
+				},
+				"additionalProperties": false
+			},
+			"grid-layout-breakpoint": {
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"$id": "#/definitions/grid-layout-breakpoint",
+				"type": "object",
+				"properties": {
+					"columns": {
+						"description": "Number of columns, `\"auto\"` for as many as fit the minimum column width, or `\"tracks\"` for the track count the theme declares at each breakpoint (`grid.tracks`).",
+						"anyOf": [
+							{
+								"type": "integer",
+								"exclusiveMinimum": 0,
+								"maximum": 9007199254740991
+							},
+							{
+								"type": "string",
+								"const": "auto"
+							},
+							{
+								"type": "string",
+								"const": "tracks"
+							}
+						]
+					},
+					"gap": {
+						"anyOf": [
+							{
+								"type": "string",
+								"enum": ["none", "compact", "default", "loose", "wide"]
+							},
+							{
+								"type": "string"
+							}
+						],
+						"description": "Semantic gap token (none | compact | default | loose | wide) or a raw CSS length."
+					},
+					"gapX": {
+						"anyOf": [
+							{
+								"type": "string",
+								"enum": ["none", "compact", "default", "loose", "wide"]
+							},
+							{
+								"type": "string"
+							}
+						],
+						"description": "Semantic gap token (none | compact | default | loose | wide) or a raw CSS length."
+					},
+					"gapY": {
+						"anyOf": [
+							{
+								"type": "string",
+								"enum": ["none", "compact", "default", "loose", "wide"]
+							},
+							{
+								"type": "string"
+							}
+						],
+						"description": "Semantic gap token (none | compact | default | loose | wide) or a raw CSS length."
+					},
+					"minColumnWidth": {
+						"type": "string"
+					}
+				},
+				"additionalProperties": false
+			},
+			"constraint": {
+				"$schema": "https://json-schema.org/draft/2020-12/schema",
+				"$id": "#/definitions/constraint",
+				"oneOf": [
+					{
+						"type": "object",
+						"properties": {
+							"field": {
+								"type": "string",
+								"description": "The source field. A bare name is a sibling of the element that declares the constraint, a dotted name is a path from the form root, and a name that starts with '$.' is anchored at the root."
+							},
+							"$type": {
+								"type": "string",
+								"enum": ["show", "hide", "enable", "disable", "require"]
+							},
+							"operator": {
+								"type": "string",
+								"enum": ["equals", "not_equals"]
+							},
+							"value": {
+								"anyOf": [
+									{
+										"type": ["string", "number", "boolean"]
+									},
+									{
+										"type": "null"
+									},
+									{
+										"type": "array",
+										"items": {
+											"type": ["string", "number", "boolean"]
+										}
+									}
+								]
+							}
+						},
+						"required": ["field", "$type", "operator", "value"]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"field": {
+								"type": "string",
+								"description": "The source field. A bare name is a sibling of the element that declares the constraint, a dotted name is a path from the form root, and a name that starts with '$.' is anchored at the root."
+							},
+							"$type": {
+								"type": "string",
+								"enum": ["show", "hide", "enable", "disable", "require"]
+							},
+							"operator": {
+								"type": "string",
+								"enum": ["in", "not_in", "contains_any", "contains_all"]
+							},
+							"value": {
+								"type": "array",
+								"items": {
+									"type": ["string", "number", "boolean"]
+								}
+							}
+						},
+						"required": ["field", "$type", "operator", "value"]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"field": {
+								"type": "string",
+								"description": "The source field. A bare name is a sibling of the element that declares the constraint, a dotted name is a path from the form root, and a name that starts with '$.' is anchored at the root."
+							},
+							"$type": {
+								"type": "string",
+								"enum": ["show", "hide", "enable", "disable", "require"]
+							},
+							"operator": {
+								"type": "string",
+								"const": "contains"
+							},
+							"value": {
+								"type": ["string", "number", "boolean"]
+							}
+						},
+						"required": ["field", "$type", "operator", "value"]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"field": {
+								"type": "string",
+								"description": "The source field. A bare name is a sibling of the element that declares the constraint, a dotted name is a path from the form root, and a name that starts with '$.' is anchored at the root."
+							},
+							"$type": {
+								"type": "string",
+								"enum": ["show", "hide", "enable", "disable", "require"]
+							},
+							"operator": {
+								"type": "string",
+								"const": "not_contains"
+							},
+							"value": {
+								"type": ["string", "number", "boolean"]
+							}
+						},
+						"required": ["field", "$type", "operator", "value"]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"field": {
+								"type": "string",
+								"description": "The source field. A bare name is a sibling of the element that declares the constraint, a dotted name is a path from the form root, and a name that starts with '$.' is anchored at the root."
+							},
+							"$type": {
+								"type": "string",
+								"enum": ["show", "hide", "enable", "disable", "require"]
+							},
+							"operator": {
+								"type": "string",
+								"enum": ["greater_than", "less_than"]
+							},
+							"value": {
+								"type": ["number", "string"]
+							}
+						},
+						"required": ["field", "$type", "operator", "value"]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"field": {
+								"type": "string",
+								"description": "The source field. A bare name is a sibling of the element that declares the constraint, a dotted name is a path from the form root, and a name that starts with '$.' is anchored at the root."
+							},
+							"$type": {
+								"type": "string",
+								"enum": ["show", "hide", "enable", "disable", "require"]
+							},
+							"operator": {
+								"type": "string",
+								"enum": ["is_empty", "is_not_empty"]
+							},
+							"value": {}
+						},
+						"required": ["field", "$type", "operator"]
+					}
+				]
 			}
 		}
 	},

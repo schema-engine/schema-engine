@@ -25,7 +25,8 @@ export interface FormEngineSchemaMetadata {
 	id?: string;
 	title?: string;
 	description?: string;
-	componentType: ComponentType;
+	/** The kind of registration the entry is; absent for a {@link SharedExportSchema}, which is none. */
+	componentType?: ComponentType;
 	category?: string;
 	examples?: unknown[];
 }

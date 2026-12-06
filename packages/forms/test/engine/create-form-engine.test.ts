@@ -261,6 +261,11 @@ test('a supplied catalog is copied and gains every registration entry', () => {
 		'axis:size',
 		'axis:surface',
 		'validation-rule',
+		'grid-item',
+		'grid-item-breakpoint',
+		'grid-layout',
+		'grid-layout-breakpoint',
+		'constraint',
 	]);
 	expect(Object.keys(extended.generateJSONSchemaCollection().schemas)).toEqual([
 		'custom:metadata',
@@ -269,6 +274,11 @@ test('a supplied catalog is copied and gains every registration entry', () => {
 		'axis:size',
 		'axis:surface',
 		'validation-rule',
+		'grid-item',
+		'grid-item-breakpoint',
+		'grid-layout',
+		'grid-layout-breakpoint',
+		'constraint',
 	]);
 	expect(catalog.getRegisteredSchemas()).toHaveLength(1);
 });

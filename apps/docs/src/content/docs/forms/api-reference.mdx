@@ -207,7 +207,7 @@ spellings of the two drafts, throws before a schema is converted. The Standard c
 `getFormConfigStandardSchema()` and `getActionConfigStandardSchema()` throw the same way, and a submission's
 converter writes `'draft-2020-12'`, `'draft-07'` and `'openapi-3.0'`. A `'draft-04'` export names its resources by `id`, not `$id`: each collection entry, and the form config document, carry `id`, which a draft-04 validator reads.
 
-The collection also holds the `validation-rule` entry: the union of every registered rule, which the form config schema defines once and each element's `rules` refers to.
+The collection also holds the `validation-rule` entry: the union of every registered rule, which the form config schema defines once and each element's `rules` refers to. The subschemas every element, step or form shares are entries too, and definitions the form config schema writes once and refers to by `$ref`: `grid-item` (an element's `grid`) and `grid-item-breakpoint` (one breakpoint of its `responsive`), `grid-layout` (the `grid` of the form and of a step) and `grid-layout-breakpoint`, and `constraint` (one of an element's `constraints`). Written in every element, they made most of the document: three default elements export as 37 KB, not 103 KB. The document accepts exactly what it did.
 
 ```ts
 engine.generateJSONSchemaCollection(); // io: 'input'

@@ -50,10 +50,14 @@ describe('the JSON Schema export of a constraint', () => {
 	};
 
 	const branches = () => {
-		const document = createFormEngine({ elements: [field] }).generateFormConfigSchema() as unknown as {
-			$defs: Record<string, { properties: { constraints: { items: { oneOf: JsonSchema[] } } } }>;
+		const { $defs } = createFormEngine({ elements: [field] }).generateFormConfigSchema() as unknown as {
+			$defs: {
+				'element:field': { properties: { constraints: { items: unknown } } };
+				constraint: { oneOf: JsonSchema[] };
+			};
 		};
-		return document.$defs['element:field']?.properties.constraints.items.oneOf ?? [];
+		expect($defs['element:field'].properties.constraints.items).toEqual({ $ref: '#/$defs/constraint' });
+		return $defs.constraint.oneOf;
 	};
 
 	test('names the behaviour `$type` and has no `action`', () => {
