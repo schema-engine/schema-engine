@@ -360,10 +360,15 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		publish();
 	}
 
-	const setProgress = (next: StepProgress): void => {
-		if (next === progress) return;
+	/** Replaces `progress` without publishing, restarting the step's clock when `current` changes. */
+	const replaceProgress = (next: StepProgress): void => {
 		if (next.current !== progress.current) stepStartedAt = Date.now();
 		progress = next;
+	};
+
+	const setProgress = (next: StepProgress): void => {
+		if (next === progress) return;
+		replaceProgress(next);
 		publish();
 	};
 
@@ -971,8 +976,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		triggerAbort.abort();
 		triggerAbort = new AbortController();
 		submission = IDLE;
-		if (progress.current !== firstStep) stepStartedAt = Date.now();
-		progress = startProgress(firstStep);
+		replaceProgress(startProgress(firstStep));
 		void dispatchTrigger('form_reset');
 	}
 

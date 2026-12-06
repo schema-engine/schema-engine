@@ -2,11 +2,11 @@
 '@schema-engine/forms': minor
 ---
 
-Time the current step from when the runtime entered it, and add `metadata.stepTime` to the action context. `metadata.stepStartTime` was set when an action first read the context on a step, so a step no action watched reported the read time, or the form's start, instead of when the step began. The runtime now records the start when the current step changes, a reset back to the first step included. `metadata.stepTime` is the milliseconds since then, and the `submit` action sends it as `__metadata.stepTime`.
+Time the current step from when the runtime entered it, and add `metadata.stepTime` to the action context. `metadata.stepStartTime` was set when an action first read the context on a step, so a step no action watched reported the read time, or the form's start, instead of when the step began. The runtime now records the start when the current step changes, a reset back to the first step included. `metadata.stepTime` is the milliseconds since then, and the `submit` action sends it as `__metadata.stepTime`. The `gtm_event` action, which spreads the metadata into its data-layer event, carries `stepTime` and the corrected `stepStartTime` too.
 
 Breaking: `BuilderActionBaseContext['metadata']` requires `stepTime`, so a context built by hand (in a test of an action, for example) adds it.
 
-Before, with Next pressed at 4 s and the form submitted at 9 s, no action running on the step triggers:
+Before, with Next pressed at 4 s and the form submitted at 9 s, with no action run before the submit:
 
 ```
 __metadata.stepStartTime=<form start>
