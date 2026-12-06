@@ -6,6 +6,8 @@ The dispatcher runs each parsed entry in a serial lane, and a trigger item can `
 
 `dispatch` also takes `lane` (a key that splits an entry's lane) and `accept(item)` (a predicate that runs before any wait starts: `true` runs the item, `false` refuses it, and `'supersede'` runs nothing but ends the item's pending or queued debounced run in the lane, as a newer run would), and `hasMatching` takes the same `accept`. `ActionDispatcher` gains `flush()` and `cancel()`. `flush()` starts the pending debounced runs now and frees them, and the debounced runs that already fired, queued or in flight, from the signal of the dispatch that armed them, so that signal's abort does not cut it off; `cancel()` still does. A dispatcher that is shared across runs now holds state, so call `cancel()` when its owner ends.
 
+Breaking: runs of one entry in one lane wait for each other, where they used to overlap. An action that awaits a dispatch reaching its own entry in the same lane waits forever: start that dispatch with `void`, or give it another `lane`.
+
 Before:
 
 ```ts

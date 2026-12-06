@@ -155,7 +155,7 @@ export const checkout = engine.defineForm({
 });
 ```
 
-Validation names the path of whatever it rejects:
+Validation names the path of whatever it rejects, with a `layout/` code and the offending data as `params` ([Form configuration errors](/docs/forms/engine#form-configuration-errors) lists them):
 
 - Rows of one template must have the same number of cells, and each name's cells
   must form a rectangle. CSS drops a whole template that breaks either rule.

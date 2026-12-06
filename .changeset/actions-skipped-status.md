@@ -14,4 +14,4 @@ const results = await dispatcher.dispatch({ actions, trigger: 'save', context, s
 const again = results.filter(({ status }) => status === 'skipped' || status === 'cancelled');
 ```
 
-A consumer that reads `results.every(({ success }) => success)` after aborting a dispatch now sees the skipped actions as unsuccessful.
+Breaking: `ActionDispatchResult['status']` gains `'skipped'`, so a `switch` over it needs a case for it, and a consumer that reads `results.every(({ success }) => success)` after aborting a dispatch now sees the skipped actions as unsuccessful: leave them out first when they do not count.

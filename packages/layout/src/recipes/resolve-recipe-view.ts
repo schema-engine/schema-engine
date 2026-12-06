@@ -79,7 +79,7 @@ export function unknownViewKeyIssue($type: string, key: string, slots: readonly 
  * axes the recipe declares on it, and the slot's own pick wins. The authored `appearance` key is
  * removed before the slot schema parses, so a schema only has to type it, and the resolved
  * selection is written back on the slot when it is not empty. Domain rules that need the document
- * (a kind that wants one step, a default recipe) stay with the domain's validator.
+ * (which steps a kind shows, a default recipe) stay with the domain's validator.
  */
 export function resolveRecipeView(
 	recipe: RecipeViewSource,

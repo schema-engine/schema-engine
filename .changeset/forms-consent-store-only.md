@@ -2,7 +2,7 @@
 '@schema-engine/forms': minor
 ---
 
-`GDPRConsent` stores consent only: `saveDraft`, `loadDraft` and `clearDraft` are removed, and revoking consent no longer lets a save already past its consent check leave a draft behind.
+Breaking: `GDPRConsent` stores consent only: `saveDraft`, `loadDraft` and `clearDraft` are removed, and revoking consent no longer lets a save already past its consent check leave a draft behind.
 
 The consent tool's draft calls read and wrote at once, outside the order `auto_save` and `reset` keep, and at `autosave_<formId>` even when the registrations used a custom `getStorageKey`, so a draft read on mount could miss a save still writing, and a draft written or cleared through the tool could be overwritten or left behind. Drafts now have one API: `auto_save` writes them, `reset` removes them, and `loadDraft(storage, key)` from `@schema-engine/forms` reads them in order.
 

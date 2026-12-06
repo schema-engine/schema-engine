@@ -22,7 +22,7 @@ interests=b
 agreed=on
 ```
 
-The action's `metadata` object follows the same rule: `metadata.totalFormTime` and the rest, not one JSON entry.
+The metadata the action adds follows the same rule: `__metadata.totalFormTime` and the rest, not one JSON entry.
 
 A 2xx answer is now a success whatever its body. The action read every success as JSON, so a 204 or a text answer failed the submission. `onSuccess` and the result's `data` get the parsed body when its content type is JSON, its text otherwise, and `undefined` when there is none.
 

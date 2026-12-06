@@ -4,7 +4,7 @@
 
 Constraint operators each have one meaning, and lists have their own operators: `in` and `not_in` (one value is one of a list, SQL `IN`), `contains_any` (a list holds at least one of a list, Postgres `&&`) and `contains_all` (a list holds every item of a list, Postgres `@>`). `contains` asks whether text holds a substring or a list holds an item, and `equals` compares like with like, two lists being equal when they hold the same items in any order. Items compare strictly, with no coercion, and every `not_` operator is the exact opposite of its positive operator.
 
-Before:
+Breaking: rewrite the constraints whose meaning changed. Before:
 
 ```ts
 { field: 'inquiryType', operator: 'contains', value: ['sales', 'partnership'], $type: 'show' }
