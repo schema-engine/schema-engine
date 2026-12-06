@@ -1,12 +1,12 @@
 ---
 title: 'Validation'
-description: 'Write validation rules in a form config: the syntax, the 28 built-in rules, presets and cross-field rules.'
+description: 'Write validation rules in a form config: the syntax, the 30 built-in rules, presets and cross-field rules.'
 order: 5
 ---
 
 # Validation
 
-A validation rule is a plain object in an element's `rules`: a `$type` that names a registered rule, the rule's own options and, optionally, a message. Rules are data, so they serialize with the rest of the form, and the engine turns each into a schema that checks the field's value. The engine registers 28 rule types. For a rule of your own, or a check that calls a server, see [Custom and async rules](/docs/forms/validation-custom).
+A validation rule is a plain object in an element's `rules`: a `$type` that names a registered rule, the rule's own options and, optionally, a message. Rules are data, so they serialize with the rest of the form, and the engine turns each into a schema that checks the field's value. The engine registers 30 rule types. For a rule of your own, or a check that calls a server, see [Custom and async rules](/docs/forms/validation-custom).
 
 ```ts title="signup.ts"
 import { engine } from './engine';
@@ -114,13 +114,30 @@ A count is a whole number: the `value` of `minLength`, `maxLength`, `minItems` a
 
 ### Dates and times
 
-| `$type`    | Options                        | Holds when the value    |
-| ---------- | ------------------------------ | ----------------------- |
-| `datetime` | `precision`, `offset`, `local` | is an ISO 8601 datetime |
-| `date`     |                                | is an ISO 8601 date     |
-| `time`     | `precision`                    | is an ISO 8601 time     |
+| `$type`    | Options                        | Holds when the value                                         |
+| ---------- | ------------------------------ | ------------------------------------------------------------ |
+| `datetime` | `precision`, `offset`, `local` | is an ISO 8601 datetime                                      |
+| `date`     |                                | is an ISO 8601 date                                          |
+| `time`     | `precision`                    | is an ISO 8601 time                                          |
+| `minDate`  | `offset`, `unit`, `timeZone`   | is an ISO date on or after today, moved by `offset` `unit`s  |
+| `maxDate`  | `offset`, `unit`, `timeZone`   | is an ISO date on or before today, moved by `offset` `unit`s |
 
 `precision` is the number of digits after the seconds, a whole number; -1 leaves out the seconds.
+
+`minDate` and `maxDate` compare a date with today, so a form config stays right as time passes. `offset` is a whole number, negative for the past and 0 when absent; `unit` is `days` (the default), `months` or `years`. Both bounds are inclusive, as the native `min` and `max` of a date input are:
+
+```ts
+export const rules = {
+	birthDate: [{ $type: 'maxDate', offset: -1, message: 'Enter a date in the past' }],
+	delivery: [{ $type: 'minDate', offset: 1, message: 'We deliver from tomorrow' }],
+	adult: [{ $type: 'maxDate', offset: -18, unit: 'years', id: 'adult', message: 'You must be 18 or older' }],
+};
+```
+
+- **Today** is the calendar date in `timeZone`, an IANA name such as `Europe/Madrid`, and in UTC when the rule sets none. It is never the date where the code runs, so the browser and the server give the same answer for the same value at the same moment. Set `timeZone` to the zone whose calendar decides, such as the one an age check is held to; between midnight there and midnight in UTC, a rule without it is a day ahead of or behind that zone. A `timeZone` the runtime does not know fails the form config (`forms/invalid-time-zone`). The clock is read at each check, so a test fixes today with its runner's fake timers (`vi.setSystemTime`).
+- **Months and years** move on the calendar, then clamp the day to the last of the month they land in: 31 March minus one month is 28 February, and 29 February 2024 minus 18 years is 28 February 2006. So someone born on 29 February is 18 years old, by `{ $type: 'maxDate', offset: -18, unit: 'years' }`, on 1 March of a common year.
+- **The value** is an ISO date (`YYYY-MM-DD`), as the React registry's `date` element and an `input` with `inputType: 'date'` write it. An empty value passes, as it does for every rule but `required`, and so does a value that is not an ISO date, such as `2026-02-30`, a datetime or a `date-range` value: that is the `date` rule's to report, which the `date` element derives, so a field reports one issue for a bad value. On an `input`, add `{ $type: 'date' }` beside it. The `min` and `max` attributes of the `date` element are fixed ISO dates for the picker and add no rule.
+- **The issue** names the bound as the native constraint does, beside what moved it: `{ type: 'maxDate', params: { max: '2008-06-15', offset: -18, unit: 'years' } }`, so a formatter can say "on or before 15 June 2008" or "at least 18 years old". The engine writes no text: the rule's `message` is the fallback, as for every rule.
 
 ### Rules that read other things
 

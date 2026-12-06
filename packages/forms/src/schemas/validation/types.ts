@@ -210,6 +210,52 @@ export const DateRuleSchema = z.object({
 	...ruleFields,
 });
 
+/** An IANA time zone name the runtime knows, such as `Europe/Madrid`. */
+const TimeZoneSchema = z.string().check(
+	z.superRefine((timeZone, ctx) => {
+		try {
+			new Intl.DateTimeFormat('en-US', { timeZone });
+		} catch {
+			ctx.addIssue({
+				code: 'custom',
+				input: timeZone,
+				message: 'Must be an IANA time zone, such as Europe/Madrid',
+				params: refinementParams('forms/invalid-time-zone', { timeZone }),
+			});
+		}
+	}),
+	z.describe('The IANA time zone whose calendar date is today, such as `Europe/Madrid`. UTC when absent.'),
+);
+
+/**
+ * The options of `minDate` and `maxDate`: the bound is today, in `timeZone`, moved by `offset` `unit`s.
+ *
+ * @remarks
+ * A month or year offset that lands past the end of a month is clamped to its last day, so 29 February minus 18
+ * years is 28 February.
+ */
+const dateBoundFields = {
+	offset: z.optional(
+		z.int().check(z.describe('How many `unit`s the bound is from today: negative for the past. 0 when absent.')),
+	),
+	unit: z.optional(
+		z.enum(['days', 'months', 'years']).check(z.describe('The unit of `offset`. `days` when absent.')),
+	),
+	timeZone: z.optional(TimeZoneSchema),
+};
+
+export const MinDateRuleSchema = z.object({
+	$type: z.literal('minDate'),
+	...dateBoundFields,
+	...ruleFields,
+});
+
+export const MaxDateRuleSchema = z.object({
+	$type: z.literal('maxDate'),
+	...dateBoundFields,
+	...ruleFields,
+});
+
 export const TimeRuleSchema = z.object({
 	$type: z.literal('time'),
 	precision: z.optional(z.int().check(z.gte(-1))),
@@ -316,6 +362,8 @@ export const ValidationRuleSchema = z.union([
 	UuidRuleSchema,
 	DateTimeRuleSchema,
 	DateRuleSchema,
+	MinDateRuleSchema,
+	MaxDateRuleSchema,
 	TimeRuleSchema,
 	Ipv4RuleSchema,
 	Ipv6RuleSchema,
@@ -347,6 +395,8 @@ export type UrlRule = z.infer<typeof UrlRuleSchema>;
 export type UuidRule = z.infer<typeof UuidRuleSchema>;
 export type DateTimeRule = z.infer<typeof DateTimeRuleSchema>;
 export type DateRule = z.infer<typeof DateRuleSchema>;
+export type MinDateRule = z.infer<typeof MinDateRuleSchema>;
+export type MaxDateRule = z.infer<typeof MaxDateRuleSchema>;
 export type TimeRule = z.infer<typeof TimeRuleSchema>;
 export type Ipv4Rule = z.infer<typeof Ipv4RuleSchema>;
 export type Ipv6Rule = z.infer<typeof Ipv6RuleSchema>;

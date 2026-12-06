@@ -212,11 +212,15 @@ A list container (`containerKind: 'array'`, whatever its `$type`) checks its `mi
 
 ### Date & Time Validations
 
-| Type       | Parameters                                         | Description             |
-| ---------- | -------------------------------------------------- | ----------------------- |
-| `datetime` | `precision?: int >= -1, offset?, local?, message?` | ISO datetime validation |
-| `date`     | `message?`                                         | Date validation         |
-| `time`     | `precision?: int >= -1, message?`                  | Time validation         |
+| Type       | Parameters                                                                   | Description                                            |
+| ---------- | ---------------------------------------------------------------------------- | ------------------------------------------------------ |
+| `datetime` | `precision?: int >= -1, offset?, local?, message?`                           | ISO datetime validation                                |
+| `date`     | `message?`                                                                   | Date validation                                        |
+| `time`     | `precision?: int >= -1, message?`                                            | Time validation                                        |
+| `minDate`  | `offset?: int, unit?: days, months or years, timeZone?: IANA name, message?` | ISO date on or after today, moved by `offset` `unit`s  |
+| `maxDate`  | `offset?: int, unit?: days, months or years, timeZone?: IANA name, message?` | ISO date on or before today, moved by `offset` `unit`s |
+
+`minDate` and `maxDate` (in `date-bounds.ts`) bound a date by today, so a config stays valid over time: `{ $type: 'maxDate', offset: -1 }` is a date in the past, `{ $type: 'minDate', offset: 1 }` from tomorrow, and `{ $type: 'maxDate', offset: -18, unit: 'years' }` at least 18 years ago. `offset` is 0 and `unit` is `days` when absent, and both bounds are inclusive, like the native `min` and `max` of a date input. Today is the calendar date in `timeZone` (UTC when absent), read from the clock at each check and never in the runtime's own zone, so the browser and the server agree; a `timeZone` the runtime does not know fails the rule's schema with `forms/invalid-time-zone`. A month or year offset clamps the day to the last of the month it lands in (29 February minus 18 years is 28 February), so someone born on 29 February turns 18 on 1 March of a common year. They are `date` category rules, so an empty value passes, and a value that is not an ISO date (`YYYY-MM-DD`) passes too: the `date` rule reports it, which the React registry's `date` element derives. Their issue's `params` name the bound as the native constraint does, `{ min }` or `{ max }` as an ISO date, beside the `offset` and `unit` that moved it: `{ max: '2008-06-15', offset: -18, unit: 'years' }`.
 
 ### Cross-Field Validation
 

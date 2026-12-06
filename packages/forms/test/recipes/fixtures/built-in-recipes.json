@@ -1988,6 +1988,76 @@
 						"properties": {
 							"$type": {
 								"type": "string",
+								"const": "minDate"
+							},
+							"offset": {
+								"type": "integer",
+								"minimum": -9007199254740991,
+								"maximum": 9007199254740991,
+								"description": "How many `unit`s the bound is from today: negative for the past. 0 when absent."
+							},
+							"unit": {
+								"type": "string",
+								"enum": ["days", "months", "years"],
+								"description": "The unit of `offset`. `days` when absent."
+							},
+							"timeZone": {
+								"type": "string",
+								"description": "The IANA time zone whose calendar date is today, such as `Europe/Madrid`. UTC when absent."
+							},
+							"message": {
+								"type": "string"
+							},
+							"id": {
+								"type": "string"
+							},
+							"severity": {
+								"type": "string",
+								"enum": ["error", "warning"]
+							}
+						},
+						"required": ["$type"]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"$type": {
+								"type": "string",
+								"const": "maxDate"
+							},
+							"offset": {
+								"type": "integer",
+								"minimum": -9007199254740991,
+								"maximum": 9007199254740991,
+								"description": "How many `unit`s the bound is from today: negative for the past. 0 when absent."
+							},
+							"unit": {
+								"type": "string",
+								"enum": ["days", "months", "years"],
+								"description": "The unit of `offset`. `days` when absent."
+							},
+							"timeZone": {
+								"type": "string",
+								"description": "The IANA time zone whose calendar date is today, such as `Europe/Madrid`. UTC when absent."
+							},
+							"message": {
+								"type": "string"
+							},
+							"id": {
+								"type": "string"
+							},
+							"severity": {
+								"type": "string",
+								"enum": ["error", "warning"]
+							}
+						},
+						"required": ["$type"]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"$type": {
+								"type": "string",
 								"const": "time"
 							},
 							"precision": {

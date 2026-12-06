@@ -61,6 +61,7 @@ import {
 } from './types.js';
 import { createAsyncValidationHandler } from './async/handler.js';
 import { relateValidation } from './relations.js';
+import { maxDateValidation, minDateValidation } from './date-bounds.js';
 import { isBlank, trimInvisible } from './empty.js';
 import { isOnStep } from '../../lib/number-step.js';
 
@@ -351,6 +352,10 @@ export const defaultValidations: readonly AnyValidationRegistration[] = [
 		category: 'date',
 		handler: (rule: DateRule) => z.iso.date({ error: rule.message }),
 	},
+
+	minDateValidation,
+
+	maxDateValidation,
 
 	{
 		$type: 'time',
