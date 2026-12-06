@@ -29,7 +29,7 @@ import {
 } from '@schema-engine/forms';
 import { getViewRecipe } from '@schema-engine/forms/recipes';
 import { RecipeRenderer } from './recipe-renderer.js';
-import { LayoutThemeStyle } from '../layout-theme-style.js';
+import { ThemeSheetScope } from '../layout-theme-style.js';
 
 function StepFields({
 	step,
@@ -138,7 +138,7 @@ export interface FormRendererProps<
 	 * sheet itself, such as `engine.getLayout().css` in a stylesheet of its own.
 	 *
 	 * @remarks
-	 * A form renders the sheet just before itself unless a {@link LayoutThemeStyle} above it already renders the same
+	 * A form renders the sheet just before itself unless a `LayoutThemeStyle` above it already renders the same
 	 * theme's: wrap the forms of a page in one to send the sheet once.
 	 */
 	themeStyle?: boolean;
@@ -188,7 +188,11 @@ function FormRendererInner<
 			</div>
 		</FormProvider>
 	);
-	return themeStyle ? <LayoutThemeStyle layout={layout}>{form}</LayoutThemeStyle> : form;
+	return (
+		<ThemeSheetScope layout={layout} sheet={themeStyle}>
+			{form}
+		</ThemeSheetScope>
+	);
 }
 
 /**

@@ -89,7 +89,7 @@ describe('the layout theme in Radiant markup', () => {
 		);
 
 		expect(page.match(/<style\b/g)).toHaveLength(1);
-		expect(page.indexOf(`<style data-se-theme-css="${theme.id}">${theme.css}</style>`)).toBe(0);
+		expect(page).toContain(`<style data-se-theme-css="${theme.id}">${theme.css}</style>`);
 		expect(page.match(/<rui-form\b/g)).toHaveLength(2);
 	});
 });

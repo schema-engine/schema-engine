@@ -1,6 +1,6 @@
 ---
 title: 'Server rendering and engine binding'
-description: 'Render Radiant forms on the server, assign the engine in the browser, and know that each form carries its layout stylesheet.'
+description: 'Render Radiant forms on the server, assign the engine in the browser, and send the layout stylesheet with each form or once for the page.'
 order: 6
 ---
 
@@ -80,7 +80,7 @@ Each form carries a self-contained copy of its layout theme's stylesheet (`<styl
 
 A page of several forms can send the sheet once: render `LayoutThemeStyle` once, after the stylesheet that holds its `@layer` order statement, and give each form `themeStyle={false}`, so it renders no copy. Radiant's JSX has no context to tell a form that the page already rendered it, so each form says so. A host that ships the theme's `css` in a stylesheet of its own sets `themeStyle={false}` the same way.
 
-```tsx
+```tsx title="forms-page.tsx"
 import { FormRenderer, LayoutThemeStyle } from '@schema-engine/forms-radiant';
 import { formEngine } from './form-engine';
 
