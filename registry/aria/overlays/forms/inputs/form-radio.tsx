@@ -6,9 +6,14 @@ import {
 	FieldContent,
 	FieldHint,
 } from '@/components/ui/schema-engine/components/field';
-import { useFormField, combineHandlers } from '@schema-engine/forms-react/hooks';
+import { useFormField, combineHandlers, fieldText } from '@schema-engine/forms-react/hooks';
 import type { RadioFieldProps } from '@/components/schema-engine/forms/inputs/form-radio.types';
 import { Label } from '@/components/ui/label';
+
+/** The value of the option a key stands for, as the option declares it: a number stays a number. */
+function optionValueOf(options: readonly { value: string | number }[], key: string) {
+	return options.find((option) => String(option.value) === key)?.value ?? key;
+}
 
 export function FormRadio({
 	onChange: propsOnChange,
@@ -32,8 +37,10 @@ export function FormRadio({
 			<FieldContent className="space-y-3">
 				<RadioGroup
 					{...fieldProps}
-					value={value || ''}
-					onChange={(val: string) => combineHandlers(onChange, propsOnChange)(String(val))}
+					value={fieldText(value) || null}
+					onChange={(key: string) =>
+						combineHandlers(onChange, propsOnChange)(optionValueOf(config.options, key))
+					}
 					className={config.orientation === 'horizontal' ? 'flex space-x-4' : 'space-y-2'}
 					autoFocus={config.autoFocus}
 				>

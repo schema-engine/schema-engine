@@ -16,6 +16,11 @@ import {
 } from '@/components/ui/schema-engine/components/combobox';
 import type { ComboboxFieldProps, ComboboxOption } from '@/components/schema-engine/forms/inputs/form-combobox.types';
 
+/** The value of the option a key stands for, as the option declares it: a number stays a number. */
+function optionValueOf(options: readonly { value: string | number }[], key: string) {
+	return options.find((option) => String(option.value) === key)?.value ?? key;
+}
+
 export function FormCombobox({
 	onChange: propsOnChange,
 	onBlur: propsOnBlur,
@@ -32,12 +37,10 @@ export function FormCombobox({
 	const selectedKeys = values.map(String);
 	const anchor = useComboboxAnchor();
 
-	const handleSelectionChange = (key: React.Key | null) => {
-		if (key == null) {
-			combineHandlers(onChange, propsOnChange)(isMultiple ? [] : '');
-			return;
-		}
-		combineHandlers(onChange, propsOnChange)(isMultiple ? [String(key)] : String(key));
+	const handleChange = (next: React.Key | null | React.Key[]) => {
+		const keys = next == null ? [] : Array.isArray(next) ? next : [next];
+		const nextValues = keys.map((key) => optionValueOf(config.options, String(key)));
+		combineHandlers(onChange, propsOnChange)(isMultiple ? nextValues : (nextValues[0] ?? ''));
 	};
 
 	return (
@@ -54,8 +57,8 @@ export function FormCombobox({
 			<Combobox
 				{...fieldProps}
 				selectionMode={isMultiple ? 'multiple' : 'single'}
-				selectedKey={selectedKeys[0] ?? null}
-				onSelectionChange={handleSelectionChange}
+				value={isMultiple ? selectedKeys : (selectedKeys[0] ?? null)}
+				onChange={handleChange}
 				isDisabled={fieldProps.disabled}
 				allowsEmptyCollection
 				items={config.options}
