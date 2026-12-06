@@ -200,7 +200,11 @@ export function useFormField(
 	const path = typeof target === 'string' ? target : target.name;
 	const controlled = options?.controlled === true;
 	const { fields } = useFormStateContext();
-	const listener = useFieldVisitListener({ onFocus: options?.onFocus, onBlur: options?.onBlur });
+	const listener = useFieldVisitListener({
+		onFocus: options?.onFocus,
+		onBlur: options?.onBlur,
+		focus: options?.focus,
+	});
 	const focusProps = useFieldFocus(path, listener);
 	const status = useFieldStatus(path);
 	const required = useFieldRequired(config);

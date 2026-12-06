@@ -30,6 +30,24 @@ function Cluster({ onFocus, onBlur }: { onFocus?: () => void; onBlur?: () => voi
 	);
 }
 
+/** A date of segments whose root takes no focus, as a date picker's group does: its `focus` hands focus to the first segment. */
+function Segments() {
+	const {
+		focusProps,
+		fieldProps: { ref },
+	} = useFormField(
+		{ $type: 'input', name: 'topics', id: 'topics' },
+		{ controlled: true, focus: (root) => root.querySelector('input')?.focus() },
+	);
+	return (
+		<fieldset ref={ref} {...focusProps}>
+			<legend>Date</legend>
+			<input aria-label="Day" />
+			<input aria-label="Month" />
+		</fieldset>
+	);
+}
+
 /** A second field, so a test can move between two fields of the form. */
 function Rival({ shown = true }: { shown?: boolean }) {
 	const { focusProps, fieldProps } = useFormField(
@@ -250,6 +268,15 @@ describe('the source of a focus', () => {
 			'program',
 			'user',
 		]);
+	});
+
+	test("is the program when setFocus moves focus through the field's own focus, into a root that takes none", async () => {
+		const { events } = mount(<Segments />);
+
+		await userEvent.click(screen.getByRole('button', { name: 'Focus topics' }));
+
+		expect(screen.getByLabelText('Day')).toHaveFocus();
+		expect(events).toEqual([{ type: 'focus', path: 'topics', source: 'program' }]);
 	});
 
 	test('a value typed in a visit is a commit when the user leaves', async () => {
@@ -1045,7 +1072,11 @@ describe('a field that unmounts in the middle of a visit', () => {
 		});
 		const blur = vi.spyOn(container, 'blur');
 		const fields = createFieldRegistry(container);
-		const listener = { onFocus: () => undefined, onBlur: () => undefined };
+		const listener = {
+			onFocus: () => undefined,
+			onBlur: () => undefined,
+			focus: (element: HTMLElement) => element.focus(),
+		};
 		const input = document.createElement('input');
 		document.body.append(input);
 		input.addEventListener('focusin', (event) => fields.claim('rival', event, listener));

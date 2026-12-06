@@ -2,7 +2,11 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { createFieldRegistry } from '@/hooks/form-state/field-registry';
 import { createTestContainer } from '../utils/container-harness';
 
-const listener = { onFocus: () => undefined, onBlur: () => undefined };
+const listener = {
+	onFocus: () => undefined,
+	onBlur: () => undefined,
+	focus: (element: HTMLElement) => element.focus(),
+};
 const registryOf = () => createFieldRegistry(createTestContainer({ defaults: {} }));
 
 const elements: HTMLElement[] = [];
@@ -25,6 +29,26 @@ describe('the field registry', () => {
 		registry.focusFirst(['other', 'contacts']);
 
 		expect(first).toHaveFocus();
+	});
+
+	test("focusFirst moves focus with a field's own focus, in the document order of the element it registered", () => {
+		const registry = registryOf();
+		const group = document.createElement('div');
+		const segment = control();
+		group.append(segment);
+		document.body.prepend(group);
+		elements.push(group);
+		registry.register('other', control(), { mode: 'controlled' }, listener);
+		registry.register(
+			'when',
+			group,
+			{ mode: 'controlled' },
+			{ ...listener, focus: (root) => root.querySelector('input')?.focus() },
+		);
+
+		registry.focusFirst(['other', 'when']);
+
+		expect(segment).toHaveFocus();
 	});
 
 	test('a control that unmounts hands its path back to the one that registered before it', () => {
@@ -54,7 +78,11 @@ describe('the field registry', () => {
 			['name', name],
 			['email', email],
 		] as const) {
-			const listener = { onFocus: () => undefined, onBlur: () => undefined };
+			const listener = {
+				onFocus: () => undefined,
+				onBlur: () => undefined,
+				focus: (element: HTMLElement) => element.focus(),
+			};
 			element.addEventListener('focusin', (event) => registry.claim(path, event, listener));
 			element.addEventListener('focusout', (event) =>
 				registry.release(path, event as FocusEvent, listener, element),
