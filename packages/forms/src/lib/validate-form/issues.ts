@@ -1,3 +1,4 @@
+import type { LayoutIssueCode } from '@schema-engine/layout';
 import type { FormTaggedConfig } from '../../schemas/form-config.js';
 import { ELEMENT_CHILDREN_KEY } from '../element-children.js';
 
@@ -13,12 +14,11 @@ import { ELEMENT_CHILDREN_KEY } from '../element-children.js';
  * rather than from the English `message`. On an issue a schema reported, `code` is the schema library's
  * own (`too_small`, `invalid_value`, `invalid_type`, `invalid_format`, `unrecognized_keys` for Zod) or the
  * registry's (`registry/unregistered-type`), and `params` holds the details that code reports, such as
- * `minimum`, `values`, `expected` or `keys`. An issue the checks of `validate-form` find themselves carries a
- * {@link FormConfigIssueCode} and the offending data as `params` ({@link FormConfigIssue}); the grid and appearance
- * checks do not yet, and forms' own schema refinements (`style`, a masked input's mask) carry Zod's `custom`. A
- * consumer that
- * only reads `message` and `path` is unaffected, and the shape still satisfies the Standard Schema issue
- * the YAML layer takes.
+ * `minimum`, `values`, `expected` or `keys`. An issue forms finds itself, by its checks or its own schema
+ * refinements, carries a {@link FormConfigIssueCode} and the offending data as `params` ({@link FormConfigIssue}); a
+ * grid, appearance or recipe view issue that `@schema-engine/layout` finds carries layout's `LayoutIssueCode` and
+ * params. A consumer that only reads `message` and `path` is unaffected, and the shape still satisfies the Standard
+ * Schema issue the YAML layer takes.
  */
 export interface FormValidationIssue {
 	readonly message: string;
@@ -60,6 +60,30 @@ export type ConstraintSourceKind = 'rows' | 'list' | 'text' | 'boolean' | 'scala
  * - `forms/rule-not-built`: a validation rule's handler threw while it was built, with the thrown message as `reason`.
  * - `forms/recipe-step-count`: the view's recipe does not take the form's number of steps.
  * - `forms/foreign-normalized`: the config was normalized by another engine.
+ * - `forms/grid-width-and-column`: named widths (`keys`, `width` and `offset`) beside a raw `column`.
+ * - `forms/grid-width-overflow`: a `width` and `offset` that span `tracks` of the `max` named-width tracks at `slot`.
+ * - `forms/grid-area-in-container`: an `area` on a child of a container, which lays its children out without areas.
+ * - `forms/grid-area-and-placement`: an `area` beside other placement `keys` (`width`, `offset`, `column`, `row`).
+ * - `forms/subgrid-array`: an array that sets `subgrid`.
+ * - `forms/subgrid-no-elements`: a `subgrid` with no children.
+ * - `forms/grid-areas-and-tracks`: a grid's `areas` beside its track `keys` (`columns`, `minColumnWidth`).
+ * - `forms/grid-areas-no-default`: `areas` per breakpoint without `default`.
+ * - `forms/grid-widths-and-tracks`: a field's named widths in a grid that sets `keys` (`areas`, `columns`, ...).
+ * - `forms/subgrid-in-areas`: a subgrid in a grid that draws `areas`.
+ * - `forms/grid-area-without-areas`: an `area` in a grid that draws no `areas`.
+ * - `forms/style-key`: a `style` key that is not a CSS custom property name (`--name`).
+ * - `forms/style-value`: a `style` value with `;`, `{` or `}`.
+ * - `forms/html-attributes`: `htmlAttributes` `keys` that are reserved control props or event handlers.
+ * - `forms/mask-pattern`: a masked input's `mask` that is not a fixed-width pattern, for a `reason`: `line-break`,
+ *   `trailing-escape`, `reserved-character` (with the `character`) or `no-slot`.
+ * - `forms/mask-definition`: a `definitions` entry whose key or source is invalid, for a `reason`:
+ *   `not-one-character`, `astral`, `reserved` or `not-regex`.
+ * - `forms/extra-payload-key`: an async rule's `extraPayload` key that names what the rule sends itself.
+ * - `forms/invalid-pattern`: a `pattern` that is not a regular expression.
+ * - `forms/schema-failed`: a schema failed without saying why.
+ *
+ * A refinement of forms' own schema is a Zod `custom` issue that carries its code as `params.code`; the issue
+ * `validateForm` returns has the code as `code` and the rest of `params` as `params`.
  */
 export interface FormConfigIssueParams {
 	'forms/reserved-segment': { segment: string; name?: string; key?: string };
@@ -80,6 +104,50 @@ export interface FormConfigIssueParams {
 	'forms/recipe-step-count': { recipe: string; kind: 'single-step' | 'wizard'; steps: number };
 	'forms/no-steps': Record<string, never>;
 	'forms/foreign-normalized': { formId: string };
+	'forms/grid-width-and-column': { keys: string[] };
+	'forms/grid-width-overflow': { slot: string; tracks: number; max: number };
+	'forms/grid-area-in-container': Record<string, never>;
+	'forms/grid-area-and-placement': { keys: string[] };
+	'forms/subgrid-array': Record<string, never>;
+	'forms/subgrid-no-elements': Record<string, never>;
+	'forms/grid-areas-and-tracks': { keys: string[] };
+	'forms/grid-areas-no-default': Record<string, never>;
+	'forms/grid-widths-and-tracks': { keys: string[] };
+	'forms/subgrid-in-areas': Record<string, never>;
+	'forms/grid-area-without-areas': Record<string, never>;
+	'forms/style-key': { key: string };
+	'forms/style-value': { key: string; value: string };
+	'forms/html-attributes': { keys: string[] };
+	'forms/mask-pattern': MaskPatternProblemParams & { mask: string };
+	'forms/mask-definition': { key: string; reason: MaskDefinitionReason };
+	'forms/extra-payload-key': { key: string };
+	'forms/invalid-pattern': { pattern: string };
+	'forms/schema-failed': Record<string, never>;
+}
+
+/** Why a masked input's `mask` is not a fixed-width pattern: see `forms/mask-pattern`. */
+export type MaskPatternProblemParams =
+	{ reason: 'line-break' | 'trailing-escape' | 'no-slot' } | { reason: 'reserved-character'; character: string };
+
+/** Why a masked input's `definitions` entry is invalid: see `forms/mask-definition`. */
+export type MaskDefinitionReason = 'not-one-character' | 'astral' | 'reserved' | 'not-regex';
+
+/** Whether `code` names an issue forms or `@schema-engine/layout` finds itself, rather than a schema library's. */
+export function isEngineIssueCode(code: unknown): code is FormConfigIssueCode | LayoutIssueCode {
+	return typeof code === 'string' && (code.startsWith('forms/') || code.startsWith('layout/'));
+}
+
+/**
+ * The Zod `params` of a refinement of forms' own schema: its code, and the offending data.
+ *
+ * @remarks Zod has one code for a refinement, `custom`, and keeps what `params` holds, so the code travels there and
+ * `fromSchemaIssues` lifts it to the issue's `code`.
+ */
+export function refinementParams<Code extends FormConfigIssueCode>(
+	code: Code,
+	params: FormConfigIssueParams[Code],
+): Record<string, unknown> {
+	return { ...params, code };
 }
 
 /** The code of an issue forms finds itself in a form config: a key of {@link FormConfigIssueParams}. */

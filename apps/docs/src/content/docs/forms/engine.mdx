@@ -335,7 +335,7 @@ view.$type: No registration for $type 'nope'. Register it with createFormEngine(
 
 An issue a schema reported also has a `code` and `params` (for example `too_small` with `{ minimum: 3 }`), so an editor can localize the diagnostic instead of showing the English `message`. An issue the registry finds (a `$type` nothing registers, a node that is not an object) has a namespaced `code`, such as `registry/unregistered-type`, with `params` that hold what it `received`. A union that fails is reported at the key that failed in the branch the value was closest to, or at the union when no branch is.
 
-An issue forms finds itself has a stable `forms/` code with the offending data as `params`, so a host words it in its own language, as it words a field's issue from `type` and `params`, and the English `message`, which may be reworded, stays the default. `FormConfigIssue` narrows `params` by `code`. The grid and appearance checks have no code yet, and forms' own schema refinements (`style`, a masked input's mask) carry Zod's `custom`.
+An issue forms finds itself has a stable `forms/` code with the offending data as `params`, so a host words it in its own language, as it words a field's issue from `type` and `params`, and the English `message`, which may be reworded, stays the default. `FormConfigIssue` narrows `params` by `code`. A refinement of forms' own schema (`style`, `htmlAttributes`, a masked input's mask) has a `forms/` code too, not Zod's `custom`. A grid, appearance or recipe view issue that `@schema-engine/layout` finds keeps layout's `layout/` code and params (`LayoutIssueCode`, `LayoutIssueParams`), listed after this table.
 
 | `code`                               | What is wrong                                                                                                                         | `params`                                     |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
@@ -357,6 +357,47 @@ An issue forms finds itself has a stable `forms/` code with the offending data a
 | `forms/recipe-step-count`            | The view's recipe does not take the form's number of steps                                                                            | `{ recipe, kind, steps }`                    |
 | `forms/no-steps`                     | The form has no step                                                                                                                  | `{}`                                         |
 | `forms/foreign-normalized`           | Another engine normalized the config                                                                                                  | `{ formId }`                                 |
+| `forms/grid-width-and-column`        | Named widths beside a raw `column`                                                                                                    | `{ keys }`                                   |
+| `forms/grid-width-overflow`          | A `width` and `offset` span more than the named-width tracks                                                                          | `{ slot, tracks, max }`                      |
+| `forms/grid-area-in-container`       | An `area` on a child of a container                                                                                                   | `{}`                                         |
+| `forms/grid-area-and-placement`      | An `area` beside a `width`, `offset`, `column` or `row`                                                                               | `{ keys }`                                   |
+| `forms/subgrid-array`                | An array sets `subgrid`                                                                                                               | `{}`                                         |
+| `forms/subgrid-no-elements`          | A `subgrid` has no children                                                                                                           | `{}`                                         |
+| `forms/grid-areas-and-tracks`        | A grid's `areas` beside its `columns` or `minColumnWidth`                                                                             | `{ keys }`                                   |
+| `forms/grid-areas-no-default`        | `areas` per breakpoint without `default`                                                                                              | `{}`                                         |
+| `forms/grid-widths-and-tracks`       | A field's named widths in a grid that sets `areas` or columns                                                                         | `{ keys }`                                   |
+| `forms/subgrid-in-areas`             | A subgrid in a grid that draws `areas`                                                                                                | `{}`                                         |
+| `forms/grid-area-without-areas`      | An `area` in a grid that draws no `areas`                                                                                             | `{}`                                         |
+| `forms/style-key`                    | A `style` key is not a CSS custom property (`--name`)                                                                                 | `{ key }`                                    |
+| `forms/style-value`                  | A `style` value holds `;`, `{` or `}`                                                                                                 | `{ key, value }`                             |
+| `forms/html-attributes`              | `htmlAttributes` hold a reserved control prop or an event handler                                                                     | `{ keys }`                                   |
+| `forms/mask-pattern`                 | A masked input's `mask` is not a fixed-width pattern                                                                                  | `{ mask, reason, character? }`               |
+| `forms/mask-definition`              | A masked input's `definitions` entry is invalid                                                                                       | `{ key, reason }`                            |
+| `forms/extra-payload-key`            | An async rule's `extraPayload` names `value` or `dependsOn`                                                                           | `{ key }`                                    |
+| `forms/invalid-pattern`              | A `pattern` is not a regular expression                                                                                               | `{ pattern }`                                |
+| `forms/schema-failed`                | A schema failed without reporting an issue                                                                                            | `{}`                                         |
+
+A `slot` is the breakpoint an issue is about. The `reason` of `forms/mask-pattern` is `line-break`, `trailing-escape`, `reserved-character` (with the `character`) or `no-slot`; of `forms/mask-definition`, `not-one-character`, `astral`, `reserved` or `not-regex`.
+
+| `code`                         | What is wrong                                           | `params`                         |
+| ------------------------------ | ------------------------------------------------------- | -------------------------------- |
+| `layout/subgrid-placement`     | A subgrid sets a placement it cannot take               | `{ key, slot }`                  |
+| `layout/span-placement`        | `span` and another placement set one slot's column      | `{ key, slot }`                  |
+| `layout/span-auto-columns`     | A numeric `span` in a grid of `'auto'` columns          | `{ slot }`                       |
+| `layout/undeclared-tracks`     | `columns: 'tracks'` under a theme without `grid.tracks` | `{ slot }`                       |
+| `layout/ragged-area-row`       | A template row's cell count differs from row 1          | `{ slot, row, cells, expected }` |
+| `layout/area-not-rectangular`  | A template area does not fill a rectangle               | `{ slot, area }`                 |
+| `layout/unknown-area`          | An item claims an area the template does not draw       | `{ slot, area, areas }`          |
+| `layout/unclaimed-area`        | No item claims an area the template draws               | `{ slot, area }`                 |
+| `layout/grid-line-zero`        | A grid line number is 0                                 | `{}`                             |
+| `layout/appearance-not-object` | An `appearance` is not an object                        | `{}`                             |
+| `layout/unknown-axis`          | An axis the theme does not declare                      | `{ axis, declared }`             |
+| `layout/unsupported-axis`      | An axis the owner does not support                      | `{ axis, supported }`            |
+| `layout/axis-value`            | A value that is not one of the axis's values            | `{ axis, value, values }`        |
+| `layout/view-not-object`       | A recipe view is not an object                          | `{}`                             |
+| `layout/view-type`             | A recipe view's `$type` is not the recipe's             | `{ expected }`                   |
+| `layout/view-missing-type`     | A recipe's view schema dropped `$type`                  | `{ recipe }`                     |
+| `layout/unknown-view-key`      | A view key the recipe does not declare                  | `{ recipe, key, slots }`         |
 
 `{ strict: true }` refuses what is otherwise only a warning: a constraint whose `field` resolves to no field the form declares. Without it the console warns once per form, since a host may render that field itself ([Constraints](/docs/forms/constraints)); a server that publishes authored forms turns it on. A form the engine already normalized is checked too.
 

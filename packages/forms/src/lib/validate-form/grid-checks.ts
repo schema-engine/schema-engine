@@ -20,9 +20,15 @@ import {
 	WIDTH_TRACKS,
 	type CascadeSlot,
 	type GridLayoutConfig,
+	type LayoutIssue,
 	type LayoutTheme,
 } from '@schema-engine/layout';
-import { isTaggedConfig, issueAt, isRecord, type FormValidationIssue, type Path } from './issues.js';
+import { codedIssue, isTaggedConfig, isRecord, type FormValidationIssue, type Path } from './issues.js';
+
+/** A layout issue at a path of the form, in the form's words, keeping layout's code and params. */
+function fromLayoutIssue(issue: LayoutIssue, path: Path, message: string): FormValidationIssue {
+	return { path, message, code: issue.code, params: issue.params };
+}
 
 /**
  * Where a grid sets the first of `keys`, relative to the grid: `['columns']` or
@@ -82,16 +88,20 @@ export function namedPlacementIssue(item: FormTaggedConfig): FormValidationIssue
 	if (named.length === 0) return undefined;
 	const label = elementLabel(item);
 	if (keys.has('column')) {
-		return issueAt(
+		return codedIssue(
 			elementGridKeyPath(item, ['column']),
 			`${label} sets grid ${quotedKeys(named)} and 'column'; use named widths or a raw column, not both.`,
+			'forms/grid-width-and-column',
+			{ keys: named },
 		);
 	}
 	const overflow = namedPlacementOverflow(item);
 	if (overflow) {
-		return issueAt(
+		return codedIssue(
 			elementGridKeyPath(item, ['width', 'offset'], overflow.slot),
 			`${label} sets grid 'width' and 'offset' that span ${overflow.tracks} of ${WIDTH_TRACKS} tracks at ${overflow.slot === 'default' ? 'default' : `'${overflow.slot}'`}; together they must fit in ${WIDTH_TRACKS} tracks.`,
+			'forms/grid-width-overflow',
+			{ slot: overflow.slot, tracks: overflow.tracks, max: WIDTH_TRACKS },
 		);
 	}
 	return undefined;
@@ -116,16 +126,20 @@ export function areaPlacementIssue(item: FormTaggedConfig, nested: boolean): For
 	if (!keys.has('area')) return undefined;
 	const label = elementLabel(item);
 	if (nested) {
-		return issueAt(
+		return codedIssue(
 			elementGridKeyPath(item, ['area']),
 			`${label} sets grid 'area' inside a container; a container lays its children out without areas.`,
+			'forms/grid-area-in-container',
+			{},
 		);
 	}
 	const others = AREA_EXCLUSIVE_KEYS.filter((key) => keys.has(key));
 	if (others.length === 0) return undefined;
-	return issueAt(
+	return codedIssue(
 		elementGridKeyPath(item, others),
 		`${label} sets grid ${quotedKeys(['area', ...others])}; use an area or a width, offset or raw line, not both.`,
+		'forms/grid-area-and-placement',
+		{ keys: others },
 	);
 }
 
@@ -138,7 +152,7 @@ export function areaPlacementIssue(item: FormTaggedConfig, nested: boolean): For
  */
 export function spanIssue(item: FormTaggedConfig): FormValidationIssue | undefined {
 	const issue = spanPlacementIssue(item);
-	return issue ? issueAt(issue.path, `${elementLabel(item)} ${issue.message}`) : undefined;
+	return issue ? fromLayoutIssue(issue, issue.path, `${elementLabel(item)} ${issue.message}`) : undefined;
 }
 
 /**
@@ -156,19 +170,23 @@ export function subgridIssue(item: FormTaggedConfig, kind: ContainerKind | undef
 	const label = elementLabel(item);
 	const path = elementGridKeyPath(item, ['subgrid']);
 	if (kind === 'array') {
-		return issueAt(
+		return codedIssue(
 			path,
 			`${label} sets grid 'subgrid' but is an array; subgrid rows are not supported yet, so only a container that lays its children out as one group can use 'subgrid'.`,
+			'forms/subgrid-array',
+			{},
 		);
 	}
 	if (!getElementChildren(item)) {
-		return issueAt(
+		return codedIssue(
 			path,
 			`${label} sets grid 'subgrid' but has no elements; only a container can lay its children on its parent's tracks.`,
+			'forms/subgrid-no-elements',
+			{},
 		);
 	}
 	const placement = subgridPlacementIssue(item);
-	return placement ? issueAt(placement.path, `${label} ${placement.message}`) : undefined;
+	return placement ? fromLayoutIssue(placement, placement.path, `${label} ${placement.message}`) : undefined;
 }
 
 /**
@@ -216,23 +234,29 @@ export function templateIssues(
 	const tracks = templateTrackKeys(grid);
 	if (tracks.length > 0) {
 		issues.push(
-			issueAt(
+			codedIssue(
 				[...gridPath, 'areas'],
 				`${label} sets ${quotedKeys(['areas', ...tracks])}; a grid uses areas, widths or columns.`,
+				'forms/grid-areas-and-tracks',
+				{ keys: tracks },
 			),
 		);
 	}
 	if (templates.default === undefined) {
 		issues.push(
-			issueAt(
+			codedIssue(
 				[...gridPath, 'areas'],
 				`${label} 'areas' per breakpoint must include 'default', the layout below the narrowest breakpoint.`,
+				'forms/grid-areas-no-default',
+				{},
 			),
 		);
 	}
-	for (const { path, message } of areaTemplateIssues(grid)) {
-		const slot = String(path[1] ?? 'default');
-		issues.push(issueAt([...gridPath, ...path], `${label} areas${atSlot(slot)}: ${message}`));
+	for (const issue of areaTemplateIssues(grid)) {
+		const slot = String(issue.path[1] ?? 'default');
+		issues.push(
+			fromLayoutIssue(issue, [...gridPath, ...issue.path], `${label} areas${atSlot(slot)}: ${issue.message}`),
+		);
 	}
 	return issues;
 }
@@ -248,8 +272,8 @@ export function trackIssues(
 	gridPath: Path,
 	theme: LayoutTheme['grid'],
 ): FormValidationIssue[] {
-	return gridTracksIssues(grid, theme).map(({ path, message }) =>
-		issueAt([...gridPath, ...path], `${label} ${message}`),
+	return gridTracksIssues(grid, theme).map((issue) =>
+		fromLayoutIssue(issue, [...gridPath, ...issue.path], `${label} ${issue.message}`),
 	);
 }
 
@@ -287,32 +311,40 @@ export function fieldPlacementIssues(
 			? [...widths.path, ...elementGridKeyPath(widths.element, ['width', 'offset'])]
 			: [...scope.gridPath, ...(usesAreas ? ['areas'] : tracksPath)];
 		issues.push(
-			issueAt(
+			codedIssue(
 				path,
 				`${label} sets ${quotedKeys(exclusive)} but ${elementLabel(widths.element)} uses 'width' or 'offset'; a grid uses areas, widths or columns.`,
+				'forms/grid-widths-and-tracks',
+				{ keys: exclusive },
 			),
 		);
 	}
 
 	const tracked = placedTrackItems(scope.elements);
-	for (const { path: relative, message } of gridSpanIssues(
+	for (const issue of gridSpanIssues(
 		grid,
 		tracked.map(({ element }) => element),
 	)) {
-		const [index, ...rest] = relative;
+		const [index, ...rest] = issue.path;
 		const target = typeof index === 'number' ? tracked[index] : undefined;
 		if (!target) continue;
 		issues.push(
-			issueAt([...target.path, ...rest], `${elementLabel(target.element as Record<string, unknown>)} ${message}`),
+			fromLayoutIssue(
+				issue,
+				[...target.path, ...rest],
+				`${elementLabel(target.element as Record<string, unknown>)} ${issue.message}`,
+			),
 		);
 	}
 
 	if (usesAreas) {
 		for (const { element, path } of scope.elements.filter(({ element }) => elementIsSubgrid(element))) {
 			issues.push(
-				issueAt(
+				codedIssue(
 					[...path, ...elementGridKeyPath(element, ['subgrid'])],
 					`${elementLabel(element)} sets grid 'subgrid' but the ${label.toLowerCase()} draws 'areas'; a subgrid spans its parent's full row and cannot claim an area.`,
+					'forms/subgrid-in-areas',
+					{},
 				),
 			);
 		}
@@ -322,9 +354,11 @@ export function fieldPlacementIssues(
 	if (!usesAreas) {
 		for (const { element, path } of claimants) {
 			issues.push(
-				issueAt(
+				codedIssue(
 					[...path, ...elementGridKeyPath(element, ['area'])],
 					`${elementLabel(element)} sets grid 'area' but the ${label.toLowerCase()} has no 'areas'.`,
+					'forms/grid-area-without-areas',
+					{},
 				),
 			);
 		}
@@ -350,11 +384,13 @@ function claimIssues(
 		claimants.map(({ element }) => element),
 		{ itemNoun: 'field', unclaimedNote: hint },
 	);
-	return found.flatMap(({ path: relative, message }) => {
-		const [index, ...rest] = relative;
-		if (typeof index !== 'number') return [issueAt([...gridPath, ...relative], `${label} ${message}`)];
+	return found.flatMap((issue) => {
+		const [index, ...rest] = issue.path;
+		if (typeof index !== 'number') {
+			return [fromLayoutIssue(issue, [...gridPath, ...issue.path], `${label} ${issue.message}`)];
+		}
 		const target = claimants[index];
 		if (!target) return [];
-		return [issueAt([...target.path, ...rest], `${elementLabel(target.element)} ${message}`)];
+		return [fromLayoutIssue(issue, [...target.path, ...rest], `${elementLabel(target.element)} ${issue.message}`)];
 	});
 }

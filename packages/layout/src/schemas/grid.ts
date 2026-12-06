@@ -191,7 +191,12 @@ export const GridOffsetNames = ['three-quarters', 'two-thirds', 'half', 'third',
 export type GridOffsetName = (typeof GridOffsetNames)[number];
 
 /** A CSS grid line number: a whole number, negative to count from the end, never 0. */
-const GridLineNumberSchema = z.int().check(z.refine((line) => line !== 0, 'A grid line number is never 0'));
+const GridLineNumberSchema = z.int().check(
+	z.refine((line) => line !== 0, {
+		message: 'A grid line number is never 0',
+		params: { code: 'layout/grid-line-zero' },
+	}),
+);
 
 const ElementGridPropertiesSchema = z.strictObject({
 	area: z

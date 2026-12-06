@@ -2,16 +2,21 @@ import type { FormFetch } from '../../lib/form-fetch.js';
 import * as z from 'zod/mini';
 import type { BaseRegistration, RegistrationMetadata } from '@schema-engine/registry';
 import type { DebounceScope } from '../../lib/debounce.js';
+import { refinementParams } from '../../lib/validate-form/issues.js';
 
 const RegexPatternSchema = z.string().check(
-	z.refine((value) => {
+	z.superRefine((pattern, ctx) => {
 		try {
-			RegExp(value);
-			return true;
+			RegExp(pattern);
 		} catch {
-			return false;
+			ctx.addIssue({
+				code: 'custom',
+				input: pattern,
+				message: 'Must be a valid regular expression',
+				params: refinementParams('forms/invalid-pattern', { pattern }),
+			});
 		}
-	}, 'Must be a valid regular expression'),
+	}),
 );
 
 /**
@@ -232,6 +237,7 @@ export const AsyncRuleSchema = z.object({
 						path: [key],
 						input: payload[key],
 						message: `extraPayload must not name '${key}': the rule sends 'value' and 'dependsOn' itself.`,
+						params: refinementParams('forms/extra-payload-key', { key }),
 					});
 				}
 			}),

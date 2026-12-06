@@ -375,7 +375,7 @@ describe('checkAppearance', () => {
 
 	test('names an unknown value with the allowed ones', () => {
 		const { issues, appearance } = checkAppearance({ surface: 'elevatd' }, { axes, subject: 'The root' });
-		expect(issues).toEqual([
+		expect(issues).toMatchObject([
 			{
 				path: ['appearance', 'surface'],
 				message: "'elevatd' is not a value of 'surface'. Allowed: flat, outlined, elevated.",
@@ -404,7 +404,7 @@ describe('checkAppearance', () => {
 			{ size: 'compact', tone: 'brand' },
 			{ axes, subject: "Element 'note'", supported: ['size'] },
 		);
-		expect(issues).toEqual([
+		expect(issues).toMatchObject([
 			{
 				path: ['appearance', 'tone'],
 				message: "Element 'note' does not support the axis 'tone'. Supported axes: size.",

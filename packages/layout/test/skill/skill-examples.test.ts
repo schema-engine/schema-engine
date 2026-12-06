@@ -38,6 +38,8 @@ test('a slot the card does not declare is an issue at that key', () => {
 		{
 			message: "Recipe 'card' does not accept view key 'aside'. Allowed: shell, header, body, footer.",
 			path: ['aside'],
+			code: 'layout/unknown-view-key',
+			params: { recipe: 'card', key: 'aside', slots: ['shell', 'header', 'body', 'footer'] },
 		},
 	]);
 });
