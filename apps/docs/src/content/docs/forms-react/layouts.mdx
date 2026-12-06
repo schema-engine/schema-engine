@@ -82,7 +82,7 @@ Set `view.$type` to a wizard recipe such as `wizard` or `card-wizard`. A wizard 
 
 <FormConfigCode config={viewRecipesDemoConfig} />
 
-If you omit `view.$type` on a multi-step form, `validateForm` writes the engine's default wizard recipe as `view` (`bare-controls` unless `createFormEngine({ defaultWizardRecipe })` names another wizard recipe). If that recipe is not registered, the form keeps no `view`, `validateForm` warns, and fields render without chrome.
+If you omit `view.$type` on a multi-step form, `validateForm` writes the engine's default wizard recipe as `view` (`bare-controls` unless `createFormEngine({ defaultWizardRecipe })` names another wizard recipe). If that recipe is not registered, the form keeps no `view`, `validateForm` warns, and the form shows one step at a time without chrome: submit, or Enter in a field, acts as Next before the last step.
 
 See the [Registration wizard](/docs/examples/registration-wizard) example for a full wizard in React and Radiant.
 

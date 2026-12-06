@@ -16,6 +16,7 @@ import {
 } from '../../../../test-utils/ssr-grid-fixtures';
 import { ArrayElementRegistration } from '@/components/schema-engine/forms/inputs/form-array-elements.registration';
 import { FieldSetRegistration } from '@/components/schema-engine/forms/inputs/form-fieldset.registration';
+import { CardRecipe } from '@/components/schema-engine/forms/recipes/registrations';
 import { anyValue } from '../utils/any-value';
 
 const ssrInputSchema = z.object({
@@ -46,6 +47,7 @@ function SsrFixtureInput(config: SsrInputConfig) {
 export function createSsrAcceptanceEngine<const TLayout extends LayoutInput = Record<never, never>>(layout?: TLayout) {
 	return createFormEngine({
 		layout,
+		recipes: [CardRecipe],
 		elements: [
 			FieldSetRegistration,
 			ArrayElementRegistration,

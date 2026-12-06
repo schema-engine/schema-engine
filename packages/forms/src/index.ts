@@ -83,7 +83,7 @@ export type { FieldOverlay, FieldScope } from './lib/field-scope.js';
 export { formDataEntries } from './lib/form-data-entries.js';
 export type { FormFetch } from './lib/form-fetch.js';
 export { gridTrackItems } from './lib/grid-track-items.js';
-export { DEFAULT_WIZARD_RECIPE, assertFormEngine, getRenderableSteps, stepGrid } from './lib/form-view.js';
+export { DEFAULT_WIZARD_RECIPE, assertFormEngine, getRenderableSteps, isOnePage, stepGrid } from './lib/form-view.js';
 export {
 	getElementContainerKind,
 	isNormalizedElementConfig,
