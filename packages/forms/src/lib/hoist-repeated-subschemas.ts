@@ -73,23 +73,28 @@ function canonicalJSON(value: unknown): string {
 /** Keywords whose value is data, so a `$ref` key inside it is not a reference. */
 const DATA_KEYWORDS = new Set(['const', 'enum', 'default', 'examples']);
 
+/** Keywords whose value maps names to schemas, the definitions included. */
+const NAMED_KEYWORDS = new Set([...SCHEMA_MAP_KEYWORDS, '$defs', 'definitions']);
+
 /**
  * Every node a local pointer of the document passes through on its way to its target, the target excluded: a node
  * that cannot be replaced by a reference, or the pointer would point at nothing.
  *
  * @remarks Every `$ref` outside data is read, wherever it sits, so a key named `$ref` under `properties` pins too much
- * rather than too little.
+ * rather than too little. A key of a map of named schemas (`properties`, the definitions) is a name, never a keyword,
+ * so a property named `default` is read as a schema.
  */
 function pointerPassages(document: JSONSchemaObject): Set<object> {
 	const passed = new Set<object>();
-	const read = (value: unknown): void => {
-		if (Array.isArray(value)) value.forEach(read);
+	const read = (value: unknown, named = false): void => {
+		if (Array.isArray(value)) value.forEach((item) => read(item));
 		if (!isPlainObject(value)) return;
 		for (const [key, child] of Object.entries(value)) {
-			if (DATA_KEYWORDS.has(key)) continue;
-			if (key === '$ref' && typeof child === 'string' && child.startsWith('#/')) {
+			if (named) read(child);
+			else if (DATA_KEYWORDS.has(key)) continue;
+			else if (key === '$ref' && typeof child === 'string' && child.startsWith('#/')) {
 				for (const node of nodesOnPointer(document, child)) passed.add(node);
-			} else read(child);
+			} else read(child, NAMED_KEYWORDS.has(key));
 		}
 	};
 	read(document);
@@ -132,14 +137,28 @@ const refSize = (ref: string): number => JSON.stringify({ $ref: ref }).length;
 /** The length of `"<name>":<schema>,` under the definitions. */
 const definitionSize = (name: string, text: string): number => JSON.stringify(name).length + text.length + 2;
 
-/** The schema nodes a local pointer passes through on its way to its target, the target excluded. */
+/** A pointer reference token as the document names it: percent-decoded, then `~1` and `~0` unescaped. */
+function unescapedToken(token: string): string | undefined {
+	try {
+		return decodeURIComponent(token).replaceAll('~1', '/').replaceAll('~0', '~');
+	} catch {
+		return undefined;
+	}
+}
+
+/**
+ * The schema nodes a local pointer passes through on its way to its target, the target excluded.
+ *
+ * @remarks A token that does not decode (a stray `%`) points at nothing, so the walk stops there, as it does where
+ * the pointer leaves the document.
+ */
 function nodesOnPointer(document: JSONSchemaObject, pointer: string): object[] {
 	const passed: object[] = [];
 	let current: unknown = document;
 	for (const token of pointer.slice(2).split('/')) {
-		if (current === null || typeof current !== 'object') break;
+		const key = unescapedToken(token);
+		if (current === null || typeof current !== 'object' || key === undefined) break;
 		passed.push(current);
-		const key = decodeURIComponent(token).replaceAll('~1', '/').replaceAll('~0', '~');
 		current = (current as Record<string, unknown>)[key];
 	}
 	return passed;
@@ -153,12 +172,13 @@ function nodesOnPointer(document: JSONSchemaObject, pointer: string): object[] {
  * @param target - The target it was written for, which decides the keyword of its definitions
  *
  * @remarks
- * A subschema is the value of a keyword that holds schemas (`properties`, `items`, `anyOf` and the like), never data
- * (`const`, `enum`, `default`, `examples`) or an annotation of the catalog. Two subschemas are the same when their JSON
+ * A subschema is the value of a keyword that holds schemas (`properties`, `items`, `anyOf` and the like); the value of
+ * any other keyword (data such as `const`, `enum`, `default` and `examples`, or an annotation) is never one. Two subschemas are the same when their JSON
  * is, keys in any order, so a reference to one validates exactly as the other did: the pass is lossless.
  *
- * Every reference the document writes is local to its root, and the root is the only resource, so a subschema
- * resolves the same under the definitions as where it was written. What could not move stays: a subschema with an
+ * The pass assumes every reference the document writes is a fragment (`#/...`) of its root, as the export writes
+ * them, so a subschema of the root's own resource resolves the same under the definitions as where it was written.
+ * What could not move stays: a subschema with an
  * identifier or an anchor of its own, one inside a resource of its own, and one a local pointer reads through
  * (`#/properties/a/properties/b` reads through `a`). A definition the document already has is reused under its own
  * name, and is never replaced by a reference to itself.
@@ -168,9 +188,10 @@ function nodesOnPointer(document: JSONSchemaObject, pointer: string): object[] {
  *
  * A new definition is named by its content: `<hint>-<hash>`, the hint its `title` or `type` and the hash that of its
  * JSON as first written, before anything inside it was defined in turn. The name does not depend on the order or path
- * the subschema was found at, nor on Zod's numbering of the schemas it reuses, so it stays the same while the
- * subschema does, whatever else a catalog adds, removes or reorders. A hash that two contents share is lengthened
- * with a count.
+ * the subschema was found at, so it stays the same while the subschema's content does, whatever else a catalog adds,
+ * removes or reorders; a subschema whose content lists the elements (a container's child union) changes, and its
+ * name with it, when an element is added. Two contents whose names would be equal (a hash collision, about one in
+ * 36^8) are told apart by a count, in the order the pass defines them.
  */
 export function hoistRepeatedSubschemas(document: JSONSchemaObject, target: JSONSchemaTarget): JSONSchemaObject {
 	const keyword = definitionsKeyword(target);
@@ -184,13 +205,15 @@ export function hoistRepeatedSubschemas(document: JSONSchemaObject, target: JSON
 		key: string | number,
 		inResource: boolean,
 		definition?: string,
+		root = false,
 	): Occurrence | undefined => {
 		if (!isPlainObject(node)) return undefined;
-		const own = inResource || startsResource(node, target);
+		const own = inResource || (!root && startsResource(node, target));
 		const children: Occurrence[] = [];
 		const parts: string[] = [];
 		let fixed = own;
 		for (const name of writtenKeys(node)) {
+			if (root && name === keyword) continue;
 			const value = node[name];
 			if (PLACE_KEYWORDS.has(name) || (name === 'id' && target === 'draft-04')) fixed = true;
 			const child = (item: unknown, at: Occurrence['holder'], itemKey: string | number) => {
@@ -223,22 +246,12 @@ export function hoistRepeatedSubschemas(document: JSONSchemaObject, target: JSON
 			gone: false,
 			...(definition === undefined ? {} : { definition }),
 		};
-		occurrences.push(occurrence);
+		if (!root) occurrences.push(occurrence);
 		return occurrence;
 	};
 
 	for (const [name, definition] of Object.entries(definitions)) visit(definition, definitions, name, false, name);
-	for (const name of writtenKeys(document)) {
-		if (name === keyword) continue;
-		const value = document[name];
-		if (SCHEMA_LIST_KEYWORDS.has(name) && Array.isArray(value)) {
-			value.forEach((item, index) => visit(item, value, index, false));
-		} else if (SCHEMA_KEYWORDS.has(name)) {
-			visit(value, document, name, false);
-		} else if (SCHEMA_MAP_KEYWORDS.has(name) && isPlainObject(value)) {
-			for (const entry of writtenKeys(value)) visit(value[entry], value, entry, false);
-		}
-	}
+	visit(document, document, '', false, undefined, true);
 
 	const groups = new Map<string, Occurrence[]>();
 	for (const occurrence of occurrences) {
@@ -272,10 +285,10 @@ export function hoistRepeatedSubschemas(document: JSONSchemaObject, target: JSON
 	candidates.sort(([a], [b]) => b.length - a.length || compareText(a, b));
 	for (const [text, group] of candidates) {
 		const live = group.filter((occurrence) => !occurrence.gone);
-		const existing = live.find((occurrence) => occurrence.definition !== undefined);
+		const existing = live.find((occurrence) => occurrence.definition !== undefined)?.definition;
 		const movable = live.filter((occurrence) => occurrence.definition === undefined && !occurrence.pinned);
-		if (existing) {
-			const ref = definitionRef(target, existing.definition ?? '');
+		if (existing !== undefined) {
+			const ref = definitionRef(target, existing);
 			if (refSize(ref) < text.length) for (const occurrence of movable) replace(occurrence, ref);
 			continue;
 		}

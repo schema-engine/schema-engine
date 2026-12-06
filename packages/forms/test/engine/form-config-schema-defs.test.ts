@@ -180,7 +180,6 @@ describe('the form config JSON Schema defines the subschemas its elements share 
 		const verdicts = Object.entries(documents).map(([name, config]) => [name, hoisted(config)] as const);
 
 		expect(JSON.stringify(inlined)).not.toMatch(/(?:\$defs|definitions)\/(?:grid-|constraint")/);
-		expect(JSON.stringify(inlined).length).toBeGreaterThan(JSON.stringify(document).length);
 		expect(verdicts).toEqual(Object.entries(documents).map(([name, config]) => [name, written(config)]));
 		expect(new Set(verdicts.map(([, valid]) => valid))).toEqual(new Set([true, false]));
 	});

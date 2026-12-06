@@ -52,6 +52,20 @@ describe('hoistRepeatedSubschemas', () => {
 		expect(Object.keys(definitionsOf(one))[0]).toMatch(/^object-[0-9a-z]{8}$/);
 	});
 
+	test('keeps the name of a definition when a larger repeat joins the document', () => {
+		const alone = hoistRepeatedSubschemas({ properties: { a: address(), b: address() } }, 'draft-2020-12');
+		const large = { type: 'object', title: 'Contact', properties: { home: address(), phone: { type: 'string' } } };
+		const joined = hoistRepeatedSubschemas(
+			{ properties: { a: address(), b: address(), c: large, d: structuredClone(large) } },
+			'draft-2020-12',
+		);
+		const [name] = Object.keys(definitionsOf(alone));
+
+		expect(Object.keys(definitionsOf(joined))).toHaveLength(2);
+		expect(Object.keys(definitionsOf(joined))).toContain(name);
+		expect(Object.keys(definitionsOf(joined))).toContainEqual(expect.stringMatching(/^contact-[0-9a-z]{8}$/));
+	});
+
 	test('reads key order as no difference', () => {
 		const reordered = Object.fromEntries(Object.entries(address()).toReversed());
 		const document = hoistRepeatedSubschemas({ anyOf: [address(), reordered] }, 'draft-2020-12');
@@ -106,6 +120,42 @@ describe('hoistRepeatedSubschemas', () => {
 
 		expect(properties.home).toEqual(address());
 		expect(properties.work).toEqual(written.properties.work);
+	});
+
+	test('reads a pointer held by a property named like a data keyword', () => {
+		const written = {
+			properties: { default: { $ref: '#/properties/home/properties/city' }, home: address(), work: address() },
+		};
+		const document = hoistRepeatedSubschemas(structuredClone(written), 'draft-2020-12');
+
+		expect((document.properties as Record<string, Node>).home).toEqual(address());
+	});
+
+	test('reads a pointer that does not decode as pointing at nothing, and does not throw', () => {
+		const document = hoistRepeatedSubschemas(
+			{ properties: { odd: { $ref: '#/properties/100%' }, home: address(), work: address() } },
+			'draft-2020-12',
+		);
+
+		expect(Object.keys(definitionsOf(document))).toHaveLength(1);
+	});
+
+	test('keeps a copy inside a resource of its own where it is, and defines the copies outside it', () => {
+		const document = hoistRepeatedSubschemas(
+			{
+				properties: {
+					resource: { $id: 'https://example.test/resource', properties: { inner: address() } },
+					a: address(),
+					b: address(),
+				},
+			},
+			'draft-2020-12',
+		);
+		const properties = document.properties as Record<string, Node>;
+
+		expect(properties.resource).toEqual({ $id: 'https://example.test/resource', properties: { inner: address() } });
+		expect(properties.a).toEqual(properties.b);
+		expect(properties.a).toHaveProperty('$ref');
 	});
 
 	test('keeps a subschema that holds an identifier or an anchor where it is', () => {
