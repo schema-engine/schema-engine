@@ -4,7 +4,13 @@ import { createFormEngine } from '@/engine/create-form-engine';
 import { validateFormValues } from '@/engine/value-validation';
 import { createDebounceScope } from '@/lib/debounce';
 import { PhoneInputElementContract } from '@/default-elements';
-import { PhoneRuleSchema, type PhoneRule, type ValidationRegistration } from '@/schemas/validation';
+import {
+	createDefaultValidationRegistry,
+	createValidationContext,
+	PhoneRuleSchema,
+	type PhoneRule,
+	type ValidationRegistration,
+} from '@/schemas/validation';
 import { createFormStateContainer } from '@/state-container/create-form-state-container';
 
 const phoneInput = { ...PhoneInputElementContract, render: () => null };
@@ -39,9 +45,13 @@ function setup(element: Record<string, unknown>, validations: ValidationRegistra
 	const inContainer = async (phone: unknown) => {
 		const container = createFormStateContainer({ config, registry: engine.validations });
 		if (phone !== undefined) container.setValue('phone', phone);
-		const { outcome } = await container.submit();
+		const result = await container.submit();
 		const error = container.getSnapshot().errors.phone;
-		return { outcome, issues: (error?.all ?? []).map(({ type, message }) => ({ type, message })) };
+		return {
+			outcome: result.outcome,
+			issues: (error?.all ?? []).map(({ type, message }) => ({ type, message })),
+			submitted: result.outcome === 'passed' ? result.values.phone : undefined,
+		};
 	};
 	return { onServer, inContainer };
 }
@@ -53,14 +63,53 @@ describe('the default phone rule of phone-input', () => {
 		expect(await onServer('555 1234')).toEqual(refused);
 		expect(await inContainer('555 1234')).toEqual({ outcome: 'invalid', issues: refused });
 		expect(await onServer('+15555551234')).toEqual([]);
-		expect(await inContainer('+15555551234')).toEqual({ outcome: 'passed', issues: [] });
+		expect(await inContainer('+15555551234')).toMatchObject({ outcome: 'passed', issues: [] });
+	});
+
+	test('ignores spaces, dashes, dots and brackets, and submits the number as typed', async () => {
+		const { onServer, inContainer } = setup({});
+		for (const typed of ['+49 30 1234567', '+49-30-1234567', '+49 (30) 1234567', '+49.30.123.4567']) {
+			expect(await onServer(typed)).toEqual([]);
+			expect(await inContainer(typed)).toEqual({ outcome: 'passed', issues: [], submitted: typed });
+		}
+	});
+
+	test('still refuses what E.164 refuses once the separators are gone', async () => {
+		const { onServer, inContainer } = setup({});
+		const refused = [{ type: 'phone', message: undefined }];
+		for (const typed of [
+			'49 30 1234567',
+			'+49 30 123456a',
+			'+1 23 45',
+			'+1 234 567 890 123 456',
+			'+0 30 1234567',
+		]) {
+			expect(await onServer(typed)).toEqual(refused);
+			expect(await inContainer(typed)).toEqual({ outcome: 'invalid', issues: refused });
+		}
+	});
+
+	test("an authored phone rule and its schema's JSON Schema pattern accept the same numbers", async () => {
+		const { onServer } = setup({ rules: [{ $type: 'phone' }] });
+		const schema = createDefaultValidationRegistry().createSchema({ $type: 'phone' }, createValidationContext());
+		const { pattern } = z.toJSONSchema(schema) as { pattern?: string };
+		if (pattern === undefined) throw new Error('Expected the phone rule to export a pattern');
+		for (const [typed, passes] of [
+			['+49 (30) 123-4567', true],
+			['+49.30.1234567', true],
+			['49 30 1234567', false],
+			['+1 23 45', false],
+		] as const) {
+			expect(await onServer(typed)).toEqual(passes ? [] : [{ type: 'phone', message: undefined }]);
+			expect(new RegExp(pattern, 'u').test(typed)).toBe(passes);
+		}
 	});
 
 	test('passes an optional phone-input left empty', async () => {
 		const { onServer, inContainer } = setup({});
 		for (const empty of ['', undefined]) {
 			expect(await onServer(empty)).toEqual([]);
-			expect(await inContainer(empty)).toEqual({ outcome: 'passed', issues: [] });
+			expect(await inContainer(empty)).toMatchObject({ outcome: 'passed', issues: [] });
 		}
 	});
 
@@ -77,6 +126,6 @@ describe('the default phone rule of phone-input', () => {
 		expect(await onServer('+15555551231')).toEqual(refused);
 		expect(await inContainer('+15555551231')).toEqual({ outcome: 'invalid', issues: refused });
 		expect(await onServer('local 0')).toEqual([]);
-		expect(await inContainer('local 0')).toEqual({ outcome: 'passed', issues: [] });
+		expect(await inContainer('local 0')).toEqual({ outcome: 'passed', issues: [], submitted: 'local 0' });
 	});
 });

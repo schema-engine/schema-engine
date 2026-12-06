@@ -37,7 +37,7 @@ The widget reads `defaultCountry` as a region code in the style of `libphonenumb
 
 ## The validation rule
 
-The core `phone` rule checks E.164 syntax, so `+9991234567` passes it, and it is already the default rule of every `phone-input`, so an engine without this copy still refuses a value that is not E.164. The copy adds a rule of the same `$type` that checks a complete, assigned number with `libphonenumber-js`, and keeps it the default rule of every `phone-input`. Registered on an engine, it replaces the core rule for every element of that engine, so a `phone-input` runs this rule alone, and an explicit `{ $type: 'phone' }` rule on an `input` is checked with it too.
+The core `phone` rule checks E.164 syntax, ignoring spaces, dashes, dots and brackets, so `+9991234567` and `+999 123 4567` pass it, and it is already the default rule of every `phone-input`, so an engine without this copy still refuses a value that is not E.164. The copy adds a rule of the same `$type` that checks a complete, assigned number with `libphonenumber-js`, and keeps it the default rule of every `phone-input`. Registered on an engine, it replaces the core rule for every element of that engine, so a `phone-input` runs this rule alone, and an explicit `{ $type: 'phone' }` rule on an `input` is checked with it too.
 
 | The engine is built with                    | A `phone` rule on any element checks |
 | ------------------------------------------- | ------------------------------------ |

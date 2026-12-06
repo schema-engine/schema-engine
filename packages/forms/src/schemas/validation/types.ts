@@ -539,7 +539,7 @@ export type AnyValidationRegistration =
 export type ValidationRegistrationConstraint = {
 	readonly $type: string;
 	readonly schema: { readonly '~standard': { readonly validate: (value: unknown) => unknown } };
-	readonly metadata: { readonly name: string };
+	readonly metadata: Readonly<RegistrationMetadata>;
 	readonly category: ValidationRegistration['category'];
 	readonly handler: (rule: never, context: ValidationContext) => z.ZodMiniType;
 	readonly dependsOn?: (rule: never) => readonly string[];

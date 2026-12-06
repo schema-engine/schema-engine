@@ -74,6 +74,16 @@ function definedParams(options: Record<string, unknown>): Record<string, unknown
 const ipv6ZonePattern = /^[0-9a-zA-Z]+$/;
 
 /**
+ * The E.164 shape of Zod's `z.e164` (`+`, then 7 to 15 digits, the first not `0`), with spaces, dashes, dots and
+ * round brackets allowed anywhere around the digits.
+ *
+ * @remarks
+ * Equivalent to removing those separators and then testing E.164, so `+49 (30) 123-4567` passes and the value is
+ * kept as typed. A regex rather than a refinement, so the rule's JSON Schema carries it as its `pattern`.
+ */
+const PHONE_PATTERN = /^[\s().-]*\+[\s().-]*[1-9](?:[\s().-]*\d){6,14}[\s().-]*$/;
+
+/**
  * Validates IPv6 addresses through Zod Mini while retaining support for the
  * interface zone suffix accepted by the validation contract.
  *
@@ -194,9 +204,12 @@ export const defaultValidations: readonly AnyValidationRegistration[] = [
 	{
 		$type: 'phone',
 		schema: PhoneRuleSchema,
-		metadata: { name: 'Phone', description: 'The text is an E.164 phone number.' },
+		metadata: {
+			name: 'Phone',
+			description: 'The text is an E.164 phone number, ignoring spaces, dashes, dots and brackets.',
+		},
 		category: 'string',
-		handler: (rule: PhoneRule) => z.e164(rule.message),
+		handler: (rule: PhoneRule) => z.string().check(z.regex(PHONE_PATTERN, rule.message)),
 		defaultFor: ['phone-input'],
 	},
 	{

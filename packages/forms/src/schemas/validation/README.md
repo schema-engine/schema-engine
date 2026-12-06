@@ -196,19 +196,19 @@ A list container (`containerKind: 'array'`, whatever its `$type`) checks its `mi
 
 ### Network & Format Validations
 
-| Type     | Parameters                     | Description                        | Zod Mini implementation               |
-| -------- | ------------------------------ | ---------------------------------- | ------------------------------------- |
-| `ipv4`   | `message?`                     | IPv4 address validation            | `z.ipv4(message)`                     |
-| `ipv6`   | `message?`                     | IPv6 address validation with zones | `z.ipv6(message)` plus zone check     |
-| `cidr`   | `version?: v4 or v6, message?` | IPv4 or IPv6 CIDR validation       | `z.cidrv4(...)` or `z.cidrv6(...)`    |
-| `phone`  | `message?`                     | E.164 phone number validation      | `z.e164(message)`                     |
-| `jwt`    | `alg?: string, message?`       | JWT token validation               | `z.jwt(...)`                          |
-| `hash`   | `algorithm: string, message?`  | Hash validation                    | `z.hash(...)`                         |
-| `base64` | `urlSafe?: boolean, message?`  | Base64 encoding validation         | `z.base64(...)` or `z.base64url(...)` |
-| `cuid`   | `message?`                     | CUID validation                    | `z.cuid(...)`                         |
-| `cuid2`  | `message?`                     | CUID2 validation                   | `z.cuid2(...)`                        |
-| `ulid`   | `message?`                     | ULID validation                    | `z.ulid(...)`                         |
-| `hex`    | `message?`                     | Hexadecimal string validation      | `z.hex(...)`                          |
+| Type     | Parameters                     | Description                            | Zod Mini implementation               |
+| -------- | ------------------------------ | -------------------------------------- | ------------------------------------- |
+| `ipv4`   | `message?`                     | IPv4 address validation                | `z.ipv4(message)`                     |
+| `ipv6`   | `message?`                     | IPv6 address validation with zones     | `z.ipv6(message)` plus zone check     |
+| `cidr`   | `version?: v4 or v6, message?` | IPv4 or IPv6 CIDR validation           | `z.cidrv4(...)` or `z.cidrv6(...)`    |
+| `phone`  | `message?`                     | E.164 phone number, separators ignored | `z.regex` (E.164 with ` ().-`)        |
+| `jwt`    | `alg?: string, message?`       | JWT token validation                   | `z.jwt(...)`                          |
+| `hash`   | `algorithm: string, message?`  | Hash validation                        | `z.hash(...)`                         |
+| `base64` | `urlSafe?: boolean, message?`  | Base64 encoding validation             | `z.base64(...)` or `z.base64url(...)` |
+| `cuid`   | `message?`                     | CUID validation                        | `z.cuid(...)`                         |
+| `cuid2`  | `message?`                     | CUID2 validation                       | `z.cuid2(...)`                        |
+| `ulid`   | `message?`                     | ULID validation                        | `z.ulid(...)`                         |
+| `hex`    | `message?`                     | Hexadecimal string validation          | `z.hex(...)`                          |
 
 ### Date & Time Validations
 
@@ -266,7 +266,7 @@ The issue of an `async` rule has no `params`: its url, headers and dependencies 
 
 ### Phone Inputs
 
-The core `phone` rule checks the E.164 shape (`z.e164`) and is the default rule of `phone-input` (`defaultFor: ['phone-input']`), so every `phone-input` checks it on the server and in the browser, with or without a widget. An optional field left empty passes; pair the field with `required` when a number is mandatory. A `phone` rule the element configures stands in for the default, so it reports once with its own `message`. A host's `phone` registration replaces the core one, its `defaultFor` included: the copy-in phone widgets register one that checks a complete number with `libphonenumber-js` and keeps `defaultFor: ['phone-input']`, so that one runs alone, and a replacement without `defaultFor` gives `phone-input` no default rule. The forms package does not depend on a phone-number library and holds no region list: `defaultCountry` is an open string that only the widget reads.
+The core `phone` rule checks the E.164 shape (`+`, then 7 to 15 digits, the first not `0`) once spaces, dashes, dots and round brackets are left out, so `+49 30 1234567`, `+49-30-1234567` and `+49 (30) 1234567` pass and `49 30 1234567` does not. The value is not rewritten: it is stored and submitted as typed. The check is one regular expression, so the rule's schema converts to a JSON Schema `pattern`. It is the default rule of `phone-input` (`defaultFor: ['phone-input']`), so every `phone-input` checks it on the server and in the browser, with or without a widget. An optional field left empty passes; pair the field with `required` when a number is mandatory. A `phone` rule the element configures stands in for the default, so it reports once with its own `message`. A host's `phone` registration replaces the core one, its `defaultFor` included: the copy-in phone widgets register one that checks a complete number with `libphonenumber-js` and keeps `defaultFor: ['phone-input']`, so that one runs alone, and a replacement without `defaultFor` gives `phone-input` no default rule. `rules: []` on the element does not remove a default rule: it lists no rules of its own, and the default is added beside them. To keep a number from blocking, write a `phone` rule with `severity: 'warning'`, which takes the default's place. The forms package does not depend on a phone-number library and holds no region list: `defaultCountry` is an open string that only the widget reads.
 
 Format rules skip an empty value. A rule of the `string`, `date` or `number` category (`email`, `url`, `pattern`, `minLength`, `phone`, `min`, `max`, `step`, and a consumer's registrations in those categories) passes `undefined`, `null` and `''`, so an optional field can be left blank; `required` is the rule that rejects it, and it reports alone for an empty value. Text of only whitespace and invisible characters is empty to `required` (`isBlank` in `empty.ts`: text that `trimInvisible` reduces to `''`, as it holds only Unicode `White_Space` and `Default_Ignorable_Code_Point` characters, such as a zero-width space or joiner, a byte order mark or a soft hyphen), so on a required field format rules skip it too and report nothing beside `required`, whatever the authored order. That includes a field a `require` constraint makes required. On a field without `required`, format rules check it, and `minLength` and `maxLength` count its spaces unless the rule sets `trim` (off by default, since spaces count in a password), so a trimming `minLength` rejects ten spaces. `trim` drops the same characters at either end with `trimInvisible`: a character inside the text stays, such as the joiner of an emoji sequence, and so do the variation selectors and emoji tags that end the last visible character (`❤️`). No rule changes the submitted value. `createZodSchemaFromRules` wraps those rules, re-raising a filled value's issues unchanged. Rules of other categories (`minItems`, `async`, `relate`) are not wrapped, so `async` and `relate` still check such text.
 
@@ -678,7 +678,8 @@ interface ValidationRegistration extends BaseRegistration {
 Everything that takes validations (`createFormEngine({ validations })`, an element's `validations`,
 `createValidationRegistry`, `createDefaultValidationRegistry`) accepts `ValidationRegistrationConstraint`.
 It erases the rule type, so a `ValidationRegistration<PostcodeRule>` is accepted as it is, and it requires
-`handler` to return a Zod Mini schema.
+`handler` to return a Zod Mini schema. Its `metadata` is `{ name, description? }`, as a built-in rule's is, so a
+registration that re-declares a built-in can copy the built-in's `metadata`.
 
 ### ValidationRule Types
 
