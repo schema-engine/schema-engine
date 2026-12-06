@@ -159,7 +159,7 @@ export const usernameRule = {
 | `expectedResponse` | `object`   | The response body that means the value is valid                                                            |
 | `dependencies`     | `string[]` | Fields that trigger re-validation when they change                                                         |
 | `debounce`         | `number`   | Delay in ms before the request is made (0 or more)                                                         |
-| `cacheTTL`         | `number`   | Oldest cached answer the rule reads, in ms, 0 or more (default: 5 min)                                     |
+| `cacheTTL`         | `number`   | How long a cached answer stays fresh for the rule, in ms, 0 or more; 0 reads none (default: 5 min)         |
 | `disableCache`     | `boolean`  | Turn the cache off (default: false)                                                                        |
 | `message`          | `string`   | The text to show when the server says the value is not valid                                               |
 

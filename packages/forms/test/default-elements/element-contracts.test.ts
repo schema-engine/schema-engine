@@ -208,6 +208,18 @@ describe('the element contracts', () => {
 		expect(safeParseStandardSchema(value, '12345').success).toBe(false);
 	});
 
+	test('hold an OTP value to its allowedCharacters, digits when absent', () => {
+		const numeric = inputOTPFieldValue({ length: 6 });
+		const alphanumeric = inputOTPFieldValue({ length: 6, allowedCharacters: 'alphanumeric' });
+
+		expect(safeParseStandardSchema(numeric, '0123').success).toBe(true);
+		expect(safeParseStandardSchema(numeric, 'abcdef').success).toBe(false);
+		expect(safeParseStandardSchema(numeric, '12 34').success).toBe(false);
+		expect(safeParseStandardSchema(alphanumeric, 'aB3dE9').success).toBe(true);
+		expect(safeParseStandardSchema(alphanumeric, '!@#$%^').success).toBe(false);
+		expect(safeParseStandardSchema(alphanumeric, 'é').success).toBe(false);
+	});
+
 	test('derive the complete-code rule of an OTP with a stable id and the length as its value, and no text of its own', () => {
 		expect(completeCodeRule({ length: 4 }).rule).toEqual({ $type: 'minLength', id: 'complete-code', value: 4 });
 		expect(completeCodeRule({ incompleteMessage: 'Finish the code' }).rule).toEqual({

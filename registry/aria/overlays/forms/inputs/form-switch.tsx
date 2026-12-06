@@ -29,6 +29,7 @@ export function FormSwitch({
 						{...fieldProps}
 						id={config.id}
 						isSelected={Boolean(value)}
+						isReadOnly={fieldProps.readOnly}
 						onChange={combineHandlers(onChange, propsOnChange)}
 						autoFocus={config.autoFocus}
 					/>

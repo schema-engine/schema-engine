@@ -102,20 +102,40 @@ function contradictoryBounds(config: FormTaggedConfig, path: Path): FormValidati
 
 /**
  * The config with the rules its registration derives from it (its `derivedRules`) merged into its
- * `rules` by `mergeDerivedRules`.
+ * `rules` by `mergeDerivedRules`, and an issue for each authored rule whose id a merged derived rule also has.
  *
  * @remarks Merged into the validated config, so every check reads one set of rules. Validating it again merges nothing
- * twice: each derived rule is already there, and holds itself.
+ * twice: each derived rule is already there, and holds itself. An authored rule that takes a derived rule's id
+ * (`complete-code`) without taking its place would leave two rules with one id, which validating the config again
+ * refuses, so it is `forms/duplicate-rule-id` here, at the authored rule.
  */
-function withDerivedRules(config: FormTaggedConfig, registration: AnyElementRegistration): FormTaggedConfig {
+function withDerivedRules(
+	config: FormTaggedConfig,
+	registration: AnyElementRegistration,
+	path: Path,
+): { config: FormTaggedConfig; issues: FormValidationIssue[] } {
 	const derived = registration.kind === 'input' ? registration.derivedRules?.(config) : undefined;
-	if (!derived?.length) return config;
+	if (!derived?.length) return { config, issues: [] };
 	const authored = Array.isArray(config.rules) ? (config.rules as BaseValidationRule[]) : [];
 	const element = {
 		name: typeof config.name === 'string' ? config.name : undefined,
 		id: typeof config.id === 'string' ? config.id : undefined,
 	};
-	return { ...config, rules: mergeDerivedRules(element, authored, derived) };
+	const rules = mergeDerivedRules(element, authored, derived);
+	const derivedIds = new Set(rules.slice(authored.length).map((rule) => rule.id));
+	const issues = authored.flatMap((rule, index) =>
+		typeof rule.id === 'string' && derivedIds.has(rule.id)
+			? [
+					codedIssue(
+						[...path, 'rules', index, 'id'],
+						`Rule id '${rule.id}' is a duplicate: the element derives a rule with that id, which this rule does not take the place of. Give this rule another id.`,
+						'forms/duplicate-rule-id',
+						{ id: rule.id },
+					),
+				]
+			: [],
+	);
+	return { config: { ...config, rules }, issues };
 }
 
 /** The first segment of an element's name that the engine reserves. */
@@ -302,7 +322,10 @@ function checkElementNode(
 
 	const checkedRules = checkElementRules(own, pass.checkRule, path);
 	issues.push(...checkedRules.issues, ...constraintSchemaIssues(own, path));
-	const config = checkedRules.issues.length > 0 ? own : withDerivedRules(checkedRules.item, node.registration);
+	const derived =
+		checkedRules.issues.length > 0 ? undefined : withDerivedRules(checkedRules.item, node.registration, path);
+	issues.push(...(derived?.issues ?? []));
+	const config = derived?.config ?? own;
 
 	const reserved = reservedNameSegment(config);
 	if (reserved) {

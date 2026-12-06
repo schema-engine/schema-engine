@@ -54,6 +54,7 @@ export function FormCheckboxGroup({
 									isSelected={selectedValues.includes(option.value)}
 									onChange={(checked: boolean) => handleChange(option.value, Boolean(checked))}
 									isDisabled={fieldProps.disabled || option.disabled}
+									isReadOnly={fieldProps.readOnly}
 									autoFocus={config.autoFocus}
 									aria-describedby={descriptionId}
 								/>

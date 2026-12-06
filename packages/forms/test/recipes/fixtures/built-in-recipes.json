@@ -2020,9 +2020,9 @@
 							},
 							"offset": {
 								"type": "integer",
-								"minimum": -9007199254740991,
-								"maximum": 9007199254740991,
-								"description": "How many `unit`s the bound is from today: negative for the past. 0 when absent."
+								"minimum": -100000,
+								"maximum": 100000,
+								"description": "How many `unit`s the bound is from today, at most 100000 either way: negative for the past. 0 when absent."
 							},
 							"unit": {
 								"type": "string",
@@ -2055,9 +2055,9 @@
 							},
 							"offset": {
 								"type": "integer",
-								"minimum": -9007199254740991,
-								"maximum": 9007199254740991,
-								"description": "How many `unit`s the bound is from today: negative for the past. 0 when absent."
+								"minimum": -100000,
+								"maximum": 100000,
+								"description": "How many `unit`s the bound is from today, at most 100000 either way: negative for the past. 0 when absent."
 							},
 							"unit": {
 								"type": "string",

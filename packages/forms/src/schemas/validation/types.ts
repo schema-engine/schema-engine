@@ -232,11 +232,20 @@ const TimeZoneSchema = z.string().check(
  *
  * @remarks
  * A month or year offset that lands past the end of a month is clamped to its last day, so 29 February minus 18
- * years is 28 February.
+ * years is 28 February. `offset` is at most 100000 either way, which keeps the bound inside the dates JavaScript can
+ * hold (about 270000 years from 1970) in every unit.
  */
 const dateBoundFields = {
 	offset: z.optional(
-		z.int().check(z.describe('How many `unit`s the bound is from today: negative for the past. 0 when absent.')),
+		z
+			.int()
+			.check(
+				z.gte(-100000),
+				z.lte(100000),
+				z.describe(
+					'How many `unit`s the bound is from today, at most 100000 either way: negative for the past. 0 when absent.',
+				),
+			),
 	),
 	unit: z.optional(
 		z.enum(['days', 'months', 'years']).check(z.describe('The unit of `offset`. `days` when absent.')),

@@ -712,7 +712,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		readonly retry?: boolean;
 		/** Reject, rather than only record, when a rule could not run. */
 		readonly reject?: boolean;
-		/** The submission this check validates: it keeps the values of the run that passed. */
+		/** The submission this check validates: it keeps the values of the run that decided it, passed or invalid, so a strict submission refuses the keys of the values it validated. */
 		readonly submission?: SubmissionRecord;
 	}
 
@@ -941,7 +941,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		const stillInScope = (path: string): boolean =>
 			!scopeNow || (mode.exact ? scopeNow.includes(path) : scopeNow.some((name) => isWithin(path, name)));
 		const passed = !blocking && !Object.keys(derive(state).errors).some(stillInScope);
-		if (passed && mode.submission && mode.submission.epoch === tracker.epoch()) {
+		if (mode.submission && mode.submission.epoch === tracker.epoch()) {
 			mode.submission.values = start.values;
 			mode.submission.ids = start.ids;
 			mode.submission.excluded = start.excluded;
@@ -1074,7 +1074,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 	/**
 	 * Replaces the branch at a path already checked, `''` being the whole tree, and returns the values it replaced.
 	 *
-	 * @remarks Returns `undefined`, and commits nothing, when the branch already holds the value.
+	 * @remarks Returns `undefined`, and commits nothing, when the branch already holds the value. A write that removes the row of the open visit, or of a queued command, ends it with no commit, as a row operation does.
 	 */
 	function write(path: string, value: unknown): NullMap | undefined {
 		const previousValues = state.values;
@@ -1093,6 +1093,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 			validated: conformAt(state.validated, path, branch),
 			validating: conformAt(state.validating, path, branch),
 		});
+		dropMissingRows();
 		return previousValues;
 	}
 

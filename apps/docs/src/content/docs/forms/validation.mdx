@@ -126,7 +126,7 @@ A count is a whole number: the `value` of `minLength`, `maxLength`, `minItems` a
 
 `precision` is the number of digits after the seconds, a whole number; -1 leaves out the seconds.
 
-`minDate` and `maxDate` compare a date with today, so a form config stays right as time passes. `offset` is a whole number, negative for the past and 0 when absent; `unit` is `days` (the default), `months` or `years`. Both bounds are inclusive, as the native `min` and `max` of a date input are:
+`minDate` and `maxDate` compare a date with today, so a form config stays right as time passes. `offset` is a whole number, at most 100000 either way, negative for the past and 0 when absent; `unit` is `days` (the default), `months` or `years`. Both bounds are inclusive, as the native `min` and `max` of a date input are:
 
 ```ts
 export const rules = {

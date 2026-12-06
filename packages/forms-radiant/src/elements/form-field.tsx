@@ -1,12 +1,46 @@
 import { getAppearanceAttributes, type AppearanceSelection, type ElementGridConfig } from '@schema-engine/layout';
 import { RuiFieldElement, type RuiFieldProps } from '@ecopages/radiant-ui/field';
-import { findFieldControl, formContext, readControlName, RUI_CONTROL_CONNECT_EVENT } from '@ecopages/radiant-ui/form';
+import { createEventListenerController } from '@ecopages/radiant-ui/controllers';
+import {
+	findFieldControl,
+	formContext,
+	readControlName,
+	RUI_CONTROL_CONNECT_EVENT,
+	writeControlValue,
+} from '@ecopages/radiant-ui/form';
 import type { JsxCustomElementAttributes } from '@ecopages/jsx';
 import { mergeFieldGridHost } from '../hooks/grid-styles.js';
 import { bindTo, customElement, onEvent, onUpdated, prop, state } from '@ecopages/radiant';
 import { onContextUpdate } from '@ecopages/radiant/context';
-import { selectFieldState, type FormStateContainer } from '@schema-engine/forms/state-container';
+import { selectFieldState, selectValue, type FormStateContainer } from '@schema-engine/forms/state-container';
 import { formInstanceContext, type FormInstanceContextValue } from '../contexts/form-instance-context.js';
+
+/** The roles `aria-readonly` applies to, of the parts a read-only field marks. */
+const READ_ONLY_ROLES = new Set(['checkbox', 'combobox', 'listbox', 'radiogroup', 'slider', 'spinbutton', 'switch']);
+
+const RADIO_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+
+/** A native input whose press changes what it holds: a checkbox or a switch toggles, a radio checks, a file input opens its chooser. */
+function isPressToChange(target: Element): boolean {
+	return target instanceof HTMLInputElement && ['checkbox', 'radio', 'file'].includes(target.type);
+}
+
+/**
+ * The parts of a control that say it is read-only: its declared ARIA target, when its role takes `aria-readonly`, and every checkbox it holds.
+ *
+ * @remarks A built-in text control carries its native `readonly`, so it is not looked for; a host whose declared target is an input has it marked. A checkbox group's own target is a `group`, which `aria-readonly` does not apply to, so its checkboxes say it.
+ */
+function readOnlyTargets(control: HTMLElement): HTMLElement[] {
+	const selector = control.getAttribute('data-rui-aria-target');
+	const declared = selector ? control.querySelector<HTMLElement>(selector) : null;
+	const boxes = control.matches('input[type="checkbox"]')
+		? [control]
+		: Array.from(control.querySelectorAll<HTMLElement>('input[type="checkbox"]'));
+	return [declared, ...boxes].filter(
+		(part): part is HTMLElement =>
+			part !== null && (part.localName === 'input' || READ_ONLY_ROLES.has(part.getAttribute('role') ?? '')),
+	);
+}
 
 /** RuiField's registration and presentation, restoring the required state and defaults. */
 @customElement('se-field')
@@ -17,6 +51,9 @@ export class FormFieldElement extends RuiFieldElement {
 	/** Whether each control carries a `disabled` of its own, which the form's state does not hold. */
 	private readonly ownDisabled = new WeakMap<HTMLElement, boolean>();
 
+	/** The parts this field marked `aria-readonly`, so turning `readOnly` off clears only its own marks. */
+	private readonly paintedReadOnly = new WeakSet<Element>();
+
 	private sawControl = false;
 
 	/**
@@ -24,6 +61,17 @@ export class FormFieldElement extends RuiFieldElement {
 	 * so this keeps what the config said.
 	 */
 	@prop({ type: Boolean, attribute: 'data-se-required' }) authoredRequired = false;
+
+	/**
+	 * Whether the user cannot change the field's value: the config's `readOnly`.
+	 *
+	 * @remarks
+	 * Every control of the field keeps its value while it stays focusable, submitted and validated, which `disabled`
+	 * would not do. The field ignores what would change it, in the capture phase so it runs before the control's own
+	 * handlers ({@link guardReadOnly}), and marks the control `aria-readonly` ({@link readOnlyTargets}). A text control
+	 * also takes its native `readonly` from its element. Code still writes the value (a default, `setValue`, a reset).
+	 */
+	@prop({ type: Boolean, attribute: 'data-se-read-only' }) readOnly = false;
 
 	/**
 	 * Whether the required marker is shown.
@@ -35,6 +83,16 @@ export class FormFieldElement extends RuiFieldElement {
 	@bindTo({ selector: '[data-se-required-marker]', bool: 'hidden', invert: true })
 	private requiredShown = false;
 
+	constructor() {
+		super();
+		createEventListenerController(this, {
+			getTarget: () => this,
+			type: ['click', 'keydown', 'beforeinput', 'input', 'change'],
+			options: { capture: true },
+			listener: (event) => this.guardReadOnly(event),
+		});
+	}
+
 	protected override onConnected(): void {
 		this.hydrateDefaultValue();
 		this.showRequired(this.authoredRequired);
@@ -42,9 +100,43 @@ export class FormFieldElement extends RuiFieldElement {
 		this.applyConstraint();
 	}
 
-	@onUpdated(['authoredRequired'])
+	@onUpdated(['authoredRequired', 'readOnly'])
 	onAuthoredRequired(): void {
 		this.applyConstraint();
+	}
+
+	/**
+	 * Keeps a read-only field's value from the user's changes.
+	 *
+	 * @remarks
+	 * A press on a checkbox, radio or file input is cancelled (a label press and a Space reach it as a click), and so
+	 * are the arrow keys that move a radio group's choice and every edit of text (`beforeinput`: a typed or pasted
+	 * query of a combobox). A control that changes some other way (a pick in a select or combobox, a dropped file)
+	 * announces the change from its host: the field stops that event before the form hears it and writes the value the
+	 * form holds back into the control.
+	 */
+	private guardReadOnly(event: Event): void {
+		if (!this.readOnly) return;
+		const { target } = event;
+		if (!(target instanceof Element)) return;
+		if (event.type === 'click') {
+			if (isPressToChange(target)) event.preventDefault();
+			return;
+		}
+		if (event instanceof KeyboardEvent) {
+			const radio = target instanceof HTMLInputElement && target.type === 'radio';
+			if (radio && RADIO_KEYS.has(event.key)) event.preventDefault();
+			return;
+		}
+		if (event.type === 'beforeinput') {
+			event.preventDefault();
+			return;
+		}
+		const control = findFieldControl(this);
+		if (!control || target !== control) return;
+		event.stopImmediatePropagation();
+		const name = readControlName(control);
+		if (this.container && name) writeControlValue(control, selectValue(this.container.getSnapshot(), name));
 	}
 
 	@onContextUpdate({
@@ -111,6 +203,14 @@ export class FormFieldElement extends RuiFieldElement {
 		this.sawControl = true;
 		control.toggleAttribute('disabled', disabled || this.ownDisabled.get(control) === true);
 		this.showRequired((state?.required ?? false) || this.authoredRequired);
+		for (const part of readOnlyTargets(control)) {
+			if (this.readOnly) {
+				part.setAttribute('aria-readonly', 'true');
+				this.paintedReadOnly.add(part);
+			} else if (this.paintedReadOnly.delete(part)) {
+				part.removeAttribute('aria-readonly');
+			}
+		}
 	}
 
 	/** What the field announces (`aria-required`) and the label marker shows; neither validates anything. */
@@ -151,6 +251,7 @@ export class FormFieldElement extends RuiFieldElement {
 export function FormField({
 	children,
 	required,
+	readOnly,
 	defaultValue,
 	defaultValueData,
 	class: className,
@@ -161,6 +262,7 @@ export function FormField({
 }: Omit<JsxCustomElementAttributes<FormFieldElement, RuiFieldProps>, 'rules' | 'required'> & {
 	appearance?: AppearanceSelection;
 	required?: boolean;
+	readOnly?: boolean;
 	grid?: ElementGridConfig;
 	style?: Record<string, string | number | undefined>;
 }) {
@@ -175,6 +277,7 @@ export function FormField({
 			{...getAppearanceAttributes(appearance)}
 			required={required}
 			data-se-required={required ? '' : undefined}
+			data-se-read-only={readOnly ? '' : undefined}
 			defaultValue={defaultValue}
 			data={{
 				defaultValue:

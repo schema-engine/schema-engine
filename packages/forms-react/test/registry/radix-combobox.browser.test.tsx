@@ -33,7 +33,7 @@ const stars = [
 	{ value: 2, label: 'Two stars' },
 ];
 
-function renderCombobox(onSubmit = vi.fn(), options: ReadonlyArray<Record<string, unknown>> = stars) {
+function renderCombobox(onSubmit = vi.fn(), extra: Record<string, unknown> = {}, defaultValues = {}) {
 	const config = engine.validateForm({
 		id: 'values',
 		steps: [
@@ -41,13 +41,13 @@ function renderCombobox(onSubmit = vi.fn(), options: ReadonlyArray<Record<string
 				id: 'main',
 				title: 'Main',
 				elements: [
-					{ $type: 'combobox', id: 'flavour', name: 'flavour', label: 'Flavour', options },
+					{ $type: 'combobox', id: 'flavour', name: 'flavour', label: 'Flavour', options: stars, ...extra },
 					{ $type: 'submit', id: 'send', name: 'send', label: 'Send' },
 				],
 			},
 		],
 	});
-	render(<FormRenderer engine={engine} config={config} onSubmit={onSubmit} />);
+	render(<FormRenderer engine={engine} config={config} defaultValues={defaultValues} onSubmit={onSubmit} />);
 	return onSubmit;
 }
 
@@ -75,11 +75,27 @@ describe('the Radix combobox', () => {
 	});
 
 	test('names each option by its label and describes it by its description', async () => {
-		renderCombobox(vi.fn(), [{ ...stars[0], description: 'The least' }, stars[1]]);
+		renderCombobox(vi.fn(), { options: [{ ...stars[0], description: 'The least' }, stars[1]] });
 
 		await userEvent.click(screen.getByRole('combobox'));
 
 		expect(await screen.findByRole('option', { name: 'One star', description: 'The least' })).toBeVisible();
 		expect(screen.getByRole('option', { name: 'Two stars' })).not.toHaveAccessibleDescription();
+	});
+
+	test('read-only, it stays closed and focusable, says so and submits the value it holds', async () => {
+		const onSubmit = renderCombobox(vi.fn(), { readOnly: true }, { flavour: 1 });
+		const trigger = screen.getByRole('combobox');
+
+		expect(trigger).toHaveAttribute('aria-readonly', 'true');
+		await userEvent.click(trigger);
+		await userEvent.keyboard('{Enter}');
+		expect(trigger).toHaveFocus();
+		expect(trigger).toHaveAttribute('aria-expanded', 'false');
+		expect(screen.queryByRole('option', { name: 'Two stars' })).toBeNull();
+		await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+		await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
+		expect(onSubmit.mock.calls[0]?.[0]).toEqual({ flavour: 1 });
 	});
 });

@@ -997,6 +997,27 @@ describe('an action that exports itself has an object for its root, which moves 
 			}
 		});
 
+		test('a reference to the root or into it from a definition means the arguments, as from a property', () => {
+			const wrapped = actionWriting((t) => ({
+				type: 'object',
+				properties: { url: { type: 'string' }, wrapper: { $ref: `#/${defsKey(t)}/wrapper` } },
+				required: ['url'],
+				additionalProperties: false,
+				[defsKey(t)]: {
+					wrapper: {
+						type: 'object',
+						properties: { next: { $ref: '#' }, sibling: { $ref: '#/properties/url' } },
+						additionalProperties: false,
+					},
+				},
+			}));
+			for (const accepts of acceptors(wrapped, target)) {
+				expect(accepts({ ...base, wrapper: { next: { url: '/b' }, sibling: '/c' } })).toBe(true);
+				expect(accepts({ ...base, wrapper: { next: { id: 'nested', url: '/b' } } })).toBe(false);
+				expect(accepts({ ...base, wrapper: { sibling: 1 } })).toBe(false);
+			}
+		});
+
 		test('the definitions of the root still resolve from its properties', () => {
 			const defined = actionWriting((t) => ({
 				type: 'object',

@@ -204,11 +204,15 @@ type ArrayRow<E, TEntries extends Record<string, unknown>, TConditional extends 
 			: RowValue<Only, TEntries, TConditional>
 		: ObjectValue<E, TEntries, TConditional>;
 
-type HasObjectRows<E, Only, TEntries extends Record<string, unknown>> = E extends { readonly initialValues: object }
-	? true
-	: Only extends { readonly defaultValue: object }
+type HasObjectRows<E, Only, TEntries extends Record<string, unknown>> =
+	IsRecord<E extends { readonly initialValues: infer I } ? I : undefined> extends true
 		? true
-		: IsObjectContainer<Only, TEntries>;
+		: IsRecord<Only extends { readonly defaultValue: infer D } ? D : undefined> extends true
+			? true
+			: IsObjectContainer<Only, TEntries>;
+
+/** Whether a value is a record as `usesScalarArrayItem` reads one: an object that is not a list. */
+type IsRecord<T> = [T] extends [readonly unknown[]] ? false : [T] extends [object] ? true : false;
 
 /** Whether an element holds children that make an object: a container that is not an array and is not empty. */
 type IsObjectContainer<E, TEntries extends Record<string, unknown>> = E extends {

@@ -38,27 +38,31 @@ class AsyncValidationCache {
 	private readonly defaultTTL = 5 * 60 * 1000;
 	private readonly maxSize = 1000;
 
-	/** The answer to `request` if it is younger than both `ttl` and the entry's own TTL, else `undefined`. */
+	/**
+	 * The answer to `request` if it is younger than both `ttl` and the entry's own TTL, else `undefined`.
+	 *
+	 * @remarks An answer is fresh while its age is below the TTL, so a TTL of `0` reads nothing.
+	 */
 	get(request: AsyncValidationRequest, ttl?: number): unknown {
 		const key = asyncRequestKey(request);
 		const entry = this.cache.get(key);
 		if (!entry) return undefined;
 		const age = Date.now() - entry.timestamp;
-		if (age > entry.ttl) {
+		if (age >= entry.ttl) {
 			this.cache.delete(key);
 			return undefined;
 		}
-		return age > (ttl || this.defaultTTL) ? undefined : entry.answer;
+		return age >= (ttl ?? this.defaultTTL) ? undefined : entry.answer;
 	}
 
 	set(request: AsyncValidationRequest, answer: unknown, ttl?: number): void {
 		const now = Date.now();
 		for (const [key, entry] of this.cache) {
-			if (now - entry.timestamp > entry.ttl) this.cache.delete(key);
+			if (now - entry.timestamp >= entry.ttl) this.cache.delete(key);
 		}
 		const key = asyncRequestKey(request);
 		this.cache.delete(key);
-		this.cache.set(key, { answer, timestamp: now, ttl: ttl || this.defaultTTL });
+		this.cache.set(key, { answer, timestamp: now, ttl: ttl ?? this.defaultTTL });
 		if (this.cache.size > this.maxSize) {
 			const [oldest] = this.cache.keys();
 			this.cache.delete(oldest);

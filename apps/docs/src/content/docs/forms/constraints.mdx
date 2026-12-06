@@ -122,7 +122,7 @@ A field with several constraints combines them: its `show` constraints are alter
 
 ## Hidden and disabled fields do not submit
 
-A field that is hidden or disabled is absent from the submitted values: it is a missing key, not an empty one, and a hidden `required` field does not block the submit. The same holds for every field of a skipped step.
+A field that is hidden or disabled is absent from the submitted values: it is a missing key, not an empty one, and a hidden `required` field does not block the submit. The same holds for every field of a skipped step. A later constraint reads it as absent too, so a group whose only field is hidden is empty for `is_empty`.
 
 ```tsx title="support-form.tsx"
 import type { FormValues } from '@schema-engine/forms';

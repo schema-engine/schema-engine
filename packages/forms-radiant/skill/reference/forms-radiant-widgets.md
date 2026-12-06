@@ -124,6 +124,10 @@ export const starsFieldRegistration = defineInput({
 });
 ```
 
+## Read-only
+
+`FormField` takes `readOnly` (`FieldGroup` passes the config's), and the field then keeps the value from the user while every control stays focusable, submitted and validated. It cancels a press on a checkbox, radio or file input (a label press and a Space reach it as a click), the arrow keys of a radio group and every text edit (`beforeinput`), and when the control announces a change another way, as a custom host does with `input` and `change`, it stops the event before the form hears it and writes the form's value back through the host's `write`. It marks `aria-readonly` on the host's declared ARIA target when its role takes it and on every checkbox inside, once it runs in the browser. Code still writes the value. A native text control should also carry `readonly`, as the built-in ones do. A built-in select or combobox still opens its list, and a pick changes nothing.
+
 ## Focus and blur
 
 A widget reports no focus or blur itself. `FormField` is a `rui-field`, which watches focus inside its element and tells the container, through `rui-form`, one `focus` and one `blur` per visit to the field; the container keeps the value at focus and reports a commit when the user leaves the field changed, which is what a `field_commit` action answers. A move between the field's controls, into a popup it owns (a portaled select or combobox list), a press of a label whose control takes focus back, or a window focus loss is no leave; a label bound to no focusable control is one. So keep every control of the field inside the `FormField`, and make sure a press of the widget puts focus inside it: the stars host above renders buttons, which take focus, and a surface that takes none (a drop area) focuses its control when it is pressed, as `se-drop-zone` focuses its file input. Focus the form moves itself (`focusField`, the first error after a failed submit) is `source: 'program'`. This needs `@ecopages/radiant-ui` 0.8.3 or later.

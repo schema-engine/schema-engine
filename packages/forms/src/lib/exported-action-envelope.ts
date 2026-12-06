@@ -162,8 +162,8 @@ function describeRoot(root: JSONSchemaObject, target: JSONSchemaTarget): string 
  * `required`, `additionalProperties`, `patternProperties`, the definitions, the annotations and the anchors.
  *
  * One path writes every supported schema. The root moves, as it is, to the definition `action-arguments` (a numbered
- * name if the schema defines that one), the references into it are rewritten to the moved copy, and its own definitions
- * stay where its references expect them. The new root holds the envelope keys and a `$ref` to each property of the
+ * name if the schema defines that one), the references into it, from the root and from its definitions alike, are
+ * rewritten to the moved copy, and its own definitions stay where its references expect them. The new root holds the envelope keys and a `$ref` to each property of the
  * moved copy (so a property that is a resource of its own is declared once), the `required` of both, and the
  * `additionalProperties` and `patternProperties` of the original, as references when they are schemas, so a closed
  * object stays closed and admits the envelope keys, and an open one stays open. A key the schema declares itself keeps
@@ -192,21 +192,24 @@ export function composeActionEnvelope(
 
 	const keyword = definitionsKeyword(target);
 	const { $defs, definitions, ...schema } = root;
-	const defined = {
+	const authored = {
 		...($defs === undefined ? {} : { $defs }),
 		...(definitions === undefined ? {} : { definitions }),
 	};
-	const taken = isPlainObject(defined[keyword]) ? defined[keyword] : {};
+	const names = isPlainObject(authored[keyword]) ? authored[keyword] : {};
 	let name = ARGUMENTS_DEFINITION;
-	for (let count = 1; Object.hasOwn(taken, name); count += 1) name = `${ARGUMENTS_DEFINITION}-${count}`;
+	for (let count = 1; Object.hasOwn(names, name); count += 1) name = `${ARGUMENTS_DEFINITION}-${count}`;
 	const place = definitionRef(target, name);
-	const exported = movedReferences(schema, target, (ref) => {
+	const moved = (ref: string) => {
 		if (ref === '#') return place;
 		if (!ref.startsWith('#/')) return ref;
 		const [head = ''] = ref.slice(2).split('/');
 		const decoded = decodeURIComponent(head);
 		return decoded === '$defs' || decoded === 'definitions' ? ref : `${place}${ref.slice(1)}`;
-	}) as JSONSchemaObject;
+	};
+	const exported = movedReferences(schema, target, moved) as JSONSchemaObject;
+	const defined = movedReferences(authored, target, moved) as typeof authored;
+	const taken = isPlainObject(defined[keyword]) ? defined[keyword] : {};
 
 	const reference = (path: string) => ({ $ref: `${place}/${path}` });
 	const properties = Object.fromEntries(

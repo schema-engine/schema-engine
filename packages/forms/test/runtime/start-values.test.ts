@@ -325,6 +325,53 @@ describe('the priority of config defaults', () => {
 		expect(warn.mock.calls[0]?.[0]).toMatch(/are dropped: 'plans\.plan': [^']*\.$/);
 	});
 
+	test.each([
+		[
+			'no defaultValues',
+			undefined,
+			[
+				{ plan: 'a', note: 'ok' },
+				{ plan: 'a', note: 'ok' },
+			],
+			['plans.0.plan', 'plans.1.plan'],
+		],
+		[
+			'an empty list',
+			{ plans: [] },
+			[
+				{ plan: 'a', note: 'ok' },
+				{ plan: 'a', note: 'ok' },
+			],
+			['plans.0.plan', 'plans.1.plan'],
+		],
+		[
+			'fewer rows than minItems',
+			{ plans: [{ plan: 'a', note: 'x' }] },
+			[
+				{ plan: 'a', note: 'x' },
+				{ plan: 'a', note: 'ok' },
+			],
+			['plans.1.plan'],
+		],
+	])(
+		"a key of a list's initialValues its field refuses gives way to the field's own defaultValue in every seeded row, with %s",
+		(_, defaults, rows, droppedPaths) => {
+			const config = form(
+				step('main', [
+					plansList({
+						minItems: 2,
+						initialValues: { plan: 'b', note: 'ok' },
+						elements: [plan({ defaultValue: 'a' }), input('note')],
+					}),
+				]),
+			);
+			const check = checkStartValues(engine, config, defaults);
+
+			expect(check.values).toEqual({ plans: rows });
+			expect(check.dropped.map(({ path }) => path)).toEqual(droppedPaths);
+		},
+	);
+
 	test("a list's initialValues beat a row child's own defaultValue, in seeded and added rows", () => {
 		const list = {
 			$type: 'arrayElements',

@@ -435,7 +435,8 @@ function cutRows(own: unknown, outer: unknown): unknown {
  * Child defaults fill every row a list is given: by provider `defaultValues`, by a default that reaches it from a
  * container around it, or by its own `defaultValue`, in that order. A row seeded by {@link seedArrayRows} also gets
  * the container's `initialValues` and a placeholder for each field without a default. A container's own default loses
- * the rows past the lists the defaults around it give ({@link cutRows}). `seeded` is true inside a row the config seeds
+ * the rows past the lists the defaults around it and the provider give ({@link cutRows}), so a row the provider's list
+ * leaves to `minItems` is seeded like a new row. `seeded` is true inside a row the config seeds
  * rather than one a list is given: such a row also gets placeholders, and an array in it seeds its own rows.
  * `reaching` is the value the defaults of the containers around `elements` give them, relative to `scope`; it decides
  * only which rows a list is given, since those defaults are placed themselves. A container's `defaultValue` of `null`
@@ -456,7 +457,10 @@ function collectScopedDefaults(
 		const name = scope?.nameStrategy === 'replace' ? undefined : getElementName(element);
 		const around = name === undefined ? reaching : getValueAtPath(reaching, name);
 		const declared = getDefaultValue(element);
-		const own = children?.length && declared === null ? undefined : cutRows(declared, around);
+		const own =
+			children?.length && declared === null
+				? undefined
+				: cutRows(cutRows(declared, around), getValueAtPath(userDefaults, path));
 		const source: DefaultSource = { element, key: 'defaultValue' };
 
 		if (getElementContainerKind(element) === 'array' && children?.length) {
@@ -580,7 +584,7 @@ export function collectDefaultValues(
 	});
 	const { values: configValues, conflicts } = resolveFieldDefaults({ ...found, defaults });
 	const values = mergeDefaults(configValues, userDefaults);
-	padArrayRows(elements, values);
+	padArrayRows(elements, values, configValues);
 	const ranked = defaults.toSorted((a, b) => pathDepth(a.name) - pathDepth(b.name));
 	const providerOf = (path: string) => {
 		for (const { name, defaultValue, index } of ranked) {
@@ -623,26 +627,42 @@ export function collectInitialValues(
 	return collectDefaultValues(elements, userDefaults).values;
 }
 
-function padArrayRows(elements: readonly object[], values: Record<string, unknown>, scope?: FieldScope): void {
+/**
+ * Pads every list of `values` to `minItems`.
+ *
+ * @remarks A padded row is the row `configValues` seeded at that index, so a default the check stripped stays out of it and the next default in rank fills its place; a row the config has none for is a new row default.
+ */
+function padArrayRows(
+	elements: readonly object[],
+	values: Record<string, unknown>,
+	configValues: Record<string, unknown>,
+	scope?: FieldScope,
+): void {
 	for (const element of elements) {
 		const path = composeFieldName(element, scope);
 		const children = getElementChildren(element) as object[] | undefined;
 		if (!path || !children?.length) continue;
 
 		if (getElementContainerKind(element) !== 'array') {
-			padArrayRows(children, values, objectFieldScope(path, scope));
+			padArrayRows(children, values, configValues, objectFieldScope(path, scope));
 			continue;
 		}
 
 		const rows = getValueAtPath(values, path);
 		if (!Array.isArray(rows)) continue;
 		const scalar = usesScalarArrayItem(element, children);
-		const seeded = seedArrayRows(element, rows, scalar);
+		const configRows = getValueAtPath(configValues, path);
+		const seeded = seedArrayRows(element, rows, scalar).map((row, index) =>
+			index >= rows.length && Array.isArray(configRows) && configRows[index] !== undefined
+				? clonePlainValue(configRows[index])
+				: row,
+		);
 		if (seeded.length > rows.length) setValueAtPath(values, path, seeded);
 		for (let index = 0; index < seeded.length; index += 1) {
 			padArrayRows(
 				children,
 				values,
+				configValues,
 				arrayItemScope(path, index, `seed-${index}`, { scalar, parentInstanceId: scope?.instanceId }),
 			);
 		}

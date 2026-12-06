@@ -16,6 +16,7 @@ type ComboboxContextValue = {
 	open: boolean;
 	setOpen: (open: boolean) => void;
 	disabled?: boolean;
+	readOnly?: boolean;
 };
 
 const ComboboxContext = React.createContext<ComboboxContextValue | null>(null);
@@ -37,6 +38,8 @@ type ComboboxRootProps = {
 	itemToStringValue?: (item: unknown) => string;
 	itemToStringLabel?: (item: unknown) => string;
 	disabled?: boolean;
+	/** Keeps the popup closed, so the user cannot pick, clear or remove an option, while the trigger stays focusable. */
+	readOnly?: boolean;
 };
 
 function Combobox({
@@ -48,8 +51,11 @@ function Combobox({
 	itemToStringValue,
 	itemToStringLabel,
 	disabled,
+	readOnly,
 }: ComboboxRootProps) {
-	const [open, setOpen] = React.useState(false);
+	const [isOpen, setIsOpen] = React.useState(false);
+	const open = isOpen && !readOnly;
+	const setOpen = (next: boolean) => setIsOpen(next && !readOnly);
 
 	return (
 		<ComboboxContext.Provider
@@ -63,6 +69,7 @@ function Combobox({
 				open,
 				setOpen,
 				disabled,
+				readOnly,
 			}}
 		>
 			<Popover open={open} onOpenChange={setOpen} modal>
@@ -83,7 +90,7 @@ function ComboboxInput({
 	onBlur?: React.FocusEventHandler<HTMLButtonElement>;
 	onFocus?: React.FocusEventHandler<HTMLButtonElement>;
 }) {
-	const { multiple, value, itemToStringLabel, open, disabled } = useComboboxContext();
+	const { multiple, value, itemToStringLabel, open, disabled, readOnly } = useComboboxContext();
 
 	if (multiple) {
 		return null;
@@ -98,6 +105,7 @@ function ComboboxInput({
 			role="combobox"
 			data-se-control
 			aria-expanded={open}
+			aria-readonly={readOnly || undefined}
 			disabled={disabled}
 			className={cn(
 				'border-input bg-background flex h-8 w-full items-center justify-between rounded-lg border px-2.5 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50',
@@ -134,12 +142,14 @@ function ComboboxTrigger({ className, onClick, ...props }: React.ComponentProps<
 }
 
 function ComboboxClear({ className, ...props }: React.ComponentProps<'button'>) {
-	const { onValueChange, multiple } = useComboboxContext();
+	const { onValueChange, multiple, readOnly } = useComboboxContext();
 	return (
 		<button
 			type="button"
 			className={cn('text-muted-foreground inline-flex size-7 items-center justify-center', className)}
-			onClick={() => onValueChange(multiple ? [] : null)}
+			onClick={() => {
+				if (!readOnly) onValueChange(multiple ? [] : null);
+			}}
 			{...props}
 		>
 			<X className="size-4" />
@@ -269,7 +279,7 @@ function ComboboxChips({ className, children, ...props }: React.ComponentProps<'
 }
 
 function ComboboxChip({ className, children, ...props }: React.ComponentProps<'span'> & { onRemove?: () => void }) {
-	const { onValueChange, value, multiple, itemToStringValue } = useComboboxContext();
+	const { onValueChange, value, multiple, itemToStringValue, readOnly } = useComboboxContext();
 
 	return (
 		<span
@@ -282,7 +292,7 @@ function ComboboxChip({ className, children, ...props }: React.ComponentProps<'s
 				aria-label="Remove"
 				className="text-muted-foreground hover:text-foreground"
 				onClick={() => {
-					if (!multiple) return;
+					if (!multiple || readOnly) return;
 					const label = typeof children === 'string' ? children : '';
 					const current = (value as unknown[]) ?? [];
 					const next = current.filter((entry) => {
@@ -301,7 +311,7 @@ function ComboboxChip({ className, children, ...props }: React.ComponentProps<'s
 }
 
 function ComboboxChipsInput({ className, placeholder, onBlur, onFocus, ...props }: React.ComponentProps<'input'>) {
-	const { setOpen, disabled } = useComboboxContext();
+	const { setOpen, disabled, readOnly } = useComboboxContext();
 
 	return (
 		<input
@@ -311,6 +321,7 @@ function ComboboxChipsInput({ className, placeholder, onBlur, onFocus, ...props 
 			)}
 			placeholder={placeholder}
 			disabled={disabled}
+			readOnly={readOnly}
 			onFocus={(event) => {
 				setOpen(true);
 				onFocus?.(event);
