@@ -214,13 +214,16 @@ export function renderSsrSubgridHtml(variant: SsrSubgridVariant): string {
 	return `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>${body}</body></html>`;
 }
 
-/** One page holding a form per engine, to see how engines on shared or separate layout themes render together. */
-export function renderSsrFormsOnOnePage(engines: Array<ReturnType<typeof createSsrAcceptanceEngine>>): string {
+/** One page holding a form per engine, each with `themeStyle`, to see how engines on shared or separate layout themes render together. */
+export function renderSsrFormsOnOnePage(
+	engines: Array<ReturnType<typeof createSsrAcceptanceEngine>>,
+	themeStyle?: boolean,
+): string {
 	return renderToStaticMarkup(
 		<>
 			{engines.map((engine, index) => (
 				<FormEngineProvider key={index} engine={engine}>
-					<FormRenderer engine={engine} config={engine.validateForm(THEMED_FORM)} />
+					<FormRenderer engine={engine} config={engine.validateForm(THEMED_FORM)} themeStyle={themeStyle} />
 				</FormEngineProvider>
 			))}
 		</>,

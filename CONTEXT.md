@@ -414,7 +414,8 @@ later layer beats it. Renderers put that id on
 the form, grid and item elements as the single `data-se-theme` attribute and
 emit the stylesheet with each form: both renderers render an identical self-contained copy with
 every form (by design, after the host's stylesheets so its layer order holds, and each form is styled before hydration whatever the render
-order, streaming, caching or removal of the others). `createFormEngine` and `createRadiantFormEngine` take
+order, streaming, caching or removal of the others). `themeStyle={false}` on `FormRenderer` renders none, for a host that
+ships the sheet itself after its order statement. `createFormEngine` and `createRadiantFormEngine` take
 the theme as `layout`, either a compiled theme or inline `{ grid, appearance }`
 options; there are no separate `grid` or `appearance` options. Engines built on
 one compiled theme share its id and stylesheet, so a form embedded in a page

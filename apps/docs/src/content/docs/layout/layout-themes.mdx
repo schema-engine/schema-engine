@@ -140,7 +140,7 @@ const profile = createFormEngine({ elements, layout: theme });
 export const sameTheme = checkout.getLayout() === profile.getLayout(); // true
 ```
 
-Both renderers render the stylesheet with each form, as a `<style>` element (Radiant inside the form, React just before it), so every form comes with an identical, self-contained copy. Every form is styled before hydration, whatever the render order, streaming, caching or removal of the other forms, and the copy comes after your own stylesheets, so the order statement of [Your rules and the theme sheet](/docs/layout/theming#your-rules-and-the-theme-sheet) places its cascade layer. React does not hoist it to the head: a stylesheet React hoists goes to the start of the head, before your order statement. A host that also wants the rules in its own head can serve `engine.getLayout().css` after the stylesheet that holds its order statement, since the first stylesheet to name the layer places it; the forms keep their copies, which hold the same rules.
+Both renderers render the stylesheet with each form, as a `<style>` element (Radiant inside the form, React just before it), so every form comes with an identical, self-contained copy. Every form is styled before hydration, whatever the render order, streaming, caching or removal of the other forms, and the copy comes after your own stylesheets, so the order statement of [Your rules and the theme sheet](/docs/layout/theming#your-rules-and-the-theme-sheet) places its cascade layer. React does not hoist it to the head: a stylesheet React hoists goes to the start of the head, before your order statement. A host that also wants the rules in its own head can serve `engine.getLayout().css` after the stylesheet that holds its order statement, since the first stylesheet to name the layer places it; the forms keep their copies, which hold the same rules. A host that ships the sheet itself sets `themeStyle={false}` on each `FormRenderer`, so the forms render no copy: see [One static stylesheet](#one-static-stylesheet). Otherwise each form renders its own copy.
 
 ### One static stylesheet
 
@@ -165,6 +165,8 @@ export function buildThemeCss(path: string): Promise<void> {
 ```
 
 Call `buildThemeCss('dist/theme.css')` from a build script, link the file once, and import the same `theme` where the elements are made, so they carry `data-se-theme="${theme.id}"`. The id changes when the theme changes, so the file and the markup always agree.
+
+Give each `FormRenderer` `themeStyle={false}` on such a page, in React and in Radiant, so the forms render no inline `<style>` and the page's own sheet, a file or a `<style>` of its own after its `@layer` order statement, is the only one. That serves a Content Security Policy without `'unsafe-inline'` styles, or one that allows only a `<style>` with its nonce. A form without it renders its own copy.
 
 The [themed form example](/docs/examples/theming) builds its engine on one compiled theme, the way the docs do for both renderers.
 

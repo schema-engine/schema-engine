@@ -142,6 +142,14 @@ export interface FormRendererProps<
 	 * `useActiveStep()` throw here, while `useFormWizard().current` reads the active step.
 	 */
 	children?: React.ReactNode;
+	/**
+	 * Whether the form renders its layout theme's stylesheet, `true` by default.
+	 *
+	 * @remarks
+	 * `false` for a page that ships `engine.getLayout().css` itself, after its `@layer` order statement, such as under a
+	 * Content Security Policy without `'unsafe-inline'` styles. Otherwise each form renders its own copy.
+	 */
+	themeStyle?: boolean;
 }
 
 function FormRendererInner<
@@ -163,6 +171,7 @@ function FormRendererInner<
 	className = '',
 	style,
 	layout,
+	themeStyle = true,
 	children,
 }: Omit<FormRendererProps<TElements, TRecipes, TActions, TOutputs, TValues>, 'engine' | 'config'> & {
 	config: NormalizedFormConfig<TOutputs['elements'], TOutputs['recipes'], TOutputs['actions'], TValues>;
@@ -170,7 +179,7 @@ function FormRendererInner<
 }) {
 	return (
 		<>
-			<LayoutThemeStyle themeId={layout.id} css={layout.css} />
+			{themeStyle && <LayoutThemeStyle themeId={layout.id} css={layout.css} />}
 			<FormProvider
 				config={config}
 				defaultValues={defaultValues}

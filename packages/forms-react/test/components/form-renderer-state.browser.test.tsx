@@ -194,4 +194,29 @@ describe('FormRenderer state boundaries', () => {
 		expect(onChange).toHaveBeenCalledTimes(onChangeCalls);
 		expect(action).toHaveBeenCalledTimes(actionCalls);
 	});
+
+	test('switching themeStyle drops the stylesheet and keeps the form, its inputs and what was typed', async () => {
+		const engine = createEngine();
+		const config = engine.defineForm({
+			id: 'theme-style',
+			steps: [
+				{
+					id: 'main',
+					title: 'Main',
+					elements: [{ $type: 'input', id: 'full-name', name: 'fullName', label: 'Full name' }],
+				},
+			],
+		});
+		const page = (themeStyle: boolean) => <FormRenderer engine={engine} config={config} themeStyle={themeStyle} />;
+		const { container, rerender } = render(page(true));
+		const input = screen.getByLabelText('Full name');
+		expect(container.querySelectorAll('style[data-se-theme-css]')).toHaveLength(1);
+		await userEvent.type(input, 'Grace');
+
+		rerender(page(false));
+
+		expect(container.querySelectorAll('style[data-se-theme-css]')).toHaveLength(0);
+		expect(screen.getByLabelText('Full name')).toBe(input);
+		expect(input).toHaveValue('Grace');
+	});
 });

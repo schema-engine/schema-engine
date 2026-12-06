@@ -75,6 +75,7 @@ export function FormRenderer<TValues extends FormValues = FormValues>({
 				onAction={props.onAction}
 				onActionResults={props.onActionResults}
 				navigate={props.navigate}
+				themeStyle={props.themeStyle}
 			>
 				{children}
 			</FormInstance>

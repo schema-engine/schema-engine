@@ -53,4 +53,13 @@ describe('the layout theme in React markup', () => {
 		expect(page).toContain(first.getLayout().css);
 		expect(page).toContain(second.getLayout().css);
 	});
+
+	test('forms with themeStyle false render no stylesheet and keep the theme id', () => {
+		const engine = createSsrAcceptanceEngine({ appearance: [...builtInAxes, tone] });
+		const page = renderSsrFormsOnOnePage([engine, engine], false);
+
+		expect(page).not.toContain('data-se-theme-css');
+		expect(page).not.toContain('<style');
+		expect(page).toContain(`data-se-theme="${engine.getLayout().id}"`);
+	});
 });

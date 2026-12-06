@@ -37,7 +37,7 @@ The token rules (the tokens an axis value sets) sit inside `:where()`, so a clas
 
 ## Your rules and the theme sheet
 
-The renderer renders `theme.css` with each form, as a `<style>` element, and the sheet sits in one cascade layer, `schema-engine`. A rule of yours on the same element wins over the theme's rules when it is unlayered, or in a layer that comes after `schema-engine`, whatever its specificity: a field whose class makes it a flex column stays one, and a button you span with `grid-column: 1 / -1` spans the row.
+The renderer renders `theme.css` with each form, as a `<style>` element (none with `themeStyle={false}`, for a page that ships it itself), and the sheet sits in one cascade layer, `schema-engine`. A rule of yours on the same element wins over the theme's rules when it is unlayered, or in a layer that comes after `schema-engine`, whatever its specificity: a field whose class makes it a flex column stays one, and a button you span with `grid-column: 1 / -1` spans the row.
 
 A layer takes its place in the order where it is first named. The sheet only wraps its rules in `@layer schema-engine { ... }`, and both renderers render it with each form, after your stylesheets, so name the layer in your own order statement, before any other stylesheet:
 

@@ -87,3 +87,5 @@ import { formEngine } from './form-engine';
 const { id, css } = formEngine.getLayout();
 export const head = `<style data-se-theme-css="${id}">${css}</style>`;
 ```
+
+A page that ships the theme's `css` itself, as a file or a `<style>` of its own after its `@layer` order statement, gives each form `themeStyle={false}`, so the form renders no `<style>` of its own: for example under a Content Security Policy without `'unsafe-inline'` styles, or one that puts a nonce on the page's `<style>`. Otherwise each form renders its own copy.
