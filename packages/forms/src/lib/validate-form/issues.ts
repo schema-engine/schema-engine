@@ -83,6 +83,8 @@ export type ConstraintSourceKind = 'rows' | 'list' | 'text' | 'boolean' | 'scala
  *   `not-one-character`, `astral`, `reserved` or `not-regex`.
  * - `forms/extra-payload-key`: an async rule's `extraPayload` key that names what the rule sends itself.
  * - `forms/invalid-pattern`: a `pattern` that is not a regular expression.
+ * - `forms/invalid-time-zone`: a `minDate` or `maxDate` rule's `timeZone` that the runtime does not know as an IANA
+ *   time zone.
  * - `forms/empty-option-value`: a choice option whose `value` is `''`.
  * - `forms/duplicate-option-value`: a choice option whose `value`, as text, an earlier option of the list already has
  *   (`1` and `'1'` collide), at the later option.
@@ -128,6 +130,7 @@ export interface FormConfigIssueParams {
 	'forms/mask-definition': { key: string; reason: MaskDefinitionReason };
 	'forms/extra-payload-key': { key: string };
 	'forms/invalid-pattern': { pattern: string };
+	'forms/invalid-time-zone': { timeZone: string };
 	'forms/empty-option-value': Record<string, never>;
 	'forms/duplicate-option-value': { value: string | number };
 	'forms/schema-failed': Record<string, never>;
