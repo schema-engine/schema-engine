@@ -96,6 +96,7 @@ const flat = engine.defineForm({
 			elements: [
 				{ $type: 'text', name: 'email', rules: [{ $type: 'required' }] },
 				{ $type: 'text', name: 'nickname' },
+				{ $type: 'text', name: 'motto', rules: [{ $type: 'required', severity: 'warning' }] },
 				{ $type: 'count', name: 'age', rules: [{ $type: 'required' }], disabled: true },
 				{ $type: 'choice', name: 'size', options: [{ value: 1, label: 'S' }] },
 				{ $type: 'note', name: 'aside' },
@@ -107,6 +108,7 @@ receives(flat, (values) => {
 	expectTypeOf(values).toEqualTypeOf<{
 		readonly email: string;
 		readonly nickname?: string | null;
+		readonly motto?: string | null;
 		readonly age?: number;
 		readonly size?: string | number | Array<string | number> | null;
 	}>();

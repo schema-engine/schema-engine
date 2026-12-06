@@ -6,6 +6,7 @@ import {
 	createZodSchemaFromRules,
 	generateFormSchema,
 	getValidationRulesForElement,
+	isFieldRequired,
 	createDefaultValidationRegistry,
 	ValidationPresets,
 	PhoneRuleSchema,
@@ -14,6 +15,15 @@ import {
 } from '../../../src/schemas/validation/';
 
 const validationRegistry = createDefaultValidationRegistry();
+
+describe('isFieldRequired', () => {
+	test('counts a blocking required rule, not one that is only a warning', () => {
+		expect(isFieldRequired([{ $type: 'required' }])).toBe(true);
+		expect(isFieldRequired([{ $type: 'required', severity: 'error' }])).toBe(true);
+		expect(isFieldRequired([{ $type: 'required', severity: 'warning' }])).toBe(false);
+		expect(isFieldRequired([{ $type: 'required', severity: 'warning' }, { $type: 'required' }])).toBe(true);
+	});
+});
 
 describe('Validation', () => {
 	describe('ValidationPresets', () => {

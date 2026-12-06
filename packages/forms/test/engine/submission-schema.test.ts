@@ -554,6 +554,18 @@ describe('engine.submissionSchema', () => {
 	});
 });
 
+describe('a required rule that is only a warning', () => {
+	const config = form([{ $type: 'text', name: 'nickname', rules: [{ $type: 'required', severity: 'warning' }] }]);
+
+	test('leaves the key optional, with its empty value, since a warning never refuses a submission', () => {
+		expect(parse(config, {}).issues).toBeUndefined();
+		expect(parse(config, { nickname: '' }).issues).toBeUndefined();
+		expect(
+			engine.submissionSchema(config)['~standard'].jsonSchema.input({ target: 'draft-2020-12' }),
+		).not.toHaveProperty('required');
+	});
+});
+
 describe('the empty values of an optional leaf', () => {
 	const copy = leaf(
 		'copy',

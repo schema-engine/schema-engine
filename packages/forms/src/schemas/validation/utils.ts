@@ -30,8 +30,19 @@ export type ValidatableField = {
 	rules: ReadonlyArray<BaseValidationRule>;
 };
 
-export function isFieldRequired(rules?: ReadonlyArray<{ readonly $type: string }>): boolean {
-	return rules?.some((rule) => rule.$type === 'required') ?? false;
+/**
+ * Whether `rules` hold a blocking `required` rule.
+ *
+ * @remarks
+ * A `required` rule with `severity: 'warning'` is advice: it reports a warning and never refuses a submission, so
+ * it does not make the field required. The submission schema keeps the key optional, a `require` constraint still
+ * adds the blocking rule, format rules read the field as optional, and renderers show no required marker or
+ * `aria-required` for it, since the form submits without a value.
+ */
+export function isFieldRequired(
+	rules?: ReadonlyArray<{ readonly $type: string; readonly severity?: unknown }>,
+): boolean {
+	return rules?.some((rule) => rule.$type === 'required' && rule.severity !== 'warning') ?? false;
 }
 
 /**
