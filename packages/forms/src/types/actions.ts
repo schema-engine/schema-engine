@@ -67,7 +67,7 @@ export interface BuilderActionBaseContext {
 		/**
 		 * Time spent on the current step so far (ms): the time of the dispatch minus `stepStartTime`.
 		 *
-		 * @remarks Optional because it derives from `stepStartTime`, so a context built by hand may leave it out; the runtime always sets it.
+		 * @remarks Optional so a context built by hand (a test of an action) need not set it; the runtime always sets it, and a reader without it can use `Date.now() - stepStartTime`.
 		 */
 		stepTime?: number;
 		/** Total time spent in form (ms) */
