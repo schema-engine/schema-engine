@@ -38,7 +38,7 @@ export const FormSubmitActionSchema = z.object({
 	method: z._default(z.enum(['POST', 'PUT', 'PATCH']), 'POST'),
 	/** Message to show on successful submission */
 	successMessage: z.optional(z.string()),
-	/** Message to show on submission failure */
+	/** Message of a failure the response gives no `error`, `message` or `detail` for (a bare status, a network error). */
 	errorMessage: z.optional(z.string()),
 	/** URL to redirect to after successful submission (supports both full URLs and relative paths) */
 	redirectUrl: z.optional(z.string().check(z.minLength(1, 'Redirect URL cannot be empty'))),
@@ -94,6 +94,8 @@ export function formSubmitPlugin(
 	const handler = async (context: BuilderActionRuntimeContext<FormSubmitAction>) => {
 		const action = context.config;
 		const request = config.request ?? context.fetch;
+		/** The failed response's own message, which outranks the action's `errorMessage`. */
+		let serverMessage: string | undefined;
 
 		try {
 			const transformedData = transformData(
@@ -115,8 +117,8 @@ export function formSubmitPlugin(
 			const response = await request(action.endpoint, requestOptions);
 
 			if (!response.ok) {
-				const message = errorMessageOf(await readResponseData(response));
-				throw new Error(message ?? `HTTP ${response.status}: ${response.statusText}`);
+				serverMessage = errorMessageOf(await readResponseData(response));
+				throw new Error(serverMessage ?? `HTTP ${response.status}: ${response.statusText}`);
 			}
 
 			const responseData = await readResponseData(response);
@@ -138,7 +140,7 @@ export function formSubmitPlugin(
 
 			return {
 				success: false,
-				error: action.errorMessage || err.message,
+				error: serverMessage ?? (action.errorMessage || err.message),
 				cause: error,
 				shouldContinue: false,
 			};

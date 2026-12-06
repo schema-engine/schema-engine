@@ -804,6 +804,26 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		void dispatchTrigger('form_submit_invalid', { invalid }, { context });
 	}
 
+	/**
+	 * The issues `setServerErrors` gave the form itself in this submission, as submission failures with their own `type`,
+	 * `params` and `message`.
+	 *
+	 * @remarks
+	 * A submission clears the server's answers when it starts, so every server issue at {@link FORM_ROOT} is this
+	 * submission's: what the host passed for the form, and the paths it named that the form does not declare. When
+	 * `onSubmit` rejects after giving them, they are why it failed, so a Problem Details `detail` reaches the alert.
+	 */
+	function serverAnswerAboutForm(): readonly FormSubmissionIssue[] {
+		return (container.getSnapshot().errors[FORM_ROOT]?.all ?? [])
+			.filter((issue) => issue.source === 'server')
+			.map(({ type, params, message }) => ({
+				type,
+				source: 'submission',
+				...(params === undefined ? {} : { params }),
+				...(message ? { message } : {}),
+			}));
+	}
+
 	async function submitLastStep(op: Operation): Promise<SubmitOutcome> {
 		host.sync?.();
 		setSubmission({ status: 'validating', failures: NO_FAILURES, submitCount: submission.submitCount });
@@ -891,13 +911,17 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			setSubmission({ status: 'success', failures: NO_FAILURES, submitCount: count });
 		} else if (failure) {
 			logger.error('Form submission failed:', loggableError(failure.error));
+			const answered = failure.phase === 'callback' ? serverAnswerAboutForm() : NO_FAILURES;
 			setSubmission({
 				status: 'error',
-				failures: [
-					submissionIssue(failure.phase === 'callback' ? 'callbackFailed' : 'triggerFailed', {
-						message: errorMessage(failure.error),
-					}),
-				],
+				failures:
+					answered.length > 0
+						? answered
+						: [
+								submissionIssue(failure.phase === 'callback' ? 'callbackFailed' : 'triggerFailed', {
+									message: errorMessage(failure.error),
+								}),
+							],
 				submitCount: count,
 			});
 		} else {

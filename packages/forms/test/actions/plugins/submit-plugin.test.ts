@@ -509,6 +509,33 @@ describe('SubmitPlugin', () => {
 			expect(result).toMatchObject({ success: false, error: 'Email is taken' });
 		});
 
+		test("the server's message outranks the action's errorMessage, which replaces only a failure without one", async () => {
+			const action: FormSubmitAction = { ...submitAction, errorMessage: 'Could not send the form' };
+			const answer = (body: unknown, status: number) =>
+				formSubmitPlugin({
+					request: async () =>
+						new Response(JSON.stringify(body), {
+							status,
+							headers: { 'content-type': 'application/problem+json' },
+						}),
+				}).execute(createMockBuilderContext(action, { formData: {} }));
+			const offline = formSubmitPlugin({
+				request: async () => {
+					throw new TypeError('Failed to fetch');
+				},
+			}).execute(createMockBuilderContext(action, { formData: {} }));
+
+			expect(await answer({ status: 429, detail: 'Too many tries, wait a minute' }, 429)).toMatchObject({
+				success: false,
+				error: 'Too many tries, wait a minute',
+			});
+			expect(await answer({ title: 'Internal Server Error', status: 500 }, 500)).toMatchObject({
+				success: false,
+				error: 'Could not send the form',
+			});
+			expect(await offline).toMatchObject({ success: false, error: 'Could not send the form' });
+		});
+
 		test('a Problem Details error with only a title fails with the status', async () => {
 			const { result } = await submitWith(
 				new Response(JSON.stringify({ title: 'Conflict', status: 409 }), {
