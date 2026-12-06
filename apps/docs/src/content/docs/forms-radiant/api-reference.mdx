@@ -33,19 +33,20 @@ It takes the options of `createFormEngine` and returns the same engine type. It 
 
 A view that renders a form with Radiant elements. It validates the config with the engine, so a plain config object or a normalized one both work.
 
-| Prop               | Meaning                                                                                                                                               |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `engine`           | The form engine. A form that only renders on the client passes it here. See [Server rendering](/docs/forms-radiant/server-rendering) for the rest     |
-| `config`           | A form config, or the result of `engine.defineForm` or `engine.validateForm`                                                                          |
-| `defaultValues`    | Values the form starts from, typed from the config                                                                                                    |
-| `onSubmit`         | Called with the values that passed validation, and `{ setServerErrors, fetch }`. Typed from the config                                                |
-| `onChange`         | Called with the form's values when they change, never for a touch or an error                                                                         |
-| `onAction`         | Called with each submit action that succeeded. Typed by the engine's actions                                                                          |
-| `onActionResults`  | Called with the results of every trigger that ran actions, as in React. The same results reach the `se-action-results` event                          |
-| `navigate`         | Takes the page to the `redirectUrl` a submit action set, once the whole submission succeeded. `location.assign` by default; it replaces a native post |
-| `formatIssue`      | Words an issue for this renderer's forms. It wins over the engine's                                                                                   |
-| `action`, `method` | A native post target. A form with them and no `onSubmit` posts natively after validation passes                                                       |
-| `class`, `style`   | Styling for the host element                                                                                                                          |
+| Prop               | Meaning                                                                                                                                                                                                             |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `engine`           | The form engine. A form that only renders on the client passes it here. See [Server rendering](/docs/forms-radiant/server-rendering) for the rest                                                                   |
+| `config`           | A form config, or the result of `engine.defineForm` or `engine.validateForm`                                                                                                                                        |
+| `defaultValues`    | Values the form starts from, typed from the config                                                                                                                                                                  |
+| `snapshot`         | The values and row ids of a container that rendered the form elsewhere, which the form renders and starts from. See [Render what a visitor typed](/docs/forms-radiant/server-rendering#render-what-a-visitor-typed) |
+| `onSubmit`         | Called with the values that passed validation, and `{ setServerErrors, fetch }`. Typed from the config                                                                                                              |
+| `onChange`         | Called with the form's values when they change, never for a touch or an error                                                                                                                                       |
+| `onAction`         | Called with each submit action that succeeded. Typed by the engine's actions                                                                                                                                        |
+| `onActionResults`  | Called with the results of every trigger that ran actions, as in React. The same results reach the `se-action-results` event                                                                                        |
+| `navigate`         | Takes the page to the `redirectUrl` a submit action set, once the whole submission succeeded. `location.assign` by default; it replaces a native post                                                               |
+| `formatIssue`      | Words an issue for this renderer's forms. It wins over the engine's                                                                                                                                                 |
+| `action`, `method` | A native post target. A form with them and no `onSubmit` posts natively after validation passes                                                                                                                     |
+| `class`, `style`   | Styling for the host element                                                                                                                                                                                        |
 
 ### Events
 

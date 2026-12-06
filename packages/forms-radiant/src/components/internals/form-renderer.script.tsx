@@ -1,7 +1,7 @@
 import { customElement, onUpdated, prop, RadiantElement, registerSsrPreparationCallback } from '@ecopages/radiant';
 import { provideContext, type ContextProvider } from '@ecopages/radiant/context';
 import type { JSX_PROPS, JsxRenderable } from '@ecopages/jsx';
-import type { FormIssueFormatter } from '@schema-engine/forms/state-container';
+import type { FormIssueFormatter, FormStateHydration } from '@schema-engine/forms/state-container';
 import type {
 	FormEngineRuntime as FormEngine,
 	DefaultValuesOf,
@@ -31,6 +31,12 @@ export interface FormRendererProps<TValues extends FormValues = FormValues> {
 		| (FormValues extends TValues ? FormConfig : never);
 	/** Values the form starts from, over the defaults of its fields. */
 	defaultValues?: DefaultValuesOf<NoInfer<TValues>>;
+	/**
+	 * The snapshot of a container that rendered the form elsewhere, such as the values a visitor typed before the server rendered the form again: the form renders and starts from its values and row ids.
+	 *
+	 * @remarks Pass the same snapshot and `defaultValues` to every render of the form: `defaultValues` stay what the form started from and what `reset` restores, so the fields that differ from them are dirty. `toHydration(container.getServerSnapshot())` is one. Only the first form starts from it: a new config or engine starts a fresh form from `defaultValues`.
+	 */
+	snapshot?: FormStateHydration;
 	/** Native destination of the form: with no `onSubmit` the form posts to `action` with `method` once its actions succeed. */
 	action?: string;
 	method?: string;

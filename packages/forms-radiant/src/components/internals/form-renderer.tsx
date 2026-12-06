@@ -67,6 +67,7 @@ export function FormRenderer<TValues extends FormValues = FormValues>({
 				config={config}
 				engine={resolvedEngine}
 				defaultValues={props.defaultValues}
+				snapshot={props.snapshot}
 				action={props.action}
 				method={props.method}
 				onSubmit={props.onSubmit}
