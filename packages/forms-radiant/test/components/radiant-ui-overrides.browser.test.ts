@@ -26,14 +26,14 @@ async function mount(elements: FormConfigView['steps'][number]['elements']) {
 	host.style.width = '800px';
 	document.body.append(host);
 	const root = createRoot(host);
-	const config = engine.validateForm({ id: 'overrides', steps: [{ id: 'main', title: 'Main', elements }] });
-	root.render(FormRenderer({ config, engine }));
-	const form = new FormController(host.querySelector('rui-form')!);
-	await expect.poll(() => form.container).toBeTruthy();
 	cleanup = () => {
 		root.unmount();
 		host.remove();
 	};
+	const config = engine.validateForm({ id: 'overrides', steps: [{ id: 'main', title: 'Main', elements }] });
+	root.render(FormRenderer({ config, engine }));
+	const form = new FormController(host.querySelector('rui-form')!);
+	await expect.poll(() => form.container).toBeTruthy();
 	return host;
 }
 

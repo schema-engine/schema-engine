@@ -140,11 +140,11 @@ const profile = createFormEngine({ elements, layout: theme });
 export const sameTheme = checkout.getLayout() === profile.getLayout(); // true
 ```
 
-Both renderers render the stylesheet with each form, as a `<style>` element (Radiant inside the form, React just before it), so every form comes with an identical, self-contained copy. Every form is styled before hydration, whatever the render order, streaming, caching or removal of the other forms, and the copy comes after your own stylesheets, so the order statement of [Your rules and the theme sheet](/docs/layout/theming#your-rules-and-the-theme-sheet) places its cascade layer. React does not hoist it to the head: a stylesheet React hoists goes to the start of the head, before your order statement. A host that also wants the rules in its own head can serve `engine.getLayout().css`; the forms keep their copies, which hold the same rules.
+Both renderers render the stylesheet with each form, as a `<style>` element (Radiant inside the form, React just before it), so every form comes with an identical, self-contained copy. Every form is styled before hydration, whatever the render order, streaming, caching or removal of the other forms, and the copy comes after your own stylesheets, so the order statement of [Your rules and the theme sheet](/docs/layout/theming#your-rules-and-the-theme-sheet) places its cascade layer. React does not hoist it to the head: a stylesheet React hoists goes to the start of the head, before your order statement. A host that also wants the rules in its own head can serve `engine.getLayout().css` after the stylesheet that holds its order statement, since the first stylesheet to name the layer places it; the forms keep their copies, which hold the same rules.
 
 ### One static stylesheet
 
-A page of many cards, or a host that cannot rely on each form carrying its copy, can write the theme's stylesheet to a file at build time and link it once. `theme.css` is already the whole sheet: grid, axis tokens and token overrides, each rule scoped by the theme's id, so there is no selector to write by hand.
+A page of many cards, or a host that cannot rely on each form carrying its copy, can write the theme's stylesheet to a file at build time and link it once, after the stylesheet that holds its `@layer` order statement. `theme.css` is already the whole sheet: grid, axis tokens and token overrides, each rule scoped by the theme's id, so there is no selector to write by hand.
 
 ```ts title="theme.ts"
 import { createLayoutTheme } from '@schema-engine/layout';
@@ -314,7 +314,7 @@ Every grid and item carries `data-se-theme`, so a form of theme B rendered insid
 The whole sheet sits in the theme's cascade layer ([Your rules and the theme sheet](/docs/layout/theming#your-rules-and-the-theme-sheet)), so a rule of yours that is unlayered, or in a layer listed after it, wins over the grid, item and token rules alike. Two limits follow from the cascade:
 
 - Tokens are custom properties, so they inherit. A pick made outside the embedded form still reaches it, on an axis the form does not pick, until the form picks a value that declares those tokens. A value that sets a token to `initial` (the built-in `size.default`) hands it back to the component.
-- A theme re-entered below another theme (A inside B inside A) is exact in a browser with `@scope`, which is Baseline since late 2025. A browser without it ignores that part and is right for every other nesting. In a browser with `@scope`, scope proximity outranks source order, so a zero-specificity rule such as `:where(.x)` in a layer listed before the theme's loses to a token rule on the same element. An unlayered rule, a rule in a later layer, or a class with any specificity still wins.
+- A theme re-entered below another theme (A inside B inside A) is exact in a browser with `@scope`, which is Baseline since late 2025. A browser without it ignores that part and is right for every other nesting. Scope proximity outranks source order only within one layer, so in a browser with `@scope` a zero-specificity rule such as `:where(.x)` in the theme's own layer loses to a token rule on the same element. A rule of yours that is unlayered, or in a later layer, wins whatever its specificity.
 
 ## A hand-built host
 

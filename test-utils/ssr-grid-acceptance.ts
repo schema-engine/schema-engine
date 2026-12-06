@@ -143,12 +143,20 @@ export function expectOneThemeOneStylesheet(html: string, layout: LayoutThemeLik
  * stays styled whatever the render order, streaming, caching or removal of the other forms.
  *
  * @param html The page holding both forms.
+ *
+ * @remarks
+ * React renders the copy just before its form and Radiant inside it, so a copy right before a form counts as that
+ * form's.
  */
 export function expectSharedLayoutTheme(html: string, layout: LayoutThemeLike): void {
 	expect(new Set(themeIds(html))).toEqual(new Set([layout.id]));
-	const forms = formChunks(html);
+	const sheetBeforeForm = new RegExp(
+		`(${themeStylesheetOpening(layout)}[\\s\\S]*?</style>)(<(?:form|rui-form)\\b[^>]*>)`,
+		'g',
+	);
+	const forms = formChunks(html.replace(sheetBeforeForm, '$2$1'));
 	expect(forms.length).toBeGreaterThan(1);
-	expect(themeStylesheets(html, layout)).toEqual(forms.map(() => layout.css));
+	for (const form of forms) expect(themeStylesheets(form, layout)).toEqual([layout.css]);
 }
 
 async function waitForFrameLayout(): Promise<void> {
