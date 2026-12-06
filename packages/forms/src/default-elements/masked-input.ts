@@ -88,7 +88,9 @@ export const maskedInputFieldExample: MaskedInputFieldConfig = {
  *
  * @remarks
  * A value that leaves a slot empty, or does not fit the mask, is refused with the issue `{ message, params: { mask } }`,
- * so the same schema refuses it on the field and in the submission schema a server parses with.
+ * so the same schema refuses it on the field and in the submission schema a server parses with. The field's
+ * `valueMismatch` keeps only `params`: the English `message` is for a server's log, and the form's formatter words the
+ * field's issue.
  */
 export const maskedInputFieldValue = (
 	config: Pick<MaskedInputFieldConfig, 'mask' | 'definitions' | 'unmask'>,

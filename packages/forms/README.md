@@ -55,7 +55,7 @@ const result = engine.safeValidateForm({
 | `@schema-engine/forms/agent-tool`       | Offers a form to a browser agent as a WebMCP tool (experimental)                      |
 | `@schema-engine/forms/testing`          | A conformance suite for a form state container, for any test runner                   |
 
-The `masked-input` contract requires a fixed-width pattern with at least one slot. Custom slot keys are single Basic Multilingual Plane characters. Its value declaration accepts only a value that fills the mask, so a half-filled value is a field error and `submissionSchema` refuses it on a server. See [Masked input pattern](https://schema-engine.com/docs/forms/api-reference#masked-input-pattern).
+The `masked-input` contract requires a fixed-width pattern with at least one slot. Custom slot keys are single Basic Multilingual Plane characters. Its value declaration accepts only a value that fills the mask, so a half-filled value is a field error and `submissionSchema` refuses it on a server. `fitsMask` from `@schema-engine/forms/default-elements` is that check on its own. See [Masked input pattern](https://schema-engine.com/docs/forms/api-reference#masked-input-pattern).
 
 The `drop-zone` value is `File[]`, for a native multipart post: `formDataEntries` sends each file as a `Blob` entry. It does not survive a JSON body (a `File` serializes to `{}`) or a hydration from `toHydration`, and the JSON Schema of `submissionSchema` describes each file as `{}`, so a server cannot validate the files from it. To upload each file first and submit references instead, see [Upload files before submitting](https://schema-engine.com/docs/forms/engine#upload-files-before-submitting).
 

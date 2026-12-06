@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { createRoot } from '@ecopages/jsx/client';
+import type { FormIssueFormatter } from '@schema-engine/forms/state-container';
 import { FormRenderer } from '@/components/internals/form-renderer';
 import { createRadiantFormEngine } from '@/registries/builder-registry';
 import { schemaFormRegistrations } from '@/registrations';
@@ -8,7 +9,11 @@ import { schemaFormRegistrations } from '@/registrations';
 afterEach(() => document.body.replaceChildren());
 
 const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
-const MESSAGE = 'Enter the whole value, in the format 00/00';
+const MESSAGE = 'Vollständig ausfüllen: 00/00';
+
+/** A host's catalog entry for the value schema's issue, which carries no message of its own to win over it. */
+const formatIssue: FormIssueFormatter = (issue) =>
+	issue.type === 'valueMismatch' ? `Vollständig ausfüllen: ${String(issue.params?.mask)}` : '';
 
 async function mount(validationMode: 'onBlur' | 'onSubmit') {
 	const host = document.createElement('div');
@@ -25,7 +30,7 @@ async function mount(validationMode: 'onBlur' | 'onSubmit') {
 			},
 		],
 	});
-	createRoot(host).render(FormRenderer({ config, engine, onSubmit }));
+	createRoot(host).render(FormRenderer({ config, engine, onSubmit, formatIssue }));
 	await expect.poll(() => host.querySelector('se-masked-input input')).toBeTruthy();
 	return { host, onSubmit, input: host.querySelector<HTMLInputElement>('se-masked-input input')! };
 }
@@ -37,7 +42,7 @@ const describedError = (input: HTMLInputElement): string | undefined =>
 		.map((id) => document.getElementById(id)?.textContent)
 		.find((text) => text === MESSAGE);
 
-test('a half-filled masked input shows the contract error and aria-invalid once it is left', async () => {
+test("a half-filled masked input shows the formatter's text for the contract error and aria-invalid once it is left", async () => {
 	const { input } = await mount('onBlur');
 
 	await userEvent.type(input, '12');

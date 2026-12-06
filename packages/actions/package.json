@@ -36,7 +36,8 @@
 	},
 	"files": [
 		"/dist/*",
-		"/skill"
+		"/skill",
+		"/CHANGELOG.md"
 	],
 	"scripts": {
 		"build:lib": "pnpm clean && pnpm build:files && pnpm build:types",

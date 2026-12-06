@@ -286,9 +286,11 @@ const VALUE_MISMATCH = 'valueMismatch';
  *
  * @remarks
  * It runs on the value as the submission schema does: an unset value (absent, `''` or `null`) skips it unless the
- * field is required. The issue is `{ type: 'valueMismatch', message, params? }` from the first issue the schema
- * reports, as a rule reports one issue: `message` is the contract's own text, and a `params` record on that issue (a
- * Zod refinement's) is kept for the issue formatter. An element no engine normalized carries no value schema.
+ * field is required. The issue is `{ type: 'valueMismatch', params? }` from the first issue the schema reports, as a
+ * rule reports one issue: a `params` record on that issue (a Zod refinement's) is kept for the issue formatter. It
+ * carries no `message`: the schema's text is the schema library's or the contract's, in one language and in no
+ * author's words, so the form's formatter words the issue by `type` and `params`. An element no engine normalized
+ * carries no value schema.
  */
 async function checkValueSchema(
 	element: ValidationElement,
@@ -306,7 +308,6 @@ async function checkValueSchema(
 		return Object.freeze({
 			type: VALUE_MISMATCH,
 			...(isPlainObject(params) ? { params: frozenCopy(params) } : {}),
-			...(first?.message ? { message: first.message } : {}),
 			severity: 'error' as const,
 		});
 	} catch (cause) {
