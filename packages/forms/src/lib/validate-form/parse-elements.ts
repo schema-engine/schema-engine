@@ -13,7 +13,7 @@ import {
 } from '../element-children.js';
 import { resolveAppearance, withAppearance, type AppearanceScope } from '../resolve-appearance.js';
 import { areaPlacementIssue, namedPlacementIssue, spanIssue, subgridIssue, type PlacedElement } from './grid-checks.js';
-import { childPath, codedIssue, issueAt, type FormValidationIssue, type Path } from './issues.js';
+import { childPath, codedIssue, type FormValidationIssue, type Path } from './issues.js';
 import type { ValidateFormOptions } from './options.js';
 import { fromSchemaIssues, schemaIssuePath } from './schema-issues.js';
 import { containerKindOf } from '../container-kind-of.js';
@@ -239,7 +239,7 @@ function gridIssue(
 	config: FormTaggedConfig,
 	nested: boolean,
 	registration: AnyElementRegistration,
-): { message: string; path: Path } | undefined {
+): FormValidationIssue | undefined {
 	return (
 		namedPlacementIssue(config) ??
 		areaPlacementIssue(config, nested) ??
@@ -308,7 +308,7 @@ function checkElementNode(
 	if (bounds) issues.push(bounds);
 
 	const grid = gridIssue(config, nested, node.registration);
-	if (grid) issues.push(issueAt([...path, ...grid.path], grid.message));
+	if (grid) issues.push({ ...grid, path: [...path, ...grid.path] });
 
 	const authoredAppearance =
 		typeof authored === 'object' && authored !== null && 'appearance' in authored ? authored.appearance : undefined;

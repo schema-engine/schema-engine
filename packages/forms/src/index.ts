@@ -99,6 +99,8 @@ export type {
 	FormConfigIssue,
 	FormConfigIssueCode,
 	FormConfigIssueParams,
+	MaskDefinitionReason,
+	MaskPatternProblemParams,
 	FormValidationIssue,
 	FormValidationResult,
 } from './lib/validate-form/issues.js';

@@ -107,7 +107,7 @@ describe('recipe slot schemas from any Standard Schema library', () => {
 		});
 		const schema: StandardSchemaV1 = spec.schema;
 
-		expect(schema['~standard'].validate('nope')).toEqual({
+		expect(schema['~standard'].validate('nope')).toMatchObject({
 			issues: [{ message: 'Expected a view object.', path: [] }],
 		});
 

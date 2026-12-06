@@ -193,7 +193,7 @@ type FormValidationIssue = {
 type FormValidationResult<T> = { success: true; data: T } | { success: false; issues: FormValidationIssue[] };
 ```
 
-On a schema issue, `params` holds the details its code reports and only those that are set: `values`, `expected`, `received`, `origin`, `minimum`, `maximum`, `inclusive`, `format`, `pattern` and `keys`. On an issue forms finds itself it holds the offending data, typed per code by `FormConfigIssueParams`, and `FormConfigIssue` narrows an issue by its `code` ([the codes](/docs/forms/engine#form-configuration-errors)). `error.issues` on a `FormValidationError` has the same shape. See
+On a schema issue, `params` holds the details its code reports and only those that are set: `values`, `expected`, `received`, `origin`, `minimum`, `maximum`, `inclusive`, `format`, `pattern` and `keys`. On an issue forms or layout finds itself it holds the offending data, typed per code by `FormConfigIssueParams` or layout's `LayoutIssueParams`, and `FormConfigIssue` narrows an issue by its `code` ([the codes](/docs/forms/engine#form-configuration-errors)). `error.issues` on a `FormValidationError` has the same shape. See
 [Form configuration errors](/docs/forms/engine#form-configuration-errors)
 for the paths and a copy-pasteable example.
 

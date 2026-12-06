@@ -6,7 +6,7 @@ Domain-neutral layout: the grid, the appearance axes and the theme that compiles
 
 `createLayoutTheme({ grid, appearance, tokens }, { reservedNames? })` compiles the grid vocabulary and the appearance axes once into a frozen theme: `id` (the value of `data-se-theme`), `css` (one stylesheet scoped by `[data-se-theme="<id>"]`), `grid`, `axes` (axis name to its values) and `appearance` (the axes as a read-only registry). Options that describe the same theme give the same id, so two engines built from equal options share a stylesheet; pass one compiled theme to several consumers to make them carry the same `data-se-theme`. `getDefaultLayoutTheme()` is the shared default and `isLayoutTheme(value)` tells a theme from options for one.
 
-An engine takes either one as its `layout` (`LayoutInput`). `createLayoutTheme` refuses an axis named in `reservedNames`; a theme compiled elsewhere skips that check, so an engine runs `assertAxesNotReserved(theme, reservedNames)` on a theme it is given, which throws the same way. Every layout check returns `LayoutIssue`s, `{ message, path }`, with the path relative to the thing checked.
+An engine takes either one as its `layout` (`LayoutInput`). `createLayoutTheme` refuses an axis named in `reservedNames`; a theme compiled elsewhere skips that check, so an engine runs `assertAxesNotReserved(theme, reservedNames)` on a theme it is given, which throws the same way. Every layout check returns `LayoutIssue`s, `{ message, path, code, params }`, with the path relative to the thing checked and a stable `layout/` code (`LayoutIssueCode`) whose `params` (`LayoutIssueParams`) hold the offending data, so a host words the issue without the English message.
 
 ```ts title="layout/theme.ts"
 import {

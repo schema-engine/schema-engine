@@ -5,7 +5,7 @@ import {
 	type RegistrationMetadata,
 } from '@schema-engine/registry';
 import * as z from 'zod/mini';
-import type { LayoutIssue } from './layout-issue.js';
+import { layoutIssue, type LayoutIssue } from './layout-issue.js';
 import type { LayoutTheme, LayoutThemeCompilerOptions } from './layout-theme.js';
 
 /**
@@ -540,34 +540,62 @@ export function checkAppearance(
 	if (authored === undefined) return { issues, appearance };
 	if (!isRecord(authored)) {
 		return {
-			issues: [{ path: ['appearance'], message: 'Expected an object of axis names to values.' }],
+			issues: [
+				layoutIssue(
+					['appearance'],
+					'Expected an object of axis names to values.',
+					'layout/appearance-not-object',
+					{},
+				),
+			],
 			appearance,
 		};
 	}
-	const declared = Object.keys(options.axes).join(', ');
+	const declared = Object.keys(options.axes);
 	for (const [axis, value] of Object.entries(authored)) {
 		const values = Object.hasOwn(options.axes, axis) ? options.axes[axis] : undefined;
 		if (!values) {
-			issues.push({ path: ['appearance', axis], message: `Unknown axis '${axis}'. Declared axes: ${declared}.` });
+			issues.push(
+				layoutIssue(
+					['appearance', axis],
+					`Unknown axis '${axis}'. Declared axes: ${declared.join(', ')}.`,
+					'layout/unknown-axis',
+					{ axis, declared },
+				),
+			);
 			continue;
 		}
 		if (options.supported !== undefined && !options.supported.includes(axis)) {
 			const supported = options.supported.length > 0 ? options.supported.join(', ') : '(none)';
-			issues.push({
-				path: ['appearance', axis],
-				message: `${options.subject} does not support the axis '${axis}'. Supported axes: ${supported}.`,
-			});
+			issues.push(
+				layoutIssue(
+					['appearance', axis],
+					`${options.subject} does not support the axis '${axis}'. Supported axes: ${supported}.`,
+					'layout/unsupported-axis',
+					{ axis, supported: [...options.supported] },
+				),
+			);
 			continue;
 		}
 		if (typeof value !== 'string') {
-			issues.push({ path: ['appearance', axis], message: `Expected one of ${values.join(', ')}.` });
+			issues.push(
+				layoutIssue(['appearance', axis], `Expected one of ${values.join(', ')}.`, 'layout/axis-value', {
+					axis,
+					value,
+					values,
+				}),
+			);
 			continue;
 		}
 		if (!values.includes(value)) {
-			issues.push({
-				path: ['appearance', axis],
-				message: `'${value}' is not a value of '${axis}'. Allowed: ${values.join(', ')}.`,
-			});
+			issues.push(
+				layoutIssue(
+					['appearance', axis],
+					`'${value}' is not a value of '${axis}'. Allowed: ${values.join(', ')}.`,
+					'layout/axis-value',
+					{ axis, value, values },
+				),
+			);
 			continue;
 		}
 		appearance[axis] = value;

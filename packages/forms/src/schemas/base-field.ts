@@ -3,6 +3,7 @@ import { HtmlAttributesSchema } from './html-attributes.js';
 import { AppearanceConfigSchema, ElementGridConfigSchema } from '@schema-engine/layout';
 import { BaseValidationRuleSchema } from './validation/index.js';
 import type { DeepReadonly } from '../lib/deep-readonly.js';
+import { refinementParams } from '../lib/validate-form/issues.js';
 
 /**
  * Inline style: CSS custom properties only, keyed `--name`, with string or number values.
@@ -25,6 +26,7 @@ export const RendererStyleSchema = z.record(z.string(), z.union([z.string(), z.n
 					input: style,
 					path: [key],
 					message: `style accepts CSS custom properties only: '${key}' must start with '--'.`,
+					params: refinementParams('forms/style-key', { key }),
 				});
 			} else if (key.length === 2) {
 				ctx.addIssue({
@@ -32,6 +34,7 @@ export const RendererStyleSchema = z.record(z.string(), z.union([z.string(), z.n
 					input: style,
 					path: [key],
 					message: `style accepts CSS custom properties only: the name after '--' must not be empty.`,
+					params: refinementParams('forms/style-key', { key }),
 				});
 			}
 			if (typeof value === 'string' && /[;{}]/.test(value)) {
@@ -40,6 +43,7 @@ export const RendererStyleSchema = z.record(z.string(), z.union([z.string(), z.n
 					input: style,
 					path: [key],
 					message: `style '${key}' must be a single value: it cannot contain ';', '{' or '}', which would start another declaration.`,
+					params: refinementParams('forms/style-value', { key, value }),
 				});
 			}
 		}

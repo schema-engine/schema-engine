@@ -1,6 +1,7 @@
 import * as z from 'zod/mini';
 import { BaseFieldSchema } from '../schemas/base-field.js';
 import { defineInputContract } from './define-contract.js';
+import { refinementParams } from '../lib/validate-form/issues.js';
 import { maskDefinitionProblem, maskPatternProblem } from './mask-pattern.js';
 
 export const MaskedInputFieldExtensionSchema = z.object({
@@ -37,7 +38,14 @@ export const MaskedInputFieldSchema = z
 			const definitions = config.definitions ?? {};
 			const problem = maskPatternProblem(config.mask, definitions);
 			if (problem) {
-				ctx.addIssue({ code: 'custom', input: config.mask, path: ['mask'], message: `mask ${problem}` });
+				const { message, ...reason } = problem;
+				ctx.addIssue({
+					code: 'custom',
+					input: config.mask,
+					path: ['mask'],
+					message: `mask ${message}`,
+					params: refinementParams('forms/mask-pattern', { ...reason, mask: config.mask }),
+				});
 			}
 			for (const [key, source] of Object.entries(definitions)) {
 				const definitionProblem = maskDefinitionProblem(key, source);
@@ -46,7 +54,8 @@ export const MaskedInputFieldSchema = z
 						code: 'custom',
 						input: source,
 						path: ['definitions', key],
-						message: definitionProblem,
+						message: definitionProblem.message,
+						params: refinementParams('forms/mask-definition', { key, reason: definitionProblem.reason }),
 					});
 				}
 			}

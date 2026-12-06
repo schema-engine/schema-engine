@@ -1,4 +1,5 @@
 import * as z from 'zod/mini';
+import { refinementParams } from '../lib/validate-form/issues.js';
 
 export const RESERVED_HTML_ATTRIBUTE_KEYS = new Set([
 	'$type',
@@ -24,23 +25,23 @@ export const RESERVED_HTML_ATTRIBUTE_KEYS = new Set([
 
 export const HtmlAttributeValueSchema = z.union([z.string(), z.number(), z.boolean()]);
 
-function htmlAttributesAreAllowed(record: Record<string, unknown>): boolean {
-	for (const key of Object.keys(record)) {
-		if (RESERVED_HTML_ATTRIBUTE_KEYS.has(key)) {
-			return false;
-		}
-		if (/^on[a-z]/i.test(key)) {
-			return false;
-		}
-	}
-	return true;
+/** The keys of `record` that are reserved control props or event handlers. */
+function disallowedHtmlAttributes(record: Record<string, unknown>): string[] {
+	return Object.keys(record).filter((key) => RESERVED_HTML_ATTRIBUTE_KEYS.has(key) || /^on[a-z]/i.test(key));
 }
 
 export const HtmlAttributesSchema = z
 	.record(z.string(), z.optional(HtmlAttributeValueSchema))
 	.check(
-		z.refine(htmlAttributesAreAllowed, {
-			message: 'htmlAttributes cannot contain reserved control props or event handlers',
+		z.superRefine((record, ctx) => {
+			const keys = disallowedHtmlAttributes(record);
+			if (keys.length === 0) return;
+			ctx.addIssue({
+				code: 'custom',
+				input: record,
+				message: 'htmlAttributes cannot contain reserved control props or event handlers',
+				params: refinementParams('forms/html-attributes', { keys }),
+			});
 		}),
 	)
 	.check(z.describe('Extra attributes forwarded to the focusable control (for example data-testid)'));
