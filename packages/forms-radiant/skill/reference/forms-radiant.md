@@ -47,7 +47,7 @@ Save your copy as `bind-engine.browser.test.ts`.
 
 ## What the elements do
 
-- `se-form-instance` creates the form's runtime and container from the normalized config, the engine and the defaults, mounts the runtime on connect and unmounts it on disconnect. A new config, engine or `defaultValues` is a new container; moving the instance keeps it. It keeps only what an element can do: focus, syncing the controls, the native submit with its CSRF field and the `se-action-*` events.
+- `se-form-instance` creates the form's runtime and container from the normalized config, the engine, the defaults and, for its first form, the snapshot it was given (the server's, or the `snapshot` of `FormRenderer`), mounts the runtime on connect and unmounts it on disconnect. A new config, engine or `defaultValues` is a new container; moving the instance keeps it. It keeps only what an element can do: focus, syncing the controls, the native submit with its CSRF field and the `se-action-*` events.
 - `rui-form` is the control bridge. The instance hands it the container with `connect`; it sends each control's value and native validity into the container through `setValue`, `focus` and `blur` (one of each per visit to a field, `focus` marked `source: 'program'` when the form moved it) and `reportNative`, presents the container's errors and warnings, and owns the submit event and `FormData`. Controls inside a `rui-field` dispatch native `input` and `change` events, which the bridge reads.
 - `se-field` (`FormField`) is the field host: it follows the container's `disabled` and `required` for its path.
 

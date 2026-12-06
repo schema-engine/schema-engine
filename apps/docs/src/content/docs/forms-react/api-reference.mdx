@@ -54,6 +54,12 @@ given: the inferred type of `engine.defineForm` with a literal config, the outpu
 `engine.validateForm(json, { values })`, else `FormValues`. `onChange`, `useWatch` and live reads stay `FormValues`.
 See [Submitted values](/docs/forms/form-state#submitted-values).
 
+`snapshot` starts the form from the values and row ids of a container that rendered it elsewhere, such as what a
+visitor typed before the server rendered the form again (`toHydration(container.getServerSnapshot())` from
+`@schema-engine/forms/state-container`). Pass the same `snapshot` and `defaultValues` to the server render and to the
+client that hydrates it: the markup matches, rows keep their ids, and `defaultValues` stay what `reset` restores, so
+the fields the visitor changed are dirty. Both are read when the form starts.
+
 `FormRenderer` validates the config once at the form boundary and renders the
 resulting `NormalizedFormConfig`. Field renderers do not re-parse registration
 schemas. The selected recipe's blocks read a `ViewModel` (through `useViewContext()`) containing form metadata,

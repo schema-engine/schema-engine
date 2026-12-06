@@ -24,17 +24,18 @@ export { FormInstanceElement };
  *
  * @remarks
  * Computed only on the server (`isServer`, since Radiant's light-DOM shim defines `document` there): a client render builds its container in `se-form-instance` and
- * reads the serialized payload once, so it makes none here. The server builds one container per render and
+ * reads the serialized payload once, so it makes none here, and hands the element the application's `snapshot` as it is. The server builds one container per render, from `snapshot` when there is one, and
  * takes its row ids for the arrays and its snapshot for the payload.
  */
-function serverHydration(
+function hydrationOf(
 	config: NormalizedFormConfig,
 	engine: CoreFormEngine,
 	defaults: Record<string, unknown>,
+	snapshot: FormStateHydration | undefined,
 ): FormStateHydration | undefined {
-	if (!isServer) return undefined;
+	if (!isServer) return snapshot;
 	return toHydration(
-		createFormStateContainer({ config, registry: engine.validations, defaults }).getServerSnapshot(),
+		createFormStateContainer({ config, registry: engine.validations, defaults, snapshot }).getServerSnapshot(),
 	);
 }
 
@@ -50,12 +51,15 @@ function serverHydration(
  * through `ref` and {@link feedInstanceCallbacks}, not through properties: it has none for an application to assign, and
  * a form rendered on the server has no callback until the application renders it with one. The server's snapshot of the form
  * (`hydration`) is serialized with the instance, and the rows it renders carry its row ids,
- * so the client starts from the state the server rendered.
+ * so the client starts from the state the server rendered. A `snapshot`, such as the values a visitor typed before the
+ * server rendered the form again, is what the form renders and starts from, on the server and on the client; the same
+ * `defaultValues` still say what the form started from, and what `reset` restores.
  */
 export function FormInstance<TValues extends FormValues = FormValues>({
 	config,
 	engine,
 	defaultValues,
+	snapshot,
 	onSubmit,
 	action,
 	method,
@@ -68,6 +72,7 @@ export function FormInstance<TValues extends FormValues = FormValues>({
 	config: NormalizedFormConfig<Record<string, unknown>, Record<string, unknown>, Record<string, unknown>, TValues>;
 	engine: CoreFormEngine;
 	defaultValues?: DefaultValuesOf<TValues>;
+	snapshot?: FormStateHydration;
 	onSubmit?: (data: TValues, context: FormSubmitContext) => void | Promise<void>;
 	action?: string;
 	method?: string;
@@ -78,7 +83,7 @@ export function FormInstance<TValues extends FormValues = FormValues>({
 	children?: JsxRenderable;
 }): JsxRenderable {
 	const initialValues = collectStartValues(engine, config, defaultValues);
-	const hydration = serverHydration(config, engine, initialValues);
+	const hydration = hydrationOf(config, engine, initialValues, snapshot);
 	return (
 		<FormInstanceElement
 			config={config}
@@ -95,7 +100,7 @@ export function FormInstance<TValues extends FormValues = FormValues>({
 					config={config}
 					engine={engine}
 					recipe={getViewRecipe(engine, config)}
-					initialValues={initialValues}
+					initialValues={snapshot?.values ?? initialValues}
 					rowIds={hydration?.rowIds}
 				>
 					{children}

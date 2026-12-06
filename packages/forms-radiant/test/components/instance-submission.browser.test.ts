@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { createRoot } from '@ecopages/jsx/client';
 import { userEvent } from 'vitest/browser';
 import { FormController } from '@/adapters/radiant/controller';
@@ -344,7 +344,7 @@ test("the formatter is the renderer's, else the engine's, and changing it refres
 	await expect.poll(() => host.textContent).toContain('engine:name:validation:required');
 });
 
-test('the container starts from the hydration the server serialized, and only for the first form of a server-rendered instance', async () => {
+test('the container starts from the hydration it was given, and only for the first form of the instance', async () => {
 	const config = engine.validateForm({
 		id: 'rows',
 		steps: [
@@ -392,7 +392,32 @@ test('the container starts from the hydration the server serialized, and only fo
 
 	const client = build(false);
 	await expect.poll(() => new FormController(client.ruiForm).container).toBeTruthy();
-	expect(containerOf(client.ruiForm).getSnapshot().rowIds['contacts']).not.toEqual(['server-a', 'server-b']);
+	expect(containerOf(client.ruiForm).getSnapshot().rowIds['contacts']).toEqual(['server-a', 'server-b']);
+});
+
+test('a client render starts from the snapshot it is given, and shows its values', async () => {
+	const config = engine.validateForm({
+		id: 'notes',
+		steps: [{ id: 'main', title: 'Main', elements: [{ $type: 'input', id: 'title', name: 'title' }] }],
+	});
+	const host = document.createElement('div');
+	document.body.append(host);
+	const root = createRoot(host);
+	onTestFinished(() => root.unmount());
+
+	root.render(
+		FormRenderer({
+			config,
+			engine,
+			defaultValues: { title: 'Start' },
+			snapshot: { values: { title: 'Typed' }, rowIds: {} },
+		}),
+	);
+	const ruiForm = host.querySelector('rui-form')!;
+	await expect.poll(() => new FormController(ruiForm).container).toBeTruthy();
+
+	expect(containerOf(ruiForm).getSnapshot().values).toEqual({ title: 'Typed' });
+	await expect.poll(() => host.querySelector('input')?.value).toBe('Typed');
 });
 
 test('onSubmit receives the values that passed, the server-errors setter and the engine fetch', async () => {

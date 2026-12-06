@@ -15,6 +15,7 @@ import type { RequiredFlagSource } from '../is-element-required.js';
 import type {
 	FormIssueFormatter,
 	FormStateError,
+	FormStateHydration,
 	FormStateIssue,
 	FormSubmissionIssue,
 	FormValidateResult,
@@ -218,6 +219,13 @@ export interface FormProviderProps<
 	config: NormalizedFormConfig<TOutputs['elements'], TOutputs['recipes'], TOutputs['actions'], TValues>;
 	/** Optional default values for form fields */
 	defaultValues?: DefaultValuesOf<NoInfer<TValues>>;
+	/**
+	 * The snapshot of a container that rendered the form elsewhere, such as the values a visitor typed before the server rendered the form again: the form starts from its values and row ids.
+	 *
+	 * @remarks
+	 * Pass the same snapshot to the server render and to the client that hydrates it, so both render the same markup, and the same `defaultValues`, which stay what the form started from and what `reset` restores: the fields that differ from them are dirty. `toHydration(container.getServerSnapshot())` is one, and it is read when the form instance starts, as `defaultValues` are.
+	 */
+	snapshot?: FormStateHydration;
 	/** React children to render inside the form context */
 	children: ReactNode;
 	/**

@@ -86,3 +86,42 @@ test('the server render shows the first of two config defaults of one field, as 
 	expect(hydrationOf(html).values).toEqual({ plan: 'a' });
 	expect(shownValue(html)).toBe('A');
 });
+
+test('the server render starts from a snapshot of what a visitor typed, rows they added included, and hands it to the client', () => {
+	const config = engine.validateForm({
+		id: 'notes',
+		steps: [
+			{
+				id: 'main',
+				title: 'Main',
+				elements: [
+					{ $type: 'input', id: 'title', name: 'title' },
+					{
+						$type: 'arrayElements',
+						id: 'notes',
+						name: 'notes',
+						elements: [{ $type: 'input', id: 'text', name: 'text' }],
+					},
+				],
+			},
+		],
+	});
+	const snapshot = {
+		values: { title: 'Typed', notes: ['first', 'added'] },
+		rowIds: { notes: ['row-first', 'row-added'] },
+	};
+	const html = withRadiantServerCustomElementRenderBridge(() =>
+		renderToString(
+			FormInstance({ config, engine, defaultValues: { title: 'Start', notes: ['first'] }, snapshot }),
+			{ mode: 'hydrate' },
+		),
+	);
+
+	expect(hydrationOf(html)).toEqual(snapshot);
+	expect([...html.matchAll(/<input[^>]*\svalue="([^"]*)"/g)].map(([, value]) => value)).toEqual([
+		'Typed',
+		'first',
+		'added',
+	]);
+	expect(html).toContain('data-se-row-id="row-added"');
+});

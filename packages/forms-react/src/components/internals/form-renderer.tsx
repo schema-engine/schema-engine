@@ -143,6 +143,7 @@ function FormRendererInner<
 >({
 	config,
 	defaultValues,
+	snapshot,
 	onSubmit,
 	onChange,
 	onAction,
@@ -163,6 +164,7 @@ function FormRendererInner<
 			<FormProvider
 				config={config}
 				defaultValues={defaultValues}
+				snapshot={snapshot}
 				onSubmit={onSubmit}
 				onChange={onChange}
 				onAction={onAction}

@@ -42,7 +42,7 @@ export interface FormInstanceProps {
 	config: NormalizedFormConfig;
 	defaultValues?: Record<string, unknown>;
 	engine?: CoreFormEngine;
-	/** The server's snapshot of the form (`toHydration(container.getServerSnapshot())`), which the first form of a server-rendered instance starts from. */
+	/** The snapshot the first form of the instance starts from: the server's (`toHydration(container.getServerSnapshot())`), or the application's on a client render. */
 	hydration?: FormStateHydration;
 }
 
@@ -135,13 +135,13 @@ export class FormInstanceElement extends RadiantElement {
 	@state engine?: CoreFormEngine;
 	@prop({ type: Object }) defaultValues?: Record<string, unknown>;
 	/**
-	 * What the server's container held: its values and row ids.
+	 * What the form starts from: the values and row ids the server's container held, or the application's `snapshot` on a client render.
 	 *
-	 * @remarks Used once, for the first form of an instance the server rendered, so the client keeps the rows the server rendered. A new config, engine or default values start a fresh form.
+	 * @remarks Used once, for the first form of the instance, so the client keeps the rows the server rendered. A new config, engine or default values start a fresh form. Unset, it reads `null`, as every unset `Object` prop of Radiant does, though its type says `undefined`.
 	 */
 	@prop({ type: Object }) hydration?: FormStateHydration;
 	private rendererFormatIssue?: FormIssueFormatter;
-	/** Whether no form has been built yet, so the form to build is the one the server rendered, if it did. */
+	/** Whether no form has been built yet, so the form to build is the one `hydration` describes, if there is one. */
 	private firstForm = true;
 	@query('rui-form') private ruiForm!: RuiFormElement | null;
 	private bound?: BoundForm;
@@ -299,7 +299,7 @@ export class FormInstanceElement extends RadiantElement {
 			engine,
 			config: normalized.data,
 			defaults: defaultValues,
-			snapshot: this.firstForm && this.isServerRendered ? this.hydration : undefined,
+			snapshot: this.firstForm ? (this.hydration ?? undefined) : undefined,
 			host: {
 				focus: (paths) => ruiForm.focusField(paths),
 				sync: () => ruiForm.sync(),
