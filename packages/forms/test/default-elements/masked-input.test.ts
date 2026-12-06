@@ -9,6 +9,7 @@ import {
 import { maskedInputBehaviour } from './masked-input-behaviour';
 
 const field = (extra: Record<string, unknown>) => ({ $type: 'masked-input', id: 'm', name: 'm', ...extra });
+const card = (extra: Record<string, unknown>) => ({ $type: 'card-number', name: 'card', ...extra });
 
 const { schema } = MaskedInputElementContract;
 
@@ -21,7 +22,6 @@ describe('a host extension of the masked-input config', () => {
 	const CardNumberSchema = z
 		.extend(MaskedInputFieldSchema, { $type: z.literal('card-number'), brand: z.optional(z.string()) })
 		.check(maskedInputConfigCheck);
-	const card = (extra: Record<string, unknown>) => ({ $type: 'card-number', name: 'card', ...extra });
 
 	test('takes the new $type and key', () => {
 		expect(CardNumberSchema.safeParse(card({ mask: '0000 0000', brand: 'visa' })).success).toBe(true);
