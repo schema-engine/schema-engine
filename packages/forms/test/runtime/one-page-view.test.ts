@@ -4,6 +4,8 @@ import { createFormEngine } from '@/engine/create-form-engine';
 import { defineFormRecipe } from '@/recipes/define-form-recipe';
 import { cardSpec, wizardSpec } from '@/recipes/built-in-specs';
 import { createFormRuntime } from '@/runtime';
+import { getRenderableSteps } from '@/lib/form-view';
+import { getViewRecipe } from '@/recipes/view-model';
 import { defineInput } from '@/types';
 import { anyValue } from '../lib/any-value';
 
@@ -36,11 +38,11 @@ const required = [{ $type: 'required' }];
 const probe = (id: string) => [{ id, $type: 'probe', triggers: ['form_mount', 'form_submit'] }];
 const seenFor = (trigger: string) => seen.filter((entry) => entry.endsWith(`:${trigger}`));
 
-function setup($type: string) {
+function setup($type: string | undefined) {
 	seen.length = 0;
 	const config = engine.validateForm({
 		id: 'one-page',
-		view: { $type },
+		...($type && { view: { $type } }),
 		actions: probe('form'),
 		steps: [
 			{
@@ -68,7 +70,7 @@ function setup($type: string) {
 	const onSubmit = vi.fn();
 	const runtime = createFormRuntime({ engine, config, host, onSubmit });
 	runtime.mount();
-	return { runtime, host, onSubmit };
+	return { runtime, host, onSubmit, config };
 }
 
 describe('a form whose view is a single-step recipe shows every step on one page', () => {
@@ -127,4 +129,30 @@ describe('a form whose view is a single-step recipe shows every step on one page
 		expect(await runtime.submit()).toBe('submitted');
 		expect(seenFor('form_submit')).toEqual(['form:form_submit', 'address:form_submit']);
 	});
+});
+
+describe('a form with no view walks its steps one at a time', () => {
+	test("submit acts as Next before the last step and runs only the current step's actions", async () => {
+		const { runtime, onSubmit, config } = setup(undefined);
+		runtime.container.setValue('email', 'a@b.c');
+		runtime.container.setValue('street', 'Main 1');
+
+		expect(config.view).toBeUndefined();
+		expect(await runtime.submit()).toBe('moved');
+		expect(onSubmit).not.toHaveBeenCalled();
+		expect(await runtime.submit()).toBe('submitted');
+		expect(seenFor('form_submit')).toEqual(['form:form_submit', 'address:form_submit']);
+	});
+
+	test.each([['card'], ['wizard'], [undefined]])(
+		'the runtime submits with one press exactly when the renderers paint every step (view %s)',
+		async ($type) => {
+			const { runtime, config } = setup($type);
+			runtime.container.setValue('email', 'a@b.c');
+			runtime.container.setValue('street', 'Main 1');
+			const painted = getRenderableSteps(config, runtime.getSnapshot().current, getViewRecipe(engine, config));
+
+			expect(await runtime.submit()).toBe(painted.length > 1 ? 'submitted' : 'moved');
+		},
+	);
 });

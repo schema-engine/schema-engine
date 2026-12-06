@@ -5,6 +5,7 @@ import { userEvent } from 'vitest/browser';
 import { describe, expect, test, vi } from 'vitest';
 import { createFormEngine } from '@schema-engine/forms';
 import { InputElementRegistration } from '@/components/schema-engine/forms/inputs/form-input.registration';
+import { SubmitButtonElementRegistration } from '@/components/schema-engine/forms/actions/submit-button.registration';
 import { schemaFormRecipeRegistrations } from '@/components/schema-engine/forms/recipes/registrations';
 import { FormRenderer } from '@/components/internals/form-renderer';
 import { useFormRuntime } from '@/hooks';
@@ -82,6 +83,35 @@ describe('a wizard recipe shows one step at a time, even a single one', () => {
 
 		await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
 		expect(onSubmit.mock.calls[0]?.[0]).toEqual({ email: 'a@b.c' });
+	});
+});
+
+describe('a form with no view shows one step at a time, as its runtime walks them', () => {
+	const noRecipeEngine = createFormEngine({ elements: [InputElementRegistration, SubmitButtonElementRegistration] });
+	const steps = [
+		contact,
+		{ ...address, elements: [...address.elements, { $type: 'submit', id: 'send', name: 'send', label: 'Send' }] },
+	];
+
+	test('it renders only the current step, Enter moves to the next and Send submits both', async () => {
+		const onSubmit = vi.fn();
+		const config = noRecipeEngine.validateForm({ id: 'no-view', steps });
+		render(<FormRenderer config={config} engine={noRecipeEngine} onSubmit={onSubmit} />);
+
+		expect(config.view).toBeUndefined();
+		expect(screen.getByLabelText(/Email/)).toBeInTheDocument();
+		expect(screen.queryByLabelText(/Street/)).toBeNull();
+
+		await userEvent.type(screen.getByLabelText(/Email/), 'a@b.c{Enter}');
+		await screen.findByLabelText(/Street/);
+		expect(screen.queryByLabelText(/Email/)).toBeNull();
+		expect(onSubmit).not.toHaveBeenCalled();
+
+		await userEvent.type(screen.getByLabelText(/Street/), 'Main 1');
+		await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+		await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
+		expect(onSubmit.mock.calls[0]?.[0]).toEqual({ email: 'a@b.c', street: 'Main 1' });
 	});
 });
 

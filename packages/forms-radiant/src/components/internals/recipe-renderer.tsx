@@ -6,6 +6,7 @@ import {
 	type RecipeRegistration,
 	type FormEngineRuntime as FormEngine,
 	gridTrackItems,
+	isOnePage,
 	stepGrid,
 	resolveParticipation,
 	collectStartValues,
@@ -29,8 +30,8 @@ function LayoutThemeStyle({ themeId, css }: { themeId: string; css: string }): J
  * `se-form-step` hosts bind their own `hidden` attribute to the instance's
  * step state, so SSR emits the whole form and step switching is pure DOM.
  *
- * A step is hidden when its constraints skip it, and in a wizard when it is not the current one. The fields of a
- * skipped step are authored with the participation of the step as if it were shown, so they are in the markup when
+ * A step is hidden when its constraints skip it, and when it is not the current one unless the form is on one page
+ * (`isOnePage`): a form with no view shows one step at a time, as its runtime walks them. The fields of a skipped step are authored with the participation of the step as if it were shown, so they are in the markup when
  * the step opens; the step's host hides them, and the container's participation decides what takes part.
  */
 export function RecipeRenderer({
@@ -57,7 +58,7 @@ export function RecipeRenderer({
 	const layout = engine.getLayout();
 	const viewConfig = (config.view as Record<string, unknown> | undefined) ?? {};
 	const meta = createFormMeta(config);
-	const isWizard = recipe?.kind === 'wizard';
+	const onePage = isOnePage(recipe);
 
 	const content = (
 		<>
@@ -71,7 +72,7 @@ export function RecipeRenderer({
 					<FormStep
 						key={step.id}
 						stepId={step.id}
-						hidden={participation.skippedSteps.includes(step.id) || (isWizard && index !== 0)}
+						hidden={participation.skippedSteps.includes(step.id) || (!onePage && index !== 0)}
 						class={step.className}
 						style={step.style}
 						appearance={step.appearance}

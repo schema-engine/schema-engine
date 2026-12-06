@@ -21,6 +21,7 @@ import { matchesFields } from '../lib/field-pattern.js';
 import { carryValues, collectStartValues } from './start-values.js';
 import { carryHydration } from '../state-container/hydration.js';
 import { getNormalizedFormValues } from '../lib/normalized-form-config.js';
+import { isOnePage } from '../lib/form-view.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { createFormStateContainer } from '../state-container/create-form-state-container.js';
 import { changedPaths } from '../state-container/value-tree.js';
@@ -256,8 +257,8 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	const mountedAt = Date.now();
 	const mode = config.navigation ?? 'linear';
 	const firstStep = config.steps[0]?.id ?? '';
-	/** The view is a single-step recipe, which shows every step on one page; see {@link FormRuntime.submit}. */
-	const onePage = config.view !== undefined && engine.recipes.get(config.view.$type)?.kind === 'single-step';
+	/** Every step is on one page ({@link isOnePage}); see {@link FormRuntime.submit}. */
+	const onePage = isOnePage(config.view && engine.recipes.get(config.view.$type));
 
 	let progress: StepProgress =
 		(replaced && carryProgress(replaced.runtime, config.steps)) ?? startProgress(firstStep);

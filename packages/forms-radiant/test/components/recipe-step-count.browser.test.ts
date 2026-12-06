@@ -5,6 +5,7 @@ import { FormRenderer } from '@/components/internals/form-renderer';
 import { createRadiantFormEngine } from '@/registries/builder-registry';
 import { schemaFormRegistrations } from '@/registrations';
 import { radiantRecipes } from '@/recipes';
+import { createFormEngine, type FormEngineRuntime } from '@schema-engine/forms';
 import '@/index.css';
 
 afterEach(() => document.body.replaceChildren());
@@ -22,17 +23,21 @@ const address = {
 	elements: [{ $type: 'input', id: 'street', name: 'street', label: 'Street', rules: [{ $type: 'required' }] }],
 };
 
-async function mount(view: Record<string, unknown>, steps: unknown[]) {
+async function mount(
+	view: Record<string, unknown> | undefined,
+	steps: unknown[],
+	formEngine: FormEngineRuntime = engine,
+) {
 	const host = document.createElement('div');
 	document.body.append(host);
 	const onSubmit = vi.fn(async (_values: unknown) => {});
-	const config = engine.validateForm({ id: 'step-count', title: 'Sign up', view, steps });
-	createRoot(host).render(FormRenderer({ config, engine, onSubmit }));
+	const config = formEngine.validateForm({ id: 'step-count', title: 'Sign up', ...(view && { view }), steps });
+	createRoot(host).render(FormRenderer({ config, engine: formEngine, onSubmit }));
 	await expect.poll(() => host.querySelector('input[name="email"]')).toBeTruthy();
 	const input = (name: string) => host.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
 	const submit = () => host.querySelector<HTMLButtonElement>('button[type="submit"]')!;
 	const visible = (name: string) => input(name).closest<HTMLElement>('se-form-step')?.hidden === false;
-	return { host, onSubmit, input, submit, visible };
+	return { host, onSubmit, input, submit, visible, config };
 }
 
 describe('a single-step recipe shows every step on one page', () => {
@@ -73,6 +78,31 @@ describe('a wizard recipe shows one step at a time, even a single one', () => {
 
 		await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
 		expect(onSubmit.mock.calls[0]?.[0]).toEqual({ email: 'a@b.c' });
+	});
+});
+
+describe('a form with no view shows one step at a time, as its runtime walks them', () => {
+	const noRecipeEngine = createFormEngine({ elements: schemaFormRegistrations });
+	const steps = [
+		contact,
+		{ ...address, elements: [...address.elements, { $type: 'submit', id: 'send', name: 'send', label: 'Send' }] },
+	];
+
+	test('it shows only the current step, Enter moves to the next and Send submits both', async () => {
+		const { onSubmit, input, submit, visible, config } = await mount(undefined, steps, noRecipeEngine);
+
+		expect(config.view).toBeUndefined();
+		await expect.poll(() => [visible('email'), visible('street')]).toEqual([true, false]);
+
+		await userEvent.type(input('email'), 'a@b.c{Enter}');
+		await expect.poll(() => [visible('email'), visible('street')]).toEqual([false, true]);
+		expect(onSubmit).not.toHaveBeenCalled();
+
+		await userEvent.type(input('street'), 'Main 1');
+		await userEvent.click(submit());
+
+		await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
+		expect(onSubmit.mock.calls[0]?.[0]).toEqual({ email: 'a@b.c', street: 'Main 1' });
 	});
 });
 

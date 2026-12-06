@@ -212,7 +212,9 @@ this precedence: the author's config, then the recipe's **slot defaults**
 A multi-step form that omits `view` gets the engine's **default wizard recipe**
 (`bare-controls`, or `createFormEngine({ defaultWizardRecipe })`) as its resolved view.
 Engine build rejects a default that is not a wizard recipe. When the default is not
-registered, `validateForm` warns once per form id and every step renders on one page.
+registered, `validateForm` warns once per form id and the form keeps no view: it shows one step at a
+time without chrome, and submit acts as Next before the last step, as in a wizard. `isOnePage` holds
+the rule, so the runtime and every renderer agree: only a single-step recipe puts every step on one page.
 
 ## Form runtime
 

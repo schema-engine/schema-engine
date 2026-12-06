@@ -38,7 +38,7 @@ import { fromSchemaIssues } from './validate-form/schema-issues.js';
 import { FormValidationError } from './validate-form/validation-error.js';
 
 export type { FormConfigView, NormalizedElementConfig, NormalizedFormConfig } from './normalized-form-config.js';
-export { DEFAULT_WIZARD_RECIPE, assertFormEngine, getRenderableSteps, stepGrid } from './form-view.js';
+export { DEFAULT_WIZARD_RECIPE, assertFormEngine, getRenderableSteps, isOnePage, stepGrid } from './form-view.js';
 export type { FormValidationIssue, FormValidationResult } from './validate-form/issues.js';
 export type { ValidateFormOptions } from './validate-form/options.js';
 export { FormValidationError } from './validate-form/validation-error.js';

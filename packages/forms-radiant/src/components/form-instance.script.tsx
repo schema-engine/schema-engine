@@ -18,6 +18,7 @@ import {
 	type FormEngineRuntime as CoreFormEngine,
 	type FormRuntime,
 	type FormSubmissionState,
+	isOnePage,
 	type NormalizedFormConfig,
 	type SubmissionActionResult,
 } from '@schema-engine/forms';
@@ -475,7 +476,7 @@ export class FormInstanceElement extends RadiantElement {
 			current: snapshot?.current ?? meta?.steps[0]?.id ?? '',
 			steps: snapshot?.steps ?? (meta ? initialSteps(meta) : []),
 			navigating: snapshot?.navigating ?? false,
-			isWizard: this.config && this.engine ? getViewRecipe(this.engine, this.config)?.kind === 'wizard' : false,
+			isWizard: this.config && this.engine ? !isOnePage(getViewRecipe(this.engine, this.config)) : false,
 			meta,
 			next: this.next,
 			back: this.back,

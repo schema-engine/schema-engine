@@ -495,7 +495,7 @@ describe('validateFormConfig', () => {
 		});
 	});
 
-	test('flattens every step when the form has no view', () => {
+	test('paints only the current step when the form has no view, as a wizard does', () => {
 		const config = {
 			id: 'headless-wizard',
 			steps: [
@@ -504,7 +504,7 @@ describe('validateFormConfig', () => {
 			],
 		};
 
-		expect(getRenderableSteps(config, 'one', undefined).map((step) => step.id)).toEqual(['one', 'two']);
+		expect(getRenderableSteps(config, 'two', undefined).map((step) => step.id)).toEqual(['two']);
 		expect(
 			getRenderableSteps({ ...config, view: { $type: 'wizard' } }, 'two', { kind: 'wizard' }).map(
 				(step) => step.id,

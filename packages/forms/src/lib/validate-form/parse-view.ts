@@ -78,7 +78,7 @@ export function parseView(
 			if (warned.has(form.id)) return { issues: [] };
 			warned.add(form.id);
 			logger.warn(
-				`Form '${form.id}' has ${stepCount} steps but no '${defaultRecipe}' recipe is registered. The form renders every step on a single page without a view layout. Register a wizard recipe with createFormEngine({ recipes: [...] }) or set an explicit view.$type.`,
+				`Form '${form.id}' has ${stepCount} steps but no '${defaultRecipe}' recipe is registered. The form shows one step at a time without a view layout, and submit acts as Next before the last step. Register a wizard recipe with createFormEngine({ recipes: [...] }) or set an explicit view.$type.`,
 			);
 			return { issues: [] };
 		}

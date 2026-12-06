@@ -2,6 +2,8 @@ import { renderToString } from '@ecopages/jsx/server';
 import { jsx } from '@ecopages/jsx/jsx-runtime';
 import * as z from 'zod/mini';
 import { createFormEngine } from '@schema-engine/forms';
+import { getViewRecipe } from '@schema-engine/forms/recipes';
+import { CardRecipe } from '@/recipes';
 import type { ElementGridConfig, LayoutInput } from '@schema-engine/layout';
 import { RecipeRenderer } from '@/components/internals/recipe-renderer';
 import { mergeFieldGridHost } from '@/hooks/grid-styles';
@@ -50,6 +52,7 @@ function SsrFixtureInput(config: SsrInputConfig) {
 export function createSsrAcceptanceEngine<const TLayout extends LayoutInput = Record<never, never>>(layout?: TLayout) {
 	return createFormEngine({
 		layout,
+		recipes: [CardRecipe],
 		elements: [
 			{
 				$type: 'ssr-input',
@@ -113,7 +116,9 @@ export function renderSsrLayoutAcceptanceHtml(): string {
 		],
 	});
 
-	const body = renderToString(RecipeRenderer({ config, engine, recipe: undefined }), { mode: 'plain' });
+	const body = renderToString(RecipeRenderer({ config, engine, recipe: getViewRecipe(engine, config) }), {
+		mode: 'plain',
+	});
 
 	return `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>${body}</body></html>`;
 }
@@ -139,7 +144,9 @@ export function renderSsrWidthsAcceptanceHtml(): string {
 		],
 	});
 
-	const body = renderToString(RecipeRenderer({ config, engine, recipe: undefined }), { mode: 'plain' });
+	const body = renderToString(RecipeRenderer({ config, engine, recipe: getViewRecipe(engine, config) }), {
+		mode: 'plain',
+	});
 
 	return `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>${body}</body></html>`;
 }
@@ -148,7 +155,9 @@ export function renderSsrWidthsAcceptanceHtml(): string {
 export function renderSsrContainerAcceptanceHtml(): { html: string; layout: { id: string; css: string } } {
 	const engine = createSsrAcceptanceEngine(SSR_CONTAINER_LAYOUT);
 	const config = engine.validateForm(ssrContainerForm('ssr-input'));
-	const body = renderToString(RecipeRenderer({ config, engine, recipe: undefined }), { mode: 'plain' });
+	const body = renderToString(RecipeRenderer({ config, engine, recipe: getViewRecipe(engine, config) }), {
+		mode: 'plain',
+	});
 	const { id, css } = engine.getLayout();
 
 	return {
@@ -160,7 +169,9 @@ export function renderSsrContainerAcceptanceHtml(): { html: string; layout: { id
 function renderForm(form: unknown): string {
 	const engine = getSsrAcceptanceEngine();
 	const config = engine.validateForm(form);
-	const body = renderToString(RecipeRenderer({ config, engine, recipe: undefined }), { mode: 'plain' });
+	const body = renderToString(RecipeRenderer({ config, engine, recipe: getViewRecipe(engine, config) }), {
+		mode: 'plain',
+	});
 
 	return `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>${body}</body></html>`;
 }

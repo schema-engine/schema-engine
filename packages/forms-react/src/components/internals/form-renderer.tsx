@@ -13,7 +13,7 @@ import { FormProvider } from '../form-provider.js';
 import type { FormProviderProps } from '../../hooks/form-state/types.js';
 import { FormElements } from './form-elements.js';
 import { GridContainer } from './grid-container.js';
-import { useFormWizard, useOptionalFormEngine } from '../../hooks/use-form-context.js';
+import { useFormEngine, useFormWizard, useOptionalFormEngine } from '../../hooks/use-form-context.js';
 import { FormEngineProvider } from '../form-engine-provider.js';
 import {
 	type EngineOutputMaps,
@@ -86,8 +86,8 @@ function FormElementsRenderer<
 	children?: React.ReactNode;
 }) {
 	const { current, steps: states } = useFormWizard();
-	const engineContext = useOptionalFormEngine<TElements, TRecipes, TActions, TOutputs>();
-	const recipe = engineContext ? getViewRecipe(engineContext.engine, config) : undefined;
+	const { engine } = useFormEngine<TElements, TRecipes, TActions, TOutputs>();
+	const recipe = getViewRecipe(engine, config);
 	const skipped = new Set(states.filter((state) => state.skipped).map((state) => state.id));
 	const steps = getRenderableSteps(config, current, recipe).filter(
 		(step) => step.id === current || !skipped.has(step.id),
