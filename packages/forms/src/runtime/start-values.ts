@@ -351,8 +351,10 @@ function carryNode(
  *
  * A carried value the new field's value schema refuses (a select option that is gone, a rating above a lowered `max`)
  * starts from its default too: the control could not show it, and a submission holding it would fail as
- * `valueMismatch`, a broken element contract the user cannot fix. A value only the new rules refuse is kept, and
- * validation reports it.
+ * `valueMismatch`, a broken element contract the user cannot fix. A default the field refuses as well (a row added past
+ * the rows the new config starts with takes an unchecked row default) is dropped as `checkStartValues` drops one: a cell
+ * goes alone and a row of a list of values keeps its place. A value only the new rules refuse is kept, and validation
+ * reports it.
  */
 export function carryValues(
 	engine: Pick<FormEngineRuntime, 'submissionSchema'>,
@@ -371,7 +373,14 @@ export function carryValues(
 			'',
 			(path) => !refused.has(path) && selectFieldState(previous.snapshot, path).isDirty,
 		) as Record<string, unknown>;
+	const schema = engine.submissionSchema(config);
 	const carried = carry(new Set());
-	const { keys } = refusals(engine.submissionSchema(config), carried, 'config');
-	return keys.length ? carry(new Set(keys.map((path) => path.join('.')))) : carried;
+	const first = refusals(schema, carried, 'config').keys;
+	if (!first.length) return carried;
+	const fallen = carry(new Set(first.map((path) => path.join('.'))));
+	const { keys } = refusals(schema, fallen, 'config');
+	if (!keys.length) return fallen;
+	const values = omitPaths(fallen, keys);
+	holdRowPlaces(config, values, keys);
+	return values;
 }

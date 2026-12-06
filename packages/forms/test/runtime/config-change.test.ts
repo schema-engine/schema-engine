@@ -160,6 +160,19 @@ describe('a runtime that replaces another after a config change', () => {
 		expect(next.container.getSnapshot().values['plan']).toBeUndefined();
 	});
 
+	test('drops a refused value in an added row when the row default the new config gives is refused too', () => {
+		const rows = (options: string[]) => list([{ ...plan(options), defaultValue: 'pro' }, input('note')]);
+		const first = start(form(step('main', [rows(['free', 'pro'])])));
+		first.container.fieldArray('contacts').replace([
+			{ plan: 'pro', note: 'a' },
+			{ plan: 'pro', note: 'b' },
+		]);
+
+		const next = replace(first, form(step('main', [rows(['free', 'team'])])));
+
+		expect(next.container.getSnapshot().values['contacts']).toEqual([{ plan: '', note: 'a' }, { note: 'b' }]);
+	});
+
 	test('measures dirty against the new defaults and starts with no touched marks and no errors', async () => {
 		const first = start(form(step('main', [input('name', { rules: [{ $type: 'required' }] }), input('note')])));
 		first.container.setValue('name', 'Ada');
