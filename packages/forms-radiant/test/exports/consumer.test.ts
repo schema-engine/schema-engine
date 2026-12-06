@@ -63,10 +63,7 @@ const scriptKeys = scriptEntryKeys(packageDir);
 const removedEntries = ['/hooks', '/contexts'];
 const stylesheets = ['index.css', 'debugger.css'];
 
-/** Each case imports the built package in a fresh Node process, which can outlast the default 5s on a loaded CI runner. */
-const CONSUMER_PROCESS_TIMEOUT = 30_000;
-
-describe('a consumer of the published package', { timeout: CONSUMER_PROCESS_TIMEOUT }, () => {
+describe('a consumer of the published package', () => {
 	let imported: Record<string, ConsumerImportResult>;
 	let resolved: Record<string, ConsumerImportResult>;
 	beforeAll(async () => {
