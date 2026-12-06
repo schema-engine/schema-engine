@@ -46,6 +46,7 @@ type ContainerDeclaration<
 	childPaths: TChildPaths & ElementChildPaths;
 	containerKind?: TKind;
 	value?: never;
+	falseIsUnanswered?: never;
 };
 
 /**
@@ -60,11 +61,14 @@ type ValueDeclarationOf<TType extends string, TSchema extends StandardSchemaV1, 
 				childPaths?: undefined;
 				containerKind?: undefined;
 				value?: never;
+				falseIsUnanswered?: never;
 			}
 		: {
 				childPaths?: undefined;
 				containerKind?: undefined;
 				value: ValueDeclaration<WithNormalizedChildren<InferOutput<TSchema>>, TValue>;
+				/** See {@link InputRegistration.falseIsUnanswered}. */
+				falseIsUnanswered?: boolean;
 			};
 
 /**

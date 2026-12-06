@@ -105,9 +105,9 @@ export const defaultValidations: readonly AnyValidationRegistration[] = [
 		schema: RequiredRuleSchema,
 		metadata: { name: 'Required', description: 'The field must have a value.' },
 		category: 'generic',
-		handler: (rule: RequiredRule) =>
+		handler: (rule: RequiredRule, context: ValidationContext) =>
 			z.unknown().check(
-				z.refine((val) => !isBlank(val), {
+				z.refine((val) => !isBlank(val, context.falseIsUnanswered), {
 					message: rule.message,
 				}),
 			),

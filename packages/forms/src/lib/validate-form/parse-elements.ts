@@ -435,5 +435,6 @@ export function brandElementTree(
 		next as unknown as ElementConfig,
 		containerKindOf(registration),
 		declaresValue(registration),
+		registration?.kind === 'input' && declaresValue(registration) && registration.falseIsUnanswered === true,
 	);
 }

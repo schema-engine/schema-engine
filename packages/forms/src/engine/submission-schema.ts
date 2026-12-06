@@ -9,6 +9,7 @@ import {
 	type SubmissionShape,
 } from '../lib/submission-shape.js';
 import type { ListBounds } from '../lib/field-scope.js';
+import { countsFalseAsUnanswered } from '../lib/normalized-form-config.js';
 import type { JSONSchemaTarget } from '@schema-engine/registry';
 import { createJSONSchemaEmbedder, type JSONSchemaEmbedder } from '@schema-engine/registry/json-schema';
 import type { JSONSchemaObject } from '../lib/standard-json-schema.js';
@@ -71,6 +72,8 @@ type Node =
 			readonly name: string;
 			readonly schema: StandardSchemaV1;
 			readonly required: boolean;
+			/** Required, and its element counts `false` as no answer ({@link countsFalseAsUnanswered}), as `required` does. */
+			readonly refusesFalse: boolean;
 			readonly description?: string;
 	  }
 	| {
@@ -160,11 +163,13 @@ function leafOf(shape: Extract<SubmissionShape, { kind: 'field' }>, source: Subm
 	const { element } = shape;
 	const schema = valueSchemaOf(element, source.elements);
 	if (schema === undefined) return undefined;
+	const required = requiredOf(shape, source);
 	return {
 		kind: 'leaf',
 		name: element.name ?? '',
 		schema,
-		required: requiredOf(shape, source),
+		required,
+		refusesFalse: required && countsFalseAsUnanswered(element),
 		...describeElement(element),
 	};
 }
@@ -214,6 +219,10 @@ function parse(node: Node, value: unknown, path: readonly Key[], partial: boolea
 			return value;
 		case 'leaf': {
 			if ((partial || !node.required) && isUnset(value)) return value;
+			if (!partial && node.refusesFalse && value === false) {
+				issues.push({ message: 'Expected true', path });
+				return value;
+			}
 			let result: StandardSchemaV1.Result<unknown>;
 			try {
 				result = validateLeaf(node.schema, value);
@@ -318,6 +327,7 @@ function nodeJsonSchema(node: Node, context: JsonContext): JSONSchemaObject {
 			return {};
 		case 'leaf': {
 			const schema = leafJsonSchema(node.name, node.schema, context);
+			if (node.refusesFalse) return { allOf: [schema, { not: { const: false } }] };
 			return node.required ? schema : { anyOf: [schema, ...EMPTY.map((empty) => ({ const: empty }))] };
 		}
 		case 'array':

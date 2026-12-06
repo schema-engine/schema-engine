@@ -113,13 +113,24 @@ describe('Validation', () => {
 			return z.safeParse(createZodSchemaFromRules([rule], createValidationContext(), validationRegistry), value);
 		}
 
-		test('required rejects empty arrays and false, as a native required checkbox does, while accepting true and zero', () => {
+		test('required rejects empty arrays while accepting false and zero, for a field whose element counts false as an answer', () => {
 			const required = ValidationPresets.array.required();
 
 			expect(parse(required, []).success).toBe(false);
-			expect(parse(ValidationPresets.boolean.required(), false).success).toBe(false);
-			expect(parse(ValidationPresets.boolean.required(), true).success).toBe(true);
+			expect(parse(ValidationPresets.boolean.required(), false).success).toBe(true);
 			expect(parse(ValidationPresets.number.required(), 0).success).toBe(true);
+		});
+
+		test('required rejects false, as a native required checkbox does, for a field whose element counts false as no answer', () => {
+			const context = createValidationContext({ falseIsUnanswered: true });
+			const parseIn = (value: unknown) =>
+				z.safeParse(
+					createZodSchemaFromRules([ValidationPresets.boolean.required()], context, validationRegistry),
+					value,
+				).success;
+
+			expect(parseIn(false)).toBe(false);
+			expect(parseIn(true)).toBe(true);
 		});
 
 		test('required rejects an empty plain object, and accepts a filled one, a Date and a class instance', () => {

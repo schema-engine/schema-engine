@@ -386,6 +386,13 @@ export interface ValidationContext {
 	readonly resolve: (fieldRef: string) => unknown;
 	/** Debounced work shared by parses that receive this scope. */
 	readonly debounceScope: DebounceScope;
+	/**
+	 * Whether the field's element counts `false` as no answer, as a checkbox does: the `required` rule refuses `false`
+	 * when it is set.
+	 *
+	 * @remarks Set from the element's registration (`falseIsUnanswered`); absent, `false` is an answer.
+	 */
+	readonly falseIsUnanswered?: boolean;
 	/** Makes the requests of a rule: the engine's `fetch`, with its CSRF policy applied. The registry sets it, and it is the only way to set it. */
 	readonly fetch: FormFetch;
 }

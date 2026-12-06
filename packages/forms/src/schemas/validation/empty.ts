@@ -57,9 +57,12 @@ export function trimInvisible(text: string): string {
  * Whether the `required` rule finds no answer.
  *
  * @remarks Text of only whitespace and invisible characters ({@link trimInvisible} leaves nothing) counts as empty
- * here, and so does `false`: a required boolean must be `true`, as a native required checkbox is `valueMissing` until
- * it is ticked. Both hold only for `required` and the format rules it lets skip: the `is_empty` constraint operator
- * and relations keep {@link isEmpty}, so `false` is a value there, and the submitted value is never trimmed.
+ * here, and so does `false` when `falseIsUnanswered` says the field's element counts it as no answer, as a native
+ * required checkbox is `valueMissing` until it is ticked; for any other element `false` is an answer, such as the no
+ * of a yes or no input. Both hold only for `required` and the format rules it lets skip: the `is_empty` constraint
+ * operator and relations keep {@link isEmpty}, so `false` is a value there, and the submitted value is never trimmed.
  */
-export const isBlank = (value: unknown): boolean =>
-	isEmpty(value) || value === false || (typeof value === 'string' && trimInvisible(value) === '');
+export const isBlank = (value: unknown, falseIsUnanswered = false): boolean =>
+	isEmpty(value) ||
+	(falseIsUnanswered && value === false) ||
+	(typeof value === 'string' && trimInvisible(value) === '');

@@ -195,6 +195,8 @@ export interface ValidationContextInput {
 	fieldPath?: string;
 	/** Reuse keyed async validation state across calls when the caller owns its lifetime. */
 	debounceScope?: DebounceScope;
+	/** Whether the field's element counts `false` as no answer: see {@link ValidationContext.falseIsUnanswered}. */
+	falseIsUnanswered?: boolean;
 }
 
 /**
@@ -210,12 +212,14 @@ export function createValidationContext({
 	values = {},
 	fieldPath = '',
 	debounceScope,
+	falseIsUnanswered,
 }: ValidationContextInput = {}): ValidationScope {
 	return {
 		values,
 		fieldPath,
 		resolve: (fieldRef) => getValueAtPath(values, resolveFieldRef(fieldRef, fieldPath)),
 		debounceScope: debounceScope ?? createDebounceScope(),
+		...(falseIsUnanswered ? { falseIsUnanswered } : {}),
 	};
 }
 
@@ -240,10 +244,11 @@ const FORMAT_CATEGORIES: ReadonlySet<string> = new Set(['string', 'date', 'numbe
  * whose schema is async (a consumer's phone validator) is awaited, so the wrapper is async too only for a
  * filled value.
  */
-function skippingEmpty(schema: z.ZodMiniType, required: boolean): z.ZodMiniType {
+function skippingEmpty(schema: z.ZodMiniType, required: boolean, falseIsUnanswered?: boolean): z.ZodMiniType {
 	return z.unknown().check(
 		z.superRefine((value, context) => {
-			if (required ? isBlank(value) : value === undefined || value === null || value === '') return;
+			if (required ? isBlank(value, falseIsUnanswered) : value === undefined || value === null || value === '')
+				return;
 			const report = (result: Awaited<ReturnType<typeof z.safeParseAsync>>) => {
 				if (result.success) return;
 				for (const issue of result.error.issues) {
@@ -294,7 +299,11 @@ export function createZodSchemaFromRules(
 	for (const rule of rules) {
 		const ruleSchema = registry.createSchema(rule as ValidationRule, context);
 		const category = registry.get(rule.$type)?.category;
-		schemas.push(category && FORMAT_CATEGORIES.has(category) ? skippingEmpty(ruleSchema, required) : ruleSchema);
+		schemas.push(
+			category && FORMAT_CATEGORIES.has(category)
+				? skippingEmpty(ruleSchema, required, context.falseIsUnanswered)
+				: ruleSchema,
+		);
 	}
 
 	let combinedSchema = schemas[0];

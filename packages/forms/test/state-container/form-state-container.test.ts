@@ -9,6 +9,8 @@ import { selectFieldState } from '@/state-container/selectors';
 import { FormPathError } from '@/state-container';
 import type { FormStateContainer, FormStateContainerOptions } from '@/state-container/types';
 import { createFormEngine } from '@/engine/create-form-engine';
+import { BaseFieldSchema } from '@/schemas/base-field';
+import { defineInput } from '@/types/define-element';
 import {
 	ArrayElementContract,
 	CheckboxElementContract,
@@ -987,10 +989,21 @@ describe('createFormStateContainer', () => {
 });
 
 describe('required on a boolean and the bounds of a list', () => {
+	/** A team's own yes or no input: its value is a boolean, and `false` is the answer no. */
+	const yesNo = defineInput({
+		$type: 'yes-no',
+		schema: z.extend(BaseFieldSchema, { $type: z.literal('yes-no') }),
+		value: () => z.boolean(),
+		metadata: { name: 'Yes or no', category: 'input' },
+		render: () => null,
+	});
 	const engine = createFormEngine({
-		elements: [InputElementContract, CheckboxElementContract, SwitchElementContract, ArrayElementContract].map(
-			(contract) => ({ ...contract, render: () => null }),
-		),
+		elements: [
+			...[InputElementContract, CheckboxElementContract, SwitchElementContract, ArrayElementContract].map(
+				(contract) => ({ ...contract, render: () => null }),
+			),
+			yesNo,
+		],
 	});
 	/** Submits a form of `elements` that starts from `defaults`, and returns the outcome and each error's type and params by path. */
 	const submit = async (elements: Record<string, unknown>[], defaults: Record<string, unknown>) => {
@@ -1027,6 +1040,45 @@ describe('required on a boolean and the bounds of a list', () => {
 			expect(await submit(consent, { consent: true })).toEqual({ outcome: 'passed', errors: {} });
 		},
 	);
+
+	test('a required custom boolean element answers it with false, as its registration does not count false as no answer', async () => {
+		const answer = [{ $type: 'yes-no', name: 'smoker', rules: [{ $type: 'required' }] }];
+
+		expect(await submit(answer, { smoker: false })).toEqual({ outcome: 'passed', errors: {} });
+		expect(await submit(answer, { smoker: true })).toEqual({ outcome: 'passed', errors: {} });
+		expect(await submit(answer, {})).toEqual({ outcome: 'invalid', errors: { smoker: { type: 'required' } } });
+	});
+
+	test('the submission schema refuses false where the element counts it as no answer, and only there', () => {
+		const config = engine.validateForm({
+			id: 'f',
+			steps: [
+				{
+					id: 's',
+					title: 'S',
+					elements: [
+						{ $type: 'checkbox', name: 'consent', rules: [{ $type: 'required' }] },
+						{ $type: 'checkbox', name: 'newsletter' },
+						{ $type: 'yes-no', name: 'smoker', rules: [{ $type: 'required' }] },
+					],
+				},
+			],
+		});
+		const schema = engine.submissionSchema(config);
+		const issuesOf = (value: unknown) =>
+			((schema['~standard'].validate(value) as { issues?: { path?: unknown[] }[] }).issues ?? []).map(
+				({ path }) => path,
+			);
+		const json = schema['~standard'].jsonSchema.input({ target: 'draft-2020-12' }) as {
+			properties: Record<string, unknown>;
+		};
+
+		expect(issuesOf({ consent: false, newsletter: false, smoker: false })).toEqual([['consent']]);
+		expect(issuesOf({ consent: true, newsletter: false, smoker: false })).toEqual([]);
+		expect(json.properties.consent).toMatchObject({ allOf: [{ type: 'boolean' }, { not: { const: false } }] });
+		expect(JSON.stringify(json.properties.newsletter)).not.toContain('"not"');
+		expect(JSON.stringify(json.properties.smoker)).not.toContain('"not"');
+	});
 
 	test('a list below its minItems, or above its maxItems, fails to submit with the issue at the list', async () => {
 		const row = { who: 'Ada', age: '' };
