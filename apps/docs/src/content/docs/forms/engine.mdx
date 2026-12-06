@@ -134,6 +134,92 @@ engine.defineForm({
 });
 ```
 
+## Upload files before submitting
+
+The `drop-zone` element's value is `File[]`, made for a native multipart post: the `submit` action and a Forms Radiant native post send each file as a `Blob` entry under the field's name. Those files do not survive JSON. A `File` serializes to `{}`, so a JSON body loses them, and so does a [hydration](/docs/renderer-authors/state-container#server-rendering) from `toHydration`: an edit form cannot start from the attachments it already has. The JSON Schema of the submission schema describes each file as `{}` (`items: {}`), so a server cannot validate the files from it.
+
+To post JSON, render on the server or check the files on the server, upload each file as soon as the user drops or picks it and keep a reference to it, such as an id, as the value. Register an element with `$type: 'drop-zone'` that spreads `DropZoneElementContract` with a `value` of your reference shape and a `render` of your own. The value and the widget change together: the shipped widgets of both renderers write `File`, so one of them under a `value` of ids fails a submission that holds files with `valueMismatch`. Form configs stay as they are, since the element keeps the contract's `$type` and keys.
+
+This React widget, a plain file input, uploads the files the user picks and writes the ids your server answers:
+
+```tsx
+import * as z from 'zod/mini';
+import { useState } from 'react';
+import { createFormEngine, defineInput } from '@schema-engine/forms';
+import { DropZoneElementContract, type DropZoneFieldConfig } from '@schema-engine/forms/default-elements';
+import { useFormField } from '@schema-engine/forms-react/hooks';
+
+/** Stores one file on your server and answers its id. */
+async function upload(file: File): Promise<string> {
+	const body = new FormData();
+	body.append('file', file);
+	const response = await fetch('/uploads', { method: 'POST', body });
+	if (!response.ok) throw new Error(`Upload failed with ${response.status}`);
+	const { id } = (await response.json()) as { id: string };
+	return id;
+}
+
+function UploadDropZone(config: DropZoneFieldConfig) {
+	const { value, onChange, fieldProps, focusProps, labelProps, error, errorProps } = useFormField(config, {
+		controlled: true,
+	});
+	const [uploading, setUploading] = useState(false);
+	const [failed, setFailed] = useState(false);
+	const ids = Array.isArray(value) ? value : [];
+
+	const add = async (files: File[]) => {
+		setUploading(true);
+		setFailed(false);
+		try {
+			const added = await Promise.all(files.map(upload));
+			onChange([...ids, ...added].slice(0, config.maxFiles));
+		} catch {
+			setFailed(true);
+		} finally {
+			setUploading(false);
+		}
+	};
+
+	return (
+		<div {...focusProps}>
+			<label {...labelProps}>{config.label}</label>
+			<input
+				type="file"
+				ref={fieldProps.ref}
+				id={fieldProps.id}
+				aria-invalid={fieldProps['aria-invalid']}
+				aria-describedby={fieldProps['aria-describedby']}
+				multiple={config.maxFiles > 1}
+				disabled={fieldProps.disabled || uploading}
+				onChange={(event) => {
+					void add(Array.from(event.currentTarget.files ?? []));
+					event.currentTarget.value = '';
+				}}
+			/>
+			<p>{uploading ? 'Uploading' : `${ids.length} of ${config.maxFiles} uploaded`}</p>
+			{failed && <p role="alert">The upload failed. Try again.</p>}
+			{errorProps && <p {...errorProps}>{error}</p>}
+		</div>
+	);
+}
+
+export const UploadDropZoneRegistration = defineInput({
+	...DropZoneElementContract,
+	value: ({ maxFiles }) => z.array(z.string().check(z.minLength(1))).check(z.maxLength(maxFiles)),
+	render: UploadDropZone,
+});
+
+export const engine = createFormEngine({ elements: [UploadDropZoneRegistration] });
+```
+
+The file input carries no `name` and no `required`: the ids are the value, not the input's files, and the input is emptied once its files are read. The widget leaves out `accept`, `maxSize` and `minSize` to stay short; check them before uploading. Ids are plain strings, so they travel in a JSON body, a hydration and `defaultValues`, the `submit` action sends each one as an entry under the field's name, and the JSON Schema describes each one as `{ type: 'string', minLength: 1 }`.
+
+Your application owns the rest:
+
+- **Storage and the reference.** Where files go, what a reference holds (an id, a signed id, a URL with a name) and how the server checks that each one is a file the user uploaded.
+- **Submit while uploads run.** The form does not know an upload is in flight: keep the submit button disabled until they finish, or the submission carries only the ids written so far.
+- **The widget.** In React, the registry's drop zone is source you copy and own: edit it to upload and write references instead of starting from scratch ([Registry fields](/docs/forms-react/components#own-them)). In Forms Radiant, write an element of your own that writes the references ([Write a custom control](/docs/forms-radiant/form-controls#write-a-custom-control)), and register it after the barrel ([Override a registration](/docs/forms-radiant/getting-started#override-a-registration)).
+
 ## Register a container
 
 A container is an input that declares `childPaths: [{ keys: ['elements'], list: true }]`, the [registry's own syntax](/docs/registry/api-reference#childpath) for where a node holds child nodes. Its schema still declares `elements`, with `elementChildrenSchema`. Nested authoring uses the same engine registrations as top-level fields, and nested children are typed from them.

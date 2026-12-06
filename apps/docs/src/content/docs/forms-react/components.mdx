@@ -47,6 +47,8 @@ The aggregate `schema-form` item installs these elements, and `schemaFormRegistr
 
 The masked input copies in with a small formatter of its own, `mask-format.ts`, and needs no package. It reads the same keys as every renderer, in the [pattern grammar](/docs/forms/api-reference#masked-input-pattern) the contract enforces, and is for fixed-width codes such as card numbers, card expiry and postcodes: use `phone-input` for phone numbers.
 
+The drop zone writes the dropped `File` objects, for a native multipart post. To upload each file first and submit references, edit its copy to write them and declare that value: see [Upload files before submitting](/docs/forms/engine#upload-files-before-submitting).
+
 ## Own them
 
 The files are yours. Edit one to change how a field looks or behaves, remove its registration from the barrel to drop it, or replace one by listing your own registration of the same `$type` after the barrel. The registry item is an installation boundary: applications can select a smaller set of registrations or replace one before building the engine.
