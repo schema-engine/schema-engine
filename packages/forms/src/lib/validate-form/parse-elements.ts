@@ -436,7 +436,7 @@ export function brandElementTree(
 	return markNormalizedElementConfig(
 		next as unknown as ElementConfig,
 		containerKindOf(registration),
-		declaresValue(registration),
+		declaresValue(registration) && registration.value,
 		declaresValue(registration) && registration.falseIsUnanswered === true,
 	);
 }

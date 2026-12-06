@@ -10,7 +10,6 @@ import { FormRenderer } from '@/components/internals/form-renderer';
 import { FormField } from '@/elements/form-field';
 import { createRadiantFormEngine } from '@/registries/builder-registry';
 import { schemaFormRegistrations } from '@/registrations';
-import { logger } from '@/lib/logger';
 
 afterEach(() => document.body.replaceChildren());
 
@@ -38,9 +37,8 @@ const config = engine.validateForm({
 	steps: [{ id: 'main', title: 'Main', elements: [{ $type: 'count', id: 'count', name: 'count', label: 'Count' }] }],
 });
 
-test('a control that writes a value its declaration rejects fails the submission at its path, and onSubmit is not called', async () => {
+test('a control that writes a value its declaration rejects makes its field invalid, and onSubmit is not called', async () => {
 	const onSubmit = vi.fn();
-	vi.spyOn(logger, 'error').mockImplementation(() => logger);
 	const host = document.createElement('div');
 	document.body.append(host);
 	const invalid = vi.fn();
@@ -48,10 +46,12 @@ test('a control that writes a value its declaration rejects fails the submission
 	createRoot(host).render(FormRenderer({ config, engine, onSubmit }));
 	await expect.poll(() => host.querySelector('input[name="count"]')).toBeTruthy();
 
-	await userEvent.type(host.querySelector<HTMLInputElement>('input[name="count"]')!, '3');
+	const input = host.querySelector<HTMLInputElement>('input[name="count"]')!;
+	await userEvent.type(input, '3');
 	host.querySelector('form')!.requestSubmit();
 
 	await expect.poll(() => invalid.mock.calls.length).toBe(1);
-	expect(invalid.mock.calls[0]?.[0].failures).toMatchObject([{ type: 'valueMismatch', params: { path: 'count' } }]);
+	expect(invalid.mock.calls[0]?.[0].failures).toEqual([]);
+	await expect.poll(() => input.getAttribute('aria-invalid')).toBe('true');
 	expect(onSubmit).not.toHaveBeenCalled();
 });

@@ -214,8 +214,8 @@ Each `invalid` asked the host to focus the first field with an error: `email`, t
 `submit()` on the last active step runs the lifecycle below. The container validates, and the runtime wraps it:
 
 1. The runtime takes its one lock, calls the host's `sync` and sets the status to `validating`. A second submit meanwhile is `busy`.
-2. `container.submit()` validates. `invalid` shows and focuses the errors and stops. `overtaken` stops without showing anything. Both return the status to `idle`, so a submission that did not pass is never `submitting`.
-3. The values that passed are parsed with the [submission schema](/docs/forms/form-state#submitted-values). A mismatch stops the submission with a `valueMismatch` failure and is logged; it is not an attempt.
+2. `container.submit()` validates each field's rules and then its value declaration. `invalid` shows and focuses the errors and stops. `overtaken` stops without showing anything. Both return the status to `idle`, so a submission that did not pass is never `submitting`.
+3. The values that passed are parsed with the [submission schema](/docs/forms/form-state#submitted-values). A mismatch, which only what no field holds can be by now, stops the submission with a `valueMismatch` failure and is logged; it is not an attempt.
 4. The status becomes `submitting`, and `form_submit_start` runs. It runs only for a submission that passed validation.
 5. The submit actions run (`form_submit`). An action that fails and stops the sequence skips `onSubmit`.
 6. `onSubmit(values, { setServerErrors, fetch })` runs with the values that passed. A rejection is a failed submission.

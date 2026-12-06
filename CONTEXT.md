@@ -156,7 +156,7 @@ React reads them through `useSyncExternalStore` and Radiant through `FormControl
 - **Issue.** What is wrong with a path, as data: `{ type, source, ruleId?, params?, message? }`. `source` is
   `validation`, `native` or `server` (and `submission` for a failure of the form as a whole, which the snapshot never
   holds). An error is an issue plus every issue of its path in `all`: what the server said, then each rule in
-  authored order, then what the browser reported. An error is never inherited by a path below it.
+  authored order, then the field's **value issue**, then what the browser reported. An error is never inherited by a path below it.
 - **Formatter.** The engine writes no text. `FormIssueFormatter = (issue, { path }) => string` is the one seam: the
   form's override, else the engine's `formatIssue`, else `issue.message`, else nothing, and never the rule type.
 - **Native fact.** What the browser's `element.validity` says about a control, reported with
@@ -283,10 +283,25 @@ heldBy }`): a list's `minItems` and `maxItems`, and what an input registration r
   key is required (in the schema and in the type) only when the field has a blocking `required` rule (not a `warning`) and neither it, a
   container around it nor its step has `constraints` or `disabled`. An optional leaf field's empty value (`''` or `null`)
   is submitted as it is, so a PATCH can tell "cleared" from "untouched", and its type allows it. The built-in `submit` action's `FormData` body (`formDataEntries`) cannot carry `null` or an empty list or object, so there a cleared value of that kind is a missing name; telling the two apart needs a JSON body, sent from `onSubmit` or an action of its own. A list or a group has no such value: its empty value is its empty list or object.
+- **Value issue.** A field's value declaration runs with its rules, on the same triggers (a blur or commit, a submit,
+  and whatever the validation mode makes a check), once none of its rules reports an error, and on the value the
+  submission schema reads: an unset value (absent, `''` or `null`) skips it unless the field is required. What it
+  refuses is the field's issue `{ type: 'valueMismatch', source: 'validation', message, params? }`, from the first issue
+  the schema reports: `message` is the contract's own text, and a refinement's `params` record (Zod's) is kept, so a
+  contract refine (a `masked-input` value that does not fill its mask) shows like a rule's error, with `aria-invalid`
+  and focus on an invalid submit. A value a rule refuses is reported once, by the rule (`required` on an empty value, a
+  derived bound the value schema also holds). A value schema that throws is not a field issue but a rule that could not
+  run, so a submit fails with `validationFailed`. `validateFormValues` runs it too, so a server reports it at the field.
+  The engine records each element's declaration when it normalizes it, so an element no engine normalized has none.
 - **`valueMismatch`.** After `container.submit()` passes and before the submit actions, the runtime parses the values
-  with the submission schema, and then with the application's own if the form was bound to one. A mismatch is a broken
-  element contract, not a user error: the submission fails with a form-level `FormSubmissionIssue` of type
-  `valueMismatch` (`params: { path }`), the error is logged and `onSubmit` is not called.
+  with the submission schema, and then with the application's own if the form was bound to one. Every field already
+  passed its value declaration, so what is left is what no field holds: a list or a group whose value has the wrong
+  shape, a value schema that is asynchronous, and the application's schema. It is a broken element contract, not a user
+  error: the submission fails with a form-level `FormSubmissionIssue` of type `valueMismatch` (`params: { path }`), the
+  error is logged and `onSubmit` is not called. A value issue at a field that no rendered control shows (a control that
+  renders no error, a broken element contract too) is not moved to form level: the runtime cannot tell whether a control
+  shows it, so the submit ends `invalid` and `form_submit_invalid` names the path in `invalid`, which an application
+  shows as it shows any field error no control renders.
 - **Values type.** `ValuesOf` reads a literal config and the engine's value entries: `engine.defineForm` returns the
   normalized config carrying it, or `FormValues` when the config is not a literal. A JSON config binds the
   application's schema with `engine.validateForm(json, { values })`, and the type is that schema's output. Renderers
