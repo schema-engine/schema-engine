@@ -2870,6 +2870,34 @@ const cases: FormStateContainerCase[] = [
 		},
 	},
 	{
+		rule: 'submission-bound validation',
+		name: 'a strict submission refuses a reserved key inside the value of a field that holds a record, where a plain one drops it',
+		async run(createStore) {
+			const options = custom([{ $type: 'input', name: 'copy' }], {});
+			const posted = JSON.parse('{"copy":{"en":"x","constructor":"y","__proto__":{"polluted":true}}}') as Record<
+				string,
+				unknown
+			>;
+
+			const store = createStore(options);
+			assertEqual(await store.submit({ strict: true, values: posted }), {
+				outcome: 'invalid',
+				refused: [
+					{ path: 'copy.constructor', reason: 'reserved-segment' },
+					{ path: 'copy.__proto__', reason: 'reserved-segment' },
+				],
+			});
+			assertEqual(await store.submit({ strict: true, values: { copy: { constructor: 'y' } } }), {
+				outcome: 'invalid',
+				refused: [{ path: 'copy.constructor', reason: 'reserved-segment' }],
+			});
+
+			const plain = await store.submit({ values: posted });
+			assertEqual(plain.outcome === 'passed' ? plain.values : plain, { copy: { en: 'x' } });
+			assertUndefined(({} as Record<string, unknown>).polluted);
+		},
+	},
+	{
 		rule: 'touched and dirty',
 		name: 'blur marks the path touched in one notification and validates by mode; written first, the value ends as one command would leave it',
 		async run(createStore) {
