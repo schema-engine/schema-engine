@@ -1,16 +1,13 @@
 import * as z from 'zod/mini';
 import { BaseFieldSchema } from '../schemas/base-field.js';
 import { defineInputContract } from './define-contract.js';
-import { optionList, optionValue } from './option-value.js';
+import { ChoiceOptionSchema, ChoiceOptionsSchema, optionList, optionValue } from './option-value.js';
 
-export const SelectOptionSchema = z.object({
-	value: z.union([z.string(), z.number()]),
-	label: z.string(),
-	disabled: z.optional(z.boolean()),
-});
+/** The option of a `select`: {@link ChoiceOptionSchema}. */
+export const SelectOptionSchema = ChoiceOptionSchema;
 
 export const SelectFieldExtensionSchema = z.object({
-	options: z.array(SelectOptionSchema).check(z.describe('Available options for the select field')),
+	options: ChoiceOptionsSchema.check(z.describe('Available options for the select field')),
 	multiple: z.optional(z.boolean()),
 	autoComplete: z.optional(z.string()),
 	autoFocus: z.optional(z.boolean()),

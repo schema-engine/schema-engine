@@ -80,6 +80,9 @@ export type ConstraintSourceKind = 'rows' | 'list' | 'text' | 'boolean' | 'scala
  *   `not-one-character`, `astral`, `reserved` or `not-regex`.
  * - `forms/extra-payload-key`: an async rule's `extraPayload` key that names what the rule sends itself.
  * - `forms/invalid-pattern`: a `pattern` that is not a regular expression.
+ * - `forms/empty-option-value`: a choice option whose `value` is `''`.
+ * - `forms/duplicate-option-value`: a choice option whose `value`, as text, an earlier option of the list already has
+ *   (`1` and `'1'` collide), at the later option.
  * - `forms/schema-failed`: a schema failed without saying why.
  *
  * A refinement of forms' own schema is a Zod `custom` issue that carries its code as `params.code`; the issue
@@ -122,6 +125,8 @@ export interface FormConfigIssueParams {
 	'forms/mask-definition': { key: string; reason: MaskDefinitionReason };
 	'forms/extra-payload-key': { key: string };
 	'forms/invalid-pattern': { pattern: string };
+	'forms/empty-option-value': Record<string, never>;
+	'forms/duplicate-option-value': { value: string | number };
 	'forms/schema-failed': Record<string, never>;
 }
 
