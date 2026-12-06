@@ -572,6 +572,49 @@ describe('a constraint source that is no field the config declares', () => {
 		expect(report.warnings.filter((message) => message.includes('constraints'))).toEqual([]);
 	});
 
+	describe('under strict validation', () => {
+		const strictForm = (elements: unknown[]) => ({ id: 'strict', steps: [{ id: 's', title: 'S', elements }] });
+
+		test('refuses the source as an issue at the constraint, with the message it would warn, and logs nothing', () => {
+			const warn = vi.spyOn(logger, 'warn').mockImplementation(() => logger);
+			try {
+				const result = engine.safeValidateForm(strictForm([plan, inGroup('plans')]), { strict: true });
+				expect(result.success ? [] : result.issues).toEqual([
+					{
+						path: ['steps', 0, 'elements', 1, 'elements', 0, 'constraints', 0, 'field'],
+						message: expect.stringMatching(
+							/'is_empty' reads 'plans', which resolves to 'address\.plans'.*'\$\.plans'/,
+						),
+					},
+				]);
+				expect(() => engine.validateForm(strictForm([plan, inGroup('plans')]), { strict: true })).toThrow(
+					/address\.plans/,
+				);
+				expect(warn).not.toHaveBeenCalled();
+			} finally {
+				warn.mockRestore();
+			}
+		});
+
+		test('passes a source the config declares', () => {
+			expect(engine.safeValidateForm(strictForm([plan, inGroup('$.plan')]), { strict: true }).success).toBe(true);
+		});
+
+		test('checks a form this engine already normalized without it', () => {
+			const warn = vi.spyOn(logger, 'warn').mockImplementation(() => logger);
+			try {
+				const normalized = engine.validateForm(strictForm([watching({ field: 'nope', operator: 'is_empty' })]));
+				const result = engine.safeValidateForm(normalized, { strict: true });
+				expect(result.success ? [] : result.issues.map(({ path }) => path)).toEqual([
+					['steps', 0, 'elements', 0, 'constraints', 0, 'field'],
+				]);
+				expect(engine.safeValidateForm(normalized).success).toBe(true);
+			} finally {
+				warn.mockRestore();
+			}
+		});
+	});
+
 	test('refuses a field name with a $ segment, the root anchor', () => {
 		expect(reportOf([{ ...email, name: '$' }]).issues).toEqual([['steps', 0, 'elements', 0, 'name']]);
 		expect(reportOf([{ ...email, name: 'address.$' }]).issues).toEqual([['steps', 0, 'elements', 0, 'name']]);

@@ -164,6 +164,7 @@ engine.recipes.all();
 engine.defineForm(config);
 engine.validateForm(json);
 engine.validateForm(json, { values: Profile });
+engine.validateForm(json, { strict: true });
 engine.safeValidateForm(json);
 engine.submissionSchema(config);
 engine.validateElement(field);

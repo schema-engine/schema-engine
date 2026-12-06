@@ -216,13 +216,14 @@ interface SourceField {
  * constraint finds its own row's sibling. One exception: the static walk gives a scalar array's item element the array's
  * own path, so a bare name on it resolves beside the array, not inside the row. A source the config declares no field
  * for is a warning, logged once per owner, form and message, not an issue: a host may render a field the config does
- * not declare (React's `useFormField`), and the constraint then reads it. A step constraint's missing source is left to
+ * not declare (React's `useFormField`), and the constraint then reads it; under `strict` it is an issue at the
+ * constraint's `field`, with the same message, and nothing is logged. A step constraint's missing source is left to
  * the step check, which refuses it. A constraint that fails its own schema is skipped ({@link constraintSchemaIssues}
  * reports it), and kinds and value schemas are read only for the fields a constraint reads.
  */
 export function constraintSourceIssues(
 	form: { readonly id: string; readonly steps: readonly RetainedStep[] },
-	{ elements: registry, owner }: Pick<ValidateFormOptions, 'elements' | 'owner'>,
+	{ elements: registry, owner, strict }: Pick<ValidateFormOptions, 'elements' | 'owner' | 'strict'>,
 ): FormValidationIssue[] {
 	const warned = warnedSources.get(owner) ?? new Set<string>();
 	warnedSources.set(owner, warned);
@@ -269,9 +270,9 @@ export function constraintSourceIssues(
 					const hint = nested
 						? ` A bare name is a sibling of the element that declares the constraint; '$.${constraint.field}' names a top-level field.`
 						: '';
-					warn(
-						`${formatIssuePath([...at, 'field'])}: Constraint '${constraint.operator}' reads '${constraint.field}', which resolves to '${sourcePath}', and the form declares no field there, so it reads no value unless the host renders that field itself.${hint}`,
-					);
+					const message = `Constraint '${constraint.operator}' reads '${constraint.field}', which resolves to '${sourcePath}', and the form declares no field there, so it reads no value unless the host renders that field itself.${hint}`;
+					if (strict) issues.push(issueAt([...at, 'field'], message));
+					else warn(`${formatIssuePath([...at, 'field'])}: ${message}`);
 				}
 				return;
 			}

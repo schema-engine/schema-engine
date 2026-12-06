@@ -67,8 +67,24 @@ export interface EngineRegistries {
 	csrf?: CsrfPolicy;
 }
 
-/** What `validateForm` takes beside the config: the application's schema of the submitted values. */
-export interface ValidateFormValuesOption<TSchema extends StandardSchemaV1 = StandardSchemaV1> {
+/** What `validateForm` takes beside the config. */
+export interface ValidateFormRequest {
+	/**
+	 * Refuse a constraint whose `field` resolves to no field the config declares, as an issue at the constraint's
+	 * `field`, instead of warning once.
+	 *
+	 * @remarks
+	 * Off by default, since a host may render a field the config does not declare (React's `useFormField`) for a
+	 * constraint to read. A server that publishes authored forms turns it on. A form this engine already normalized is
+	 * checked too.
+	 */
+	readonly strict?: boolean;
+}
+
+/** {@link ValidateFormRequest} with the application's schema of the submitted values. */
+export interface ValidateFormValuesOption<
+	TSchema extends StandardSchemaV1 = StandardSchemaV1,
+> extends ValidateFormRequest {
 	readonly values: TSchema;
 }
 
@@ -199,9 +215,11 @@ export class FormEngine<
 	 */
 	validateForm<TValues extends FormValues = FormValues>(
 		config: ValuesBrand<TValues>,
+		options?: ValidateFormRequest,
 	): NormalizedFormConfig<TOutputs['elements'], TOutputs['recipes'], TOutputs['actions'], NoInfer<TValues>>;
 	validateForm(
 		config: unknown,
+		options?: ValidateFormRequest,
 	): NormalizedFormConfig<TOutputs['elements'], TOutputs['recipes'], TOutputs['actions'], FormValues>;
 	validateForm<TSchema extends StandardSchemaV1>(
 		config: unknown,
@@ -212,8 +230,8 @@ export class FormEngine<
 		TOutputs['actions'],
 		StandardSchemaV1.InferOutput<TSchema>
 	>;
-	validateForm(config: unknown, options?: ValidateFormValuesOption): unknown {
-		return validateFormConfig(config, this.validateOptions(options?.values));
+	validateForm(config: unknown, options?: Partial<ValidateFormValuesOption>): unknown {
+		return validateFormConfig(config, this.validateOptions(options));
 	}
 
 	/**
@@ -231,6 +249,7 @@ export class FormEngine<
 	 */
 	safeValidateForm(
 		config: unknown,
+		options?: ValidateFormRequest,
 	): FormValidationResult<
 		NormalizedFormConfig<TOutputs['elements'], TOutputs['recipes'], TOutputs['actions'], FormValues>
 	>;
@@ -245,13 +264,14 @@ export class FormEngine<
 			StandardSchemaV1.InferOutput<TSchema>
 		>
 	>;
-	safeValidateForm(config: unknown, options?: ValidateFormValuesOption): unknown {
-		return safeValidateFormConfig(config, this.validateOptions(options?.values));
+	safeValidateForm(config: unknown, options?: Partial<ValidateFormValuesOption>): unknown {
+		return safeValidateFormConfig(config, this.validateOptions(options));
 	}
 
-	private validateOptions(values?: StandardSchemaV1) {
+	private validateOptions({ values, strict }: Partial<ValidateFormValuesOption> = {}) {
 		return {
 			values,
+			strict,
 			owner: this,
 			recipes: this.recipes,
 			defaultWizardRecipe: this.registries.defaultWizardRecipe,
