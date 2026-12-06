@@ -53,8 +53,9 @@ message? }`: `type` is the rule type (`'minLength'`), `'valueMismatch'` for a va
   declaration refuses, the `ValidityState` flag of a native control (`'typeMismatch'`) or the server's code; `ruleId` is the author's stable id of the rule, so two `pattern`
   rules stay apart; `params` is serializable and is what a translation interpolates (`{ minLength: 8 }`, for a rule
   and for a native control alike, named like the constraint); `message` is only the text the author wrote
-  on the rule, the value declaration's own text on a `valueMismatch`, or what the server or control sent, and may be
-  absent: a rule never shows the schema library's generic text. `errors[path]`
+  on the rule, or what the server or control sent, and may be
+  absent: a rule never shows the schema library's generic text, and a `valueMismatch` never carries the value
+  declaration's text. `errors[path]`
   is the issue to show with `all`, the full, never empty list: what the server said, then each rule the value
   fails in authored order (whatever order the checks finished in), then what the platform's control reports.
   The shown fields equal `all[0]`, and the same object comes back while none of it changes. A rule reports

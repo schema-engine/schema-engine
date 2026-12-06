@@ -288,8 +288,9 @@ heldBy }`): a list's `minItems` and `maxItems`, and what an input registration r
 - **Value issue.** A field's value declaration runs with its rules, on the same triggers (a blur or commit, a submit,
   and whatever the validation mode makes a check), once none of its rules reports an error, and on the value the
   submission schema reads: an unset value (absent, `''` or `null`) skips it unless the field is required. What it
-  refuses is the field's issue `{ type: 'valueMismatch', source: 'validation', message, params? }`, from the first issue
-  the schema reports: `message` is the contract's own text, and a refinement's `params` record (Zod's) is kept, so a
+  refuses is the field's issue `{ type: 'valueMismatch', source: 'validation', params? }`, from the first issue
+  the schema reports: a refinement's `params` record (Zod's) is kept and the schema's text is not (it is the schema
+  library's or the contract's, in no author's words and one language), so the form's formatter words it, and a
   contract refine (a `masked-input` value that does not fill its mask) shows like a rule's error, with `aria-invalid`
   and focus on an invalid submit. A value a rule refuses is reported once, by the rule (`required` on an empty value, a
   derived bound the value schema also holds). A value schema that throws is not a field issue but a rule that could not

@@ -30,6 +30,7 @@ export * from './fieldset.js';
 export * from './input.js';
 export * from './input-otp.js';
 export * from './masked-input.js';
+export { fitsMask } from './mask-pattern.js';
 export * from './number.js';
 export * from './phone-input.js';
 export * from './radio.js';

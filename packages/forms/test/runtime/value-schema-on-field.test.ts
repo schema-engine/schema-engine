@@ -7,7 +7,7 @@ import { logger } from '@/lib/logger';
 import { createFormRuntime } from '@/runtime';
 import { BaseFieldSchema } from '@/schemas/base-field';
 import { defineInput } from '@/types';
-import { ArrayElementContract } from '@/default-elements';
+import { ArrayElementContract, MaskedInputElementContract } from '@/default-elements';
 
 /** A field whose contract refines its text: an international number starts with `+`. */
 const dial = defineInput({
@@ -41,7 +41,14 @@ const broken = defineInput({
 	render: () => null,
 });
 
-const engine = createFormEngine({ elements: [dial, broken, { ...ArrayElementContract, render: () => null }] });
+const engine = createFormEngine({
+	elements: [
+		dial,
+		broken,
+		{ ...ArrayElementContract, render: () => null },
+		{ ...MaskedInputElementContract, render: () => null },
+	],
+});
 
 function setup(elements: readonly Record<string, unknown>[], validationMode = 'onBlur') {
 	const config = engine.validateForm({
@@ -56,12 +63,12 @@ function setup(elements: readonly Record<string, unknown>[], validationMode = 'o
 	return { runtime, container: runtime.container, focus, onSubmit, config };
 }
 
-const refused = { type: 'valueMismatch', source: 'validation', message: 'Start with +', params: { prefix: '+' } };
+const refused = { type: 'valueMismatch', source: 'validation', params: { prefix: '+' } };
 
 afterEach(() => vi.restoreAllMocks());
 
 describe("a field's value schema runs with its rules", () => {
-	test('a contract refine is the field error after a blur, with its message and params', async () => {
+	test('a contract refine is the field error after a blur, with its params and no message', async () => {
 		const { container } = setup([{ $type: 'dial', name: 'phone' }]);
 
 		container.focus('phone', { source: 'user' });
@@ -70,6 +77,19 @@ describe("a field's value schema runs with its rules", () => {
 
 		await vi.waitFor(() => expect(container.getSnapshot().errors.phone).toMatchObject(refused));
 		expect(container.getSnapshot().errors.phone?.all).toHaveLength(1);
+		expect(container.getSnapshot().errors.phone).not.toHaveProperty('message');
+	});
+
+	test("the value schema's text never becomes the issue's message, so the form's formatter words it", async () => {
+		const { container } = setup([{ $type: 'masked-input', name: 'm', mask: '00-00' }], 'onSubmit');
+		container.setValue('m', '12-3');
+
+		await container.submit();
+
+		const error = container.getSnapshot().errors.m;
+		expect(error).toMatchObject({ type: 'valueMismatch', source: 'validation', params: { mask: '00-00' } });
+		expect(error).not.toHaveProperty('message');
+		expect(error?.all.map((issue) => issue.message)).toEqual([undefined]);
 	});
 
 	test('a contract refine fails the submit as invalid, at the field, which is focused, and onSubmit never runs', async () => {
@@ -79,6 +99,7 @@ describe("a field's value schema runs with its rules", () => {
 		expect(await runtime.submit()).toBe('invalid');
 
 		expect(container.getSnapshot().errors.phone).toMatchObject(refused);
+		expect(container.getSnapshot().errors.phone).not.toHaveProperty('message');
 		expect(focus).toHaveBeenCalledWith(['phone']);
 		expect(runtime.getSnapshot().submission).toMatchObject({ status: 'idle', failures: [] });
 		expect(onSubmit).not.toHaveBeenCalled();
@@ -170,8 +191,6 @@ describe("a field's value schema runs with its rules", () => {
 			debounceScope: createDebounceScope(),
 		});
 
-		expect(outcome.issues.phone).toEqual([
-			{ type: 'valueMismatch', message: 'Start with +', params: { prefix: '+' }, severity: 'error' },
-		]);
+		expect(outcome.issues.phone).toEqual([{ type: 'valueMismatch', params: { prefix: '+' }, severity: 'error' }]);
 	});
 });
