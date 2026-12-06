@@ -19,7 +19,7 @@ Set `"jsx": "react-jsx"` and `"jsxImportSource": "@ecopages/jsx"` in `tsconfig.j
 @import '@schema-engine/forms-radiant/index.css';
 ```
 
-The layout theme sheet each form injects, and the rules `index.css` gives the field hosts, fieldsets, array rows, drop zone and masked and OTP inputs, sit in the `schema-engine` cascade layer, so a class of yours on a field wins over them; the first line keeps that layer below Radiant UI's `components` layer and yours. The rules of `index.css` on Radiant UI's own components stay unlayered, so they outrank Radiant UI, and so do the shells, the wizard blocks and `appearance.css`. A theme with its own `layer` moves only the theme sheet: the rules of `index.css` stay in `schema-engine`, so keep that name in your order statement.
+The layout theme sheet each form injects, and the rules `index.css` gives the field hosts, fieldsets, array rows, drop zone and masked and OTP inputs, sit in the `schema-engine` cascade layer, so a class of yours on a field wins over them; the first line keeps that layer below Radiant UI's `components` layer and yours. The rules of `index.css` on Radiant UI's own components stay unlayered, so they outrank Radiant UI, and so do the shells, the wizard blocks and `appearance.css`. A theme with its own `layer` moves only the theme sheet: the rules of `index.css` stay in `schema-engine`, so keep that name in your order statement. Put `schema-engine` in every order statement you ship (a generated template, a separately built embed stylesheet): one that leaves it out fails silently, with the grid's rules beating your classes.
 
 ## Example
 

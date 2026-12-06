@@ -62,6 +62,37 @@ or a list of paths) and `useFieldArray` cover observation and array editing.
 
 `fieldProps` carries `ref`, `id`, `name`, `required`, `disabled`, `aria-*` and, uncontrolled, `onChange`. `focusProps` is `{ onFocus, onBlur }`, spread once per field on the element that holds the field's controls, never nested inside another field's: it reports one focus and one blur per visit to the field, whichever control inside it, or popup it renders, has focus. A window or tab focus loss is not a leave: tabbing away and back is one visit. A field that unmounts while the user is in it tells the form it was left. These are the visits that `field_focus` and `field_commit` [actions](/docs/forms/actions#form-triggers) answer. `useFormField(config, { onFocus, onBlur })` also calls your own handlers once per visit, and `{ focus }` is how the form moves focus into a field whose root takes none (`setFocus`, a failed submit or step, a new row). A widget receives its configuration as props, so it takes the config itself: `function TextField(config: TextFieldConfig)`.
 
+`focusProps` replaces the `onBlur` that `fieldProps` and `{ controlled: true }` returned before. A field of one control spreads it on that control; a field of several inputs spreads it once on the element around them and keeps `fieldProps` on each input, so tabbing from one input to the next is not a blur:
+
+```tsx
+import * as z from 'zod/mini';
+import { BaseFieldSchema } from '@schema-engine/forms';
+import { useFormField } from '@schema-engine/forms-react/hooks';
+
+const RadioSchema = z.extend(BaseFieldSchema, {
+	$type: z.literal('radio'),
+	options: z.array(z.object({ value: z.string() })),
+});
+
+export function RadioField(config: z.output<typeof RadioSchema>) {
+	const { defaultValue, fieldProps, focusProps } = useFormField(config);
+	return (
+		<div role="radiogroup" aria-label={config.label} {...focusProps}>
+			{config.options.map(({ value }) => (
+				<input
+					key={value}
+					type="radio"
+					value={value}
+					{...fieldProps}
+					id={`${config.id}-${value}`}
+					defaultChecked={defaultValue === value}
+				/>
+			))}
+		</div>
+	);
+}
+```
+
 ## Engine hooks
 
 Import engine hooks from `@schema-engine/forms-react/hooks`.

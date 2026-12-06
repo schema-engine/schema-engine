@@ -146,7 +146,7 @@ The recipes copy their CSS with them, and nothing imports it for you. Import it 
 @import './components/ui/schema-engine/components/controls.css';
 ```
 
-The first line puts the `schema-engine` layer, where the form's layout theme sheet sits, below your components and utilities, so a class you give a field wins over the grid's rules ([Your rules and the theme sheet](/docs/layout/theming#your-rules-and-the-theme-sheet)). `recipes.css` goes into the `components` layer so your Tailwind utilities and classes sit above it. `controls.css` goes unlayered because a shadcn control sets its height with a Tailwind utility that outranks every layered rule. Without Tailwind, import both files plain, `controls.css` last:
+The first line puts the `schema-engine` layer, where the form's layout theme sheet sits, below your components and utilities, so a class you give a field wins over the grid's rules ([Your rules and the theme sheet](/docs/layout/theming#your-rules-and-the-theme-sheet)). Put `schema-engine` in every order statement you ship (a generated template, a separately built embed stylesheet): one that leaves it out fails silently, with the grid's rules beating your classes. `recipes.css` goes into the `components` layer so your Tailwind utilities and classes sit above it. `controls.css` goes unlayered because a shadcn control sets its height with a Tailwind utility that outranks every layered rule. Without Tailwind, import both files plain, `controls.css` last:
 
 ```css
 @import './components/schema-engine/forms/recipes/recipes.css';
