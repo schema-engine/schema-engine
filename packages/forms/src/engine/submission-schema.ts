@@ -145,7 +145,7 @@ function describeElement(element: ShapeElement | undefined): { description?: str
 /**
  * The node of a leaf, or `undefined` when its registration declares no value schema.
  *
- * @remarks The shape already left out every element that declares no `value`; this only drops a leaf of a config no engine normalized, whose `$type` may not be registered.
+ * @remarks The shape already left out every element that declares no `value`; this only drops a leaf of a config no engine normalized, which carries no such mark, such as a static element of a raw config.
  */
 function leafOf(shape: Extract<SubmissionShape, { kind: 'field' }>, source: SubmissionSchemaSource): Node | undefined {
 	const { element } = shape;
@@ -160,7 +160,7 @@ function leafOf(shape: Extract<SubmissionShape, { kind: 'field' }>, source: Subm
 	};
 }
 
-/** The node of a shape, or `undefined` for a leaf {@link leafOf} drops. */
+/** The node of a shape, or `undefined` for a leaf {@link leafOf} drops, and for an object or an array left with nothing to hold. */
 function nodeOf(shape: SubmissionShape, source: SubmissionSchemaSource): Node | undefined {
 	if (shape.kind === 'field') return leafOf(shape, source);
 	if (shape.kind === 'array') {
@@ -174,7 +174,8 @@ function nodeOf(shape: SubmissionShape, source: SubmissionSchemaSource): Node | 
 			...describeElement(shape.element),
 		};
 	}
-	return objectOf(shape, source);
+	const node = objectOf(shape, source);
+	return node.fields.length > 0 ? node : undefined;
 }
 
 function objectOf(shape: ObjectShape, source: SubmissionSchemaSource): Extract<Node, { kind: 'object' }> {

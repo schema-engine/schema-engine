@@ -16,7 +16,7 @@ import { areaPlacementIssue, namedPlacementIssue, spanIssue, subgridIssue, type 
 import { childPath, issueAt, type FormValidationIssue, type Path } from './issues.js';
 import type { ValidateFormOptions } from './options.js';
 import { fromSchemaIssues, schemaIssuePath } from './schema-issues.js';
-import { containerKindOf, declaresValue } from '../container-kind-of.js';
+import { containerKindOf } from '../container-kind-of.js';
 import { constraintSchemaIssues } from './constraint-checks.js';
 import type { AnyElementRegistration } from '../../types/registration.js';
 import type { ReadonlyConstraint } from '../../schemas/base-field.js';
@@ -382,6 +382,10 @@ export function parseElementList(
 	}
 	return { issues, items: next, retained };
 }
+
+/** Whether an element registration declares the value its element holds: only an input can, and a container does not. */
+const declaresValue = (registration: AnyElementRegistration | undefined): boolean =>
+	registration?.kind === 'input' && typeof registration.value === 'function';
 
 export function brandElementTree(
 	config: FormTaggedConfig,

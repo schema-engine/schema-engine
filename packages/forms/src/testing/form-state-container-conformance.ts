@@ -79,8 +79,8 @@ function createGate() {
 	};
 }
 
-const element = (config: Record<string, unknown>, containerKind?: 'array' | 'object') =>
-	markNormalizedElementConfig(config as unknown as ElementConfig, containerKind);
+const element = (config: Record<string, unknown>, containerKind?: 'array' | 'object', holdsValue?: boolean) =>
+	markNormalizedElementConfig(config as unknown as ElementConfig, containerKind, holdsValue);
 
 /** The timing a normalized form config always carries, for a container built without a config. */
 export const defaultModes = { validationMode: 'onSubmit', reValidateMode: 'onChange' } as const;
@@ -2751,6 +2751,30 @@ const cases: FormStateContainerCase[] = [
 			const next = await passedSubmission(store);
 			assertMatches(next.values, { company: 'Acme', tenant: 't1' });
 			assertNoProperty(next.values, 'locked');
+		},
+	},
+	{
+		rule: 'submission-bound validation',
+		name: 'a value written under the name of an element that holds no value, or of a group of only such elements, is not submitted',
+		async run(createStore) {
+			const statics = (name: string) => element({ $type: 'submit', name }, undefined, false);
+			const store = createStore(
+				containerOptions({
+					registry: createDefaultValidationRegistry(),
+					elements: [
+						element({ $type: 'input', name: 'a' }),
+						statics('send'),
+						statics('meta.button'),
+						element({ $type: 'fieldset', name: 'aside', elements: [statics('hint')] }, 'object'),
+					],
+				}),
+			);
+			store.setValue('a', 'x');
+			store.setValue('send', { evil: [1] });
+			store.setValue('meta', { button: 1 });
+			store.setValue('aside', { hint: 'x' });
+			const submitted = await passedSubmission(store);
+			assertEqual(submitted.values, { a: 'x' });
 		},
 	},
 	{

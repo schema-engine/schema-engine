@@ -229,6 +229,27 @@ describe('engine.submissionSchema', () => {
 		expect(Object.keys(schema.properties)).toEqual(['email']);
 	});
 
+	test('a config no engine normalized still leaves out a group of only static elements', () => {
+		const raw = {
+			steps: [
+				{
+					elements: [
+						{ $type: 'text', name: 'email' },
+						{ $type: 'fieldSet', name: 'aside', elements: [{ $type: 'note', name: 'hint' }] },
+					],
+				},
+			],
+		};
+		const schema = engine.submissionSchema(raw);
+		expect(schema['~standard'].validate({ email: 'a@x.io', aside: { hint: 'x' } })).toEqual({
+			value: { email: 'a@x.io' },
+		});
+		const json = schema['~standard'].jsonSchema.input({ target: 'draft-2020-12' }) as {
+			properties: Record<string, unknown>;
+		};
+		expect(Object.keys(json.properties)).toEqual(['email']);
+	});
+
 	test('an array of static children submits no row data', async () => {
 		const config = form([
 			{ $type: 'text', name: 'email' },
