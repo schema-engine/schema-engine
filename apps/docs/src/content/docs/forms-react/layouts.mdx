@@ -68,7 +68,7 @@ export const formConfig: FormConfig = {
 
 A single-step recipe takes any number of steps. It shows every step on one page, its header names the form (its `title` and `description`) when there is more than one, and one press of the submit button validates and submits every step. Switching `view.$type` from a wizard recipe to `card` needs no change to `steps`.
 
-To hide the header title, set `view.header.showTitle: false` (default `true`) on any recipe with a header. The title stays in the page as the visually hidden heading, so a screen reader still names the form or step by it; the description and the step counter are unchanged.
+To hide the header title, set `view.header.showTitle: false` (default `true`) on any recipe with a header. The title stays in the page as the visually hidden heading, so a screen reader still names the form or step by it; the description and the step counter are unchanged. When the hidden title is all the header shows, the whole header is visually hidden and the shell leaves no empty header band or gap.
 
 ## Appearance and the default styles
 

@@ -19,11 +19,16 @@ export function StepHeader() {
 	const Title = titleAs as ElementType;
 
 	if (!title && !description && !counterText) return null;
+	const hidden = !(showTitle && title) && !(showDescription && description) && !counterText;
 
 	return (
 		<header
 			data-align={align}
-			className={cn('se-step-header', inheritColor && 'se-step-header--inherit-color text-inherit')}
+			className={cn(
+				'se-step-header',
+				inheritColor && 'se-step-header--inherit-color text-inherit',
+				hidden && 'se-step-header--hidden sr-only',
+			)}
 		>
 			{counterText && counterPlacement === 'before' ? (
 				<p className={cn('text-sm text-muted-foreground', inheritColor && 'text-inherit opacity-80')}>

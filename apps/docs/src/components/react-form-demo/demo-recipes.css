@@ -99,6 +99,11 @@
 	border-bottom: 1px solid var(--border, currentColor);
 }
 
+/* A header that shows nothing (its title visually hidden) leaves no padded band or gap. */
+:is(.se-demo-card__header, .se-demo-stack__header):has(> .se-demo-step-header--hidden) {
+	display: contents;
+}
+
 .se-demo-card__content {
 	display: flex;
 	flex-direction: column;

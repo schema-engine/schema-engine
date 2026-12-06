@@ -67,6 +67,11 @@
 	margin-bottom: var(--se-space, 2rem);
 }
 
+/* A header that shows nothing (its title visually hidden) leaves no gap. */
+:where(.se-hero-shell__header:has(> .se-step-header--hidden)) {
+	display: contents;
+}
+
 :where(.se-hero-shell__form) {
 	display: flex;
 	flex-direction: column;

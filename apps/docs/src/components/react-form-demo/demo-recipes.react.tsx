@@ -66,8 +66,13 @@ function DemoStepHeader() {
 	const Title = titleAs;
 	const { title, description, counter } = stepHeaderContent(config, { kind, form, step });
 	if (!title && !description && !counter) return null;
+	const hidden = !(showTitle && title) && !(showDescription && description) && !counter;
 	return (
-		<header className="se-demo-step-header" data-size={size} data-align={align}>
+		<header
+			className={hidden ? 'se-demo-step-header se-demo-step-header--hidden sr-only' : 'se-demo-step-header'}
+			data-size={size}
+			data-align={align}
+		>
 			{counter && counterPlacement === 'before' ? (
 				<p className="se-demo-step-header__counter">{counter}</p>
 			) : null}

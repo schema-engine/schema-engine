@@ -106,6 +106,27 @@ describe('recipe blocks honour the slot config the spec accepts', () => {
 		expect(screen.getByText('First step')).not.toHaveClass('sr-only');
 	});
 
+	test('a card whose header shows only a hidden title drops its header section', () => {
+		const { container } = renderForm({
+			view: { $type: 'card', header: { showTitle: false } },
+			steps: [{ id: 'one', title: 'One', elements: [] }],
+		});
+
+		expect(screen.getByRole('heading', { name: 'One' })).toBeInTheDocument();
+		expect(screen.getByRole('banner')).toHaveClass('sr-only');
+		expect(getComputedStyle(container.querySelector('.se-card-shell__header')!).display).toBe('contents');
+	});
+
+	test('a card keeps its header section while the description is shown', () => {
+		const { container } = renderForm({
+			view: { $type: 'card', header: { showTitle: false } },
+			steps: [{ id: 'one', title: 'One', description: 'First step', elements: [] }],
+		});
+
+		expect(screen.getByRole('banner')).not.toHaveClass('sr-only');
+		expect(getComputedStyle(container.querySelector('.se-card-shell__header')!).display).not.toBe('contents');
+	});
+
 	test('the title is visible by default', () => {
 		renderForm({ view: { $type: 'card' }, steps: [{ id: 'one', title: 'One', elements: [] }] });
 
