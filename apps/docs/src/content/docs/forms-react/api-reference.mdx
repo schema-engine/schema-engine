@@ -58,7 +58,8 @@ See [Submitted values](/docs/forms/form-state#submitted-values).
 visitor typed before the server rendered the form again (`toHydration(container.getServerSnapshot())` from
 `@schema-engine/forms/state-container`). Pass the same `snapshot` and `defaultValues` to the server render and to the
 client that hydrates it: the markup matches, rows keep their ids, and `defaultValues` stay what `reset` restores, so
-the fields the visitor changed are dirty. Both are read when the form starts.
+the fields the visitor changed are dirty. Only the first form starts from the snapshot: a new config or engine starts
+a fresh form from `defaultValues`.
 
 `FormRenderer` validates the config once at the form boundary and renders the
 resulting `NormalizedFormConfig`. Field renderers do not re-parse registration

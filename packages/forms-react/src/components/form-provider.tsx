@@ -93,8 +93,9 @@ function FormInstance<TOutputs extends EngineOutputMaps, TValues extends FormVal
  * wizard steps and every action dispatch. It is created from the normalized config, the engine, the defaults
  * and the config's `validationMode`, `reValidateMode`, `navigation` and `payload`, and lives as long as the
  * identities of the config and the engine do: a new normalized config or engine starts a fresh instance
- * with its defaults and step state, whichever component renders the provider. `defaultValues` and `snapshot` are
- * read when the instance starts. The callbacks may change on every render: the runtime calls the latest. The hooks under the
+ * with its defaults and step state, whichever component renders the provider. `defaultValues` are read when the
+ * instance starts. `snapshot` is read by the first instance only: it is the hydration of one server render, so an
+ * instance started by a new config or engine starts from `defaultValues`, as Forms Radiant's does. The callbacks may change on every render: the runtime calls the latest. The hooks under the
  * provider read the runtime and the container with `useSyncExternalStore`.
  *
  * The form is submitted by `onSubmit` and never by a React 19 `<form action>`: React resets the uncontrolled
@@ -110,5 +111,8 @@ export function FormProvider<
 	TValues extends FormValues = FormValues,
 >(props: FormProviderProps<TOutputs, TValues>) {
 	const { engine } = useFormEngine();
-	return <FormInstance key={`${getObjectIdentity(props.config)}:${getObjectIdentity(engine)}`} {...props} />;
+	const instance = `${getObjectIdentity(props.config)}:${getObjectIdentity(engine)}`;
+	const [first, setFirst] = useState<string | undefined>(instance);
+	if (first !== undefined && first !== instance) setFirst(undefined);
+	return <FormInstance key={instance} {...props} snapshot={instance === first ? props.snapshot : undefined} />;
 }

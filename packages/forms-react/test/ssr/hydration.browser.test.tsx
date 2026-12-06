@@ -111,22 +111,29 @@ describe('hydration from a snapshot', () => {
 		},
 		rowIds: { contacts: ['row-first', 'row-added'] },
 	};
-	const typed = (
+	const typedIn = (formConfig: typeof config) => (
 		<FormRenderer
 			engine={engine}
-			config={config}
+			config={formConfig}
 			defaultValues={{ fullName: 'Ada', contacts: rows(1) }}
 			snapshot={snapshot}
 		/>
 	);
+	const typed = typedIn(config);
 
-	test('the server renders the values a visitor typed, and the client hydrates them with the rows they added', async () => {
+	/** Server-renders the typed form, streamed to its end, into a host on the page. */
+	async function serverRender() {
 		const stream = await renderToReadableStream(typed);
 		await stream.allReady;
 		const host = document.createElement('div');
 		host.innerHTML = await new Response(stream).text();
 		document.body.append(host);
 		hosts.push(host);
+		return host;
+	}
+
+	test('the server renders the values a visitor typed, and the client hydrates them with the rows they added', async () => {
+		const host = await serverRender();
 		const adopted = [...host.querySelectorAll('input')];
 		expect(adopted.map((input) => input.value)).toEqual([
 			'Grace',
@@ -149,6 +156,20 @@ describe('hydration from a snapshot', () => {
 			'row0@example.com',
 			'typed',
 			'added@example.com',
+			'',
+		]);
+	});
+
+	test('a new config after hydration starts from the defaults, not from the snapshot of the first render', async () => {
+		const host = await serverRender();
+		vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		const view = await act(async () => render(typed, { container: host, hydrate: true }));
+
+		act(() => view.rerender(typedIn(engine.validateForm({ ...config, id: 'hydration-next' }))));
+
+		expect([...host.querySelectorAll('input')].map((input) => input.value)).toEqual([
+			'Ada',
+			'row0@example.com',
 			'',
 		]);
 	});
