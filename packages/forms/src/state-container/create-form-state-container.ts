@@ -32,7 +32,7 @@ import {
 	type IdTree,
 	type RowNode,
 } from './row-ids.js';
-import { submittedTree, submittedValues, toFormPath, type SubmissionRecord } from './submission.js';
+import { refusedKeys, submittedTree, submittedValues, toFormPath, type SubmissionRecord } from './submission.js';
 import { createRunTracker } from './stale-results.js';
 import { buildSubmissionShape } from '../lib/submission-shape.js';
 import { isPlainObject } from '../lib/is-plain-object.js';
@@ -65,6 +65,7 @@ import {
 	type FormStateErrorsInput,
 	type FormStateIssue,
 	type FormStateSnapshot,
+	type FormSubmitOptions,
 	type FormSubmitResult,
 	type FormValidateResult,
 	type FormValueRefusal,
@@ -1047,10 +1048,19 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 	}
 
 	function setValues(values: Readonly<Record<string, unknown>>): readonly FormValueRefusal[] {
-		if (!isPlainObject(values)) throw new TypeError('setValues: the values must be a plain record.');
-		const refused = reservedKeyPaths(values).map((path) => ({ path, reason: 'reserved-segment' as const }));
+		const refused = refusedOnWrite('setValues', values);
 		writeChange('', values);
 		return refused;
+	}
+
+	/**
+	 * The keys of a whole tree that a write drops, each with a reserved segment.
+	 *
+	 * @throws {TypeError} When `values` is not a plain record, before anything is written.
+	 */
+	function refusedOnWrite(command: string, values: unknown): FormValueRefusal[] {
+		if (!isPlainObject(values)) throw new TypeError(`${command}: the values must be a plain record.`);
+		return reservedKeyPaths(values).map((path) => ({ path, reason: 'reserved-segment' }));
 	}
 
 	/** Writes a branch as a change: it validates when the mode says so and re-validates the dependents. */
@@ -1455,35 +1465,43 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		commit({ server: stable(known, fromEntries(applied, isArrayNow)) });
 	}
 
-	async function submit(): Promise<FormSubmitResult> {
-		const record: SubmissionRecord = {
+	async function submit(options: FormSubmitOptions = {}): Promise<FormSubmitResult> {
+		const { strict = false, values } = options;
+		const reserved = values === undefined ? [] : refusedOnWrite('submit', values);
+		const capture = (): SubmissionRecord => ({
 			values: state.values,
 			ids: state.ids,
 			excluded: state.excluded,
 			payload: config.payload ?? NO_PAYLOAD,
 			shape: submissionShape,
 			epoch: tracker.epoch(),
-		};
-		latestSubmission = record;
+		});
+		let record = capture();
 		const outcome = await batch(() => {
+			if (values !== undefined) {
+				write('', values);
+				record = capture();
+			}
+			latestSubmission = record;
 			commit({ server: undefined });
 			return runValidation(undefined, {
 				record: true,
 				markFailed: true,
-				retry: true,
+				retry: values === undefined,
 				reject: true,
 				submission: record,
 			});
 		});
-		if (latestSubmission !== record) return { outcome: 'overtaken' };
-		if (outcome === 'passed') {
+		if (latestSubmission !== record || outcome === 'overtaken') return { outcome: 'overtaken' };
+		const refused = strict ? [...reserved, ...refusedKeys(record)] : undefined;
+		if (outcome === 'passed' && !refused?.length) {
 			return {
 				outcome,
 				values: submittedValues(record),
 				setServerErrors: (errors) => setServerErrors(record, errors),
 			};
 		}
-		return { outcome };
+		return refused ? { outcome: 'invalid', refused } : { outcome: 'invalid' };
 	}
 
 	return {

@@ -107,6 +107,17 @@ index), the native facts, the exclusions, the reset generation and the rows it n
   form as `validate()` does, with the same freshness and the same single retry over the same rows. `values` are
   exactly the values that passed, frozen, from the run that resolved: an edit during the check followed by a
   retry that passes leaves the edit. No version number is compared and no token is handed out.
+- **A strict submission.** `submit({ strict: true })` refuses what a passed submission would drop or replace
+  instead of dropping it: it is `{ outcome: 'invalid', refused }`, with one `{ path, reason }` for each key no field
+  that holds a value declares (`'undeclared'`, a static element's name too), each value at a path that takes no part
+  (`'excluded'`: a hidden or disabled field, a row field a constraint hides, a field of a skipped step) and each
+  top-level key the config's `payload` replaces (`'payload'`), nested paths included and nothing below a refused key.
+  The fields are validated all the same, so their errors are in the snapshot, and `refused` is empty when only they
+  block. A plain `submit()` is unchanged and never carries `refused`. Strict compares the values the container holds,
+  defaults included, so a server checks a posted body with `submit({ strict: true, values: body })`: `values`
+  replaces every value as `setValues` does, in the same update and without a validation of its own, its keys with a
+  reserved segment are refused as `'reserved-segment'`, and an edit during the check makes it `'overtaken'` rather
+  than retried. The kind of each value is the submission schema's to check (`engine.submissionSchema(config)`).
 
 ## Native facts
 

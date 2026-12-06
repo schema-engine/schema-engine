@@ -32,6 +32,7 @@ export type {
 	FormStateSnapshot,
 	FormStateSource,
 	FormSubmissionIssue,
+	FormSubmitOptions,
 	FormSubmitResult,
 	FormValidateResult,
 	FormValueRefusal,

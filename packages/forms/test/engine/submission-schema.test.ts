@@ -205,6 +205,26 @@ describe('engine.submissionSchema', () => {
 		expect(Object.keys(schema.properties.profile?.properties ?? {})).toEqual(['first']);
 	});
 
+	test('a strict submission of the container refuses a value posted under a static name, as undeclared', async () => {
+		const config = form([
+			{ $type: 'text', name: 'email' },
+			{ $type: 'note', name: 'send' },
+			{ $type: 'fieldSet', name: 'profile', elements: [{ $type: 'note', name: 'hint' }] },
+		]);
+		const container = createFormStateContainer({ config, registry: engine.validations });
+		const result = await container.submit({
+			strict: true,
+			values: { email: 'a@x.io', send: { evil: [1] }, profile: { hint: 'x' } },
+		});
+		expect(result).toEqual({
+			outcome: 'invalid',
+			refused: [
+				{ path: 'send', reason: 'undeclared' },
+				{ path: 'profile', reason: 'undeclared' },
+			],
+		});
+	});
+
 	test('an object with nothing to submit, and a container with no children, are left out', async () => {
 		const config = form([
 			{ $type: 'text', name: 'email' },

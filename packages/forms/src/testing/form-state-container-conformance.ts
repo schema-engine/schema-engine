@@ -2779,6 +2779,82 @@ const cases: FormStateContainerCase[] = [
 		},
 	},
 	{
+		rule: 'submission-bound validation',
+		name: 'a strict submission is invalid with one refusal per key it would strip or override, nested ones included, and a plain one drops them silently',
+		async run(createStore) {
+			const options = custom(
+				[
+					{ $type: 'input', name: 'kind' },
+					{
+						$type: 'input',
+						name: 'company',
+						rules: [{ $type: 'required' }],
+						constraints: [{ field: 'kind', $type: 'show', operator: 'equals', value: 'business' }],
+					},
+					{ $type: 'input', name: 'locked', disabled: true },
+					{
+						$type: 'arrayElements',
+						name: 'rows',
+						elements: [
+							{ $type: 'input', name: 'role' },
+							{
+								$type: 'input',
+								name: 'fax',
+								constraints: [{ field: 'role', $type: 'hide', operator: 'equals', value: 'office' }],
+							},
+						],
+					},
+				],
+				{},
+				{ payload: { tenant: 't1' } },
+			);
+			const posted = JSON.parse(
+				'{"kind":"person","company":"Acme","locked":"x","rows":[{"role":"office","fax":"1","zzz":2},{"role":"home","fax":"2"}],"tenant":"t2","zzz":"u","__proto__":{"a":1}}',
+			) as Record<string, unknown>;
+
+			const store = createStore(options);
+			assertEqual(await store.submit({ strict: true, values: posted }), {
+				outcome: 'invalid',
+				refused: [
+					{ path: '__proto__', reason: 'reserved-segment' },
+					{ path: 'company', reason: 'excluded' },
+					{ path: 'locked', reason: 'excluded' },
+					{ path: 'rows.0.fax', reason: 'excluded' },
+					{ path: 'rows.0.zzz', reason: 'undeclared' },
+					{ path: 'tenant', reason: 'payload' },
+					{ path: 'zzz', reason: 'undeclared' },
+				],
+			});
+			assertLength(store.getSnapshot().rowIds.rows, 2);
+
+			const plain = await store.submit({ values: posted });
+			assertSame(plain.outcome, 'passed');
+			assertEqual(plain.outcome === 'passed' ? plain.values : undefined, {
+				kind: 'person',
+				rows: [{ role: 'office' }, { role: 'home', fax: '2' }],
+				tenant: 't1',
+			});
+
+			const clean = await store.submit({
+				strict: true,
+				values: { kind: 'person', rows: [{ role: 'home', fax: '2' }] },
+			});
+			assertSame(clean.outcome, 'passed');
+			assertEqual(await store.submit({ strict: true, values: { kind: 'business' } }), {
+				outcome: 'invalid',
+				refused: [],
+			});
+			assertSame(errorsOf(store).company?.type, 'required');
+
+			store.setValue('zzz', 1);
+			assertEqual(await store.submit({ strict: true }), {
+				outcome: 'invalid',
+				refused: [{ path: 'zzz', reason: 'undeclared' }],
+			});
+			assertEqual(await store.submit(), { outcome: 'invalid' });
+		},
+	},
+	{
 		rule: 'touched and dirty',
 		name: 'blur marks the path touched in one notification and validates by mode; written first, the value ends as one command would leave it',
 		async run(createStore) {
