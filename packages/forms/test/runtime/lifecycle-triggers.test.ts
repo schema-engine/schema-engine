@@ -177,6 +177,30 @@ describe('the changed paths of form_change', () => {
 		expect(ran('on-change')[0]?.changed).toEqual(['contacts.1.email']);
 	});
 
+	test('values changed and put back before form_mount settled are no change, so form_change does not fire', async () => {
+		const { runtime, ran } = setup({ actions: [probe('on-change', ['form_change'])], mount: false });
+
+		runtime.container.setValue('contacts.1.email', 'z');
+		runtime.container.setValue('contacts.1.email', 'b');
+		runtime.mount();
+		await tick();
+
+		expect(ran('on-change')).toEqual([]);
+	});
+
+	test('values changed and put back while the form was unmounted are no change when it mounts again', async () => {
+		const { runtime, ran, stop } = setup({ actions: [probe('on-change', ['form_change'])] });
+		await tick();
+		stop();
+
+		runtime.container.setValue('contacts.1.email', 'z');
+		runtime.container.setValue('contacts.1.email', 'b');
+		runtime.mount();
+		await tick();
+
+		expect(ran('on-change')).toEqual([]);
+	});
+
 	test('a row command lists the array it changed the rows of', async () => {
 		const { runtime, ran } = setup({ actions: [probe('on-change', ['form_change'])] });
 

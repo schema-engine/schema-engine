@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import * as z from 'zod/mini';
-import { createRegistry } from '@schema-engine/registry';
+import { createMutableRegistry, createRegistry } from '@schema-engine/registry';
 import { ActionDispatcher } from '../src/dispatcher';
 import { parseActions } from '../src/parse-actions';
 import type { ActionDispatchResult, ActionRegistration, ParsedActionSequence } from '../src/types';
@@ -355,6 +355,85 @@ describe('debounce', () => {
 		await vi.advanceTimersByTimeAsync(500);
 
 		expect(started).toHaveLength(0);
+	});
+
+	describe('a debounced run reads the registry when it starts, not when it was dispatched', () => {
+		/** A mutable registry with one `save` that names its version, and a parse that knows `save` and `later` whatever the registry holds. */
+		function mutable() {
+			const ran: string[] = [];
+			const results: ActionDispatchResult[][] = [];
+			const registry =
+				createMutableRegistry<ActionRegistration<{ id: string; $type: string }, Context>>('Action');
+			const version = (
+				$type: string,
+				name: string,
+				onRun: () => void = () => undefined,
+			): ActionRegistration<{ id: string; $type: string }, Context> => ({
+				$type,
+				schema: z.object({}),
+				metadata: { name },
+				execute: ({ config }) => {
+					ran.push(`${config.id} ${name}`);
+					onRun();
+					return { success: true };
+				},
+			});
+			registry.register(version('save', 'v1'));
+			const dispatcher = new ActionDispatcher<Context>(registry, {
+				onResults: (batch) => {
+					results.push(batch);
+				},
+			});
+			const known = {
+				get: (type: string) => (['save', 'later'].includes(type) ? { schema: z.object({}) } : undefined),
+			};
+			const parse = (...entries: Array<Record<string, unknown>>) => {
+				const result = parseActions(known, entries, { triggers });
+				if (!result.success) throw new Error(result.issues.map((issue) => issue.message).join(', '));
+				return result.data;
+			};
+			const dispatch = (actions: ParsedActionSequence) =>
+				dispatcher.dispatch({ actions, trigger: 'change', context: {} });
+			return { registry, version, parse, dispatch, ran, results };
+		}
+
+		test('a registration replaced while the run waits runs in its place', async () => {
+			const { registry, version, parse, dispatch, ran } = mutable();
+			await dispatch(parse(entry('draft', [{ trigger: 'change', debounce: 300 }])));
+			registry.register(version('save', 'v2'));
+			await vi.advanceTimersByTimeAsync(300);
+
+			expect(ran).toEqual(['draft v2']);
+		});
+
+		test('a registration removed while the run waits is reported as missing, and nothing runs', async () => {
+			const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+			const { registry, parse, dispatch, ran, results } = mutable();
+			await dispatch(parse(entry('draft', [{ trigger: 'change', debounce: 300 }])));
+			registry.clear();
+			await vi.advanceTimersByTimeAsync(300);
+
+			expect(ran).toEqual([]);
+			expect(results).toMatchObject([
+				[{ actionId: 'draft', success: false, error: 'No handler registered for action type: save' }],
+			]);
+			error.mockRestore();
+		});
+
+		test('an entry an earlier action of the sequence registers keeps its debounce', async () => {
+			const { registry, version, parse, dispatch, ran } = mutable();
+			registry.register(version('save', 'v1', () => registry.register(version('later', 'late'))));
+			await dispatch(
+				parse(
+					{ id: 'first', $type: 'save', triggers: [{ trigger: 'change' }] },
+					{ id: 'second', $type: 'later', triggers: [{ trigger: 'change', debounce: 300 }] },
+				),
+			);
+			expect(ran).toEqual(['first v1']);
+
+			await vi.advanceTimersByTimeAsync(300);
+			expect(ran).toEqual(['first v1', 'second late']);
+		});
 	});
 });
 

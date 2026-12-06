@@ -301,6 +301,34 @@ describe('field events', () => {
 		expect(container.getSnapshot().touched).toEqual({});
 	});
 
+	test.each([
+		['setValue', (container: FormStateContainer) => container.setValue('contacts', [{ email: 'a@a.a' }])],
+		[
+			'setValues',
+			(container: FormStateContainer) => {
+				container.setValues({ contacts: [{ email: 'a@a.a' }] });
+			},
+		],
+		[
+			'submit with values',
+			(container: FormStateContainer) => {
+				void container.submit({ values: { contacts: [{ email: 'a@a.a' }] } });
+			},
+		],
+	])(
+		'a %s that removes the row of the open visit ends it, and nothing is written for the row afterwards',
+		(_, write) => {
+			const { container, events } = form({ contacts: [{ email: 'a@a.a' }, { email: 'b@b.b' }] });
+			container.focus('contacts.1.email', { source: 'user' });
+			write(container);
+
+			expect(container.getFocusedPath()).toBeUndefined();
+			container.focus('name', { source: 'user' });
+			expect(commits(events)).toEqual([]);
+			expect(container.getSnapshot().touched).toEqual({});
+		},
+	);
+
 	test('a subscriber that resets when it sees the path touched cannot erase the commit the blur ends', () => {
 		const { container, events } = form();
 		container.focus('email', { source: 'user' });

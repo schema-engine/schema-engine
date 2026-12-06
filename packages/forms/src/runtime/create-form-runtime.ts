@@ -1049,8 +1049,8 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	 *
 	 * @remarks
 	 * Until `form_mount` settled, `form_change` is not dispatched and the baseline stays where it was, so the report that
-	 * {@link finishMount} makes then names every path that changed meanwhile, with the values current then. `onChange`
-	 * does not wait.
+	 * {@link finishMount} makes then names every path that changed meanwhile, with the values current then. Values put back
+	 * to the baseline meanwhile are no change, and fire nothing. `onChange` does not wait.
 	 *
 	 * `onChange` gets the values the container holds when it is called, read after the actions were started: an action
 	 * that resets the form synchronously has already announced the reset to `onChange`, and the values it was about to
@@ -1061,7 +1061,13 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		if (mountState === 'done' && !Object.is(changeBaseline, values)) {
 			const changed = changedPaths(changeBaseline, values);
 			changeBaseline = values;
-			void dispatchTrigger('form_change', { changed }, { accept: (item) => matchesFields(item.fields, changed) });
+			if (changed.length > 0) {
+				void dispatchTrigger(
+					'form_change',
+					{ changed },
+					{ accept: (item) => matchesFields(item.fields, changed) },
+				);
+			}
 		}
 		const { values: current } = container.getSnapshot();
 		if (Object.is(reportedValues, current)) return;

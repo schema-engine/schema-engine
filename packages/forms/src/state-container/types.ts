@@ -411,8 +411,8 @@ export interface FormStateContainer {
 	 * The path of the visit that is open, or none when the user is in no field the container knows of.
 	 *
 	 * @remarks
-	 * It is where the visit is now: a row operation moves it with its row, and a reset or a row operation that
-	 * leaves no row for it ends it, so a host that mirrors the visit asks the container instead of keeping the
+	 * It is where the visit is now: a row operation moves it with its row, and a reset, a row operation or a write
+	 * that leaves no row for it ends it, so a host that mirrors the visit asks the container instead of keeping the
 	 * path it reported. A `focus` a listener issued is open once the delivery it came from is over.
 	 */
 	getFocusedPath(): string | undefined;
@@ -424,8 +424,8 @@ export interface FormStateContainer {
 	 * entered or committed without comparing snapshots. Only `focus` and `blur` make events: a value written
 	 * with no visit around it, a reset, a row operation, a `sync` or hydration is never a focus or a commit.
 	 * A reset or row operation during a visit starts the visit over from the value it left; a row operation on the
-	 * array that holds the visit's path moves the visit with its row, and a reset or row operation that leaves no
-	 * row for it ends it, with no commit. A write with
+	 * array that holds the visit's path moves the visit with its row, and a reset, row operation or write that
+	 * leaves no row for it ends it, with no commit. A write with
 	 * `setValue` inside a visit is the visit's, whoever made it. A `commit` is published after `blur` has marked
 	 * the path touched and started its validation, so a listener reads the state the blur left. It is not part of
 	 * the snapshot, and `subscribe` hears nothing of it.

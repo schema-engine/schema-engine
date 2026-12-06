@@ -119,10 +119,13 @@ interface PendingRun<TBaseContext, TTrigger> {
 	fire: (detach: boolean) => Promise<void>;
 }
 
-/** What a debounced run needs once its wait ends, captured from the dispatch that armed it. */
+/**
+ * What a debounced run needs once its wait ends, captured from the dispatch that armed it.
+ *
+ * @remarks Holds no registration: the run looks its handler up when it starts, as every run does.
+ */
 interface DebouncedRun<TBaseContext, TTrigger> {
 	readonly action: ParsedAction;
-	readonly registration: AnyActionRegistration<TBaseContext, TTrigger>;
 	readonly trigger: TTrigger;
 	readonly context: TBaseContext;
 	readonly triggeredBy: ActionConfigBase | undefined;
@@ -166,7 +169,10 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 	 * @remarks
 	 * An entry's run starts in its lane: it waits for the entry's earlier runs, and an immediate item never overtakes one in
 	 * flight. A debounced item (`debounce` on the item that matched) arms a timer and keeps only its newest pending run; the
-	 * run is not part of the sequence, so it adds no result and its `shouldContinue: false` stops only itself. Its timer is
+	 * run is not part of the sequence, so it adds no result and its `shouldContinue: false` stops only itself. Whether an
+	 * item is debounced is read from the item, so an entry an earlier action registers keeps its debounce, and the handler
+	 * is looked up when the run starts: a registration replaced meanwhile runs, and one removed is reported to `onResults`
+	 * as a missing handler. Its timer is
 	 * armed when the dispatch starts, before any earlier entry is awaited, so a `flush` right after sees it even while an
 	 * earlier entry is still running; a plain entry waits for the entries before it. When it
 	 * fires while a run it started earlier is in flight, that run's signal is aborted and the newest starts after it settled.
@@ -200,14 +206,12 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 		for (const [sequenceIndex, entry] of actions.entries()) {
 			if (isGroup(entry)) continue;
 			const match = matches[sequenceIndex]![0]!;
-			const registration = this.registry.get(entry.$type);
-			if (!match.runs || !registration || match.item.debounce === undefined) continue;
+			if (!match.runs || match.item.debounce === undefined) continue;
 			detached.add(sequenceIndex);
 			this.arm(
 				this.laneOf(entry, laneKey),
 				{
 					action: entry,
-					registration,
 					trigger,
 					context: enhancedContext,
 					triggeredBy,
@@ -233,23 +237,7 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 				const match = matches[sequenceIndex]![groupIndex ?? 0]!;
 				if (!match.runs) return undefined;
 				const registration = this.registry.get(action.$type);
-				if (!registration) {
-					const error = `No handler registered for action type: ${action.$type}`;
-					logger.error(error, {
-						actionId: action.id,
-						...(this.registry.kind === undefined ? {} : { registry: this.registry.kind }),
-					});
-					return {
-						actionId: action.id,
-						sequenceIndex,
-						...(groupIndex === undefined ? {} : { groupIndex }),
-						status: 'failed',
-						cancellationRequested: false,
-						success: false,
-						error,
-						shouldContinue: true,
-					};
-				}
+				if (!registration) return this.unregistered(action, sequenceIndex, groupIndex);
 				const lane = this.laneOf(action, laneKey);
 				return this.enqueue(lane, async () => {
 					if (controller.signal.aborted) {
@@ -444,6 +432,29 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 		);
 	}
 
+	/** The `failed` result, logged, of a run whose action type has no registration when it starts. */
+	private unregistered(
+		action: ParsedAction,
+		sequenceIndex: number,
+		groupIndex: number | undefined,
+	): ActionDispatchResult {
+		const error = `No handler registered for action type: ${action.$type}`;
+		logger.error(error, {
+			actionId: action.id,
+			...(this.registry.kind === undefined ? {} : { registry: this.registry.kind }),
+		});
+		return {
+			actionId: action.id,
+			sequenceIndex,
+			...(groupIndex === undefined ? {} : { groupIndex }),
+			status: 'failed',
+			cancellationRequested: false,
+			success: false,
+			error,
+			shouldContinue: true,
+		};
+	}
+
 	private skipped(action: ParsedAction, sequenceIndex: number, groupIndex: number | undefined): ActionDispatchResult {
 		return {
 			actionId: action.id,
@@ -565,8 +576,10 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 			result = await this.enqueue(lane, async () => {
 				if (lane.queued.get(source) === queued) lane.queued.delete(source);
 				if (controller.signal.aborted) return undefined;
+				const registration = this.registry.get(run.action.$type);
+				if (!registration) return this.unregistered(run.action, run.sequenceIndex, undefined);
 				return this.within(lane, controller, { source, context: run.context }, () =>
-					this.execute(run.action, run.registration, { ...run, controller }),
+					this.execute(run.action, registration, { ...run, controller }),
 				);
 			});
 		} finally {
