@@ -2,12 +2,14 @@ import { safeParseStandardSchema } from '@schema-engine/registry';
 import { describe, expect, test } from 'vitest';
 import * as z from 'zod/mini';
 import { createFormEngine } from '@/engine/create-form-engine';
+import * as defaultElements from '@/default-elements';
 import {
 	CheckboxGroupElementContract,
 	ChoiceOptionSchema,
 	ComboboxElementContract,
 	RadioElementContract,
 	SelectElementContract,
+	choiceOptions,
 } from '@/default-elements';
 
 const engine = createFormEngine({
@@ -72,5 +74,59 @@ describe('the shared option schema', () => {
 		expect(z.toJSONSchema(ChoiceOptionSchema)).toMatchObject({
 			properties: { value: { anyOf: [{ type: 'string', minLength: 1 }, { type: 'number' }] } },
 		});
+	});
+});
+
+describe('choiceOptions with a custom option schema', () => {
+	const ImageOptionsSchema = choiceOptions(z.extend(ChoiceOptionSchema, { image: z.string() }));
+
+	/** The forms issue code rides in `params.code` until `fromSchemaIssues` lifts it. */
+	const issuesOf = (options: unknown) => {
+		const result = z.safeParse(ImageOptionsSchema, options);
+		return result.success
+			? []
+			: result.error.issues.map((issue) => ({
+					path: issue.path,
+					params: issue.code === 'custom' ? issue.params : undefined,
+				}));
+	};
+
+	test('is exported from the default-elements entry', () => {
+		expect(defaultElements.choiceOptions).toBeTypeOf('function');
+	});
+
+	test('takes only an option whose value is text or a number', () => {
+		// @ts-expect-error a boolean value is not an option value
+		choiceOptions(z.strictObject({ value: z.boolean() }));
+	});
+
+	test('accepts the key the option adds', () => {
+		expect(
+			z.safeParse(ImageOptionsSchema, [
+				{ value: 'a', label: 'A', image: 'a.png' },
+				{ value: 1, label: 'One', image: 'one.png' },
+			]),
+		).toMatchObject({ success: true, data: [{ image: 'a.png' }, { image: 'one.png' }] });
+	});
+
+	test("refuses a value an earlier option has, compared as text, as 'forms/duplicate-option-value' at the repeat", () => {
+		expect(
+			issuesOf([
+				{ value: 1, label: 'One', image: 'one.png' },
+				{ value: '1', label: 'Also one', image: 'also-one.png' },
+			]),
+		).toEqual([{ path: [1, 'value'], params: { code: 'forms/duplicate-option-value', value: '1' } }]);
+	});
+
+	test("refuses an empty value as 'forms/empty-option-value'", () => {
+		expect(issuesOf([{ value: '', label: 'None', image: 'none.png' }])).toEqual([
+			{ path: [0, 'value'], params: { code: 'forms/empty-option-value' } },
+		]);
+	});
+
+	test('refuses a key the extended option does not declare', () => {
+		expect(
+			z.safeParse(ImageOptionsSchema, [{ value: 'a', label: 'A', image: 'a.png', icon: 'x' }]).error?.issues,
+		).toMatchObject([{ code: 'unrecognized_keys', keys: ['icon'], path: [0] }]);
 	});
 });
