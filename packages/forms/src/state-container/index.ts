@@ -34,6 +34,8 @@ export type {
 	FormSubmissionIssue,
 	FormSubmitResult,
 	FormValidateResult,
+	FormValueRefusal,
+	FormValueRefusalReason,
 	FormStateWarning,
 	FormValidationMode,
 	NativeValidity,

@@ -189,12 +189,17 @@ function expandArrayItemPaths(
 	return paths;
 }
 
+/**
+ * Whether `path` is one of `names`, or below one unless `exact`.
+ *
+ * @remarks `''` names the whole form, as a container's paths read it, so a write of the whole tree validates every field.
+ */
 function pathIsRequested(path: string, names?: readonly string[], exact = false): boolean {
 	if (!names) {
 		return true;
 	}
 
-	return names.some((name) => path === name || (!exact && path.startsWith(`${name}.`)));
+	return names.some((name) => path === name || (!exact && (name === '' || path.startsWith(`${name}.`))));
 }
 
 /**
