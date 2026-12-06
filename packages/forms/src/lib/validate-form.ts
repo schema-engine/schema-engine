@@ -33,7 +33,7 @@ import { ELEMENT_CHILDREN_KEY, getElementChildren, withElementChildren } from '.
 import { constraintSourceIssues } from './validate-form/constraint-checks.js';
 import { parseOwnerActions } from './validate-form/parse-owner-actions.js';
 import { parseView } from './validate-form/parse-view.js';
-import { stepStructureIssues } from './validate-form/step-checks.js';
+import { elementIdIssues, stepStructureIssues } from './validate-form/step-checks.js';
 import { fromSchemaIssues } from './validate-form/schema-issues.js';
 import { FormValidationError } from './validate-form/validation-error.js';
 
@@ -152,7 +152,7 @@ export function safeValidateFormConfig(
 		};
 	});
 
-	issues.push(...stepStructureIssues(retainedSteps, options.elements));
+	issues.push(...stepStructureIssues(retainedSteps, options.elements), ...elementIdIssues(retainedSteps));
 	issues.push(...constraintSourceIssues({ id: envelope.id, steps: retainedSteps }, options));
 	issues.push(
 		...payloadIssues(

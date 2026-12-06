@@ -10,14 +10,15 @@ import { schemaFormRegistrations } from '@/registrations';
 import { expectGridContainers, expectNoGridContainers } from '../../../../test-utils/ssr-grid-acceptance';
 import { SSR_CONTAINER_LAYOUT, ssrNestedFields } from '../../../../test-utils/ssr-grid-fixtures';
 
-const children = ssrNestedFields('Nest').map(({ id, label, grid }) => ({
-	$type: 'input',
-	inputType: 'text',
-	id,
-	name: id,
-	label,
-	grid,
-}));
+const children = (prefix: 'Nest' | 'Row') =>
+	ssrNestedFields(prefix).map(({ id, label, grid }) => ({
+		$type: 'input',
+		inputType: 'text',
+		id,
+		name: id,
+		label,
+		grid,
+	}));
 
 const form = {
 	id: 'ssr-nested-grids',
@@ -27,8 +28,15 @@ const form = {
 			id: 'main',
 			title: 'Main',
 			elements: [
-				{ $type: 'fieldSet', id: 'group', name: 'group', legend: 'Group', elements: children },
-				{ $type: 'arrayElements', id: 'rows', name: 'rows', label: 'Rows', minItems: 1, elements: children },
+				{ $type: 'fieldSet', id: 'group', name: 'group', legend: 'Group', elements: children('Nest') },
+				{
+					$type: 'arrayElements',
+					id: 'rows',
+					name: 'rows',
+					label: 'Rows',
+					minItems: 1,
+					elements: children('Row'),
+				},
 			],
 		},
 	],

@@ -41,6 +41,9 @@ export type ConstraintSourceKind = 'rows' | 'list' | 'text' | 'boolean' | 'scala
  *   `key` on a payload key.
  * - `forms/digit-segment`: an all-digit field name segment, which reads as a row index.
  * - `forms/payload-names-field`: a payload key that is also a field.
+ * - `forms/duplicate-element-id`: an element id an earlier element of the form already has, in any step and at any
+ *   depth (a step and an element may share one).
+ * - `forms/duplicate-rule-id`: a rule id another rule of the same element already has.
  * - `forms/first-step-constraints`: the first step has constraints.
  * - `forms/step-constraint-source`: a step constraint reads a field that no earlier step holds outside an array row.
  * - `forms/unresolved-constraint-source`: under `strict`, a constraint reads a field the form does not declare;
@@ -63,6 +66,8 @@ export interface FormConfigIssueParams {
 	'forms/digit-segment': { segment: string; name: string };
 	'forms/payload-names-field': { key: string };
 	'forms/duplicate-step-id': { id: string };
+	'forms/duplicate-element-id': { id: string };
+	'forms/duplicate-rule-id': { id: string };
 	'forms/first-step-constraints': Record<string, never>;
 	'forms/step-constraint-source': { step: string; field: string };
 	'forms/unresolved-constraint-source': { field: string; operator: string; resolved: string };

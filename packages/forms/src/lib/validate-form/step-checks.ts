@@ -1,10 +1,10 @@
 import { containerKindOf } from '../container-kind-of.js';
 import { getElementChildren } from '../element-children.js';
-import { getElementName } from '../field-scope.js';
+import { getElementId, getElementName } from '../field-scope.js';
 import { resolveFieldRef } from '../field-ref.js';
 import { codedIssue, type FormValidationIssue } from './issues.js';
 import type { ValidateFormOptions } from './options.js';
-import type { RetainedStep } from './parse-elements.js';
+import type { RetainedElement, RetainedStep } from './parse-elements.js';
 
 const isObject = (value: unknown): value is object => typeof value === 'object' && value !== null;
 
@@ -86,5 +86,38 @@ export function stepStructureIssues(
 		const configs = step.elements.map(({ config }) => config);
 		for (const path of readablePaths(configs, elementRegistry)) earlier.add(path);
 	});
+	return issues;
+}
+
+/**
+ * The elements whose `id` an earlier element of the form already has, in any step and at any depth.
+ *
+ * @remarks
+ * An element's `id` is the base of its control's HTML id (a row child's gets the row's suffix), and a host keys
+ * focus, analytics and translations by the authored one, so two
+ * elements with one id would merge. A step id is another namespace (step ids are checked by
+ * {@link stepStructureIssues}), so a step and an element may share one.
+ */
+export function elementIdIssues(steps: readonly RetainedStep[]): FormValidationIssue[] {
+	const issues: FormValidationIssue[] = [];
+	const seen = new Set<string>();
+	const visit = ({ config, path, children }: RetainedElement): void => {
+		const id = getElementId(config);
+		if (id !== undefined) {
+			if (seen.has(id)) {
+				issues.push(
+					codedIssue(
+						[...path, 'id'],
+						`Element id '${id}' is a duplicate: element ids must be unique.`,
+						'forms/duplicate-element-id',
+						{ id },
+					),
+				);
+			}
+			seen.add(id);
+		}
+		children.forEach(visit);
+	};
+	for (const step of steps) step.elements.forEach(visit);
 	return issues;
 }

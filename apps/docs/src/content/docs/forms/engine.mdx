@@ -321,6 +321,8 @@ Validation errors are about a field's _value_. A form's _configuration_ (a width
 | A constraint has `contains` with a list           | `['steps', 0, 'elements', 1, 'constraints', 0, 'value']`          |
 | A constraint has `equals: 'x'` on a list field    | `['steps', 0, 'elements', 1, 'constraints', 0, 'operator']`       |
 | A constraint reads no declared field (`strict`)   | `['steps', 0, 'elements', 1, 'constraints', 0, 'field']`          |
+| A second element has an `id` another one has      | `['steps', 1, 'elements', 0, 'id']`                               |
+| A second rule of one element has the same `id`    | `['steps', 0, 'elements', 2, 'rules', 1, 'id']`                   |
 | `view.$type` is not a registered recipe           | `['view', '$type']`                                               |
 | A problem with the whole form                     | `[]`                                                              |
 
@@ -341,6 +343,8 @@ An issue forms finds itself has a stable `forms/` code with the offending data a
 | `forms/digit-segment`                | A name segment is all digits, which reads as a row index                                                                              | `{ segment, name }`                          |
 | `forms/payload-names-field`          | A payload key is also a field                                                                                                         | `{ key }`                                    |
 | `forms/duplicate-step-id`            | Two steps share an id                                                                                                                 | `{ id }`                                     |
+| `forms/duplicate-element-id`         | Two elements of the form share an id, in any step and at any depth                                                                    | `{ id }`                                     |
+| `forms/duplicate-rule-id`            | Two rules of one element share an id                                                                                                  | `{ id }`                                     |
 | `forms/first-step-constraints`       | The first step has constraints                                                                                                        | `{}`                                         |
 | `forms/step-constraint-source`       | A step constraint reads a field no earlier step holds outside an array row                                                            | `{ step, field }`                            |
 | `forms/unresolved-constraint-source` | Under `strict`, a constraint reads a field the form does not declare; `resolved` is the path its `field` resolves to                  | `{ field, operator, resolved }`              |
@@ -355,6 +359,8 @@ An issue forms finds itself has a stable `forms/` code with the offending data a
 | `forms/foreign-normalized`           | Another engine normalized the config                                                                                                  | `{ formId }`                                 |
 
 `{ strict: true }` refuses what is otherwise only a warning: a constraint whose `field` resolves to no field the form declares. Without it the console warns once per form, since a host may render that field itself ([Constraints](/docs/forms/constraints)); a server that publishes authored forms turns it on. A form the engine already normalized is checked too.
+
+Ids are unique where a host keys something by them: step ids among the steps, element ids across the whole form (every step, inside groups and rows too, since an element's `id` is the base of its control's HTML id and focus, analytics and translations are keyed by the authored id, in a row as anywhere else), and rule ids among the rules of one element. A step and an element may share an id, and two elements may reuse a rule id. The issue is at the second occurrence, with the code `forms/duplicate-step-id`, `forms/duplicate-element-id` or `forms/duplicate-rule-id` and the id as `params`.
 
 A malformed form envelope (its own shape, such as `steps` not being an array) stops the deeper checks and is reported alone. An unrecognized key is reported at the key itself, for example `['view', 'shell', 'bogus']`.
 
