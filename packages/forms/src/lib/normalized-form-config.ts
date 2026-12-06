@@ -4,7 +4,7 @@ import { defineOwnValue } from './reserved-path-keys.js';
 import type { DeepReadonly } from './deep-readonly.js';
 import type { FormActionConfig, FormConfig, FormStep, FormValidationModes } from '../schemas/form-config.js';
 import type { ElementConfig } from '../schemas/field-config.js';
-import type { BaseField } from '../schemas/base-field.js';
+import type { BaseStaticField } from '../schemas/base-field.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { FormValues } from '../runtime/types.js';
 import type { ParsedActionSequence } from '@schema-engine/actions';
@@ -58,7 +58,7 @@ type WithNormalizedChildren<T, TElements extends Record<string, unknown>> = {
 };
 
 type NormalizedElementShape<TElements extends Record<string, unknown>> = string extends keyof TElements
-	? DeepReadonly<BaseField> & {
+	? DeepReadonly<BaseStaticField> & {
 			readonly [key: string]: unknown;
 			readonly elements?: ReadonlyArray<NormalizedElementConfig<TElements>>;
 		}
@@ -66,10 +66,10 @@ type NormalizedElementShape<TElements extends Record<string, unknown>> = string 
 		? never
 		: {
 				[K in keyof TElements & string]: WithNormalizedChildren<
-					DeepReadonly<{ readonly $type: K } & TElements[K] & BaseField>,
+					DeepReadonly<{ readonly $type: K } & TElements[K] & BaseStaticField>,
 					TElements
 				> &
-					DeepReadonly<BaseField> & { readonly $type: K; readonly [key: string]: unknown };
+					DeepReadonly<BaseStaticField> & { readonly $type: K; readonly [key: string]: unknown };
 			}[keyof TElements & string] & { readonly elements?: ReadonlyArray<NormalizedElementConfig<TElements>> };
 
 /**

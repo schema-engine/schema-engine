@@ -5,7 +5,6 @@
  * - Organize elements in form builders
  * - Apply category-specific validation rules
  * - Filter and search elements by type
- * - Determine if 'name' field is required (only 'input' category)
  */
 export const ElementCategory = {
 	INPUT: 'input',

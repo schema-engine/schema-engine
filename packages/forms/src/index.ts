@@ -72,6 +72,7 @@ export {
 	composeElementKey,
 	composeFieldId,
 	composeFieldName,
+	composeParticipationPath,
 	createArrayRowDefault,
 	flattenStepElements,
 	objectFieldScope,
@@ -128,8 +129,15 @@ export type {
 	SubmissionStatus,
 	SubmitOutcome,
 } from './runtime/types.js';
-export { BaseFieldSchema } from './schemas/base-field.js';
-export type { BaseField, BaseFieldInput, ConstraintLogic, StepConstraint } from './schemas/base-field.js';
+export { BaseFieldSchema, BaseStaticSchema } from './schemas/base-field.js';
+export type {
+	BaseField,
+	BaseFieldInput,
+	BaseStaticField,
+	BaseStaticFieldInput,
+	ConstraintLogic,
+	StepConstraint,
+} from './schemas/base-field.js';
 export type { ElementConfig, ElementId, GetElementConfig } from './schemas/field-config.js';
 export type { FormConfig, FormStep, FormViewConfig } from './schemas/form-config.js';
 export { mergeControlProps } from './schemas/html-attributes.js';

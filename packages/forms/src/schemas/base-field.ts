@@ -190,10 +190,25 @@ export const BaseFieldSchema = z.strictObject({
 });
 
 /**
+ * The keys every display-only element config takes: {@link BaseFieldSchema} with `name` optional.
+ *
+ * @remarks
+ * A static element holds no value, so it needs no name. The engine keys one without a name by its `id` for its
+ * constraints, and a renderer gives it no name attribute. An input and a container extend `BaseFieldSchema` instead,
+ * which requires `name`.
+ */
+export const BaseStaticSchema = z.extend(BaseFieldSchema, {
+	name: z.optional(z.string()).check(z.describe('Optional name of a display-only element, which holds no value')),
+});
+
+/**
  * Type definitions
  */
 export type BaseField = z.infer<typeof BaseFieldSchema>;
 export type BaseFieldInput = z.input<typeof BaseFieldSchema>;
+/** The keys of any element: {@link BaseField} with `name` optional, as a static element may leave it out. */
+export type BaseStaticField = z.infer<typeof BaseStaticSchema>;
+export type BaseStaticFieldInput = z.input<typeof BaseStaticSchema>;
 export type ConstraintLogic = z.infer<typeof ConstraintLogicSchema>;
 export type StepConstraint = z.infer<typeof StepConstraintSchema>;
 /** A constraint as the engine reads it: an authored one, or one of a normalized (deeply read-only) config. */

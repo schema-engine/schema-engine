@@ -194,10 +194,10 @@ export function useFormField(
 	options?: FormFieldOptions,
 ): FormFieldStatus | FormField | ControlledFormField {
 	const config = typeof target === 'string' ? undefined : target;
-	if (config && !config.name) {
+	const path = typeof target === 'string' ? target : target.name;
+	if (path === undefined || (config && !path)) {
 		throw new Error(`Field configuration is missing required "name" property. Config: ${JSON.stringify(config)}`);
 	}
-	const path = typeof target === 'string' ? target : target.name;
 	const controlled = options?.controlled === true;
 	const { fields } = useFormStateContext();
 	const listener = useFieldVisitListener({

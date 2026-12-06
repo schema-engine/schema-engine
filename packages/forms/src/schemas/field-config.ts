@@ -1,9 +1,9 @@
 import type { AuthoringElement } from '../builder/form-authoring.js';
 import type { FormViewConfig } from './form-config.js';
-import type { BaseFieldInput } from './base-field.js';
+import type { BaseStaticFieldInput } from './base-field.js';
 
 /** Open field config used by helpers that do not receive an engine type. */
-export type UnregisteredElementConfig = BaseFieldInput & {
+export type UnregisteredElementConfig = BaseStaticFieldInput & {
 	[key: string]: unknown;
 	elements?: UnregisteredElementConfig[];
 };
@@ -18,7 +18,7 @@ export type UnregisteredElementConfig = BaseFieldInput & {
 export type ElementConfig<TElements extends Record<string, unknown> = Record<string, unknown>> =
 	string extends keyof TElements
 		? UnregisteredElementConfig
-		: AuthoringElement<TElements> & BaseFieldInput & { [key: string]: unknown };
+		: AuthoringElement<TElements> & BaseStaticFieldInput & { [key: string]: unknown };
 
 export type ElementId<TElements extends Record<string, unknown> = Record<string, unknown>> =
 	keyof TElements extends never ? string : keyof TElements & string;
