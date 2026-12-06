@@ -54,7 +54,7 @@ export type RendererStyle = z.infer<typeof RendererStyleSchema>;
 
 const EQUALITY_OPERATORS = ['equals', 'not_equals'] as const;
 const LIST_OPERATORS = ['in', 'not_in', 'contains_any', 'contains_all'] as const;
-const COMPARISON_OPERATORS = ['greater_than', 'less_than'] as const;
+const COMPARISON_OPERATORS = ['greater_than', 'less_than', 'greater_than_or_equal', 'less_than_or_equal'] as const;
 const EMPTY_OPERATORS = ['is_empty', 'is_not_empty'] as const;
 const OPERATORS = [
 	...EQUALITY_OPERATORS,
@@ -69,6 +69,11 @@ const ITEM_ERROR = 'An item is text, a number or a boolean.';
 
 /** One item a constraint compares: what an option's value can be. */
 const constraintItem = (error = ITEM_ERROR) => z.union([z.string(), z.number(), z.boolean()], { error });
+
+const comparisonOperators = new Set<string>(COMPARISON_OPERATORS);
+
+/** Whether `operator` compares numbers: `greater_than`, `less_than` or either of their `_or_equal` forms. */
+export const isComparisonOperator = (operator: string): boolean => comparisonOperators.has(operator);
 
 /** Whether text reads as a finite number, as the comparison operators read it. */
 export const readsAsNumber = (text: string): boolean => text.trim() !== '' && Number.isFinite(Number(text));
@@ -127,7 +132,7 @@ function constraintSchema<const Types extends readonly [string, ...string[]]>(ty
 				...base,
 				operator: z.enum(COMPARISON_OPERATORS),
 				value: z.union([z.number(), z.string().check(z.refine(readsAsNumber))], {
-					error: "Operators 'greater_than' and 'less_than' take a number, or text that reads as one.",
+					error: `Operators ${COMPARISON_OPERATORS.map((operator) => `'${operator}'`).join(', ')} take a number, or text that reads as one.`,
 				}),
 			}),
 			z.strictObject({ ...base, operator: z.enum(EMPTY_OPERATORS), value: z.optional(z.unknown()) }),

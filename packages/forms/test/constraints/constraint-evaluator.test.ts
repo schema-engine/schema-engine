@@ -118,6 +118,23 @@ describe('evaluateResolvedConstraints', () => {
 			['less_than', '', -1, false],
 			['less_than', [], -1, false],
 			['greater_than', 1, 'Infinity', false],
+			['greater_than_or_equal', 4, 4, true],
+			['greater_than_or_equal', 4, 4.5, true],
+			['greater_than_or_equal', 4, 3.5, false],
+			['greater_than_or_equal', 3.5, 3.5, true],
+			['greater_than_or_equal', '4', '4', true],
+			['greater_than_or_equal', 4, '3.5', false],
+			['greater_than_or_equal', 0, '', false],
+			['greater_than_or_equal', 0, [], false],
+			['greater_than_or_equal', 0, false, false],
+			['less_than_or_equal', 18, 18, true],
+			['less_than_or_equal', 3, 2.5, true],
+			['less_than_or_equal', 3, 3.5, false],
+			['less_than_or_equal', 3.5, 3.5, true],
+			['less_than_or_equal', '18', '18', true],
+			['less_than_or_equal', 18, '', false],
+			['less_than_or_equal', 0, '', false],
+			['less_than_or_equal', 0, [], false],
 		])('%s %j against %j is %s', (operator, value, watched, expected) => {
 			expect(holds(operator, value, watched)).toBe(expected);
 		});
@@ -134,6 +151,8 @@ describe('evaluateResolvedConstraints', () => {
 			['contains_all', [], false],
 			['greater_than', -1, false],
 			['less_than', 1, false],
+			['greater_than_or_equal', -1, false],
+			['less_than_or_equal', 1, false],
 			['is_empty', undefined, true],
 			['is_not_empty', undefined, false],
 		])('an absent source value: %s %j is %s', (operator, value, expected) => {

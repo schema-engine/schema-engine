@@ -107,7 +107,7 @@ A constraint is `{ field, operator, value, $type }` on an element. `field` resol
     - `in`, `not_in`: one source value, `value` a list (SQL `IN`). `in: []` never holds.
     - `contains`, `not_contains`: source text (substring) or list (item), `value` one item. A list `value` is refused, naming `in`.
     - `contains_any`, `contains_all`: source list, `value` a list. `contains_any: []` never holds, `contains_all: []` always does.
-    - `greater_than`, `less_than`: numbers, or text that reads as one; `is_empty`, `is_not_empty`: `undefined`, `null`, `''`, `[]`, `{}` (an empty plain object; a `Date` is a value).
+    - `greater_than`, `less_than`, `greater_than_or_equal`, `less_than_or_equal`: numbers, or text that reads as one; an empty field holds for none (use `greater_than_or_equal: 4`, not `greater_than: 3`, for "4 or more" when `3.5` is possible). `is_empty`, `is_not_empty`: `undefined`, `null`, `''`, `[]`, `{}` (an empty plain object; a `Date` is a value).
     - `equals`/`not_equals` take an item, `null` or a list of items; comparisons a number or numeric text; a `value` no source could match (an object) is refused.
     - `validateForm` refuses an operator that does not read the kind the source field's registration says it holds (`equals: 'x'` or `in` on a list field, `contains_any` on a one-value field, `contains` on a number field).
 - `$type`: `show`, `hide`, `enable`, `disable`, `require`.

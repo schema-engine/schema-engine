@@ -19,7 +19,9 @@ export interface ConstraintEvaluationResult {
  * @remarks
  * Items compare strictly (`===`, so `1` is not `'1'`). An operator whose watched value is not of the kind it reads
  * (one value for `in`, a list for `contains_any`, text or a list for `contains`) does not hold, and `undefined` and
- * `null` are of no kind. Every `not_` operator is the exact complement of its positive operator. A constraint value of
+ * `null` are of no kind. Every `not_` operator is the exact complement of its positive operator. The comparisons are
+ * not each other's complement: a source that is not a number (an empty field) holds for none of them, so
+ * `greater_than_or_equal: 4` and `less_than: 4` both fail for it. A constraint value of
  * the wrong kind (`in: 'a'`, `contains: ['a']`) is refused by `ConstraintLogicSchema`, not handled here.
  */
 function evaluateConstraint(constraint: ReadonlyConstraint, watchedValue: unknown): boolean {
@@ -46,6 +48,10 @@ function evaluateConstraint(constraint: ReadonlyConstraint, watchedValue: unknow
 			return toNumber(watchedValue) > toNumber(value);
 		case 'less_than':
 			return toNumber(watchedValue) < toNumber(value);
+		case 'greater_than_or_equal':
+			return toNumber(watchedValue) >= toNumber(value);
+		case 'less_than_or_equal':
+			return toNumber(watchedValue) <= toNumber(value);
 		case 'is_empty':
 			return isEmpty(watchedValue);
 		case 'is_not_empty':

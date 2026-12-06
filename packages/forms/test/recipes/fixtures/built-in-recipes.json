@@ -2836,7 +2836,7 @@
 							},
 							"operator": {
 								"type": "string",
-								"enum": ["greater_than", "less_than"]
+								"enum": ["greater_than", "less_than", "greater_than_or_equal", "less_than_or_equal"]
 							},
 							"value": {
 								"type": ["number", "string"]
