@@ -12,6 +12,7 @@ import { ElementCategory } from '@/types/categories';
 import { defineInput } from '@/types/define-element';
 import { compileCollectionEntry, compileDocument } from '../lib/compile-json-schema';
 import { anyValue } from '../lib/any-value';
+import { inlineHoisted } from '../lib/inline-hoisted';
 
 const metadata = (name: string) => ({ name, category: ElementCategory.INPUT });
 
@@ -164,7 +165,7 @@ describe.each(providers)('the children of a container written as %s', (_label, c
 	const engine = createFormEngine({ elements: [createTabs(), tab, text] });
 
 	describe.each(['draft-2020-12', 'draft-07', 'draft-04'] as const)('in a document for %s', (target) => {
-		const accepts = compileDocument(engine.generateFormConfigSchema({ target }), target);
+		const accepts = compileDocument(inlineHoisted(engine.generateFormConfigSchema({ target })), target);
 
 		test('accepts the element it lists', () => {
 			expect(accepts(validForm)).toBe(true);
@@ -221,14 +222,14 @@ describe('a Standard JSON Schema container that refers to a definition of its ow
 	const engine = createFormEngine({ elements: [labelled, tab, text] });
 
 	test('types its children in the document, where the converter moves the schema to a definition of its own', () => {
-		const accepts = compileDocument(engine.generateFormConfigSchema());
+		const accepts = compileDocument(inlineHoisted(engine.generateFormConfigSchema()));
 
 		expect(accepts(validForm)).toBe(true);
 		expect(accepts(formWithChild({ $type: 'text' }))).toBe(false);
 	});
 
 	test('keeps the definition it refers to', () => {
-		const accepts = compileDocument(engine.generateFormConfigSchema());
+		const accepts = compileDocument(inlineHoisted(engine.generateFormConfigSchema()));
 		expect([accepts(withLabel('x')), accepts(withLabel(1))]).toEqual([true, false]);
 	});
 
@@ -255,7 +256,7 @@ describe('a Standard JSON Schema container that sets an $id of its own', () => {
 	const engine = createFormEngine({ elements: [resource, tab, text] });
 
 	test('cannot be typed in a document, where a $ref written in it would resolve against its $id', () => {
-		const error = thrown(() => engine.generateFormConfigSchema());
+		const error = thrown(() => inlineHoisted(engine.generateFormConfigSchema()));
 
 		expect(error).toBeInstanceOf(RegistryError);
 		expect(error).toMatchObject({ code: 'unreachable-child-path', $type: 'tabs', childPath: ['elements'] });
@@ -307,7 +308,7 @@ describe('an element whose Standard JSON Schema sets an $id of its own, held by 
 	});
 
 	test('is referred to from the document by its definition', () => {
-		const accepts = compileDocument(engine.generateFormConfigSchema());
+		const accepts = compileDocument(inlineHoisted(engine.generateFormConfigSchema()));
 
 		expect(accepts(inForm({ $type: 'leaf', label: 'x' }))).toBe(true);
 		expect(accepts(inForm({ $type: 'leaf', label: 1 }))).toBe(false);
@@ -321,7 +322,7 @@ describe('the children of a container are a list whatever its schema leaves open
 	const list = { description: 'Anything', type: 'array', items: { anyOf: [{ $ref: '#/$defs/element:tab' }] } };
 
 	test('an open slot of a Standard JSON Schema container is an array in the document', () => {
-		const document = open.generateFormConfigSchema() as unknown as {
+		const document = inlineHoisted(open.generateFormConfigSchema()) as unknown as {
 			$defs: Record<string, { properties: Record<string, unknown> }>;
 		};
 
@@ -340,7 +341,7 @@ describe('the children of a container are a list whatever its schema leaves open
 	});
 
 	test('so a single child object is not accepted where a list goes', () => {
-		const accepts = compileDocument(open.generateFormConfigSchema());
+		const accepts = compileDocument(inlineHoisted(open.generateFormConfigSchema()));
 		const single = {
 			...validForm,
 			steps: [{ ...validForm.steps[0], elements: [{ $type: 'tabs', elements: { $type: 'tab', elements: [] } }] }],
@@ -363,7 +364,7 @@ describe('a container without accepts', () => {
 	const everyElement = ['group', 'tab', 'text'];
 
 	test('takes every element of the engine, as a reference to each definition', () => {
-		const document = engine.generateFormConfigSchema() as unknown as {
+		const document = inlineHoisted(engine.generateFormConfigSchema()) as unknown as {
 			$defs: Record<string, { properties: { elements: { items: unknown } } }>;
 		};
 
@@ -383,7 +384,7 @@ describe('a container without accepts', () => {
 	});
 
 	test('refers to a draft-07 definition under definitions', () => {
-		const document = engine.generateFormConfigSchema({ target: 'draft-07' }) as unknown as {
+		const document = inlineHoisted(engine.generateFormConfigSchema({ target: 'draft-07' })) as unknown as {
 			definitions: Record<string, { properties: { elements: { items: unknown } } }>;
 		};
 
@@ -439,7 +440,7 @@ describe('a container whose slot cannot be reached', () => {
 		const engine = createFormEngine({ elements: [container, tab, text] });
 
 		test.each([
-			['the form config', () => engine.generateFormConfigSchema()],
+			['the form config', () => inlineHoisted(engine.generateFormConfigSchema())],
 			['the collection', () => engine.generateJSONSchemaCollection()],
 			[
 				'the Standard JSON Schema',
@@ -466,7 +467,7 @@ describe('a container that accepts an element no registration declares', () => {
 	});
 
 	test.each([
-		['the form config', () => engine.generateFormConfigSchema()],
+		['the form config', () => inlineHoisted(engine.generateFormConfigSchema())],
 		['the collection', () => engine.generateJSONSchemaCollection()],
 	])('throws unknown-accepted-type for %s, naming the container and the name', (_what, run) => {
 		const error = thrown(run);

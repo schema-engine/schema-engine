@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { builtInAxes, defineAxis } from '@schema-engine/layout';
 import { createFormEngine } from '@/engine/create-form-engine';
+import { inlineHoisted } from '../lib/inline-hoisted';
 
 const tone = defineAxis({
 	$type: 'tone',
@@ -25,27 +26,36 @@ describe('the JSON Schema export lists axis values', () => {
 	const engine = createFormEngine();
 
 	test('appearance.size is an enum of compact, default and comfortable', () => {
-		const schema = engine.generateFormConfigSchema() as Record<string, unknown>;
+		const schema = inlineHoisted(engine.generateFormConfigSchema()) as Record<string, unknown>;
 		expect(appearanceOf(schema, 'form').properties.size.enum).toEqual(['compact', 'default', 'comfortable']);
 		expect(appearanceOf(schema, 'form').properties.surface.enum).toEqual(['flat', 'outlined', 'elevated']);
 	});
 
 	test('a step lists the same axes', () => {
-		const schema = engine.generateFormConfigSchema() as Record<string, unknown>;
+		const schema = inlineHoisted(engine.generateFormConfigSchema()) as Record<string, unknown>;
 		expect(appearanceOf(schema, 'step').properties.size.enum).toEqual(['compact', 'default', 'comfortable']);
 	});
 
 	test('an axis a host adds is listed, and an axis the theme lacks is not', () => {
 		const themed = createFormEngine({ layout: { appearance: [...builtInAxes, tone] } });
-		const themedAppearance = appearanceOf(themed.generateFormConfigSchema() as Record<string, unknown>, 'form');
+		const themedAppearance = appearanceOf(
+			inlineHoisted(themed.generateFormConfigSchema()) as Record<string, unknown>,
+			'form',
+		);
 		expect(themedAppearance.properties.tone.enum).toEqual(['neutral', 'brand']);
-		const plainAppearance = appearanceOf(engine.generateFormConfigSchema() as Record<string, unknown>, 'form');
+		const plainAppearance = appearanceOf(
+			inlineHoisted(engine.generateFormConfigSchema()) as Record<string, unknown>,
+			'form',
+		);
 		expect(plainAppearance.properties).not.toHaveProperty('tone');
 		expect(plainAppearance.additionalProperties).toBe(false);
 	});
 
 	test('the input and output schemas agree', () => {
-		const input = appearanceOf(engine.generateFormConfigSchema({ io: 'input' }) as Record<string, unknown>, 'form');
+		const input = appearanceOf(
+			inlineHoisted(engine.generateFormConfigSchema({ io: 'input' })) as Record<string, unknown>,
+			'form',
+		);
 		expect(input.properties.size.enum).toEqual(['compact', 'default', 'comfortable']);
 	});
 });
