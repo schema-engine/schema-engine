@@ -104,11 +104,15 @@ const PARAM_NAMES = [
 /**
  * The code a schema issue carries and the details that code reports, left out when there is no code.
  *
- * @remarks An issue that carries its own `params` record, as forms' own schemas write one, keeps it.
+ * @remarks An issue of forms' own (a `forms/` code) keeps the `params` it was written with; any other schema's
+ * `params` are not read, so a refinement of a host's schema reports only the details its code names.
  */
 function issueCode(details: SchemaIssueDetails): Pick<FormValidationIssue, 'code' | 'params'> {
 	if (typeof details.code !== 'string') return {};
-	const params: Record<string, unknown> = isRecord(details.params) ? { ...details.params } : {};
+	if (details.code.startsWith('forms/') && isRecord(details.params)) {
+		return { code: details.code, params: details.params };
+	}
+	const params: Record<string, unknown> = {};
 	for (const name of PARAM_NAMES) {
 		if (details[name] !== undefined) params[name] = details[name];
 	}

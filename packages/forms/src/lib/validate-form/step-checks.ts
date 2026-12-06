@@ -65,6 +65,7 @@ export function stepStructureIssues(
 					['steps', 0, 'constraints'],
 					'The first step cannot have constraints: it is always active.',
 					'forms/first-step-constraints',
+					{},
 				),
 			);
 		} else {

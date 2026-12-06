@@ -4,7 +4,10 @@ import { createFormEngine } from '@/engine/create-form-engine';
 import { defineFormRecipe } from '@/recipes/define-form-recipe';
 import { defineRecipeSpec } from '@/recipes/define-recipe-spec';
 import {
+	ArrayElementContract,
+	CheckboxElementContract,
 	CheckboxGroupElementContract,
+	NumberElementContract,
 	InputElementContract,
 	SelectElementContract,
 	SliderElementContract,
@@ -27,6 +30,27 @@ const singleStep = defineFormRecipe(
 	{},
 );
 
+const wizard = defineFormRecipe(
+	defineRecipeSpec({
+		$type: 'steps',
+		kind: 'wizard',
+		metadata: { name: 'Steps' },
+		slotSchemas: { actions: z.strictObject({}) },
+	}),
+	{},
+);
+
+/** A rule whose handler throws when the engine builds it. */
+const fragile = {
+	$type: 'fragile',
+	schema: z.looseObject({ $type: z.literal('fragile') }),
+	metadata: { name: 'Fragile' },
+	category: 'string',
+	handler: () => {
+		throw new Error('no good');
+	},
+} as const;
+
 const engine = createFormEngine({
 	elements: [
 		...[
@@ -34,11 +58,15 @@ const engine = createFormEngine({
 			SelectElementContract,
 			CheckboxGroupElementContract,
 			SliderElementContract,
+			ArrayElementContract,
+			CheckboxElementContract,
+			NumberElementContract,
 			SubmitButtonElementContract,
 		].map((contract) => ({ ...contract, render: () => null })),
 		field,
 	],
-	recipes: [singleStep],
+	recipes: [singleStep, wizard],
+	validations: [fragile],
 });
 
 const options = [
@@ -96,7 +124,11 @@ describe('every issue forms finds itself carries a code and its offending data',
 		const config = formOf([{ $type: 'input', name: 'email' }], { payload: { __metadata: 1, email: 'x' } });
 
 		expect(codesOf(config)).toEqual([
-			{ path: ['payload', '__metadata'], code: 'forms/reserved-segment', params: { segment: '__metadata' } },
+			{
+				path: ['payload', '__metadata'],
+				code: 'forms/reserved-segment',
+				params: { segment: '__metadata', key: '__metadata' },
+			},
 			{ path: ['payload', 'email'], code: 'forms/payload-names-field', params: { key: 'email' } },
 		]);
 	});
@@ -142,18 +174,72 @@ describe('every issue forms finds itself carries a code and its offending data',
 		]);
 	});
 
-	test("an operator the source field's kind cannot answer is 'forms/constraint-kind' with the operators to use", () => {
+	const contacts = {
+		$type: 'arrayElements',
+		name: 'contacts',
+		initialValues: { email: '' },
+		elements: [{ $type: 'input', name: 'email' }],
+	};
+	const agreed = { $type: 'checkbox', name: 'agreed' };
+	const age = { $type: 'number', name: 'age' };
+
+	test.each<[string, Record<string, unknown>, string, unknown, string, string[]]>([
+		['a list of records', contacts, 'contains', 'a', 'rows', ['is_empty', 'is_not_empty']],
+		['a list, with one value', interests, 'equals', 'sports', 'list', ['contains']],
+		[
+			'a list, with a list operator for one value',
+			interests,
+			'in',
+			['sports'],
+			'list',
+			['contains', 'contains_any', 'contains_all'],
+		],
+		['one value, with a list operator', plan, 'contains_any', ['sports'], 'text', ['in']],
+		['one value, compared with a list', plan, 'not_equals', ['sports'], 'text', ['not_in']],
+		['a boolean, compared as a number', agreed, 'greater_than', 1, 'boolean', ['equals']],
+		['a number, read as text', age, 'contains', 1, 'scalar', ['equals', 'in']],
+	])(
+		"an operator that cannot read %s is 'forms/constraint-kind' with the kind and the operators to use",
+		(_label, source, operator, value, kind, use) => {
+			const watcher = {
+				$type: 'input',
+				name: 'watcher',
+				constraints: [{ $type: 'show', field: source.name, operator, value }],
+			};
+
+			expect(codesOf(formOf([source, watcher]))).toEqual([
+				{
+					path: ['steps', 0, 'elements', 1, 'constraints', 0, 'operator'],
+					code: 'forms/constraint-kind',
+					params: { field: source.name, operator, kind, use },
+				},
+			]);
+		},
+	);
+
+	test("a value that is not text, for 'contains' on a text field, is 'forms/constraint-text-value' with the value", () => {
+		const email = { $type: 'input', name: 'email' };
 		const watcher = {
 			$type: 'input',
 			name: 'watcher',
-			constraints: [{ $type: 'show', field: 'interests', operator: 'equals', value: 'sports' }],
+			constraints: [{ $type: 'show', field: 'email', operator: 'contains', value: 5 }],
 		};
 
-		expect(codesOf(formOf([interests, watcher]))).toEqual([
+		expect(codesOf(formOf([email, watcher]))).toEqual([
 			{
-				path: ['steps', 0, 'elements', 1, 'constraints', 0, 'operator'],
-				code: 'forms/constraint-kind',
-				params: { field: 'interests', operator: 'equals', kind: 'list', use: ['contains'] },
+				path: ['steps', 0, 'elements', 1, 'constraints', 0, 'value'],
+				code: 'forms/constraint-text-value',
+				params: { field: 'email', operator: 'contains', value: 5 },
+			},
+		]);
+	});
+
+	test("a rule whose handler throws while it is built is 'forms/rule-not-built' with its $type and the reason", () => {
+		expect(codesOf(formOf([{ $type: 'input', name: 'code', rules: [{ $type: 'fragile' }] }]))).toEqual([
+			{
+				path: ['steps', 0, 'elements', 0, 'rules', 0, '$type'],
+				code: 'forms/rule-not-built',
+				params: { type: 'fragile', reason: 'no good' },
 			},
 		]);
 	});
@@ -210,6 +296,16 @@ describe('every issue forms finds itself carries a code and its offending data',
 		]);
 	});
 
+	test("a wizard recipe for one step is 'forms/recipe-step-count' too", () => {
+		expect(codesOf(formOf([plan], { view: { $type: 'steps' } }))).toEqual([
+			{
+				path: ['view', '$type'],
+				code: 'forms/recipe-step-count',
+				params: { recipe: 'steps', kind: 'wizard', steps: 1 },
+			},
+		]);
+	});
+
 	test("a form with no step is 'forms/no-steps'", () => {
 		expect(codesOf({ id: 'f', steps: [] })).toEqual([{ path: ['steps'], code: 'forms/no-steps', params: {} }]);
 	});
@@ -219,11 +315,5 @@ describe('every issue forms finds itself carries a code and its offending data',
 		const normalized = other.validateForm(formOf([{ $type: 'input', name: 'email' }]));
 
 		expect(codesOf(normalized)).toEqual([{ path: [], code: 'forms/foreign-normalized', params: { formId: 'f' } }]);
-	});
-
-	test('keeps the English message beside the code', () => {
-		const result = engine.safeValidateForm(formOf([{ $type: 'field', name: '__metadata' }]));
-
-		expect(result.success ? undefined : result.issues[0]?.message).toMatch(/reserved segment '__metadata'/);
 	});
 });

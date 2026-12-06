@@ -20,7 +20,7 @@ import { defaultValidations } from './defaults.js';
 import { BaseValidationRuleSchema } from './types.js';
 import { ValidationRuleError } from './errors.js';
 import { globalFetch, type FormFetch } from '../../lib/form-fetch.js';
-import type { FormValidationIssue } from '../../lib/validate-form/issues.js';
+import type { FormConfigIssue, FormValidationIssue } from '../../lib/validate-form/issues.js';
 import { fromSchemaIssues } from '../../lib/validate-form/schema-issues.js';
 import { createValidationContext } from './utils.js';
 
@@ -184,14 +184,13 @@ function ruleSchema(registration: StoredValidationRegistration, fetch: FormFetch
 			registration.handler(parsedRule, { ...createValidationContext(), fetch });
 		} catch (error) {
 			const reason = error instanceof Error ? error.message : String(error);
-			return {
-				issues: [
-					{
-						message: `Validation rule '${registration.$type}' could not be built: ${reason}`,
-						path: ['$type'],
-					},
-				],
+			const issue: StandardSchemaV1.Issue & FormConfigIssue = {
+				message: `Validation rule '${registration.$type}' could not be built: ${reason}`,
+				path: ['$type'],
+				code: 'forms/rule-not-built',
+				params: { type: registration.$type, reason },
 			};
+			return { issues: [issue] };
 		}
 		return { value: parsedRule };
 	});

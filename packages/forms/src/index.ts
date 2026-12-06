@@ -94,7 +94,14 @@ export type {
 	ValuesBrand,
 } from './lib/normalized-form-config.js';
 export { getValueAtPath, setValueAtPath } from './lib/path-values.js';
-export type { FormConfigIssueCode, FormValidationIssue, FormValidationResult } from './lib/validate-form/issues.js';
+export type {
+	ConstraintSourceKind,
+	FormConfigIssue,
+	FormConfigIssueCode,
+	FormConfigIssueParams,
+	FormValidationIssue,
+	FormValidationResult,
+} from './lib/validate-form/issues.js';
 export { FormValidationError } from './lib/validate-form/validation-error.js';
 export type { ActionRegistry, ElementRegistry, RecipeRegistry } from './registries/index.js';
 export { createFormRuntime, defaultNavigate } from './runtime/create-form-runtime.js';

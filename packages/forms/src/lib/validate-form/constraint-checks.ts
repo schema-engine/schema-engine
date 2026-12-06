@@ -8,7 +8,8 @@ import { resolveFieldRef } from '../field-ref.js';
 import { valueJsonSchema, valueSchemaOf } from '../value-json-schema.js';
 import { usesScalarArrayItem, walkNamedElements } from '../field-scope.js';
 import { getElementChildren } from '../element-children.js';
-import { codedIssue, type FormValidationIssue, type Path } from './issues.js';
+import { isRowIndexSegment } from '../reserved-path-keys.js';
+import { codedIssue, type ConstraintSourceKind, type FormValidationIssue, type Path } from './issues.js';
 import type { ValidateFormOptions } from './options.js';
 import { fromSchemaIssues } from './schema-issues.js';
 import type { RetainedElement, RetainedStep } from './parse-elements.js';
@@ -32,7 +33,7 @@ export function constraintSchemaIssues(config: object, path: Path): FormValidati
  * What a field's value is, as far as its registration says: a list of values, a list of records (`rows`), text, a
  * boolean, a number or boolean (`scalar`), or one value of those (`one`).
  */
-type ValueKind = 'list' | 'rows' | 'text' | 'boolean' | 'scalar' | 'one';
+type ValueKind = ConstraintSourceKind;
 
 const isObject = (value: unknown): value is object => typeof value === 'object' && value !== null;
 
@@ -224,7 +225,7 @@ const warnedSources = new WeakMap<object, Set<string>>();
 const withoutRowIndexes = (path: string) =>
 	path
 		.split('.')
-		.filter((segment) => !/^\d+$/.test(segment))
+		.filter((segment) => !isRowIndexSegment(segment))
 		.join('.');
 
 const configsOf = (step: RetainedStep) => step.elements.map(({ config }) => config);

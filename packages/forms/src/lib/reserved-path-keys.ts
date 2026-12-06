@@ -22,7 +22,12 @@ export function isReservedPathKey(key: string): boolean {
  * such a key, since no reference reads into a value.
  */
 export function isReservedNameSegment(segment: string): boolean {
-	return segment === '$' || /^\d+$/.test(segment) || isReservedPathKey(segment);
+	return segment === '$' || isRowIndexSegment(segment) || isReservedPathKey(segment);
+}
+
+/** Whether a path segment is all digits, so a path reads it as a row index (`contacts.0.email`). */
+export function isRowIndexSegment(segment: string): boolean {
+	return /^\d+$/.test(segment);
 }
 
 /** @throws {Error} When `key` is a reserved path segment. */

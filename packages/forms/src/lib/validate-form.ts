@@ -263,7 +263,7 @@ function payloadIssues(
 					['payload', key],
 					`Payload key '${key}' is reserved: a key cannot start with '${ENGINE_KEY_PREFIX}' or be one of __proto__, constructor and prototype.`,
 					'forms/reserved-segment',
-					{ segment: key },
+					{ segment: key, key },
 				),
 			];
 		}

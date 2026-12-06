@@ -185,7 +185,7 @@ type is its output. `submissionSchema(config)` is that derived schema, with `~st
 type FormValidationIssue = {
 	message: string;
 	path: ReadonlyArray<PropertyKey>; // ['steps', 0, 'elements', 2, 'grid', 'width']
-	code?: string; // the schema's code on a schema issue, such as 'too_small'
+	code?: string; // 'too_small', 'registry/unregistered-type', 'forms/duplicate-step-id'
 	/** Its details, such as `{ origin: 'string', minimum: 3, inclusive: true }`. */
 	params?: Readonly<Record<string, unknown>>;
 };
@@ -193,7 +193,7 @@ type FormValidationIssue = {
 type FormValidationResult<T> = { success: true; data: T } | { success: false; issues: FormValidationIssue[] };
 ```
 
-`params` holds the details a code reports and only those that are set: `values`, `expected`, `origin`, `minimum`, `maximum`, `inclusive`, `format`, `pattern` and `keys`. `error.issues` on a `FormValidationError` has the same shape. See
+On a schema issue, `params` holds the details its code reports and only those that are set: `values`, `expected`, `received`, `origin`, `minimum`, `maximum`, `inclusive`, `format`, `pattern` and `keys`. On an issue forms finds itself it holds the offending data, typed per code by `FormConfigIssueParams`, and `FormConfigIssue` narrows an issue by its `code` ([the codes](/docs/forms/engine#form-configuration-errors)). `error.issues` on a `FormValidationError` has the same shape. See
 [Form configuration errors](/docs/forms/engine#form-configuration-errors)
 for the paths and a copy-pasteable example.
 
