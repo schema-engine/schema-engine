@@ -28,7 +28,7 @@
 		"@ecopages/jsx": "^0.15.2",
 		"@ecopages/lightningcss-processor": "^0.10.3",
 		"@ecopages/radiant": "^0.15.2",
-		"@ecopages/radiant-ui": "0.8.2",
+		"@ecopages/radiant-ui": "0.8.3",
 		"@ecopages/react": "^0.10.3",
 		"@ecopages/scripts-injector": "^0.1.5",
 		"@ecopages/signals": "^0.15.2",

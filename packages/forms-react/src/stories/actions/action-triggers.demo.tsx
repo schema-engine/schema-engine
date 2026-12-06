@@ -222,7 +222,6 @@ export const demoFormConfig = demoEngine.defineForm({
 			$type: 'reset',
 			id: 'reset-action',
 			enabled: true,
-			resetToDefaults: true,
 			triggers: ['form_submit_success'],
 		},
 	],

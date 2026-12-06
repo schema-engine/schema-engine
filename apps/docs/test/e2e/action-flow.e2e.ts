@@ -30,6 +30,28 @@ test('dispatches sequential actions from the overview playground', async () => {
 			timeout: 15_000,
 		});
 		await pwExpect(sequential.locator('[data-node-id="index"]')).toHaveAttribute('data-status', 'succeeded');
+		const lanes = page.locator('se-action-lanes');
+		await pwExpect(lanes).toBeVisible();
+		await lanes.locator('[data-lanes-action="fire"]').click();
+		await pwExpect(lanes.locator('[data-lane="debounced"] [data-run="1"]')).toHaveAttribute(
+			'data-state',
+			'running',
+		);
+		await lanes.locator('[data-lanes-action="fire"]').click();
+		await pwExpect(lanes.locator('[data-lane="debounced"] [data-run="1"]')).toHaveAttribute(
+			'data-state',
+			'aborted',
+			{
+				timeout: 15_000,
+			},
+		);
+		await pwExpect(lanes.locator('[data-lane="debounced"] [data-run="2"]')).toHaveAttribute(
+			'data-state',
+			'running',
+		);
+		await pwExpect(lanes.locator('[data-lane="plain"] [data-run="2"]')).toHaveAttribute('data-state', 'done', {
+			timeout: 15_000,
+		});
 		await page.goto(`${baseUrl}/docs/forms/actions`, { waitUntil: 'networkidle' });
 		expect(await page.locator('.rui-alert a[href="/docs/actions/overview"]').count()).toBe(1);
 	} finally {

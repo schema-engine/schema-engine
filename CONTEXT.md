@@ -12,6 +12,8 @@
 - **Action.** Registered behaviour: a `$type`, a schema for its entry, metadata and an `execute`. Say "action", never "plugin": a plugin is what an app's own plugin system registers in a mutable registry.
 - **Action entry.** One object in a workflow: the `$type` of a registered action, an `id`, the action's own arguments and, optionally, `triggers` and `enabled`. An entry that is an array is a group whose members run in parallel. `parseActions` checks entries, each with `safeParseNode`, the registry's check of one node, and only what it returns can be dispatched.
 - **Trigger.** The name of the event that starts a dispatch, such as `submit`. An entry answers it through its own `triggers`, else through the `defaultTriggers` of its registration.
+- **Trigger item.** One item of an entry's `triggers` (or of `defaultTriggers`): a trigger name, or `{ trigger, ...options }`. `parseActions` turns each into the object form (`TriggerItem`) and checks its options against the schema the domain gives that trigger in `ParseActionsOptions.triggers`, so an option the trigger does not take is an issue at that option (`[0, 'triggers', 1, 'debounce']`), and a trigger listed twice in one entry is an issue at its second item. The engine owns one option, `debounce` (milliseconds, or `{ wait, maxWait }`), which a trigger takes only when its schema checks it, and never on a member of a group; the rest belong to the domain (in forms, `fields` and `validity`). Say "trigger item" for the item and "option" for one of its keys, never "trigger config".
+- **Lane.** The serial queue the runs of one entry wait in. A dispatch passes a lane key (`lane`, `''` by default) and each entry keeps one lane per key: runs in one lane never overlap and start in the order they were asked for, and runs in another lane of the entry, or in another entry's lane, do not wait for them (a sequence still starts its plain entries one after the other). A debounced item keeps its newest pending run per lane, and that run starts in the lane once its wait ends. The form runtime passes the field path as the lane of `field_focus` and `field_commit`, so two fields never wait on each other, and the default lane for every other trigger. A lane exists only while it holds work.
 - **Context.** What the caller hands to a dispatch. The dispatcher adds the entry's `config`, the `trigger`, `triggeredBy` and a `signal`.
 - **Import path.** Every symbol has one, its owner's: the package that declares it. A package's entries export what the package declares and nothing another package declares, under no other name (`defineRecipeSpec` comes from `@schema-engine/forms/recipes`, `formatIssuePath` from `@schema-engine/registry`, `FORM_ROOT` from `@schema-engine/forms/state-container`). `pnpm build:lib` runs `check:dist-exports` to check ownership and duplicate exports across all package entries. A package that uses another's symbols takes that package as a **peer dependency**, never a regular one (registry for layout, actions, forms and forms-radiant; layout and actions for forms; forms and layout for the renderers), so an install holds one copy of each and `instanceof RegistryError` holds across packages; the error carries no brand, since a package manager reports a broken install.
 - **Renderer entries.** The four entries every renderer package exports, with one meaning in each: `.` (what renders a form, for an app author), `/primitives` (what elements, containers and recipes are built from: `FormElement`, `FormElements`, `ChildGrid`, `defineRecipe` and the shell types, for their authors), `/debugger` (the development panel) and `/debugger.css` (its styles). A renderer adds `/hooks`, `/registrations` or `/index.css` only when it has that kind of content (Forms React adds `/hooks`; Forms Radiant adds `/registrations` and `/index.css`), importing `/primitives` loads none of the built-in recipes, and an app that never imports `/debugger` ships no debugger. The views inside a renderer, such as Radiant's `FormInstance` and `RecipeRenderer`, are on no entry. Every Radiant entry defines custom elements, so on a server it imports only after `@ecopages/radiant/server/install-ssr-runtime`.
@@ -59,11 +61,12 @@ Form authors supply schema **input** (defaults stay optional). After `defineForm
 registry and the defaults, and the runtime builds the form's **form state container** (below). The instance hands
 the container to its `rui-form` with `connect(container, { formatError, submitHandler, resetHandler })`. `rui-form`
 is only the control bridge, typed by Radiant UI's own `FormStateStore` interface: it sends each control's value
-(`setValue`), blur (`blur`) and native validity (`reportNative`) into the container and presents what the container
+(`setValue`), the one `focus(path, { source })` and the one `blur` of each field visit, and native validity
+(`reportNative`) into the container and presents what the container
 holds, and it ignores its own `mode`, `defaultValues`, `resolver` and field `rules`. Radiant UI's form controls
 dispatch the native `input` (the user changed the value) and `change` (the user committed it) on the host, never for
 a value set from code, and a custom host announces itself with `announceControlConnect` when it connects, so a field
-that registered earlier seeds it. `rui-change` stays only for components that are not form controls. The instance
+that registered earlier seeds it. Radiant UI's `rui-field` reads a visit: a move between the controls of a field, into a popup it owns (a portaled select list) or a press of a label whose control takes focus back is no leave (a label bound to no focusable control is one, as the select's, the one-time code's and the drop zone's are today, #536), a window focus loss is none, and `source` is `'program'` only for the focus `rui-form` moves itself (`focusField`, the first error after a failed submit); `se-drop-zone` focuses its file input when the surface is pressed, so a pointer user enters the field. `rui-change` stays only for components that are not form controls. The instance
 provides the runtime, whose `container` is the form's state, on `formInstanceContext`, and scoped `FormController` instances read it there (`container`,
 `select`, `wizard`, `submission`, `clearSubmission`, `formatIssue`); `formInstanceContext` itself is for a renderer's own blocks and recipes; there is no global active form. A new config, engine or `defaultValues` is a new container; moving the instance keeps it. `rui-form` is connected to the container as it is. Radiant UI's own choice controls hold text, a list of text or a list of numbers where the form holds the value its element declares, so the `select`, `combobox`, `radio`, `checkbox-group` and `slider` elements each wrap their control in a host (`se-select`, `se-combobox`, `se-radio-group`, `se-checkbox-group`, `se-slider`, built on `ControlHost` in `lib/control-host.ts`) whose `value` is the declared value: the host writes it into the control as the control holds it, maps what the user chose back, and dispatches the native `input` and `change` on itself. `FormInstanceElement` is internal to the `FormRenderer` view, which feeds it the callbacks through a `ref` (it has no property to assign and the package does not export it): the view's typed props are the one way to receive the submitted values. `registerHostControl` registers every host with `rui-field` in one of two modes: `wraps` (a host around a Radiant UI control, `ControlHost`, not form-associated) and `owns` (a host that renders its own control: the form-associated OTP and masked inputs, and the drop zone, whose file input is the submitted control). Every host carries its own `name`, which the field registers it under, and `se-field` writes the `disabled` attribute on it when the container's state disables its path. The docs copy of the phone input registers its host the same way with Radiant UI's public `registerFieldControl`.
 The application gives the engine a `formatIssue` that turns an issue (`type`, `ruleId`, `params`) into
@@ -82,9 +85,9 @@ fresh runtime and container with its defaults and step state. The container is t
 read it with `useSyncExternalStore` through the engine's pure selectors, so a field re-renders only
 for its own value, error or flags. A field binds in one of two modes: `useFormField(config)` is
 uncontrolled (the DOM holds what the user types, a keystroke renders nothing, `fieldProps` carries `ref`, `name` and
-the handlers and `defaultValue` starts the control) and `useFormField(config, { controlled: true })` is for a component
+the change handler and `defaultValue` starts the control; `focusProps` is spread once per field, on the element that holds the field's controls, never nested in another field's, and reports one focus and one blur per visit to the field, moves inside it and into a popup it renders being neither, and so is a window or tab focus loss, which leaves the visit open; a field that unmounts while the container holds its visit tells the container it was left) and `useFormField(config, { controlled: true })` is for a component
 that takes only `value` and `onChange(value)`, and renders with its value. The runtime's change watch compares the container's
-`values`, so a parent render by itself does not call `onChange` or dispatch a `form_change` action.
+`values`, so a parent render by itself does not call `onChange` or dispatch a `form_change` action. A reset is not a `form_change`: the values it changed reach `onChange` and it fires `form_reset` once.
 
 An issue (a field's, or why a submission failed) shows as the text of the `formatIssue` formatter set on `FormProvider`/`FormRenderer` for one form, else on the engine, else as its own `message`, else as nothing: the rule type is never shown, so a field
 can be invalid with no text to show.
@@ -136,6 +139,20 @@ are dotted with the row index in them (`contacts.1.email`), and `FORM_ROOT` (`'_
 Reads are pure selectors over its snapshot (`selectFieldState`, `selectValue`), so
 React reads them through `useSyncExternalStore` and Radiant through `FormController.select`.
 
+- **Field visit and commit.** The time focus is in a field. A host reports `focus(path, { source })`, `source` being
+  `'program'` when the form moved focus itself and `'user'` otherwise, and `blur(path)`. The container keeps the focused
+  path and the value at focus; a `focus` of another path ends the visit as `blur` does; a `blur` that ends the visit with a value `dirty` calls different is a **commit**, and
+  a visit that ends where it began is none. `subscribeFieldEvents(listener)` publishes `focus` (`path`, `source`) and
+  `commit` (`path`, `value`, `previous`, `source`), outside the snapshot. A write that is no visit (`setValue` from
+  code, reset, row commands, `sync`, hydration) is never a focus or a commit. There is no blur event: `touched` says a
+  field was left. A `focus` or `blur` issued from a listener runs after the delivery it was issued from, on a state
+  that is final, and does nothing if its row is gone by then. `getFocusedPath()` is where the open visit is now.
+  The form runtime turns them into the **field triggers** `field_focus` and `field_commit`, fired for the whole form and
+  never attached to an element, with `field: { path, value, previous, valid, source }` on the action context (`valid` is
+  known once a rule pending at the commit settled, through `checkValidity(paths)`, which runs the field's rules once more, silently: an asynchronous rule is called again and a debounced rule's delay applies; it is `undefined` on focus) and the
+  field path as the lane. An entry limits them, and `form_change`, with `fields` (dotted paths, `*` for a row index) and
+  `validity` (`'any'`, `'valid'` or `'invalid'`); `fields` is applied before any timer, and a commit ends the entry's armed debounce when it arrives, before `validity` is judged. A window or tab focus loss is no leave, and a field that unmounts in a
+  visit tells the container it was left.
 - **Issue.** What is wrong with a path, as data: `{ type, source, ruleId?, params?, message? }`. `source` is
   `validation`, `native` or `server` (and `submission` for a failure of the form as a whole, which the snapshot never
   holds). An error is an issue plus every issue of its path in `all`: what the server said, then each rule in
@@ -197,8 +214,8 @@ registered, `validateForm` warns once per form id and every step renders on one 
 `createFormRuntime` (`@schema-engine/forms`) is one framework-free instance per rendered form, shared by
 every renderer, so no renderer keeps its own copy of the lifecycle. It builds the **container** from the
 normalized config, the engine's validation registry and the defaults, and owns what is around it: the
-**submission** (`status`, `failures`, `submitCount`), the one lock, `form_mount`, `form_change` and
-`onChange` (only when the values change), every action dispatch, the wizard's step state and navigation,
+**submission** (`status`, `failures`, `submitCount`), the one lock, `form_mount` (once per runtime, again when an unmount aborted it), `form_unmount`, `form_change` (with the paths it changed, `changed`), `field_focus` and `field_commit` (with the `field` the user visited), `form_reset`, `form_submit_invalid` and `step_invalid` (with the failing paths, `invalid`) and
+`onChange` (only when the values change, a reset included), every action dispatch, the wizard's step state and navigation,
 the action context and submit as Next. The container owns values, field state, validation, participation
 (including skipped steps), the captured submission and `reset()`. The renderer owns the element and its
 context, focus, `sync`, the native submit and its events, and passes them in as the runtime's `host`.
@@ -211,7 +228,7 @@ command made while another runs is `busy`; a revoked command checks after every 
 **Reset rule.** `container.reset()` is the only reset, and there is no `runtime.reset()`: the container's
 snapshot carries `generation`, which goes up on every reset, and when it changes the runtime revokes the
 command in flight, returns the submission to idle with `submitCount` 0 and the steps to the first, firing no
-step trigger. An action's `form.reset`, `useFormContext().reset`, a native reset and
+step trigger but `form_reset`, once. An action's `form.reset`, `useFormContext().reset`, a native reset and
 `FormController.container.reset()` therefore reset everything.
 
 The **agent tool** (`registerFormAgentTool`, `@schema-engine/forms/agent-tool`) is an experimental, opt-in entry that

@@ -80,7 +80,7 @@ describe('the notice of the registration wizard', () => {
 					$type: 'show_notification',
 					message: 'Account created. Welcome aboard.',
 					variant: 'success',
-					triggers: ['form_submit_success'],
+					triggers: [{ trigger: 'form_submit_success' }],
 				},
 			]);
 		},

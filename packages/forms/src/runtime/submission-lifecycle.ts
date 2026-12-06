@@ -5,13 +5,12 @@ import type {
 	ParsedActionSequence,
 } from '@schema-engine/actions';
 import type { FormActionTrigger } from '../actions/index.js';
-import type { ActionExecutionResult } from '../actions/types.js';
-import type { FormConfigView } from '../lib/normalized-form-config.js';
+import type { ActionExecutionResult, FormActionConfig as ParsedFormActionConfig } from '../actions/types.js';
+import type { DeepReadonly } from '../lib/normalized-form-config.js';
 import type { BuilderActionBaseContext } from '../types/index.js';
 
-type Entry = NonNullable<FormConfigView['actions']>[number];
-/** The loosely typed action of a form config, which a typed action extends. */
-export type FormActionConfig = Exclude<Entry, readonly unknown[]>;
+/** The loosely typed action of a normalized form config, which a typed action extends. */
+export type FormActionConfig = DeepReadonly<ParsedFormActionConfig>;
 
 type FormActionDispatch<TAction extends FormActionConfig> = (
 	input: ActionDispatchInput<TAction, BuilderActionBaseContext, FormActionTrigger>,
@@ -42,7 +41,7 @@ export type SubmissionActionResult = ActionExecutionResult & {
 	actionId: string;
 	sequenceIndex?: number;
 	groupIndex?: number;
-	status?: 'succeeded' | 'failed' | 'cancelled';
+	status?: 'succeeded' | 'failed' | 'cancelled' | 'skipped';
 	cancellationRequested?: boolean;
 };
 

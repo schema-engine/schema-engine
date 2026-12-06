@@ -177,7 +177,14 @@ export interface CreateFormRuntimeOptions<TAction extends FormActionConfig = For
 	 * Defaults to {@link defaultNavigate}: `location.assign` where `globalThis.location` exists, and nothing on a server.
 	 */
 	navigate?: (url: string) => void;
-	/** Called with the results of every trigger that ran actions, and once with those of the submit actions. */
+	/**
+	 * Called with the results of every trigger that ran actions, and once with those of the submit actions.
+	 *
+	 * @remarks
+	 * A debounced run reports on its own when it ends, under its trigger, apart from the dispatch that armed it, and not
+	 * when a newer run or a reset aborted it. `form_unmount` reports nothing, and neither does a dispatch whose signal an
+	 * unmount or a reset aborted.
+	 */
 	onActionResults?: (results: readonly SubmissionActionResult[], trigger: FormActionTrigger) => void | Promise<void>;
 }
 
@@ -196,9 +203,9 @@ export interface FormRuntime {
 	/** The engine's `formatIssue`, which a form without one of its own words its issues with. */
 	readonly formatIssue: FormIssueFormatter | undefined;
 	/**
-	 * Starts the runtime: dispatches `form_mount` the first time, and watches the values for `form_change` and `onChange`.
+	 * Starts the runtime: dispatches `form_mount` once per runtime, and watches the values for `form_change` and `onChange`.
 	 *
-	 * @remarks The returned function stops the watch and revokes any command in flight (`next`, `back`, `goTo`, `submit`), which ends `'cancelled'`. Mounting again is allowed and dispatches `form_mount` no more.
+	 * @remarks The returned function stops the watch, starts the pending debounced runs without aborting them, fires `form_unmount` without waiting for it or reporting its results, aborts the triggers in flight and revokes any command in flight (`next`, `back`, `goTo`, `submit`), which ends `'cancelled'`. Mounting again is allowed. When an unmount aborted `form_mount` before it settled (React's StrictMode, a DOM move of a Radiant form), the actions it reported as `skipped` or `cancelled`, and no other, run again once the cut dispatch has ended and the form is mounted; a `form_mount` that settled is not repeated. The `form_change` actions wait until `form_mount` settled, and then one `form_change` reports what changed meanwhile.
 	 */
 	mount: () => () => void;
 	getSnapshot: () => FormRuntimeSnapshot;

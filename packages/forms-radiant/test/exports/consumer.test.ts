@@ -1,13 +1,14 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, test } from 'vitest';
+import { beforeAll, describe, expect, test } from 'vitest';
 import { entryExportNames } from '../../../../test-utils/entry-exports';
 import {
 	bundlePublishedEntry,
 	bundlePublishedStyles,
-	consumerImport,
-	consumerResolve,
+	consumerImports,
+	consumerResolves,
+	type ConsumerImportResult,
 	scriptEntryKeys,
 	specifierOf,
 } from '../../../../test-utils/renderer-entries';
@@ -58,29 +59,50 @@ const BUILT_IN_RECIPE_TAGS = [
 /** The hosts every server-rendered form needs on the client, whatever elements its engine registers. */
 const FORM_HOST_TAGS = ['se-form-renderer', 'se-form-instance', 'se-form-step', 'se-constraint', 'se-field'];
 
+const scriptKeys = scriptEntryKeys(packageDir);
+const removedEntries = ['/hooks', '/contexts'];
+const stylesheets = ['index.css', 'debugger.css'];
+
 /** Each case imports the built package in a fresh Node process, which can outlast the default 5s on a loaded CI runner. */
 const CONSUMER_PROCESS_TIMEOUT = 30_000;
 
 describe('a consumer of the published package', { timeout: CONSUMER_PROCESS_TIMEOUT }, () => {
-	test.each(scriptEntryKeys(packageDir))(
+	let imported: Record<string, ConsumerImportResult>;
+	let resolved: Record<string, ConsumerImportResult>;
+	beforeAll(async () => {
+		const importing = consumerImports(
+			packageDir,
+			[
+				...scriptKeys.map((key) => specifierOf(packageDir, key)),
+				...removedEntries.map((subpath) => `@schema-engine/forms-radiant${subpath}`),
+			],
+			{ bootstrap: SERVER_BOOT },
+		);
+		const resolving = consumerResolves(
+			packageDir,
+			stylesheets.map((stylesheet) => `@schema-engine/forms-radiant/${stylesheet}`),
+		);
+		entryExportNames(packageDir, '.', 'values');
+		[imported, resolved] = await Promise.all([importing, resolving]);
+	});
+
+	test.each(scriptKeys)(
 		'imports %s on a server after the boot import and gets the names the source entry exports',
 		(key) => {
-			expect(consumerImport(packageDir, specifierOf(packageDir, key), { bootstrap: SERVER_BOOT })).toEqual({
+			expect(imported[specifierOf(packageDir, key)]).toEqual({
 				exports: entryExportNames(packageDir, key, 'values'),
 			});
 		},
 	);
 
-	test.each(['/hooks', '/contexts'])('is refused the removed entry %s', (subpath) => {
-		expect(
-			consumerImport(packageDir, `@schema-engine/forms-radiant${subpath}`, { bootstrap: SERVER_BOOT }),
-		).toEqual({ error: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });
+	test.each(removedEntries)('is refused the removed entry %s', (subpath) => {
+		expect(imported[`@schema-engine/forms-radiant${subpath}`]).toEqual({ error: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });
 	});
 
-	test.each(['index.css', 'debugger.css'])('resolves %s to a file', (stylesheet) => {
-		const resolved = consumerResolve(packageDir, `@schema-engine/forms-radiant/${stylesheet}`).exports?.[0];
-		expect(resolved).toBeDefined();
-		expect(existsSync(fileURLToPath(resolved!))).toBe(true);
+	test.each(stylesheets)('resolves %s to a file', (stylesheet) => {
+		const file = resolved[`@schema-engine/forms-radiant/${stylesheet}`]?.exports?.[0];
+		expect(file).toBeDefined();
+		expect(existsSync(fileURLToPath(file!))).toBe(true);
 	});
 });
 

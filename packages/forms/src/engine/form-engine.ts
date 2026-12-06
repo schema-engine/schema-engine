@@ -103,8 +103,9 @@ export class FormEngine<
 	 * The registered actions, read-only, with the read side of {@link FormEngine.elements}.
 	 *
 	 * @remarks
-	 * It is a lookup the actions package reads: `new ActionDispatcher(engine.actions)` and
-	 * `parseActions(engine.actions, input)` take it as it is.
+	 * It is a lookup the actions package reads: `new ActionDispatcher(engine.actions)` takes it as it is. The actions of a
+	 * form are parsed by `validateForm`, which knows the options each form trigger takes; `parseActions(engine.actions, input)`
+	 * knows none, so it refuses an entry whose trigger items carry one, such as the default `auto_save`.
 	 */
 	readonly actions: ActionRegistry;
 

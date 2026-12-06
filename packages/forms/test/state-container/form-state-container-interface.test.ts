@@ -35,7 +35,9 @@ type BridgeError<TIssue> = TIssue & { readonly all: readonly TIssue[] };
 interface BridgeFormState<TIssue> {
 	getValue: (path: string) => unknown;
 	setValue: (path: string, value: unknown) => void;
+	focus: (path: string, options: { readonly source: 'user' | 'program' }) => void;
 	blur: (path: string) => void;
+	getFocusedPath: () => string | undefined;
 	getSnapshot: () => {
 		readonly values: Readonly<Record<string, unknown>>;
 		readonly errors: Readonly<Record<string, BridgeError<TIssue>>>;
@@ -73,7 +75,10 @@ describe('the form state container as a bridge host sees it', () => {
 		);
 		const bridge = asBridge(container);
 		bridge.setValue('name', '');
+		bridge.focus('name', { source: 'program' });
+		expect(bridge.getFocusedPath()).toBe('name');
 		bridge.blur('name');
+		expect(bridge.getFocusedPath()).toBeUndefined();
 		bridge.reportNative({ name: { type: 'valueMissing', message: 'Fill in this field' } });
 		expect(await container.validate()).toEqual({ outcome: 'invalid' });
 		expect(bridge.getSnapshot().errors.name?.message).toBe('Fill in this field');

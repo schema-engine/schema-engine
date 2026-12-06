@@ -1,6 +1,5 @@
 import { describe, test, expect, beforeEach, afterEach } from 'vitest';
 import type { BuilderActionRuntimeContext } from '@/types';
-import type { FormActionTrigger } from '@/actions';
 import { gtmPlugin, GTMEventActionSchema, type GTMEventAction } from '@/actions/plugins/gtm.plugin';
 import { GTMTracker } from '@/browser/tools/gtm-tracker';
 import { createMockBuilderContext, setupTestEnvironment } from '../__tools';
@@ -13,7 +12,7 @@ type GTMEventActionInput = {
 	description?: string;
 	eventData?: Record<string, any>;
 	includeFormData?: boolean | string[];
-	triggers?: FormActionTrigger[];
+	triggers?: GTMEventAction['triggers'];
 };
 
 interface GTMEvent {

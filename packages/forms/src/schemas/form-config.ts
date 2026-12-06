@@ -1,9 +1,9 @@
 import * as z from 'zod/mini';
-import type { FormActionConfig } from '../actions/types.js';
+import type { FormActionInput } from '../actions/types.js';
 import { createFormConfigShape, createFormStepSchema, TypedConfigEnvelopeSchema } from './form-config-shape.js';
 import type { ElementConfig } from './field-config.js';
 
-export type { FormActionConfig } from '../actions/types.js';
+export type { FormActionConfig, FormActionInput } from '../actions/types.js';
 export { TypedConfigEnvelopeSchema } from './form-config-shape.js';
 
 /** Form view config for an engine's recipe map. */
@@ -91,8 +91,12 @@ export type FormStep<
 	TActions extends Record<string, unknown> = Record<string, unknown>,
 > = Omit<InferredStep, 'elements' | 'actions'> & {
 	elements: Array<ElementConfig<TElements>>;
-	/** Actions dispatched after the form's actions on every trigger while this step is current. */
-	actions?: Array<FormActionConfig<TActions> | FormActionConfig<TActions>[]>;
+	/**
+	 * Actions dispatched after the form's actions on every trigger while this step is current.
+	 *
+	 * @remarks A field trigger answers with the step that was current when the visit began, and `form_reset` with the first step.
+	 */
+	actions?: Array<FormActionInput<TActions> | FormActionInput<TActions>[]>;
 };
 
 /**
@@ -111,5 +115,5 @@ export type FormConfig<
 	Partial<FormValidationModes> & {
 		steps: Array<FormStep<TElements, TActions>>;
 		view?: FormViewConfig<TRecipes>;
-		actions?: Array<FormActionConfig<TActions> | FormActionConfig<TActions>[]>;
+		actions?: Array<FormActionInput<TActions> | FormActionInput<TActions>[]>;
 	};

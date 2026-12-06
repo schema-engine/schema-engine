@@ -6,11 +6,11 @@ import { defineInput } from '@/types';
 import type { BuilderActionBaseContext } from '@/types';
 import { anyValue } from '../lib/any-value';
 
-type Seen = BuilderActionBaseContext & { trigger: string; config: { id: string } };
+type Seen = BuilderActionBaseContext & { trigger: string; config: { id: string }; signal: AbortSignal };
 
 /** An engine whose `record` action keeps every context it ran with, and answers as a test says. */
 function setup(
-	actions: ReadonlyArray<Record<string, unknown>>,
+	actions: ReadonlyArray<Record<string, unknown> | ReadonlyArray<Record<string, unknown>>>,
 	options: {
 		fields?: ReadonlyArray<Record<string, unknown>>;
 		defaults?: Record<string, unknown>;
@@ -133,6 +133,26 @@ describe('the action context', () => {
 		expect(seen.map(({ trigger }) => trigger)).toEqual(['form_submit_success', 'form_submit_complete']);
 		expect(runtime.container.getValue('email')).toBe('a');
 		expect(runtime.getSnapshot().submission).toEqual({ status: 'success', failures: [], submitCount: 1 });
+	});
+
+	test('a reset by a submit action does not abort the submit actions in flight', async () => {
+		const { runtime, seen } = setup(
+			[[record('reset', ['form_submit_success']), record('notify', ['form_submit_success'])]],
+			{
+				answer: async ({ trigger, config, form }) => {
+					if (trigger !== 'form_submit_success') return;
+					if (config.id === 'reset') form.reset();
+					else await Promise.resolve();
+				},
+			},
+		);
+
+		expect(await runtime.submit()).toBe('submitted');
+
+		expect(seen.map(({ config, signal }) => [config.id, signal.aborted])).toEqual([
+			['reset', false],
+			['notify', false],
+		]);
 	});
 });
 

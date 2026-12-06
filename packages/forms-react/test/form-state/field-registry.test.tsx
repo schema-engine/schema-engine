@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { createFieldRegistry } from '@/hooks/form-state/field-registry';
 import { createTestContainer } from '../utils/container-harness';
 
+const listener = { onFocus: () => undefined, onBlur: () => undefined };
 const registryOf = () => createFieldRegistry(createTestContainer({ defaults: {} }));
 
 const elements: HTMLElement[] = [];
@@ -18,8 +19,8 @@ describe('the field registry', () => {
 		const registry = registryOf();
 		const first = control();
 		const second = control();
-		registry.register('other', second, { mode: 'controlled' });
-		registry.register('contacts.0.email', first, { mode: 'controlled' });
+		registry.register('other', second, { mode: 'controlled' }, listener);
+		registry.register('contacts.0.email', first, { mode: 'controlled' }, listener);
 
 		registry.focusFirst(['other', 'contacts']);
 
@@ -30,12 +31,44 @@ describe('the field registry', () => {
 		const registry = registryOf();
 		const earlier = control();
 		const later = control();
-		registry.register('name', earlier, { mode: 'controlled' });
-		const release = registry.register('name', later, { mode: 'controlled' });
+		registry.register('name', earlier, { mode: 'controlled' }, listener);
+		const release = registry.register('name', later, { mode: 'controlled' }, listener);
 
 		release();
 		registry.focus('name');
 
 		expect(earlier).toHaveFocus();
+	});
+
+	test('reports the focus it moves itself as the program, whichever way it moves it, and any other focus as the user', () => {
+		const container = createTestContainer({ defaults: { name: '', email: '' } });
+		const registry = createFieldRegistry(container);
+		const sources: string[] = [];
+		container.subscribeFieldEvents((event) => {
+			if (event.type === 'focus') sources.push(`${event.path}:${event.source}`);
+		});
+		const name = control();
+		const email = control();
+		const stop = registry.mount(document);
+		for (const [path, element] of [
+			['name', name],
+			['email', email],
+		] as const) {
+			const listener = { onFocus: () => undefined, onBlur: () => undefined };
+			element.addEventListener('focusin', (event) => registry.claim(path, event, listener));
+			element.addEventListener('focusout', (event) =>
+				registry.release(path, event as FocusEvent, listener, element),
+			);
+			registry.register(path, element, { mode: 'controlled' }, listener);
+		}
+
+		registry.focus('name');
+		registry.focusFirst(['email']);
+		registry.focusWithin('name');
+		name.blur();
+		email.focus();
+
+		expect(sources).toEqual(['name:program', 'email:program', 'name:program', 'email:user']);
+		stop();
 	});
 });

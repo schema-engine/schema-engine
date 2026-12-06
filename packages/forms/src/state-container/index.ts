@@ -14,6 +14,8 @@ export { selectFieldState, selectValue } from './selectors.js';
 export type { FormFieldState } from './selectors.js';
 export { FORM_ROOT } from './types.js';
 export type {
+	FormFieldEvent,
+	FormFieldSource,
 	FormIssueFormatter,
 	FormReValidateMode,
 	FormStateContainer,

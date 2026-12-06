@@ -15,8 +15,10 @@ export function FormSelect({
 	onFocus: propsOnFocus,
 	...config
 }: SelectFieldProps) {
-	const { value, error, onChange, onBlur, fieldProps, required, containerStyles } = useFormField(config, {
+	const { focusProps, value, error, onChange, fieldProps, required, containerStyles } = useFormField(config, {
 		controlled: true,
+		onFocus: propsOnFocus,
+		onBlur: propsOnBlur,
 	});
 	const isMultiple = Boolean(config.multiple);
 	const [open, setOpen] = React.useState(false);
@@ -37,6 +39,7 @@ export function FormSelect({
 
 	return (
 		<FieldGroup
+			focusProps={focusProps}
 			label={config.label || config.name}
 			htmlFor={config.id}
 			hiddenLabel={!config.label}
@@ -74,8 +77,6 @@ export function FormSelect({
 					data-se-control={isMultiple ? undefined : ''}
 					{...fieldProps}
 					className={isMultiple ? 'h-auto min-h-8 w-full' : undefined}
-					onBlur={combineHandlers(onBlur, propsOnBlur)}
-					onFocus={propsOnFocus}
 				>
 					{isMultiple ? (
 						selectedOptions.length > 0 ? (

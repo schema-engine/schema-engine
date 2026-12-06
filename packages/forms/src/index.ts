@@ -10,7 +10,7 @@
  * (`/state-container`, `/recipes`, `/csrf`, `/server-errors`, `/browser`, `/testing`, `/agent-tool`).
  */
 
-export { autoSavePlugin } from './actions/plugins/auto-save.plugin.js';
+export { autoSavePlugin, getAutoSaveDraftStorageKey, loadDraft } from './actions/plugins/auto-save.plugin.js';
 export type { AutoSaveAction, AutoSavePluginConfig, AutoSaveStorage } from './actions/plugins/auto-save.plugin.js';
 export { formResetPlugin } from './actions/plugins/form-reset.plugin.js';
 export type { FormResetAction, FormResetPluginConfig } from './actions/plugins/form-reset.plugin.js';
@@ -24,7 +24,7 @@ export type { NotificationAction, NotificationPluginConfig } from './actions/plu
 export { NotificationActionRegistration } from './actions/plugins/notification.registration.js';
 export { FormActionTriggerSchema } from './actions/triggers.js';
 export type { FormActionTrigger } from './actions/triggers.js';
-export type { ActionExecutionResult, FormActionConfig } from './actions/types.js';
+export type { ActionExecutionResult, FormActionConfig, FormActionInput } from './actions/types.js';
 export type { DefaultValuesOf, ValuesOf } from './builder/form-values.js';
 export type {
 	ActionRegistrationConstraint,
@@ -202,7 +202,7 @@ export type {
 	ValidationRegistry,
 	ValidationRegistryOptions,
 } from './schemas/validation/validation-registry.js';
-export type { BuilderActionBaseContext, BuilderActionRuntimeContext } from './types/actions.js';
+export type { BuilderActionBaseContext, BuilderActionRuntimeContext, FormActionField } from './types/actions.js';
 export { defineInput, defineStatic } from './types/define-element.js';
 export type { ElementRenderProps } from './types/define-element.js';
 export type { ElementMetadata } from './types/metadata.js';

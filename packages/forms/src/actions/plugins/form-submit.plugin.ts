@@ -1,4 +1,5 @@
 import * as z from 'zod/mini';
+import { isAbortError } from '@schema-engine/actions';
 import type { BuilderActionRuntimeContext, BuilderActionRegistration, BuilderActionConfig } from '../../types/index.js';
 import { loggableError, logger } from '../../lib/logger.js';
 import { formDataEntries } from '../../lib/form-data-entries.js';
@@ -130,7 +131,7 @@ export function formSubmitPlugin(
 				shouldContinue: true,
 			};
 		} catch (error) {
-			if (context.signal?.aborted && error instanceof Error && error.name === 'AbortError') throw error;
+			if (context.signal?.aborted && isAbortError(error)) throw error;
 			const err = error instanceof Error ? error : new Error('Submit failed');
 
 			onError(err, context);

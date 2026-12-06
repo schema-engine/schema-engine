@@ -30,7 +30,7 @@ describe('ActionDispatcher', () => {
 
 	test('returns empty array when no actions provided', async () => {
 		const results = await dispatcher.dispatch({
-			actions: parsed([]),
+			actions: parsed(registry, []),
 			trigger: 'submit',
 			context: { id: 'ctx-1' },
 		});
@@ -51,7 +51,7 @@ describe('ActionDispatcher', () => {
 		});
 
 		await dispatcher.dispatch({
-			actions: parsed([{ id: 'a1', $type: 'log', name: 'test' }]),
+			actions: parsed(registry, [{ id: 'a1', $type: 'log', name: 'test' }]),
 			trigger: 'submit',
 			context: { id: 'ctx-1', metadata: { existing: true } },
 			metadata: { userId: '123' },
@@ -74,7 +74,7 @@ describe('ActionDispatcher', () => {
 		});
 
 		await dispatcher.dispatch({
-			actions: parsed([{ id: 'a1', $type: 'log', name: 'test' }]),
+			actions: parsed(registry, [{ id: 'a1', $type: 'log', name: 'test' }]),
 			trigger: 'submit',
 			context: { id: 'ctx-plain' },
 			metadata: { userId: '123' },
@@ -97,7 +97,7 @@ describe('ActionDispatcher', () => {
 		});
 
 		dispatcher.dispatchSync({
-			actions: parsed([{ id: 'a1', $type: 'log', name: 'test' }]),
+			actions: parsed(registry, [{ id: 'a1', $type: 'log', name: 'test' }]),
 			trigger: 'submit',
 			context: { id: 'ctx-1' },
 			metadata: { userId: '123' },
@@ -127,7 +127,7 @@ describe('ActionDispatcher', () => {
 
 		expect(() =>
 			dispatcher.dispatchSync({
-				actions: parsed([{ id: 'a1', $type: 'log', name: 'test' }]),
+				actions: parsed(registry, [{ id: 'a1', $type: 'log', name: 'test' }]),
 				trigger: 'submit',
 				context: { id: 'ctx-1' },
 			}),
@@ -153,37 +153,57 @@ describe('ActionDispatcher', () => {
 			registry.register(logRegistration);
 			const actions = [{ id: 'a1', $type: 'log', name: 'test' }];
 
-			expect(dispatcher.hasMatching(parsed(actions), 'submit')).toBe(true);
-			expect(dispatcher.hasMatching(parsed(actions), 'change')).toBe(false);
+			expect(dispatcher.hasMatching(parsed(registry, actions), 'submit')).toBe(true);
+			expect(dispatcher.hasMatching(parsed(registry, actions), 'change')).toBe(false);
 		});
 
 		test('lets explicit triggers override the defaults, including inside a group', () => {
 			registry.register(logRegistration);
 			const actions = [[{ id: 'a1', $type: 'log', name: 'test', triggers: ['change' as const] }]];
 
-			expect(dispatcher.hasMatching(parsed(actions), 'change')).toBe(true);
-			expect(dispatcher.hasMatching(parsed(actions), 'submit')).toBe(false);
+			expect(dispatcher.hasMatching(parsed(registry, actions), 'change')).toBe(true);
+			expect(dispatcher.hasMatching(parsed(registry, actions), 'submit')).toBe(false);
+		});
+
+		test('matches by the trigger name of an item, in the defaults and in the entry', () => {
+			registry.register({
+				...logRegistration,
+				metadata: { name: 'Log', defaultTriggers: [{ trigger: 'submit' }, 'change'] },
+			});
+			const implicit = parsed(registry, [{ id: 'a1', $type: 'log', name: 'test' }]);
+			const explicit = parsed(registry, [
+				{ id: 'a2', $type: 'log', name: 'test', triggers: [{ trigger: 'change' }] },
+			]);
+
+			expect(dispatcher.hasMatching(implicit, 'submit')).toBe(true);
+			expect(dispatcher.hasMatching(implicit, 'change')).toBe(true);
+			expect(dispatcher.hasMatching(explicit, 'change')).toBe(true);
+			expect(dispatcher.hasMatching(explicit, 'submit')).toBe(false);
 		});
 
 		test('ignores a disabled action', () => {
 			registry.register(logRegistration);
 
 			expect(
-				dispatcher.hasMatching(parsed([{ id: 'a1', $type: 'log', name: 'test', enabled: false }]), 'submit'),
+				dispatcher.hasMatching(
+					parsed(registry, [{ id: 'a1', $type: 'log', name: 'test', enabled: false }]),
+					'submit',
+				),
 			).toBe(false);
 		});
 
 		test('matches an unregistered type, which dispatch reports as a missing handler', () => {
-			expect(dispatcher.hasMatching(parsed([{ id: 'a1', $type: 'missing' }]), 'submit')).toBe(true);
+			expect(dispatcher.hasMatching(parsed(registry, [{ id: 'a1', $type: 'missing' }]), 'submit')).toBe(true);
 		});
 	});
 });
 
 test('unregistered action with another trigger produces no result', async () => {
-	const dispatcher = new ActionDispatcher({ get: () => undefined });
+	const empty = { get: () => undefined };
+	const dispatcher = new ActionDispatcher(empty);
 	expect(
 		await dispatcher.dispatch({
-			actions: parsed([{ id: 'audit-1', $type: 'audit', triggers: ['form_submit'] }]),
+			actions: parsed(empty, [{ id: 'audit-1', $type: 'audit', triggers: ['form_submit'] }]),
 			trigger: 'form_change',
 			context: {},
 		}),
@@ -191,16 +211,17 @@ test('unregistered action with another trigger produces no result', async () => 
 });
 
 test('runs actions that match by default or explicit triggers and skips explicit mismatches', async () => {
-	const dispatcher = new ActionDispatcher({
+	const audit = {
 		get: () => ({
 			$type: 'audit',
 			schema: z.unknown(),
 			metadata: { name: 'Audit', defaultTriggers: ['form_submit'] },
 			execute: () => ({ success: true, data: 'audited' }),
 		}),
-	});
+	};
+	const dispatcher = new ActionDispatcher(audit);
 	const results = await dispatcher.dispatch({
-		actions: parsed([
+		actions: parsed(audit, [
 			{ id: 'skip', $type: 'audit', triggers: ['form_change'] },
 			{ id: 'default', $type: 'audit' },
 			{ id: 'explicit', $type: 'audit', triggers: ['form_submit'] },
@@ -217,13 +238,13 @@ test('runs actions that match by default or explicit triggers and skips explicit
 test('a mutable registry that gains an action after the dispatcher is built runs it', async () => {
 	const registry = createMutableRegistry<ActionRegistration>('Action');
 	const dispatcher = new ActionDispatcher(registry);
-	const actions = parsed([{ id: 'late', $type: 'notify' }]);
 	registry.register({
 		$type: 'notify',
 		schema: z.unknown(),
 		metadata: { name: 'Notify', defaultTriggers: ['submit'] },
 		execute: () => ({ success: true, data: 'notified' }),
 	});
+	const actions = parsed(registry, [{ id: 'late', $type: 'notify' }]);
 
 	expect(await dispatcher.dispatch({ actions, trigger: 'submit', context: {} })).toMatchObject([
 		{ actionId: 'late', success: true, data: 'notified' },
@@ -234,7 +255,7 @@ test('an action with no registration is reported with its id and the kind of the
 	const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 	const registry = createMutableRegistry<ActionRegistration>('Action');
 	const results = await new ActionDispatcher(registry).dispatch({
-		actions: parsed([{ id: 'ghost', $type: 'missing' }]),
+		actions: parsed(registry, [{ id: 'ghost', $type: 'missing' }]),
 		trigger: 'submit',
 		context: {},
 	});
@@ -277,7 +298,7 @@ describe('Scenario: Diagnostics never carry the values an action passes through'
 		});
 
 		await new ActionDispatcher(registry).dispatch({
-			actions: parsed([
+			actions: parsed(registry, [
 				{ id: 'returns', $type: 'returns' },
 				{ id: 'throws', $type: 'throws' },
 			]),
@@ -294,6 +315,67 @@ describe('Scenario: Diagnostics never carry the values an action passes through'
 		for (const spy of spies) spy.mockRestore();
 	});
 
+	test('Scenario: a real failure is still logged: a handler that returns success false makes the logger warn that the action failed', async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+		const registry = createMutableRegistry<AnyActionRegistration<TestContext, TestTrigger>>('Action');
+		registry.register({
+			$type: 'rejects',
+			schema: z.unknown(),
+			metadata: { name: 'Rejects', defaultTriggers: ['submit'] },
+			execute: () => ({ success: false, error: 'nope' }),
+		});
+
+		const results = await new ActionDispatcher(registry).dispatch({
+			actions: parsed(registry, [{ id: 'rejects', $type: 'rejects' }]),
+			trigger: 'submit',
+			context: { id: 'form' },
+		});
+
+		expect(results).toMatchObject([{ actionId: 'rejects', status: 'failed' }]);
+		expect(warn).toHaveBeenCalledTimes(1);
+		expect(warn).toHaveBeenCalledWith('[schema-engine/actions]', 'Action rejects failed', {
+			actionId: 'rejects',
+			$type: 'rejects',
+			error: 'nope',
+		});
+		warn.mockRestore();
+	});
+
+	test('a dispatch its signal aborts reports a cancelled and a skipped result, and the logger warns for neither', async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+		const outer = new AbortController();
+		const registry = createMutableRegistry<AnyActionRegistration<TestContext, TestTrigger>>('Action');
+		registry.register({
+			$type: 'waits',
+			schema: z.unknown(),
+			metadata: { name: 'Waits', defaultTriggers: ['submit'] },
+			execute: ({ signal }) =>
+				new Promise((_resolve, reject) => {
+					signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), {
+						once: true,
+					});
+				}),
+		});
+
+		const running = new ActionDispatcher(registry).dispatch({
+			actions: parsed(registry, [
+				{ id: 'first', $type: 'waits' },
+				{ id: 'second', $type: 'waits' },
+			]),
+			trigger: 'submit',
+			context: { id: 'form' },
+			signal: outer.signal,
+		});
+		outer.abort();
+
+		expect(await running).toMatchObject([
+			{ actionId: 'first', status: 'cancelled' },
+			{ actionId: 'second', status: 'skipped' },
+		]);
+		expect(warn).not.toHaveBeenCalled();
+		warn.mockRestore();
+	});
+
 	test('a handler that throws an Error has that Error logged', async () => {
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 		const failure = new Error('boom');
@@ -308,7 +390,7 @@ describe('Scenario: Diagnostics never carry the values an action passes through'
 		});
 
 		await new ActionDispatcher(registry).dispatch({
-			actions: parsed([{ id: 'fails', $type: 'fails' }]),
+			actions: parsed(registry, [{ id: 'fails', $type: 'fails' }]),
 			trigger: 'submit',
 			context: { id: 'form' },
 		});
@@ -347,7 +429,7 @@ test('one mutable registry holds actions of different configs and the dispatcher
 
 	expect(
 		await dispatcher.dispatch({
-			actions: parsed([
+			actions: parsed(registry, [
 				{ id: 'a', $type: 'audit', note: 'checked' },
 				{ id: 'b', $type: 'ping', url: '/health' },
 			]),

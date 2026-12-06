@@ -50,6 +50,8 @@ function FormInstance<TOutputs extends EngineOutputMaps, TValues extends FormVal
 		return { runtime: created, fields: registry };
 	});
 	useEffect(() => runtime.mount(), [runtime]);
+	const formElement = useRef<HTMLFormElement>(null);
+	useEffect(() => (formElement.current ? fields.mount(formElement.current.ownerDocument) : undefined), [fields]);
 
 	const resolvedFormatIssue = formatIssue ?? engine.getIssueFormatter();
 	const formState = useMemo<FormStateContextValue>(
@@ -60,6 +62,7 @@ function FormInstance<TOutputs extends EngineOutputMaps, TValues extends FormVal
 	return (
 		<FormStateContext.Provider value={formState}>
 			<form
+				ref={formElement}
 				onSubmit={(event) => {
 					event.preventDefault();
 					void runtime.submit();

@@ -110,7 +110,7 @@ describe('the notice of the signup form the server sends', () => {
 					$type: 'show_notification',
 					message: 'Account created.',
 					variant: 'success',
-					triggers: ['form_submit_success'],
+					triggers: [{ trigger: 'form_submit_success' }],
 				},
 			]);
 		},

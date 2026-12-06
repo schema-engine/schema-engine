@@ -368,14 +368,14 @@ describe('native facts', () => {
 
 	test('a controlled field on a native control reports them too', async () => {
 		function Controlled() {
-			const { value, onChange, onBlur, fieldProps } = useFormField(config('email'), { controlled: true });
+			const { value, onChange, focusProps, fieldProps } = useFormField(config('email'), { controlled: true });
 			return (
 				<input
 					aria-label="email"
 					type="email"
 					value={fieldText(value)}
 					onChange={(event) => onChange(event.target.value)}
-					onBlur={onBlur}
+					{...focusProps}
 					{...fieldProps}
 				/>
 			);

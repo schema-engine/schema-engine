@@ -7,6 +7,8 @@ import { isElementRequired } from '../is-element-required.js';
 import { useOptionalFormEngine } from '../use-form-context.js';
 import { logger } from '../../lib/logger.js';
 import { useContainerSelector, useFormStateContext } from './context.js';
+import type { FieldVisitListener } from './field-registry.js';
+import { useFieldFocus, useFieldVisitListener } from './use-field-focus.js';
 import type { ControlledFormField, FormField, FormFieldConfig, FormFieldOptions, FormFieldStatus } from './types.js';
 
 let fallbackValidationRegistry: ValidationRegistry | undefined;
@@ -80,7 +82,7 @@ function useDefaultValue(path: string): unknown {
  * Relies on React 19, where a ref callback returns its own cleanup: the registry's disposer runs when the
  * control detaches or the path changes, and the callback is never called with `null`.
  */
-function useFieldRef(path: string, controlled: boolean, rendered: unknown) {
+function useFieldRef(path: string, controlled: boolean, rendered: unknown, listener: FieldVisitListener) {
 	const { fields } = useFormStateContext();
 	return useCallback(
 		(element: HTMLElement | null) =>
@@ -89,9 +91,10 @@ function useFieldRef(path: string, controlled: boolean, rendered: unknown) {
 						path,
 						element,
 						controlled ? { mode: 'controlled' } : { mode: 'uncontrolled', rendered },
+						listener,
 					)
 				: undefined,
-		[fields, path, controlled, rendered],
+		[fields, path, controlled, rendered, listener],
 	);
 }
 
@@ -153,10 +156,17 @@ function useFieldRequired(config: FormFieldConfig | undefined): boolean {
  * `value` and `onChange` props passes `{ controlled: true }` and re-renders with its value. In both modes
  * `fieldProps.ref` also reports what the browser says about a native control (`validity`) as the native
  * facts of the container, and focuses it for `setFocus` and a failed submit.
+ *
+ * `focusProps` is the field's focus and blur: spread them on the element that holds the field's controls, once
+ * per field. They report one focus and one blur per visit, so a move between two controls of the field, or into a
+ * popup it renders, is neither, and a field validates on blur when the user leaves it.
  */
 export function useFormField(path: string): FormFieldStatus;
-export function useFormField(config: FormFieldConfig, options: { controlled: true }): ControlledFormField;
-export function useFormField(config: FormFieldConfig, options?: { controlled?: false }): FormField;
+export function useFormField(
+	config: FormFieldConfig,
+	options: FormFieldOptions & { controlled: true },
+): ControlledFormField;
+export function useFormField(config: FormFieldConfig, options?: FormFieldOptions & { controlled?: false }): FormField;
 export function useFormField(
 	target: string | FormFieldConfig,
 	options?: FormFieldOptions,
@@ -168,18 +178,19 @@ export function useFormField(
 	const path = typeof target === 'string' ? target : target.name;
 	const controlled = options?.controlled === true;
 	const { container, fields } = useFormStateContext();
+	const listener = useFieldVisitListener({ onFocus: options?.onFocus, onBlur: options?.onBlur });
+	const focusProps = useFieldFocus(path, listener);
 	const status = useFieldStatus(path);
 	const required = useFieldRequired(config);
 	const value = useControlledValue(path, controlled);
 	const defaultValue = useDefaultValue(path);
 	useNativeBinding(path, controlled, config !== undefined);
 
-	const ref = useFieldRef(path, controlled, defaultValue);
+	const ref = useFieldRef(path, controlled, defaultValue, listener);
 	const onNativeChange = useCallback(
 		(event: ChangeEvent<HTMLElement>) => fields.change(path, event.currentTarget),
 		[fields, path],
 	);
-	const onNativeBlur = useCallback(() => fields.blur(path), [fields, path]);
 	const onValueChange = useCallback((next: unknown) => container.setValue(path, next), [container, path]);
 	if (!config) return status;
 
@@ -199,6 +210,7 @@ export function useFormField(
 	);
 	const element = {
 		...status,
+		focusProps,
 		required,
 		disabled,
 		labelProps: { htmlFor: config.id },
@@ -206,7 +218,7 @@ export function useFormField(
 		containerStyles: { ...getGridItemVariables(config.grid), ...config.style } satisfies CSSProperties,
 	};
 	if (controlled) {
-		return { ...element, value, onChange: onValueChange, onBlur: onNativeBlur, fieldProps: control };
+		return { ...element, value, onChange: onValueChange, fieldProps: control };
 	}
-	return { ...element, defaultValue, fieldProps: { ...control, onChange: onNativeChange, onBlur: onNativeBlur } };
+	return { ...element, defaultValue, fieldProps: { ...control, onChange: onNativeChange } };
 }

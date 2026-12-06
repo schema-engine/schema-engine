@@ -28,6 +28,7 @@ import { toHydration } from '../state-container/hydration.js';
 import { selectFieldState, selectValue } from '../state-container/selectors.js';
 import {
 	FORM_ROOT,
+	type FormFieldEvent,
 	type FormStateContainer,
 	type FormStateContainerFactory,
 	type FormStateContainerOptions,
@@ -930,6 +931,24 @@ const cases: FormStateContainerCase[] = [
 			assertSame(store.getSnapshot(), before);
 			assertCallCount(listener, 0);
 			assertEqual(errorsOf(store), {});
+		},
+	},
+	{
+		rule: 'silent validity check',
+		name: 'checkValidity of paths answers for those fields and below, ignores the rest, and changes nothing',
+		async run(createStore) {
+			const store = createStore(fixture().options);
+			store.setValue('name', 'Ada');
+			store.setValue('nickname', '');
+			store.setValue('contacts', [{ email: '', label: '' }]);
+			const before = store.getSnapshot();
+			assertSame(await store.checkValidity(['name']), true);
+			assertSame(await store.checkValidity(['nickname']), false);
+			assertSame(await store.checkValidity(['contacts']), false);
+			assertSame(await store.checkValidity(['contacts.0.label']), true);
+			assertSame(await store.checkValidity(['name', 'nickname']), false);
+			assertSame(await store.checkValidity([]), true);
+			assertSame(store.getSnapshot(), before);
 		},
 	},
 	{
@@ -2902,6 +2921,87 @@ const cases: FormStateContainerCase[] = [
 			alone.setServerErrors({ ghost: { type: 'unknown_field' } });
 			assertEqual(Object.keys(errorsOf(store)), [FORM_ROOT]);
 			assertSame(errorsOf(store)[FORM_ROOT].type, 'unknown_field');
+		},
+	},
+	{
+		rule: 'field events',
+		name: 'a visit that ends with another value is a commit from the value at focus; one that ends where it began is none',
+		run(createStore) {
+			const store = createStore(fixture().options);
+			const events: FormFieldEvent[] = [];
+			store.subscribeFieldEvents((event) => events.push(event));
+			store.focus('name', { source: 'user' });
+			store.setValue('name', 'Grace');
+			store.blur('name');
+			assertEqual(events, [
+				{ type: 'focus', path: 'name', source: 'user' },
+				{ type: 'commit', path: 'name', value: 'Grace', previous: 'Ada', source: 'user' },
+			]);
+
+			events.length = 0;
+			store.focus('name', { source: 'program' });
+			store.setValue('name', 'Hedy');
+			store.setValue('name', 'Grace');
+			store.blur('name');
+			assertEqual(events, [{ type: 'focus', path: 'name', source: 'program' }]);
+		},
+	},
+	{
+		rule: 'field events',
+		name: 'a write with no visit around it, a reset and a row operation are never a focus or a commit',
+		run(createStore) {
+			const store = createStore(fixture().options);
+			const events: FormFieldEvent[] = [];
+			store.subscribeFieldEvents((event) => events.push(event));
+			store.setValue('name', 'Grace');
+			store.blur('name');
+			store.fieldArray('contacts').append({ email: 'd@example.com' });
+			store.focus('name', { source: 'user' });
+			store.reset();
+			store.blur('name');
+			store.focus('contacts', { source: 'user' });
+			store.fieldArray('contacts').remove(0);
+			store.blur('contacts');
+			assertEqual(
+				events.map(({ type }) => type),
+				['focus', 'focus'],
+			);
+		},
+	},
+	{
+		rule: 'field events',
+		name: 'a visit is one focus: the same path again is the same visit, and another path ends the one before it',
+		run(createStore) {
+			const store = createStore(fixture().options);
+			const events: FormFieldEvent[] = [];
+			store.subscribeFieldEvents((event) => events.push(event));
+			store.focus('name', { source: 'user' });
+			store.focus('name', { source: 'user' });
+			store.setValue('name', 'Grace');
+			store.focus('nickname', { source: 'user' });
+			assertEqual(events, [
+				{ type: 'focus', path: 'name', source: 'user' },
+				{ type: 'commit', path: 'name', value: 'Grace', previous: 'Ada', source: 'user' },
+				{ type: 'focus', path: 'nickname', source: 'user' },
+			]);
+			assertEqual(store.getSnapshot().touched, { name: true });
+		},
+	},
+	{
+		rule: 'field events',
+		name: 'the focused path is where the visit is now: it moves with its row, and it is none once a reset or a row operation ends the visit',
+		run(createStore) {
+			const store = createStore(fixture().options);
+			assertSame(store.getFocusedPath(), undefined);
+			store.focus('contacts.1.email', { source: 'user' });
+			assertSame(store.getFocusedPath(), 'contacts.1.email');
+			store.fieldArray('contacts').remove(0);
+			assertSame(store.getFocusedPath(), 'contacts.0.email');
+			store.fieldArray('contacts').remove(0);
+			assertSame(store.getFocusedPath(), undefined);
+			store.focus('name', { source: 'user' });
+			store.blur('name');
+			assertSame(store.getFocusedPath(), undefined);
 		},
 	},
 ];
