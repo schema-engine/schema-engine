@@ -102,7 +102,7 @@ const isUnset = (value: unknown): boolean => value === undefined || EMPTY.some((
 const isRequired = (node: Node): boolean => node.kind !== 'any' && node.required;
 
 /**
- * Whether a key is required: its field has a `required` rule and nothing can leave it out, or something inside it is required.
+ * Whether a key is required: its field has a blocking `required` rule ({@link isFieldRequired}) and nothing can leave it out, or something inside it is required.
  */
 function requiredOf(shape: SubmissionShape, source: SubmissionSchemaSource, inside = false): boolean {
 	const { element } = shape;

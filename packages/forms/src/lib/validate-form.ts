@@ -59,7 +59,8 @@ export function validateElementConfig(
 		axes: options.axes ?? getDefaultLayoutTheme().axes,
 		inherited: {},
 	});
-	if (!parsed.item) throw new FormValidationError(parsed.issues, config);
+	const issues = [...parsed.issues, ...(parsed.retained ? elementIdIssues([parsed.retained]) : [])];
+	if (!parsed.item || issues.length > 0) throw new FormValidationError(issues, config);
 	return brandElementTree(parsed.item, options.elements);
 }
 
@@ -152,7 +153,10 @@ export function safeValidateFormConfig(
 		};
 	});
 
-	issues.push(...stepStructureIssues(retainedSteps, options.elements), ...elementIdIssues(retainedSteps));
+	issues.push(
+		...stepStructureIssues(retainedSteps, options.elements),
+		...elementIdIssues(retainedSteps.flatMap((step) => step.elements)),
+	);
 	issues.push(...constraintSourceIssues({ id: envelope.id, steps: retainedSteps }, options));
 	issues.push(
 		...payloadIssues(
