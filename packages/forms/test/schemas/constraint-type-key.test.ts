@@ -93,6 +93,19 @@ describe('the JSON Schema export of a constraint', () => {
 		expect(valueOf('greater_than')).toEqual({ type: ['number', 'string'] });
 	});
 
+	test('lists the four comparisons in one branch that takes a number or numeric text', () => {
+		const comparison = branches().find(({ properties }) => properties?.operator?.enum?.includes('greater_than'));
+
+		expect(comparison?.properties?.operator?.enum).toEqual([
+			'greater_than',
+			'less_than',
+			'greater_than_or_equal',
+			'less_than_or_equal',
+		]);
+		expect(valueOf('greater_than_or_equal')).toEqual({ type: ['number', 'string'] });
+		expect(valueOf('less_than_or_equal')).toEqual({ type: ['number', 'string'] });
+	});
+
 	test('describes how the source field resolves, the $. root anchor included', () => {
 		for (const constraint of branches()) {
 			const source = constraint.properties?.field as { description?: string } | undefined;

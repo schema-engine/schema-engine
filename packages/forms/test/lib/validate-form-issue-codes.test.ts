@@ -197,6 +197,7 @@ describe('every issue forms finds itself carries a code and its offending data',
 		['one value, with a list operator', plan, 'contains_any', ['sports'], 'text', ['in']],
 		['one value, compared with a list', plan, 'not_equals', ['sports'], 'text', ['not_in']],
 		['a boolean, compared as a number', agreed, 'greater_than', 1, 'boolean', ['equals']],
+		['a boolean, compared as a number or equal', agreed, 'less_than_or_equal', 1, 'boolean', ['equals']],
 		['a number, read as text', age, 'contains', 1, 'scalar', ['equals', 'in']],
 	])(
 		"an operator that cannot read %s is 'forms/constraint-kind' with the kind and the operators to use",
