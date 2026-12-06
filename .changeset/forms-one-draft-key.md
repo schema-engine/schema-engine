@@ -8,6 +8,8 @@ A form has one draft: at `autosave_<formId>`, or at the key of `getStorageKey(fo
 
 `getStorageKey` now takes the form id, not the action context, and `formResetPlugin` takes it too: its default `clearDraft` removes the draft at that key, in the same per-key order as a save: a save still writing, or still waiting for `shouldSave`, finishes first, and one the reset aborted before it wrote writes nothing, so a storage that ignores the `AbortSignal` of its `save` cannot write the draft back either. `createBrowserActionRegistrations({ getStorageKey })` passes one function to both plugins, so they cannot disagree. `clearDraft` still replaces the removal as a whole. `getAutoSaveDraftStorageKey(formId)` is exported, so code that reads the draft itself, such as a restore on `form_mount`, uses the default key without spelling it.
 
+Breaking: drop `storageKey` from `auto_save` entries, and give both plugins a `getStorageKey` that takes the form id.
+
 Before:
 
 ```ts

@@ -6,7 +6,7 @@ The options of every choice element (`select`, `radio`, `checkbox-group`, `combo
 
 It refuses an option whose `value` is `''`, with the issue `forms/empty-option-value` (`{}`) at the `value`, and an option whose `value`, compared as text, repeats an earlier option's, with `forms/duplicate-option-value` (`{ value }`) at the later option's `value`. A control keys its options by their value as text, so a repeat broke selection and an empty value could never show as chosen.
 
-Before, both were accepted:
+Breaking: a config with such an option no longer validates. Before, both were accepted:
 
 ```json
 {

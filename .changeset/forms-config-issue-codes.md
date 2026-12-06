@@ -26,4 +26,4 @@ The config issues `validateForm` and `safeValidateForm` find themselves, and a r
 
 `forms/reserved-segment` covers a field name segment or payload key that starts with `__` (such as `__metadata`), `__proto__`, `constructor`, `prototype` and, in a name, `$`; an all-digit name segment is `forms/digit-segment`. `FormConfigIssueParams` types the `params` of each code, `FormConfigIssueCode` is the union of the codes, and `FormConfigIssue` narrows an issue's `params` by its `code`.
 
-Before, these issues had no `code` and no `params`; code that read an absent `code` as "the engine found it" reads the `forms/` prefix instead.
+Breaking: before, these issues had no `code` and no `params`; code that read an absent `code` as "the engine found it" reads the `forms/` prefix instead.

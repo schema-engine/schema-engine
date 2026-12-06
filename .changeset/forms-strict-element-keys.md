@@ -6,7 +6,7 @@
 
 An element config refuses a key its schema does not declare. `BaseFieldSchema` is now a strict object, and `z.extend` keeps it strict, so every default element, the `date` and `date-range` registry elements and every custom element built on `BaseFieldSchema` refuse an unknown key with the config issue `forms/unknown-element-key` (`{ type, key }`) at the key. Before, the key was dropped and did nothing, so a misspelled or wrong-cased key, such as React's `readOnly` where the schema read `readonly`, failed silently. A custom element that wants an open config spreads the shape instead: `z.looseObject({ ...BaseFieldSchema.shape, ... })`. A schema of another library keeps the strictness its author gave it. The exported JSON Schema of each element says `additionalProperties: false`.
 
-Element keys follow the DOM and React property names. Renamed and removed keys:
+Breaking: element keys follow the DOM and React property names. Rename or remove these keys:
 
 | Element        | Before                                                               | After                                                               |
 | -------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------- |

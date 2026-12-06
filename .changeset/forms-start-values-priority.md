@@ -10,6 +10,8 @@ A default the field refuses is now dropped at the deepest path the check knows, 
 
 A refused default is not a value: the path starts from the next default in rank, so a group `defaultValue` its field refuses (`'x'`) leaves its fields' own defaults in place, and the second of two defaults at one level applies when the first is refused. The warning names a refused config default once at its template path (`items.a`), not once per seeded row.
 
+Breaking: a form that relied on a field's own `defaultValue` beating its container's, or on the last of two defaults at one level winning, now starts from the other value. Remove the key from the container's default (or its `initialValues`), or keep only the default you want.
+
 Other results this changes:
 
 - A group's `defaultValue` beats the `defaultValue` of a field inside it (`billing.plan`) for the keys it gives, where the field's own used to win; the field's own still fills the keys the group leaves out.

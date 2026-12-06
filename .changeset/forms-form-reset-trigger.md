@@ -8,6 +8,8 @@ This fixes the documented auto-save plus reset recipe: `reset` on `form_submit_s
 
 The `form_change` context carries `changed`, the dotted paths whose value changed in that update (`['contacts.1.email']`), and an array is listed itself (`contacts`) when its row count changes; a move that keeps the row count lists the paths inside the rows whose values changed. An object is listed itself only when it is added or removed as a whole (`address`, when `address` was absent); a key added to or removed from an object that exists before and after is listed as its own path (`address.line2`). With `debounce`, `changed` lists the paths of every update of the wait, once each, and of every earlier run that the run replaced before it finished. The runtime compares the container's values itself, so a container of your own needs nothing more than `subscribe(listener: () => void)`.
 
+Breaking: an entry on `form_change` no longer runs for a reset. List `form_reset` too to answer both.
+
 Before:
 
 ```ts

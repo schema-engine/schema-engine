@@ -10,6 +10,8 @@ The `reset` action no longer lists `resetToDefaults`, and a `confirmMessage` tha
 
 A config whose `confirm` is only known at run time (`confirm: options.confirm`, a function or `undefined`) is accepted too and returns a registration of either schema; a config that names `confirm` as a function or leaves it out keeps its one schema.
 
+Breaking: drop `resetToDefaults` and the second argument of `resetForm`, and give `formResetPlugin` a `confirm` wherever an entry sets `confirmMessage`.
+
 Before:
 
 ```ts
