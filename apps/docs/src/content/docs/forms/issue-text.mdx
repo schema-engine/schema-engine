@@ -82,7 +82,7 @@ The catalogue and the engine's formatter give these texts:
 - The shown error of every field, and each entry of its `all` list.
 - Warnings, with the same function. A warning never blocks.
 - Rules an element derives from its own keys, which are worded like the author's own ([Validation](/docs/forms/validation#numbers-and-lists)). A `number` or `slider` derives `min`, `max` and `step` rules, so a value off a step of 2 reports `{ type: 'step', params: { step: 2, base: 0 } }`. `input-otp` derives `{ $type: 'minLength', id: 'complete-code', value: length }`, so a partly filled 6-slot code reports `{ type: 'minLength', ruleId: 'complete-code', params: { minLength: 6 } }`; its `message` is the element's `incompleteMessage`, when set. An authored `minLength` at least as long takes its place, and a registration of your own that spreads `InputOTPElementContract` keeps it, whatever its schema.
-- Submission failures, as issues of the form itself: the `path` is `FORM_ROOT` and the `source` is `submission`.
+- Submission failures, as issues of the form itself: the `path` is `FORM_ROOT` and the `source` is `submission`. A failure the server gave the form keeps the server's `type` (a Problem Details `type` URI, else `'server'`), so a formatter keyed on `type` sees it.
 
 ## Where to read the text
 

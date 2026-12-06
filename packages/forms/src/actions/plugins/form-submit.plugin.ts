@@ -38,7 +38,7 @@ export const FormSubmitActionSchema = z.object({
 	method: z._default(z.enum(['POST', 'PUT', 'PATCH']), 'POST'),
 	/** Message to show on successful submission */
 	successMessage: z.optional(z.string()),
-	/** Message to show on submission failure */
+	/** Message of a failure the response gives no `error`, `message` or `detail` for (a bare status, a network error). */
 	errorMessage: z.optional(z.string()),
 	/** URL to redirect to after successful submission (supports both full URLs and relative paths) */
 	redirectUrl: z.optional(z.string().check(z.minLength(1, 'Redirect URL cannot be empty'))),

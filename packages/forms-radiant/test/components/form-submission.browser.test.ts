@@ -5,6 +5,7 @@ import { createRadiantFormEngine } from '@/registries/builder-registry';
 import { schemaFormRegistrations } from '@/registrations';
 import { CardRecipe, WizardRecipe } from '@/recipes';
 import { fromProblemDetails } from '@schema-engine/forms/server-errors';
+import { FORM_ROOT } from '@schema-engine/forms/state-container';
 import type { FormSubmitContext } from '@/adapters/types';
 import { testAction } from '../adapters/test-actions';
 
@@ -153,6 +154,40 @@ test("the alert shows the server's answer about the form, not the alert's errorM
 	expect(alertElement.textContent).not.toContain('HTTP 429');
 });
 
+test('the alert lists each of several answers the server gave the form', async () => {
+	vi.spyOn(console, 'error').mockImplementation(() => {});
+	const { host, submit } = await mount(async (_values, { setServerErrors }) => {
+		setServerErrors({ [FORM_ROOT]: [{ message: 'The form is closed' }, { message: 'Try again tomorrow' }] });
+		throw new Error('HTTP 410');
+	});
+
+	submit().click();
+
+	await expect
+		.poll(() => [...host.querySelectorAll('se-submission-alert li')].map((item) => item.textContent))
+		.toEqual(['The form is closed', 'Try again tomorrow']);
+});
+
+test("a later failure with no text shows the alert's errorMessage, not the earlier server answer", async () => {
+	vi.spyOn(console, 'error').mockImplementation(() => {});
+	let attempt = 0;
+	const { host, submit } = await mount(async (_values, { setServerErrors }) => {
+		attempt += 1;
+		if (attempt === 1) setServerErrors({ [FORM_ROOT]: { message: 'Too many tries' } });
+		throw new Error();
+	});
+	const alertElement = host.querySelector('se-submission-alert')!;
+
+	submit().click();
+	await expect.poll(() => alertElement.textContent).toContain('Too many tries');
+	await expect.poll(() => submit().disabled).toBe(false);
+	submit().click();
+
+	await expect.poll(() => attempt).toBe(2);
+	await expect.poll(() => alertElement.textContent).toContain('Failed');
+	expect(alertElement.textContent).not.toContain('Too many tries');
+});
+
 test("the alert words a failure through the form's formatter, else shows the failure's own text", async () => {
 	vi.spyOn(console, 'error').mockImplementation(() => {});
 	const config = engine.validateForm({
@@ -174,7 +209,7 @@ test("the alert words a failure through the form's formatter, else shows the fai
 
 	await expect
 		.poll(await failWith((issue, { path }) => `${path}: ${issue.type}`))
-		.toContain('__root__: callbackFailed');
+		.toContain(`${FORM_ROOT}: callbackFailed`);
 	await expect.poll(await failWith()).toContain('The server said no');
 });
 

@@ -17,7 +17,7 @@ export const SubmissionAlertExtensionSchema = z.object({
 	),
 	/** Custom success message */
 	successMessage: z.optional(z.string()),
-	/** Custom error message */
+	/** Message of an error with no failures, and of a failure with no text. */
 	errorMessage: z.optional(z.string()),
 	/** Custom message while submitting */
 	submittingMessage: z.optional(z.string()),

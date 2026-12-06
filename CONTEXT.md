@@ -224,7 +224,7 @@ Every command (`next`, `back`, `goTo`, `submit`) returns one string of `FormRunt
 `submitted`, `failed`, `invalid`, `overtaken`, `refused`, `busy` or `cancelled`. Why a submission failed is in
 `snapshot.submission.failures`, never in the return value: an `onSubmit` that rejects after `setServerErrors` gave the
 form itself (`FORM_ROOT`) an issue fails with those issues, each with its own `type`, `params` and `message`, so the
-server's words reach the `submission-alert`; otherwise it is `callbackFailed` with the rejection's message. One lock covers navigation and submission, so a
+server's words reach the `submission-alert`; an `onSubmit` that rejects without one is `callbackFailed` with the rejection's message. One lock covers navigation and submission, so a
 command made while another runs is `busy`; a revoked command checks after every await and is `cancelled`.
 
 **Reset rule.** `container.reset()` is the only reset, and there is no `runtime.reset()`: the container's
