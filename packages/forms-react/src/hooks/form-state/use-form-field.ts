@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useState, useSyncExternalStore } from 'react';
 import type { ChangeEvent, CSSProperties } from 'react';
 import { mergeControlProps, createDefaultValidationRegistry, type ValidationRegistry } from '@schema-engine/forms';
 import { issueText, selectFieldState, selectValue } from '@schema-engine/forms/state-container';
@@ -125,6 +125,28 @@ function useNativeBinding(path: string, controlled: boolean, bound: boolean): vo
 }
 
 /**
+ * The `onChange` of a controlled field: writes the value and renders the field again.
+ *
+ * @remarks
+ * The render is what re-reads the control's native validity ({@link useNativeBinding}), once the component has
+ * rendered the change. A component such as React Aria sets its custom validity in an effect of that render, so a
+ * read in the handler, as the native path does, would bind the validity of the earlier input to the new value. A
+ * change that keeps the value, such as a date whose text is not complete yet, renders nothing by itself, and
+ * without this render the fact of the earlier input would stay until the user leaves the field.
+ */
+function useControlledChange(path: string): (next: unknown) => void {
+	const { container } = useFormStateContext();
+	const [, render] = useReducer((count: number) => count + 1, 0);
+	return useCallback(
+		(next: unknown) => {
+			container.setValue(path, next);
+			render();
+		},
+		[container, path],
+	);
+}
+
+/**
  * Whether a field is required: the field's own rules say so, or a `require` constraint of it or of a container around it holds.
  *
  * @remarks The constraint part is the container's (`selectFieldState`), so it agrees with show and hide. With no config it is not required.
@@ -177,7 +199,7 @@ export function useFormField(
 	}
 	const path = typeof target === 'string' ? target : target.name;
 	const controlled = options?.controlled === true;
-	const { container, fields } = useFormStateContext();
+	const { fields } = useFormStateContext();
 	const listener = useFieldVisitListener({ onFocus: options?.onFocus, onBlur: options?.onBlur });
 	const focusProps = useFieldFocus(path, listener);
 	const status = useFieldStatus(path);
@@ -191,7 +213,7 @@ export function useFormField(
 		(event: ChangeEvent<HTMLElement>) => fields.change(path, event.currentTarget),
 		[fields, path],
 	);
-	const onValueChange = useCallback((next: unknown) => container.setValue(path, next), [container, path]);
+	const onValueChange = useControlledChange(path);
 	if (!config) return status;
 
 	const disabled = Boolean(config.disabled);

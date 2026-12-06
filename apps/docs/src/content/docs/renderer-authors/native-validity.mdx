@@ -26,11 +26,11 @@ Some verdicts only the browser can give. When a user types `1e` into a number in
 
 ## Which bindings report facts
 
-| Binding              | Reports     | How                                                                                                                                                                |
-| -------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Radiant (`rui-form`) | yes         | Reads `validity` on every control change, before blur, in `sync()`, on reset, and when a control connects or disconnects.                                          |
-| React                | yes         | Reads `validity` through the field's `ref` when it attaches, after each change, on blur and after each render, when the ref is an `input`, `select` or `textarea`. |
-| Your own host        | if you want | Calls `container.reportNative(facts)` with what it read.                                                                                                           |
+| Binding              | Reports     | How                                                                                                                                                                                                                                 |
+| -------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Radiant (`rui-form`) | yes         | Reads `validity` on every control change, before blur, in `sync()`, on reset, and when a control connects or disconnects.                                                                                                           |
+| React                | yes         | Reads `validity` through the field's `ref` when it attaches, after each change (for a controlled field, after the render its `onChange` causes), on blur and after each render, when the ref is an `input`, `select` or `textarea`. |
+| Your own host        | if you want | Calls `container.reportNative(facts)` with what it read.                                                                                                                                                                            |
 
 Radiant's own widgets render only the input's `type` as a constraint: a `required` rule drives the asterisk and `aria-required`, not a native `required` attribute. In Radiant, native validity adds what rules cannot see, `badInput` on number and date inputs and `typeMismatch` on `email` and `url` inputs. React puts the field's resolved `required` on the control, so an empty required control also reports `valueMissing`; the rule's error is the one shown and the fact is listed after it.
 

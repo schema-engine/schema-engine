@@ -1,4 +1,13 @@
-import { StrictMode, useEffect, type ReactNode } from 'react';
+import {
+	StrictMode,
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+	type ReactNode,
+	type RefCallback,
+} from 'react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
@@ -386,6 +395,60 @@ describe('native facts', () => {
 		await act(() => container.validate(['email']));
 
 		expect(selectFieldState(container.getSnapshot(), 'email').error?.type).toBe('typeMismatch');
+	});
+
+	test('a controlled field reads the custom validity its component sets after a change that keeps the value', async () => {
+		/** Holds its own text and sets its validity in a layout effect, as React Aria does; writes a date only once the text is one. */
+		function DateText({
+			onChange,
+			fieldRef,
+		}: {
+			onChange: (value: string) => void;
+			fieldRef: RefCallback<HTMLElement | null>;
+		}) {
+			const [text, setText] = useState('');
+			const input = useRef<HTMLInputElement>(null);
+			const ref = useCallback(
+				(element: HTMLInputElement | null) => {
+					input.current = element;
+					return fieldRef(element);
+				},
+				[fieldRef],
+			);
+			useLayoutEffect(() => {
+				input.current?.setCustomValidity(
+					text === '' || /^\d{4}-\d{2}-\d{2}$/.test(text) ? '' : 'Incomplete date',
+				);
+			});
+			return (
+				<input
+					aria-label="when"
+					value={text}
+					ref={ref}
+					onChange={(event) => {
+						setText(event.target.value);
+						onChange(/^\d{4}-\d{2}-\d{2}$/.test(event.target.value) ? event.target.value : '');
+					}}
+				/>
+			);
+		}
+		function DateField() {
+			const { onChange, fieldProps } = useFormField(config('when'), { controlled: true });
+			return <DateText onChange={onChange} fieldRef={fieldProps.ref} />;
+		}
+		const { container } = mount(<DateField />, { when: '' }, { elements: declared('when') });
+		const input = screen.getByRole('textbox', { name: 'when' });
+
+		await userEvent.type(input, '2026-1');
+		await act(() => container.validate(['when']));
+		expect(selectFieldState(container.getSnapshot(), 'when').error).toMatchObject({
+			type: 'customError',
+			source: 'native',
+			message: 'Incomplete date',
+		});
+
+		await userEvent.clear(input);
+		expect(selectFieldState(container.getSnapshot(), 'when').error).toBeUndefined();
 	});
 });
 
