@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import * as z from 'zod/mini';
 import { createFormEngine } from '@/engine/create-form-engine';
+import * as forms from '@/index';
 import { createDebounceScope } from '@/lib/debounce';
 import { markNormalizedElementConfig } from '@/lib/normalized-form-config';
 import { validateFieldValue } from '@/engine/value-validation';
@@ -255,4 +256,9 @@ test('the JSON Schema export lists both rules with their options', () => {
 		);
 		expect(ruleOf($type)?.properties.unit?.enum).toEqual(['days', 'months', 'years']);
 	}
+});
+
+test('the package entry exports both rule schemas, as it does every built-in rule', () => {
+	expect(forms.MinDateRuleSchema).toBeDefined();
+	expect(forms.MaxDateRuleSchema).toBeDefined();
 });
