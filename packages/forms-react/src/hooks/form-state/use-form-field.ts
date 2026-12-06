@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { ChangeEvent, CSSProperties } from 'react';
 import { mergeControlProps, createDefaultValidationRegistry, type ValidationRegistry } from '@schema-engine/forms';
 import { issueText, selectFieldState, selectValue } from '@schema-engine/forms/state-container';
@@ -125,24 +125,24 @@ function useNativeBinding(path: string, controlled: boolean, bound: boolean): vo
 }
 
 /**
- * The `onChange` of a controlled field: writes the value and renders the field again.
+ * The `onChange` of a controlled field: writes the value, and reads the control's native validity when the value stayed the same.
  *
  * @remarks
- * The render is what re-reads the control's native validity ({@link useNativeBinding}), once the component has
- * rendered the change. A component such as React Aria sets its custom validity in an effect of that render, so a
- * read in the handler, as the native path does, would bind the validity of the earlier input to the new value. A
- * change that keeps the value, such as a date whose text is not complete yet, renders nothing by itself, and
- * without this render the fact of the earlier input would stay until the user leaves the field.
+ * A change of value renders the field, and the read after that render ({@link useNativeBinding}) sees the control
+ * once the component has rendered the new value: React Aria sets its custom validity in an effect of that render,
+ * so a read in the handler would bind the validity of the earlier value to the new one. A change that keeps the
+ * value, such as the text of a date that is not complete yet, renders nothing, so it is read here, as the native
+ * path reads every change; the control already says what it thinks of the text the user typed.
  */
 function useControlledChange(path: string): (next: unknown) => void {
-	const { container } = useFormStateContext();
-	const [, render] = useReducer((count: number) => count + 1, 0);
+	const { container, fields } = useFormStateContext();
 	return useCallback(
 		(next: unknown) => {
+			const before = selectValue(container.getSnapshot(), path);
 			container.setValue(path, next);
-			render();
+			if (Object.is(selectValue(container.getSnapshot(), path), before)) fields.reportNative(path);
 		},
-		[container, path],
+		[container, fields, path],
 	);
 }
 
