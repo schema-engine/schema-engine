@@ -37,32 +37,42 @@ export const ChoiceOptionSchema = z.strictObject({
 export type ChoiceOption = z.infer<typeof ChoiceOptionSchema>;
 
 /**
- * The `options` of a choice element: a list of {@link ChoiceOptionSchema} in which no two options have the same value.
+ * The `options` of a choice element: a list of `optionSchema` in which no two options have the same value.
  *
  * @remarks
  * Values are compared as text, as a control keys them, so `1` and `'1'` collide. A repeat is the issue
  * `forms/duplicate-option-value` at the `value` of the later option, with that `value`. JSON Schema has no keyword
  * for it.
+ *
+ * A custom choice element whose options take another key builds its option with
+ * `z.extend(ChoiceOptionSchema, { image: z.string() })` and passes it here: the extended option stays strict and keeps
+ * the `forms/empty-option-value` check, which lives on its `value`.
  */
-export const ChoiceOptionsSchema = z.array(ChoiceOptionSchema).check(
-	z.superRefine((options, ctx) => {
-		const seen = new Set<string>();
-		options.forEach((option, index) => {
-			const key = String(option.value);
-			if (!seen.has(key)) {
-				seen.add(key);
-				return;
-			}
-			ctx.addIssue({
-				code: 'custom',
-				input: option.value,
-				path: [index, 'value'],
-				message: `Option value '${key}' is already the value of an earlier option.`,
-				params: refinementParams('forms/duplicate-option-value', { value: option.value }),
+export const choiceOptions = <Option extends z.ZodMiniType<{ readonly value: string | number }>>(
+	optionSchema: Option,
+) =>
+	z.array(optionSchema).check(
+		z.superRefine((options, ctx) => {
+			const seen = new Set<string>();
+			options.forEach((option, index) => {
+				const key = String(option.value);
+				if (!seen.has(key)) {
+					seen.add(key);
+					return;
+				}
+				ctx.addIssue({
+					code: 'custom',
+					input: option.value,
+					path: [index, 'value'],
+					message: `Option value '${key}' is already the value of an earlier option.`,
+					params: refinementParams('forms/duplicate-option-value', { value: option.value }),
+				});
 			});
-		});
-	}),
-);
+		}),
+	);
+
+/** The `options` of the built-in choice elements: {@link choiceOptions} of {@link ChoiceOptionSchema}. */
+export const ChoiceOptionsSchema = choiceOptions(ChoiceOptionSchema);
 
 /** What the value of a choice field reads of an option. */
 interface ValueOption {

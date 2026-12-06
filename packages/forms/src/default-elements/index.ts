@@ -40,7 +40,14 @@ export * from './submit-button.js';
 export * from './switch.js';
 export * from './textarea.js';
 export type { InputContract, StaticContract } from './define-contract.js';
-export { ChoiceOptionSchema, ChoiceOptionsSchema, optionList, optionValue, type ChoiceOption } from './option-value.js';
+export {
+	ChoiceOptionSchema,
+	ChoiceOptionsSchema,
+	choiceOptions,
+	optionList,
+	optionValue,
+	type ChoiceOption,
+} from './option-value.js';
 
 /**
  * The contracts of the elements a renderer draws, which every renderer of Schema Engine binds.
