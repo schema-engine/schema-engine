@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from 'vitest';
+import { describe, expect, expectTypeOf, test, vi } from 'vitest';
 import * as z from 'zod/mini';
 import { createFormEngine } from '@/engine/create-form-engine';
 import {
@@ -596,6 +596,15 @@ describe('a constraint source that is no field the config declares', () => {
 			}
 		});
 
+		test('keeps the values schema type when the options are a variable that also sets strict', () => {
+			const options = { values: z.object({ plan: z.string() }), strict: true };
+			const literal = engine.validateForm(strictForm([plan]), { values: options.values, strict: true });
+			expectTypeOf(engine.validateForm(strictForm([plan]), options)).toEqualTypeOf<typeof literal>();
+			expectTypeOf(engine.safeValidateForm(strictForm([plan]), options)).toEqualTypeOf<
+				ReturnType<typeof engine.safeValidateForm<typeof options.values>>
+			>();
+		});
+
 		test('passes a source the config declares', () => {
 			expect(engine.safeValidateForm(strictForm([plan, inGroup('$.plan')]), { strict: true }).success).toBe(true);
 		});
@@ -603,10 +612,13 @@ describe('a constraint source that is no field the config declares', () => {
 		test('checks a form this engine already normalized without it', () => {
 			const warn = vi.spyOn(logger, 'warn').mockImplementation(() => logger);
 			try {
-				const normalized = engine.validateForm(strictForm([watching({ field: 'nope', operator: 'is_empty' })]));
+				const normalized = engine.validateForm(
+					strictForm([watching({ field: 'nope', operator: 'is_empty' }), plan, inGroup('plans')]),
+				);
 				const result = engine.safeValidateForm(normalized, { strict: true });
 				expect(result.success ? [] : result.issues.map(({ path }) => path)).toEqual([
 					['steps', 0, 'elements', 0, 'constraints', 0, 'field'],
+					['steps', 0, 'elements', 2, 'elements', 0, 'constraints', 0, 'field'],
 				]);
 				expect(engine.safeValidateForm(normalized).success).toBe(true);
 			} finally {
