@@ -67,6 +67,16 @@ export type InputRegistration<
 	 * and `createFormEngine` rejects an input that has none. See {@link ValueDeclaration}.
 	 */
 	value?: ValueDeclaration<WithNormalizedChildren<StandardSchemaV1.InferOutput<TSchema>>, TValue>;
+	/**
+	 * Whether the control's `false` means it holds no answer, as an unticked checkbox does, so `required` refuses it.
+	 *
+	 * @remarks
+	 * Set on the default `checkbox` and `switch`: HTML reports a required checkbox `valueMissing` until it is ticked.
+	 * Leave it out where `false` is an answer, such as a yes or no input with boolean values, so `required` accepts it.
+	 * The submission schema refuses `false` too where the field's key is required in it. Only an input that declares
+	 * `value` can set it.
+	 */
+	falseIsUnanswered?: boolean;
 	/** The rules the element derives from its own keys, such as a number's `min`, `max` and `step`. See {@link DerivedRules}. */
 	derivedRules?: DerivedRules<WithNormalizedChildren<StandardSchemaV1.InferOutput<TSchema>>>;
 };

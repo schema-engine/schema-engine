@@ -106,6 +106,26 @@ describe('container child paths: the build', () => {
 	});
 
 	test.each([
+		['a container', { kind: 'input', childPaths: [{ keys: ['elements'], list: true }] }],
+		['a static element', { kind: 'static' }],
+	] as const)('%s that sets falseIsUnanswered is rejected, since it holds no value of its own', (_label, shape) => {
+		const flagged = {
+			...shape,
+			$type: 'flagged',
+			falseIsUnanswered: true,
+			schema: z.looseObject({ $type: z.literal('flagged'), elements: z.optional(elementChildrenSchema) }),
+			metadata: { name: 'Flagged', category: 'input' },
+			render: () => null,
+		} as const;
+		expect(buildError([flagged])).toMatchObject({
+			code: 'invalid-declaration',
+			kind: 'Element',
+			$type: 'flagged',
+			message: expect.stringMatching(/Element 'flagged'.*falseIsUnanswered/),
+		});
+	});
+
+	test.each([
 		['another key', [{ keys: ['items'] }], /Element 'odd'.*'elements'.*'items'/],
 		['a nested key', [{ keys: ['body', 'elements'] }], /Element 'odd'.*'elements'.*'body\.elements'/],
 		['two paths', [{ keys: ['elements'], list: true as const }, { keys: ['more'] }], /Element 'odd'.*child paths/],

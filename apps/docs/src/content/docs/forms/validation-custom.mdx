@@ -106,7 +106,7 @@ export const engine = createFormEngine({ validations: [iban] });
 
 ## Rules that read other fields
 
-Every handler receives a `ValidationContext` as its second argument. Read other fields through `context.resolve`, which resolves a reference relative to the field being validated: a bare name is a sibling, a dotted name is absolute from the form root, and a name that starts with `$.` is anchored at the root. `context.values` holds the whole form as a nested tree when a rule needs more than one reference.
+Every handler receives a `ValidationContext` as its second argument. Read other fields through `context.resolve`, which resolves a reference relative to the field being validated: a bare name is a sibling, a dotted name is absolute from the form root, and a name that starts with `$.` is anchored at the root. `context.values` holds the whole form as a nested tree when a rule needs more than one reference. `context.falseIsUnanswered` says whether the field's element counts `false` as no answer, as a checkbox does: a `required` of your own that replaces the built-in reads it to keep a required checkbox from passing unticked.
 
 ```typescript
 import * as z from 'zod/mini';

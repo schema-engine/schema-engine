@@ -12,6 +12,7 @@ import type { ParsedActionSequence } from '@schema-engine/actions';
 const NORMALIZED_FORM_CONFIG = Symbol.for('@schema-engine/forms.normalized-form-config');
 const ELEMENT_CONTAINER_KIND = Symbol.for('@schema-engine/forms.container-kind');
 const ELEMENT_HOLDS_VALUE = Symbol.for('@schema-engine/forms.holds-value');
+const ELEMENT_FALSE_IS_UNANSWERED = Symbol.for('@schema-engine/forms.false-is-unanswered');
 
 const NORMALIZED_ELEMENT_CONFIG = Symbol.for('@schema-engine/forms.normalized-element-config');
 
@@ -243,19 +244,24 @@ export function markNormalizedFormConfig(
  * Brands an element as normalized, with what its registration says about it.
  *
  * @param holdsValue - Whether the registration declares a `value`: see {@link holdsOwnValue}.
+ * @param falseIsUnanswered - Whether the registration counts `false` as no answer: see {@link countsFalseAsUnanswered}.
  */
 export function markNormalizedElementConfig(
 	config: ElementConfig | NormalizedElementConfig,
 	containerKind?: ContainerKind,
 	holdsValue?: boolean,
+	falseIsUnanswered?: boolean,
 ): NormalizedElementConfig {
 	const alreadyNormalized = isNormalizedElementConfig(config);
 	const resolvedContainerKind = containerKind ?? (alreadyNormalized ? getElementContainerKind(config) : undefined);
 	const resolvedHoldsValue = holdsValue ?? (alreadyNormalized ? markedHoldsValue(config) : undefined);
+	const resolvedFalseIsUnanswered =
+		falseIsUnanswered ?? (alreadyNormalized ? countsFalseAsUnanswered(config) : false);
 	if (
 		alreadyNormalized &&
 		getElementContainerKind(config) === resolvedContainerKind &&
-		markedHoldsValue(config) === resolvedHoldsValue
+		markedHoldsValue(config) === resolvedHoldsValue &&
+		countsFalseAsUnanswered(config) === resolvedFalseIsUnanswered
 	) {
 		return config;
 	}
@@ -266,6 +272,7 @@ export function markNormalizedElementConfig(
 		Object.defineProperty(snapshot, ELEMENT_CONTAINER_KIND, { value: resolvedContainerKind });
 	if (resolvedHoldsValue !== undefined)
 		Object.defineProperty(snapshot, ELEMENT_HOLDS_VALUE, { value: resolvedHoldsValue });
+	if (resolvedFalseIsUnanswered) Object.defineProperty(snapshot, ELEMENT_FALSE_IS_UNANSWERED, { value: true });
 	freezeOwnedTree(snapshot, new WeakSet());
 	return snapshot as unknown as NormalizedElementConfig;
 }
@@ -277,6 +284,17 @@ export function getElementContainerKind(element: object): ContainerKind | undefi
 
 const markedHoldsValue = (element: object): boolean | undefined =>
 	(element as { [ELEMENT_HOLDS_VALUE]?: boolean })[ELEMENT_HOLDS_VALUE];
+
+/**
+ * Whether an element's `false` is no answer, so `required` refuses it: its registration sets `falseIsUnanswered`.
+ *
+ * @remarks
+ * Recorded when the engine normalizes the element, as {@link holdsOwnValue} is, so the form state container reads it
+ * without an element registry. An element no engine normalized counts `false` as an answer.
+ */
+export function countsFalseAsUnanswered(element: object): boolean {
+	return (element as { [ELEMENT_FALSE_IS_UNANSWERED]?: boolean })[ELEMENT_FALSE_IS_UNANSWERED] === true;
+}
 
 /**
  * Whether an element holds a value of its own: its registration declares a `value`.

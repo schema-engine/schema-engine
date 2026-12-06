@@ -7,6 +7,7 @@ import {
 } from '../lib/path-values.js';
 import { getElementName, listTemplatePaths, walkNamedElements } from '../lib/field-scope.js';
 import { frozenCopy } from '../lib/frozen-copy.js';
+import { countsFalseAsUnanswered } from '../lib/normalized-form-config.js';
 import type { ReadonlyConstraint } from '../schemas/base-field.js';
 import {
 	createValidationContext,
@@ -302,7 +303,12 @@ export async function validateFieldValue({
 		inheritedRequired,
 		requiredByConstraint,
 	}) as AuthoredRule[];
-	const context = createValidationContext({ values, fieldPath, debounceScope });
+	const context = createValidationContext({
+		values,
+		fieldPath,
+		debounceScope,
+		falseIsUnanswered: countsFalseAsUnanswered(element),
+	});
 	const required = isFieldRequired(rules);
 	const results = await Promise.all(
 		rules.map(async (rule): Promise<ValidationIssue | FormValidationFailure | typeof SUPERSEDED | undefined> => {

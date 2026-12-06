@@ -24,6 +24,7 @@ export const CheckboxElementContract = defineInputContract({
 	appearanceAxes: ['size'],
 	schema: CheckboxFieldConfigSchema,
 	value: checkboxFieldValue,
+	falseIsUnanswered: true,
 	metadata: {
 		name: 'Checkbox Field',
 		description: 'Checkbox input field for boolean values',

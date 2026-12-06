@@ -62,6 +62,17 @@ defineInput({
 	render: () => null,
 });
 
+// A container answers required through its children, so false is never its own answer.
+defineInput({
+	$type: 'group',
+	schema: groupSchema,
+	childPaths: [{ keys: ['elements'], list: true }],
+	// @ts-expect-error -- falseIsUnanswered sits beside value, which a container does not declare
+	falseIsUnanswered: true,
+	metadata: { name: 'Group', category: 'input' },
+	render: () => null,
+});
+
 // containerKind alone is no container.
 defineInput({
 	$type: 'plain',

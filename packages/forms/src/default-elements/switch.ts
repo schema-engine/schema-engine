@@ -23,6 +23,7 @@ export const SwitchElementContract = defineInputContract({
 	appearanceAxes: ['size'],
 	schema: SwitchFieldConfigSchema,
 	value: switchFieldValue,
+	falseIsUnanswered: true,
 	metadata: {
 		name: 'Switch Field',
 		description: 'Toggle switch field for boolean values',

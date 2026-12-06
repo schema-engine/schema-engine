@@ -4,7 +4,8 @@ Import `validateFormValues`, `resolveParticipation`, `foldFieldParticipation`, `
 and `ValidationElement` from `@schema-engine/forms`. A `ValidationStep` holds elements and can
 declare an id and constraints. A `ValidationElement` holds the fields the engine reads for
 validation and may contain child elements. The helpers accept these read-only shapes and
-normalized form snapshots.
+normalized form snapshots. With raw shapes, `false` is an answer to `required` even on a checkbox, since only
+normalization records an element's `falseIsUnanswered`: pass normalized steps to get it.
 
 - `validateFormValues({ steps, values, registry, debounceScope, names?, exactNames? })` returns issues
   and failures by dotted path. Pass a debounce scope owned by the form. Omit `names` to validate
@@ -191,8 +192,8 @@ only (`RetainedElement`), which keeps an element with an issue of its own and ca
 normalization only. The envelope leaves a step's elements and the form's and steps' actions as they arrived (`z.unknown()`), so a top-level element without a `$type` is that
 element's `registry/missing-type` issue and a cycle is reported at its first repeat. An
 element without `childPaths` that holds `elements` is an issue at its `elements` key; its children are not checked, its other checks still run and its retained config has no `elements`.
-Normalization stores the container kind, and whether the registration declares a `value` (`holdsOwnValue`), on the
-frozen element without adding JSON keys; the submission shape reads the second, so the form state container, which has
+Normalization stores the container kind, whether the registration declares a `value` (`holdsOwnValue`) and whether it
+counts `false` as no answer (`countsFalseAsUnanswered`), on the frozen element without adding JSON keys; the submission shape reads the second, so the form state container, which has
 no element registry, drops a static element's posted value as the submission schema does. `collectInitialValues`, `createArrayRowDefault`
 and `walkNamedElements` detect arrays by the metadata rather than a widget `$type`. A new row
 starts from `createArrayRowDefault`: the container's `initialValues` with each child's own
