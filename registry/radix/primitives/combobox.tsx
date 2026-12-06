@@ -147,8 +147,10 @@ function ComboboxClear({ className, ...props }: React.ComponentProps<'button'>) 
 	);
 }
 
+/** The popup, with the search, around what the caller puts in it: its empty state and its list, as in the Base UI port. */
 function ComboboxContent({
 	className,
+	children,
 	anchor: _anchor,
 	...props
 }: React.ComponentProps<'div'> & { anchor?: React.RefObject<HTMLDivElement | null> }) {
@@ -160,86 +162,84 @@ function ComboboxContent({
 		>
 			<Command shouldFilter>
 				<CommandInput placeholder="Search..." />
-				<CommandList>
-					<ComboboxEmpty />
-					<ComboboxList />
-				</CommandList>
+				<CommandList>{children}</CommandList>
 			</Command>
 		</PopoverContent>
 	);
 }
 
+/** Lists the combobox's items, each as `children` renders it, or as a {@link ComboboxItem} with its label. */
 function ComboboxList({
 	className,
 	children,
-	...props
 }: {
 	className?: string;
-	children?: (item: unknown) => React.ReactNode;
+	children?: (item: unknown, index: number) => React.ReactNode;
 }) {
-	const { items, multiple, value, onValueChange, itemToStringValue, itemToStringLabel, setOpen } =
-		useComboboxContext();
-	const selectedValues = multiple
-		? ((value as unknown[]) ?? []).map((item) => (itemToStringValue ? itemToStringValue(item) : String(item)))
-		: [];
+	const { items, itemToStringValue, itemToStringLabel } = useComboboxContext();
 
 	return (
-		<CommandGroup className={cn('max-h-60 overflow-y-auto', className)} {...props}>
-			{items.map((item) => {
+		<CommandGroup className={cn('max-h-60 overflow-y-auto', className)}>
+			{items.map((item, index) => {
+				if (children) return children(item, index);
 				const itemKey = itemToStringValue ? itemToStringValue(item) : String(item);
-				const label = itemToStringLabel?.(item);
-				const isSelected = multiple
-					? selectedValues.includes(itemKey)
-					: value != null && itemToStringValue?.(value) === itemKey;
-
 				return (
-					<CommandItem
-						key={itemKey}
-						value={itemKey}
-						keywords={label === undefined ? undefined : [label]}
-						onSelect={() => {
-							if (multiple) {
-								const current = (value as unknown[]) ?? [];
-								const exists = current.some((entry) => itemToStringValue?.(entry) === itemKey);
-								const next = exists
-									? current.filter((entry) => itemToStringValue?.(entry) !== itemKey)
-									: [...current, item];
-								onValueChange(next);
-							} else {
-								onValueChange(item);
-								setOpen(false);
-							}
-						}}
-					>
-						{children ? children(item) : (label ?? itemKey)}
-						{isSelected ? <Check className="ml-auto size-4" /> : null}
-					</CommandItem>
+					<ComboboxItem key={itemKey} value={item}>
+						{itemToStringLabel?.(item) ?? itemKey}
+					</ComboboxItem>
 				);
 			})}
 		</CommandGroup>
 	);
 }
 
+/**
+ * The option of the item `value`, which selects it and marks it selected.
+ *
+ * @remarks Its props, such as `aria-labelledby` and `aria-describedby`, go on the element with the `option` role. The search matches the item's label, whatever else the option shows.
+ */
 function ComboboxItem({
 	className,
 	children,
-	value: _value,
+	value: item,
 	...props
-}: React.ComponentProps<'div'> & { value?: unknown }) {
+}: Omit<React.ComponentProps<typeof CommandItem>, 'value' | 'onSelect' | 'keywords'> & { value: unknown }) {
+	const { multiple, value, onValueChange, itemToStringValue, itemToStringLabel, setOpen } = useComboboxContext();
+	const keyOf = (entry: unknown) => (itemToStringValue ? itemToStringValue(entry) : String(entry));
+	const itemKey = keyOf(item);
+	const label = itemToStringLabel?.(item);
+	const isSelected = multiple
+		? ((value as unknown[]) ?? []).some((entry) => keyOf(entry) === itemKey)
+		: value != null && keyOf(value) === itemKey;
+
 	return (
-		<div
-			className={cn('relative flex cursor-default items-center rounded px-2 py-1.5 text-sm', className)}
+		<CommandItem
+			className={className}
 			{...props}
+			value={itemKey}
+			keywords={label === undefined ? undefined : [label]}
+			onSelect={() => {
+				if (multiple) {
+					const current = (value as unknown[]) ?? [];
+					onValueChange(
+						isSelected ? current.filter((entry) => keyOf(entry) !== itemKey) : [...current, item],
+					);
+				} else {
+					onValueChange(item);
+					setOpen(false);
+				}
+			}}
 		>
 			{children}
-		</div>
+			{isSelected ? <Check className="ml-auto size-4" /> : null}
+		</CommandItem>
 	);
 }
 
-function ComboboxEmpty({ className, ...props }: React.ComponentProps<'div'>) {
+function ComboboxEmpty({ className, children, ...props }: React.ComponentProps<'div'>) {
 	return (
 		<CommandEmpty className={cn('text-muted-foreground px-2 py-1.5 text-sm', className)} {...props}>
-			No options found.
+			{children ?? 'No options found.'}
 		</CommandEmpty>
 	);
 }

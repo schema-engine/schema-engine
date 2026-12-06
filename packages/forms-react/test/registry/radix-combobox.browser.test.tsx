@@ -33,7 +33,7 @@ const stars = [
 	{ value: 2, label: 'Two stars' },
 ];
 
-function renderCombobox(onSubmit = vi.fn()) {
+function renderCombobox(onSubmit = vi.fn(), options: ReadonlyArray<Record<string, unknown>> = stars) {
 	const config = engine.validateForm({
 		id: 'values',
 		steps: [
@@ -41,7 +41,7 @@ function renderCombobox(onSubmit = vi.fn()) {
 				id: 'main',
 				title: 'Main',
 				elements: [
-					{ $type: 'combobox', id: 'flavour', name: 'flavour', label: 'Flavour', options: stars },
+					{ $type: 'combobox', id: 'flavour', name: 'flavour', label: 'Flavour', options },
 					{ $type: 'submit', id: 'send', name: 'send', label: 'Send' },
 				],
 			},
@@ -72,5 +72,14 @@ describe('the Radix combobox', () => {
 
 		await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
 		expect(onSubmit.mock.calls[0]?.[0]).toEqual({ flavour: 2 });
+	});
+
+	test('names each option by its label and describes it by its description', async () => {
+		renderCombobox(vi.fn(), [{ ...stars[0], description: 'The least' }, stars[1]]);
+
+		await userEvent.click(screen.getByRole('combobox'));
+
+		expect(await screen.findByRole('option', { name: 'One star', description: 'The least' })).toBeVisible();
+		expect(screen.getByRole('option', { name: 'Two stars' })).not.toHaveAccessibleDescription();
 	});
 });
