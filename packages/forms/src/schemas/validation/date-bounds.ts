@@ -54,7 +54,8 @@ function boundOf(rule: DateBoundRule): Date {
 	return utcDate(first.getUTCFullYear(), first.getUTCMonth(), Math.min(day, lastDay));
 }
 
-const isoOf = (date: Date) => date.toISOString().slice(0, 10);
+/** The ISO date of a UTC midnight: `YYYY-MM-DD`, or the expanded form (`+012026-06-15`) for a year past 9999 or before 0. */
+const isoOf = (date: Date) => date.toISOString().replace(/T.*$/, '');
 
 /**
  * A rule that bounds a date by today: `minDate` keeps it on or after the bound, `maxDate` on or before it.

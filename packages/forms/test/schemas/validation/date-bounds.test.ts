@@ -160,6 +160,19 @@ describe('today is the date in the rule time zone, UTC when it sets none', () =>
 		}
 	});
 
+	test.each(['days', 'months', 'years'])(
+		'an offset of more than 100000 %s cannot be used, so the bound is always a date',
+		(unit) => {
+			const rule = (offset: number): Rule => ({ $type: 'minDate', offset, unit });
+			expect(registry.check(rule(100000)).ok).toBe(true);
+			for (const offset of [100001, -100001, 300000]) {
+				const checked = registry.check(rule(offset));
+				expect(checked.ok).toBe(false);
+				expect(!checked.ok && checked.issues.map(({ path }) => path)).toEqual([['offset']]);
+			}
+		},
+	);
+
 	test('a time zone the runtime does not know cannot be used', () => {
 		const rule = { $type: 'minDate', timeZone: 'Mars/Olympus' };
 		const checked = registry.check(rule);
@@ -234,6 +247,16 @@ describe('the issue', () => {
 		at('2026-06-15T12:00:00Z');
 		expect(await issuesFor([{ $type: 'minDate', offset: 1 }], '2026-06-15')).toEqual([
 			{ type: 'minDate', params: { min: '2026-06-16', offset: 1, unit: 'days' }, severity: 'error' },
+		]);
+	});
+
+	test('a bound past the year 9999 or before the year 0 is an expanded ISO date, whole', async () => {
+		at('2026-06-15T12:00:00Z');
+		expect(await issuesFor([{ $type: 'minDate', offset: 10000, unit: 'years' }], '2026-06-15')).toMatchObject([
+			{ params: { min: '+012026-06-15' } },
+		]);
+		expect(await issuesFor([{ $type: 'maxDate', offset: -3000, unit: 'years' }], '2026-06-15')).toMatchObject([
+			{ params: { max: '-000974-06-15' } },
 		]);
 	});
 

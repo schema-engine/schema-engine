@@ -1,6 +1,7 @@
 import { getElementContainerKind, holdsOwnValue } from './normalized-form-config.js';
 import { getElementChildren } from './element-children.js';
 import { getElementName, usesScalarArrayItem } from './field-scope.js';
+import { isPlainObject } from './is-plain-object.js';
 import { isReservedPathKey } from './reserved-path-keys.js';
 import type { ReadonlyConstraint } from '../schemas/base-field.js';
 
@@ -141,12 +142,6 @@ function childrenShape(
 	return Object.keys(object.fields).length > 0 ? object : undefined;
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-	typeof value === 'object' &&
-	value !== null &&
-	!Array.isArray(value) &&
-	Object.getPrototypeOf(value) !== Array.prototype;
-
 /**
  * `value` without what the shape does not declare: a key no field of the form names, at any depth.
  *
@@ -157,7 +152,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 export function pickDeclared(shape: SubmissionShape, value: unknown): unknown {
 	if (shape.kind === 'field') return value;
 	if (shape.kind === 'array') return Array.isArray(value) ? value.map((row) => pickDeclared(shape.row, row)) : value;
-	if (!isRecord(value)) return value;
+	if (!isPlainObject(value)) return value;
 	return Object.fromEntries(
 		Object.entries(shape.fields).flatMap(([key, child]) =>
 			Object.hasOwn(value, key) ? [[key, pickDeclared(child, value[key])]] : [],

@@ -42,7 +42,8 @@ export const numberInRange = ({ min, max, step, base }: NumberRange) =>
  * submission, as the value schema ({@link numberInRange}) holds it at the submission.
  *
  * @remarks An authored `step` rule holds the derived one when every point of its grid is on the derived grid: its
- * step a whole number of the derived steps, and its `base` (0 when absent) on the derived grid.
+ * step a whole number of the derived steps, at least one (a step near 0 is on the grid point 0, yet finer), and its
+ * `base` (0 when absent) on the derived grid.
  */
 export const numberRangeRules = ({ min, max, step, base }: NumberRange): DerivedRule[] => [
 	...(min === undefined
@@ -70,7 +71,7 @@ export const numberRangeRules = ({ min, max, step, base }: NumberRange): Derived
 					rule: { $type: 'step', value: step, base },
 					attribute: 'step',
 					heldBy: (authored) =>
-						valueHolds(authored, (value) => isOnStep(value, step, 0)) &&
+						valueHolds(authored, (value) => Math.round(value / step) >= 1 && isOnStep(value, step, 0)) &&
 						isOnStep(typeof authored.base === 'number' ? authored.base : 0, step, base),
 				} satisfies DerivedRule,
 			]),

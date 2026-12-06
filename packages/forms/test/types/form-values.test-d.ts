@@ -242,6 +242,27 @@ receives(groupRows, (values) => {
 	}>();
 });
 
+/** A list default on the one child, such as a checkbox group's, is a value, not a record: the rows stay the child's values. */
+const listDefaultRows = engine.defineForm({
+	id: 'list-default-rows',
+	steps: [
+		{
+			id: 'main',
+			title: 'Main',
+			elements: [
+				{
+					$type: 'rows',
+					name: 'sets',
+					elements: [{ $type: 'picks', name: 'picks', defaultValue: ['a'], rules: [{ $type: 'required' }] }],
+				},
+			],
+		},
+	],
+});
+receives(listDefaultRows, (values) => {
+	expectTypeOf(values).toEqualTypeOf<{ readonly sets?: Array<Array<'a' | 'b'>> }>();
+});
+
 /** An object with nothing to submit, and a container with no children, add nothing, as the submission schema leaves them out. */
 const noValue = engine.defineForm({
 	id: 'no-value',

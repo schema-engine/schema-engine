@@ -115,6 +115,16 @@ describe('rules a field derives', () => {
 		);
 	});
 
+	test('an authored step finer than the attribute does not take its place, however close to 0 it is', () => {
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		for (const value of [0.5, 1e-16]) {
+			expect(rulesOf({ $type: 'number', name: 'field', step: 1, rules: [{ $type: 'step', value }] })).toEqual([
+				{ $type: 'step', value },
+				{ $type: 'step', value: 1, base: 0 },
+			]);
+		}
+	});
+
 	test('a warning rule adds advice on top of the attribute, which still blocks', async () => {
 		const advised = { $type: 'number', max: 10, rules: [{ $type: 'max', value: 8, severity: 'warning' }] };
 
@@ -153,6 +163,49 @@ describe('rules a field derives', () => {
 			'[schema-engine/forms]',
 			"The 'minLength' rule of 'field' is looser than its 'length' attribute, which still holds.",
 		);
+	});
+
+	test.each([
+		{ $type: 'pattern', id: 'complete-code', value: '^\\d*$' },
+		{ $type: 'minLength', id: 'complete-code', value: 2 },
+		{ $type: 'minLength', id: 'complete-code', value: 4, severity: 'warning' },
+	])('refuses an authored rule %j that takes the id of the complete-code rule it leaves in place', (rule) => {
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const result = engine.safeValidateForm(form({ $type: 'input-otp', name: 'field', length: 4, rules: [rule] }));
+
+		expect(result.success ? [] : result.issues).toEqual([
+			expect.objectContaining({
+				path: ['steps', 0, 'elements', 0, 'rules', 0, 'id'],
+				code: 'forms/duplicate-rule-id',
+				params: { id: 'complete-code' },
+			}),
+		]);
+	});
+
+	test('accepts an authored rule with the complete-code id that takes its place, and validating it again changes nothing', () => {
+		const once = engine.validateForm(
+			form({
+				$type: 'input-otp',
+				name: 'field',
+				length: 4,
+				rules: [{ $type: 'minLength', id: 'complete-code', value: 4 }],
+			}),
+		);
+
+		expect(once.steps[0]?.elements[0]?.rules).toEqual([{ $type: 'minLength', id: 'complete-code', value: 4 }]);
+		expect(engine.validateForm(JSON.parse(JSON.stringify(once))).steps[0]?.elements[0]?.rules).toEqual(
+			once.steps[0]?.elements[0]?.rules,
+		);
+	});
+
+	test('an OTP refuses a code of characters it does not allow, on the server as in its widgets', async () => {
+		const otp = { $type: 'input-otp', length: 6 };
+		const config = engine.validateForm(form({ ...otp, name: 'field' }));
+
+		expect(await issuesFor(otp, 'abcdef')).toMatchObject([{ type: 'valueMismatch' }]);
+		expect(await issuesFor(otp, '123456')).toBeUndefined();
+		expect(await issuesFor({ ...otp, allowedCharacters: 'alphanumeric' }, 'abc123')).toBeUndefined();
+		expect(engine.submissionSchema(config)['~standard'].validate({ field: 'abcdef' })).toHaveProperty('issues');
 	});
 
 	test('an element derives rules only when its registration declares them, whatever keys it has', async () => {

@@ -44,7 +44,8 @@ export type ConstraintSourceKind = 'rows' | 'list' | 'text' | 'boolean' | 'scala
  * - `forms/duplicate-step-id`: a step id an earlier step already has.
  * - `forms/duplicate-element-id`: an element id an earlier element of the form already has, in any step and at any
  *   depth (a step and an element may share one).
- * - `forms/duplicate-rule-id`: a rule id another rule of the same element already has.
+ * - `forms/duplicate-rule-id`: a rule id another rule of the same element already has, or a rule the element derives
+ *   from its attributes (an OTP's `complete-code`) that the rule does not take the place of.
  * - `forms/first-step-constraints`: the first step has constraints.
  * - `forms/step-constraint-source`: a step constraint reads a field that no earlier step holds outside an array row.
  * - `forms/unresolved-constraint-source`: under `strict`, a constraint reads a field the form does not declare;
