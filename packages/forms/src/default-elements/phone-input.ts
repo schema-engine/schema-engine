@@ -17,7 +17,9 @@ export const PhoneInputFieldExtensionSchema = z.object({
 	 * Whether the widget shows the number in international format, with the calling code (`+49 30 123456`), rather
 	 * than in the region's national format.
 	 *
-	 * @remarks Display only: the value is the E.164 number either way, and forms does not read it.
+	 * @remarks
+	 * Display only, and forms does not read it: whichever format the widget shows, the value it writes must start with
+	 * `+` and the calling code to pass the `phone` rule, which ignores spaces, dashes, dots and brackets in it.
 	 */
 	international: z.optional(z.boolean()),
 });
@@ -49,9 +51,10 @@ export const phoneInputFieldValue = () => z.string();
  * The contract of the `phone-input` element: what every renderer of it agrees on.
  *
  * @remarks
- * The core `phone` rule (E.164 shape) is its default rule through the rule's `defaultFor`, so every `phone-input`
- * checks it on the server and in the browser with or without a widget; an optional field left empty passes. A `phone`
- * rule on the element stands in for the default, and a host's `phone` registration replaces the core one.
+ * The core `phone` rule (E.164 shape once spaces, dashes, dots and brackets are left out) is its default rule through
+ * the rule's `defaultFor`, so every `phone-input` checks it on the server and in the browser with or without a widget;
+ * an optional field left empty passes and the value is kept as typed. `rules: []` does not remove it. A `phone` rule on
+ * the element stands in for the default, and a host's `phone` registration replaces the core one.
  */
 export const PhoneInputElementContract = defineInputContract({
 	$type: 'phone-input',

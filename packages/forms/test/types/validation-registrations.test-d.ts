@@ -36,6 +36,24 @@ defineInput({ value: anyValue, ...input, validations: [postcode] });
 createValidationRegistry([postcode]);
 createDefaultValidationRegistry([postcode]);
 
+/** A registration written in place takes the metadata the core rules declare, so a host can re-declare one. */
+const hostPhone = {
+	$type: 'phone',
+	schema: z.object({ $type: z.literal('phone'), message: z.optional(z.string()) }),
+	metadata: { name: 'Phone', description: 'The text is a complete phone number.' },
+	category: 'string',
+	handler: () => z.string(),
+} as const;
+createFormEngine({ validations: [{ ...hostPhone, metadata: { name: 'Phone', description: 'A phone number.' } }] });
+defineInput({
+	...input,
+	value: anyValue,
+	validations: [{ ...hostPhone, metadata: { name: 'Phone', description: '' } }],
+});
+createValidationRegistry([{ ...hostPhone, metadata: { name: 'Phone', description: 'A phone number.' } }]);
+// @ts-expect-error metadata names the rule
+createValidationRegistry([{ ...hostPhone, metadata: { description: 'A phone number.' } }]);
+
 /** A handler that does not return a Zod Mini schema is rejected everywhere. */
 // @ts-expect-error handler returns a string, not a schema
 createFormEngine({ validations: [notASchema] });
