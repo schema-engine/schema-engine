@@ -37,6 +37,7 @@ describe('the renderer entry layout', () => {
 				'createRadiantFormEngine',
 				'FormRenderer',
 				'FormRendererElement',
+				'LayoutThemeStyle',
 				'FormController',
 				'FormEngineController',
 				'FormSubmitContext',

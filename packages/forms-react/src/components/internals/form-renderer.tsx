@@ -29,16 +29,7 @@ import {
 } from '@schema-engine/forms';
 import { getViewRecipe } from '@schema-engine/forms/recipes';
 import { RecipeRenderer } from './recipe-renderer.js';
-
-/**
- * @remarks
- * Rendered in place, just before the form, with no `precedence`, so each form carries its own copy, as in Radiant.
- * React hoists a `precedence` stylesheet to the start of the head when no other one is there, which names the theme's
- * cascade layer before the host's `@layer` order statement and puts it below the host's reset layer.
- */
-function LayoutThemeStyle({ themeId, css }: { themeId: string; css: string }) {
-	return <style data-se-theme-css={themeId}>{css}</style>;
-}
+import { LayoutThemeStyle } from '../layout-theme-style.js';
 
 function StepFields({
 	step,
@@ -142,6 +133,15 @@ export interface FormRendererProps<
 	 * `useActiveStep()` throw here, while `useFormWizard().current` reads the active step.
 	 */
 	children?: React.ReactNode;
+	/**
+	 * Whether the form renders its layout theme's stylesheet, `true` by default. `false` for a page that ships the
+	 * sheet itself, such as `engine.getLayout().css` in a stylesheet of its own.
+	 *
+	 * @remarks
+	 * A form renders the sheet just before itself unless a {@link LayoutThemeStyle} above it already renders the same
+	 * theme's: wrap the forms of a page in one to send the sheet once.
+	 */
+	themeStyle?: boolean;
 }
 
 function FormRendererInner<
@@ -164,32 +164,31 @@ function FormRendererInner<
 	style,
 	layout,
 	children,
+	themeStyle = true,
 }: Omit<FormRendererProps<TElements, TRecipes, TActions, TOutputs, TValues>, 'engine' | 'config'> & {
 	config: NormalizedFormConfig<TOutputs['elements'], TOutputs['recipes'], TOutputs['actions'], TValues>;
 	layout: LayoutTheme;
 }) {
-	return (
-		<>
-			<LayoutThemeStyle themeId={layout.id} css={layout.css} />
-			<FormProvider
-				config={config}
-				defaultValues={defaultValues}
-				snapshot={snapshot}
-				onSubmit={onSubmit}
-				onChange={onChange}
-				onAction={onAction}
-				onActionResults={onActionResults}
-				navigate={navigate}
-				formatIssue={formatIssue}
-			>
-				<div className={`se-form ${className}`.trim()} style={style}>
-					<FormElementsRenderer config={config} layout={layout}>
-						{children}
-					</FormElementsRenderer>
-				</div>
-			</FormProvider>
-		</>
+	const form = (
+		<FormProvider
+			config={config}
+			defaultValues={defaultValues}
+			snapshot={snapshot}
+			onSubmit={onSubmit}
+			onChange={onChange}
+			onAction={onAction}
+			onActionResults={onActionResults}
+			navigate={navigate}
+			formatIssue={formatIssue}
+		>
+			<div className={`se-form ${className}`.trim()} style={style}>
+				<FormElementsRenderer config={config} layout={layout}>
+					{children}
+				</FormElementsRenderer>
+			</div>
+		</FormProvider>
 	);
+	return themeStyle ? <LayoutThemeStyle layout={layout}>{form}</LayoutThemeStyle> : form;
 }
 
 /**

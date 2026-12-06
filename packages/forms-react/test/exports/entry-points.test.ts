@@ -37,6 +37,8 @@ describe('the renderer entry layout', () => {
 				'FormProvider',
 				'FormRenderer',
 				'FormRendererProps',
+				'LayoutThemeStyle',
+				'LayoutThemeStyleProps',
 			].toSorted(),
 		);
 		for (const name of RENDERER_AUTHOR_CONTRACT) expect(root).not.toContain(name);

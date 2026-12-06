@@ -53,4 +53,32 @@ describe('the layout theme in React markup', () => {
 		expect(page).toContain(first.getLayout().css);
 		expect(page).toContain(second.getLayout().css);
 	});
+
+	test('forms under one LayoutThemeStyle share its one stylesheet, which comes before the first form', () => {
+		const theme = createLayoutTheme({ appearance: [...builtInAxes, tone] });
+		const page = renderSsrFormsOnOnePage([createSsrAcceptanceEngine(theme), createSsrAcceptanceEngine(theme)], {
+			scope: theme,
+		});
+
+		expect(page.match(/<style\b/g)).toHaveLength(1);
+		expect(page.match(/<form\b/g)).toHaveLength(2);
+		expect(page.indexOf(`<style data-se-theme-css="${theme.id}">${theme.css}</style>`)).toBe(0);
+	});
+
+	test('a form of another theme under a LayoutThemeStyle renders its own stylesheet', () => {
+		const theme = createLayoutTheme({ appearance: [...builtInAxes, axis('tone', 'a', 'x')] });
+		const other = createSsrAcceptanceEngine({ appearance: [...builtInAxes, axis('tone', 'b', 'x')] });
+		const page = renderSsrFormsOnOnePage([createSsrAcceptanceEngine(theme), other], { scope: theme });
+
+		expect(page.match(/<style\b/g)).toHaveLength(2);
+		expect(page).toContain(`<style data-se-theme-css="${other.getLayout().id}">${other.getLayout().css}</style>`);
+	});
+
+	test('a form with themeStyle false renders no stylesheet', () => {
+		const engine = createSsrAcceptanceEngine({ appearance: [...builtInAxes, tone] });
+		const page = renderSsrFormsOnOnePage([engine, engine], { themeStyle: false });
+
+		expect(page).not.toContain('<style');
+		expect(page).toContain(`data-se-theme="${engine.getLayout().id}"`);
+	});
 });

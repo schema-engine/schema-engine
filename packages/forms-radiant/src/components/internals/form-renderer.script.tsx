@@ -71,6 +71,14 @@ export interface FormRendererProps<TValues extends FormValues = FormValues> {
 	formatIssue?: FormIssueFormatter;
 	/** Rendered inside the form after its fields, for opt-in tools such as FormDebugger. */
 	children?: JsxRenderable;
+	/**
+	 * Whether the form renders its layout theme's stylesheet inside itself, `true` by default.
+	 *
+	 * @remarks
+	 * `false` for a page that renders the sheet once with `LayoutThemeStyle`, or ships `engine.getLayout().css`
+	 * itself, after the stylesheet that holds its `@layer` order statement.
+	 */
+	themeStyle?: boolean;
 }
 
 /**

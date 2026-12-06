@@ -1,6 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { FormEngineProvider } from '@/components/form-engine-provider';
 import { FormRenderer } from '@/components/internals/form-renderer';
+import { LayoutThemeStyle } from '@/components/layout-theme-style';
+import type { LayoutTheme } from '@schema-engine/layout';
 import {
 	nestedGuestLayout,
 	nestedHostTheme,
@@ -214,15 +216,22 @@ export function renderSsrSubgridHtml(variant: SsrSubgridVariant): string {
 	return `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>${body}</body></html>`;
 }
 
-/** One page holding a form per engine, to see how engines on shared or separate layout themes render together. */
-export function renderSsrFormsOnOnePage(engines: Array<ReturnType<typeof createSsrAcceptanceEngine>>): string {
+/**
+ * One page holding a form per engine, to see how engines on shared or separate layout themes render together.
+ *
+ * @param options.scope A layout theme whose `LayoutThemeStyle` wraps the forms.
+ * @param options.themeStyle The `themeStyle` of every form.
+ */
+export function renderSsrFormsOnOnePage(
+	engines: Array<ReturnType<typeof createSsrAcceptanceEngine>>,
+	options: { scope?: LayoutTheme; themeStyle?: boolean } = {},
+): string {
+	const forms = engines.map((engine, index) => (
+		<FormEngineProvider key={index} engine={engine}>
+			<FormRenderer engine={engine} config={engine.validateForm(THEMED_FORM)} themeStyle={options.themeStyle} />
+		</FormEngineProvider>
+	));
 	return renderToStaticMarkup(
-		<>
-			{engines.map((engine, index) => (
-				<FormEngineProvider key={index} engine={engine}>
-					<FormRenderer engine={engine} config={engine.validateForm(THEMED_FORM)} />
-				</FormEngineProvider>
-			))}
-		</>,
+		options.scope ? <LayoutThemeStyle layout={options.scope}>{forms}</LayoutThemeStyle> : <>{forms}</>,
 	);
 }

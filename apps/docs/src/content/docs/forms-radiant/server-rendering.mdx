@@ -78,12 +78,28 @@ A visitor can type into server-rendered markup before the scripts load. The form
 
 Each form carries a self-contained copy of its layout theme's stylesheet (`<style data-se-theme-css="<id>">`, about 11 kB raw for the default theme), and compression makes the repeated copies cheap on the wire. [Layout themes](/docs/layout/layout-themes#share-a-theme-between-engines) says why; React does the same.
 
-A host that also wants the rules in its own head can serve the theme's `css`, after the stylesheet that holds its `@layer` order statement; the forms keep their copies, which hold
-the same rules:
+A page of several forms can send the sheet once: render `LayoutThemeStyle` once, after the stylesheet that holds its `@layer` order statement, and give each form `themeStyle={false}`, so it renders no copy. Radiant's JSX has no context to tell a form that the page already rendered it, so each form says so. A host that ships the theme's `css` in a stylesheet of its own sets `themeStyle={false}` the same way.
 
-```ts
+```tsx
+import { FormRenderer, LayoutThemeStyle } from '@schema-engine/forms-radiant';
 import { formEngine } from './form-engine';
 
-const { id, css } = formEngine.getLayout();
-export const head = `<style data-se-theme-css="${id}">${css}</style>`;
+const form = (id: string) => ({
+	id,
+	steps: [
+		{
+			id: 'main',
+			title: 'Main',
+			elements: [{ $type: 'input', id: `${id}-email`, name: 'email', label: 'Email' }],
+		},
+	],
+});
+
+export const page = (
+	<>
+		<LayoutThemeStyle layout={formEngine.getLayout()} />
+		<FormRenderer engine={formEngine} config={form('signup')} themeStyle={false} />
+		<FormRenderer engine={formEngine} config={form('newsletter')} themeStyle={false} />
+	</>
+);
 ```

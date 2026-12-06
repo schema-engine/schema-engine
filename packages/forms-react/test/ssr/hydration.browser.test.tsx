@@ -3,6 +3,7 @@ import { renderToReadableStream, renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { createFormEngine } from '@schema-engine/forms';
 import { FormRenderer } from '@/components/internals/form-renderer';
+import { LayoutThemeStyle } from '@/components/layout-theme-style';
 import { InputElementRegistration } from '@/components/schema-engine/forms/inputs/form-input.registration';
 import { ArrayElementRegistration } from '@/components/schema-engine/forms/inputs/form-array-elements.registration';
 import { SubmitButtonElementRegistration } from '@/components/schema-engine/forms/actions/submit-button.registration';
@@ -182,3 +183,28 @@ describe('hydration from a snapshot', () => {
  */
 const hydrationErrors = (calls: unknown[][]) =>
 	calls.filter(([message]) => !String(message).startsWith('Detected multiple renderers'));
+
+describe('hydration of forms under one LayoutThemeStyle', () => {
+	test('two forms hydrate their one stylesheet without a mismatch', async () => {
+		const page = () => (
+			<LayoutThemeStyle layout={engine.getLayout()}>
+				{form(1)}
+				{form(1)}
+			</LayoutThemeStyle>
+		);
+		const host = document.createElement('div');
+		host.innerHTML = renderToString(page());
+		document.body.append(host);
+		hosts.push(host);
+		const sheet = host.querySelector('style');
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		await act(async () => {
+			render(page(), { container: host, hydrate: true });
+		});
+
+		expect(hydrationErrors(logged.mock.calls)).toEqual([]);
+		expect(host.querySelectorAll('style')).toHaveLength(1);
+		expect(host.querySelector('style')).toBe(sheet);
+		expect(host.querySelectorAll('form')).toHaveLength(2);
+	});
+});

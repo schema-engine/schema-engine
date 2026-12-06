@@ -140,11 +140,41 @@ const profile = createFormEngine({ elements, layout: theme });
 export const sameTheme = checkout.getLayout() === profile.getLayout(); // true
 ```
 
-Both renderers render the stylesheet with each form, as a `<style>` element (Radiant inside the form, React just before it), so every form comes with an identical, self-contained copy. Every form is styled before hydration, whatever the render order, streaming, caching or removal of the other forms, and the copy comes after your own stylesheets, so the order statement of [Your rules and the theme sheet](/docs/layout/theming#your-rules-and-the-theme-sheet) places its cascade layer. React does not hoist it to the head: a stylesheet React hoists goes to the start of the head, before your order statement. A host that also wants the rules in its own head can serve `engine.getLayout().css` after the stylesheet that holds its order statement, since the first stylesheet to name the layer places it; the forms keep their copies, which hold the same rules.
+Both renderers render the stylesheet with each form, as a `<style>` element (Radiant inside the form, React just before it), so every form comes with an identical, self-contained copy. Every form is styled before hydration, whatever the render order, streaming, caching or removal of the other forms, and the copy comes after your own stylesheets, so the order statement of [Your rules and the theme sheet](/docs/layout/theming#your-rules-and-the-theme-sheet) places its cascade layer. React does not hoist it to the head: a stylesheet React hoists goes to the start of the head, before your order statement. To send the sheet once for a page of forms, render it once yourself, after the stylesheet that holds your order statement, since the first stylesheet to name the layer places it, and let the forms skip their copies. In React, wrap the forms in `LayoutThemeStyle`: it renders the sheet in place, and a form inside it on the same theme renders none. Which forms skip follows from the tree alone, so the server markup and the hydrated tree agree. In Radiant, render `LayoutThemeStyle` once and give each form `themeStyle={false}`. A host that ships `engine.getLayout().css` in a stylesheet of its own gives each form `themeStyle={false}` too.
+
+```tsx title="page.react.tsx"
+import { createFormEngine } from '@schema-engine/forms';
+import { FormRenderer, LayoutThemeStyle } from '@schema-engine/forms-react';
+import { createLayoutTheme } from '@schema-engine/layout';
+import { elements } from './registrations';
+
+const theme = createLayoutTheme();
+const checkout = createFormEngine({ elements, layout: theme });
+const profile = createFormEngine({ elements, layout: theme });
+const form = (id: string) => ({
+	id,
+	steps: [
+		{
+			id: 'main',
+			title: 'Main',
+			elements: [{ $type: 'input', id: `${id}-email`, name: 'email', label: 'Email' }],
+		},
+	],
+});
+
+export const Page = () => (
+	<LayoutThemeStyle layout={theme}>
+		<FormRenderer engine={checkout} config={form('checkout')} />
+		<FormRenderer engine={profile} config={form('profile')} />
+	</LayoutThemeStyle>
+);
+```
+
+Forms outside every `LayoutThemeStyle` keep a copy each, so that each is styled on its own: the library has no other place it could put one copy for a page that the server render and every form would agree on.
 
 ### One static stylesheet
 
-A page of many cards, or a host that cannot rely on each form carrying its copy, can write the theme's stylesheet to a file at build time and link it once, after the stylesheet that holds its `@layer` order statement. `theme.css` is already the whole sheet: grid, axis tokens and token overrides, each rule scoped by the theme's id, so there is no selector to write by hand.
+A page of many cards, or a host that cannot rely on each form carrying its copy, can write the theme's stylesheet to a file at build time and link it once, after the stylesheet that holds its `@layer` order statement, and give each form `themeStyle={false}`. `theme.css` is already the whole sheet: grid, axis tokens and token overrides, each rule scoped by the theme's id, so there is no selector to write by hand.
 
 ```ts title="theme.ts"
 import { createLayoutTheme } from '@schema-engine/layout';

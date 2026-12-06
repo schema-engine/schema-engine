@@ -413,7 +413,9 @@ later layer beats it. Renderers put that id on
 the form, grid and item elements as the single `data-se-theme` attribute and
 emit the stylesheet with each form: both renderers render an identical self-contained copy with
 every form (by design, after the host's stylesheets so its layer order holds, and each form is styled before hydration whatever the render
-order, streaming, caching or removal of the others). `createFormEngine` and `createRadiantFormEngine` take
+order, streaming, caching or removal of the others). A page sends it once by rendering `LayoutThemeStyle` itself, after
+its order statement: in React the forms inside it on that theme render none, and in Radiant, whose JSX has no context, each form
+takes `themeStyle={false}`, as a form does where the host ships the sheet itself. `createFormEngine` and `createRadiantFormEngine` take
 the theme as `layout`, either a compiled theme or inline `{ grid, appearance }`
 options; there are no separate `grid` or `appearance` options. Engines built on
 one compiled theme share its id and stylesheet, so a form embedded in a page
