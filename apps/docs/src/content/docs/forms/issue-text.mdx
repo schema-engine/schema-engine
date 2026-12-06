@@ -27,7 +27,7 @@ export const issues: Array<FormStateIssue | FormSubmissionIssue> = [
 | `source`  | Who said so: `validation` (a rule or the element's value declaration), `native` (the browser), `server` (a response) or `submission` (the form as a whole, never held in the snapshot).                          |
 | `ruleId`  | The `id` the author gave the rule, so two `minLength` rules on one form can read differently. Only on a rule's issue.                                                                                            |
 | `params`  | The numbers a sentence needs, under the names the platform uses: `minLength`, `max`, `inputType`. They are serializable.                                                                                         |
-| `message` | Text that someone wrote: the rule's author, the element's value declaration, the server or the browser. It is a fallback, never the first choice. A rule never shows the schema library's own text.              |
+| `message` | Text that someone wrote: the rule's author, the server or the browser. It is a fallback, never the first choice. A rule never shows the schema library's own text, and a `valueMismatch` carries none.           |
 
 A field's error is the issue to show plus every issue of that path in `all`. See [Form state](/docs/forms/form-state#what-it-holds).
 
