@@ -227,9 +227,9 @@ export interface FormRuntime {
 	 * Acts as `next()` before the last active step; on it, validates every active step, runs the actions and `onSubmit`.
 	 *
 	 * @remarks
-	 * When the form's view is a single-step recipe, every step is on one page, so it submits from any step. Then every
-	 * active step is current: each trigger runs the form's actions and those of every active step, and an invalid
-	 * submission focuses the fields in error on every step without moving.
+	 * When the form's view is a single-step recipe, every step is on one page, so it submits from any step. Then each
+	 * trigger runs the form's actions and those of every active step (the action context still names the current step,
+	 * the first), and an invalid submission focuses the fields in error on every step without moving.
 	 */
 	submit: () => Promise<SubmitOutcome>;
 	/** Hides the outcome of the last submission: the status goes back to `idle` and the failures are dropped. */

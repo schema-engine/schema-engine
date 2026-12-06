@@ -397,10 +397,15 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		return stepPaths(id).filter((path) => Object.hasOwn(errors, path));
 	}
 
-	/** The actions a trigger runs now: the form's, then the current step's, or every active step's on one page. */
-	function currentActions() {
-		if (!onePage) return collectStepActions(config, progress.current);
-		const steps = activeStepIds(currentStates()).flatMap((id) => collectStepActions({ steps: config.steps }, id));
+	/**
+	 * The actions a trigger runs for the step `stepId`: the form's, then that step's.
+	 *
+	 * @remarks On one page every active step is shown, so `stepId` is ignored and every active step's actions follow the form's.
+	 */
+	function actionsFor(stepId: string) {
+		if (!onePage) return collectStepActions(config, stepId);
+		const active = activeStepIds(currentStates());
+		const steps = config.steps.filter(({ id }) => active.includes(id)).flatMap((step) => step.actions ?? []);
 		return [...(config.actions ?? []), ...steps];
 	}
 
@@ -483,7 +488,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	 * It does nothing while the runtime is not mounted, and its actions are cancelled by an unmount or a reset. A caller that
 	 * publishes a state before dispatching passes the `context` it built before publishing, since a listener of the
 	 * state may reset the form and change what the context would say, and the actions are those of the step that context
-	 * is of, and not of the step the form is on by then.
+	 * is of, and not of the step the form is on by then (on one page, every active step's: see {@link actionsFor}).
 	 */
 	async function dispatchTrigger(
 		trigger: FormActionTrigger,
@@ -493,9 +498,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		if (!mounted) return;
 		const { signal } = triggerAbort;
 		try {
-			const stepActions = onePage
-				? currentActions()
-				: collectStepActions(config, step ?? context?.stepId ?? progress.current);
+			const stepActions = actionsFor(step ?? context?.stepId ?? progress.current);
 			const actions = only ? keepActions(stepActions, only) : stepActions;
 			if (!dispatcher.hasMatching(actions, trigger, accept)) return;
 			await dispatchActions(
@@ -527,7 +530,8 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	 * the blur was published, so a commit whose value is no longer held is not checked: its verdict is `'unknown'`, like that of a
 	 * check whose rules could not run (logged), and the commit that carries the new value, if any, answers for it. The lane is the
 	 * field's path, so fields never wait on each other. The actions are those of the step that was current when the visit began, since a
-	 * field that a step change unmounts commits after the change, and two steps can hold one path.
+	 * field that a step change unmounts commits after the change, and two steps can hold one path; on one page, every active
+	 * step's (see {@link actionsFor}).
 	 */
 	async function dispatchCommit({
 		path,
@@ -539,7 +543,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		const { signal } = triggerAbort;
 		const ofField = (item: TriggerItem): boolean => matchesFields(item.fields, [path]);
 		const step = visitStep ?? progress.current;
-		const actions = onePage ? currentActions() : collectStepActions(config, step);
+		const actions = actionsFor(step);
 		if (!dispatcher.hasMatching(actions, 'field_commit', ofField)) return;
 		dispatcher.dispatchSync({
 			actions,
@@ -599,7 +603,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	 */
 	function dispatchUnmount(): void {
 		try {
-			const actions = currentActions();
+			const actions = actionsFor(progress.current);
 			if (!dispatcher.hasMatching(actions, 'form_unmount')) return;
 			dispatcher.dispatchSync({ actions, trigger: 'form_unmount', context: buildContext() });
 		} catch (error) {
@@ -625,7 +629,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	 */
 	function dispatchMount(): void {
 		if (mountState !== 'pending') return;
-		const stepActions = currentActions();
+		const stepActions = actionsFor(progress.current);
 		if (!dispatcher.hasMatching(mountOwed ? keepActions(stepActions, mountOwed) : stepActions, 'form_mount')) {
 			finishMount();
 			return;
@@ -910,7 +914,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		const { succeeded, results, failure } = await runSubmissionLifecycle<TAction>(
 			(input) => dispatchActions(input, signal, false),
 			{
-				actions: currentActions(),
+				actions: actionsFor(progress.current),
 				context: () => buildContext(values),
 				hasMatching: (actions, trigger) => dispatcher.hasMatching(actions, trigger),
 				onAction: (action) => onAction?.(action, values),

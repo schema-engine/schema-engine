@@ -197,7 +197,8 @@ declares no `progress` slot and a wizard recipe declares `actions`; the built-in
 recipes and their slot schemas stay in `@schema-engine/forms`. A kind says how the steps
 are shown, not how many there are: a **wizard** recipe shows one step at a time, even when
 the form has one (progress at 1 of 1, then the submit), and a **single-step** recipe shows
-every step on one page, where the header names the form and one submit submits every step,
+every step on one page, where the header names the form when more than one step is shown
+and one submit submits every step,
 so switching `view.$type` between the two kinds needs no change to `steps`.
 
 A form selects a recipe with `view.$type`. `validateForm` writes the **resolved view**
@@ -304,7 +305,7 @@ progress, "step 2 of 3" and a stepper count only them.
   belongs to no step and stays put. After `onSubmit`, a server error that lands on another step moves there
   by the same rule, so it is never invisible. `submitCount` counts submissions that passed or failed
   validation, not a Next. A form whose view is a single-step recipe has every step on one page, so there
-  `submit()` submits from any step, every active step is current for the actions, and an invalid
+  `submit()` submits from any step, every trigger runs the actions of every active step (the action context still names the first step), and an invalid
   submission focuses the fields in error on every step without moving.
 
 `step_leave` fires before the step changes and `step_change` then `step_enter` after it, and only when the
@@ -608,7 +609,7 @@ that declares no tokens inherits the surrounding value's tokens through custom-p
 also from a pick made outside a nested form of another theme, until that form picks a value that
 declares those tokens. The DOM contract is the same in
 every renderer; the visual effect of a built-in value is not yet: `size` changes a field's font size in
-both renderers, and both card shells read the tokens; the hero, split screen, sidebar and stack shells read `--se-space` for their padding and gaps, and the first three declare `size` on their `shell` slot. The `wizard` recipe declares `size` and `surface` on its stack shell, as the card does: the stack stays frameless until its `shell` picks a `surface`, which frames it with the card's border, shadow and background. The shared field layout is the font size, a text input that fills its field (in React, the shadcn `Input`'s own `w-full`) and the action bar's `align`; the rest of a field's look is renderer styling. A field's `className` is applied to the same field host, the element that carries its `style` and the attributes, in both renderers. The field host that carries the attributes is the
+both renderers, and both card shells read the tokens; the hero, split screen, sidebar and stack shells read `--se-space` for their padding and gaps, and the first three declare `size` on their `shell` slot. The `wizard` recipe declares `size` and `surface` on its stack shell, as the card does: the stack stays frameless until its `shell` picks a `surface`, which frames it with the card's border, shadow and background, and `size` sets its padding and gaps but not its 40rem width. The shared field layout is the font size, a text input that fills its field (in React, the shadcn `Input`'s own `w-full`) and the action bar's `align`; the rest of a field's look is renderer styling. A field's `className` is applied to the same field host, the element that carries its `style` and the attributes, in both renderers. The field host that carries the attributes is the
 inner `.se-form-field` (the Radiant constraint wrapper around it carries only grid placement).
 
 `maxWidth`, `padding` and `shadowSize` are gone: the `size` and `surface` tokens set the padding, border and shadow, and the card's width is the readable measure `--se-measure`. `contentWidth`, `sideWidth` and

@@ -54,7 +54,7 @@ export const bareControlsSpec = defineRecipeSpec({
 	slotSchemas: { actions: WizardActionsConfigSchema },
 	metadata: {
 		name: 'Bare controls',
-		description: 'Multi-step form with previous, next, and submit controls only.',
+		description: 'Step-by-step form with previous, next, and submit controls only.',
 		category: 'wizard',
 	},
 });
@@ -72,7 +72,7 @@ export const cardWizardSpec = defineRecipeSpec({
 	appearanceAxes: { shell: CARD_SHELL_AXES },
 	metadata: {
 		name: 'Card wizard',
-		description: 'Multi-step wizard inside a card shell with progress bar.',
+		description: 'Step-by-step wizard inside a card shell with progress bar.',
 		category: 'wizard',
 	},
 });
@@ -89,7 +89,7 @@ export const wizardSpec = defineRecipeSpec({
 	appearanceAxes: { shell: CARD_SHELL_AXES },
 	metadata: {
 		name: 'Wizard',
-		description: 'Multi-step wizard with horizontal step indicators.',
+		description: 'Step-by-step wizard with horizontal step indicators.',
 		category: 'wizard',
 	},
 });
@@ -107,7 +107,7 @@ export const sidebarWizardSpec = defineRecipeSpec({
 	appearanceAxes: { shell: SPACED_SHELL_AXES },
 	metadata: {
 		name: 'Sidebar wizard',
-		description: 'Multi-step wizard with step indicators in a sidebar.',
+		description: 'Step-by-step wizard with step indicators in a sidebar.',
 		category: 'wizard',
 	},
 });
@@ -123,7 +123,7 @@ export const heroWizardSpec = defineRecipeSpec({
 	},
 	slotDefaults: { header: { ...HERO_HEADER, ...WIZARD_PROGRESS_HEADER }, actions: MINIMAL_ACTIONS },
 	appearanceAxes: { shell: SPACED_SHELL_AXES },
-	metadata: { name: 'Hero wizard', description: 'Multi-step wizard over a hero background.', category: 'wizard' },
+	metadata: { name: 'Hero wizard', description: 'Step-by-step wizard over a hero background.', category: 'wizard' },
 });
 
 export const splitScreenWizardSpec = defineRecipeSpec({
@@ -139,7 +139,7 @@ export const splitScreenWizardSpec = defineRecipeSpec({
 	appearanceAxes: { shell: SPACED_SHELL_AXES },
 	metadata: {
 		name: 'Split screen wizard',
-		description: 'Multi-step wizard with a marketing side panel.',
+		description: 'Step-by-step wizard with a marketing side panel.',
 		category: 'wizard',
 	},
 });

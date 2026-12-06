@@ -10,6 +10,7 @@ import {
 	WizardActionsConfigSchema,
 	cardSpec,
 	formatStepLabel,
+	stepHeaderContent,
 	wizardSpec,
 } from '@schema-engine/forms/recipes/built-in';
 import { useActiveStep, useViewConfig, useViewContext } from '@schema-engine/forms-react/hooks';
@@ -44,10 +45,11 @@ function DemoCardShell({ slots, viewConfig }: ShellProps) {
 	);
 }
 
-/** @remarks The wizard binds `wizardSpec`, which declares no shell, so this stack is the kit's own, in Radiant's slot order. */
-function DemoStackShell({ slots }: ShellProps) {
+/** @remarks The wizard binds `wizardSpec`; this stack is the kit's own, in Radiant's slot order, and takes the card's `shell` appearance. */
+function DemoStackShell({ slots, viewConfig }: ShellProps) {
+	const { appearance } = getSlotConfig(viewConfig, 'shell', CardShellConfigSchema);
 	return (
-		<div className="se-demo-stack">
+		<div className="se-demo-stack" {...getAppearanceAttributes(appearance)}>
 			{slots.header ? <div className="se-demo-stack__header">{slots.header}</div> : null}
 			{slots.progress ? <div className="se-demo-stack__progress">{slots.progress}</div> : null}
 			<div className="se-demo-stack__content">{slots.content}</div>
@@ -57,14 +59,12 @@ function DemoStackShell({ slots }: ShellProps) {
 }
 
 function DemoStepHeader() {
-	const { form } = useViewContext();
+	const { form, kind } = useViewContext();
 	const step = useActiveStep();
-	const { showDescription, showStepCounter, labels, size, align, titleAs, counterPlacement, fallbackToFormTitle } =
-		useViewConfig('header', StepHeaderConfigSchema);
+	const config = useViewConfig('header', StepHeaderConfigSchema);
+	const { showDescription, size, align, titleAs, counterPlacement } = config;
 	const Title = titleAs;
-	const title = step.title || (fallbackToFormTitle ? form.title : undefined);
-	const description = step.description || form.description;
-	const counter = showStepCounter ? formatStepLabel(labels.stepCounter, step.index + 1, step.total) : null;
+	const { title, description, counter } = stepHeaderContent(config, { kind, form, step });
 	if (!title && !description && !counter) return null;
 	return (
 		<header className="se-demo-step-header" data-size={size} data-align={align}>

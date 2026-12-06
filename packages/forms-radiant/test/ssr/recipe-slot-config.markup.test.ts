@@ -7,6 +7,7 @@ import { StepHeaderConfigSchema, WizardActionsConfigSchema } from '@schema-engin
 import { StepHeaderBlock, WizardActionsBlock } from '@/components/blocks';
 import { RecipeRenderer } from '@/components/internals/recipe-renderer';
 import { defineRecipe } from '@/primitives';
+import { CardRecipe } from '@/recipes';
 
 const recipe = defineRecipe(
 	defineRecipeSpec({
@@ -40,4 +41,25 @@ test('each block receives only its own slot config', () => {
 	expect(actions).toContain('submitting');
 	expect(actions).not.toContain('counterPlacement');
 	expect(html).not.toContain('viewConfig');
+});
+
+test('a single-step recipe hands its kind to the header, which names the form in the server markup', () => {
+	const engine = createFormEngine({ recipes: [CardRecipe] });
+	const config = engine.validateForm({
+		id: 'one-page',
+		title: 'Sign up',
+		view: { $type: 'card' },
+		steps: [
+			{ id: 'one', title: 'One', elements: [] },
+			{ id: 'two', title: 'Two', elements: [] },
+		],
+	});
+
+	const html = withRadiantServerCustomElementRenderBridge(() =>
+		renderToString(RecipeRenderer({ config, engine, recipe: engine.recipes.get('card') }), { mode: 'plain' }),
+	);
+
+	const header = html.match(/<se-step-header[\s\S]*?<\/se-step-header>/)?.[0] ?? '';
+	expect(header).toContain('Sign up');
+	expect(header).not.toContain('>One<');
 });

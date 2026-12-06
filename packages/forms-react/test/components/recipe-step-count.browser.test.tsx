@@ -22,9 +22,7 @@ const address = {
 
 function renderForm(view: Record<string, unknown>, steps: unknown[]) {
 	const onSubmit = vi.fn();
-	const config = engine.defineForm({ id: 'step-count', title: 'Sign up', view, steps } as Parameters<
-		typeof engine.defineForm
-	>[0]);
+	const config = engine.validateForm({ id: 'step-count', title: 'Sign up', view, steps });
 	const result = render(<FormRenderer config={config} engine={engine} onSubmit={onSubmit} />);
 	return { ...result, onSubmit };
 }

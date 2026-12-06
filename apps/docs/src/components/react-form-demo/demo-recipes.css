@@ -106,7 +106,7 @@
 	min-inline-size: 0;
 }
 
-/* The stack: the shell of a wizard that has none of its own. */
+/* The stack: the wizard's shell, frameless until its `shell` picks a `surface`, which frames it as the card. */
 .se-demo-stack {
 	display: flex;
 	flex-direction: column;
@@ -115,6 +115,15 @@
 	max-inline-size: 40rem;
 	min-inline-size: 0;
 	margin-inline: auto;
+}
+
+.se-demo-stack[data-se-surface] {
+	box-sizing: border-box;
+	padding: var(--se-space, var(--space-6, 1.5rem));
+	border: var(--se-border-width, 1px) solid var(--border, currentColor);
+	border-radius: var(--radius-container, 0.35rem);
+	box-shadow: var(--se-shadow, 0 8px 24px color-mix(in srgb, var(--on-surface, #000) 10%, transparent));
+	background: var(--se-surface-background, var(--surface, #fff));
 }
 
 .se-demo-stack__content {

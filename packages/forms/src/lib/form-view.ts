@@ -1,4 +1,5 @@
 import type { FormConfigView } from './normalized-form-config.js';
+import type { RecipeKind } from '../recipes/protocol.js';
 
 /** Default `view.$type` for multi-step forms that omit `view`; see `createFormEngine({ defaultWizardRecipe })`. */
 export const DEFAULT_WIZARD_RECIPE = 'bare-controls';
@@ -28,7 +29,7 @@ export function stepGrid<TGrid>(
 export function getRenderableSteps<T extends FormConfigView>(
 	config: T,
 	currentStep: string,
-	recipe: { readonly kind: string } | undefined,
+	recipe: { readonly kind: RecipeKind } | undefined,
 ): T['steps'] {
 	if (recipe?.kind === 'wizard') {
 		const step = config.steps.find(({ id }) => id === currentStep) ?? config.steps[0];
