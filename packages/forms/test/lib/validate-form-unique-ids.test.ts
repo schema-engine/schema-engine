@@ -92,12 +92,16 @@ describe('ids a form config holds', () => {
 				return [];
 			} catch (error) {
 				if (!(error instanceof FormValidationError)) throw error;
-				return error.issues.map(({ path }) => path);
+				return error.issues.map(({ path, code, params }) => ({ path, code, params }));
 			}
 		};
 
-		expect(issues(group([input('x', { id: 'a' }), input('y', { id: 'a' })]))).toEqual([['elements', 1, 'id']]);
-		expect(issues(group([input('x', { id: 'g' })]))).toEqual([['elements', 0, 'id']]);
+		expect(issues(group([input('x', { id: 'a' }), input('y', { id: 'a' })]))).toEqual([
+			{ path: ['elements', 1, 'id'], code: 'forms/duplicate-element-id', params: { id: 'a' } },
+		]);
+		expect(issues(group([input('x', { id: 'g' })]))).toEqual([
+			{ path: ['elements', 0, 'id'], code: 'forms/duplicate-element-id', params: { id: 'g' } },
+		]);
 		expect(issues(group([input('x', { id: 'a' }), input('y', { id: 'b' })]))).toEqual([]);
 	});
 });
