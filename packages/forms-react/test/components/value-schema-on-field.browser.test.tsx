@@ -38,7 +38,7 @@ test('a half-filled masked input shows the contract error and aria-invalid once 
 	await expect.element(page.getByText('Enter the whole value, in the format 00/00')).toBeVisible();
 });
 
-test('a half-filled masked input blocks the submit with the contract error on its field', async () => {
+test('a half-filled masked input blocks the submit at its field, which takes focus', async () => {
 	const { input, onSubmit } = renderForm('onSubmit');
 
 	await userEvent.type(input, '12');
@@ -46,6 +46,7 @@ test('a half-filled masked input blocks the submit with the contract error on it
 
 	await expect.element(input).toHaveAttribute('aria-invalid', 'true');
 	await expect.element(page.getByText('Enter the whole value, in the format 00/00')).toBeVisible();
+	await expect.element(input).toHaveFocus();
 	expect(onSubmit).not.toHaveBeenCalled();
 
 	await userEvent.type(input, '34');
