@@ -24,7 +24,7 @@ is `FormStateContainer`, its factory `createFormStateContainer` and its snapshot
 ## Paths and field state
 
 A path is a plain dotted path with the row index in it (`contacts.1.email`) everywhere in the API. The form
-itself is `FORM_ROOT` (`'__root__'`), where an error about the form rather than a field is kept. Path segments that start with `__`, and `constructor` and `prototype`, are reserved: a field name with one is rejected when a form config is validated, and the container rejects such paths except `FORM_ROOT`. A field name with an all-digit segment (`line.0`) is rejected too, since such a segment is a row index in a path. A write (`setValue`, `blur`) and `setServerErrors` also reject a path that names a row its array does not have, so a write cannot leave holes or rows without an id: rows are made with `fieldArray`. A rejected path throws a `FormPathError` whose `path` is the path and whose `reason` is `'reserved-segment'` or `'missing-row'`, so a caller writing paths it did not author, such as the keys of a posted body, can catch it and answer with a validation result. Validation modes are `onSubmit`, `onChange`, `onBlur`, `onTouched` (the first blur, then every change, as in React Hook Form) and `all`.
+itself is `FORM_ROOT` (`'__root__'`), where an error about the form rather than a field is kept. Path segments that start with `__`, and `constructor` and `prototype`, are reserved: a field name with one is rejected when a form config is validated, and the container rejects such paths except `FORM_ROOT`. A field name with an all-digit segment (`line.0`) is rejected too, since such a segment is a row index in a path. A write (`setValue`, `blur`) and `setServerErrors` also reject a path that names a row its array does not have, so a write cannot leave holes or rows without an id: rows are made with `fieldArray`. A rejected path throws a `FormPathError` whose `path` is the path and whose `reason` is `'reserved-segment'` or `'missing-row'`, so a caller writing paths it did not author can catch it and answer with a validation result. A tree that comes whole, such as the JSON body a browser posted, goes in with `setValues(values)`: it replaces every value as `setValue` replaces one branch, makes the rows its arrays hold (a server cannot write `rows.0.name` before row 0 exists, and a row-creating `setValue` would leave holes for `rows.5.name`), and returns each key with a reserved segment, at any depth, as a refusal `{ path, reason: 'reserved-segment' }` instead of throwing; the key is not written. Validation modes are `onSubmit`, `onChange`, `onBlur`, `onTouched` (the first blur, then every change, as in React Hook Form) and `all`.
 
 Internally, what the container's checks recorded, server errors, native facts, touched, validated and failed
 marks and pending marks are trees with one node per value (`state-tree.ts`): a node holds the state of its
@@ -251,7 +251,7 @@ defaults with new row ids. Without `snapshot` the container starts from `default
 ## Contract
 
 [types.ts](./types.ts) is the contract: `subscribe`, a stable immutable `getSnapshot`, a stable
-`getServerSnapshot`, `subscribeFieldEvents` and the commands `getValue`, `getFocusedPath`, `setValue`, `focus`, `blur`, `reportNative`, `reset`,
+`getServerSnapshot`, `subscribeFieldEvents` and the commands `getValue`, `getFocusedPath`, `setValue`, `setValues`, `focus`, `blur`, `reportNative`, `reset`,
 `validate`, `checkValidity`, `submit` and `fieldArray`. No member depends on how it is called.
 
 Reads are pure selectors over the snapshot, memoized per snapshot and path, so they are safe as selectors
@@ -282,7 +282,7 @@ it is a programming error, nothing to catch and match on.
 
 - Unchanged branches keep their references. Opaque values, such as an array of `File` objects, are never
   copied, frozen or diffed, and are compared by reference.
-- `setValue` replaces the whole branch.
+- `setValue` replaces the whole branch, and `setValues` the whole tree.
 - `validate` is `invalid` while any error, from any source, or any native fact, remains at the
   validated paths that take part; `checkValidity` gives the same answer without writing. Writing identical
   errors changes nothing and notifies nobody.

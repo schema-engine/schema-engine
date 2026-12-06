@@ -48,6 +48,16 @@ export function toInternal(value: unknown): unknown {
 	return value;
 }
 
+/** The paths of the keys {@link toInternal} drops from `value`: each key with a reserved segment, at any depth. */
+export function reservedKeyPaths(value: unknown, path = ''): string[] {
+	if (isOpaque(value)) return [];
+	if (Array.isArray(value)) return value.flatMap((item, index) => reservedKeyPaths(item, join(path, String(index))));
+	if (!isPlainObject(value)) return [];
+	return Object.entries(value).flatMap(([key, child]) =>
+		isReservedPathKey(key) ? [join(path, key)] : reservedKeyPaths(child, join(path, key)),
+	);
+}
+
 const plainCache = new WeakMap<object, unknown>();
 
 /**

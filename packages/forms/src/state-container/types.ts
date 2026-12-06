@@ -194,6 +194,19 @@ export type FormSubmitResult =
 			readonly setServerErrors: (errors: FormStateErrorsInput) => void;
 	  };
 
+/** Why the container did not take a key of a whole tree of values. */
+export type FormValueRefusalReason = 'reserved-segment';
+
+/**
+ * A key of a whole tree of values that the container did not take, and why.
+ *
+ * @remarks `path` is the dotted path of the key in that tree, with the row index in it (`contacts.0.__x`).
+ */
+export interface FormValueRefusal {
+	readonly path: string;
+	readonly reason: FormValueRefusalReason;
+}
+
 /** Who moved focus into a field: the `'user'`, or the `'program'` when the form moved it itself (to the first error, `setFocus`, a row that was just added). */
 export type FormFieldSource = 'user' | 'program';
 
@@ -312,6 +325,16 @@ export interface FormStateContainer {
 	 * them. A write that leaves the value as it is changes nothing.
 	 */
 	setValue(path: string, value: unknown): void;
+	/**
+	 * Replaces every value with `values`, as `setValue` replaces one branch, and returns the keys it did not take.
+	 *
+	 * @remarks
+	 * For values that come whole, such as the body a browser posted: the rows its arrays hold are made, with ids, and
+	 * what it leaves out is gone, the defaults included. A key with a reserved segment, at any depth and inside a field's
+	 * own value too, is dropped and returned as a {@link FormValueRefusal}, never thrown, so a server can answer it as a
+	 * validation result. It is one change, as `setValue` is. Throws a `TypeError` when `values` is not a plain record.
+	 */
+	setValues(values: Readonly<Record<string, unknown>>): readonly FormValueRefusal[];
 	/**
 	 * Says the user is in the field at `path`, so a later `blur` can tell whether the visit changed its value.
 	 *

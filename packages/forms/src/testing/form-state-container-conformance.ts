@@ -2827,6 +2827,37 @@ const cases: FormStateContainerCase[] = [
 		},
 	},
 	{
+		rule: 'paths of writes',
+		name: 'setValues replaces every value with a whole tree: it makes the rows it holds, drops what it leaves out, and returns each key with a reserved segment instead of throwing',
+		run(createStore) {
+			const store = createStore(fixture().options);
+			const listener = createSpy();
+			store.subscribe(listener);
+			const posted = JSON.parse(
+				'{"name":"Grace","contacts":[{"email":"x@example.com","__x":1}],"groups":[{"title":"g","members":[{"code":"m"}]}],"__proto__":{"polluted":true},"address":{"constructor":1,"street":"2 Side"}}',
+			) as Record<string, unknown>;
+			const refused = store.setValues(posted);
+			assertEqual(refused, [
+				{ path: 'contacts.0.__x', reason: 'reserved-segment' },
+				{ path: '__proto__', reason: 'reserved-segment' },
+				{ path: 'address.constructor', reason: 'reserved-segment' },
+			]);
+			assertCallCount(listener, 1);
+			assertEqual(store.getSnapshot().values, {
+				name: 'Grace',
+				contacts: [{ email: 'x@example.com' }],
+				groups: [{ title: 'g', members: [{ code: 'm' }] }],
+				address: { street: '2 Side' },
+			});
+			assertLength(store.getSnapshot().rowIds.contacts, 1);
+			assertLength(store.getSnapshot().rowIds['groups.0.members'], 1);
+			assertUndefined(({} as Record<string, unknown>).polluted);
+			assertThrows(() => store.setValues([] as unknown as Record<string, unknown>), TypeError);
+			assertEqual(store.setValues({ name: 'Ada' }), []);
+			assertEqual(store.getSnapshot().values, { name: 'Ada' });
+		},
+	},
+	{
 		rule: 'validation mode timing',
 		name: 'onTouched validates on the first blur and on every change after it',
 		async run(createStore) {

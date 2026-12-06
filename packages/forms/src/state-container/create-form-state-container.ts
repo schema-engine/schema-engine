@@ -35,6 +35,7 @@ import {
 import { submittedTree, submittedValues, toFormPath, type SubmissionRecord } from './submission.js';
 import { createRunTracker } from './stale-results.js';
 import { buildSubmissionShape } from '../lib/submission-shape.js';
+import { isPlainObject } from '../lib/is-plain-object.js';
 import { FormPathError } from './path-error.js';
 import {
 	clearAround,
@@ -66,6 +67,7 @@ import {
 	type FormStateSnapshot,
 	type FormSubmitResult,
 	type FormValidateResult,
+	type FormValueRefusal,
 	type NativeValidity,
 } from './types.js';
 import {
@@ -74,6 +76,7 @@ import {
 	isStructural,
 	isWithin,
 	reconcile,
+	reservedKeyPaths,
 	setIn,
 	stabilize,
 	toInternal,
@@ -1021,6 +1024,18 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 
 	function setValue(path: string, value: unknown): void {
 		assertWritable('setValue', path);
+		write(path, value);
+	}
+
+	function setValues(values: Readonly<Record<string, unknown>>): readonly FormValueRefusal[] {
+		if (!isPlainObject(values)) throw new TypeError('setValues: the values must be a plain record.');
+		const refused = reservedKeyPaths(values).map((path) => ({ path, reason: 'reserved-segment' as const }));
+		write('', values);
+		return refused;
+	}
+
+	/** Replaces the branch at a path already checked, `''` being the whole tree. */
+	function write(path: string, value: unknown): void {
 		const previousValues = state.values;
 		const branch = reconcile(readAt(previousValues, path), toInternal(value));
 		const values = setIn(previousValues, path, branch);
@@ -1459,6 +1474,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 			};
 		},
 		setValue,
+		setValues,
 		focus,
 		blur,
 		getFocusedPath: () => visit?.path,

@@ -110,6 +110,7 @@ A field state is the same object in every snapshot while it is unchanged. A bind
 | Command                   | Does                                                                                                                                                                            |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `setValue(path, value)`   | Replaces the whole branch at the path. It is a change: it validates when the mode says so and drops what described the old value.                                               |
+| `setValues(values)`       | Replaces every value with a whole tree, such as a posted body, making the rows it holds. Returns each key with a reserved segment as `{ path, reason }` instead of throwing.    |
 | `focus(path, { source })` | Says the user is in the field, so a later `blur` can tell a commit. It ends the visit to another path as `blur` does. `source` is `'program'` when the form moved focus itself. |
 | `blur(path)`              | Marks the path touched and validates it when the mode says so, and ends the visit to the field.                                                                                 |
 | `reportNative(facts)`     | Reports what the browser says about each control. See [Native validity](/docs/renderer-authors/native-validity).                                                                |
