@@ -95,7 +95,8 @@ A debounced run (`debounce` on a trigger item) waits for quiet in its lane. The 
 `form_submit_invalid` (validation found errors, could not run, or the values do not match the form) and `step_invalid` (Next, a jump or submit on a step that is not the last was refused) carry the failing paths in `context.invalid`; no `form_submit_start` follows a refused submit. Radiant's `se-action-submit-invalid` event is fired on the same outcomes as `form_submit_invalid`.
 
 Actions execute sequentially in the order provided to the dispatcher, except that an inner array is a parallel group. The runtime dispatches the form's `actions` and then the current step's `actions`, so a step's
-`step_enter` action runs on entering that step and its `step_leave` action on leaving it.
+`step_enter` action runs on entering that step and its `step_leave` action on leaving it. A form whose view is a
+single-step recipe (`actionsFor`) dispatches the form's `actions`, then those of every active step, on every trigger.
 The first step is current on mount, so its `step_enter` runs only when the user returns to it.
 Completing the last step is a submission: use `form_submit_success`, not `step_leave`.
 

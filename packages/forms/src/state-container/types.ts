@@ -9,7 +9,7 @@ import type { FieldArrayCommands } from './field-array.js';
  * The container owns the nested value tree, field state (errors, touched, dirty), field-array row ids and
  * the atomic updates that keep them consistent. A path is a plain dotted path with the row index in it
  * (`contacts.1.email`) wherever the API takes one, and {@link FORM_ROOT} names the form itself. It holds
- * no submission state (`isSubmitting`, `submitCount`, a submit guard): the runtime owns those. Moving focus,
+ * no submission state (`status`, `failures`, `submitCount`, the lock): the runtime owns those. Moving focus,
  * native controls and native submit belong to the host, and there is no control registration: a host
  * bridges a control into the container with {@link FormStateContainer.setValue},
  * {@link FormStateContainer.focus} and {@link FormStateContainer.blur} (the container keeps which field is in

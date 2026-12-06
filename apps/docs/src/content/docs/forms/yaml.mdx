@@ -69,7 +69,7 @@ A bad form is reported as a `YamlDocumentError` with one `file:line:column path:
 contact.form.yaml:17:24 steps[0].elements[1].grid.width: Expected one of full, three-quarters, ...
 ```
 
-The path is the form's config path. A missing `id` points at the element it belongs to, since the key itself is absent. Use `safeParseYaml` to render the issues yourself, for example in a form builder UI.
+The path is the form's config path. A missing required key, such as a step's `id`, points at the map it belongs to, since the key itself is absent. Use `safeParseYaml` to render the issues yourself, for example in a form builder UI.
 
 ## Editor autocomplete
 

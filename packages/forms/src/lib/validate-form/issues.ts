@@ -41,6 +41,7 @@ export type ConstraintSourceKind = 'rows' | 'list' | 'text' | 'boolean' | 'scala
  *   `key` on a payload key.
  * - `forms/digit-segment`: an all-digit field name segment, which reads as a row index.
  * - `forms/payload-names-field`: a payload key that is also a field.
+ * - `forms/duplicate-step-id`: a step id an earlier step already has.
  * - `forms/duplicate-element-id`: an element id an earlier element of the form already has, in any step and at any
  *   depth (a step and an element may share one).
  * - `forms/duplicate-rule-id`: a rule id another rule of the same element already has.
@@ -64,6 +65,7 @@ export type ConstraintSourceKind = 'rows' | 'list' | 'text' | 'boolean' | 'scala
  *   key. Read from Zod's `unrecognized_keys`, so it covers every schema built on the strict `BaseFieldSchema`, and the
  *   engine's own check of `constraints` on an element whose schema is open.
  * - `forms/rule-not-built`: a validation rule's handler threw while it was built, with the thrown message as `reason`.
+ * - `forms/no-steps`: the form has no step.
  * - `forms/foreign-normalized`: the config was normalized by another engine.
  * - `forms/grid-width-and-column`: named widths (`keys`, `width` and `offset`) beside a raw `column`.
  * - `forms/grid-width-overflow`: a `width` and `offset` that span `tracks` of the `max` named-width tracks at `slot`.
