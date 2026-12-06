@@ -27,7 +27,9 @@ values already keyed by authored name. Renderers never call these: `resolveParti
 does, and renderers read its result from the container.
 
 Each operator has one meaning, items compare strictly (`1` is not `'1'`), and each `not_` operator is the exact
-opposite of its positive one. No operator reads a one-item list as its item.
+opposite of its positive one. No operator reads a one-item list as its item. The comparisons (`greater_than`,
+`less_than`, `greater_than_or_equal`, `less_than_or_equal`) read only a number or text that reads as one, so none holds
+for an empty field.
 
 ## Config checks
 

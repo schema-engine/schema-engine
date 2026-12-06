@@ -175,6 +175,10 @@ describe('a constraint value of the wrong kind for its operator', () => {
 		['greater_than', ''],
 		['greater_than', '  '],
 		['less_than', null],
+		['greater_than_or_equal', 'abc'],
+		['greater_than_or_equal', ''],
+		['less_than_or_equal', null],
+		['less_than_or_equal', ['3']],
 	])("refuses '%s' with %j, which no source value can match", (operator, value) => {
 		const issues = issuesOf([plan, watching({ field: 'plan', operator, value })]);
 
@@ -207,6 +211,8 @@ describe('an operator that does not read the kind of value the source field hold
 		['not_in', ['sports'], "'not_in' reads one value"],
 		['greater_than', 1, "'greater_than' reads one value"],
 		['less_than', 1, "'less_than' reads one value"],
+		['greater_than_or_equal', 1, "'greater_than_or_equal' reads one value"],
+		['less_than_or_equal', 1, "'less_than_or_equal' reads one value"],
 	])("refuses '%s' %j on a list field", (operator, value, message) => {
 		const issues = issuesOf([interests, watching({ field: 'interests', operator, value })]);
 
@@ -300,18 +306,23 @@ describe('an operator that does not read the kind of value the source field hold
 			},
 		]);
 		expect(issuesOf([age, watching({ field: 'age', operator: 'greater_than', value: 18 })])).toEqual([]);
+		expect(issuesOf([age, watching({ field: 'age', operator: 'greater_than_or_equal', value: 3.5 })])).toEqual([]);
+		expect(issuesOf([age, watching({ field: 'age', operator: 'less_than_or_equal', value: '18' })])).toEqual([]);
 	});
 
-	test.each(['greater_than', 'less_than'])("refuses '%s' on a boolean field, which holds no number", (operator) => {
-		const agree = { $type: 'checkbox', name: 'agree' };
+	test.each(['greater_than', 'less_than', 'greater_than_or_equal', 'less_than_or_equal'])(
+		"refuses '%s' on a boolean field, which holds no number",
+		(operator) => {
+			const agree = { $type: 'checkbox', name: 'agree' };
 
-		expect(issuesOf([agree, watching({ field: 'agree', operator, value: 0 })])).toEqual([
-			{
-				path: ['steps', 0, 'elements', 1, 'constraints', 0, 'operator'],
-				message: expect.stringContaining(`'${operator}' compares numbers`),
-			},
-		]);
-	});
+			expect(issuesOf([agree, watching({ field: 'agree', operator, value: 0 })])).toEqual([
+				{
+					path: ['steps', 0, 'elements', 1, 'constraints', 0, 'operator'],
+					message: expect.stringContaining(`'${operator}' compares numbers`),
+				},
+			]);
+		},
+	);
 
 	test('reads a sibling inside a named group by its dotted path', () => {
 		const address = {
@@ -362,6 +373,7 @@ describe('an operator that does not read the kind of value the source field hold
 			['in', ['a']],
 			['not_in', ['a']],
 			['greater_than', 1],
+			['less_than_or_equal', 1],
 		])("refuses '%s' %j, naming only the operators a list of records answers", (operator, value) => {
 			expect(issuesOf([contacts, watching({ field: 'contacts', operator, value })])).toEqual([
 				{

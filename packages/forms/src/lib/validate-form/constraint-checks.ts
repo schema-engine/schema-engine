@@ -2,7 +2,7 @@ import type { StandardSchemaV1 } from '@standard-schema/spec';
 import * as z from 'zod/mini';
 import { formatIssuePath } from '@schema-engine/registry';
 import { logger } from '../logger.js';
-import { ConstraintLogicSchema, type ReadonlyConstraint } from '../../schemas/base-field.js';
+import { ConstraintLogicSchema, isComparisonOperator, type ReadonlyConstraint } from '../../schemas/base-field.js';
 import { containerKindOf } from '../container-kind-of.js';
 import { resolveFieldRef } from '../field-ref.js';
 import { valueJsonSchema, valueSchemaOf } from '../value-json-schema.js';
@@ -105,7 +105,7 @@ function kindMismatch(
 				use: [replacement],
 			};
 		}
-		if (operator === 'in' || operator === 'not_in' || operator === 'greater_than' || operator === 'less_than') {
+		if (operator === 'in' || operator === 'not_in' || isComparisonOperator(operator)) {
 			return {
 				message: `Field '${field}' holds a list, and '${operator}' reads one value: use 'contains', 'contains_any' or 'contains_all' for a list.`,
 				use: ['contains', 'contains_any', 'contains_all'],
@@ -126,7 +126,7 @@ function kindMismatch(
 			use: [replacement],
 		};
 	}
-	if (kind === 'boolean' && (operator === 'greater_than' || operator === 'less_than')) {
+	if (kind === 'boolean' && isComparisonOperator(operator)) {
 		return {
 			message: `Field '${field}' holds a boolean, and '${operator}' compares numbers: use 'equals'.`,
 			use: ['equals'],
