@@ -20,11 +20,11 @@ import { FormInstanceElement } from './form-instance.script.js';
 export { FormInstanceElement };
 
 /**
- * The snapshot of the container the server render uses, which the client's first form starts from.
+ * The snapshot the instance's first form starts from: on the server, that of a container built for the render; on the client, the application's `snapshot` as it is.
  *
  * @remarks
- * Computed only on the server (`isServer`, since Radiant's light-DOM shim defines `document` there): a client render builds its container in `se-form-instance` and
- * reads the serialized payload once, so it makes none here, and hands the element the application's `snapshot` as it is. The server builds one container per render, from `snapshot` when there is one, and
+ * A container is built only on the server (`isServer`, since Radiant's light-DOM shim defines `document` there): a client render builds its container in `se-form-instance` and
+ * reads the serialized payload once, so it makes none here. The server builds one container per render, from `snapshot` when there is one, and
  * takes its row ids for the arrays and its snapshot for the payload.
  */
 function hydrationOf(

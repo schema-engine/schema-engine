@@ -43,7 +43,7 @@ export interface FormInstanceProps {
 	defaultValues?: Record<string, unknown>;
 	engine?: CoreFormEngine;
 	/** The snapshot the first form of the instance starts from: the server's (`toHydration(container.getServerSnapshot())`), or the application's on a client render. */
-	hydration?: FormStateHydration;
+	hydration?: FormStateHydration | null;
 }
 
 /**
@@ -137,9 +137,9 @@ export class FormInstanceElement extends RadiantElement {
 	/**
 	 * What the form starts from: the values and row ids the server's container held, or the application's `snapshot` on a client render.
 	 *
-	 * @remarks Used once, for the first form of the instance, so the client keeps the rows the server rendered. A new config, engine or default values start a fresh form. Unset, it reads `null`, as every unset `Object` prop of Radiant does, though its type says `undefined`.
+	 * @remarks Used once, for the first form of the instance, so the client keeps the rows the server rendered. A new config, engine or default values start a fresh form. Unset, it is `null`, as every unset `Object` prop of Radiant is.
 	 */
-	@prop({ type: Object }) hydration?: FormStateHydration;
+	@prop({ type: Object }) hydration?: FormStateHydration | null;
 	private rendererFormatIssue?: FormIssueFormatter;
 	/** Whether no form has been built yet, so the form to build is the one `hydration` describes, if there is one. */
 	private firstForm = true;

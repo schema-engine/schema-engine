@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createRoot } from '@ecopages/jsx/client';
 import { userEvent } from 'vitest/browser';
 import { FormController } from '@/adapters/radiant/controller';
@@ -395,29 +395,19 @@ test('the container starts from the hydration it was given, and only for the fir
 	expect(containerOf(client.ruiForm).getSnapshot().rowIds['contacts']).toEqual(['server-a', 'server-b']);
 });
 
-test('a client render starts from the snapshot it is given, and shows its values', async () => {
-	const config = engine.validateForm({
-		id: 'notes',
-		steps: [{ id: 'main', title: 'Main', elements: [{ $type: 'input', id: 'title', name: 'title' }] }],
+test('a client render starts from the snapshot it is given, and reset restores the defaults', async () => {
+	const { host, container } = await mount([{ $type: 'input', id: 'title', name: 'title' }], {
+		defaultValues: { title: 'Start' },
+		snapshot: { values: { title: 'Typed' }, rowIds: {} },
 	});
-	const host = document.createElement('div');
-	document.body.append(host);
-	const root = createRoot(host);
-	onTestFinished(() => root.unmount());
 
-	root.render(
-		FormRenderer({
-			config,
-			engine,
-			defaultValues: { title: 'Start' },
-			snapshot: { values: { title: 'Typed' }, rowIds: {} },
-		}),
-	);
-	const ruiForm = host.querySelector('rui-form')!;
-	await expect.poll(() => new FormController(ruiForm).container).toBeTruthy();
-
-	expect(containerOf(ruiForm).getSnapshot().values).toEqual({ title: 'Typed' });
+	expect(container.getSnapshot().values).toEqual({ title: 'Typed' });
+	expect(container.getSnapshot().dirty).toEqual({ title: true });
 	await expect.poll(() => host.querySelector('input')?.value).toBe('Typed');
+
+	container.reset();
+	expect(container.getSnapshot().values).toEqual({ title: 'Start' });
+	await expect.poll(() => host.querySelector('input')?.value).toBe('Start');
 });
 
 test('onSubmit receives the values that passed, the server-errors setter and the engine fetch', async () => {
