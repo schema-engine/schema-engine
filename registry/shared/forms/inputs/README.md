@@ -72,55 +72,62 @@ const engine = createFormEngine({
 
 ```typescript
 const formConfig = {
-	fields: [
+	id: 'contact',
+	steps: [
 		{
-			$type: 'input',
-			name: 'email',
-			label: 'Email Address',
-			inputType: 'email',
-			placeholder: 'Enter your email',
-			rules: [{ $type: 'required', message: 'Email is required' }],
-		},
-		{
-			$type: 'textarea',
-			name: 'message',
-			label: 'Message',
-			placeholder: 'Enter your message',
-			rows: 5,
-		},
-		{
-			$type: 'select',
-			name: 'country',
-			label: 'Country',
-			options: [
-				{ value: 'us', label: 'United States' },
-				{ value: 'ca', label: 'Canada' },
-				{ value: 'uk', label: 'United Kingdom' },
+			id: 'details',
+			title: 'Details',
+			elements: [
+				{
+					$type: 'input',
+					name: 'email',
+					label: 'Email Address',
+					inputType: 'email',
+					placeholder: 'Enter your email',
+					rules: [{ $type: 'required', message: 'Email is required' }],
+				},
+				{
+					$type: 'textarea',
+					name: 'message',
+					label: 'Message',
+					placeholder: 'Enter your message',
+					rows: 5,
+				},
+				{
+					$type: 'select',
+					name: 'country',
+					label: 'Country',
+					options: [
+						{ value: 'us', label: 'United States' },
+						{ value: 'ca', label: 'Canada' },
+						{ value: 'uk', label: 'United Kingdom' },
+					],
+				},
+				{
+					$type: 'checkbox-group',
+					name: 'interests',
+					label: 'Interests',
+					options: [
+						{ value: 'sports', label: 'Sports' },
+						{ value: 'music', label: 'Music' },
+						{ value: 'reading', label: 'Reading' },
+					],
+				},
+				{
+					$type: 'slider',
+					name: 'rating',
+					label: 'Rating',
+					min: 0,
+					max: 10,
+					step: 1,
+				},
+				{
+					$type: 'input-otp',
+					name: 'otp',
+					label: 'Verification Code',
+					length: 6,
+				},
 			],
-		},
-		{
-			$type: 'checkbox-group',
-			name: 'interests',
-			label: 'Interests',
-			options: [
-				{ value: 'sports', label: 'Sports' },
-				{ value: 'music', label: 'Music' },
-				{ value: 'reading', label: 'Reading' },
-			],
-		},
-		{
-			$type: 'slider',
-			name: 'rating',
-			label: 'Rating',
-			min: 0,
-			max: 10,
-			step: 1,
-		},
-		{
-			$type: 'input-otp',
-			name: 'otp',
-			label: 'Verification Code',
-			length: 6,
 		},
 	],
 };
@@ -246,14 +253,14 @@ The element derives the rule `{ $type: 'minLength', id: 'complete-code', value: 
 
 All Base UI form input elements:
 
-- ✅ Integrate seamlessly with form engine validation and state management
-- ✅ Support standard field properties (name, label, description, disabled, readOnly, etc.)
-- ✅ Include proper error handling and display
-- ✅ Support custom event handlers (onChange, onBlur, onFocus)
-- ✅ Fully typed with TypeScript and Zod schemas
-- ✅ Follow the same patterns as shadcn/ui elements
-- ✅ Accessible with proper ARIA attributes
-- ✅ Support grid layout and custom styling
+- Integrate seamlessly with form engine validation and state management
+- Support standard field properties (name, label, description, disabled, readOnly, etc.)
+- Include proper error handling and display
+- Support custom event handlers (onChange, onBlur, onFocus)
+- Fully typed with TypeScript and Zod schemas
+- Follow the same patterns as shadcn/ui elements
+- Accessible with proper ARIA attributes
+- Support grid layout and custom styling
 
 ## Validation
 
@@ -345,5 +352,4 @@ buttons; `FormElement` disables its rows.
 ## See Also
 
 - [Base UI Form Elements Overview](../README.md)
-- [Field Development Guide](../../shadcn/inputs/README.md)
 - [Submit Button Action](../actions/index.ts)

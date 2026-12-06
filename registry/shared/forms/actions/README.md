@@ -25,7 +25,7 @@ The submit button component provides a button that submits the form while displa
 ```typescript
 {
 	$type: 'submit',
-	name: 'submitBtn',
+	name: 'submitBtn', // Optional: the button's HTML name; a static element holds no value, so it is not submitted
 	label: 'Submit Form', // Button text
 	disabled: false, // Optional: disable button
 	className: 'custom-class', // Optional: custom CSS classes
@@ -36,24 +36,30 @@ The submit button component provides a button that submits the form while displa
 ### Usage Example
 
 ```typescript
-import { SubmitButtonElementRegistration } from '@components/schema-engine/forms/actions';
+import { SubmitButtonElementRegistration } from '@/components/schema-engine/forms/actions';
 import { createFormEngine } from '@schema-engine/forms';
 
 const engine = createFormEngine({ elements: [SubmitButtonElementRegistration] });
 
 // In your form config
 const formConfig = {
-	fields: [
+	id: 'contact',
+	steps: [
 		{
-			$type: 'input',
-			name: 'email',
-			label: 'Email',
-			// ... other config
-		},
-		{
-			$type: 'submit',
-			name: 'submit',
-			label: 'Send Email',
+			id: 'details',
+			title: 'Details',
+			elements: [
+				{
+					$type: 'input',
+					name: 'email',
+					label: 'Email',
+					// ... other config
+				},
+				{
+					$type: 'submit',
+					label: 'Send Email',
+				},
+			],
 		},
 	],
 };
@@ -61,12 +67,12 @@ const formConfig = {
 
 ### Features
 
-- ✅ Automatic loading state during form submission
-- ✅ Disabled when form is submitting
-- ✅ Customizable button text via `label`
-- ✅ Optional `onClick` handler for additional actions
-- ✅ Support for custom styling and CSS classes
-- ✅ Proper ARIA attributes for accessibility
+- Automatic loading state during form submission
+- Disabled when form is submitting
+- Customizable button text via `label`
+- Optional `onClick` handler for additional actions
+- Support for custom styling and CSS classes
+- Proper ARIA attributes for accessibility
 
 ### Button States
 
@@ -121,15 +127,18 @@ Show submit button based on conditions:
 
 ### Standalone Usage
 
+`SubmitButton` reads the submission state with `useFormContext`, so it renders only inside a form that `FormRenderer` or `FormProvider` renders, such as a child of `FormRenderer`:
+
 ```tsx
-import { SubmitButton } from '@components/schema-engine/forms/actions';
+import { FormRenderer } from '@schema-engine/forms-react';
+import { SubmitButton } from '@/components/schema-engine/forms/actions';
+import { engine, formConfig } from './form';
 
 export function MyForm() {
 	return (
-		<form>
-			{/* Form fields */}
-			<SubmitButton $type="submit" name="submit" label="Save Changes" onClick={() => console.log('Submitted')} />
-		</form>
+		<FormRenderer engine={engine} config={formConfig}>
+			<SubmitButton $type="submit" label="Save Changes" onClick={() => console.log('Clicked')} />
+		</FormRenderer>
 	);
 }
 ```
