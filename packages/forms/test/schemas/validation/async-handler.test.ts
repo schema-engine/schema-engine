@@ -229,13 +229,25 @@ describe('createAsyncValidationHandler dependencies', () => {
 		expect(fetchSpy).not.toHaveBeenCalled();
 	});
 
-	test('skips empty arrays but validates false and zero values', async () => {
+	test('skips a dependency that holds an empty plain object', async () => {
+		const schema = createAsyncValidationHandler(
+			{ $type: 'async', url: '/api/check', dependencies: ['copy'], disableCache: true },
+			contextWithFetch({ values: { copy: {} }, fieldPath: 'slug' }),
+		);
+
+		await schema.parseAsync('home');
+
+		expect(fetchSpy).not.toHaveBeenCalled();
+	});
+
+	test('skips empty arrays and empty plain objects but validates false and zero values', async () => {
 		const schema = createAsyncValidationHandler(
 			{ $type: 'async', url: '/api/check', disableCache: true },
 			contextWithFetch(),
 		);
 
 		await schema.parseAsync([]);
+		await schema.parseAsync({});
 		await schema.parseAsync(false);
 		await schema.parseAsync(0);
 

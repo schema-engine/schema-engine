@@ -97,7 +97,7 @@ type Node =
  * rule's emptiness (`isEmpty` of the validation rules): an empty list or object is a value of its own type, which the
  * value schema decides, so a string field never accepts `{}` here.
  */
-const isUnset = (value: unknown): boolean => value === undefined || (EMPTY as readonly unknown[]).includes(value);
+const isUnset = (value: unknown): boolean => value === undefined || value === '' || value === null;
 
 const isRequired = (node: Node): boolean => node.kind !== 'any' && node.required;
 
