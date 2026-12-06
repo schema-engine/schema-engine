@@ -41,8 +41,9 @@ export class StepHeaderElement extends RadiantElement {
 			step: { title: step.title, description: step.description, index: stepIndex, total: steps.length },
 		});
 
-		if (!title && !description && !counter) return null;
-		const hidden = !(headerConfig.showTitle && title) && !(headerConfig.showDescription && description) && !counter;
+		const shownDescription = headerConfig.showDescription ? description : undefined;
+		if (!title && !shownDescription && !counter) return null;
+		const hidden = !(headerConfig.showTitle && title) && !shownDescription && !counter;
 
 		return (
 			<RuiHeading
@@ -68,9 +69,7 @@ export class StepHeaderElement extends RadiantElement {
 						{title}
 					</RuiHeadingTitle>
 				) : null}
-				{headerConfig.showDescription && description ? (
-					<RuiHeadingDescription>{description}</RuiHeadingDescription>
-				) : null}
+				{shownDescription ? <RuiHeadingDescription>{shownDescription}</RuiHeadingDescription> : null}
 				{counter && headerConfig.counterPlacement === 'after' ? (
 					<p class="se-step-header__counter">{counter}</p>
 				) : null}

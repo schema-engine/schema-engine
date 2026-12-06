@@ -12,6 +12,7 @@ import {
 import {
 	renderWithOwningFormEngine,
 	renderWithConstraintValues,
+	renderWithInitialValues,
 	renderWithRowIds,
 	peekOwningRowIds,
 	peekOwningParticipation,
@@ -42,22 +43,21 @@ function addArrayInitialValues(
 	rowIds: Readonly<Record<string, readonly string[]>> | undefined,
 ): NormalizedElementConfig & {
 	ssrRowIds?: readonly string[];
-	initialFormValues: Record<string, unknown>;
+	initialFormValues?: Record<string, unknown>;
 } {
 	const path = config.name ?? '';
 	return {
 		...config,
 		ssrRowIds: rowIds?.[path],
-		initialFormValues: initialValues ?? {},
+		initialFormValues: initialValues,
 	};
 }
 
 /**
  * @remarks
  * The form's start values replace the field's own `defaultValue`, an absent one included: a field the start values
- * leave out had its default refused (see `collectStartValues`), so it renders without one. A field of a row appended on
- * the client is left out too, since a row's values cover only the rows the form started with; it renders without its
- * default until the container, which created the row with it, seeds the control.
+ * leave out had its default refused (see `collectStartValues`), so it renders without one. A row an array renders on the
+ * client passes the container's current values instead, so a row appended there renders the value it was created with.
  */
 function addFieldInitialValue(
 	config: NormalizedElementConfig,
@@ -134,9 +134,11 @@ export function renderRegisteredElement(
 				);
 
 	return renderWithConstraintValues(constraintContext?.values, () =>
-		renderWithRowIds(constraintContext?.rowIds, () =>
-			renderWithParticipation(participation, () =>
-				renderWithOwningFormEngine(engine, () => elementRegistration.render(renderConfig) as JsxRenderable),
+		renderWithInitialValues(constraintContext?.initialValues, () =>
+			renderWithRowIds(constraintContext?.rowIds, () =>
+				renderWithParticipation(participation, () =>
+					renderWithOwningFormEngine(engine, () => elementRegistration.render(renderConfig) as JsxRenderable),
+				),
 			),
 		),
 	);

@@ -80,6 +80,30 @@ describe('a header that shows only a hidden title leaves no band in the shell', 
 		expect(top(host.querySelector('.se-stack-shell__progress'))).toBe(top(stack) + padding);
 	});
 
+	test('a card whose header renders nothing starts with its content section', async () => {
+		const host = document.createElement('div');
+		document.body.append(host);
+		const config = engine.validateForm({
+			id: 'empty-header',
+			view: { $type: 'card', header: { showDescription: false } },
+			steps: [
+				{
+					id: 'one',
+					title: '',
+					description: 'Only a description',
+					elements: [{ $type: 'input', id: 'a', name: 'a', label: 'A' }],
+				},
+			],
+		});
+		createRoot(host).render(FormRenderer({ config, engine }));
+		await expect.poll(() => host.querySelector('input[name="a"]')).toBeTruthy();
+
+		expect(host.querySelector('.se-step-header')).toBeNull();
+		const card = host.querySelector('.card-shell__card')!;
+		const border = Number.parseFloat(getComputedStyle(card).borderTopWidth);
+		expect(top(host.querySelector('.card-shell__content'))).toBe(top(card) + border);
+	});
+
 	test('a card keeps its header section while the counter is shown', async () => {
 		const host = await mountForm('card-wizard', { showTitle: false, showStepCounter: true });
 

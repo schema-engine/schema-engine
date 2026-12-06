@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { renderToString } from '@ecopages/jsx/server';
 import { jsx } from '@ecopages/jsx/jsx-runtime';
+import { withRadiantServerCustomElementRenderBridge } from '@ecopages/radiant/server/radiant-element-ssr';
 import { FormInstance } from '@/components/form-instance';
 import { createRadiantFormEngine } from '@/registries/builder-registry';
 import { schemaFormRegistrations } from '@/registrations';
@@ -65,4 +66,31 @@ test('a skipped step is hidden at its host when the form is on one page, and the
 	expect(hosts).toHaveLength(3);
 	expect(hosts.map((host) => /\bhidden\b/.test(host))).toEqual([false, true, false]);
 	expect(html).toContain('name="reason"');
+});
+
+test('the server renders the step state a step that starts skipped gives the client: its header and its hidden host', () => {
+	const form = engine.validateForm({
+		id: 'survey',
+		title: 'Survey',
+		view: { $type: 'card' },
+		steps: [
+			{ id: 'basics', title: 'Basics', elements: [{ $type: 'input', id: 'rating', name: 'rating' }] },
+			{
+				id: 'follow-up',
+				title: 'Follow-up',
+				constraints: [{ field: 'rating', operator: 'equals', value: 'poor', $type: 'show' }],
+				elements: [{ $type: 'input', id: 'reason', name: 'reason' }],
+			},
+		],
+	});
+
+	const html = withRadiantServerCustomElementRenderBridge(() =>
+		renderToString(jsx(FormInstance, { config: form, engine }), { mode: 'hydrate' }),
+	);
+	const header = /<se-step-header[\s\S]*?<\/se-step-header>/.exec(html)?.[0] ?? '';
+	const hosts = [...html.matchAll(/<se-form-step\b[^>]*>/g)].map((match) => match[0]);
+
+	expect(header).toMatch(/>Basics</);
+	expect(header).not.toMatch(/>Survey</);
+	expect(hosts.map((host) => /\bhidden\b/.test(host))).toEqual([false, true]);
 });
