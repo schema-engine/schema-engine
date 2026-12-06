@@ -3,10 +3,11 @@ import { useFormStateContext } from './context.js';
 import type { FieldVisitListener } from './field-registry.js';
 import type { FieldFocusProps } from './types.js';
 
-/** What an application hears of a visit to the field. */
+/** What an application hears of a visit to the field, and how it moves focus into the field. */
 export interface FieldFocusHandlers {
 	onFocus?: () => void;
 	onBlur?: () => void;
+	focus?: (element: HTMLElement) => void;
 }
 
 /**
@@ -22,6 +23,7 @@ export function useFieldVisitListener(handlers: FieldFocusHandlers): FieldVisitL
 	const [listener] = useState<FieldVisitListener>(() => ({
 		onFocus: () => heard.current.onFocus?.(),
 		onBlur: () => heard.current.onBlur?.(),
+		focus: (element) => (heard.current.focus ? heard.current.focus(element) : element.focus()),
 	}));
 	return listener;
 }

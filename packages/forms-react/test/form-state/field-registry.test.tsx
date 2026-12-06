@@ -27,6 +27,26 @@ describe('the field registry', () => {
 		expect(first).toHaveFocus();
 	});
 
+	test("focusFirst moves focus with a field's own focus, in the document order of the element it registered", () => {
+		const registry = registryOf();
+		const group = document.createElement('div');
+		const segment = control();
+		group.append(segment);
+		document.body.prepend(group);
+		elements.push(group);
+		registry.register('other', control(), { mode: 'controlled' }, listener);
+		registry.register(
+			'when',
+			group,
+			{ mode: 'controlled' },
+			{ ...listener, focus: (root) => root.querySelector('input')?.focus() },
+		);
+
+		registry.focusFirst(['other', 'when']);
+
+		expect(segment).toHaveFocus();
+	});
+
 	test('a control that unmounts hands its path back to the one that registered before it', () => {
 		const registry = registryOf();
 		const earlier = control();

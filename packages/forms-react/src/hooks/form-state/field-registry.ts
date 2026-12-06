@@ -26,6 +26,12 @@ export type FieldBinding =
 export interface FieldVisitListener {
 	onFocus: () => void;
 	onBlur: () => void;
+	/**
+	 * Moves focus into the field, whose control registered with `element`: the field's `focus` option, else `element.focus()`.
+	 *
+	 * @remarks Left out, the registry focuses `element` itself.
+	 */
+	focus?: (element: HTMLElement) => void;
 }
 
 /**
@@ -108,7 +114,11 @@ export interface FieldRegistry {
 	reportNative(path: string): void;
 	/** Whether something is registered for `path`, and whether any of it is an input, select or textarea. */
 	inspect(path: string): { registered: boolean; native: boolean };
-	/** Moves focus to the control of the field at `path`. */
+	/**
+	 * Moves focus to the control of the field at `path`.
+	 *
+	 * @remarks Here and in `focusFirst` and `focusWithin`, a field with a `focus` option is focused by it, and its registered element only places it in document order, so that element need not take focus.
+	 */
 	focus(path: string): void;
 	/** Focuses the first control, in document order, of the fields at `paths` or below them, so an error on an array reaches its rows. */
 	focusFirst(paths: readonly string[]): void;
@@ -176,12 +186,15 @@ function isLabel(target: EventTarget): target is HTMLLabelElement {
 	return isNode(target) && target.nodeName === 'LABEL';
 }
 
-function firstInDocument(elements: readonly HTMLElement[]): HTMLElement | undefined {
-	return elements
-		.filter((element) => element.isConnected)
-		.reduce<HTMLElement | undefined>(
-			(first, element) =>
-				first && !(first.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_PRECEDING) ? first : element,
+function firstInDocument(registrations: readonly Registration[]): Registration | undefined {
+	return registrations
+		.filter(({ element }) => element.isConnected)
+		.reduce<Registration | undefined>(
+			(first, registration) =>
+				first &&
+				!(first.element.compareDocumentPosition(registration.element) & Node.DOCUMENT_POSITION_PRECEDING)
+					? first
+					: registration,
 			undefined,
 		);
 }
@@ -237,8 +250,8 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 	let unsubscribe: (() => void) | undefined;
 	let lastRowIds = container.getSnapshot().rowIds;
 
-	const current = (path: string): HTMLElement | undefined => controls.get(path)?.at(-1)?.element;
-	const within = (path: string): HTMLElement[] =>
+	const current = (path: string): Registration | undefined => controls.get(path)?.at(-1);
+	const within = (path: string): Registration[] =>
 		Array.from(controls.keys())
 			.filter((key) => key === path || key.startsWith(`${path}.`))
 			.flatMap((key) => current(key) ?? []);
@@ -246,13 +259,15 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 	/**
 	 * The one way the registry moves focus, so the focus event it causes is reported with the source `'program'`.
 	 *
-	 * @remarks The browser dispatches the focus events before `focus()` returns, so the flag is up when the field's handler runs.
+	 * @remarks The browser dispatches the focus events before `focus()` returns, so the flag is up when the field's handler runs. A field's `focus` option is called the same way, so it must move focus before it returns.
 	 */
-	const moveFocus = (element: HTMLElement | undefined): void => {
-		if (!element) return;
+	const moveFocus = (registration: Registration | undefined): void => {
+		if (!registration) return;
+		const { element, listener } = registration;
 		moving = true;
 		try {
-			element.focus();
+			if (listener.focus) listener.focus(element);
+			else element.focus();
 		} finally {
 			moving = false;
 		}
