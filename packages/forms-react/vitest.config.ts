@@ -97,6 +97,7 @@ const optimizedDeps = [
 	'react/jsx-runtime',
 	'storybook/test',
 	'tailwind-merge',
+	'valibot',
 	'zod/mini',
 ];
 
