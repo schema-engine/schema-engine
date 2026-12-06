@@ -10,9 +10,9 @@ import { fieldAria, fieldContext, type FieldContextValue } from '@ecopages/radia
 import { FieldGroup } from '../field-group.js';
 import type { InputOTPFieldProps } from './form-input-otp.types.js';
 
-function sanitizeChar(value: string, pattern: 'numeric' | 'alphanumeric') {
+function sanitizeChar(value: string, allowedCharacters: 'numeric' | 'alphanumeric') {
 	const char = value.slice(-1);
-	if (pattern === 'numeric') {
+	if (allowedCharacters === 'numeric') {
 		return /^\d$/.test(char) ? char : '';
 	}
 	return /^[a-zA-Z0-9]$/.test(char) ? char : '';
@@ -30,10 +30,13 @@ function sanitizeChar(value: string, pattern: 'numeric' | 'alphanumeric') {
 	hostAttributes: { 'data-rui-control': '', 'data-rui-aria-target': '[data-ref="group"]' },
 })
 export class SeInputOtp extends FormAssociatedElement {
-	declare readonly [JSX_PROPS]?: Partial<Pick<SeInputOtp, 'name' | 'disabled' | 'length' | 'pattern'>>;
+	declare readonly [JSX_PROPS]?: Partial<
+		Pick<SeInputOtp, 'name' | 'disabled' | 'readOnly' | 'length' | 'allowedCharacters'>
+	>;
 
 	@prop({ type: Number, defaultValue: 6 }) length = 6;
-	@prop({ type: String, defaultValue: 'numeric' }) pattern: 'numeric' | 'alphanumeric' = 'numeric';
+	@prop({ type: String, defaultValue: 'numeric' }) allowedCharacters: 'numeric' | 'alphanumeric' = 'numeric';
+	@prop({ type: Boolean, defaultValue: false, attribute: 'readonly' }) readOnly = false;
 
 	@state protected slots: string[] = [];
 	@contextSelector({ context: fieldContext })
@@ -76,7 +79,7 @@ export class SeInputOtp extends FormAssociatedElement {
 	private fill(text: string) {
 		const chars = text
 			.split('')
-			.map((char) => sanitizeChar(char, this.pattern))
+			.map((char) => sanitizeChar(char, this.allowedCharacters))
 			.filter(Boolean);
 		this.slots = this.padSlots(chars);
 	}
@@ -84,7 +87,7 @@ export class SeInputOtp extends FormAssociatedElement {
 	private readonly onSlotInput = (event: Event) => {
 		const input = event.target as HTMLInputElement;
 		const index = this.slotInputs.indexOf(input);
-		const char = sanitizeChar(input.value, this.pattern);
+		const char = sanitizeChar(input.value, this.allowedCharacters);
 		input.value = char;
 
 		const slots = this.padSlots(this.slots);
@@ -121,6 +124,7 @@ export class SeInputOtp extends FormAssociatedElement {
 	private readonly onSlotPaste = (event: Event) => {
 		const pasteEvent = event as ClipboardEvent;
 		pasteEvent.preventDefault();
+		if (this.readOnly) return;
 		this.fill(pasteEvent.clipboardData?.getData('text') ?? '');
 		this.uncommitted = false;
 		emitControlChange(this, { commit: true });
@@ -143,9 +147,10 @@ export class SeInputOtp extends FormAssociatedElement {
 						data-ref="slot"
 						aria-label={`Character ${index + 1} of ${length}`}
 						maxlength={1}
-						inputmode={this.pattern === 'numeric' ? 'numeric' : 'text'}
+						inputmode={this.allowedCharacters === 'numeric' ? 'numeric' : 'text'}
 						autocomplete={index === 0 ? 'one-time-code' : 'off'}
 						disabled={this.effectiveDisabled}
+						readonly={this.readOnly}
 						on:input={this.onSlotInput}
 						on:keydown={this.onSlotKeydown}
 						on:paste={this.onSlotPaste}
@@ -165,8 +170,9 @@ export function FormInputOTP(config: InputOTPFieldProps) {
 			<SeInputOtp
 				name={config.name}
 				length={config.length ?? 6}
-				pattern={config.allowedCharacters ?? 'numeric'}
+				allowedCharacters={config.allowedCharacters ?? 'numeric'}
 				disabled={config.disabled}
+				readOnly={Boolean(config.readOnly)}
 			/>
 		</FieldGroup>
 	);

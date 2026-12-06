@@ -13,7 +13,7 @@ import { refinementParams } from '../lib/validate-form/issues.js';
  * option with `aria-describedby`, so it is the option's accessible description and not part of its name. The value
  * reads only `value` and `disabled` ({@link optionValue}).
  */
-export const ChoiceOptionSchema = z.object({
+export const ChoiceOptionSchema = z.strictObject({
 	value: z.union([
 		z.string().check(
 			z.superRefine((value, ctx) => {

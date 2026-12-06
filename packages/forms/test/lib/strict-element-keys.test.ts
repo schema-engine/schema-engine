@@ -77,9 +77,64 @@ describe('an element config', () => {
 		expect(codesOf(element('input-otp', { allowedCharacters: 'alphanumeric' }))).toEqual([]);
 	});
 
-	test('leaves an unknown key of a nested object to that object', () => {
-		expect(codesOf(element('input', { grid: { bogus: 1 } }))).toMatchObject([
-			{ path: at('grid', 'bogus'), code: 'unrecognized_keys' },
+	test.each([
+		[
+			'a choice option',
+			element('select', { options: [{ value: 'a', label: 'A', lable: 'A' }] }),
+			['options', 0, 'lable'],
+		],
+		[
+			'a constraint',
+			element('input', {
+				constraints: [{ field: 'other', operator: 'in', value: ['x'], $type: 'show', values: ['y'] }],
+			}),
+			['constraints', 0, 'values'],
+		],
+		['the grid', element('input', { grid: { bogus: 1 } }), ['grid', 'bogus']],
+		[
+			'a constraint of an element whose schema is open',
+			element('open', {
+				constraints: [{ field: 'other', operator: 'in', value: ['x'], $type: 'show', values: ['y'] }],
+			}),
+			['constraints', 0, 'values'],
+		],
+	])('refuses an unknown key of %s at the key', (_, config, path) => {
+		expect(codesOf(config)).toEqual([
+			{ path: at(...path), code: 'forms/unknown-element-key', params: { type: config.$type, key: path.at(-1) } },
+		]);
+	});
+
+	test.each(['select', 'radio', 'checkbox-group', 'combobox'])(
+		'of %s takes an option description and refuses an unknown key beside it',
+		($type) => {
+			const options = [{ value: 'a', label: 'A', description: 'About A', lable: 'A' }];
+
+			expect(codesOf(element($type, { options }))).toEqual([
+				{
+					path: at('options', 0, 'lable'),
+					code: 'forms/unknown-element-key',
+					params: { type: $type, key: 'lable' },
+				},
+			]);
+		},
+	);
+
+	test("refuses an unknown key of a step constraint with Zod's own code", () => {
+		const result = engine.safeValidateForm({
+			id: 'f',
+			steps: [
+				{ id: 'one', title: 'One', elements: [element('input', { name: 'plan' })] },
+				{
+					id: 'two',
+					title: 'Two',
+					elements: [element('input')],
+					constraints: [{ field: 'plan', operator: 'equals', value: 'pro', $type: 'show', when: 'now' }],
+				},
+			],
+		});
+
+		expect(result.success ? [] : result.issues.map(({ path, code, params }) => ({ path, code, params }))).toEqual([
+			{ path: ['steps', 1, 'constraints', 0, 'when'], code: 'unrecognized_keys', params: { keys: ['when'] } },
 		]);
 	});
 
@@ -121,5 +176,8 @@ describe('an element config', () => {
 
 		expect(schema.$defs['element:textarea']).toMatchObject({ additionalProperties: false });
 		expect(schema.$defs['element:textarea']).toHaveProperty('properties.readOnly');
+		const select = schema.$defs['element:select'] as { properties: { options: { items: { $ref: string } } } };
+		const option = schema.$defs[select.properties.options.items.$ref.replace('#/$defs/', '')];
+		expect(option).toMatchObject({ additionalProperties: false });
 	});
 });

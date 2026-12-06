@@ -92,3 +92,14 @@ test('the React OTP shows the incomplete-code error on submit, worded by the iss
 
 	expect(await screen.findByText('The code needs 6 characters')).toBeTruthy();
 });
+
+test('the React OTP takes digits by default and letters too with allowedCharacters alphanumeric', () => {
+	const { unmount } = render(<FormRenderer config={configWith(code)} engine={engine} />);
+	expect(screen.getByRole('textbox')).toHaveAttribute('pattern', '^\\d+$');
+	expect(screen.getByRole('textbox')).toHaveAttribute('inputmode', 'numeric');
+	unmount();
+
+	render(<FormRenderer config={configWith({ ...code, allowedCharacters: 'alphanumeric' })} engine={engine} />);
+	expect(screen.getByRole('textbox')).toHaveAttribute('pattern', '^[a-zA-Z0-9]+$');
+	expect(screen.getByRole('textbox')).toHaveAttribute('inputmode', 'text');
+});

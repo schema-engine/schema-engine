@@ -103,30 +103,34 @@ function constraintSchema<const Types extends readonly [string, ...string[]]>(ty
 	return z.discriminatedUnion(
 		'operator',
 		[
-			z.object({
+			z.strictObject({
 				...base,
 				operator: z.enum(EQUALITY_OPERATORS),
 				value: z.union([constraintItem(), z.null(), z.array(constraintItem())], {
 					error: "Operators 'equals' and 'not_equals' take text, a number, a boolean, null or a list of those.",
 				}),
 			}),
-			z.object({
+			z.strictObject({
 				...base,
 				operator: z.enum(LIST_OPERATORS),
 				value: z.array(constraintItem(), {
 					error: `Operators ${LIST_OPERATORS.map((operator) => `'${operator}'`).join(', ')} take a list of values.`,
 				}),
 			}),
-			z.object({ ...base, operator: z.literal('contains'), value: containedItem('contains', 'in') }),
-			z.object({ ...base, operator: z.literal('not_contains'), value: containedItem('not_contains', 'not_in') }),
-			z.object({
+			z.strictObject({ ...base, operator: z.literal('contains'), value: containedItem('contains', 'in') }),
+			z.strictObject({
+				...base,
+				operator: z.literal('not_contains'),
+				value: containedItem('not_contains', 'not_in'),
+			}),
+			z.strictObject({
 				...base,
 				operator: z.enum(COMPARISON_OPERATORS),
 				value: z.union([z.number(), z.string().check(z.refine(readsAsNumber))], {
 					error: "Operators 'greater_than' and 'less_than' take a number, or text that reads as one.",
 				}),
 			}),
-			z.object({ ...base, operator: z.enum(EMPTY_OPERATORS), value: z.optional(z.unknown()) }),
+			z.strictObject({ ...base, operator: z.enum(EMPTY_OPERATORS), value: z.optional(z.unknown()) }),
 		],
 		{ error: `Expected one of ${OPERATORS.join(', ')}.` },
 	);

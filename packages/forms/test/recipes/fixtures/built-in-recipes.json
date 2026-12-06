@@ -2653,7 +2653,8 @@
 								]
 							}
 						},
-						"required": ["field", "$type", "operator", "value"]
+						"required": ["field", "$type", "operator", "value"],
+						"additionalProperties": false
 					},
 					{
 						"type": "object",
@@ -2677,7 +2678,8 @@
 								}
 							}
 						},
-						"required": ["field", "$type", "operator", "value"]
+						"required": ["field", "$type", "operator", "value"],
+						"additionalProperties": false
 					},
 					{
 						"type": "object",
@@ -2698,7 +2700,8 @@
 								"type": ["string", "number", "boolean"]
 							}
 						},
-						"required": ["field", "$type", "operator", "value"]
+						"required": ["field", "$type", "operator", "value"],
+						"additionalProperties": false
 					},
 					{
 						"type": "object",
@@ -2719,7 +2722,8 @@
 								"type": ["string", "number", "boolean"]
 							}
 						},
-						"required": ["field", "$type", "operator", "value"]
+						"required": ["field", "$type", "operator", "value"],
+						"additionalProperties": false
 					},
 					{
 						"type": "object",
@@ -2740,7 +2744,8 @@
 								"type": ["number", "string"]
 							}
 						},
-						"required": ["field", "$type", "operator", "value"]
+						"required": ["field", "$type", "operator", "value"],
+						"additionalProperties": false
 					},
 					{
 						"type": "object",
@@ -2759,7 +2764,8 @@
 							},
 							"value": {}
 						},
-						"required": ["field", "$type", "operator"]
+						"required": ["field", "$type", "operator"],
+						"additionalProperties": false
 					}
 				]
 			}

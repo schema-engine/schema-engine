@@ -11,7 +11,7 @@ import { getElementChildren } from '../element-children.js';
 import { isRowIndexSegment } from '../reserved-path-keys.js';
 import { codedIssue, type ConstraintSourceKind, type FormValidationIssue, type Path } from './issues.js';
 import type { ValidateFormOptions } from './options.js';
-import { fromSchemaIssues } from './schema-issues.js';
+import { fromSchemaIssues, unknownElementKeyIssues } from './schema-issues.js';
 import type { RetainedElement, RetainedStep } from './parse-elements.js';
 
 const ConstraintListSchema = z.array(ConstraintLogicSchema);
@@ -21,12 +21,15 @@ const ConstraintListSchema = z.array(ConstraintLogicSchema);
  *
  * @remarks
  * The engine reads `constraints` on every element, so it holds them to {@link ConstraintLogicSchema} itself, as it
- * holds `rules` to the registry: an element whose schema accepts any key still cannot carry `contains: [...]`.
+ * holds `rules` to the registry: an element whose schema accepts any key still cannot carry `contains: [...]`. An
+ * unknown key of a constraint is `forms/unknown-element-key`, as when the element's own schema reports it.
  */
 export function constraintSchemaIssues(config: object, path: Path): FormValidationIssue[] {
 	if (!('constraints' in config) || config.constraints === undefined) return [];
 	const result = z.safeParse(ConstraintListSchema, config.constraints);
-	return result.success ? [] : fromSchemaIssues(result.error.issues, [...path, 'constraints']);
+	if (result.success) return [];
+	const type = '$type' in config && typeof config.$type === 'string' ? config.$type : '';
+	return fromSchemaIssues(unknownElementKeyIssues(result.error.issues, type), [...path, 'constraints']);
 }
 
 /**

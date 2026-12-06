@@ -19,7 +19,10 @@ describe('a constraint is discriminated by $type', () => {
 		const result = z.safeParse(ConstraintLogicSchema, { ...plan, action: 'show' });
 
 		expect(result.success).toBe(false);
-		expect(!result.success && result.error.issues.map((issue) => issue.path)).toEqual([['$type']]);
+		expect(!result.success && result.error.issues).toMatchObject([
+			{ path: ['$type'] },
+			{ path: [], code: 'unrecognized_keys', keys: ['action'] },
+		]);
 	});
 
 	test('accepts show and hide as the $type of a step constraint, and refuses the rest', () => {
@@ -32,7 +35,10 @@ describe('a constraint is discriminated by $type', () => {
 		const result = z.safeParse(StepConstraintSchema, { ...plan, action: 'hide' });
 
 		expect(result.success).toBe(false);
-		expect(!result.success && result.error.issues.map((issue) => issue.path)).toEqual([['$type']]);
+		expect(!result.success && result.error.issues).toMatchObject([
+			{ path: ['$type'] },
+			{ path: [], code: 'unrecognized_keys', keys: ['action'] },
+		]);
 	});
 });
 
