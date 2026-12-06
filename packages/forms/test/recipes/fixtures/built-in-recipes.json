@@ -1411,7 +1411,7 @@
 							},
 							"trim": {
 								"type": "boolean",
-								"description": "Count the text with leading and trailing whitespace removed. Off by default."
+								"description": "Count the text without the whitespace and invisible characters at either end. Off by default."
 							},
 							"message": {
 								"type": "string"
@@ -1440,7 +1440,7 @@
 							},
 							"trim": {
 								"type": "boolean",
-								"description": "Count the text with leading and trailing whitespace removed. Off by default."
+								"description": "Count the text without the whitespace and invisible characters at either end. Off by default."
 							},
 							"message": {
 								"type": "string"
