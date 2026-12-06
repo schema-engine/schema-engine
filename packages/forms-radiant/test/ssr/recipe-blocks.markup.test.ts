@@ -66,6 +66,16 @@ describe('recipe blocks honour the slot config the spec accepts', () => {
 		expect(html).toContain('se-step-header--inherit-color');
 	});
 
+	test('a header with only a description it does not show renders nothing', () => {
+		const html = render({
+			view: { $type: 'card', header: { showDescription: false } },
+			steps: [{ id: 'one', title: '', description: 'Only a description', elements: [] }],
+		});
+
+		expect(html).not.toMatch(/class="[^"]*se-step-header\b/);
+		expect(html).not.toContain('<header');
+	});
+
 	test('a split-screen-wizard shows the form title once when its steps have no title', () => {
 		const html = render({
 			title: 'Sign up',

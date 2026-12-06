@@ -20,6 +20,7 @@ import {
 	type FormSubmissionState,
 	isOnePage,
 	type NormalizedFormConfig,
+	resolveParticipation,
 	type SubmissionActionResult,
 } from '@schema-engine/forms';
 import type { FormIssueFormatter, FormStateHydration, FormSubmissionIssue } from '@schema-engine/forms/state-container';
@@ -163,9 +164,14 @@ export class FormInstanceElement extends RadiantElement {
 	})
 	provider!: ContextProvider<typeof formInstanceContext>;
 
+	/**
+	 * @remarks
+	 * The server render publishes the context before it builds the instance's children, so the blocks and step hosts it
+	 * renders read the same steps the client will, not a fallback.
+	 */
 	constructor() {
 		super();
-		registerSsrPreparationCallback(this, () => this.publish());
+		registerSsrPreparationCallback(this, () => this.publish(), 'beforeAuthoredChildren');
 	}
 
 	/**
@@ -474,7 +480,7 @@ export class FormInstanceElement extends RadiantElement {
 		const idle: FormSubmissionState = { status: 'idle', failures: [], submitCount: 0 };
 		return {
 			current: snapshot?.current ?? meta?.steps[0]?.id ?? '',
-			steps: snapshot?.steps ?? (meta ? initialSteps(meta) : []),
+			steps: snapshot?.steps ?? (meta ? initialSteps(meta, this.startSkippedSteps()) : []),
 			navigating: snapshot?.navigating ?? false,
 			isWizard: this.config && this.engine ? !isOnePage(getViewRecipe(this.engine, this.config)) : false,
 			meta,
@@ -485,6 +491,20 @@ export class FormInstanceElement extends RadiantElement {
 			runtime: this.bound?.runtime,
 			formatIssue: this.issueFormatter(),
 		};
+	}
+
+	/**
+	 * The steps the values in `hydration` skip, for the context published while no runtime is bound.
+	 *
+	 * @remarks
+	 * A server render never binds a runtime, so the blocks it renders (the step header, the step hosts) read their steps
+	 * from this. `hydration` holds the values the server's container started from, and `resolveParticipation` is how that
+	 * container, and the client's runtime after it, decide which steps are skipped.
+	 */
+	private startSkippedSteps(): readonly string[] {
+		const { config, hydration } = this;
+		if (!config || !hydration) return [];
+		return resolveParticipation(config.steps, hydration.values).skippedSteps;
 	}
 
 	private metaSource?: NormalizedFormConfig;

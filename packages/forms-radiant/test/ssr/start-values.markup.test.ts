@@ -34,6 +34,11 @@ function hydrationOf(html: string): { values: Record<string, unknown>; rowIds: R
 
 const shownValue = (html: string) => /data-select-value="true">([^<]*)</.exec(html)?.[1];
 
+const inputValue = (html: string, name: string) =>
+	new RegExp(`<input[^>]*name="${name.replaceAll('.', '\\.')}"[^>]*>`)
+		.exec(html)?.[0]
+		.match(/\svalue="([^"]*)"/)?.[1];
+
 test('the server render shows a select default the runtime keeps', () => {
 	const html = renderServer([plan('a')]);
 
@@ -124,4 +129,50 @@ test('the server render starts from a snapshot of what a visitor typed, rows the
 		'added',
 	]);
 	expect(html).toContain('data-se-row-id="row-added"');
+});
+
+test('a field inside a group renders the start value the client starts from, not its config default', () => {
+	const html = renderServer(
+		[
+			{
+				$type: 'fieldSet',
+				id: 'address',
+				name: 'address',
+				elements: [{ $type: 'input', id: 'street', name: 'street', defaultValue: 'own' }],
+			},
+		],
+		{ address: { street: 'Typed' } },
+	);
+
+	expect(hydrationOf(html).values).toEqual({ address: { street: 'Typed' } });
+	expect(inputValue(html, 'address.street')).toBe('Typed');
+});
+
+test('a list inside a group renders the rows of its start values', () => {
+	const html = renderServer(
+		[
+			{
+				$type: 'fieldSet',
+				id: 'team',
+				name: 'team',
+				elements: [
+					{
+						$type: 'arrayElements',
+						id: 'members',
+						name: 'members',
+						defaultValue: [{ name: 'own' }],
+						elements: [
+							{ $type: 'input', id: 'name', name: 'name' },
+							{ $type: 'input', id: 'role', name: 'role' },
+						],
+					},
+				],
+			},
+		],
+		{ team: { members: [{ name: 'Typed' }, { name: 'Second' }] } },
+	);
+
+	expect(hydrationOf(html).rowIds['team.members']).toHaveLength(2);
+	expect(inputValue(html, 'team.members.0.name')).toBe('Typed');
+	expect(inputValue(html, 'team.members.1.name')).toBe('Second');
 });

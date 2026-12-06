@@ -48,6 +48,23 @@ export function renderWithConstraintValues<T>(values: Record<string, unknown> | 
 	}
 }
 
+/** @remarks Synchronous container renders inherit the form's start values, so a field inside a group or a nested array renders the value the client's container starts from. */
+let owningInitialValues: Record<string, unknown> | undefined;
+
+export function peekOwningInitialValues(): Record<string, unknown> | undefined {
+	return owningInitialValues;
+}
+
+export function renderWithInitialValues<T>(values: Record<string, unknown> | undefined, render: () => T): T {
+	const previous = owningInitialValues;
+	owningInitialValues = values ?? previous;
+	try {
+		return render();
+	} finally {
+		owningInitialValues = previous;
+	}
+}
+
 /** @remarks Synchronous container renders inherit the server container's row ids, so a nested array renders the rows the client's container will hold. */
 let owningRowIds: Readonly<Record<string, readonly string[]>> | undefined;
 

@@ -197,6 +197,79 @@ test('a row added on the client starts its field from the child default', async 
 	await expect.poll(() => host.querySelector<HTMLInputElement>('input[name="members.0.role"]')?.value).toBe('Viewer');
 });
 
+test('a row added on the client renders its number default as its value, so a default off the step grid is valid', async () => {
+	const host = document.createElement('div');
+	document.body.append(host);
+	const config = engine.validateForm({
+		id: 'rates',
+		steps: [
+			{
+				id: 'main',
+				title: 'Main',
+				elements: [
+					{
+						$type: 'arrayElements',
+						name: 'rates',
+						label: 'Rates',
+						minItems: 1,
+						elements: [
+							{ $type: 'number', name: 'rate', label: 'Rate', step: 1, defaultValue: 1.5 },
+							{ $type: 'input', name: 'note', label: 'Note' },
+						],
+					},
+				],
+			},
+		],
+	});
+	createRoot(host).render(FormRenderer({ config, engine }));
+	const arrayHost = host.querySelector('se-form-array') as SeFormArray;
+	await expect.poll(() => new FormController(arrayHost).container).toBeTruthy();
+	host.querySelector<HTMLElement>('.se-form-array__add')!.click();
+	const added = () => host.querySelector<HTMLInputElement>('input[name="rates.1.rate"]');
+	await expect.poll(() => added()?.value).toBe('1.5');
+
+	expect(added()!.getAttribute('value')).toBe('1.5');
+	expect(added()!.validity.stepMismatch).toBe(false);
+	expect(await containerOf(arrayHost).validate()).toEqual({ outcome: 'passed' });
+});
+
+test('a row added on the client to a list its start values leave out carries no config row', async () => {
+	const host = document.createElement('div');
+	document.body.append(host);
+	const config = engine.validateForm({
+		id: 'team',
+		steps: [
+			{
+				id: 'main',
+				title: 'Main',
+				elements: [
+					{ $type: 'input', name: 'title', label: 'Title' },
+					{
+						$type: 'arrayElements',
+						name: 'members',
+						label: 'Members',
+						defaultValue: [{ name: 'From config', role: 'Owner' }],
+						elements: [
+							{ $type: 'input', name: 'name', label: 'Name' },
+							{ $type: 'input', name: 'role', label: 'Role' },
+						],
+					},
+				],
+			},
+		],
+	});
+	createRoot(host).render(FormRenderer({ config, engine, snapshot: { values: { title: 'Typed' }, rowIds: {} } }));
+	const arrayHost = host.querySelector('se-form-array') as SeFormArray;
+	await expect.poll(() => new FormController(arrayHost).container).toBeTruthy();
+	expect(host.querySelectorAll('.se-form-array__item')).toHaveLength(0);
+	host.querySelector<HTMLElement>('.se-form-array__add')!.click();
+	const added = () => host.querySelector<HTMLInputElement>('input[name="members.0.name"]');
+	await expect.poll(() => added()).toBeTruthy();
+
+	expect(added()!.getAttribute('value') ?? '').toBe('');
+	expect(added()!.value).toBe('');
+});
+
 function createMeta(titles: string[]): FormMeta {
 	return { id: 'wizard', steps: titles.map((title, index) => ({ id: `step-${index}`, title })) };
 }
