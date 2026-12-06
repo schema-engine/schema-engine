@@ -2871,6 +2871,20 @@ const cases: FormStateContainerCase[] = [
 	},
 	{
 		rule: 'submission-bound validation',
+		name: 'a strict submission that an edit overtook, and that its retry finds invalid, refuses the keys of the values the retry validated',
+		async run(createStore) {
+			const { gate, options } = fixture();
+			gate.hold('held');
+			const store = createStore(options);
+			store.setValues({ name: '', slug: 'held' });
+			const pending = store.submit({ strict: true });
+			store.setValue('zzz', 1);
+			gate.settle('held', true);
+			assertEqual(await pending, { outcome: 'invalid', refused: [{ path: 'zzz', reason: 'undeclared' }] });
+		},
+	},
+	{
+		rule: 'submission-bound validation',
 		name: 'a strict submission refuses a reserved key inside the value of a field that holds a record, where a plain one drops it',
 		async run(createStore) {
 			const options = custom([{ $type: 'input', name: 'copy' }], {});

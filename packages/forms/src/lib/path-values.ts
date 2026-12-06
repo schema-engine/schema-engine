@@ -71,7 +71,7 @@ export function setValueAtPath(target: Record<string, unknown>, path: string, va
 /**
  * A copy of `values` with the value at `path` absent, sharing every branch it does not touch.
  *
- * @remarks Returns `values` itself when nothing is at the path. Arrays stay arrays, so the rows around the one cleared keep their indexes.
+ * @remarks Returns `values` itself when nothing is at the path. A key of a record is removed, so a group whose only value is cleared is empty. Arrays stay arrays, so the rows around the one cleared keep their indexes.
  */
 export function withoutValueAt(values: unknown, path: string): unknown {
 	const [head, ...rest] = path.split('.');
@@ -81,8 +81,10 @@ export function withoutValueAt(values: unknown, path: string): unknown {
 	const current: unknown = Reflect.get(values, head);
 	const next = rest.length === 0 ? undefined : withoutValueAt(current, rest.join('.'));
 	if (Object.is(next, current)) return values;
-	const copy: unknown = Array.isArray(values) ? [...values] : { ...values };
-	if (typeof copy === 'object' && copy !== null) Reflect.set(copy, head, next);
+	if (Array.isArray(values)) return values.with(Number(head), next);
+	const copy: Record<string, unknown> = { ...values };
+	if (next === undefined) delete copy[head];
+	else copy[head] = next;
 	return copy;
 }
 

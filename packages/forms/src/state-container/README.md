@@ -114,7 +114,9 @@ index), the native facts, the exclusions, the reset generation and the rows it n
   (`'excluded'`: a hidden or disabled field, a row field a constraint hides, a field of a skipped step) and each
   top-level key the config's `payload` replaces (`'payload'`), nested paths included and nothing below a refused key.
   The fields are validated all the same, so their errors are in the snapshot, and `refused` is empty when only they
-  block. A plain `submit()` is unchanged and never carries `refused`. Strict compares the values the container holds,
+  block. A plain `submit()` is unchanged and never carries `refused`. `refused` is read from the values the run
+  that decided the outcome validated, so after an edit and a retry it lists the keys of the edited values, whether the
+  retry passes or not. Strict compares the values the container holds,
   defaults included, so a server checks a posted body with `submit({ strict: true, values: body })`: `values`
   replaces every value as `setValues` does, in the same update and without the validation a change starts, its keys with a
   reserved segment are refused as `'reserved-segment'` (listed first), and an edit during the check makes it `'overtaken'` rather
@@ -333,11 +335,11 @@ changes no state except that it ends the visit before it, and a commit is publis
 
 A write that is not a visit is never an event: `setValue` from code, `setValues`, a reset, a row operation, `sync` and hydration.
 A reset or row operation inside a visit starts the visit over from the value it left: a row operation on the array
-that holds the visit's path moves the visit with its row, and a reset or row operation that leaves no row for it ends
-it, with no commit. Focusing a second path
+that holds the visit's path moves the visit with its row, and a reset, row operation or write (`setValue`, `setValues`,
+`submit({ values })`) that leaves no row for it ends it, with no commit. Focusing a second path
 ends the first visit exactly as its `blur` does (touched, validation started as the mode says, then its commit). A `setValue` inside a visit is the visit's, whoever
 wrote it. There is no event for a blur alone: a visit that ends where it began is no commit, and `touched` is the
-state that says a field was left. `getFocusedPath()` is where the open visit is now, or none, so a host that mirrors the visit learns that a reset or a row operation ended it.
+state that says a field was left. `getFocusedPath()` is where the open visit is now, or none, so a host that mirrors the visit learns that a reset, a row operation or a write that removed its row ended it.
 
 A command finishes its whole state change, the visit included, before it notifies anyone: the snapshot subscribers
 and then the field events hear a state that is final. A `blur` closes the visit and captures its commit first, so a
@@ -345,7 +347,7 @@ subscriber that resets or writes when it sees the path touched cannot erase the 
 command that runs once the delivery it was issued from is over, so a visit that was published stays the open one until
 it ends the usual way, and a `focus` a commit listener makes comes after the `focus` of the same command. Until it runs, the command
 follows its row as the open visit does: a row operation on its array moves its path with the row, and removing the row
-(a row command or a reset) drops it, so it never lands on the row that took the index. It is checked again when it
+(a row command, a reset or a write) drops it, so it never lands on the row that took the index. It is checked again when it
 runs, and again after the implicit blur of the previous field, whose notifications can remove the row: a `focus` of a
 row that is gone ends the previous visit and opens none.
 
