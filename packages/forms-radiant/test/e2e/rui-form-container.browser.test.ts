@@ -51,7 +51,7 @@ const config = engine.validateForm({
 					elements: [
 						{
 							$type: 'input',
-							id: 'email',
+							id: 'contact-email',
 							name: 'email',
 							rules: [{ $type: 'required', id: 'contact-required' }],
 						},

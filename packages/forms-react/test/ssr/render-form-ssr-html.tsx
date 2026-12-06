@@ -131,13 +131,14 @@ export function renderSsrNestedGridsHtml(layout?: Parameters<typeof createSsrAcc
 	layout: LayoutThemeLike;
 } {
 	const engine = createSsrAcceptanceEngine(layout);
-	const children = ssrNestedFields('Nest').map(({ id, label, grid }) => ({
-		$type: 'ssr-input',
-		id,
-		name: id,
-		label,
-		grid,
-	}));
+	const children = (prefix: 'Nest' | 'Row') =>
+		ssrNestedFields(prefix).map(({ id, label, grid }) => ({
+			$type: 'ssr-input',
+			id,
+			name: id,
+			label,
+			grid,
+		}));
 	const config = engine.validateForm({
 		id: 'ssr-nested-grids',
 		title: 'SSR nested grids',
@@ -146,14 +147,14 @@ export function renderSsrNestedGridsHtml(layout?: Parameters<typeof createSsrAcc
 				id: 'main',
 				title: 'Main',
 				elements: [
-					{ $type: 'fieldSet', id: 'group', name: 'group', legend: 'Group', elements: children },
+					{ $type: 'fieldSet', id: 'group', name: 'group', legend: 'Group', elements: children('Nest') },
 					{
 						$type: 'arrayElements',
 						id: 'rows',
 						name: 'rows',
 						label: 'Rows',
 						minItems: 1,
-						elements: children,
+						elements: children('Row'),
 					},
 				],
 			},

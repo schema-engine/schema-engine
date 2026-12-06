@@ -40,7 +40,19 @@ function checkElementRules(
 
 	const issues: FormValidationIssue[] = [];
 	const rules: unknown[] = [];
+	const ids = new Set<string>();
 	for (const [index, rule] of item.rules.entries()) {
+		if (typeof rule === 'object' && rule !== null && 'id' in rule && typeof rule.id === 'string') {
+			if (ids.has(rule.id)) {
+				issues.push(
+					issueAt(
+						[...path, 'rules', index, 'id'],
+						`Rule id '${rule.id}' is a duplicate: the rule ids of an element must be unique.`,
+					),
+				);
+			}
+			ids.add(rule.id);
+		}
 		if (typeof rule !== 'object' || rule === null || !('$type' in rule) || typeof rule.$type !== 'string') {
 			rules.push(rule);
 			continue;
