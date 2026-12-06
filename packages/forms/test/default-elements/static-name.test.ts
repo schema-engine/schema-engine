@@ -63,3 +63,53 @@ describe('the name of an element', () => {
 		expect(schemas['element:submission-alert']?.required).not.toContain('name');
 	});
 });
+
+describe('an element with constraints', () => {
+	const hide = [{ $type: 'hide', field: 'city', operator: 'equals', value: 'x' }];
+	const city = { $type: 'input', name: 'city' };
+
+	test('is refused without a name and an id, as its constraints could never apply', () => {
+		const result = engine.safeValidateForm(form(city, { $type: 'submit', label: 'Send', constraints: hide }));
+
+		expect(result.success ? [] : result.issues).toEqual([
+			{
+				path: ['steps', 0, 'elements', 1, 'constraints'],
+				code: 'forms/constraints-without-key',
+				params: { type: 'submit' },
+				message: expect.stringContaining('give it an id'),
+			},
+		]);
+	});
+
+	test('is refused inside a fieldset, and with an empty name', () => {
+		expect(
+			issuesOf(
+				{
+					$type: 'fieldSet',
+					name: 'address',
+					elements: [city, { $type: 'submission-alert', constraints: hide }],
+				},
+				{ ...city, name: '', constraints: hide },
+			),
+		).toEqual([
+			{ path: ['steps', 0, 'elements', 0, 'elements', 1, 'constraints'], code: 'forms/constraints-without-key' },
+			{ path: ['steps', 0, 'elements', 1, 'constraints'], code: 'forms/constraints-without-key' },
+		]);
+	});
+
+	test('is valid with an id or a name', () => {
+		expect(
+			issuesOf(
+				city,
+				{ $type: 'submit', id: 'send', constraints: hide },
+				{ $type: 'submit', name: 'intent', constraints: hide },
+				{ $type: 'input', name: 'street', constraints: hide },
+				{
+					$type: 'fieldSet',
+					name: 'address',
+					elements: [city, { $type: 'submission-alert', id: 'status', constraints: hide }],
+				},
+			),
+		).toEqual([]);
+	});
+});

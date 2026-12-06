@@ -6,7 +6,7 @@ import { ConstraintLogicSchema, isComparisonOperator, type ReadonlyConstraint } 
 import { containerKindOf } from '../container-kind-of.js';
 import { resolveFieldRef } from '../field-ref.js';
 import { valueJsonSchema, valueSchemaOf } from '../value-json-schema.js';
-import { usesScalarArrayItem, walkNamedElements } from '../field-scope.js';
+import { getElementId, getElementName, usesScalarArrayItem, walkNamedElements } from '../field-scope.js';
 import { getElementChildren } from '../element-children.js';
 import { isRowIndexSegment } from '../reserved-path-keys.js';
 import { codedIssue, type ConstraintSourceKind, type FormValidationIssue, type Path } from './issues.js';
@@ -251,7 +251,9 @@ interface SourceField {
  * not declare (React's `useFormField`), and the constraint then reads it; under `strict` it is an issue at the
  * constraint's `field`, with the same message, and nothing is logged. A step constraint's missing source is left to
  * the step check, which refuses it. A constraint that fails its own schema is skipped ({@link constraintSchemaIssues}
- * reports it), and kinds and value schemas are read only for the fields a constraint reads.
+ * reports it), and kinds and value schemas are read only for the fields a constraint reads. An element with constraints
+ * and neither a `name` nor an `id` is `forms/constraints-without-key`: the form keys what constraints decide by the
+ * element's path, so they would never apply.
  */
 export function constraintSourceIssues(
 	form: { readonly id: string; readonly steps: readonly RetainedStep[] },
@@ -331,13 +333,33 @@ export function constraintSourceIssues(
 			if (schema) issues.push(...valueIssues(constraint, schema, kind, at));
 		});
 	};
+	const unkeyed = ({ config, path, children }: RetainedElement, keyed: ReadonlySet<object>): void => {
+		const constraints = 'constraints' in config ? config.constraints : undefined;
+		if (Array.isArray(constraints) && constraints.length > 0 && !keyed.has(config)) {
+			const type = typeof config.$type === 'string' ? config.$type : '';
+			if (!getElementName(config) && !getElementId(config)) {
+				issues.push(
+					codedIssue(
+						[...path, 'constraints'],
+						`Element '${type}' has constraints but no name or id, so they would never apply: give it an id.`,
+						'forms/constraints-without-key',
+						{ type },
+					),
+				);
+			}
+		}
+		children.forEach((child) => unkeyed(child, keyed));
+	};
 	form.steps.forEach((step, index) => {
 		check(step.constraints, undefined, ['steps', index], true);
 		step.elements.forEach(remember);
+		const keyed = new Set<object>();
 		for (const { path, element } of walkNamedElements(configsOf(step), '', true)) {
+			keyed.add(element);
 			const at = documentPaths.get(element);
 			if (at && 'constraints' in element) check(element.constraints, path, at, false);
 		}
+		step.elements.forEach((element) => unkeyed(element, keyed));
 	});
 	return issues;
 }
