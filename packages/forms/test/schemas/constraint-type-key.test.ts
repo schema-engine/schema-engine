@@ -4,7 +4,6 @@ import { createFormEngine } from '@/engine/create-form-engine';
 import { BaseFieldSchema, ConstraintLogicSchema, StepConstraintSchema } from '@/schemas/base-field';
 import { defineInput } from '@/types';
 import { anyValue } from '../lib/any-value';
-import { inlineHoisted } from '../lib/inline-hoisted';
 
 const plan = { field: 'plan', operator: 'equals', value: 'team' } as const;
 
@@ -57,9 +56,7 @@ describe('the JSON Schema export of a constraint', () => {
 	};
 
 	const branches = () => {
-		const { $defs } = inlineHoisted(
-			createFormEngine({ elements: [field] }).generateFormConfigSchema(),
-		) as unknown as {
+		const { $defs } = createFormEngine({ elements: [field] }).generateFormConfigSchema() as unknown as {
 			$defs: {
 				'element:field': { properties: { constraints: { items: unknown } } };
 				constraint: { oneOf: JsonSchema[] };

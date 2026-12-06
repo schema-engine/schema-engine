@@ -4,7 +4,6 @@ import { createFormEngine } from '@/engine/create-form-engine';
 import { defineInput } from '@/types';
 import { ElementGridConfigSchema } from '@schema-engine/layout';
 import { anyValue } from '../lib/any-value';
-import { inlineHoisted } from './inline-hoisted';
 
 const field = defineInput({
 	value: anyValue,
@@ -40,9 +39,7 @@ interface JsonSchemaShape {
 
 /** The area patterns of the export, read where the element, form and step grids refer to their shared definitions. */
 function exported() {
-	const schema = inlineHoisted(
-		createFormEngine({ elements: [field] }).generateFormConfigSchema(),
-	) as unknown as JsonSchemaShape;
+	const schema = createFormEngine({ elements: [field] }).generateFormConfigSchema() as unknown as JsonSchemaShape;
 	const definition = (ref: string) => schema.$defs[ref.replace('#/$defs/', '')] as unknown;
 	const item = definition(
 		schema.$defs['element:field']!.properties.grid.$ref,

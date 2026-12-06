@@ -8,7 +8,7 @@ import type { StandardJSONSchemaV1 } from '../lib/standard-json-schema.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { JSONSchemaTarget } from '@schema-engine/registry';
 import * as z from 'zod/mini';
-import type { FormEngineSchemaArtifacts } from './schema-artifacts.js';
+import type { FormConfigSchemaHoist, FormEngineSchemaArtifacts } from './schema-artifacts.js';
 import {
 	safeValidateFormConfig,
 	validateElementConfig,
@@ -399,6 +399,11 @@ export class FormEngine<
 		}
 	}
 
+	/**
+	 * @remarks
+	 * Its converters write what {@link FormEngine.generateFormConfigSchema} writes for the same target, and take
+	 * `libraryOptions: { hoist: 'repeated' }` for its `hoist` option.
+	 */
 	getFormConfigStandardSchema(): StandardJSONSchemaV1 {
 		return this.schemaArtifacts.jsonSchema.formConfigStandardSchema;
 	}
@@ -438,8 +443,16 @@ export class FormEngine<
 	 *
 	 * `target` is a Standard JSON Schema name: `'draft-2020-12'` (the default), `'draft-07'`, `'draft-04'` or
 	 * `'openapi-3.0'`. Any other value throws before a schema is converted.
+	 *
+	 * The document defines each registration (`element:<type>`), the `validation-rule` union and the shared
+	 * subschemas (`grid-item`, `grid-item-breakpoint`, `grid-layout`, `grid-layout-breakpoint`, `constraint`) once. `hoist: 'repeated'` also defines every other subschema it would
+	 * write more than once, under a name of its content; see {@link FormConfigSchemaHoist}. Any other value throws.
 	 */
-	generateFormConfigSchema(options?: { target?: JSONSchemaTarget; io?: 'input' | 'output' }) {
+	generateFormConfigSchema(options?: {
+		target?: JSONSchemaTarget;
+		io?: 'input' | 'output';
+		hoist?: FormConfigSchemaHoist;
+	}) {
 		return this.schemaArtifacts.jsonSchema.generateFormConfig(options);
 	}
 

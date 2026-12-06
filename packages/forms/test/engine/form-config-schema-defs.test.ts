@@ -2,7 +2,6 @@ import { describe, expect, test } from 'vitest';
 import type { SchemaObject } from 'ajv';
 import { createFormEngine } from '@/engine/create-form-engine';
 import { CheckboxElementContract, InputElementContract, SelectElementContract } from '@/default-elements';
-import { hoistRepeatedSubschemas } from '@/lib/hoist-repeated-subschemas';
 import { compileCollectionEntry, compileDocument } from '../lib/compile-json-schema';
 
 const engine = createFormEngine({
@@ -18,6 +17,8 @@ const occurrences = (text: string, phrase: string) => text.split(phrase).length 
 
 const SHARED = ['grid-item', 'grid-item-breakpoint', 'grid-layout', 'grid-layout-breakpoint', 'constraint'];
 const TARGETS = ['draft-2020-12', 'draft-07', 'draft-04'] as const;
+/** The name `hoist: 'repeated'` gives a definition: a hint, then the hash of its content. */
+const HOISTED_NAME = /-[0-9a-z]{8}(?:-\d+)?$/;
 
 type Node = Record<string, unknown>;
 
@@ -201,7 +202,27 @@ describe('the form config JSON Schema defines the subschemas its elements share 
 	});
 });
 
-describe('the form config JSON Schema defines every subschema it repeats once', () => {
+describe('the form config JSON Schema defines nothing else by default', () => {
+	test.each(TARGETS)('so it has no definition named by its content, for %s', (target) => {
+		const document = engine.generateFormConfigSchema({ io: 'input', target }) as Node;
+		const standard = engine.getFormConfigStandardSchema()['~standard'].jsonSchema.input({ target }) as Node;
+
+		expect(Object.keys(definitionsOf(document)).filter((name) => HOISTED_NAME.test(name))).toEqual([]);
+		expect(standard).toEqual(document);
+	});
+
+	test('and refuses a hoist it does not know', () => {
+		// @ts-expect-error -- 'all' is not a hoist
+		expect(() => engine.generateFormConfigSchema({ hoist: 'all' })).toThrow(/hoist "all"/);
+		expect(() =>
+			engine
+				.getFormConfigStandardSchema()
+				['~standard'].jsonSchema.input({ target: 'draft-2020-12', libraryOptions: { hoist: true } }),
+		).toThrow(/hoist true/);
+	});
+});
+
+describe("with hoist: 'repeated', the form config JSON Schema defines every subschema it repeats once", () => {
 	const reversed = createFormEngine({
 		elements: [CheckboxElementContract, SelectElementContract, InputElementContract].map((contract) => ({
 			...contract,
@@ -210,28 +231,50 @@ describe('the form config JSON Schema defines every subschema it repeats once', 
 	});
 
 	test.each(TARGETS)('so no subschema worth a reference is written twice, for %s', (target) => {
-		const document = engine.generateFormConfigSchema({ io: 'input', target }) as Node;
+		const document = engine.generateFormConfigSchema({ io: 'input', target, hoist: 'repeated' }) as Node;
 		const repeated = [...subschemaCounts(document)].filter(([text, count]) => count > 1 && text.length > 120);
 
+		expect(Object.keys(definitionsOf(document)).filter((name) => HOISTED_NAME.test(name))).not.toEqual([]);
 		expect(repeated.map(([text]) => text.slice(0, 80))).toEqual([]);
 	});
 
-	test.each(TARGETS)(
-		'losslessly: written out again, it is the document with nothing defined once, for %s',
-		(target) => {
-			const written = inlineDefinitions(engine.generateFormConfigSchema({ io: 'input', target }) as Node);
-			const hoisted = hoistRepeatedSubschemas(structuredClone(written), target);
+	test.each(TARGETS)('as the Standard JSON Schema writes it with the same library option, for %s', (target) => {
+		const document = engine.generateFormConfigSchema({ io: 'output', target, hoist: 'repeated' }) as Node;
+		const standard = engine
+			.getFormConfigStandardSchema()
+			['~standard'].jsonSchema.output({ target, libraryOptions: { hoist: 'repeated' } }) as Node;
 
-			expect(canonical(inlineDefinitions(hoisted))).toBe(canonical(written));
-			expect(JSON.stringify(hoisted).length * 2).toBeLessThan(JSON.stringify(written).length);
+		expect(standard).toEqual(document);
+	});
+
+	test.each(TARGETS)(
+		'losslessly: written out again, it is the default document with nothing defined once, for %s',
+		(target) => {
+			const plain = engine.generateFormConfigSchema({ io: 'input', target }) as Node;
+			const hoisted = engine.generateFormConfigSchema({ io: 'input', target, hoist: 'repeated' }) as Node;
+
+			expect(canonical(inlineDefinitions(hoisted))).toBe(canonical(inlineDefinitions(plain)));
+			expect(JSON.stringify(hoisted).length).toBeLessThan(JSON.stringify(plain).length);
 		},
 	);
+
+	test.each(TARGETS)('and accepts exactly the documents the default document accepts, for %s', (target) => {
+		const plain = compileDocument(engine.generateFormConfigSchema({ io: 'input', target }) as SchemaObject, target);
+		const hoisted = compileDocument(
+			engine.generateFormConfigSchema({ io: 'input', target, hoist: 'repeated' }) as SchemaObject,
+			target,
+		);
+
+		expect(Object.values(documents).map((config) => hoisted(config))).toEqual(
+			Object.values(documents).map((config) => plain(config)),
+		);
+	});
 
 	test.each(TARGETS)(
 		'under names of their content, whatever order the elements were registered in, for %s',
 		(target) => {
-			const one = engine.generateFormConfigSchema({ io: 'input', target }) as Node;
-			const other = reversed.generateFormConfigSchema({ io: 'input', target }) as Node;
+			const one = engine.generateFormConfigSchema({ io: 'input', target, hoist: 'repeated' }) as Node;
+			const other = reversed.generateFormConfigSchema({ io: 'input', target, hoist: 'repeated' }) as Node;
 
 			expect(Object.keys(definitionsOf(other)).toSorted()).toEqual(Object.keys(definitionsOf(one)).toSorted());
 			for (const [name, definition] of Object.entries(definitionsOf(one))) {
