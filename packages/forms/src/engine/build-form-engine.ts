@@ -50,7 +50,7 @@ import { createDefaultValidationRegistry, type ValidationRegistry } from '../sch
  * @throws {RegistryError} Code `'invalid-child-paths'` for `childPaths` forms does not read (on a static element, more
  * than one path, a key other than `elements`, no `list: true`) and for `containerKind` without `childPaths`, and code
  * `'invalid-declaration'` for a registration that states no `kind`, an input that declares neither `value` nor
- * `childPaths`, and a container that declares a `value`
+ * `childPaths`, a container that declares a `value`, and a container or static element that sets `falseIsUnanswered`
  *
  * @remarks
  * `defineInput` and `defineStatic` set `kind`, which is what says whether an element holds a value: its metadata is for display and is never read here.
@@ -74,6 +74,16 @@ function assertElementDeclarations(registration: ElementRegistrationConstraint):
 		throw invalid(
 			'invalid-declaration',
 			`Element '${$type}' states no kind. Build it with \`defineInput\` or \`defineStatic\`, or set \`kind: 'input'\` (it holds a value or children) or \`kind: 'static'\` (display only) on a registration written by hand.`,
+		);
+	}
+	if (
+		'falseIsUnanswered' in registration &&
+		registration.falseIsUnanswered !== undefined &&
+		(registration.kind === 'static' || childPaths !== undefined)
+	) {
+		throw invalid(
+			'invalid-declaration',
+			`Element '${$type}' sets falseIsUnanswered but holds no value of its own. Only an input that declares \`value\` answers \`required\`, so drop falseIsUnanswered.`,
 		);
 	}
 	if (registration.kind === 'static') {

@@ -1076,8 +1076,57 @@ describe('required on a boolean and the bounds of a list', () => {
 		expect(issuesOf({ consent: false, newsletter: false, smoker: false })).toEqual([['consent']]);
 		expect(issuesOf({ consent: true, newsletter: false, smoker: false })).toEqual([]);
 		expect(json.properties.consent).toMatchObject({ allOf: [{ type: 'boolean' }, { not: { const: false } }] });
-		expect(JSON.stringify(json.properties.newsletter)).not.toContain('"not"');
-		expect(JSON.stringify(json.properties.smoker)).not.toContain('"not"');
+		expect(json.properties.newsletter).toEqual({ anyOf: [{ type: 'boolean' }, { const: '' }, { const: null }] });
+		expect(json.properties.smoker).toEqual({ type: 'boolean' });
+	});
+
+	test('the partial submission schema keeps an unticked default of a required checkbox', () => {
+		const config = engine.validateForm({
+			id: 'f',
+			steps: [
+				{
+					id: 's',
+					title: 'S',
+					elements: [{ $type: 'checkbox', name: 'consent', rules: [{ $type: 'required' }] }],
+				},
+			],
+		});
+		const partial = engine.submissionSchema(config).partial['~standard'].validate({ consent: false }) as {
+			issues?: unknown[];
+		};
+
+		expect(partial.issues).toBeUndefined();
+	});
+
+	test('a required checkbox in a list row still fails unticked after its config went through JSON', async () => {
+		const authored = engine.validateForm({
+			id: 'f',
+			steps: [
+				{
+					id: 's',
+					title: 'S',
+					elements: [
+						{
+							$type: 'arrayElements',
+							name: 'terms',
+							elements: [
+								{ $type: 'checkbox', name: 'accepted', rules: [{ $type: 'required' }] },
+								{ $type: 'input', name: 'note' },
+							],
+						},
+					],
+				},
+			],
+		});
+		const config = engine.validateForm(JSON.parse(JSON.stringify(authored)));
+		const store = createFormStateContainer({
+			config,
+			registry: engine.validations,
+			defaults: { terms: [{ accepted: false, note: '' }] },
+		});
+
+		expect((await store.submit()).outcome).toBe('invalid');
+		expect(Object.keys(store.getSnapshot().errors)).toEqual(['terms.0.accepted']);
 	});
 
 	test('a list below its minItems, or above its maxItems, fails to submit with the issue at the list', async () => {

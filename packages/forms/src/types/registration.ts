@@ -73,7 +73,7 @@ export type InputRegistration<
 	 * @remarks
 	 * Set on the default `checkbox` and `switch`: HTML reports a required checkbox `valueMissing` until it is ticked.
 	 * Leave it out where `false` is an answer, such as a yes or no input with boolean values, so `required` accepts it.
-	 * The submission schema refuses `false` for a required field of such an element too. Only an input that declares
+	 * The submission schema refuses `false` too where the field's key is required in it. Only an input that declares
 	 * `value` can set it.
 	 */
 	falseIsUnanswered?: boolean;

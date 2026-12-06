@@ -220,7 +220,7 @@ function parse(node: Node, value: unknown, path: readonly Key[], partial: boolea
 		case 'leaf': {
 			if ((partial || !node.required) && isUnset(value)) return value;
 			if (!partial && node.refusesFalse && value === false) {
-				issues.push({ message: 'Expected true', path });
+				issues.push({ message: 'Expected an answer other than false', path });
 				return value;
 			}
 			let result: StandardSchemaV1.Result<unknown>;

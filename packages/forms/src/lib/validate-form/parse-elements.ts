@@ -416,7 +416,9 @@ export function parseElementList(
 }
 
 /** Whether an element registration declares the value its element holds: only an input can, and a container does not. */
-const declaresValue = (registration: AnyElementRegistration | undefined): boolean =>
+const declaresValue = (
+	registration: AnyElementRegistration | undefined,
+): registration is Extract<AnyElementRegistration, { kind: 'input' }> =>
 	registration?.kind === 'input' && typeof registration.value === 'function';
 
 export function brandElementTree(
@@ -435,6 +437,6 @@ export function brandElementTree(
 		next as unknown as ElementConfig,
 		containerKindOf(registration),
 		declaresValue(registration),
-		registration?.kind === 'input' && declaresValue(registration) && registration.falseIsUnanswered === true,
+		declaresValue(registration) && registration.falseIsUnanswered === true,
 	);
 }
