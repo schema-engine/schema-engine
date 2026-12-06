@@ -54,6 +54,8 @@ export type ConstraintSourceKind = 'rows' | 'list' | 'text' | 'boolean' | 'scala
  * - `forms/constraint-value`: the source field can never hold the value, so the constraint never matches. `value` is
  *   the item that fails for `in`, `not_in`, `contains_any` and `contains_all`, else the constraint's value.
  * - `forms/constraint-text-value`: `contains` or `not_contains` on a text field with a value that is not text.
+ * - `forms/constraints-without-key`: an element with `constraints` but neither a `name` nor an `id`, by which the form
+ *   keys what they decide, so they would never apply. `type` is the element's `$type`.
  * - `forms/contradictory-bounds`: a lower bound above its upper one, as `lowerKey` (`min`, `minLength`, ...) and its
  *   `upperKey`.
  * - `forms/no-child-path`: `elements` on an element that declares no child path.
@@ -106,6 +108,7 @@ export interface FormConfigIssueParams {
 	'forms/constraint-kind': { field: string; operator: string; kind: ConstraintSourceKind; use: string[] };
 	'forms/constraint-value': { field: string; operator: string; value: unknown };
 	'forms/constraint-text-value': { field: string; operator: string; value: unknown };
+	'forms/constraints-without-key': { type: string };
 	'forms/contradictory-bounds': { type: string; lowerKey: string; lower: number; upperKey: string; upper: number };
 	'forms/no-child-path': { type: string };
 	'forms/unknown-element-key': { type: string; key: string };

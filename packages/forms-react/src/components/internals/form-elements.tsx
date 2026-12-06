@@ -36,6 +36,7 @@ export function FormElements({ elements, className, style, namePrefix, nameStrat
 					key={composeElementKey(element, index, scope)}
 					config={element}
 					name={composeFieldName(element, scope)}
+					scopePath={namePrefix}
 					id={composeFieldId(element, scope)}
 					instanceId={instanceId}
 					className={className}

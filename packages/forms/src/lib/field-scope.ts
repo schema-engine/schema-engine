@@ -59,6 +59,20 @@ export function composeFieldName(element: object, scope?: FieldScope): string | 
 	return prefix ? `${prefix}.${childName}` : childName;
 }
 
+/**
+ * The path the form's participation keys a rendered element by: its rendered `name`, else its own `name`, else its
+ * `id` under the enclosing path, else the enclosing path.
+ *
+ * @remarks
+ * It follows `walkNamedElements` with `fallbackToId`, which the participation walk uses, so a static element without a
+ * name still follows its constraints through its `id`. One with neither reads the state of the path around it, `''`
+ * at the top, where no entry hides or disables it.
+ */
+export function composeParticipationPath(element: object, name: string | undefined, enclosing: string | undefined) {
+	const id = getElementId(element);
+	return name ?? getElementName(element) ?? (id ? (enclosing ? `${enclosing}.${id}` : id) : (enclosing ?? ''));
+}
+
 export function composeFieldId(element: object, scope?: FieldScope): string | undefined {
 	const childId = getElementId(element);
 	if (!childId) return undefined;

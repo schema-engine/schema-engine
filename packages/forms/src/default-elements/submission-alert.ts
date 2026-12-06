@@ -1,5 +1,5 @@
 import * as z from 'zod/mini';
-import { BaseFieldSchema } from '../schemas/base-field.js';
+import { BaseStaticSchema } from '../schemas/base-field.js';
 import { defineStaticContract } from './define-contract.js';
 
 export const SubmissionAlertExtensionSchema = z.object({
@@ -23,7 +23,7 @@ export const SubmissionAlertExtensionSchema = z.object({
 	submittingMessage: z.optional(z.string()),
 });
 
-export const SubmissionAlertConfigSchema = z.extend(BaseFieldSchema, {
+export const SubmissionAlertConfigSchema = z.extend(BaseStaticSchema, {
 	$type: z.literal('submission-alert'),
 	...SubmissionAlertExtensionSchema.shape,
 });
