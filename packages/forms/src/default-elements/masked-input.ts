@@ -2,7 +2,7 @@ import * as z from 'zod/mini';
 import { BaseFieldSchema } from '../schemas/base-field.js';
 import { defineInputContract } from './define-contract.js';
 import { refinementParams } from '../lib/validate-form/issues.js';
-import { maskDefinitionProblem, maskPatternProblem } from './mask-pattern.js';
+import { fitsMask, maskDefinitionProblem, maskPatternProblem } from './mask-pattern.js';
 
 export const MaskedInputFieldExtensionSchema = z.object({
 	mask: z
@@ -75,10 +75,26 @@ export const maskedInputFieldExample: MaskedInputFieldConfig = {
 
 /**
  * The value a masked field writes: text, the masked display or, with `unmask`, the slot characters without the
- * separators.
+ * separators, complete for its `mask` ({@link fitsMask}).
+ *
+ * @remarks
+ * A value that leaves a slot empty, or does not fit the mask, is refused with the issue `{ message, params: { mask } }`,
+ * so the same schema refuses it on the field and in the submission schema a server parses with.
  */
-export const maskedInputFieldValue = (_config?: Pick<MaskedInputFieldConfig, 'unmask'>): z.ZodMiniType<string> =>
-	z.string();
+export const maskedInputFieldValue = (
+	config: Pick<MaskedInputFieldConfig, 'mask' | 'definitions' | 'unmask'>,
+): z.ZodMiniType<string> =>
+	z.string().check(
+		z.superRefine((value, ctx) => {
+			if (fitsMask(value, config)) return;
+			ctx.addIssue({
+				code: 'custom',
+				input: value,
+				message: `Enter the whole value, in the format ${config.mask}`,
+				params: { mask: config.mask },
+			});
+		}),
+	);
 
 /** The contract of the `masked-input` element: what every renderer of it agrees on. */
 export const MaskedInputElementContract = defineInputContract({

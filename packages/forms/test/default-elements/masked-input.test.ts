@@ -1,5 +1,12 @@
+import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { describe, expect, test } from 'vitest';
-import { MaskedInputFieldSchema, maskedInputFieldExample } from '../../src/default-elements';
+import { createFormEngine } from '../../src/engine/create-form-engine';
+import {
+	MaskedInputElementContract,
+	MaskedInputFieldSchema,
+	maskedInputFieldExample,
+	maskedInputFieldValue,
+} from '../../src/default-elements';
 import { maskedInputBehaviour } from './masked-input-behaviour';
 
 const field = (extra: Record<string, unknown>) => ({ $type: 'masked-input', id: 'm', name: 'm', ...extra });
@@ -132,5 +139,37 @@ describe('the masked-input contract', () => {
 		}
 		const names = maskedInputBehaviour.map((behaviour) => behaviour.name);
 		expect(new Set(names).size).toBe(names.length);
+	});
+
+	test('the value declaration reads the display and the unmasked value of every behaviour case alike', () => {
+		for (const { name, mask, definitions, shown, unmasked } of maskedInputBehaviour) {
+			const masked = maskedInputFieldValue({ mask, definitions })['~standard'].validate(shown);
+			const slots = maskedInputFieldValue({ mask, definitions, unmask: true })['~standard'].validate(unmasked);
+			expect('issues' in masked && masked.issues !== undefined, name).toBe(
+				'issues' in slots && slots.issues !== undefined,
+			);
+		}
+	});
+});
+
+describe('the masked-input value on the server', () => {
+	const engine = createFormEngine({ elements: [{ ...MaskedInputElementContract, render: () => null }] });
+	const config = engine.validateForm({
+		id: 'pay',
+		steps: [{ id: 'main', title: 'Main', elements: [field({ name: 'card', mask: '0000 0000' })] }],
+	});
+	const validate = (values: Record<string, unknown>) =>
+		engine.submissionSchema(config)['~standard'].validate(values) as StandardSchemaV1.Result<unknown>;
+
+	test('submissionSchema refuses a value that does not fill the mask, at its field', () => {
+		expect(validate({ card: '1234 56' }).issues).toMatchObject([
+			{ path: ['card'], message: expect.stringContaining('0000 0000') },
+		]);
+		expect(validate({ card: '1234 567x' }).issues).toMatchObject([{ path: ['card'] }]);
+	});
+
+	test('submissionSchema accepts a complete value, and an optional field left empty', () => {
+		expect(validate({ card: '1234 5678' })).toEqual({ value: { card: '1234 5678' } });
+		expect(validate({ card: '' }).issues).toBeUndefined();
 	});
 });

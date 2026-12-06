@@ -77,3 +77,42 @@ export function maskDefinitionProblem(
 	}
 	return undefined;
 }
+
+const BUILT_IN_SLOT_TESTS: Readonly<Record<string, RegExp>> = { '0': /\d/, a: /\p{L}/u, '*': /[^]/u };
+
+/**
+ * Whether a `masked-input` value is complete: every slot of `mask` holds a character that fits it, and, unless
+ * `unmask`, every separator stands in its place.
+ *
+ * @remarks
+ * The value is what the control writes: the display, or with `unmask` the slot characters alone. `0` is a digit, `a` a
+ * letter, `*` any character and a `definitions` key its regular expression, as the masked input reads them. Characters
+ * are counted whole, so an astral character fills one slot.
+ */
+export function fitsMask(
+	value: string,
+	{
+		mask,
+		definitions = {},
+		unmask = false,
+	}: { mask: string; definitions?: Record<string, string>; unmask?: boolean },
+): boolean {
+	const pattern: (string | RegExp)[] = [];
+	const characters = Array.from(mask);
+	for (let index = 0; index < characters.length; index += 1) {
+		const char = characters[index]!;
+		if (char === '\\' && index + 1 < characters.length) {
+			index += 1;
+			pattern.push(characters[index]!);
+			continue;
+		}
+		const source = char.length === 1 && Object.hasOwn(definitions, char) ? definitions[char] : undefined;
+		pattern.push(source === undefined ? (BUILT_IN_SLOT_TESTS[char] ?? char) : new RegExp(source));
+	}
+	const expected = unmask ? pattern.filter((token) => token instanceof RegExp) : pattern;
+	const given = Array.from(value);
+	return (
+		given.length === expected.length &&
+		expected.every((token, index) => (token instanceof RegExp ? token.test(given[index]!) : token === given[index]))
+	);
+}
