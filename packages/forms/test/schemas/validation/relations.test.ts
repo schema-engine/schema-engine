@@ -108,7 +108,7 @@ describe('relate assertions', () => {
 		expect(await check(rule, '', { phone: '', email: '' })).toBe(false);
 	});
 
-	test('emptiness treats empty arrays as empty and false or zero as filled', async () => {
+	test('emptiness treats empty arrays and empty plain objects as empty and false or zero as filled', async () => {
 		const rule: RelateRule = {
 			...BASE,
 			$type: 'relate',
@@ -120,6 +120,8 @@ describe('relate assertions', () => {
 		expect(await check(rule, '', { phone: [], email: null })).toBe(false);
 		expect(await check(rule, '', { phone: false, email: null })).toBe(true);
 		expect(await check(rule, '', { phone: 0, email: null })).toBe(true);
+		expect(await check(rule, '', { phone: {}, email: null })).toBe(false);
+		expect(await check(rule, '', { phone: { en: 'x' }, email: null })).toBe(true);
 	});
 
 	test('exactlyOne rejects both filled and neither filled', async () => {

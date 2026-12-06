@@ -554,6 +554,35 @@ describe('engine.submissionSchema', () => {
 	});
 });
 
+describe('the empty values of an optional leaf', () => {
+	const copy = leaf(
+		'copy',
+		z.record(z.string(), z.string()).check(z.refine((value) => Object.keys(value).length > 0)),
+	);
+	const empties = createFormEngine({ elements: [copy, text] });
+	const config = empties.validateForm({
+		id: 'f',
+		steps: [
+			{
+				id: 's',
+				title: 'S',
+				elements: [
+					{ $type: 'copy', name: 'copy' },
+					{ $type: 'text', name: 'note' },
+				],
+			},
+		],
+	});
+	const issuesOf = (value: unknown) =>
+		empties.submissionSchema(config)['~standard'].validate(value) as { issues?: StandardSchemaV1.Issue[] };
+
+	test("skip the value schema for '' and null only: an empty object is a value its schema decides", () => {
+		expect(issuesOf({ copy: '', note: null }).issues).toBeUndefined();
+		expect(issuesOf({ copy: {} }).issues?.map(issuePath)).toEqual(['copy']);
+		expect(issuesOf({ note: {} }).issues?.map(issuePath)).toEqual(['note']);
+	});
+});
+
 describe('the value of a choice field', () => {
 	const options = createFormEngine({
 		elements: [

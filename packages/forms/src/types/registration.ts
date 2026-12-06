@@ -88,7 +88,11 @@ export type DerivedRules<TConfig = never> = (config: TConfig) => readonly Derive
  * @remarks
  * A function of the configuration so the check can be exact: a select's `options` become an enum (an array of it
  * with `multiple`) and a rating's `max` a bound. The schema describes the value of a field that was written; that
- * a field may be absent, or empty, is the form's business (see `FormEngine.submissionSchema`). Any Standard
+ * a field may be absent, or empty, is the form's business (see `FormEngine.submissionSchema`): an empty string or
+ * `null` is not set, so the schema does not run on it unless the field is required (a `required` rule, no
+ * `constraints` or `disabled` on it or a container around it, and no `constraints` on its step), since an optional field left empty must still submit. A
+ * schema such as `z.string().check(z.minLength(1))` therefore refuses `''` only on a required field; to ask for a
+ * value, add the `required` rule. An empty list or object is a value, which the schema checks. Any Standard
  * Schema works; a JSON Schema of the submission is exported only where these schemas can produce one.
  */
 export type ValueDeclaration<TConfig = never, TValue extends StandardSchemaV1 = StandardSchemaV1> = (

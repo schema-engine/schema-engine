@@ -112,6 +112,16 @@ describe('Validation', () => {
 			expect(parse(ValidationPresets.number.required(), 0).success).toBe(true);
 		});
 
+		test('required rejects an empty plain object, and accepts a filled one, a Date and a class instance', () => {
+			const required = { $type: 'required' };
+
+			expect(parse(required, {}).success).toBe(false);
+			expect(parse(required, Object.create(null)).success).toBe(false);
+			expect(parse(required, { en: 'x' }).success).toBe(true);
+			expect(parse(required, new Date(0)).success).toBe(true);
+			expect(parse(required, new (class Empty {})()).success).toBe(true);
+		});
+
 		test('email, URL, UUID, CIDR, phone, and datetime options affect their schemas', () => {
 			expect(parse({ $type: 'email', pattern: '^x@y\\.com$' }, 'a@b.co').success).toBe(false);
 			expect(parse({ $type: 'email', pattern: '^x@y\\.com$' }, 'x@y.com').success).toBe(true);
