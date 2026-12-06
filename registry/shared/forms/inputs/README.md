@@ -231,7 +231,7 @@ when a chips-based multi-selection is needed.
 	name: 'fieldName',
 	label: 'Enter Code',
 	length: 6,
-	pattern: 'numeric', // numeric, alphanumeric
+	allowedCharacters: 'numeric', // numeric, alphanumeric
 	incompleteMessage: 'Enter all 6 characters', // optional fallback text; a formatIssue words ruleId 'complete-code' first
 }
 ```
@@ -243,7 +243,7 @@ The element derives the rule `{ $type: 'minLength', id: 'complete-code', value: 
 All Base UI form input elements:
 
 - ✅ Integrate seamlessly with form engine validation and state management
-- ✅ Support standard field properties (name, label, description, disabled, readonly, etc.)
+- ✅ Support standard field properties (name, label, description, disabled, readOnly, etc.)
 - ✅ Include proper error handling and display
 - ✅ Support custom event handlers (onChange, onBlur, onFocus)
 - ✅ Fully typed with TypeScript and Zod schemas

@@ -89,7 +89,7 @@ export interface FormFieldStatus {
  */
 export type FormFieldConfig = Pick<
 	ElementConfig,
-	'name' | 'id' | 'disabled' | 'readonly' | 'htmlAttributes' | 'grid' | 'style' | 'constraints'
+	'name' | 'id' | 'disabled' | 'readOnly' | 'htmlAttributes' | 'grid' | 'style' | 'constraints'
 > &
 	RequiredFlagSource;
 

@@ -4,7 +4,6 @@ import { defineInputContract } from './define-contract.js';
 
 export const SwitchFieldExtensionSchema = z.object({
 	autoFocus: z.optional(z.boolean()),
-	size: z.optional(z.enum(['sm', 'md', 'lg'])),
 });
 
 export const SwitchFieldConfigSchema = z.extend(BaseFieldSchema, {

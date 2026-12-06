@@ -7,7 +7,10 @@ import { defineInputContract } from './define-contract.js';
 export const InputOTPFieldExtensionSchema = z.object({
 	length: z.optional(z._default(z.int().check(z.positive()), 6)),
 	autoFocus: z.optional(z.boolean()),
-	pattern: z.optional(z._default(z.enum(['numeric', 'alphanumeric']), 'numeric')),
+	/**
+	 * @remarks Not `pattern`, which in the DOM is a regular expression: this picks the characters a slot accepts.
+	 */
+	allowedCharacters: z.optional(z._default(z.enum(['numeric', 'alphanumeric']), 'numeric')),
 	disabled: z.optional(z.boolean()),
 	incompleteMessage: z.optional(z.string()),
 });

@@ -4,9 +4,7 @@ import { defineInputContract } from './define-contract.js';
 
 export const CheckboxFieldExtensionSchema = z.object({
 	autoFocus: z.optional(z.boolean()),
-	checked: z.optional(z.boolean()),
 	indeterminate: z.optional(z.boolean()),
-	form: z.optional(z.string()),
 });
 
 export const CheckboxFieldConfigSchema = z.extend(BaseFieldSchema, {

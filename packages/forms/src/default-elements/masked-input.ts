@@ -25,8 +25,7 @@ export const MaskedInputFieldExtensionSchema = z.object({
  * @remarks
  * `mask` is a fixed-width pattern (see `maskPatternProblem`): slots and plain separators only, so every renderer
  * reads an accepted pattern alike. For a phone number use `phone-input`; for a value of varying length, such as an
- * IBAN, use `input` with validation. The schema is not strict: a document that still sets the removed `lazy`,
- * `overwrite` or `placeholderChar` parses, and the key is ignored.
+ * IBAN, use `input` with validation.
  */
 export const MaskedInputFieldSchema = z
 	.extend(BaseFieldSchema, {
