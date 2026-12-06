@@ -1,11 +1,14 @@
 import { StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { act } from '@testing-library/react';
-import { afterEach, expect, test } from 'vitest';
+import { createPortal } from 'react-dom';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { createFormEngine } from '@schema-engine/forms';
 import { FormRenderer } from '@/components/internals/form-renderer';
 import { InputElementRegistration } from '@/components/schema-engine/forms/inputs/form-input.registration';
 import { useFormStateContext, type FormStateContextValue } from '@/hooks/form-state/context';
+import { useFormField } from '@/hooks/form-state';
+import { ContainerHarness, createTestContainer } from '../utils/container-harness';
 
 const engine = createFormEngine({ elements: [InputElementRegistration] });
 const config = engine.validateForm({
@@ -14,7 +17,12 @@ const config = engine.validateForm({
 });
 
 const frames: HTMLIFrameElement[] = [];
-afterEach(() => frames.splice(0).forEach((frame) => frame.remove()));
+const roots: Root[] = [];
+const hosts: HTMLElement[] = [];
+afterEach(async () => {
+	await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+	[...frames.splice(0), ...hosts.splice(0)].forEach((element) => element.remove());
+});
 
 /**
  * Renders the form with the document of a frame as the React root, as `hydrateRoot(document, ...)` does, so React
@@ -64,3 +72,68 @@ test.each([false, true])(
 		expect(heard).toEqual(['focus name']);
 	},
 );
+
+/** A field of two controls under one root that holds its `focusProps`. */
+function Pair() {
+	const { focusProps, fieldProps } = useFormField({ $type: 'input', name: 'name', id: 'name' }, { controlled: true });
+	return (
+		<fieldset {...focusProps}>
+			<input aria-label="First" {...fieldProps} />
+			<input aria-label="Second" />
+		</fieldset>
+	);
+}
+
+/** Renders the form from this document into a frame's body through a portal, so its nodes are of the frame's realm. */
+async function mountInFrame() {
+	const frame = document.createElement('iframe');
+	document.body.append(frame);
+	frames.push(frame);
+	const frameDocument = frame.contentDocument;
+	if (!frameDocument) throw new Error('The frame has no document.');
+	const container = createTestContainer({
+		defaults: { name: '' },
+		elements: [{ $type: 'input', name: 'name', id: 'name' }],
+	});
+	const blur = vi.spyOn(container, 'blur');
+	const host = document.createElement('div');
+	document.body.append(host);
+	hosts.push(host);
+	await act(async () => {
+		const root = createRoot(host);
+		roots.push(root);
+		root.render(
+			createPortal(
+				<ContainerHarness container={container} ownerDocument={frameDocument}>
+					<Pair />
+				</ContainerHarness>,
+				frameDocument.body,
+			),
+		);
+	});
+	const [first, second] = Array.from(frameDocument.querySelectorAll('input'));
+	if (!first || !second) throw new Error('The form did not mount.');
+	return { container, blur, first, second };
+}
+
+describe("a form portaled into a frame, whose nodes are of the frame's realm", () => {
+	test('moving between two controls of a field is not a blur', async () => {
+		const { container, blur, first, second } = await mountInFrame();
+		first.focus();
+
+		second.focus();
+
+		expect(blur).not.toHaveBeenCalled();
+		expect(container.getFocusedPath()).toBe('name');
+	});
+
+	test('a window or tab focus loss is not a leave', async () => {
+		const { container, blur, first } = await mountInFrame();
+		first.focus();
+
+		first.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: null }));
+
+		expect(blur).not.toHaveBeenCalled();
+		expect(container.getFocusedPath()).toBe('name');
+	});
+});

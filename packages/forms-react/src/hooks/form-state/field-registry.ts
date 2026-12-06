@@ -1,4 +1,9 @@
-import { selectValue, type FormStateContainer, type FormStateSnapshot } from '@schema-engine/forms/state-container';
+import {
+	selectValue,
+	type FormFieldSource,
+	type FormStateContainer,
+	type FormStateSnapshot,
+} from '@schema-engine/forms/state-container';
 import { loggableError, logger } from '../../lib/logger.js';
 import {
 	controlMatches,
@@ -234,17 +239,32 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 	let visit: Visit | undefined;
 	let dropped: FieldVisitListener | undefined;
 	let settling: { readonly listener: FieldVisitListener } | undefined;
-	let claimed: { readonly path: string; readonly event: Event; readonly listener: FieldVisitListener } | undefined;
+	/**
+	 * The focus a field claimed last.
+	 *
+	 * @remarks `target` is the element focus went to, as the field heard it: once the event is over, its own target is the shadow host when the element is in a shadow root. `source` is taken while the event is dispatched, the one time the registry knows whether it is moving focus itself, since a focus the form only settles when it mounts is entered after that.
+	 */
+	let claimed:
+		| {
+				readonly path: string;
+				readonly event: Event;
+				readonly listener: FieldVisitListener;
+				readonly target: EventTarget | null;
+				readonly source: FormFieldSource;
+		  }
+		| undefined;
 	let listening: Document | undefined;
 	/** The press in progress, and the visit whose leave waits for it to settle. */
 	let press: { readonly path: readonly EventTarget[]; readonly label: HTMLLabelElement | undefined } | undefined;
 	let held: Visit | undefined;
 	let clickTimer: ReturnType<typeof setTimeout> | undefined;
-	/** The shadow roots a focus was claimed in, which hear the `focusin` of a move inside them that never reaches the document. */
+	/** The shadow roots a control registered or a focus was claimed in, which hear the `focusin` of a move inside them that never reaches the document. */
 	const shadowRoots = new Set<ShadowRoot>();
 	let settled: Event | undefined;
 	let unsubscribe: (() => void) | undefined;
 	let lastRowIds = container.getSnapshot().rowIds;
+	/** The fields that are mounted now, by the object that is each one's identity. */
+	const mounted = new Set<FieldVisitListener>();
 
 	const current = (path: string): Registration | undefined => controls.get(path)?.at(-1);
 	const within = (path: string): Registration[] =>
@@ -288,22 +308,29 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 	/**
 	 * Ends the visit: reports the validity of the field's controls, then that focus left it, and tells the application.
 	 *
-	 * @remarks The controls are the row's by `identity`, not those registered at the path: until React commits a row operation, the path the row moved to still holds the controls of the row that was there.
+	 * @remarks
+	 * The controls are the row's by `identity`, not those registered at the path: until React commits a row operation, the path the row moved to still holds the controls of the row that was there.
+	 * A field that is no longer mounted, as when another field takes focus in the commit that removed it, is left as `leaveRemoved` leaves it: what its last native control said stays with the visit and is reported around the blur, and its application is not told, since the field is gone with its handlers.
 	 */
 	const leave = (leaving: Visit): void => {
 		if (visit === leaving) {
 			followRow(leaving);
 			visit = undefined;
 		}
-		const { path, listener, identity } = leaving;
-		reportNative(
-			path,
-			Array.from(controls.values()).flatMap((registrations) =>
-				registrations.filter((registration) => registration.identity === identity),
-			),
-		);
+		const { path, listener, identity, left } = leaving;
+		const gone = !mounted.has(listener);
+		if (gone && left) container.reportNative({ [path]: left });
+		else {
+			reportNative(
+				path,
+				Array.from(controls.values()).flatMap((registrations) =>
+					registrations.filter((registration) => registration.identity === identity),
+				),
+			);
+		}
 		container.blur(path);
-		listener.onBlur();
+		if (!gone) listener.onBlur();
+		else if (left) container.reportNative({ [path]: null });
 	};
 
 	/** Whether the visit is in the field at `path`, by the row the field is in: a row operation gives the old path of the visit's row to another row. */
@@ -347,7 +374,7 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 	 * A field whose row is gone is not entered: its input can still hold focus until React commits the removal, and the container refuses a path with no row.
 	 * A `recovered` visit is one the container already has, as when the form's effects run twice and the first run entered the field, so the application is not told of it again.
 	 */
-	const enter = (path: string, listener: FieldVisitListener, recovered = false): void => {
+	const enter = (path: string, listener: FieldVisitListener, source: FormFieldSource, recovered = false): void => {
 		if (!hasRows(path)) return;
 		dropped = undefined;
 		const entered = newVisit(path, listener, true);
@@ -356,7 +383,7 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 			entered.confirmed = true;
 			return;
 		}
-		container.focus(path, { source: moving ? 'program' : 'user' });
+		container.focus(path, { source });
 		entered.confirmed = container.getFocusedPath() !== undefined;
 		listener.onFocus();
 	};
@@ -379,19 +406,20 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 	 * Enters the field that holds focus now, if one does.
 	 *
 	 * @remarks
-	 * A focus React handled while it committed has been claimed by its field already, through the `focusProps` root that contains the element, which is the field whatever controls it registered. A focus that happened before React did anything, as the browser's own `autofocus` of server-rendered HTML does, made no event to hear, so the field is the one whose registered control holds it.
+	 * A focus React handled while it committed has been claimed by its field already, through the `focusProps` root that contains the element, which is the field whatever controls it registered, and by whoever moved it, as a component's mount effect that calls `setFocus`. A focus that happened before React did anything, as the browser's own `autofocus` of server-rendered HTML does, made no event to hear, so the field is the one whose registered control holds it. The focused element is looked up through every open shadow root, since the document reports the host.
 	 */
 	const enterFocusedField = (document: Document): void => {
-		const active = document.activeElement;
+		let active = document.activeElement;
+		while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
 		if (visit || !active || active === document.body) return;
-		if (claimed?.event.target === active) return enter(claimed.path, claimed.listener, true);
+		if (claimed?.target === active) return enter(claimed.path, claimed.listener, claimed.source, true);
 		const holders = Array.from(controls.entries()).flatMap(([path, registrations]) =>
 			registrations
 				.filter(({ element }) => element.contains(active))
 				.map(({ element, listener }) => ({ path, element, listener })),
 		);
 		const holder = holders.find(({ element }) => element === active) ?? holders[0];
-		if (holder) enter(holder.path, holder.listener, true);
+		if (holder) enter(holder.path, holder.listener, 'user', true);
 	};
 
 	/**
@@ -416,7 +444,21 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 		} finally {
 			settling = undefined;
 		}
-		if (claim && !visit?.entered && isActive(event.target)) enter(claim.path, claim.listener);
+		if (claim && !visit?.entered && isActive(event.target)) enter(claim.path, claim.listener, claim.source);
+	};
+
+	/**
+	 * Listens to the shadow root `node` is in, and to each one around it, while the registry listens to a document.
+	 *
+	 * @remarks A root a control registered in is heard before any focus inside it, since a listener added during the dispatch of an event on that root is not run for it: the first move inside the root, from an element that is no field's, would otherwise reach neither it nor the document. React handles the event first, on its root or portal container, which is that root or inside it.
+	 */
+	const listenIn = (node: Node): void => {
+		if (!listening) return;
+		for (let root = node.getRootNode(); isShadowRoot(root); root = root.host.getRootNode()) {
+			if (shadowRoots.has(root)) continue;
+			shadowRoots.add(root);
+			root.addEventListener('focusin', settleFocus);
+		}
 	};
 
 	/** Stops every listener of the document the registry was mounted on, and forgets its shadow roots and the press in progress. */
@@ -481,9 +523,6 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 		if (waiting && visit === waiting) leave(waiting);
 	};
 
-	/** The fields that are mounted now, by the object that is each one's identity. */
-	const mounted = new Set<FieldVisitListener>();
-
 	/**
 	 * Tells the container that the field of the visit is gone, when the field is no longer mounted.
 	 *
@@ -506,11 +545,16 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 		if (left) container.reportNative({ [focused]: null });
 	};
 
-	/** Follows the field to the path it reports, when it is the one the visit is in. */
-	const follow = (path: string, listener: FieldVisitListener): void => {
-		if (visit?.listener !== listener) return;
-		visit.path = path;
-		visit.identity = identityOf(path);
+	/**
+	 * The path of the field `listener` identifies: the one it reports, or the one its row has now when it is the field the visit is in.
+	 *
+	 * @remarks A row operation gives the field's row a new path before React renders the field with it, so a field that reports a path whose row is not the visit's still names its old row, which may be another row's now; the visit then follows its row to the path the container has it at.
+	 */
+	const follow = (path: string, listener: FieldVisitListener): string => {
+		if (visit?.listener !== listener) return path;
+		if (identityOf(path) === visit.identity) visit.path = path;
+		else followRow(visit);
+		return visit.path;
 	};
 
 	const writeBack = (): void => {
@@ -548,6 +592,7 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 			document.addEventListener('click', pressClicked, true);
 			document.addEventListener('keydown', settlePress, true);
 			document.defaultView?.addEventListener('blur', settlePress);
+			controls.forEach((registrations) => registrations.forEach(({ element }) => listenIn(element)));
 			enterFocusedField(document);
 			return () => {
 				if (listening !== document) return;
@@ -571,6 +616,7 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 				lastRowIds = container.getSnapshot().rowIds;
 				unsubscribe = container.subscribe(writeBack);
 			}
+			listenIn(element);
 			if (visit?.listener === listener) visit.left = undefined;
 			if (binding.mode === 'uncontrolled' && isNativeControl(element)) settle(path, element, binding.rendered);
 			reportNative(path);
@@ -595,24 +641,19 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 			reportNative(path);
 		},
 		claim(path, event, listener) {
-			follow(path, listener);
-			claimed = { path, event, listener };
-			for (const node of listening ? event.composedPath() : []) {
-				if (isShadowRoot(node) && !shadowRoots.has(node)) {
-					shadowRoots.add(node);
-					node.addEventListener('focusin', settleFocus);
-				}
-			}
+			const target = event.composedPath()[0] ?? null;
+			claimed = { path: follow(path, listener), event, listener, target, source: moving ? 'program' : 'user' };
+			if (isNode(target)) listenIn(target);
 		},
-		release(path, event, listener, root) {
+		release(reported, event, listener, root) {
 			followContainer();
-			follow(path, listener);
+			const path = follow(reported, listener);
 			if (settling?.listener === listener) return;
 			if (visit ? !isVisitOf(path) : dropped === listener) return;
 			const { relatedTarget: next, target } = event;
-			if (next === null && target instanceof Node && activeIn(target) === target) return;
-			const document = next instanceof Node ? next.ownerDocument : null;
-			const stays = document !== null && next instanceof Node && next.isConnected && next !== document.body;
+			if (next === null && isActive(target)) return;
+			const document = isNode(next) ? next.ownerDocument : null;
+			const stays = document !== null && isNode(next) && next.isConnected && next !== document.body;
 			if (!stays && visit && isPressOfField(root)) {
 				held = visit;
 				return;
