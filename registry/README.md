@@ -66,11 +66,11 @@ used. Wrappers and primitives each have their own pair of directories.
 | Wrappers   | `registry/shared/forms`      | `registry/<base>/overlays/forms` |
 | Primitives | `registry/shared/primitives` | `registry/<base>/primitives`     |
 
-| Base       | Overrides                                         | Aggregate item      |
-| ---------- | ------------------------------------------------- | ------------------- |
-| Base UI    | combobox                                          | `schema-form`       |
-| Radix UI   | combobox                                          | `schema-form-radix` |
-| React Aria | combobox, phone input, drop zone + 7 RAC overlays | `schema-form-aria`  |
+| Base       | Overrides                                                       | Aggregate item      |
+| ---------- | --------------------------------------------------------------- | ------------------- |
+| Base UI    | combobox, number field                                          | `schema-form`       |
+| Radix UI   | combobox, number field                                          | `schema-form-radix` |
+| React Aria | combobox, number field, phone input, drop zone + 7 RAC overlays | `schema-form-aria`  |
 
 An override must genuinely differ from the shared file it shadows. `pnpm run registry:check` fails on any override that
 is byte-identical to its shared original, so a base cannot accumulate copies that silently drift.
@@ -81,3 +81,7 @@ the consumer's install, so `registry/ui-stubs` stands in for them — see its RE
 
 Run `pnpm --filter @schema-engine/registry-files check-types` to check all four
 registry source configurations; Turbo includes this workspace in `check-types`.
+
+`packages/forms-react/test/registry/aria-choice-values.browser.test.tsx` renders the React Aria overlays, so the aria
+configuration typechecks it and forms-react's test configuration leaves it out: its `@/components/ui/*` imports only
+match the overlays' props through `registry/aria/ui-stubs`.

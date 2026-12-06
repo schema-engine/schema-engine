@@ -2,6 +2,7 @@ import { defineConfig } from 'vitest/config';
 import { playwright } from '@vitest/browser-playwright';
 import { storybookTest } from '@storybook/addon-vitest/vitest-plugin';
 import react from '@vitejs/plugin-react';
+import type { Plugin } from 'vite';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { browserProjectLimits } from '../../scripts/vitest-browser-limits.ts';
@@ -21,6 +22,25 @@ const baseUiPrimitives = ['combobox', 'number-field'].map((name) => ({
 	find: `@/components/ui/schema-engine/components/${name}`,
 	replacement: path.resolve(dirname, `../../registry/base-ui/primitives/${name}.tsx`),
 }));
+
+/**
+ * Resolves a primitive the React Aria port overrides to its own file when a React Aria overlay imports it, as the
+ * registry's catalog selects it for that port.
+ *
+ * @remarks
+ * The aliases above resolve every import to the Base UI port. `vi.mock` cannot stand in for an override, because a
+ * browser-mode mock keeps the export names of the module it replaces, and the React Aria combobox exports more.
+ */
+const ariaOverlayPrimitives: Plugin = {
+	name: 'aria-overlay-primitives',
+	enforce: 'pre',
+	resolveId(id, importer) {
+		if (!importer?.includes('/registry/aria/')) return null;
+		return /[\\/]primitives[\\/]combobox(?:\.tsx)?$/.test(id)
+			? path.resolve(dirname, '../../registry/aria/primitives/combobox.tsx')
+			: null;
+	},
+};
 
 const alias = [
 	...baseUiPrimitives,
@@ -117,7 +137,7 @@ export default defineConfig({
 				},
 			},
 			{
-				plugins: [react()],
+				plugins: [react(), ariaOverlayPrimitives],
 				resolve: { alias },
 				cacheDir: path.join(dirname, 'node_modules/.vite-browser'),
 				optimizeDeps: { include: optimizedDeps },

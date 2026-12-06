@@ -24,5 +24,10 @@
 			"@/lib/utils": ["../ui-stubs/lib/utils.ts"]
 		}
 	},
-	"include": ["./overlays/**/*.ts", "./overlays/**/*.tsx", "./primitives/**/*.tsx"]
+	"include": [
+		"./overlays/**/*.ts",
+		"./overlays/**/*.tsx",
+		"./primitives/**/*.tsx",
+		"../../packages/forms-react/test/registry/aria-choice-values.browser.test.tsx"
+	]
 }
