@@ -13,14 +13,16 @@ export function isReservedPathKey(key: string): boolean {
 }
 
 /**
- * Whether a segment of a field name is reserved: a reserved path segment, or `$`.
+ * Whether a segment of a field name is reserved: a reserved path segment, `$`, or all digits.
  *
  * @remarks
  * `$` anchors a field reference at the form root (`$.country`, see `resolveFieldRef`), so a field named `$` would make
- * the anchor ambiguous. Only names are refused: a value may hold a `$` key, since no reference reads into a value.
+ * the anchor ambiguous. An all-digit segment is a row index in a path (`contacts.0.email`), so a field named `line.0`
+ * would be read as row `0` of an array `line` and no write could reach it. Only names are refused: a value may hold
+ * such a key, since no reference reads into a value.
  */
 export function isReservedNameSegment(segment: string): boolean {
-	return segment === '$' || isReservedPathKey(segment);
+	return segment === '$' || /^\d+$/.test(segment) || isReservedPathKey(segment);
 }
 
 /** @throws {Error} When `key` is a reserved path segment. */

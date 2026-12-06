@@ -2,9 +2,10 @@ import { describe, expect, test } from 'vitest';
 import * as entry from '@/state-container';
 
 describe('the state container entry point', () => {
-	test('exports the factory, the reads and the constants, and not the conformance suite', () => {
+	test('exports the factory, the reads, the constants and the path error, and not the conformance suite', () => {
 		expect(Object.keys(entry).toSorted()).toEqual([
 			'FORM_ROOT',
+			'FormPathError',
 			'createFormStateContainer',
 			'issueText',
 			'selectFieldState',

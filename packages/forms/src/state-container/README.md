@@ -24,7 +24,7 @@ is `FormStateContainer`, its factory `createFormStateContainer` and its snapshot
 ## Paths and field state
 
 A path is a plain dotted path with the row index in it (`contacts.1.email`) everywhere in the API. The form
-itself is `FORM_ROOT` (`'__root__'`), where an error about the form rather than a field is kept. Path segments that start with `__`, and `constructor` and `prototype`, are reserved: a field name with one is rejected when a form config is validated, and the container rejects such paths except `FORM_ROOT`. A write (`setValue`, `blur`) and `setServerErrors` also reject a path that names a row its array does not have, so a write cannot leave holes or rows without an id: rows are made with `fieldArray`. Validation modes are `onSubmit`, `onChange`, `onBlur`, `onTouched` (the first blur, then every change, as in React Hook Form) and `all`.
+itself is `FORM_ROOT` (`'__root__'`), where an error about the form rather than a field is kept. Path segments that start with `__`, and `constructor` and `prototype`, are reserved: a field name with one is rejected when a form config is validated, and the container rejects such paths except `FORM_ROOT`. A field name with an all-digit segment (`line.0`) is rejected too, since such a segment is a row index in a path. A write (`setValue`, `blur`) and `setServerErrors` also reject a path that names a row its array does not have, so a write cannot leave holes or rows without an id: rows are made with `fieldArray`. A rejected path throws a `FormPathError` whose `path` is the path and whose `reason` is `'reserved-segment'` or `'missing-row'`, so a caller writing paths it did not author, such as the keys of a posted body, can catch it and answer with a validation result. Validation modes are `onSubmit`, `onChange`, `onBlur`, `onTouched` (the first blur, then every change, as in React Hook Form) and `all`.
 
 Internally, what the container's checks recorded, server errors, native facts, touched, validated and failed
 marks and pending marks are trees with one node per value (`state-tree.ts`): a node holds the state of its
@@ -215,7 +215,10 @@ A rule that cannot run is no field error: it says nothing about the value.
   it normalizes the config, so pass the normalized config. The values also carry the config's `payload`: serializable data
   that always travels with a submission, such as ids or context a hidden input used to carry. The payload is
   never rendered, never a value of the form (not in `snapshot.values`, not dirty) and never validated. A key
-  that names a field, or a reserved segment, is rejected when the config is validated.
+  that names a field, or a reserved segment, is rejected when the config is validated. The values are plain
+  frozen objects with `Object.prototype`, as `snapshot.values` and the engine's submission schema output are, so a
+  key test is `Object.hasOwn(values, key)`: `in` also finds the members of `Object.prototype` (`'toString' in
+values` is `true`). No key can reach the prototype, since every path segment that could is reserved.
 - **One formatter.** `createFormEngine({ formatIssue })` is the `FormIssueFormatter` both bindings read from
   `engine.getIssueFormatter()`; a renderer or provider may override it for one form.
 

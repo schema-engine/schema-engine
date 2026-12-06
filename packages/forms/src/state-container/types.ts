@@ -166,8 +166,9 @@ export type FormValidateResult =
  * @remarks
  * `'passed'`: the scope was current and nothing blocks; `values` are exactly the values that passed, frozen,
  * nested like `snapshot.values`, without the paths that took no part and the keys no field that holds a value
- * declares (a static element's name too), and with the config's `payload`. An
- * edit during the check followed by a retry that passes leaves the edit in them. `setServerErrors` hands back
+ * declares (a static element's name too), and with the config's `payload`. They are plain objects with
+ * `Object.prototype`, like `snapshot.values`: test a key with `Object.hasOwn`, since `in` also finds
+ * `Object.prototype`'s members. An edit during the check followed by a retry that passes leaves the edit in them. `setServerErrors` hands back
  * the server's answer to that submission. `'invalid'`: the scope was current and an error blocks, so show the
  * errors and focus. `'overtaken'`: an edit, a row move, a reset, a later submission or a superseded check outran
  * it, so there is no verdict on anything: ask again, and do not show errors the user did not cause.
@@ -183,7 +184,7 @@ export type FormSubmitResult =
 			 * @remarks
 			 * Each path takes one issue or a list, and {@link FORM_ROOT} stands for the form. Throws for a path with
 			 * a reserved `__` segment other than `FORM_ROOT`, and for a path that names a row the submitted values
-			 * did not have. Paths are as they are in `values`: an index counts only the rows that took part, and the container maps it to the form's row (so with the middle one of three rows left out, `rows.1` is the third row). An error for `contacts.0.email` lands
+			 * did not have, with a `FormPathError`. Paths are as they are in `values`: an index counts only the rows that took part, and the container maps it to the form's row (so with the middle one of three rows left out, `rows.1` is the third row). An error for `contacts.0.email` lands
 			 * on that row wherever it is now, and is dropped when the row is gone. A path no field declares cannot be
 			 * shown at a field, so its issues move to `FORM_ROOT`, keeping their type, params and message. An error is applied only when its
 			 * target, and every value its rules read, are unchanged since the submission, and only while this is the
@@ -304,7 +305,7 @@ export interface FormStateContainer {
 	 * Replaces the whole branch at `path`.
 	 *
 	 * @remarks
-	 * Throws for a path with a reserved segment (one that starts with `__`, or `constructor`, `prototype`, `__proto__`) and for a path that names a row its array does not
+	 * Throws a `FormPathError` for a path with a reserved segment (one that starts with `__`, or `constructor`, `prototype`, `__proto__`) and for a path that names a row its array does not
 	 * have: rows are made with `fieldArray`, so a write cannot leave holes or rows without an id. It is a change: it validates when the mode says so, re-validates dependents, and drops what describes
 	 * a value that is gone: the errors a server answered with at the path and below, and on the paths around it, the form included,
 	 * and the native facts of the value. The state of rows and objects the branch no longer holds is dropped with
@@ -374,7 +375,7 @@ export interface FormStateContainer {
 	 * and one call is one commit that re-validates, in a single run, only the changed paths that were validated
 	 * before, are in a failed scope, or have a check in flight, never to start validating a pristine one. A path no field
 	 * of the config expands to for the values held (a name no field has, a removed row, anything below a scalar) is
-	 * ignored. A reserved path throws, for the whole
+	 * ignored. A reserved path throws a `FormPathError`, for the whole
 	 * call and before anything is written. A fact is not part of the snapshot, so reporting alone notifies nobody.
 	 */
 	reportNative(facts: Readonly<Record<string, NativeValidity | null>>): void;

@@ -698,7 +698,7 @@ describe('validateFormConfig', () => {
 		expect(result.success).toBe(true);
 	});
 
-	test.each(['__root__', '__proto__', 'constructor', 'address.__private', 'prototype'])(
+	test.each(['__root__', '__proto__', 'constructor', 'address.__private', 'prototype', 'line.0', '12', 'a.007.b'])(
 		'rejects the reserved field name %s',
 		(name) => {
 			const field = defineInput({

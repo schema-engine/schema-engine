@@ -25,6 +25,7 @@ import { createDefaultValidationRegistry, type ValidationRegistry } from '../sch
 import { logger } from '../lib/logger.js';
 import { toFieldArrayValue } from '../state-container/field-array.js';
 import { toHydration } from '../state-container/hydration.js';
+import { FormPathError } from '../state-container/path-error.js';
 import { selectFieldState, selectValue } from '../state-container/selectors.js';
 import {
 	FORM_ROOT,
@@ -2813,6 +2814,8 @@ const cases: FormStateContainerCase[] = [
 			assertThrows(() => store.setValue('name.3.x', 'x'), /names row '3' of 'name'/);
 			assertThrows(() => store.setValue('name.03.x', 'x'), /names row '03' of 'name'/);
 			assertThrows(() => store.setValue('__secret', 1), /reserved segment/);
+			assertThrows(() => store.setValue('__secret', 1), FormPathError);
+			assertThrows(() => store.setValue('contacts.3.email', 'x'), FormPathError);
 			assertSame(store.getSnapshot(), before);
 			store.fieldArray('contacts').append({ email: 'd@example.com' });
 			store.setValue('contacts.3.email', 'e@example.com');
