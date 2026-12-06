@@ -348,7 +348,12 @@ describe('validation issue paths', () => {
 		const issues = issuesOf(other.validateForm(formWith([named('a')])));
 
 		expect(issues).toEqual([
-			{ path: [], message: expect.stringMatching(/already normalized by a different engine/i) },
+			{
+				path: [],
+				message: expect.stringMatching(/already normalized by a different engine/i),
+				code: 'forms/foreign-normalized',
+				params: { formId: 'paths' },
+			},
 		]);
 	});
 
@@ -560,14 +565,10 @@ describe('issue codes', () => {
 		expect(issues[0]).toMatchObject({ code: 'registry/unregistered-type', params: { received: 'nope' } });
 	});
 
-	test('an issue the forms engine finds itself has no code', () => {
+	test('an issue the forms engine finds itself carries a code of its own and the offending data', () => {
 		const issues = issuesOf(formWith([named('a')], { payload: { a: 1 } }));
 
-		expect(issues.length).toBeGreaterThan(0);
-		for (const issue of issues) {
-			expect(issue).not.toHaveProperty('code');
-			expect(issue).not.toHaveProperty('params');
-		}
+		expect(issues).toEqual([expect.objectContaining({ code: 'forms/payload-names-field', params: { key: 'a' } })]);
 	});
 });
 

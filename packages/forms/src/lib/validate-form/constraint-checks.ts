@@ -8,7 +8,7 @@ import { resolveFieldRef } from '../field-ref.js';
 import { valueJsonSchema, valueSchemaOf } from '../value-json-schema.js';
 import { usesScalarArrayItem, walkNamedElements } from '../field-scope.js';
 import { getElementChildren } from '../element-children.js';
-import { issueAt, type FormValidationIssue, type Path } from './issues.js';
+import { codedIssue, type FormValidationIssue, type Path } from './issues.js';
 import type { ValidateFormOptions } from './options.js';
 import { fromSchemaIssues } from './schema-issues.js';
 import type { RetainedElement, RetainedStep } from './parse-elements.js';
@@ -75,8 +75,11 @@ function valueKindOf(
 	return undefined;
 }
 
-/** Why `constraint` cannot hold meaningfully on a field of `kind`, or `undefined` when it can. */
-function kindMismatch({ field, operator, value }: ReadonlyConstraint, kind: ValueKind): string | undefined {
+/** Why `constraint` cannot hold meaningfully on a field of `kind`, and the operators to use instead, or `undefined` when it can. */
+function kindMismatch(
+	{ field, operator, value }: ReadonlyConstraint,
+	kind: ValueKind,
+): { message: string; use: string[] } | undefined {
 	const listValue = Array.isArray(value);
 	if (kind === 'rows') {
 		const answers =
@@ -85,30 +88,51 @@ function kindMismatch({ field, operator, value }: ReadonlyConstraint, kind: Valu
 			((operator === 'equals' || operator === 'not_equals') && listValue && value.length === 0);
 		return answers
 			? undefined
-			: `Field '${field}' holds a list of records, so '${operator}' never matches: the operators compare items of a list of values (text, numbers or booleans), and a record is none. Use 'is_empty' or 'is_not_empty'.`;
+			: {
+					message: `Field '${field}' holds a list of records, so '${operator}' never matches: the operators compare items of a list of values (text, numbers or booleans), and a record is none. Use 'is_empty' or 'is_not_empty'.`,
+					use: ['is_empty', 'is_not_empty'],
+				};
 	}
 	if (kind === 'list') {
 		if ((operator === 'equals' || operator === 'not_equals') && !listValue) {
 			const replacement = operator === 'equals' ? 'contains' : 'not_contains';
-			return `Field '${field}' holds a list, so '${operator}' with one value compares a list with an item: use '${replacement}' to ask whether the list holds it, or compare with a list.`;
+			return {
+				message: `Field '${field}' holds a list, so '${operator}' with one value compares a list with an item: use '${replacement}' to ask whether the list holds it, or compare with a list.`,
+				use: [replacement],
+			};
 		}
 		if (operator === 'in' || operator === 'not_in' || operator === 'greater_than' || operator === 'less_than') {
-			return `Field '${field}' holds a list, and '${operator}' reads one value: use 'contains', 'contains_any' or 'contains_all' for a list.`;
+			return {
+				message: `Field '${field}' holds a list, and '${operator}' reads one value: use 'contains', 'contains_any' or 'contains_all' for a list.`,
+				use: ['contains', 'contains_any', 'contains_all'],
+			};
 		}
 		return undefined;
 	}
 	if (operator === 'contains_any' || operator === 'contains_all') {
-		return `Field '${field}' holds one value, and '${operator}' reads a list: use 'in' to ask whether the value is one of a list.`;
+		return {
+			message: `Field '${field}' holds one value, and '${operator}' reads a list: use 'in' to ask whether the value is one of a list.`,
+			use: ['in'],
+		};
 	}
 	if ((operator === 'equals' || operator === 'not_equals') && listValue) {
 		const replacement = operator === 'equals' ? 'in' : 'not_in';
-		return `Field '${field}' holds one value, so '${operator}' with a list compares a value with a list: use '${replacement}' to ask whether it is one of the list.`;
+		return {
+			message: `Field '${field}' holds one value, so '${operator}' with a list compares a value with a list: use '${replacement}' to ask whether it is one of the list.`,
+			use: [replacement],
+		};
 	}
 	if (kind === 'boolean' && (operator === 'greater_than' || operator === 'less_than')) {
-		return `Field '${field}' holds a boolean, and '${operator}' compares numbers: use 'equals'.`;
+		return {
+			message: `Field '${field}' holds a boolean, and '${operator}' compares numbers: use 'equals'.`,
+			use: ['equals'],
+		};
 	}
 	if ((kind === 'scalar' || kind === 'boolean') && (operator === 'contains' || operator === 'not_contains')) {
-		return `Field '${field}' holds a number or a boolean, and '${operator}' reads text or a list: use 'equals' or 'in'.`;
+		return {
+			message: `Field '${field}' holds a number or a boolean, and '${operator}' reads text or a list: use 'equals' or 'in'.`,
+			use: ['equals', 'in'],
+		};
 	}
 	return undefined;
 }
@@ -148,9 +172,11 @@ function valueIssues(
 	at: Path,
 ): FormValidationIssue[] {
 	const never = (candidate: unknown, path: Path) =>
-		issueAt(
+		codedIssue(
 			path,
 			`Constraint '${operator}' reads '${field}', which can never hold ${JSON.stringify(candidate)}, so it never matches.`,
+			'forms/constraint-value',
+			{ field, operator, value: candidate },
 		);
 	const check = (candidate: unknown, path: Path, wrap = false) =>
 		(!wrap && isEmptyValue(candidate)) || accepts(schema, wrap ? [candidate] : candidate) !== false
@@ -171,9 +197,11 @@ function valueIssues(
 			if (kind === 'list') return check(value, [...at, 'value'], true);
 			return kind === 'text' && typeof value !== 'string'
 				? [
-						issueAt(
+						codedIssue(
 							[...at, 'value'],
 							`Constraint '${operator}' reads '${field}', which holds text, and '${operator}' on text takes text.`,
+							'forms/constraint-text-value',
+							{ field, operator, value },
 						),
 					]
 				: [];
@@ -279,7 +307,14 @@ export function constraintSourceIssues(
 			const { kind, schema } = sourceOf(element);
 			const mismatch = kind && kindMismatch(constraint, kind);
 			if (mismatch) {
-				issues.push(issueAt([...at, 'operator'], mismatch));
+				issues.push(
+					codedIssue([...at, 'operator'], mismatch.message, 'forms/constraint-kind', {
+						field: constraint.field,
+						operator: constraint.operator,
+						kind,
+						use: mismatch.use,
+					}),
+				);
 				return;
 			}
 			if (schema) issues.push(...valueIssues(constraint, schema, kind, at));

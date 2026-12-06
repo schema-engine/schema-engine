@@ -13,7 +13,7 @@ import {
 } from '../element-children.js';
 import { resolveAppearance, withAppearance, type AppearanceScope } from '../resolve-appearance.js';
 import { areaPlacementIssue, namedPlacementIssue, spanIssue, subgridIssue, type PlacedElement } from './grid-checks.js';
-import { childPath, issueAt, type FormValidationIssue, type Path } from './issues.js';
+import { childPath, codedIssue, issueAt, type FormValidationIssue, type Path } from './issues.js';
 import type { ValidateFormOptions } from './options.js';
 import { fromSchemaIssues, schemaIssuePath } from './schema-issues.js';
 import { containerKindOf } from '../container-kind-of.js';
@@ -70,7 +70,9 @@ const BOUND_PAIRS = [
  *
  * @remarks Read from the attributes, defaults applied, so a slider's `min: 150` contradicts its default `max` of 100.
  */
-function contradictoryBounds(config: FormTaggedConfig): { key: string; message: string } | undefined {
+function contradictoryBounds(
+	config: FormTaggedConfig,
+): { key: string; message: string; params: Record<string, unknown> } | undefined {
 	for (const [lower, upper] of BOUND_PAIRS) {
 		const low = config[lower];
 		const high = config[upper];
@@ -78,6 +80,7 @@ function contradictoryBounds(config: FormTaggedConfig): { key: string; message: 
 			return {
 				key: lower,
 				message: `Element '${config.$type}' has ${lower} ${low} above its ${upper} ${high}, so no value can meet both.`,
+				params: { type: config.$type, lowerKey: lower, lower: low, upperKey: upper, upper: high },
 			};
 		}
 	}
@@ -262,9 +265,11 @@ function checkElementNode(
 		typeof authored === 'object' && authored !== null && Object.hasOwn(authored, ELEMENT_CHILDREN_KEY);
 	if (holdsNone && (authoredChildren || declared[ELEMENT_CHILDREN_KEY] !== undefined)) {
 		issues.push(
-			issueAt(
+			codedIssue(
 				[...path, ELEMENT_CHILDREN_KEY],
 				`Element '${node.$type}' declares no child path, so it cannot hold elements.`,
+				'forms/no-child-path',
+				{ type: node.$type },
 			),
 		);
 	}
@@ -277,15 +282,19 @@ function checkElementNode(
 	const reserved = reservedNameSegment(config);
 	if (reserved) {
 		issues.push(
-			issueAt(
+			codedIssue(
 				[...path, 'name'],
 				`Field name '${String(config.name)}' uses the reserved segment '${reserved}': a name cannot start with '${ENGINE_KEY_PREFIX}', be all digits, or be one of $, __proto__, constructor and prototype.`,
+				/^\d+$/.test(reserved) ? 'forms/digit-segment' : 'forms/reserved-segment',
+				{ name: config.name, segment: reserved },
 			),
 		);
 	}
 
 	const bounds = contradictoryBounds(config);
-	if (bounds) issues.push(issueAt([...path, bounds.key], bounds.message));
+	if (bounds) {
+		issues.push(codedIssue([...path, bounds.key], bounds.message, 'forms/contradictory-bounds', bounds.params));
+	}
 
 	const grid = gridIssue(config, nested, node.registration);
 	if (grid) issues.push(issueAt([...path, ...grid.path], grid.message));

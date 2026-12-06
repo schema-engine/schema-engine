@@ -2,7 +2,7 @@ import { containerKindOf } from '../container-kind-of.js';
 import { getElementChildren } from '../element-children.js';
 import { getElementName } from '../field-scope.js';
 import { resolveFieldRef } from '../field-ref.js';
-import { issueAt, type FormValidationIssue } from './issues.js';
+import { codedIssue, type FormValidationIssue } from './issues.js';
 import type { ValidateFormOptions } from './options.js';
 import type { RetainedStep } from './parse-elements.js';
 
@@ -50,22 +50,33 @@ export function stepStructureIssues(
 	steps.forEach((step, index) => {
 		if (seen.has(step.id)) {
 			issues.push(
-				issueAt(['steps', index, 'id'], `Step id '${step.id}' is a duplicate: step ids must be unique.`),
+				codedIssue(
+					['steps', index, 'id'],
+					`Step id '${step.id}' is a duplicate: step ids must be unique.`,
+					'forms/duplicate-step-id',
+					{ id: step.id },
+				),
 			);
 		}
 		seen.add(step.id);
 		if (index === 0 && step.constraints?.length) {
 			issues.push(
-				issueAt(['steps', 0, 'constraints'], 'The first step cannot have constraints: it is always active.'),
+				codedIssue(
+					['steps', 0, 'constraints'],
+					'The first step cannot have constraints: it is always active.',
+					'forms/first-step-constraints',
+				),
 			);
 		} else {
 			step.constraints?.forEach((constraint, at) => {
 				const path = resolveFieldRef(constraint.field);
 				if (!earlier.has(path)) {
 					issues.push(
-						issueAt(
+						codedIssue(
 							['steps', index, 'constraints', at, 'field'],
 							`Step '${step.id}' reads '${constraint.field}', which is not a field of an earlier step outside an array row: a step constraint may read only those.`,
+							'forms/step-constraint-source',
+							{ step: step.id, field: constraint.field },
 						),
 					);
 				}

@@ -14,7 +14,7 @@ import { getDefaultLayoutTheme } from '@schema-engine/layout';
 import { resolveAppearance, withAppearance, type AppearanceScope } from './resolve-appearance.js';
 import { fieldPlacementIssues, templateIssues, trackIssues, type PlacedElement } from './validate-form/grid-checks.js';
 import {
-	issueAt,
+	codedIssue,
 	type FormValidationIssue,
 	type FormValidationResult,
 	type ParseResult,
@@ -105,9 +105,11 @@ export function safeValidateFormConfig(
 		return {
 			success: false,
 			issues: [
-				issueAt(
+				codedIssue(
 					[],
 					`Form '${formId}' was already normalized by a different engine. Pass the original authoring input or JSON to this engine instead.`,
+					'forms/foreign-normalized',
+					{ formId },
 				),
 			],
 		};
@@ -257,17 +259,21 @@ function payloadIssues(
 	return Object.keys(payload).flatMap((key) => {
 		if (isReservedPathKey(key)) {
 			return [
-				issueAt(
+				codedIssue(
 					['payload', key],
 					`Payload key '${key}' is reserved: a key cannot start with '${ENGINE_KEY_PREFIX}' or be one of __proto__, constructor and prototype.`,
+					'forms/reserved-segment',
+					{ segment: key },
 				),
 			];
 		}
 		return fieldNames.has(key)
 			? [
-					issueAt(
+					codedIssue(
 						['payload', key],
 						`Payload key '${key}' names a field of the form; a payload key cannot be a field.`,
+						'forms/payload-names-field',
+						{ key },
 					),
 				]
 			: [];

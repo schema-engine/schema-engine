@@ -6,7 +6,7 @@ import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { AnyRecipeRegistration } from '../../types/registration.js';
 import { logger } from '../logger.js';
 import type { AppearanceScope } from '../resolve-appearance.js';
-import { issueAt, isTaggedConfig, type FormValidationIssue } from './issues.js';
+import { codedIssue, isTaggedConfig, type FormConfigIssueCode, type FormValidationIssue } from './issues.js';
 import type { ValidateFormOptions } from './options.js';
 import { fromSchemaIssues } from './schema-issues.js';
 
@@ -40,6 +40,11 @@ function recipeLookup(
 	};
 }
 
+/** The code and params of a recipe that does not take the form's number of steps, which `fromSchemaIssues` keeps. */
+function stepCountCode(recipe: AnyRecipeRegistration, steps: number): { code: FormConfigIssueCode; params: object } {
+	return { code: 'forms/recipe-step-count', params: { recipe: recipe.$type, kind: recipe.kind, steps } };
+}
+
 /**
  * The schema of a view: the recipe's kind against the number of steps, then the view as `resolveRecipeView` resolves it.
  *
@@ -54,12 +59,14 @@ function viewSchema(recipe: AnyRecipeRegistration, stepCount: number, appearance
 			issues.push({
 				path: ['$type'],
 				message: `Recipe '${recipe.$type}' is single-step only (kind: 'single-step') but the form has ${stepCount} steps.`,
+				...stepCountCode(recipe, stepCount),
 			});
 		}
 		if (recipe.kind === 'wizard' && stepCount < 2) {
 			issues.push({
 				path: ['$type'],
 				message: `Recipe '${recipe.$type}' requires at least 2 steps (kind: 'wizard') but the form has ${stepCount} step(s).`,
+				...stepCountCode(recipe, stepCount),
 			});
 		}
 		const resolved = resolveRecipeView(recipe, value as RecipeViewInput, appearance);
@@ -78,7 +85,9 @@ export function parseView(
 	const stepCount = form.stepCount;
 	let view = authored;
 	if (!view) {
-		if (stepCount === 0) return { issues: [issueAt(['steps'], 'Form must have at least one step.')] };
+		if (stepCount === 0) {
+			return { issues: [codedIssue(['steps'], 'Form must have at least one step.', 'forms/no-steps')] };
+		}
 		if (stepCount < 2) return { issues: [] };
 		const defaultRecipe = options.defaultWizardRecipe ?? DEFAULT_WIZARD_RECIPE;
 		if (!recipes.get(defaultRecipe)) {

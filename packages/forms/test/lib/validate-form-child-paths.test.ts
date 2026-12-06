@@ -314,6 +314,8 @@ describe('container child paths: an element that is not a container', () => {
 				{
 					path: ['steps', 0, 'elements', 0, 'elements'],
 					message: `Element '${element.$type}' declares no child path, so it cannot hold elements.`,
+					code: 'forms/no-child-path',
+					params: { type: element.$type },
 				},
 			]);
 		},
