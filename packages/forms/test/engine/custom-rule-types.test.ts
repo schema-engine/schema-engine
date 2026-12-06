@@ -6,7 +6,6 @@ import type { ValidationRegistration } from '@/schemas/validation';
 import { createFormStateContainer } from '@/state-container';
 import { defineInput } from '@/types';
 import { anyValue } from '../lib/any-value';
-import { inlineHoisted } from '../lib/inline-hoisted';
 
 type PostalCodeRule = { $type: 'postalCode'; country?: 'us' | 'ca'; message?: string };
 
@@ -246,8 +245,7 @@ describe('the JSON Schema export of an element that extends BaseFieldSchema', ()
 	};
 	type Document = { $defs: Record<string, JsonSchema> };
 
-	const documentOf = (source: typeof engine) =>
-		inlineHoisted(source.generateFormConfigSchema()) as unknown as Document;
+	const documentOf = (source: typeof engine) => source.generateFormConfigSchema() as unknown as Document;
 
 	function ruleVariants(source: typeof engine): Map<string, JsonSchema> {
 		const rules = documentOf(source).$defs['validation-rule'];

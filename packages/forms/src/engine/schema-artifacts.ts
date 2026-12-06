@@ -114,7 +114,11 @@ export interface FormEngineJSONSchemaSerializer {
 		uri?: (id: string) => string;
 		io?: 'input' | 'output';
 	}) => JSONSchemaObject;
-	generateFormConfig: (options?: { target?: JSONSchemaTarget; io?: 'input' | 'output' }) => JSONSchemaObject;
+	generateFormConfig: (options?: {
+		target?: JSONSchemaTarget;
+		io?: 'input' | 'output';
+		hoist?: FormConfigSchemaHoist;
+	}) => JSONSchemaObject;
 	generateActionConfig: (
 		actionType: string,
 		options?: { target?: JSONSchemaTarget; io?: 'input' | 'output' },
@@ -122,6 +126,16 @@ export interface FormEngineJSONSchemaSerializer {
 	formConfigStandardSchema: StandardJSONSchemaV1;
 	actionConfigStandardSchemas: Record<string, StandardJSONSchemaV1>;
 }
+
+/**
+ * What the form config JSON Schema export defines once beyond the named shared definitions.
+ *
+ * @remarks
+ * `'repeated'` defines every subschema the document would write more than once, when that makes it shorter, under a
+ * name of its content (`<hint>-<hash>`). The document accepts exactly what it does without it, but a tool that reads
+ * it by path follows a `$ref` almost everywhere, so it is opt-in.
+ */
+export type FormConfigSchemaHoist = 'repeated';
 
 const VENDOR = '@schema-engine/forms';
 const FORM_CONFIG_SCHEMA_ID = 'form-config-schema';
@@ -150,8 +164,12 @@ function generateFormConfigJSONSchemaForIO(
 	formConfigValidator: z.ZodMiniType,
 	elements: readonly ChildSlotOwner[],
 	io: 'input' | 'output',
-	options?: { target?: JSONSchemaTarget },
+	options?: { target?: JSONSchemaTarget; hoist?: unknown },
 ): JSONSchemaObject {
+	const hoist = options?.hoist;
+	if (hoist !== undefined && hoist !== 'repeated') {
+		throw new Error(`The form config schema hoist '${String(hoist)}' is not supported. Use 'repeated'.`);
+	}
 	const target = options?.target ?? 'draft-2020-12';
 	const document = generateZodJSONSchemaDocument(formConfigValidator, metadataRegistry, {
 		target,
@@ -159,7 +177,7 @@ function generateFormConfigJSONSchemaForIO(
 		schemaId: FORM_CONFIG_SCHEMA_ID,
 	});
 	composeDocumentChildSlots(document, elements, target);
-	return hoistRepeatedSubschemas(document, target);
+	return hoist === 'repeated' ? hoistRepeatedSubschemas(document, target) : document;
 }
 
 /**
@@ -208,10 +226,12 @@ function createFormEngineJSONSchemaSerializer(
 		(options) =>
 			generateFormConfigJSONSchemaForIO(metadataRegistry, formConfigValidator, elements, 'input', {
 				target: targetOf(options),
+				hoist: options.libraryOptions?.hoist,
 			}),
 		(options) =>
 			generateFormConfigJSONSchemaForIO(metadataRegistry, formConfigValidator, elements, 'output', {
 				target: targetOf(options),
+				hoist: options.libraryOptions?.hoist,
 			}),
 	);
 

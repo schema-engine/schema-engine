@@ -42,6 +42,7 @@ export type {
 export type { FormActionContextFormState } from './engine/form-action-context.js';
 export type { FormEngine } from './engine/form-engine.js';
 export type { FormEngineRuntime } from './engine/form-engine.js';
+export type { FormConfigSchemaHoist } from './engine/schema-artifacts.js';
 export type { ValidateFormStrictOption, ValidateFormValuesOption } from './engine/form-engine.js';
 export type { FormStepState, StepNavigationMode } from './engine/step-machine.js';
 export type { SubmissionSchema, SubmissionSchemaConfig } from './engine/submission-schema.js';

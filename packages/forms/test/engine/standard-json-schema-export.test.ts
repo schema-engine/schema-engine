@@ -11,7 +11,6 @@ import { defineFormRecipe, defineRecipeSpec } from '@/recipes';
 import type { ValidationRegistration } from '@/schemas/validation';
 import { anyValue } from '../lib/any-value';
 import { compileCollectionEntry, compileDocument } from '../lib/compile-json-schema';
-import { inlineHoisted } from '../lib/inline-hoisted';
 
 type JSONSchema = Record<string, unknown>;
 
@@ -264,9 +263,7 @@ describe('a schema the export cannot read is listed as an open object', () => {
 	});
 
 	test('an action is referred to by its definition in the form config, not listed inline', () => {
-		const document = inlineHoisted(open.generateFormConfigSchema()) as unknown as {
-			properties: { actions: unknown };
-		};
+		const document = open.generateFormConfigSchema() as unknown as { properties: { actions: unknown } };
 		const actions = JSON.stringify(document.properties.actions);
 
 		expect(actions).toContain('#/$defs/action:ping');
