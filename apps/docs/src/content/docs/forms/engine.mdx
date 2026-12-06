@@ -172,7 +172,7 @@ function UploadDropZone(config: DropZoneFieldConfig) {
 		setFailed(false);
 		try {
 			const added = await Promise.all(files.map(upload));
-			onChange([...ids, ...added].slice(0, config.maxFiles));
+			onChange([...ids, ...added].slice(-config.maxFiles));
 		} catch {
 			setFailed(true);
 		} finally {
@@ -212,7 +212,7 @@ export const UploadDropZoneRegistration = defineInput({
 export const engine = createFormEngine({ elements: [UploadDropZoneRegistration] });
 ```
 
-The file input carries no `name` and no `required`: the ids are the value, not the input's files, and the input is emptied once its files are read. The widget leaves out `accept`, `maxSize` and `minSize` to stay short; check them before uploading. Ids are plain strings, so they travel in a JSON body, a hydration and `defaultValues`, the `submit` action sends each one as an entry under the field's name, and the JSON Schema describes each one as `{ type: 'string', minLength: 1 }`.
+The file input carries no `name` and no `required`: the ids are the value, not the input's files, and the input is emptied once its files are read. At the `maxFiles` limit, the newest uploads replace the oldest. The widget leaves out `accept`, `maxSize` and `minSize` to stay short; check them before uploading. Ids are plain strings, so they travel in a JSON body, a hydration and `defaultValues`, the `submit` action sends each one as an entry under the field's name, and the JSON Schema describes each one as `{ type: 'string', minLength: 1 }`.
 
 Your application owns the rest:
 
