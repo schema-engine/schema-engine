@@ -632,6 +632,28 @@ describe('a constraint source that is no field the config declares', () => {
 			}
 		});
 
+		test('refuses the item of a list of values as a source, since the list holds the values, not a field inside it', () => {
+			const tags = { $type: 'arrayElements', name: 'tags', elements: [{ $type: 'input', name: 'tag' }] };
+			const json = strictForm([tags, watching({ field: 'tags.tag', operator: 'equals', value: 'x' })]);
+			for (const input of [json, engine.validateForm(json)]) {
+				const result = engine.safeValidateForm(input, { strict: true });
+				expect(result.success ? [] : result.issues.map(({ code }) => code)).toEqual([
+					'forms/unresolved-constraint-source',
+				]);
+			}
+		});
+
+		test('reads a list of lists as a list, which contains answers', () => {
+			const matrix = {
+				$type: 'arrayElements',
+				name: 'matrix',
+				elements: [{ $type: 'arrayElements', name: 'row', elements: [{ $type: 'input', name: 'cell' }] }],
+			};
+			const json = strictForm([matrix, watching({ field: 'matrix', operator: 'contains', value: 'x' })]);
+			expect(engine.safeValidateForm(json, { strict: true }).success).toBe(true);
+			expect(engine.safeValidateForm(json).success).toBe(true);
+		});
+
 		test('keeps the values schema type when the options are a variable that also sets strict', () => {
 			const options = { values: z.object({ plan: z.string() }), strict: true };
 			const literal = engine.validateForm(strictForm([plan]), { values: options.values, strict: true });

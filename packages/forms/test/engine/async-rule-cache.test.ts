@@ -130,4 +130,20 @@ describe('the async rule cache', () => {
 			vi.useRealTimers();
 		}
 	});
+
+	test('a cacheTTL of 0 reads no cached answer and leaves none for another rule', async () => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		try {
+			const answer = vi.fn<FormFetch>(async () => Response.json({ valid: true }));
+
+			await submitAsyncRules({ fetch: answer }, [{ url }]);
+			await submitAsyncRules({ fetch: answer }, [{ url, cacheTTL: 0 }]);
+			expect(answer).toHaveBeenCalledTimes(2);
+
+			await submitAsyncRules({ fetch: answer }, [{ url }]);
+			expect(answer).toHaveBeenCalledTimes(3);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
 });

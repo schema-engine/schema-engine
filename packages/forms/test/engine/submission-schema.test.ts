@@ -10,6 +10,7 @@ import { defineInput, defineStatic } from '@/types';
 import { BaseFieldSchema } from '@/schemas/base-field';
 import {
 	ArrayElementContract,
+	CheckboxElementContract,
 	CheckboxGroupElementContract,
 	ComboboxElementContract,
 	InputElementContract,
@@ -757,6 +758,61 @@ describe('the bounds of a list', () => {
 });
 
 /** The error `createFormEngine` throws for this element, which a test branches on by `code`. */
+describe('a checkbox that must be ticked', () => {
+	const boxes = createFormEngine({ elements: [{ ...CheckboxElementContract, render: () => null }, text] });
+	const raw = {
+		id: 'f',
+		steps: [
+			{
+				id: 's',
+				title: 'S',
+				elements: [
+					{ $type: 'checkbox', name: 'accept', rules: [{ $type: 'required' }] },
+					{ $type: 'text', name: 'note' },
+				],
+			},
+		],
+	};
+
+	test('refuses false from a raw config as from a normalized one, since its registration counts false as no answer', () => {
+		for (const config of [raw, boxes.validateForm(raw)]) {
+			const result = boxes.submissionSchema(config)['~standard'].validate({ accept: false }) as {
+				issues?: StandardSchemaV1.Issue[];
+			};
+			expect(result.issues?.map(issuePath)).toEqual(['accept']);
+		}
+	});
+
+	test('writes no const for openapi-3.0, which has none: enum and nullable say the same', () => {
+		const schema = boxes.submissionSchema(boxes.validateForm(raw))['~standard'].jsonSchema;
+		const openapi = schema.input({ target: 'openapi-3.0' }) as { properties: Record<string, unknown> };
+		expect(JSON.stringify(openapi)).not.toContain('"const"');
+		expect(openapi.properties.accept).toEqual({
+			allOf: [{ type: 'boolean' }, { not: { type: 'boolean', enum: [false] } }],
+		});
+		expect(openapi.properties.note).toEqual({
+			anyOf: [
+				{ type: 'string' },
+				{ type: 'string', enum: [''] },
+				{ type: 'string', nullable: true, enum: [null] },
+			],
+		});
+		const draft = schema.input({ target: 'draft-07' }) as { properties: Record<string, unknown> };
+		expect(draft.properties.note).toEqual({ anyOf: [{ type: 'string' }, { const: '' }, { const: null }] });
+	});
+});
+
+test('a value of another kind at a group reaches the schema as it is, for it to refuse', async () => {
+	const config = form([{ $type: 'fieldSet', name: 'group', elements: [{ $type: 'text', name: 'inner' }] }]);
+	const container = createFormStateContainer({ config, registry: engine.validations, defaults: {} });
+	container.setValue('group', new Date(0));
+	const result = await container.submit();
+	expect(result.outcome).toBe('passed');
+	if (result.outcome !== 'passed') return;
+	expect(result.values.group).toBeInstanceOf(Date);
+	expect(parse(config, result.values).issues?.map(issuePath)).toEqual(['group']);
+});
+
 function buildError(element: unknown): RegistryError {
 	try {
 		createFormEngine({ elements: [element as never] });

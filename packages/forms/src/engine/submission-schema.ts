@@ -169,9 +169,20 @@ function leafOf(shape: Extract<SubmissionShape, { kind: 'field' }>, source: Subm
 		name: element.name ?? '',
 		schema,
 		required,
-		refusesFalse: required && countsFalseAsUnanswered(element),
+		refusesFalse: required && falseIsUnansweredOf(element, source.elements),
 		...describeElement(element),
 	};
+}
+
+/**
+ * Whether an element counts `false` as no answer: the mark normalization records, else its registration's `falseIsUnanswered`.
+ *
+ * @remarks The registration is read too so a raw config refuses `false` where its normalized form does.
+ */
+function falseIsUnansweredOf(element: ShapeElement, registry: ElementRegistry): boolean {
+	if (countsFalseAsUnanswered(element)) return true;
+	const registration = typeof element.$type === 'string' ? registry.get(element.$type) : undefined;
+	return registration !== undefined && 'falseIsUnanswered' in registration && registration.falseIsUnanswered === true;
 }
 
 /** The node of a shape, or `undefined` for a leaf {@link leafOf} drops, and for an object or an array left with nothing to hold. */
@@ -308,6 +319,15 @@ interface JsonContext {
 	readonly embedder: JSONSchemaEmbedder;
 }
 
+/**
+ * The JSON Schema of one value: `{ const }`, or for OpenAPI 3.0, which has no `const` and no `null` type, an `enum` of
+ * its type (a nullable string for `null`), as Zod writes a literal there.
+ */
+function constJsonSchema(value: string | boolean | null, target: SubmissionTarget): JSONSchemaObject {
+	if (target !== 'openapi-3.0') return { const: value };
+	return value === null ? { type: 'string', nullable: true, enum: [null] } : { type: typeof value, enum: [value] };
+}
+
 /** The JSON Schema of a leaf's value schema ({@link valueJsonSchema}), embedded by the export's {@link JSONSchemaEmbedder}. */
 function leafJsonSchema(name: string, schema: StandardSchemaV1, context: JsonContext): JSONSchemaObject {
 	const { io, target, options, embedder } = context;
@@ -327,8 +347,11 @@ function nodeJsonSchema(node: Node, context: JsonContext): JSONSchemaObject {
 			return {};
 		case 'leaf': {
 			const schema = leafJsonSchema(node.name, node.schema, context);
-			if (node.refusesFalse) return { allOf: [schema, { not: { const: false } }] };
-			return node.required ? schema : { anyOf: [schema, ...EMPTY.map((empty) => ({ const: empty }))] };
+			const { target } = context;
+			if (node.refusesFalse) return { allOf: [schema, { not: constJsonSchema(false, target) }] };
+			return node.required
+				? schema
+				: { anyOf: [schema, ...EMPTY.map((empty) => constJsonSchema(empty, target))] };
 		}
 		case 'array':
 			return { type: 'array', items: toJsonSchema(node.row, context), ...node.bounds };

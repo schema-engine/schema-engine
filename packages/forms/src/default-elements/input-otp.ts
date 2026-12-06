@@ -23,9 +23,12 @@ export const InputOTPFieldConfigSchema = z.extend(BaseFieldSchema, {
 export type InputOTPFieldExtension = z.infer<typeof InputOTPFieldExtensionSchema>;
 export type InputOTPFieldConfig = z.infer<typeof InputOTPFieldConfigSchema>;
 
-/** The value an OTP field writes: the code typed so far, at most `length` characters. */
-export const inputOTPFieldValue = (config: Pick<InputOTPFieldConfig, 'length'>) =>
-	z.string().check(z.maxLength(config.length ?? 6));
+/** The characters each `allowedCharacters` lets into a code, as both widgets filter what is typed or pasted. */
+const OTP_CHARACTERS = { numeric: /^[0-9]*$/, alphanumeric: /^[a-zA-Z0-9]*$/ } as const;
+
+/** The value an OTP field writes: the code typed so far, at most `length` characters, each one `allowedCharacters` allows (digits when absent). */
+export const inputOTPFieldValue = (config: Pick<InputOTPFieldConfig, 'length' | 'allowedCharacters'>) =>
+	z.string().check(z.maxLength(config.length ?? 6), z.regex(OTP_CHARACTERS[config.allowedCharacters ?? 'numeric']));
 
 /**
  * The complete-code rule an OTP field derives from its `length`: `{ $type: 'minLength', id: 'complete-code', value:

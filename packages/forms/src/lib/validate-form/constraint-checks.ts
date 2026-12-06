@@ -7,7 +7,9 @@ import { containerKindOf } from '../container-kind-of.js';
 import { resolveFieldRef } from '../field-ref.js';
 import { valueJsonSchema, valueSchemaOf } from '../value-json-schema.js';
 import { getElementId, getElementName, usesScalarArrayItem, walkNamedElements } from '../field-scope.js';
-import { getElementChildren } from '../element-children.js';
+import { getElementChildren, withElementChildren } from '../element-children.js';
+import { markNormalizedElementConfig } from '../normalized-form-config.js';
+import type { ElementConfig } from '../../schemas/field-config.js';
 import { isRowIndexSegment } from '../reserved-path-keys.js';
 import { codedIssue, type ConstraintSourceKind, type FormValidationIssue, type Path } from './issues.js';
 import type { ValidateFormOptions } from './options.js';
@@ -231,8 +233,6 @@ const withoutRowIndexes = (path: string) =>
 		.filter((segment) => !isRowIndexSegment(segment))
 		.join('.');
 
-const configsOf = (step: RetainedStep) => step.elements.map(({ config }) => config);
-
 /** A constraint's source field as the checks read it: the kind of value it holds and its value schema. */
 interface SourceField {
 	readonly kind: ValueKind | undefined;
@@ -245,8 +245,9 @@ interface SourceField {
  *
  * @remarks
  * A source resolves with {@link resolveFieldRef}, as at run time, and is looked up without row indexes, so a row's
- * constraint finds its own row's sibling. One exception: the static walk gives a scalar array's item element the array's
- * own path, so a bare name on it resolves beside the array, not inside the row. A source the config declares no field
+ * constraint finds its own row's sibling. Elements are read with the container kind their registration gives them, as
+ * the normalized form marks them, so a list of values is one field whose item is no source of its own, a list of lists
+ * is a list, and a bare name on the item of a list of values resolves inside its row (`tags.0`), as at run time. A source the config declares no field
  * for is a warning, logged once per owner, form and message, not an issue: a host may render a field the config does
  * not declare (React's `useFormField`), and the constraint then reads it; under `strict` it is an issue at the
  * constraint's `field`, with the same message, and nothing is logged. A step constraint's missing source is left to
@@ -268,13 +269,18 @@ export function constraintSourceIssues(
 		logger.warn(`Form '${form.id}': ${message}`);
 	};
 	const documentPaths = new Map<object, Path>();
-	const remember = ({ config, path, children }: RetainedElement): void => {
-		documentPaths.set(config, path);
-		children.forEach(remember);
+	const marked = ({ config, path, children }: RetainedElement): object => {
+		const copy = markNormalizedElementConfig(
+			(children.length > 0 ? withElementChildren(config, children.map(marked)) : config) as ElementConfig,
+			containerKindOf(registry.get(config.$type)),
+		);
+		documentPaths.set(copy, path);
+		return copy;
 	};
+	const steps = form.steps.map((step) => ({ ...step, configs: step.elements.map(marked) }));
 
 	const fields = new Map<string, object>();
-	for (const { path, element } of walkNamedElements(form.steps.flatMap(configsOf))) {
+	for (const { path, element } of walkNamedElements(steps.flatMap(({ configs }) => configs))) {
 		if (!fields.has(path)) fields.set(path, element);
 	}
 	const sources = new Map<object, SourceField>();
@@ -333,14 +339,14 @@ export function constraintSourceIssues(
 			if (schema) issues.push(...valueIssues(constraint, schema, kind, at));
 		});
 	};
-	const unkeyed = ({ config, path, children }: RetainedElement, keyed: ReadonlySet<object>): void => {
-		const constraints = 'constraints' in config ? config.constraints : undefined;
-		if (Array.isArray(constraints) && constraints.length > 0 && !keyed.has(config)) {
-			const type = typeof config.$type === 'string' ? config.$type : '';
-			if (!getElementName(config) && !getElementId(config)) {
+	const unkeyed = (element: object, keyed: ReadonlySet<object>): void => {
+		const constraints = 'constraints' in element ? element.constraints : undefined;
+		if (Array.isArray(constraints) && constraints.length > 0 && !keyed.has(element)) {
+			const type = '$type' in element && typeof element.$type === 'string' ? element.$type : '';
+			if (!getElementName(element) && !getElementId(element)) {
 				issues.push(
 					codedIssue(
-						[...path, 'constraints'],
+						[...(documentPaths.get(element) ?? []), 'constraints'],
 						`Element '${type}' has constraints but no name or id, so they would never apply: give it an id.`,
 						'forms/constraints-without-key',
 						{ type },
@@ -348,18 +354,20 @@ export function constraintSourceIssues(
 				);
 			}
 		}
-		children.forEach((child) => unkeyed(child, keyed));
+		getElementChildren(element)
+			?.filter(isObject)
+			.forEach((child) => unkeyed(child, keyed));
 	};
-	form.steps.forEach((step, index) => {
+	steps.forEach((step, index) => {
 		check(step.constraints, undefined, ['steps', index], true);
-		step.elements.forEach(remember);
 		const keyed = new Set<object>();
-		for (const { path, element } of walkNamedElements(configsOf(step), '', true)) {
+		for (const { path, element, arrayItemDepth = 0 } of walkNamedElements(step.configs, '', true)) {
 			keyed.add(element);
 			const at = documentPaths.get(element);
-			if (at && 'constraints' in element) check(element.constraints, path, at, false);
+			const rowPath = `${path}${'.0'.repeat(arrayItemDepth)}`;
+			if (at && 'constraints' in element) check(element.constraints, rowPath, at, false);
 		}
-		step.elements.forEach((element) => unkeyed(element, keyed));
+		step.configs.forEach((element) => unkeyed(element, keyed));
 	});
 	return issues;
 }
