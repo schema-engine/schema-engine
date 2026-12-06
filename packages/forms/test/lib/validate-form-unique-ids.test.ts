@@ -23,6 +23,8 @@ describe('ids a form config holds', () => {
 			{
 				path: ['steps', 0, 'elements', 1, 'id'],
 				message: expect.stringContaining("Element id 'a' is a duplicate"),
+				code: 'forms/duplicate-element-id',
+				params: { id: 'a' },
 			},
 		]);
 		expect(
@@ -30,7 +32,14 @@ describe('ids a form config holds', () => {
 				step('s', [input('x', { id: 'a' })]),
 				step('t', [{ $type: 'fieldSet', name: 'g', elements: [input('y', { id: 'a' })] }]),
 			]),
-		).toEqual([{ path: ['steps', 1, 'elements', 0, 'elements', 0, 'id'], message: expect.any(String) }]);
+		).toEqual([
+			{
+				path: ['steps', 1, 'elements', 0, 'elements', 0, 'id'],
+				message: expect.any(String),
+				code: 'forms/duplicate-element-id',
+				params: { id: 'a' },
+			},
+		]);
 		expect(
 			issuesOf([
 				step('s', [
@@ -38,7 +47,14 @@ describe('ids a form config holds', () => {
 					{ $type: 'arrayElements', name: 'contacts', elements: [input('email', { id: 'email' })] },
 				]),
 			]),
-		).toEqual([{ path: ['steps', 0, 'elements', 1, 'elements', 0, 'id'], message: expect.any(String) }]);
+		).toEqual([
+			{
+				path: ['steps', 0, 'elements', 1, 'elements', 0, 'id'],
+				message: expect.any(String),
+				code: 'forms/duplicate-element-id',
+				params: { id: 'email' },
+			},
+		]);
 	});
 
 	test('lets a step and an element share an id, and elements without one pass', () => {
@@ -54,6 +70,8 @@ describe('ids a form config holds', () => {
 			{
 				path: ['steps', 0, 'elements', 0, 'rules', 1, 'id'],
 				message: expect.stringContaining("Rule id 'r' is a duplicate"),
+				code: 'forms/duplicate-rule-id',
+				params: { id: 'r' },
 			},
 		]);
 		const blank = [

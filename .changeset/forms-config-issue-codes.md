@@ -10,6 +10,8 @@ The config issues `validateForm` and `safeValidateForm` find themselves, and a r
 | `forms/digit-segment`                | `{ segment, name }`                                                |
 | `forms/payload-names-field`          | `{ key }`                                                          |
 | `forms/duplicate-step-id`            | `{ id }`                                                           |
+| `forms/duplicate-element-id`         | `{ id }`                                                           |
+| `forms/duplicate-rule-id`            | `{ id }`                                                           |
 | `forms/first-step-constraints`       | `{}`                                                               |
 | `forms/step-constraint-source`       | `{ step, field }`                                                  |
 | `forms/unresolved-constraint-source` | `{ field, operator, resolved }`                                    |

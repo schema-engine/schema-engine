@@ -105,7 +105,14 @@ export function elementIdIssues(steps: readonly RetainedStep[]): FormValidationI
 		const id = getElementId(config);
 		if (id !== undefined) {
 			if (seen.has(id)) {
-				issues.push(issueAt([...path, 'id'], `Element id '${id}' is a duplicate: element ids must be unique.`));
+				issues.push(
+					codedIssue(
+						[...path, 'id'],
+						`Element id '${id}' is a duplicate: element ids must be unique.`,
+						'forms/duplicate-element-id',
+						{ id },
+					),
+				);
 			}
 			seen.add(id);
 		}

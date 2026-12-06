@@ -49,9 +49,11 @@ function checkElementRules(
 		if ('id' in rule && typeof rule.id === 'string' && rule.id.length > 0) {
 			if (ids.has(rule.id)) {
 				issues.push(
-					issueAt(
+					codedIssue(
 						[...path, 'rules', index, 'id'],
 						`Rule id '${rule.id}' is a duplicate: the rule ids of an element must be unique.`,
+						'forms/duplicate-rule-id',
+						{ id: rule.id },
 					),
 				);
 			}
