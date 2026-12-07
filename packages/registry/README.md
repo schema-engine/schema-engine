@@ -143,6 +143,7 @@ Building or binding a registry from registrations that break a rule throws a `Re
 - [Resolve a document](https://schema-engine.com/docs/registry/resolve-a-document): validate a whole tree of nodes with `safeParseTree`, render it and write its JSON Schema with `exportTreeSchema`.
 - [API reference](https://schema-engine.com/docs/registry/api-reference): every export.
 - [For AI agents](https://schema-engine.com/docs/schema-engine/agent-skill): the package ships its part of the agent skill.
+- [Changelog](https://github.com/schema-engine/schema-engine/blob/main/packages/registry/CHANGELOG.md): what changed in each version.
 
 ## License
 

@@ -83,6 +83,7 @@ On a server, import `@ecopages/radiant/server/install-ssr-runtime` before any fo
 - [Server rendering and engine binding](https://schema-engine.com/docs/forms-radiant/server-rendering): assign the engine to server-rendered forms.
 - [API reference](https://schema-engine.com/docs/forms-radiant/api-reference).
 - [For AI agents](https://schema-engine.com/docs/schema-engine/agent-skill): the package ships its part of the agent skill.
+- [Changelog](https://github.com/schema-engine/schema-engine/blob/main/packages/forms-radiant/CHANGELOG.md): what changed in each version.
 
 ## License
 

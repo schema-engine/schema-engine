@@ -54,8 +54,7 @@
 	"style": "dist/index.css",
 	"files": [
 		"/dist/*",
-		"/skill",
-		"/CHANGELOG.md"
+		"/skill"
 	],
 	"scripts": {
 		"build:lib": "pnpm clean && pnpm build:files && pnpm build:types",

@@ -65,6 +65,7 @@ The package has one entry, `@schema-engine/actions`: `ActionDispatcher`, `parseA
 - [Serialized workflows](https://schema-engine.com/docs/actions/serialized-workflows): a workflow as JSON.
 - [API reference](https://schema-engine.com/docs/actions/api-reference): every export.
 - [For AI agents](https://schema-engine.com/docs/schema-engine/agent-skill): the package ships its part of the agent skill.
+- [Changelog](https://github.com/schema-engine/schema-engine/blob/main/packages/actions/CHANGELOG.md): what changed in each version.
 
 ## License
 

@@ -28,8 +28,7 @@
 	"types": "dist/index.d.ts",
 	"files": [
 		"/dist/*",
-		"/skill",
-		"/CHANGELOG.md"
+		"/skill"
 	],
 	"scripts": {
 		"build:lib": "pnpm clean && pnpm build:files && pnpm build:types",
