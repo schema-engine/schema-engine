@@ -2,7 +2,9 @@ import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { describe, expect, test } from 'vitest';
 import * as z from 'zod/mini';
 import { createFormEngine } from '../../src/engine/create-form-engine';
+import { createFormStateContainer } from '../../src/state-container/create-form-state-container';
 import {
+	fitsMask,
 	MaskedInputElementContract,
 	MaskedInputFieldSchema,
 	maskedInputConfigCheck,
@@ -204,5 +206,42 @@ describe('the masked-input value on the server', () => {
 	test('submissionSchema accepts a complete value, and an optional field left empty', () => {
 		expect(validate({ card: '1234 5678' })).toEqual({ value: { card: '1234 5678' } });
 		expect(validate({ card: '' }).issues).toBeUndefined();
+	});
+});
+
+describe('a definition is a Unicode-mode regular expression, as the built-in slots', () => {
+	const upper = { mask: 'A-00', definitions: { A: '\\p{Lu}' } };
+
+	test('a Unicode property escape matches the characters it names', () => {
+		expect(fitsMask('Ä-12', upper)).toBe(true);
+		expect(fitsMask('Ä12', { ...upper, unmask: true })).toBe(true);
+		for (const value of ['a-12', '1-12', '--12', 'p-12']) expect(fitsMask(value, upper), value).toBe(false);
+	});
+
+	test('a source that is no regular expression in Unicode mode is refused when the form is validated', () => {
+		const engine = createFormEngine({ elements: [{ ...MaskedInputElementContract, render: () => null }] });
+		const result = engine.safeValidateForm({
+			id: 'f',
+			steps: [{ id: 's', title: 'S', elements: [field({ mask: 'X0', definitions: { X: '\\-' } })] }],
+		});
+		expect(result.success ? [] : result.issues.map(({ path, code, params }) => ({ path, code, params }))).toEqual([
+			{
+				path: ['steps', 0, 'elements', 0, 'definitions', 'X'],
+				code: 'forms/mask-definition',
+				params: { key: 'X', reason: 'not-regex' },
+			},
+		]);
+	});
+
+	test('a strict submit takes a value the definition matches and refuses one it does not', async () => {
+		const engine = createFormEngine({ elements: [{ ...MaskedInputElementContract, render: () => null }] });
+		const config = engine.validateForm({
+			id: 'f',
+			steps: [{ id: 's', title: 'S', elements: [field(upper)] }],
+		});
+		const submit = (m: string) =>
+			createFormStateContainer({ config, registry: engine.validations }).submit({ strict: true, values: { m } });
+		expect(await submit('Ä-12')).toMatchObject({ outcome: 'passed' });
+		expect(await submit('a-12')).toMatchObject({ outcome: 'invalid' });
 	});
 });

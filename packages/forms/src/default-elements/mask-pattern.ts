@@ -56,7 +56,22 @@ export function maskPatternProblem(
 	return hasSlot || hasRejectedSlot ? undefined : { reason: 'no-slot', message: 'must contain at least one slot' };
 }
 
-/** What is wrong with one `definitions` entry of a `masked-input`, or `undefined`. */
+/**
+ * The slot test of a `definitions` source.
+ *
+ * @remarks
+ * It compiles in Unicode mode, as the built-in `a` slot does, so `\p{Lu}` is a Unicode property and not the text
+ * `p{Lu}`. Unicode mode is stricter: a source such as `\-` outside a class is a syntax error, and it throws.
+ */
+function definitionTest(source: string): RegExp {
+	return new RegExp(source, 'u');
+}
+
+/**
+ * What is wrong with one `definitions` entry of a `masked-input`, or `undefined`.
+ *
+ * @remarks A source must compile as a Unicode-mode regular expression, the way {@link fitsMask} reads it.
+ */
 export function maskDefinitionProblem(
 	key: string,
 	source: string,
@@ -71,9 +86,12 @@ export function maskDefinitionProblem(
 		return { reason: 'reserved', message: `definition "${key}" is a character the pattern grammar reserves` };
 	}
 	try {
-		new RegExp(source);
+		definitionTest(source);
 	} catch {
-		return { reason: 'not-regex', message: `definition "${key}" is not a regular expression` };
+		return {
+			reason: 'not-regex',
+			message: `definition "${key}" is not a regular expression in Unicode mode (the u flag)`,
+		};
 	}
 	return undefined;
 }
@@ -86,7 +104,7 @@ const BUILT_IN_SLOT_TESTS: Readonly<Record<string, RegExp>> = { '0': /\d/, a: /\
  *
  * @remarks
  * The value is what the control writes: the display, or with `unmask` the slot characters alone. `0` is a digit, `a` a
- * letter, `*` any character and a `definitions` key its regular expression, as the masked input reads them. Characters
+ * letter, `*` any character and a `definitions` key its regular expression, read in Unicode mode, as the masked input reads them. Characters
  * are counted whole, so an astral character fills one slot.
  */
 export function fitsMask(
@@ -107,7 +125,7 @@ export function fitsMask(
 			continue;
 		}
 		const source = char.length === 1 && Object.hasOwn(definitions, char) ? definitions[char] : undefined;
-		pattern.push(source === undefined ? (BUILT_IN_SLOT_TESTS[char] ?? char) : new RegExp(source));
+		pattern.push(source === undefined ? (BUILT_IN_SLOT_TESTS[char] ?? char) : definitionTest(source));
 	}
 	const expected = unmask ? pattern.filter((token) => token instanceof RegExp) : pattern;
 	const given = Array.from(value);
