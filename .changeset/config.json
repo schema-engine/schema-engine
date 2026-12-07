@@ -3,7 +3,8 @@
 	"changelog": [
 		"@changesets/changelog-github",
 		{
-			"repo": "schema-engine/schema-engine"
+			"repo": "schema-engine/schema-engine",
+			"template": "- {summary} {ref}"
 		}
 	],
 	"commit": false,

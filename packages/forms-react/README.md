@@ -84,6 +84,7 @@ export const Contact = () => <FormRenderer engine={engine} config={form} onSubmi
 - [Other React state](https://schema-engine.com/docs/forms-react/other-react-state): mount a form in a panel that holds other state.
 - [API reference](https://schema-engine.com/docs/forms-react/api-reference).
 - [For AI agents](https://schema-engine.com/docs/schema-engine/agent-skill): the package ships its part of the agent skill.
+- [Changelog](https://github.com/schema-engine/schema-engine/blob/main/packages/forms-react/CHANGELOG.md): what changed in each version.
 
 ## License
 

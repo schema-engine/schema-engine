@@ -66,6 +66,7 @@ An item with `grid: { span: 'all' }` takes every track of its grid (`1 / -1`) in
 - [Recipe protocol](https://schema-engine.com/docs/layout/recipe-protocol): declare the slots and kinds of a domain's view recipes.
 - [Recipes outside forms](https://schema-engine.com/docs/layout/recipes-outside-forms): a card recipe bound for React and for Radiant.
 - [For AI agents](https://schema-engine.com/docs/schema-engine/agent-skill): the package ships its part of the agent skill.
+- [Changelog](https://github.com/schema-engine/schema-engine/blob/main/packages/layout/CHANGELOG.md): what changed in each version.
 
 ## License
 
