@@ -78,7 +78,8 @@ export function ssrAreasForm(type: string) {
  * @param type The `$type` of the renderer's fixture input.
  * @remarks
  * The `address` step stacks its fields from `default` and draws two rows from
- * `md`. The form grid has two columns, which the other step keeps.
+ * `md`. The form grid has two columns, which the other step keeps. The `card` view puts both steps on one page,
+ * so a renderer's engine must register the card recipe.
  */
 export function ssrSteppedForm(type: string) {
 	const input = (label: string, grid?: { area: string }) => ({
@@ -91,6 +92,7 @@ export function ssrSteppedForm(type: string) {
 	return {
 		id: 'ssr-stepped-acceptance',
 		title: 'SSR stepped acceptance',
+		view: { $type: 'card' },
 		grid: { columns: 2 },
 		steps: [
 			{

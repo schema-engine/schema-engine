@@ -145,6 +145,12 @@ export interface FormRuntimeConfig<
 	readonly navigation?: StepNavigationMode;
 	readonly actions?: ParsedActionSequence<TAction>;
 	readonly steps: readonly FormRuntimeStep<TAction>[];
+	/**
+	 * The form's view, whose recipe says how the steps are shown.
+	 *
+	 * @remarks A single-step recipe shows every step on one page, so the runtime treats them as one: see {@link FormRuntime.submit}.
+	 */
+	readonly view?: { readonly $type: string };
 }
 
 /**
@@ -160,6 +166,22 @@ export interface CreateFormRuntimeOptions<TAction extends FormActionConfig = For
 	defaults?: DefaultValuesOf<TValues>;
 	/** The snapshot of a container that rendered the form on the server, to start from. */
 	snapshot?: FormStateHydration;
+	/**
+	 * The runtime this one replaces because the form's config (or engine) changed while the form was in use, so the user keeps what they entered.
+	 *
+	 * @remarks
+	 * The new runtime starts from the values the new config starts with, holding each value the user changed whose path
+	 * the new config still has with the same `$type` (a list keeps its rows by the same rule); a removed field is dropped,
+	 * and a new field, a field whose `$type` changed, a field the user never changed and a kept value the new value schema
+	 * refuses start from their defaults. A list keeps its row ids. Dirty is measured against the new defaults, which are
+	 * also what a reset restores. Touched marks, errors, warnings, native facts and server errors start empty, since they
+	 * were the previous rules' verdicts, and the submission starts idle. The current step is kept when the new config
+	 * has a step with its id (on mount the runtime moves back off it if it is skipped), with the visited and complete
+	 * steps that still exist; otherwise the form starts on its first step. When the values differ from the previous
+	 * runtime's, `onChange` reports them on mount and one `form_change`, once `form_mount` settled, names the paths that
+	 * changed. `form_mount` runs as for any new runtime. `snapshot` is ignored.
+	 */
+	previous?: FormRuntime;
 	host: FormRuntimeHost;
 	/** Called with the values that passed validation and matched the form's value schemas, after the submit actions and before the success trigger. */
 	onSubmit?: (data: TValues, helpers: FormSubmitHelpers) => void | Promise<void>;
@@ -177,7 +199,14 @@ export interface CreateFormRuntimeOptions<TAction extends FormActionConfig = For
 	 * Defaults to {@link defaultNavigate}: `location.assign` where `globalThis.location` exists, and nothing on a server.
 	 */
 	navigate?: (url: string) => void;
-	/** Called with the results of every trigger that ran actions, and once with those of the submit actions. */
+	/**
+	 * Called with the results of every trigger that ran actions, and once with those of the submit actions.
+	 *
+	 * @remarks
+	 * A debounced run reports on its own when it ends, under its trigger, apart from the dispatch that armed it, and not
+	 * when a newer run or a reset aborted it. `form_unmount` reports nothing, and neither does a dispatch whose signal an
+	 * unmount or a reset aborted.
+	 */
 	onActionResults?: (results: readonly SubmissionActionResult[], trigger: FormActionTrigger) => void | Promise<void>;
 }
 
@@ -196,9 +225,9 @@ export interface FormRuntime {
 	/** The engine's `formatIssue`, which a form without one of its own words its issues with. */
 	readonly formatIssue: FormIssueFormatter | undefined;
 	/**
-	 * Starts the runtime: dispatches `form_mount` the first time, and watches the values for `form_change` and `onChange`.
+	 * Starts the runtime: dispatches `form_mount` once per runtime, and watches the values for `form_change` and `onChange`.
 	 *
-	 * @remarks The returned function stops the watch and revokes any command in flight (`next`, `back`, `goTo`, `submit`), which ends `'cancelled'`. Mounting again is allowed and dispatches `form_mount` no more.
+	 * @remarks The returned function stops the watch, starts the pending debounced runs without aborting them, fires `form_unmount` without waiting for it or reporting its results, aborts the triggers in flight and revokes any command in flight (`next`, `back`, `goTo`, `submit`), which ends `'cancelled'`. Mounting again is allowed. When an unmount aborted `form_mount` before it settled (React's StrictMode, a DOM move of a Radiant form), the actions it reported as `skipped` or `cancelled`, and no other, run again once the cut dispatch has ended and the form is mounted; a `form_mount` that settled is not repeated. The `form_change` actions wait until `form_mount` settled, and then one `form_change` reports what changed meanwhile.
 	 */
 	mount: () => () => void;
 	getSnapshot: () => FormRuntimeSnapshot;
@@ -210,7 +239,14 @@ export interface FormRuntime {
 	back: () => Promise<NavigationOutcome>;
 	/** Moves to the step `id`: back always, forward as the form's `navigation` allows. */
 	goTo: (id: string) => Promise<NavigationOutcome>;
-	/** Acts as `next()` before the last active step; on it, validates every active step, runs the actions and `onSubmit`. */
+	/**
+	 * Acts as `next()` before the last active step; on it, validates every active step, runs the actions and `onSubmit`.
+	 *
+	 * @remarks
+	 * When the form's view is a single-step recipe, every step is on one page, so it submits from any step. Then each
+	 * trigger runs the form's actions and those of every active step (the action context still names the current step,
+	 * the first), and an invalid submission focuses the fields in error on every step without moving.
+	 */
 	submit: () => Promise<SubmitOutcome>;
 	/** Hides the outcome of the last submission: the status goes back to `idle` and the failures are dropped. */
 	clearSubmission: () => void;

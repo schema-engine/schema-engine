@@ -2,9 +2,6 @@ import { jsx, type JsxRenderable } from '@ecopages/jsx/jsx-runtime';
 import {
 	type FormEngineRuntime as CoreFormEngine,
 	applyFieldOverlay,
-	getElementChildren,
-	seedArrayRows,
-	usesScalarArrayItem,
 	getElementContainerKind,
 	type NormalizedElementConfig,
 	type FieldOverlay,
@@ -15,6 +12,7 @@ import {
 import {
 	renderWithOwningFormEngine,
 	renderWithConstraintValues,
+	renderWithInitialValues,
 	renderWithRowIds,
 	peekOwningRowIds,
 	peekOwningParticipation,
@@ -41,28 +39,26 @@ export interface ConstraintEvaluationContext {
 
 function addArrayInitialValues(
 	config: NormalizedElementConfig,
-	values: Record<string, unknown> | undefined,
 	initialValues: Record<string, unknown> | undefined,
 	rowIds: Readonly<Record<string, readonly string[]>> | undefined,
 ): NormalizedElementConfig & {
-	ssrInitialRows: readonly unknown[];
 	ssrRowIds?: readonly string[];
-	initialFormValues: Record<string, unknown>;
+	initialFormValues?: Record<string, unknown>;
 } {
-	const path = 'name' in config ? config.name : '';
-	const formValues = values ?? initialValues ?? {};
-	const configuredValues = getValueAtPath(formValues, path);
-	const defaultValues = 'defaultValue' in config ? config.defaultValue : undefined;
-	const rows = [configuredValues, defaultValues].find(Array.isArray);
-	const children = (getElementChildren(config) ?? []) as object[];
+	const path = config.name ?? '';
 	return {
 		...config,
-		ssrInitialRows: seedArrayRows(config, rows, usesScalarArrayItem(config, children)),
 		ssrRowIds: rowIds?.[path],
-		initialFormValues: initialValues ?? {},
+		initialFormValues: initialValues,
 	};
 }
 
+/**
+ * @remarks
+ * The form's start values replace the field's own `defaultValue`, an absent one included: a field the start values
+ * leave out had its default refused (see `collectStartValues`), so it renders without one. A row an array renders on the
+ * client passes the container's current values instead, so a row appended there renders the value it was created with.
+ */
 function addFieldInitialValue(
 	config: NormalizedElementConfig,
 	initialValues: Record<string, unknown> | undefined,
@@ -70,7 +66,7 @@ function addFieldInitialValue(
 ): NormalizedElementConfig {
 	if (!initialValues || !fieldPath) return config;
 	const value = getValueAtPath(initialValues, fieldPath);
-	if (value === undefined) return config;
+	if (value === ('defaultValue' in config ? config.defaultValue : undefined)) return config;
 	return { ...config, defaultValue: value } as NormalizedElementConfig;
 }
 
@@ -128,7 +124,6 @@ export function renderRegisteredElement(
 		getElementContainerKind(config) === 'array'
 			? addArrayInitialValues(
 					enhancedConfig,
-					constraintContext?.values,
 					constraintContext?.initialValues,
 					constraintContext?.rowIds ?? peekOwningRowIds(),
 				)
@@ -139,9 +134,11 @@ export function renderRegisteredElement(
 				);
 
 	return renderWithConstraintValues(constraintContext?.values, () =>
-		renderWithRowIds(constraintContext?.rowIds, () =>
-			renderWithParticipation(participation, () =>
-				renderWithOwningFormEngine(engine, () => elementRegistration.render(renderConfig) as JsxRenderable),
+		renderWithInitialValues(constraintContext?.initialValues, () =>
+			renderWithRowIds(constraintContext?.rowIds, () =>
+				renderWithParticipation(participation, () =>
+					renderWithOwningFormEngine(engine, () => elementRegistration.render(renderConfig) as JsxRenderable),
+				),
 			),
 		),
 	);

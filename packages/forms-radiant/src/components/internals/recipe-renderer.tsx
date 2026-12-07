@@ -6,15 +6,16 @@ import {
 	type RecipeRegistration,
 	type FormEngineRuntime as FormEngine,
 	gridTrackItems,
+	isOnePage,
 	stepGrid,
 	resolveParticipation,
+	collectStartValues,
 } from '@schema-engine/forms';
 import type { RecipeSlot } from '@schema-engine/forms/recipes';
 import type { RadiantRecipeAdapterPayload } from '../../recipes/types.js';
 import { createFormMeta } from '../../lib/instance-view.js';
 import { FormElements } from './form-elements.js';
 import { GridContainer } from './grid-container.js';
-import { collectFormInitialValues } from '../../adapters/radiant/rui-form-shell.js';
 import { FormStep } from '../form-step.js';
 
 function LayoutThemeStyle({ themeId, css }: { themeId: string; css: string }): JsxRenderable {
@@ -29,8 +30,8 @@ function LayoutThemeStyle({ themeId, css }: { themeId: string; css: string }): J
  * `se-form-step` hosts bind their own `hidden` attribute to the instance's
  * step state, so SSR emits the whole form and step switching is pure DOM.
  *
- * A step is hidden when its constraints skip it, and in a wizard when it is not the current one. The fields of a
- * skipped step are authored with the participation of the step as if it were shown, so they are in the markup when
+ * A step is hidden when its constraints skip it, and when it is not the current one unless the form is on one page
+ * (`isOnePage`): a form with no view shows one step at a time, as its runtime walks them. The fields of a skipped step are authored with the participation of the step as if it were shown, so they are in the markup when
  * the step opens; the step's host hides them, and the container's participation decides what takes part.
  */
 export function RecipeRenderer({
@@ -40,6 +41,7 @@ export function RecipeRenderer({
 	children,
 	initialValues,
 	rowIds,
+	themeStyle = true,
 }: {
 	config: NormalizedFormConfig;
 	engine: FormEngine;
@@ -48,21 +50,19 @@ export function RecipeRenderer({
 	initialValues?: Record<string, unknown>;
 	/** The row ids the server's container gave each array, which the arrays render their rows with. */
 	rowIds?: Readonly<Record<string, readonly string[]>>;
+	/** Whether the form renders its layout theme's stylesheet. */
+	themeStyle?: boolean;
 }): JsxRenderable {
-	const values = initialValues ?? collectFormInitialValues(config);
+	const values = initialValues ?? collectStartValues(engine, config);
 	const participation = resolveParticipation(config.steps, values);
 	const layout = engine.getLayout();
 	const viewConfig = (config.view as Record<string, unknown> | undefined) ?? {};
 	const meta = createFormMeta(config);
-	const slotContext = (slot: Exclude<RecipeSlot, 'shell'>) => ({
-		meta,
-		slotConfig: viewConfig[slot] as Record<string, unknown> | undefined,
-	});
-	const isWizard = recipe?.kind === 'wizard';
+	const onePage = isOnePage(recipe);
 
 	const content = (
 		<>
-			<LayoutThemeStyle themeId={layout.id} css={layout.css} />
+			{themeStyle && <LayoutThemeStyle themeId={layout.id} css={layout.css} />}
 			{config.steps.map((step, index) => {
 				const grid = gridElement(layout, 'grid', {
 					grid: stepGrid(config, step),
@@ -72,7 +72,7 @@ export function RecipeRenderer({
 					<FormStep
 						key={step.id}
 						stepId={step.id}
-						hidden={participation.skippedSteps.includes(step.id) || (isWizard && index !== 0)}
+						hidden={participation.skippedSteps.includes(step.id) || (!onePage && index !== 0)}
 						class={step.className}
 						style={step.style}
 						appearance={step.appearance}
@@ -87,11 +87,11 @@ export function RecipeRenderer({
 									<FormElements
 										elements={step.elements}
 										engine={engine}
-										initialValues={initialValues}
+										initialValues={values}
 										values={values}
 										constraintContext={{
 											values,
-											initialValues,
+											initialValues: values,
 											rowIds,
 											participation: participation.skippedSteps.includes(step.id)
 												? resolveParticipation(config.steps, values, { shownStep: step.id })
@@ -111,6 +111,11 @@ export function RecipeRenderer({
 
 	const adapter = recipe.render as RadiantRecipeAdapterPayload;
 	if (!adapter?.slots) throw new Error(`Recipe '${recipe.$type}' is missing a Radiant adapter payload.`);
+	const slotContext = (slot: Exclude<RecipeSlot, 'shell'>) => ({
+		meta,
+		kind: recipe.kind,
+		slotConfig: viewConfig[slot] as Record<string, unknown> | undefined,
+	});
 	const slots = {
 		header: adapter.slots.header?.(slotContext('header')),
 		progress: adapter.slots.progress?.(slotContext('progress')),

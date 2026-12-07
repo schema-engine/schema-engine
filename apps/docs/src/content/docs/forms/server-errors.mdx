@@ -65,6 +65,24 @@ export const errors = {
 
 The first lands on the `email` field. The second names no field, so it lands on the form itself, `FORM_ROOT`.
 
+## Refuse the whole form
+
+Some answers are about the form, not a field: rate limited, the form is closed, consent is missing. A problem with no `errors` is one issue on `FORM_ROOT`, with the problem's `type` and its `detail` as the message. To fail the submission with it, reject after `setServerErrors`:
+
+```ts
+import type { FormSubmitHelpers, FormValues } from '@schema-engine/forms';
+import { fromProblemDetails } from '@schema-engine/forms/server-errors';
+
+export async function submitOrRefuse(values: FormValues, { fetch, setServerErrors }: FormSubmitHelpers) {
+	const response = await fetch('/api/signup', { method: 'POST', body: JSON.stringify(values) });
+	if (response.ok) return;
+	setServerErrors(fromProblemDetails(await response.json()));
+	throw new Error(`HTTP ${response.status}`);
+}
+```
+
+The submission then fails with the issues on `FORM_ROOT` as its `failures`, in place of `callbackFailed`: each keeps its `type`, `params` and `message`, so `{ "type": "https://example.com/problems/closed", "detail": "This form is closed" }` is the failure `{ type: 'https://example.com/problems/closed', source: 'submission', message: 'This form is closed' }`. The `submission-alert` shows each failure's text: your [formatter](/docs/forms/issue-text)'s, picked by `type`, else the `detail`, and its `errorMessage` (else its default) only for a failure with no text. A rejection with no answer about the form stays `callbackFailed`, with the rejection's message. An `onSubmit` that resolves after `setServerErrors` is still a submission that succeeded. The issues stay in `errors[FORM_ROOT]` too, so a page that also shows that field's error next to the alert shows the text twice: show one of them.
+
 ## JSON:API
 
 `fromJsonApiErrors` reads a JSON:API document's `errors[]`, with `source.pointer`, `code`, `detail` and `meta`:
@@ -88,7 +106,7 @@ It becomes `{ email: { type: 'taken', message: 'This email is already registered
 
 - **A pointer is a JSON Pointer** (RFC 6901), plain or as a URI fragment (`#/contacts/0/email`), unescaped (`~1`, `~0`) and joined with dots. No pointer, or a pointer to the whole document, is `FORM_ROOT`. A segment that holds a `.`, is empty or is reserved is rejected.
 - **`type` is the error's `code`.** For Problem Details it falls back to the problem's `type`, and `about:blank` is none. `message` is `detail`. The other members of a Problem Details error, and the `meta` of a JSON:API error, become `params` when they are plain serializable values. `title` and `status` are not carried: the engine has no text of its own, and your [formatter](/docs/forms/issue-text) words an issue by its `type`.
-- **A response without `errors`** is one issue on `FORM_ROOT`.
+- **A Problem Details response without `errors`**, or with an empty list, is one issue on `FORM_ROOT`. A JSON:API document without an `errors` list throws.
 - **Several errors on one path** become a list, in the order they came.
 - **Unknown shapes throw** a `ServerErrorsInputError` rather than being guessed at.
 
@@ -102,3 +120,7 @@ It becomes `{ email: { type: 'taken', message: 'This email is already registered
 - A path with a reserved segment, or a row the submitted values did not have, throws.
 
 In a wizard, an error that lands on an earlier step moves the form there, so it is never invisible. See [Wizard](/docs/forms/wizard).
+
+## Migrating from 0.7
+
+In 0.7 an `onSubmit` that rejected after `setServerErrors` gave the form an issue failed with `callbackFailed` and the rejection's message. In 0.8 it fails with the issues on `FORM_ROOT`, each with its own `type` (`'server'` when the server gave none), so code that tests `failures[0].type === 'callbackFailed'` for that case tests the server's `type` instead. A rejection with no answer about the form is still `callbackFailed`.

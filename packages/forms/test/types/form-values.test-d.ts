@@ -96,6 +96,7 @@ const flat = engine.defineForm({
 			elements: [
 				{ $type: 'text', name: 'email', rules: [{ $type: 'required' }] },
 				{ $type: 'text', name: 'nickname' },
+				{ $type: 'text', name: 'motto', rules: [{ $type: 'required', severity: 'warning' }] },
 				{ $type: 'count', name: 'age', rules: [{ $type: 'required' }], disabled: true },
 				{ $type: 'choice', name: 'size', options: [{ value: 1, label: 'S' }] },
 				{ $type: 'note', name: 'aside' },
@@ -107,6 +108,7 @@ receives(flat, (values) => {
 	expectTypeOf(values).toEqualTypeOf<{
 		readonly email: string;
 		readonly nickname?: string | null;
+		readonly motto?: string | null;
 		readonly age?: number;
 		readonly size?: string | number | Array<string | number> | null;
 	}>();
@@ -240,6 +242,86 @@ receives(groupRows, (values) => {
 	}>();
 });
 
+/** A list default on the one child, such as a checkbox group's, is a value, not a record: the rows stay the child's values. */
+const listDefaultRows = engine.defineForm({
+	id: 'list-default-rows',
+	steps: [
+		{
+			id: 'main',
+			title: 'Main',
+			elements: [
+				{
+					$type: 'rows',
+					name: 'sets',
+					elements: [{ $type: 'picks', name: 'picks', defaultValue: ['a'], rules: [{ $type: 'required' }] }],
+				},
+			],
+		},
+	],
+});
+receives(listDefaultRows, (values) => {
+	expectTypeOf(values).toEqualTypeOf<{ readonly sets?: Array<Array<'a' | 'b'>> }>();
+});
+
+/** An object with nothing to submit, and a container with no children, add nothing, as the submission schema leaves them out. */
+const noValue = engine.defineForm({
+	id: 'no-value',
+	steps: [
+		{
+			id: 'main',
+			title: 'Main',
+			elements: [
+				{ $type: 'text', name: 'email' },
+				{ $type: 'note', name: 'meta.send' },
+				{
+					$type: 'group',
+					name: 'aside',
+					rules: [{ $type: 'required' }],
+					elements: [{ $type: 'note', name: 'hint' }],
+				},
+				{ $type: 'group', name: 'empty', elements: [] },
+			],
+		},
+	],
+});
+receives(noValue, (values) => {
+	expectTypeOf(values).toEqualTypeOf<{ readonly email?: string | null }>();
+});
+
+/** An array whose rows hold no value adds nothing, as the submission schema leaves it out. */
+const noRows = engine.defineForm({
+	id: 'no-rows',
+	steps: [
+		{
+			id: 'main',
+			title: 'Main',
+			elements: [
+				{ $type: 'text', name: 'email' },
+				{ $type: 'rows', name: 'r', elements: [{ $type: 'note', name: 'n' }] },
+				{
+					$type: 'rows',
+					name: 'pairs',
+					elements: [
+						{ $type: 'note', name: 'a' },
+						{ $type: 'note', name: 'b' },
+					],
+				},
+				{ $type: 'rows', name: 'none', elements: [] },
+				{ $type: 'rows', name: 'boxes', elements: [{ $type: 'group', name: 'box', elements: [] }] },
+				{
+					$type: 'rows',
+					name: 'asides',
+					elements: [{ $type: 'group', name: 'aside', elements: [{ $type: 'note', name: 'hint' }] }],
+				},
+				{ $type: 'rows', name: 'seeded', initialValues: {}, elements: [{ $type: 'note', name: 'n' }] },
+			],
+		},
+	],
+});
+receives(noRows, (values) => {
+	expectTypeOf(values).toEqualTypeOf<{ readonly email?: string | null }>();
+});
+
 /** A config that is not a literal gives FormValues. */
 const elements: Array<{ $type: 'text'; name: string }> = [{ $type: 'text', name: 'email' }];
 const dynamic = engine.defineForm({ id: 'dynamic', steps: [{ id: 'main', title: 'Main', elements }] });
@@ -313,7 +395,7 @@ profileForm(engine.validateForm({}));
 
 /** What can leave a key out: an element's own constraints or disabled, a parent's, a step's, and a wide list or boolean. */
 declare const wide: {
-	constraints: Array<{ field: string; operator: 'equals'; value: unknown; $type: 'show' }>;
+	constraints: Array<{ field: string; operator: 'equals'; value: string; $type: 'show' }>;
 	disabled: boolean;
 };
 const conditional = engine.defineForm({

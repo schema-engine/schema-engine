@@ -16,6 +16,7 @@ type ComboboxContextValue = {
 	open: boolean;
 	setOpen: (open: boolean) => void;
 	disabled?: boolean;
+	readOnly?: boolean;
 };
 
 const ComboboxContext = React.createContext<ComboboxContextValue | null>(null);
@@ -37,6 +38,8 @@ type ComboboxRootProps = {
 	itemToStringValue?: (item: unknown) => string;
 	itemToStringLabel?: (item: unknown) => string;
 	disabled?: boolean;
+	/** Keeps the popup closed, so the user cannot pick, clear or remove an option, while the trigger stays focusable. */
+	readOnly?: boolean;
 };
 
 function Combobox({
@@ -48,8 +51,11 @@ function Combobox({
 	itemToStringValue,
 	itemToStringLabel,
 	disabled,
+	readOnly,
 }: ComboboxRootProps) {
-	const [open, setOpen] = React.useState(false);
+	const [isOpen, setIsOpen] = React.useState(false);
+	const open = isOpen && !readOnly;
+	const setOpen = (next: boolean) => setIsOpen(next && !readOnly);
 
 	return (
 		<ComboboxContext.Provider
@@ -63,6 +69,7 @@ function Combobox({
 				open,
 				setOpen,
 				disabled,
+				readOnly,
 			}}
 		>
 			<Popover open={open} onOpenChange={setOpen} modal>
@@ -83,7 +90,7 @@ function ComboboxInput({
 	onBlur?: React.FocusEventHandler<HTMLButtonElement>;
 	onFocus?: React.FocusEventHandler<HTMLButtonElement>;
 }) {
-	const { multiple, value, itemToStringLabel, open, disabled } = useComboboxContext();
+	const { multiple, value, itemToStringLabel, open, disabled, readOnly } = useComboboxContext();
 
 	if (multiple) {
 		return null;
@@ -98,6 +105,7 @@ function ComboboxInput({
 			role="combobox"
 			data-se-control
 			aria-expanded={open}
+			aria-readonly={readOnly || undefined}
 			disabled={disabled}
 			className={cn(
 				'border-input bg-background flex h-8 w-full items-center justify-between rounded-lg border px-2.5 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50',
@@ -134,12 +142,14 @@ function ComboboxTrigger({ className, onClick, ...props }: React.ComponentProps<
 }
 
 function ComboboxClear({ className, ...props }: React.ComponentProps<'button'>) {
-	const { onValueChange, multiple } = useComboboxContext();
+	const { onValueChange, multiple, readOnly } = useComboboxContext();
 	return (
 		<button
 			type="button"
 			className={cn('text-muted-foreground inline-flex size-7 items-center justify-center', className)}
-			onClick={() => onValueChange(multiple ? [] : null)}
+			onClick={() => {
+				if (!readOnly) onValueChange(multiple ? [] : null);
+			}}
 			{...props}
 		>
 			<X className="size-4" />
@@ -147,8 +157,10 @@ function ComboboxClear({ className, ...props }: React.ComponentProps<'button'>) 
 	);
 }
 
+/** The popup, with the search, around what the caller puts in it: its empty state and its list, as in the Base UI port. */
 function ComboboxContent({
 	className,
+	children,
 	anchor: _anchor,
 	...props
 }: React.ComponentProps<'div'> & { anchor?: React.RefObject<HTMLDivElement | null> }) {
@@ -160,83 +172,84 @@ function ComboboxContent({
 		>
 			<Command shouldFilter>
 				<CommandInput placeholder="Search..." />
-				<CommandList>
-					<ComboboxEmpty />
-					<ComboboxList />
-				</CommandList>
+				<CommandList>{children}</CommandList>
 			</Command>
 		</PopoverContent>
 	);
 }
 
+/** Lists the combobox's items, each as `children` renders it, or as a {@link ComboboxItem} with its label. */
 function ComboboxList({
 	className,
 	children,
-	...props
 }: {
 	className?: string;
-	children?: (item: unknown) => React.ReactNode;
+	children?: (item: unknown, index: number) => React.ReactNode;
 }) {
-	const { items, multiple, value, onValueChange, itemToStringValue, setOpen } = useComboboxContext();
-	const selectedValues = multiple
-		? ((value as unknown[]) ?? []).map((item) => (itemToStringValue ? itemToStringValue(item) : String(item)))
-		: [];
+	const { items, itemToStringValue, itemToStringLabel } = useComboboxContext();
 
 	return (
-		<CommandGroup className={cn('max-h-60 overflow-y-auto', className)} {...props}>
-			{items.map((item) => {
+		<CommandGroup className={cn('max-h-60 overflow-y-auto', className)}>
+			{items.map((item, index) => {
+				if (children) return children(item, index);
 				const itemKey = itemToStringValue ? itemToStringValue(item) : String(item);
-				const isSelected = multiple
-					? selectedValues.includes(itemKey)
-					: value != null && itemToStringValue?.(value) === itemKey;
-
 				return (
-					<CommandItem
-						key={itemKey}
-						value={itemKey}
-						onSelect={() => {
-							if (multiple) {
-								const current = (value as unknown[]) ?? [];
-								const exists = current.some((entry) => itemToStringValue?.(entry) === itemKey);
-								const next = exists
-									? current.filter((entry) => itemToStringValue?.(entry) !== itemKey)
-									: [...current, item];
-								onValueChange(next);
-							} else {
-								onValueChange(item);
-								setOpen(false);
-							}
-						}}
-					>
-						{children ? children(item) : itemKey}
-						{isSelected ? <Check className="ml-auto size-4" /> : null}
-					</CommandItem>
+					<ComboboxItem key={itemKey} value={item}>
+						{itemToStringLabel?.(item) ?? itemKey}
+					</ComboboxItem>
 				);
 			})}
 		</CommandGroup>
 	);
 }
 
+/**
+ * The option of the item `value`, which selects it and marks it selected.
+ *
+ * @remarks Its props, such as `aria-labelledby` and `aria-describedby`, go on the element with the `option` role. The search matches the item's label, whatever else the option shows.
+ */
 function ComboboxItem({
 	className,
 	children,
-	value: _value,
+	value: item,
 	...props
-}: React.ComponentProps<'div'> & { value?: unknown }) {
+}: Omit<React.ComponentProps<typeof CommandItem>, 'value' | 'onSelect' | 'keywords'> & { value: unknown }) {
+	const { multiple, value, onValueChange, itemToStringValue, itemToStringLabel, setOpen } = useComboboxContext();
+	const keyOf = (entry: unknown) => (itemToStringValue ? itemToStringValue(entry) : String(entry));
+	const itemKey = keyOf(item);
+	const label = itemToStringLabel?.(item);
+	const isSelected = multiple
+		? ((value as unknown[]) ?? []).some((entry) => keyOf(entry) === itemKey)
+		: value != null && keyOf(value) === itemKey;
+
 	return (
-		<div
-			className={cn('relative flex cursor-default items-center rounded px-2 py-1.5 text-sm', className)}
+		<CommandItem
+			className={className}
 			{...props}
+			value={itemKey}
+			keywords={label === undefined ? undefined : [label]}
+			onSelect={() => {
+				if (multiple) {
+					const current = (value as unknown[]) ?? [];
+					onValueChange(
+						isSelected ? current.filter((entry) => keyOf(entry) !== itemKey) : [...current, item],
+					);
+				} else {
+					onValueChange(item);
+					setOpen(false);
+				}
+			}}
 		>
 			{children}
-		</div>
+			{isSelected ? <Check className="ml-auto size-4" /> : null}
+		</CommandItem>
 	);
 }
 
-function ComboboxEmpty({ className, ...props }: React.ComponentProps<'div'>) {
+function ComboboxEmpty({ className, children, ...props }: React.ComponentProps<'div'>) {
 	return (
 		<CommandEmpty className={cn('text-muted-foreground px-2 py-1.5 text-sm', className)} {...props}>
-			No options found.
+			{children ?? 'No options found.'}
 		</CommandEmpty>
 	);
 }
@@ -266,7 +279,7 @@ function ComboboxChips({ className, children, ...props }: React.ComponentProps<'
 }
 
 function ComboboxChip({ className, children, ...props }: React.ComponentProps<'span'> & { onRemove?: () => void }) {
-	const { onValueChange, value, multiple, itemToStringValue } = useComboboxContext();
+	const { onValueChange, value, multiple, itemToStringValue, readOnly } = useComboboxContext();
 
 	return (
 		<span
@@ -279,7 +292,7 @@ function ComboboxChip({ className, children, ...props }: React.ComponentProps<'s
 				aria-label="Remove"
 				className="text-muted-foreground hover:text-foreground"
 				onClick={() => {
-					if (!multiple) return;
+					if (!multiple || readOnly) return;
 					const label = typeof children === 'string' ? children : '';
 					const current = (value as unknown[]) ?? [];
 					const next = current.filter((entry) => {
@@ -298,7 +311,7 @@ function ComboboxChip({ className, children, ...props }: React.ComponentProps<'s
 }
 
 function ComboboxChipsInput({ className, placeholder, onBlur, onFocus, ...props }: React.ComponentProps<'input'>) {
-	const { setOpen, disabled } = useComboboxContext();
+	const { setOpen, disabled, readOnly } = useComboboxContext();
 
 	return (
 		<input
@@ -308,6 +321,7 @@ function ComboboxChipsInput({ className, placeholder, onBlur, onFocus, ...props 
 			)}
 			placeholder={placeholder}
 			disabled={disabled}
+			readOnly={readOnly}
 			onFocus={(event) => {
 				setOpen(true);
 				onFocus?.(event);

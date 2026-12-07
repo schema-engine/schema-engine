@@ -398,7 +398,7 @@ export const NestedFieldSets: Story = {
 										{
 											$type: 'input',
 											inputType: 'text',
-											id: 'street',
+											id: 'primary-street',
 											name: 'street',
 											label: 'Street',
 											placeholder: '123 Main St',
@@ -407,7 +407,7 @@ export const NestedFieldSets: Story = {
 										{
 											$type: 'input',
 											inputType: 'text',
-											id: 'city',
+											id: 'primary-city',
 											name: 'city',
 											label: 'City',
 											placeholder: 'New York',
@@ -416,7 +416,7 @@ export const NestedFieldSets: Story = {
 										{
 											$type: 'input',
 											inputType: 'text',
-											id: 'zipCode',
+											id: 'primary-zipCode',
 											name: 'zipCode',
 											label: 'ZIP Code',
 											placeholder: '10001',
@@ -433,7 +433,7 @@ export const NestedFieldSets: Story = {
 										{
 											$type: 'input',
 											inputType: 'text',
-											id: 'street',
+											id: 'secondary-street',
 											name: 'street',
 											label: 'Street',
 											placeholder: '456 Oak Ave',
@@ -441,7 +441,7 @@ export const NestedFieldSets: Story = {
 										{
 											$type: 'input',
 											inputType: 'text',
-											id: 'city',
+											id: 'secondary-city',
 											name: 'city',
 											label: 'City',
 											placeholder: 'Los Angeles',
@@ -449,7 +449,7 @@ export const NestedFieldSets: Story = {
 										{
 											$type: 'input',
 											inputType: 'text',
-											id: 'zipCode',
+											id: 'secondary-zipCode',
 											name: 'zipCode',
 											label: 'ZIP Code',
 											placeholder: '90001',

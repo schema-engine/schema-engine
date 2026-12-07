@@ -9,11 +9,11 @@ import type { FormMeta } from '../lib/instance-view.js';
  *
  * @remarks
  * An application reads the wizard and the submission with `FormController`, which follows the instance and its runtime. This context
- * is for a renderer author's custom block or recipe, which also needs the form chrome (`meta`), whether a wizard recipe owns navigation, and the formatter.
+ * is for a renderer author's custom block or recipe, which also needs the form chrome (`meta`), whether steps show one at a time, and the formatter.
  * The wizard fields are those of the form's runtime (see {@link FormWizard}).
  */
 export interface FormInstanceContextValue extends FormWizard {
-	/** True when a wizard recipe owns navigation and steps toggle visibility. */
+	/** True when steps show one at a time: the view is a wizard recipe, or there is no view (`isOnePage` of `@schema-engine/forms`). */
 	isWizard: boolean;
 	/** Serializable form chrome, so a consumer needs no walk to the instance for its config. */
 	meta?: FormMeta;

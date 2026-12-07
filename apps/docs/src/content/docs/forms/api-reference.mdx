@@ -94,8 +94,15 @@ export const FieldSetRegistration = defineInput({
 
 An input declares what its control writes with `value`, a function of the configured element that returns a Standard
 Schema (`value: ({ options }) => z.literal(options.map((option) => option.value))`). `defineInput` requires it, except
-on a container (an input that declares `childPaths: [{ keys: ['elements'], list: true }]`, with `accepts` to limit its children; `containerKind` may sit beside it), whose value is its children's, and `createFormEngine` rejects an input that has neither `value` nor `childPaths`. `defineStatic` has none. The two helpers set a `kind` (`'input'` or `'static'`) on the registration, which is what the engine reads, not the element's `metadata.category`; a registration written by hand states its `kind`.
-See [Submitted values](/docs/forms/form-state#submitted-values).
+on a container (an input that declares `childPaths: [{ keys: ['elements'], list: true }]`, with `accepts` to limit its children; `containerKind` may sit beside it), whose value is its children's, and `createFormEngine` rejects an input that has neither `value` nor `childPaths`. `defineStatic` has none. A static element holds no value, so its schema extends `BaseStaticSchema`, which is `BaseFieldSchema` with `name` optional, as `submit` and `submission-alert` do. One without a name follows its `constraints` by its `id`, and an element with constraints and neither a `name` nor an `id` is refused with `forms/constraints-without-key`, since its constraints would never apply. An input and a container still require `name`, and the JSON Schema export says so per element. The two helpers set a `kind` (`'input'` or `'static'`) on the registration, which is what the engine reads, not the element's `metadata.category`; a registration written by hand states its `kind`.
+See [Submitted values](/docs/forms/form-state#submitted-values). An input whose `false` means unchecked sets `falseIsUnanswered: true` beside `value`, as `checkbox` and `switch` do, so `required` refuses `false` ([Validation](/docs/forms/validation)).
+
+An input may also declare `derivedRules`, a function of the configured element that returns the rules it derives from its
+own keys, each a `DerivedRule` (`{ rule, attribute, heldBy }`: the rule, the key it comes from, and whether an authored
+rule of its `$type` holds the value at least as tightly). `validateForm` merges them into the element's `rules` as it
+merges a list's bounds: the derived rule is a hard bound that an authored rule can tighten or word but not loosen
+([Validation](/docs/forms/validation#numbers-and-lists)). `NumberElementContract`, `SliderElementContract` and
+`InputOTPElementContract` declare theirs, so a registration that spreads one keeps them with a schema of its own.
 
 `defineInput` keeps the concrete schema type. A container schema declares `elements` with
 `elementChildrenSchema`, and the registration declares `childPaths`; the engine validates those children
@@ -105,7 +112,11 @@ normalized children, not authoring JSON. `defineInput` also applies the registry
 
 ## Default element contracts
 
-`@schema-engine/forms/default-elements` holds the contract of each of the 18 default elements (`input`, `textarea`, `number`, `select`, `checkbox`, `checkbox-group`, `switch`, `radio`, `slider`, `combobox`, `drop-zone`, `fieldSet`, `input-otp`, `phone-input`, `masked-input`, `arrayElements`, `submit` and `submission-alert`): its schema (`CheckboxFieldConfigSchema`), the types and the `xFieldValue` declaration that go with it, and the contract itself (`CheckboxElementContract`). A contract is a registration without `render` and `validations`, the part of an element that belongs to one renderer, so every renderer of an element agrees on its schema and on the value its control writes. `defaultElementContracts` is the registry of all of them, built with `createRegistry` and `duplicates: 'error'`.
+`@schema-engine/forms/default-elements` holds the contract of each of the 18 default elements (`input`, `textarea`, `number`, `select`, `checkbox`, `checkbox-group`, `switch`, `radio`, `slider`, `combobox`, `drop-zone`, `fieldSet`, `input-otp`, `phone-input`, `masked-input`, `arrayElements`, `submit` and `submission-alert`): its schema (`CheckboxFieldConfigSchema`), the types and the `xFieldValue` declaration that go with it, and the contract itself (`CheckboxElementContract`). A contract is a registration without `render` and `validations`, the part of an element that belongs to one renderer, so every renderer of an element agrees on its schema and on the value its control writes. `defaultElementContracts` is the registry of all of them, built with `createRegistry` and `duplicates: 'error'`. Every config schema is a plain strict object, so `z.extend(CheckboxFieldConfigSchema, { $type: z.literal('consent'), ... })` builds a config of your own with a new `$type` and keys, and it still refuses an unknown key. A check that reads several keys is not on the config schema, because Zod's `z.extend` refuses to replace a key of an object that carries a check: the contract applies it, and `masked-input` is the one element with such a check ([Masked input pattern](#masked-input-pattern)). The value of `select`, `combobox`, `radio` and `checkbox-group` holds only options that are not `disabled`, and a list of them holds each option once, so a disabled option or a repeat is the field's `valueMismatch` error. `optionValue(options)` and `optionList(options)` are those two value declarations, exported for a custom choice element to reuse: the value is the option's own `value`, a number stays a number, so a control whose keys are text, such as a radio group's value, maps a key back to the option it names before writing it. Every choice element takes its `options` from one shared schema, `ChoiceOptionsSchema`, a list of `ChoiceOptionSchema` (`SelectOptionSchema`, `RadioOptionSchema`, `CheckboxGroupOptionSchema` and `ComboboxOptionSchema` are that one schema): an option's `value` cannot be `''` (`forms/empty-option-value`), and no two options share a value compared as text, so `1` and `'1'` collide (`forms/duplicate-option-value`, at the later option). `choiceOptions(optionSchema)` builds that list with the same duplicate check for an option of your own, so a custom choice element whose options take another key passes `z.extend(ChoiceOptionSchema, { image: z.string() })`: the extended option stays strict and keeps the empty-value check; `ChoiceOptionsSchema` is `choiceOptions(ChoiceOptionSchema)`. An option takes `value`, `label`, an optional `disabled` and an optional `description`: text about the option that the React registry renders after the label and links with `aria-describedby` to the option (its radio or checkbox, or its listbox option in a `select` or `combobox`, whose trigger or input shows the label), so the label alone stays its name. Forms Radiant does not render `description` yet, and the value reads only `value` and `disabled`. `readOnly` means the user cannot change a field's value, while the field stays focusable, in the tab order, submitted and validated, which `disabled` does not do; code still writes the value (a default, `setValue`, a reset). Every default element honours it in both renderers. A text control (`input`, `textarea`, `number`, `masked-input`, `input-otp`, and the number of the React registry's `phone-input`) takes the DOM's `readOnly`. A control with no read-only state in the DOM (`select`, `combobox`, `radio`, `checkbox`, `checkbox-group`, `switch`, `slider`, `drop-zone`, and the React registry's `date`, `date-range` and phone country list) ignores a change by pointer, keyboard or paste and says `aria-readonly="true"` on the part whose role takes it (the select or combobox trigger, the radio group, each checkbox and switch, the slider thumb). In Forms React, `useFormField` adds `aria-readonly` to `fieldProps` beside `readOnly` and makes a controlled field's `onChange` ignore every write, so a custom controlled widget is read-only too; the registry's select still opens its list but a pick changes nothing, while the Radix combobox, the date pickers, the phone country list and the drop zone's file chooser stay closed, and the React Aria overlays pass `isReadOnly` where React Aria has it (checkbox, switch, radio group, checkbox group, combobox, number field). In Forms Radiant, the field (`se-field`) cancels a press on a checkbox, radio or file input, a radio group's arrow keys and every text edit, and puts back the form's value into a control that changed another way (a pick in a select or combobox, a dropped file) before the form hears it; its `aria-readonly` is written in the browser, so server markup carries it only on the slider. The value of `drop-zone` is `File[]`, for a native multipart post; it does not survive JSON or a hydration, and its JSON Schema describes each file as `{}`, so a host that posts JSON or validates on the server uploads first and binds its own value ([Upload files before submitting](/docs/forms/engine#upload-files-before-submitting)).
+
+The `phone-input` value is checked by the core `phone` rule, its default rule, so every `phone-input` refuses a value that is not E.164, once spaces, dashes, dots and brackets are left out, on the server and in the browser, and an optional one left empty passes (see [Validation](/docs/forms/validation#strings)). Its `defaultCountry` is an open string: the widget reads it as a region code in the style of `libphonenumber-js` (ISO 3166-1 alpha-2, such as `'DE'`), and forms does not check it and holds no region list. A form builder takes the list from `libphonenumber-js` (`getCountries()`, `getCountryCallingCode(code)`). Every `phone-input` therefore requires an international number, starting with `+` and the calling code: a national number such as `030 1234567` is refused, and `rules: []` does not remove the default rule. `international` only chooses how the widget shows the number, and forms does not read it: a widget that shows the national format must still write the `+` form. The rule accepts a number written with or without separators, and the value is submitted as the widget writes it.
+
+A count in a contract is a whole number: `input-otp` `length`, `arrayElements` `minItems` and `maxItems`, `textarea` `rows` and `cols`, `drop-zone` `maxFiles`, `maxSize` and `minSize` (bytes) and `select` `size`; a fraction, or a number below the least that makes sense (1, or 0 for `minItems` and the sizes), fails the form config. The `step` of `number` and `slider` is above 0. Their values hold to the `min`, `max` and `step` they declare, as a native number or range input does: the step grid starts at `min`, else at a `number`'s numeric `defaultValue` (the input's `value` attribute), else at 0, and allows the rounding of a decimal step (0.3 is on a step of 0.1). A `number` without `step` checks none. `number` and `slider` also derive `min`, `max` and `step` rules from these attributes, so a typed value off them gets a field issue before any submission ([Validation](/docs/forms/validation#numbers-and-lists)). The value of `input-otp` is at most `length` characters, each one its `allowedCharacters` lets in (digits, or with `alphanumeric` ASCII letters and digits, as both widgets filter them), and the element derives the complete-code rule ([Issue text](/docs/forms/issue-text#what-gets-formatted)). The `autoDismiss` of `submission-alert` is in milliseconds: a success alert hides after it, unset or 0 keeps it, and an error or submitting alert never hides by itself, in every renderer.
 
 A renderer binds `render` to a contract. For one element, spread the contract into `defineInput`, which checks `render` against the schema output as it does for any element:
 
@@ -127,18 +138,29 @@ A renderer binds one contract per element, so each element loads alone: the regi
 
 The `masked-input` element is for fixed-width codes such as card numbers, card expiry and postcodes. Its `mask` is a pattern of slots and plain separators that every renderer reads the same way. A pattern must contain at least one slot and no line break, which a single-line input cannot hold. Invalid patterns produce an issue on `mask`.
 
-| Syntax                 | Meaning                                                                                                                                                                           |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `0`, `a`, `*`          | A digit, a letter, any character                                                                                                                                                  |
-| a key of `definitions` | A slot of its own, mapped to a regular-expression source: `{ "X": "[A-F]" }`. The key is one Basic Multilingual Plane character. The grammar reserves `\`, `{`, `}`, `[` and `]`. |
-| `\x`                   | The literal character `x`, shown as a separator                                                                                                                                   |
-| any other character    | A separator, such as the space of `0000 0000 0000 0000` or the slash of `00/00`                                                                                                   |
+| Syntax                 | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `0`, `a`, `*`          | A digit, a letter, any character                                                                                                                                                                                                                                                                                                                                                                                               |
+| a key of `definitions` | A slot of its own, mapped to a regular-expression source read in Unicode mode (the `u` flag): `{ "X": "[A-F]" }`, or `{ "U": "\\p{Lu}" }` for an upper-case letter in any script. A source that is not a Unicode-mode regular expression, such as `\-` outside a class, is refused (`forms/mask-definition`, `not-regex`). The key is one Basic Multilingual Plane character. The grammar reserves `\`, `{`, `}`, `[` and `]`. |
+| `\x`                   | The literal character `x`, shown as a separator                                                                                                                                                                                                                                                                                                                                                                                |
+| any other character    | A separator, such as the space of `0000 0000 0000 0000` or the slash of `00/00`                                                                                                                                                                                                                                                                                                                                                |
 
 `{` `}` `[` `]` are rejected unless escaped (`\{`): fixed text (`{text}`) and optional sections (`[...]`) are not part of the grammar, because a value of varying length or with a fixed prefix does not stay stable as it is typed. For a phone number use `phone-input` ([Forms React](/docs/forms-react/components), [Forms Radiant](/docs/forms-radiant/phone-input)); for an IBAN or another value whose length varies, use `input` with a [validation rule](/docs/forms/validation-custom#check-with-an-algorithm). A leading code such as `+7` belongs in the label or in a field of its own.
 
-A separator is never part of the unmasked value. It is shown as soon as the slot before it is filled, and the one that opens the pattern once its first slot is filled, so typing a separator alone into an empty field leaves it empty. The value is always text: the masked display, or with `unmask: true` the slot characters without the separators. `unmask: 'typed'` is rejected: use `unmask: true`. A document that still sets `lazy`, `overwrite` or `placeholderChar` parses, and the key is ignored.
+A separator is never part of the unmasked value. It is shown as soon as the slot before it is filled, and the one that opens the pattern once its first slot is filled, so typing a separator alone into an empty field leaves it empty. The value is always text: the masked display, or with `unmask: true` the slot characters without the separators. The element's value declaration accepts only a value that fills every slot, separators in place unless `unmask`, so a half-filled value is an error on the field (`valueMismatch`, with `params: { mask }`) and the [submission schema](/docs/forms/form-state#submitted-values) a server parses with refuses it too. `fitsMask(value, { mask, definitions, unmask })`, from `@schema-engine/forms/default-elements`, is that check on its own, for a widget of your own that masks the value: `fitsMask('12-3', { mask: '00-00' })` is `false`. An optional field left empty is still valid. `unmask: 'typed'` is rejected: use `unmask: true`. A document that still sets `lazy`, `overwrite` or `placeholderChar` is refused with `forms/unknown-element-key`, like any key the element does not declare.
 
 A range selection, whether deleted, cut or dragged out, removes only the slot characters it covers: cutting `B` from `AB-CD` with `**-**` gives `AC-D`. At a collapsed caret, Backspace over a separator removes the preceding slot character and Delete before a separator removes the next one. Inserted characters shift the existing slot characters and the pattern redraws the separators.
+
+`MaskedInputElementContract.schema` makes these checks. `MaskedInputFieldSchema` is the config without them, so `z.extend` takes it like any other default element config. An extension applies the checks again with `maskedInputConfigCheck`:
+
+```ts
+import { MaskedInputFieldSchema, maskedInputConfigCheck } from '@schema-engine/forms/default-elements';
+import * as z from 'zod/mini';
+
+const CardNumberSchema = z
+	.extend(MaskedInputFieldSchema, { $type: z.literal('card-number'), brand: z.optional(z.string()) })
+	.check(maskedInputConfigCheck);
+```
 
 ## FormEngine
 
@@ -155,6 +177,7 @@ engine.recipes.all();
 engine.defineForm(config);
 engine.validateForm(json);
 engine.validateForm(json, { values: Profile });
+engine.validateForm(json, { strict: true });
 engine.safeValidateForm(json);
 engine.submissionSchema(config);
 engine.validateElement(field);
@@ -168,14 +191,14 @@ engine.describeViewCatalog();
 `defineForm` with a literal config returns a `NormalizedFormConfig` carrying the values type its elements declare
 (`ValuesOf`), and `FormValues` when the config is not a literal. `validateForm(json, { values })` binds the application's
 Standard Schema: the form parses every submission with it after the schema derived from the form, and the values
-type is its output. `submissionSchema(config)` is that derived schema, with `~standard.jsonSchema` (its `input()` and `output()` throw for a value schema that has no JSON Schema) and a `partial` for `defaultValues`. `DefaultValuesOf<TValues>`, exported with `ValuesOf`, is the type of `defaultValues`: the values type with every key optional at every depth and an empty value allowed in place of any leaf field. The rows of a list are as the values type has them: an optional scalar row may be empty, and the rows of a field whose declared value is a list (a checkbox group) may not.
+type is its output. `submissionSchema(config)` is that derived schema, with `~standard.jsonSchema` (its `input()` and `output()` throw for a value schema that has no JSON Schema) and a `partial` that `defaultValues`, and then the values the form starts with, are checked against. `DefaultValuesOf<TValues>`, exported with `ValuesOf`, is the type of `defaultValues`: the values type with every key optional at every depth and an empty value allowed in place of any leaf field. The rows of a list are as the values type has them: an optional scalar row may be empty, and the rows of a field whose declared value is a list (a checkbox group) may not.
 `safeValidateForm` runs the same validation and returns a result instead:
 
 ```ts
 type FormValidationIssue = {
 	message: string;
 	path: ReadonlyArray<PropertyKey>; // ['steps', 0, 'elements', 2, 'grid', 'width']
-	code?: string; // the schema's code on a schema issue, such as 'too_small'
+	code?: string; // 'too_small', 'registry/unregistered-type', 'forms/duplicate-step-id'
 	/** Its details, such as `{ origin: 'string', minimum: 3, inclusive: true }`. */
 	params?: Readonly<Record<string, unknown>>;
 };
@@ -183,26 +206,29 @@ type FormValidationIssue = {
 type FormValidationResult<T> = { success: true; data: T } | { success: false; issues: FormValidationIssue[] };
 ```
 
-`params` holds the details a code reports and only those that are set: `values`, `expected`, `origin`, `minimum`, `maximum`, `inclusive`, `format`, `pattern` and `keys`. `error.issues` on a `FormValidationError` has the same shape. See
+On a schema issue, `params` holds the details its code reports and only those that are set: `values`, `expected`, `received`, `origin`, `minimum`, `maximum`, `inclusive`, `format`, `pattern` and `keys`. On an issue forms or layout finds itself it holds the offending data, typed per code by `FormConfigIssueParams` or layout's `LayoutIssueParams`, and `FormConfigIssue` narrows an issue by its `code` ([the codes](/docs/forms/engine#form-configuration-errors)). `error.issues` on a `FormValidationError` has the same shape. See
 [Form configuration errors](/docs/forms/engine#form-configuration-errors)
 for the paths and a copy-pasteable example.
 
 Use `io: 'input'` for authoring input (where defaulted fields are optional) or
 `io: 'output'` for parsed output. Every generator defaults to `'input'`, since the export describes
-what authors write. An element whose schema pipes a transform (Radiant's `input-otp`) has no
-JSON Schema for its output side, so `io: 'output'` throws for an engine that registers one.
+what authors write. An element whose schema pipes a transform has no JSON Schema for its
+output side, so `io: 'output'` throws for an engine that registers one; none of the elements Schema Engine ships does.
 
 `target` is a Standard JSON Schema name, one of `'draft-2020-12'` (the default), `'draft-07'`, `'draft-04'` and
 `'openapi-3.0'`; the type is `JSONSchemaTarget` from `@schema-engine/registry`. Any other value, including Zod's older
 spellings of the two drafts, throws before a schema is converted. The Standard converters of
 `getFormConfigStandardSchema()` and `getActionConfigStandardSchema()` throw the same way, and a submission's
-converter writes `'draft-2020-12'`, `'draft-07'` and `'openapi-3.0'`. A `'draft-04'` export names its resources by `id`, not `$id`: each collection entry, and the form config document, carry `id`, which a draft-04 validator reads.
+converter writes `'draft-2020-12'`, `'draft-07'` and `'openapi-3.0'`, where it writes the empty values of an optional field and the `false` a required checkbox refuses as an `enum` (`null` as a nullable string), since OpenAPI 3.0 has no `const`. A `'draft-04'` export names its resources by `id`, not `$id`: each collection entry, and the form config document, carry `id`, which a draft-04 validator reads.
 
-The collection also holds the `validation-rule` entry: the union of every registered rule, which the form config schema defines once and each element's `rules` refers to.
+The collection also holds the `validation-rule` entry: the union of every registered rule, which the form config schema defines once and each element's `rules` refers to. The subschemas every element, step or form shares are entries too, and definitions the form config schema writes once and refers to by `$ref`: `grid-item` (an element's `grid`) and `grid-item-breakpoint` (one breakpoint of its `responsive`), `grid-layout` (the `grid` of the form and of a step) and `grid-layout-breakpoint`, and `constraint` (one of an element's `constraints`). An element that declares its own grid schema in place of the shared one is written in place.
+
+Every other subschema is written in place by default. With `hoist: 'repeated'` (`libraryOptions: { hoist: 'repeated' }` for the converters of `getFormConfigStandardSchema()`), every other subschema the form config schema would write more than once (an option list, a text field, a container's child union) is defined once too, under a name of its content: `<hint>-<hash>`, the hint its `title` or `type` (`string-fq7w5uw6`, `object-5gj6djbv`, `schema-...` for one with neither), the hash that of its JSON. A definition keeps its name while its content is unchanged, whatever order the elements are registered in and whatever else the catalog adds, so a diff of two exports shows what changed. A subschema is defined only when that makes the document shorter, and the document accepts exactly what it does without the option. All 18 default elements export as 47 KB with it and 70 KB without (`draft-2020-12`, `io: 'input'`). A tool that reads the document by path follows a `$ref` almost everywhere with it, an element's `label` included, which is why it is opt-in. Any other `hoist` value throws. The collection is not changed.
 
 ```ts
 engine.generateJSONSchemaCollection(); // io: 'input'
 engine.generateFormConfigSchema(); // io: 'input'
+engine.generateFormConfigSchema({ hoist: 'repeated' }); // every repeat defined once
 engine.generateActionConfigSchema('submit', { io: 'output' });
 ```
 
@@ -245,14 +271,16 @@ slot.
 
 1. A Zod schema (classic or Mini) goes through the Zod converter. The export composes an element's, action's or
    slot's Zod schema before converting it: it closes `appearance` over the axes the owner declares, types an
-   element's rules, and adds an action's envelope (`id`, `enabled`, `triggers`). Classic Zod also
+   element's rules, and adds an action's envelope (`id`, `enabled`, `triggers`, each trigger item a form trigger name or
+   an object with the options that trigger takes). Classic Zod also
    provides `~standard.jsonSchema`, but its output is already final and cannot take part in that composition, so
    reading it would drop those additions and export a classic Zod element differently from the same element written
    in Zod Mini. Zod therefore always goes through the converter.
 2. Any other schema that provides Standard JSON Schema (`~standard.jsonSchema`) is exported as what its `input()` or
    `output()` returns for the `io` and `target` you ask for, embedded as described below. The export adds no
    `appearance` or rules to it, so state them in the schema. A container's children are typed after the conversion, as
-   for every other schema.
+   for every other schema. An action's schema is the exception to "nothing added": it gets the envelope, and its root
+   must be an object, see [An action's root](#an-actions-root).
 3. A schema that provides neither is listed by its shape: an element by its `$type`, its appearance axes and, for a
    container, an optional `elements` list; an action by its `$type` and the action envelope (it requires an `id` and
    allows `enabled` and `triggers`, as every Zod action does), so `generateActionConfigSchema(type)` answers for it too; a
@@ -263,7 +291,7 @@ How a rule 2 schema is embedded in the export:
 
 - Its `$schema` is dropped, because the document it is embedded in already declares the dialect.
 - A schema whose `$ref`s point into itself from its root (ArkType writes a recursive type as a root `$ref` with
-  `$defs`) is moved to a place where those references still resolve. In a document it goes under the document's
+  `$defs`; an action's root is never a `$ref`, see below) is moved to a place where those references still resolve. In a document it goes under the document's
   `$defs` (or `definitions`) as `embedded-1`, `embedded-2` and so on, with its references rewritten to that place. In
   `generateJSONSchemaCollection()` it becomes an entry of its own, referred to by its URI. A schema that is already the
   root of a collection entry, or that sets its own `$id` (`id` for draft-04), stays as it is. References stay `#/...` pointers, which AI
@@ -278,22 +306,44 @@ How a rule 2 schema is embedded in the export:
 - A document (not the collection) lists catalog metadata (`title`, `description`, `componentType`, `category`) on every
   registration. It adds them beside a rule 2 schema's keywords where the schema does not set the same key. They are
   annotations, so what the schema accepts does not change.
-- A converter that throws for the target you ask for (ArkType supports only `draft-2020-12` and `draft-07`, so it
-  throws for `openapi-3.0`) does not stop the export. That schema is listed by its shape, as in rule 3, and a warning
+- A converter that throws for the target you ask for (ArkType does not support `draft-04`, so it
+  throws for it) does not stop the export. That schema is listed by its shape, as in rule 3, and a warning
   names its vendor and the target.
+
+#### An action's root
+
+The keys the engine owns (`id`, `$type`, `enabled`, `triggers`) are added to an action whose schema exports itself, so the
+root of what it returns must be a plain object schema: `type: 'object'`, or `properties`, with no `$ref`, `anyOf`,
+`oneOf`, `allOf`, `not` or `if` at the root, no `$id` of its own and no keyword the entry does not carry over. The entry
+carries `type`, `properties`, `required`, `additionalProperties`, `patternProperties`, the definitions and the
+annotations (`title`, `description`, `examples`, `default`, `$comment`, `deprecated`, `readOnly`, `writeOnly`). A
+keyword that constrains the object as a whole (`minProperties`, `maxProperties`, `propertyNames`,
+`unevaluatedProperties`, `dependentRequired`, `dependentSchemas`, `dependencies`) is refused, rather than dropped so that
+the export accepts what parsing rejects. The root then moves as it is to the definition
+`action-arguments` (`definitions` for draft-07; a numbered name if the schema defines that one) and the entry the
+engine reads is a new root that holds the envelope keys, a `$ref` to each property of the moved copy, and the original's
+`required`, `additionalProperties` and `patternProperties`. So a closed object stays closed and admits the envelope
+keys, an open one stays open, and a reference to the root (`next: { $ref: '#' }`) means the arguments at every nested
+level, without the envelope, in a definition too. The definitions of the root stay where its references expect them.
+
+Any other root throws a [`RegistryError`](/docs/registry/api-reference#registryerror) with code
+`'action-arguments-not-an-object'` when you export. The message names the action's `$type` and what the root is (a
+`$ref`, a union, a type that is not `object`, an `$id` of its own, a keyword such as `minProperties`). Make the root of the action's schema an object. That
+is the one thing to change: parsing and dispatching the action do not read its JSON Schema, so they are unaffected.
+ArkType writes a recursive type as a root `$ref` with `$defs`, so such an action needs an object at the root.
 
 `submissionSchema(config)` reads each value schema by rules 1 and 2 and embeds it the same way. It throws for a value
 schema that has neither, rather than listing it by its shape.
 
-Which libraries export exactly, checked against these versions (ArkType is not a dependency of this repository):
+Which libraries export exactly, checked against these versions, the ones the forms package tests:
 
-| Library                | Version | Exports exactly                                                          |
-| ---------------------- | ------- | ------------------------------------------------------------------------ |
-| Zod (classic and Mini) | 4.6.5   | Through the Zod converter (rule 1), the same either way                  |
-| ArkType                | 2.2.10  | Yes, `~standard.jsonSchema` (rule 2), for `draft-2020-12` and `draft-07` |
-| Valibot                | 1.5.0   | No: listed by shape (rule 3)                                             |
-| Effect Schema          | 3.22.2  | No: listed by shape (rule 3)                                             |
-| A schema you write     | -       | Yes, when it sets `~standard.jsonSchema` (rule 2)                        |
+| Library                | Version | Exports exactly                                                       |
+| ---------------------- | ------- | --------------------------------------------------------------------- |
+| Zod (classic and Mini) | 4.6.5   | Through the Zod converter (rule 1), the same either way               |
+| ArkType                | 3.0.4   | Yes, `~standard.jsonSchema` (rule 2), for every target but `draft-04` |
+| Valibot                | 1.5.0   | No: listed by shape (rule 3)                                          |
+| Effect Schema          | 3.22.2  | No: listed by shape (rule 3)                                          |
+| A schema you write     | -       | Yes, when it sets `~standard.jsonSchema` (rule 2)                     |
 
 Zod Mini does not implement `~standard.jsonSchema`, and Valibot and Effect Schema do not without an adapter, so the
 Zod converter and the listing by shape stand in for them. A schema of your own that spreads a library's `~standard`

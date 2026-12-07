@@ -10,6 +10,7 @@ import type {
 	AnyActionRegistration as ActionsAnyActionRegistration,
 } from '@schema-engine/actions';
 import type { ValidationRegistrationConstraint } from '../schemas/validation/types.js';
+import type { DerivedRule } from '../schemas/validation/utils.js';
 import type { AppearanceAxisList, RecipeMetadata, SlotAppearanceAxes } from '@schema-engine/layout';
 
 /**
@@ -66,7 +67,30 @@ export type InputRegistration<
 	 * and `createFormEngine` rejects an input that has none. See {@link ValueDeclaration}.
 	 */
 	value?: ValueDeclaration<WithNormalizedChildren<StandardSchemaV1.InferOutput<TSchema>>, TValue>;
+	/**
+	 * Whether the control's `false` means it holds no answer, as an unticked checkbox does, so `required` refuses it.
+	 *
+	 * @remarks
+	 * Set on the default `checkbox` and `switch`: HTML reports a required checkbox `valueMissing` until it is ticked.
+	 * Leave it out where `false` is an answer, such as a yes or no input with boolean values, so `required` accepts it.
+	 * The submission schema refuses `false` too where the field's key is required in it. Only an input that declares
+	 * `value` can set it.
+	 */
+	falseIsUnanswered?: boolean;
+	/** The rules the element derives from its own keys, such as a number's `min`, `max` and `step`. See {@link DerivedRules}. */
+	derivedRules?: DerivedRules<WithNormalizedChildren<StandardSchemaV1.InferOutput<TSchema>>>;
 };
+
+/**
+ * The rules a configured element derives from its own keys, which `validateForm` merges into its `rules`.
+ *
+ * @remarks
+ * Each is an ordinary rule with no text of its own, so the issue formatter words it like an authored one, and a hard
+ * bound, merged by `mergeDerivedRules` as a list's `minItems` and `maxItems` are: an authored blocking rule of its
+ * `$type` that `heldBy` accepts takes its place, a looser one cannot relax it (both apply, with a warning), and a
+ * `warning` rule adds advice on top. Merged once, into the validated config, so every check reads the same rules.
+ */
+export type DerivedRules<TConfig = never> = (config: TConfig) => readonly DerivedRule[];
 
 /**
  * The value schema of one configured element: the Standard Schema of what its control writes.
@@ -74,7 +98,11 @@ export type InputRegistration<
  * @remarks
  * A function of the configuration so the check can be exact: a select's `options` become an enum (an array of it
  * with `multiple`) and a rating's `max` a bound. The schema describes the value of a field that was written; that
- * a field may be absent, or empty, is the form's business (see `FormEngine.submissionSchema`). Any Standard
+ * a field may be absent, or empty, is the form's business (see `FormEngine.submissionSchema`): an empty string or
+ * `null` is not set, so the schema does not run on it unless the field is required (a blocking `required` rule, no
+ * `constraints` or `disabled` on it or a container around it, and no `constraints` on its step), since an optional field left empty must still submit. A
+ * schema such as `z.string().check(z.minLength(1))` therefore refuses `''` only on a required field; to ask for a
+ * value, add the `required` rule. An empty list or object is a value, which the schema checks. Any Standard
  * Schema works; a JSON Schema of the submission is exported only where these schemas can produce one.
  */
 export type ValueDeclaration<TConfig = never, TValue extends StandardSchemaV1 = StandardSchemaV1> = (

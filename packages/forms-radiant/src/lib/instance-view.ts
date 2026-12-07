@@ -41,12 +41,12 @@ export function deriveNavigation(config: FormMeta, instance: FormWizard): ViewNa
 	return createViewNavigation(instance.steps, instance.current, instance);
 }
 
-/** The steps before any runtime has them: none skipped, the first visited. */
-export const initialSteps = (config: FormMeta): FormStepState[] =>
+/** The steps before any runtime has them: those in `skipped` skipped, the first visited. */
+export const initialSteps = (config: FormMeta, skipped: readonly string[] = []): FormStepState[] =>
 	config.steps.map(({ id, title }, index) => ({
 		id,
 		title,
-		skipped: false,
+		skipped: skipped.includes(id),
 		visited: index === 0,
 		complete: false,
 		invalid: false,
@@ -57,9 +57,10 @@ export const initialSteps = (config: FormMeta): FormStepState[] =>
  * Initial instance state derived from form metadata.
  *
  * @remarks
- * SSR consumers construct before any context provider publishes, so block hosts
- * fall back to this (the first step, untouched step states, inert navigation) and the
- * live `formInstanceContext` takes over once hydration resolves.
+ * A block host outside any `se-form-instance` gets no `formInstanceContext`, so it
+ * falls back to this (the first step, untouched step states, inert navigation). Inside one
+ * the instance publishes its context before its children are built, on the server too,
+ * with the steps its start values skip.
  */
 export function deriveInitialInstance(config: FormMeta): FormInstanceContextValue {
 	return {

@@ -14,7 +14,7 @@ import { getDefaultLayoutTheme } from '@schema-engine/layout';
 import { resolveAppearance, withAppearance, type AppearanceScope } from './resolve-appearance.js';
 import { fieldPlacementIssues, templateIssues, trackIssues, type PlacedElement } from './validate-form/grid-checks.js';
 import {
-	issueAt,
+	codedIssue,
 	type FormValidationIssue,
 	type FormValidationResult,
 	type ParseResult,
@@ -26,15 +26,19 @@ import {
 	parseElementList,
 	parseElementNode,
 	placedFromRetained,
+	type RetainedElement,
+	type RetainedStep,
 } from './validate-form/parse-elements.js';
+import { ELEMENT_CHILDREN_KEY, getElementChildren, withElementChildren } from './element-children.js';
+import { constraintSourceIssues } from './validate-form/constraint-checks.js';
 import { parseOwnerActions } from './validate-form/parse-owner-actions.js';
 import { parseView } from './validate-form/parse-view.js';
-import { stepStructureIssues } from './validate-form/step-checks.js';
+import { elementIdIssues, stepStructureIssues } from './validate-form/step-checks.js';
 import { fromSchemaIssues } from './validate-form/schema-issues.js';
 import { FormValidationError } from './validate-form/validation-error.js';
 
 export type { FormConfigView, NormalizedElementConfig, NormalizedFormConfig } from './normalized-form-config.js';
-export { DEFAULT_WIZARD_RECIPE, assertFormEngine, getRenderableSteps, stepGrid } from './form-view.js';
+export { DEFAULT_WIZARD_RECIPE, assertFormEngine, getRenderableSteps, isOnePage, stepGrid } from './form-view.js';
 export type { FormValidationIssue, FormValidationResult } from './validate-form/issues.js';
 export type { ValidateFormOptions } from './validate-form/options.js';
 export { FormValidationError } from './validate-form/validation-error.js';
@@ -55,7 +59,8 @@ export function validateElementConfig(
 		axes: options.axes ?? getDefaultLayoutTheme().axes,
 		inherited: {},
 	});
-	if (!parsed.item) throw new FormValidationError(parsed.issues, config);
+	const issues = [...parsed.issues, ...(parsed.retained ? elementIdIssues([parsed.retained]) : [])];
+	if (!parsed.item || issues.length > 0) throw new FormValidationError(issues, config);
 	return brandElementTree(parsed.item, options.elements);
 }
 
@@ -90,6 +95,8 @@ export function safeValidateFormConfig(
 	const existingOwner = getNormalizedFormOwner(config);
 	if (existingOwner) {
 		if (existingOwner === options.owner) {
+			const issues = options.strict ? strictIssuesOfNormalized(config as FormConfig, options) : [];
+			if (issues.length > 0) return { success: false, issues };
 			return {
 				success: true,
 				data: markNormalizedFormConfig(config as FormConfig, options.owner, options.values),
@@ -99,9 +106,11 @@ export function safeValidateFormConfig(
 		return {
 			success: false,
 			issues: [
-				issueAt(
+				codedIssue(
 					[],
 					`Form '${formId}' was already normalized by a different engine. Pass the original authoring input or JSON to this engine instead.`,
+					'forms/foreign-normalized',
+					{ formId },
 				),
 			],
 		};
@@ -118,7 +127,7 @@ export function safeValidateFormConfig(
 	issues.push(...formAppearance.issues);
 
 	const placed: PlacedElement[][] = [];
-	const retainedSteps: Array<{ id: string; elements: object[]; constraints?: ReadonlyArray<{ field: string }> }> = [];
+	const retainedSteps: RetainedStep[] = [];
 	const steps = envelope.steps.map((step, stepIndex) => {
 		const stepPath: Path = ['steps', stepIndex];
 		const stepAppearance = resolveAppearance(step.appearance, formAppearance.childScope, {
@@ -136,11 +145,7 @@ export function safeValidateFormConfig(
 		const actions = parseOwnerActions(step.actions, options, stepPath);
 		issues.push(...elements.issues, ...actions.issues);
 		placed.push(elements.retained.map(placedFromRetained));
-		retainedSteps.push({
-			id: step.id,
-			elements: elements.retained.map(({ config }) => config),
-			constraints: step.constraints,
-		});
+		retainedSteps.push({ id: step.id, elements: elements.retained, constraints: step.constraints });
 		return {
 			...withAppearance(step, stepAppearance.selection),
 			elements: elements.items,
@@ -148,11 +153,15 @@ export function safeValidateFormConfig(
 		};
 	});
 
-	issues.push(...stepStructureIssues(retainedSteps, options.elements));
+	issues.push(
+		...stepStructureIssues(retainedSteps, options.elements),
+		...elementIdIssues(retainedSteps.flatMap((step) => step.elements)),
+	);
+	issues.push(...constraintSourceIssues({ id: envelope.id, steps: retainedSteps }, options));
 	issues.push(
 		...payloadIssues(
 			envelope.payload,
-			retainedSteps.flatMap((step) => step.elements),
+			retainedSteps.flatMap((step) => step.elements.map((element) => element.config)),
 		),
 	);
 
@@ -203,6 +212,42 @@ export function safeValidateFormConfig(
 }
 
 /**
+ * What `strict` adds for a form this engine already normalized, which is otherwise returned as it is.
+ *
+ * @remarks Its elements passed every other check when it was normalized, so only the strict one runs, over the
+ * normalized elements at their document paths. Each is copied without its brand (a non-enumerable property the
+ * spread leaves out), as the check sees an element of a raw config, so a list's item resolves its sources the same
+ * way whichever form it came in.
+ */
+function strictIssuesOfNormalized(config: FormConfig, options: ValidateFormOptions): FormValidationIssue[] {
+	const retained = (element: FormTaggedConfig, path: Path): RetainedElement => {
+		const authored = getElementChildren(element);
+		const children = (authored ?? []).map((child, index) =>
+			retained(child as FormTaggedConfig, [...path, ELEMENT_CHILDREN_KEY, index]),
+		);
+		const copy: FormTaggedConfig = { ...element };
+		return {
+			config: authored
+				? withElementChildren(
+						copy,
+						children.map((child) => child.config),
+					)
+				: copy,
+			path,
+			children,
+		};
+	};
+	const steps = config.steps.map((step, index) => ({
+		id: step.id,
+		constraints: step.constraints,
+		elements: step.elements.map((element, at) =>
+			retained(element as FormTaggedConfig, ['steps', index, 'elements', at]),
+		),
+	}));
+	return constraintSourceIssues({ id: config.id, steps }, options);
+}
+
+/**
  * The payload keys that cannot travel: a reserved segment, or the name of a field.
  *
  * @remarks
@@ -218,17 +263,21 @@ function payloadIssues(
 	return Object.keys(payload).flatMap((key) => {
 		if (isReservedPathKey(key)) {
 			return [
-				issueAt(
+				codedIssue(
 					['payload', key],
 					`Payload key '${key}' is reserved: a key cannot start with '${ENGINE_KEY_PREFIX}' or be one of __proto__, constructor and prototype.`,
+					'forms/reserved-segment',
+					{ segment: key, key },
 				),
 			];
 		}
 		return fieldNames.has(key)
 			? [
-					issueAt(
+					codedIssue(
 						['payload', key],
 						`Payload key '${key}' names a field of the form; a payload key cannot be a field.`,
+						'forms/payload-names-field',
+						{ key },
 					),
 				]
 			: [];

@@ -23,7 +23,14 @@ One file holds everything: a text widget built on `useFormField`, its `defineInp
 ```tsx title="react-quick-start.react.tsx"
 import { useState } from 'react';
 import * as z from 'zod/mini';
-import { BaseFieldSchema, createFormEngine, defineInput, defineStatic, type FormValues } from '@schema-engine/forms';
+import {
+	BaseFieldSchema,
+	BaseStaticSchema,
+	createFormEngine,
+	defineInput,
+	defineStatic,
+	type FormValues,
+} from '@schema-engine/forms';
 import { FormRenderer } from '@schema-engine/forms-react';
 import { fieldText, useFormField } from '@schema-engine/forms-react/hooks';
 
@@ -33,17 +40,22 @@ const TextSchema = z.extend(BaseFieldSchema, {
 });
 
 function TextField(config: z.output<typeof TextSchema>) {
-	const { defaultValue, error, fieldProps, labelProps, errorProps } = useFormField(config);
+	const { defaultValue, error, fieldProps, focusProps, labelProps, errorProps } = useFormField(config);
 	return (
 		<div>
 			<label {...labelProps}>{config.label}</label>
-			<input {...fieldProps} type={config.inputType ?? 'text'} defaultValue={fieldText(defaultValue)} />
+			<input
+				{...fieldProps}
+				{...focusProps}
+				type={config.inputType ?? 'text'}
+				defaultValue={fieldText(defaultValue)}
+			/>
 			{errorProps && <p {...errorProps}>{error}</p>}
 		</div>
 	);
 }
 
-const SubmitSchema = z.extend(BaseFieldSchema, { $type: z.literal('submit') });
+const SubmitSchema = z.extend(BaseStaticSchema, { $type: z.literal('submit') });
 
 function SubmitButton(config: z.output<typeof SubmitSchema>) {
 	return <button type="submit">{config.label}</button>;
@@ -135,12 +147,13 @@ The command copies source files into your project, and they are yours to read, e
 The recipes copy their CSS with them, and nothing imports it for you. Import it once in your global stylesheet. The path is relative to that file (`./components/...` from a Vite `src/index.css`, `../components/...` from a Next.js `app/globals.css`). With Tailwind, import it after Tailwind:
 
 ```css
+@layer theme, base, schema-engine, components, utilities;
 @import 'tailwindcss';
 @import './components/schema-engine/forms/recipes/recipes.css' layer(components);
 @import './components/ui/schema-engine/components/controls.css';
 ```
 
-`recipes.css` goes into the `components` layer so your Tailwind utilities and classes sit above it. `controls.css` goes unlayered because a shadcn control sets its height with a Tailwind utility that outranks every layered rule. Without Tailwind, import both files plain, `controls.css` last:
+The first line puts the `schema-engine` layer, where the form's layout theme sheet sits, below your components and utilities, so a class you give a field wins over the grid's rules ([Your rules and the theme sheet](/docs/layout/theming#your-rules-and-the-theme-sheet)). Put `schema-engine` in every order statement you ship, a generated template's and a separately built embed stylesheet's included: one that loads first and leaves it out fails silently, with the grid's rules beating your classes. `recipes.css` goes into the `components` layer so your Tailwind utilities and classes sit above it. `controls.css` goes unlayered because a shadcn control sets its height with a Tailwind utility that outranks every layered rule. Without Tailwind, import both files plain, `controls.css` last:
 
 ```css
 @import './components/schema-engine/forms/recipes/recipes.css';

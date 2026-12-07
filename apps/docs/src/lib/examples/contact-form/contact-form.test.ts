@@ -97,7 +97,7 @@ describe('the notice of the contact form', () => {
 					$type: 'show_notification',
 					message: 'Message sent. We answer within one working day.',
 					variant: 'success',
-					triggers: ['form_submit_success'],
+					triggers: [{ trigger: 'form_submit_success' }],
 				},
 			]);
 		},

@@ -5,7 +5,7 @@ import {
 	type RegistrationMetadata,
 } from '@schema-engine/registry';
 import * as z from 'zod/mini';
-import type { LayoutIssue } from './layout-issue.js';
+import { layoutIssue, type LayoutIssue } from './layout-issue.js';
 import type { LayoutTheme, LayoutThemeCompilerOptions } from './layout-theme.js';
 
 /**
@@ -379,10 +379,10 @@ export interface CompiledAppearance {
  * element of another theme. A browser without `@scope` drops the block and keeps the plain rules;
  * one with it is exact, A in B in A included. About 1.1 KB per theme with the built-in axes.
  *
- * The `@scope` rules change one cascade detail: scope proximity outranks source order, and an
- * unscoped rule is the farthest from any root. A zero-specificity author rule such as `:where(.x)`
- * therefore loses to a token rule in a browser with `@scope`, where it won on order alone before;
- * a class with any specificity still wins.
+ * The `@scope` rules change one cascade detail: within a layer, scope proximity outranks source order,
+ * and an unscoped rule is the farthest from any root. A zero-specificity author rule such as `:where(.x)`
+ * in the theme's own layer therefore loses to a token rule in a browser with `@scope`; an unlayered rule,
+ * or one in a later layer, wins whatever its specificity.
  */
 export function getAppearanceCss(appearance: CompiledAppearance, themeId: string): string {
 	const plain: string[] = [];
@@ -540,34 +540,62 @@ export function checkAppearance(
 	if (authored === undefined) return { issues, appearance };
 	if (!isRecord(authored)) {
 		return {
-			issues: [{ path: ['appearance'], message: 'Expected an object of axis names to values.' }],
+			issues: [
+				layoutIssue(
+					['appearance'],
+					'Expected an object of axis names to values.',
+					'layout/appearance-not-object',
+					{},
+				),
+			],
 			appearance,
 		};
 	}
-	const declared = Object.keys(options.axes).join(', ');
+	const declared = Object.keys(options.axes);
 	for (const [axis, value] of Object.entries(authored)) {
 		const values = Object.hasOwn(options.axes, axis) ? options.axes[axis] : undefined;
 		if (!values) {
-			issues.push({ path: ['appearance', axis], message: `Unknown axis '${axis}'. Declared axes: ${declared}.` });
+			issues.push(
+				layoutIssue(
+					['appearance', axis],
+					`Unknown axis '${axis}'. Declared axes: ${declared.join(', ')}.`,
+					'layout/unknown-axis',
+					{ axis, declared },
+				),
+			);
 			continue;
 		}
 		if (options.supported !== undefined && !options.supported.includes(axis)) {
 			const supported = options.supported.length > 0 ? options.supported.join(', ') : '(none)';
-			issues.push({
-				path: ['appearance', axis],
-				message: `${options.subject} does not support the axis '${axis}'. Supported axes: ${supported}.`,
-			});
+			issues.push(
+				layoutIssue(
+					['appearance', axis],
+					`${options.subject} does not support the axis '${axis}'. Supported axes: ${supported}.`,
+					'layout/unsupported-axis',
+					{ axis, supported: [...options.supported] },
+				),
+			);
 			continue;
 		}
 		if (typeof value !== 'string') {
-			issues.push({ path: ['appearance', axis], message: `Expected one of ${values.join(', ')}.` });
+			issues.push(
+				layoutIssue(['appearance', axis], `Expected one of ${values.join(', ')}.`, 'layout/axis-value', {
+					axis,
+					value,
+					values,
+				}),
+			);
 			continue;
 		}
 		if (!values.includes(value)) {
-			issues.push({
-				path: ['appearance', axis],
-				message: `'${value}' is not a value of '${axis}'. Allowed: ${values.join(', ')}.`,
-			});
+			issues.push(
+				layoutIssue(
+					['appearance', axis],
+					`'${value}' is not a value of '${axis}'. Allowed: ${values.join(', ')}.`,
+					'layout/axis-value',
+					{ axis, value, values },
+				),
+			);
 			continue;
 		}
 		appearance[axis] = value;

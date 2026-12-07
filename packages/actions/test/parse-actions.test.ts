@@ -46,10 +46,24 @@ describe('parseActions', () => {
 		]);
 	});
 
+	test('reads an own __proto__ key of a JSON entry as a key, never as a prototype the schema reads fields from', () => {
+		const result = parseActions(
+			registry,
+			JSON.parse('[{"id":"a","$type":"post","__proto__":{"endpoint":"/evil"}}]'),
+		);
+
+		expect(result.success).toBe(false);
+		if (result.success) return;
+		expect(result.issues.map((issue) => issue.path)).toEqual([[0, 'endpoint']]);
+	});
+
 	test('returns what the schema returned, so defaults apply', () => {
 		const result = parseActions(registry, [{ id: 'a', $type: 'post', endpoint: '/a' }]);
 
-		expect(result).toEqual({ success: true, data: [{ id: 'a', $type: 'post', endpoint: '/a', retries: 2 }] });
+		expect(result).toEqual({
+			success: true,
+			data: [{ id: 'a', $type: 'post', endpoint: '/a', retries: 2, triggers: [{ trigger: 'submit' }] }],
+		});
 	});
 
 	test('reports a wrong argument at the entry and the key', () => {
@@ -158,16 +172,7 @@ describe('parseActions', () => {
 		]);
 	});
 
-	test('checks triggers against the domain list when given, and any string otherwise', () => {
-		const entries = [{ id: 'a', $type: 'post', endpoint: '/a', triggers: ['submit', 'launch'] }];
-
-		expect(parseActions(registry, entries).success).toBe(true);
-		const result = parseActions(registry, entries, { triggers: ['change', 'submit'] });
-		expect(result).toMatchObject({ success: false, issues: [{ path: [0, 'triggers', 1] }] });
-		expect(parseActions(registry, entries, { triggers: ['submit', 'launch'] }).success).toBe(true);
-	});
-
-	test('keeps the base keys beside what the schema returned, and does not add the ones left out', () => {
+	test('keeps the base keys beside what the schema returned, and does not add `enabled` when it was left out', () => {
 		const result = parseActions(registry, [
 			{ id: 'a', $type: 'post', endpoint: '/a', enabled: false, triggers: ['submit'] },
 			{ id: 'b', $type: 'post', endpoint: '/b' },
@@ -176,8 +181,15 @@ describe('parseActions', () => {
 		expect(result).toEqual({
 			success: true,
 			data: [
-				{ id: 'a', $type: 'post', endpoint: '/a', retries: 2, enabled: false, triggers: ['submit'] },
-				{ id: 'b', $type: 'post', endpoint: '/b', retries: 2 },
+				{
+					id: 'a',
+					$type: 'post',
+					endpoint: '/a',
+					retries: 2,
+					enabled: false,
+					triggers: [{ trigger: 'submit' }],
+				},
+				{ id: 'b', $type: 'post', endpoint: '/b', retries: 2, triggers: [{ trigger: 'submit' }] },
 			],
 		});
 	});
@@ -220,5 +232,206 @@ describe('parseActions', () => {
 
 	test('an empty sequence parses to an empty sequence', () => {
 		expect(parseActions(registry, [])).toEqual({ success: true, data: [] });
+	});
+});
+
+describe('parseActions: trigger items', () => {
+	const entry = (triggers: unknown) => [{ id: 'a', $type: 'post', endpoint: '/a', triggers }];
+	const triggers = { submit: null, change: z.object({ delay: z.optional(z.number()) }) };
+	const paths = (result: ReturnType<typeof parseActions>) => (result.success ? [] : result.issues.map((i) => i.path));
+
+	test('a name is shorthand for an item without options', () => {
+		const result = parseActions(registry, entry(['submit', { trigger: 'change' }]), { triggers });
+
+		expect(result).toMatchObject({
+			success: true,
+			data: [{ triggers: [{ trigger: 'submit' }, { trigger: 'change' }] }],
+		});
+	});
+
+	test('keeps the options the trigger declares, as its schema returned them', () => {
+		const result = parseActions(registry, entry([{ trigger: 'change', delay: 5 }]), { triggers });
+
+		expect(result).toMatchObject({ success: true, data: [{ triggers: [{ trigger: 'change', delay: 5 }] }] });
+	});
+
+	test('refuses an option the trigger does not take, at the item and the option', () => {
+		const result = parseActions(registry, entry(['change', { trigger: 'submit', debounce: 500 }]), { triggers });
+
+		expect(paths(result)).toEqual([[0, 'triggers', 1, 'debounce']]);
+	});
+
+	test('refuses an option the trigger schema does not keep, and reports the schema issues where they are', () => {
+		const result = parseActions(registry, entry([{ trigger: 'change', delay: 'soon', extra: 1 }]), { triggers });
+
+		expect(paths(result)).toEqual([[0, 'triggers', 0, 'delay']]);
+		expect(paths(parseActions(registry, entry([{ trigger: 'change', extra: 1 }]), { triggers }))).toEqual([
+			[0, 'triggers', 0, 'extra'],
+		]);
+	});
+
+	test('takes any name, with no options, when the domain gives no triggers', () => {
+		expect(parseActions(registry, entry(['anything', { trigger: 'other' }])).success).toBe(true);
+		expect(paths(parseActions(registry, entry([{ trigger: 'other', delay: 5 }])))).toEqual([
+			[0, 'triggers', 0, 'delay'],
+		]);
+	});
+
+	test('refuses a name that is not one of the domain triggers, whichever form it is written in', () => {
+		const result = parseActions(registry, entry(['launch', { trigger: 'launch' }, { trigger: 'submit' }]), {
+			triggers,
+		});
+
+		expect(paths(result)).toEqual([
+			[0, 'triggers', 0],
+			[0, 'triggers', 1, 'trigger'],
+		]);
+		if (result.success) throw new Error('expected issues');
+		expect(result.issues[0]?.message).toBe("Unknown trigger 'launch'. Use one of: submit, change.");
+	});
+
+	test('refuses an item that is neither a name nor an object with one', () => {
+		const result = parseActions(registry, entry([3, { delay: 1 }, null]), { triggers });
+
+		expect(paths(result)).toEqual([
+			[0, 'triggers', 0],
+			[0, 'triggers', 1],
+			[0, 'triggers', 2],
+		]);
+	});
+
+	test('refuses a second item for the same trigger, at that item, whichever form it is written in', () => {
+		const result = parseActions(
+			registry,
+			entry(['change', { trigger: 'submit' }, { trigger: 'change', delay: 5 }]),
+			{
+				triggers,
+			},
+		);
+
+		expect(paths(result)).toEqual([[0, 'triggers', 2]]);
+		if (result.success) throw new Error('expected issues');
+		expect(result.issues[0]?.message).toBe("The trigger 'change' is listed twice. Give each trigger one item.");
+	});
+
+	describe('debounce in a group', () => {
+		const member = (extra: Record<string, unknown>) => ({ id: 'a', $type: 'post', endpoint: '/a', ...extra });
+		const takesDebounce = { triggers: { change: z.object({ debounce: z.optional(z.number()) }), submit: null } };
+
+		test('is an issue at the option, because the members of a group share one cancellation', () => {
+			const result = parseActions(
+				registry,
+				[
+					[member({ triggers: [{ trigger: 'change', debounce: 5 }] })],
+					member({ triggers: [{ trigger: 'change', debounce: 5 }] }),
+				],
+				takesDebounce,
+			);
+
+			expect(paths(result)).toEqual([[0, 0, 'triggers', 0, 'debounce']]);
+		});
+
+		test('is an issue for a default trigger too, at the member', () => {
+			const debounced = createRegistry('Action', [
+				{
+					...post,
+					metadata: { name: 'Post', defaultTriggers: [{ trigger: 'change', debounce: 5 }] },
+				} as unknown as ActionRegistration<PostConfig>,
+			]);
+			const bare = { id: 'a', $type: 'post', endpoint: '/a' };
+
+			expect(paths(parseActions(debounced, [[bare]], takesDebounce))).toEqual([[0, 0]]);
+			expect(parseActions(debounced, [bare], takesDebounce).success).toBe(true);
+		});
+	});
+
+	describe('defaultTriggers', () => {
+		const withDefaults = (defaultTriggers: unknown[]) =>
+			createRegistry('Action', [
+				{ ...post, metadata: { name: 'Post', defaultTriggers } } as unknown as ActionRegistration<PostConfig>,
+			]);
+		const bare = [{ id: 'a', $type: 'post', endpoint: '/a' }];
+
+		test('are checked against the same schemas when the entry has no triggers', () => {
+			const result = parseActions(withDefaults(['submit', { trigger: 'submit', debounce: 5 }]), bare, {
+				triggers,
+			});
+
+			if (result.success) throw new Error('expected issues');
+			expect(result.issues.map((issue) => issue.path)).toEqual([[0]]);
+			expect(result.issues[0]?.message).toBe(
+				"The defaultTriggers of 'post' are invalid: The trigger 'submit' takes no option 'debounce'.",
+			);
+		});
+
+		test('refuse a trigger listed twice, at the entry', () => {
+			const result = parseActions(withDefaults(['submit', { trigger: 'submit' }]), bare, { triggers });
+
+			if (result.success) throw new Error('expected issues');
+			expect(result.issues.map((issue) => issue.path)).toEqual([[0]]);
+			expect(result.issues[0]?.message).toBe(
+				"The defaultTriggers of 'post' are invalid: The trigger 'submit' is listed twice. Give each trigger one item.",
+			);
+		});
+
+		test('are not read when the entry authors its own triggers', () => {
+			const result = parseActions(withDefaults([{ trigger: 'submit', debounce: 5 }]), entry(['submit']), {
+				triggers,
+			});
+
+			expect(result.success).toBe(true);
+		});
+
+		test('that pass become the triggers of an entry that has none, as normalized items', () => {
+			const result = parseActions(withDefaults(['submit', { trigger: 'change', delay: 5 }]), bare, { triggers });
+
+			expect(result).toEqual({
+				success: true,
+				data: [
+					{
+						id: 'a',
+						$type: 'post',
+						endpoint: '/a',
+						retries: 2,
+						triggers: [{ trigger: 'submit' }, { trigger: 'change', delay: 5 }],
+					},
+				],
+			});
+		});
+
+		test('go through the option schema of their trigger, so its defaults and transforms apply', () => {
+			const withDelay = {
+				triggers: {
+					change: z.object({
+						delay: z.pipe(
+							z.optional(z.number()),
+							z.transform((delay) => delay ?? 100),
+						),
+					}),
+				},
+			};
+			const result = parseActions(withDefaults(['change']), bare, withDelay);
+
+			expect(result).toMatchObject({ success: true, data: [{ triggers: [{ trigger: 'change', delay: 100 }] }] });
+		});
+
+		test('are not shared between entries, nor with the registration', () => {
+			const defaults = ['submit'];
+			const result = parseActions(withDefaults(defaults), [...bare, { ...bare[0], id: 'b' }], { triggers });
+
+			if (!result.success) throw new Error('expected success');
+			const [first, second] = result.data.flat();
+			expect(first?.triggers).not.toBe(second?.triggers);
+			expect(first?.triggers).not.toBe(defaults);
+		});
+
+		test('an entry whose registration has none carries an empty triggers list', () => {
+			const plain = createRegistry('Action', [
+				{ ...post, $type: 'plain', metadata: { name: 'Plain' } } as unknown as ActionRegistration<PostConfig>,
+			]);
+			const result = parseActions(plain, [{ id: 'a', $type: 'plain', endpoint: '/a' }], { triggers });
+
+			expect(result).toMatchObject({ success: true, data: [{ id: 'a', triggers: [] }] });
+		});
 	});
 });

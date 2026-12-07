@@ -58,19 +58,22 @@ export function createTestContainer({
 /**
  * Provides the hooks with a container made outside React, so a test drives it directly and reads what the hooks show.
  *
- * @remarks The runtime that built the container is provided with it: `runtimeOf` reaches it.
+ * @remarks The runtime that built the container is provided with it: `runtimeOf` reaches it. `ownerDocument` is the document the form's fields are in, which the field registry listens to, as `FormProvider` does with its form's.
  */
 export function ContainerHarness({
 	container,
 	formatIssue,
+	ownerDocument = document,
 	children,
 }: {
 	container: FormStateContainer;
 	formatIssue?: FormIssueFormatter;
+	ownerDocument?: Document;
 	children: ReactNode;
 }) {
 	const [{ fields }] = useState(() => ({ fields: createFieldRegistry(container) }));
 	useEffect(() => runtimeOf(container).mount(), [container]);
+	useEffect(() => fields.mount(ownerDocument), [fields, ownerDocument]);
 	return (
 		<FormStateContext.Provider value={{ container, formatIssue, fields, runtime: runtimeOf(container) }}>
 			{children}

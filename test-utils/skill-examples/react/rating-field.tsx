@@ -7,7 +7,7 @@ const RatingFieldSchema = z.extend(BaseFieldSchema, {
 	max: z._default(z.number().check(z.int(), z.positive()), 5),
 });
 
-function StarRating(props: { value: number; max: number; onChange: (value: number) => void; onBlur: () => void }) {
+function StarRating(props: { value: number; max: number; onChange: (value: number) => void }) {
 	return Array.from({ length: props.max }, (_, index) => (
 		<button
 			key={index}
@@ -15,18 +15,17 @@ function StarRating(props: { value: number; max: number; onChange: (value: numbe
 			aria-pressed={props.value === index + 1}
 			aria-label={`${index + 1} stars`}
 			onClick={() => props.onChange(index + 1)}
-			onBlur={props.onBlur}
 		/>
 	));
 }
 
 function RatingField(config: z.output<typeof RatingFieldSchema>) {
-	const { value, onChange, onBlur, fieldProps, labelProps } = useFormField(config, { controlled: true });
+	const { value, onChange, focusProps, fieldProps, labelProps } = useFormField(config, { controlled: true });
 	const { ref, 'aria-invalid': invalid } = fieldProps;
 	return (
-		<fieldset ref={ref} aria-invalid={invalid}>
+		<fieldset ref={ref} aria-invalid={invalid} {...focusProps}>
 			<legend id={labelProps.htmlFor}>{config.label}</legend>
-			<StarRating value={Number(value) || 0} max={config.max} onChange={onChange} onBlur={onBlur} />
+			<StarRating value={Number(value) || 0} max={config.max} onChange={onChange} />
 		</fieldset>
 	);
 }

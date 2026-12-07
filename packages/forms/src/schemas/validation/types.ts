@@ -2,16 +2,23 @@ import type { FormFetch } from '../../lib/form-fetch.js';
 import * as z from 'zod/mini';
 import type { BaseRegistration, RegistrationMetadata } from '@schema-engine/registry';
 import type { DebounceScope } from '../../lib/debounce.js';
+import { refinementParams } from '../../lib/validate-form/issues.js';
+import { configRegExp } from '../../lib/config-regexp.js';
 
+/** A rule option that holds a regular expression: it must compile as the rule compiles it ({@link configRegExp}). */
 const RegexPatternSchema = z.string().check(
-	z.refine((value) => {
+	z.superRefine((pattern, ctx) => {
 		try {
-			RegExp(value);
-			return true;
+			configRegExp(pattern);
 		} catch {
-			return false;
+			ctx.addIssue({
+				code: 'custom',
+				input: pattern,
+				message: 'Must be a regular expression in Unicode mode (the u flag)',
+				params: refinementParams('forms/invalid-pattern', { pattern }),
+			});
 		}
-	}, 'Must be a valid regular expression'),
+	}),
 );
 
 /**
@@ -50,15 +57,30 @@ export const RequiredRuleSchema = z.object({
 	...ruleFields,
 });
 
+/**
+ * Whether a length rule counts the text without the whitespace and invisible characters at either end.
+ *
+ * @remarks Off by default, since spaces count in a password.
+ */
+const trimField = z.optional(
+	z
+		.boolean()
+		.check(
+			z.describe('Count the text without the whitespace and invisible characters at either end. Off by default.'),
+		),
+);
+
 export const MinLengthRuleSchema = z.object({
 	$type: z.literal('minLength'),
-	value: z.number(),
+	value: z.int().check(z.gte(0)),
+	trim: trimField,
 	...ruleFields,
 });
 
 export const MaxLengthRuleSchema = z.object({
 	$type: z.literal('maxLength'),
-	value: z.number(),
+	value: z.int().check(z.gte(0)),
+	trim: trimField,
 	...ruleFields,
 });
 
@@ -158,21 +180,28 @@ export const MaxRuleSchema = z.object({
 	...ruleFields,
 });
 
+export const StepRuleSchema = z.object({
+	$type: z.literal('step'),
+	value: z.number().check(z.positive(), z.describe('The step: the number is a whole number of steps from `base`.')),
+	base: z.optional(z.number().check(z.describe('Where the steps start. 0 when absent.'))),
+	...ruleFields,
+});
+
 export const MinItemsRuleSchema = z.object({
 	$type: z.literal('minItems'),
-	value: z.number(),
+	value: z.int().check(z.gte(0)),
 	...ruleFields,
 });
 
 export const MaxItemsRuleSchema = z.object({
 	$type: z.literal('maxItems'),
-	value: z.number(),
+	value: z.int().check(z.gte(0)),
 	...ruleFields,
 });
 
 export const DateTimeRuleSchema = z.object({
 	$type: z.literal('datetime'),
-	precision: z.optional(z.number()),
+	precision: z.optional(z.int().check(z.gte(-1))),
 	offset: z.optional(z.boolean()),
 	local: z.optional(z.boolean()),
 	...ruleFields,
@@ -183,18 +212,94 @@ export const DateRuleSchema = z.object({
 	...ruleFields,
 });
 
-export const TimeRuleSchema = z.object({
-	$type: z.literal('time'),
-	precision: z.optional(z.number()),
+/** An IANA time zone name the runtime knows, such as `Europe/Madrid`. */
+const TimeZoneSchema = z.string().check(
+	z.superRefine((timeZone, ctx) => {
+		try {
+			new Intl.DateTimeFormat('en-US', { timeZone });
+		} catch {
+			ctx.addIssue({
+				code: 'custom',
+				input: timeZone,
+				message: 'Must be an IANA time zone, such as Europe/Madrid',
+				params: refinementParams('forms/invalid-time-zone', { timeZone }),
+			});
+		}
+	}),
+	z.describe('The IANA time zone whose calendar date is today, such as `Europe/Madrid`. UTC when absent.'),
+);
+
+/**
+ * The options of `minDate` and `maxDate`: the bound is today, in `timeZone`, moved by `offset` `unit`s.
+ *
+ * @remarks
+ * A month or year offset that lands past the end of a month is clamped to its last day, so 29 February minus 18
+ * years is 28 February. `offset` is at most 100000 either way, which keeps the bound inside the dates JavaScript can
+ * hold (about 270000 years from 1970) in every unit.
+ */
+const dateBoundFields = {
+	offset: z.optional(
+		z
+			.int()
+			.check(
+				z.gte(-100000),
+				z.lte(100000),
+				z.describe(
+					'How many `unit`s the bound is from today, at most 100000 either way: negative for the past. 0 when absent.',
+				),
+			),
+	),
+	unit: z.optional(
+		z.enum(['days', 'months', 'years']).check(z.describe('The unit of `offset`. `days` when absent.')),
+	),
+	timeZone: z.optional(TimeZoneSchema),
+};
+
+export const MinDateRuleSchema = z.object({
+	$type: z.literal('minDate'),
+	...dateBoundFields,
 	...ruleFields,
 });
+
+export const MaxDateRuleSchema = z.object({
+	$type: z.literal('maxDate'),
+	...dateBoundFields,
+	...ruleFields,
+});
+
+export const TimeRuleSchema = z.object({
+	$type: z.literal('time'),
+	precision: z.optional(z.int().check(z.gte(-1))),
+	...ruleFields,
+});
+
+/**
+ * Whether `key` names a part of the payload an `async` rule fills itself: `value`, `dependsOn`, or a dotted name
+ * under either, which a `GET` query would send under the same name.
+ */
+export const isOwnAsyncPayloadKey = (key: string): boolean =>
+	['value', 'dependsOn'].some((own) => key === own || key.startsWith(`${own}.`));
 
 export const AsyncRuleSchema = z.object({
 	$type: z.literal('async'),
 	url: z.string(),
 	method: z.optional(z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'])),
 	headers: z.optional(z.record(z.string(), z.string())),
-	extraPayload: z.optional(z.record(z.string(), z.unknown())),
+	extraPayload: z.optional(
+		z.record(z.string(), z.unknown()).check(
+			z.superRefine((payload, ctx) => {
+				for (const key of Object.keys(payload).filter(isOwnAsyncPayloadKey)) {
+					ctx.addIssue({
+						code: 'custom',
+						path: [key],
+						input: payload[key],
+						message: `extraPayload must not name '${key}': the rule sends 'value' and 'dependsOn' itself.`,
+						params: refinementParams('forms/extra-payload-key', { key }),
+					});
+				}
+			}),
+		),
+	),
 	expectedResponse: z.optional(
 		z.object({
 			valid: z.optional(z.boolean()),
@@ -205,8 +310,8 @@ export const AsyncRuleSchema = z.object({
 	),
 	...ruleFields,
 	dependencies: z.optional(z.array(z.string())),
-	debounce: z.optional(z.number()),
-	cacheTTL: z.optional(z.number()),
+	debounce: z.optional(z.number().check(z.gte(0))),
+	cacheTTL: z.optional(z.number().check(z.gte(0))),
 	disableCache: z.optional(z.boolean()),
 });
 
@@ -258,6 +363,7 @@ export const ValidationRuleSchema = z.union([
 	MaxLengthRuleSchema,
 	MinRuleSchema,
 	MaxRuleSchema,
+	StepRuleSchema,
 	MinItemsRuleSchema,
 	MaxItemsRuleSchema,
 	EmailRuleSchema,
@@ -267,6 +373,8 @@ export const ValidationRuleSchema = z.union([
 	UuidRuleSchema,
 	DateTimeRuleSchema,
 	DateRuleSchema,
+	MinDateRuleSchema,
+	MaxDateRuleSchema,
 	TimeRuleSchema,
 	Ipv4RuleSchema,
 	Ipv6RuleSchema,
@@ -288,6 +396,7 @@ export type MinLengthRule = z.infer<typeof MinLengthRuleSchema>;
 export type MaxLengthRule = z.infer<typeof MaxLengthRuleSchema>;
 export type MinRule = z.infer<typeof MinRuleSchema>;
 export type MaxRule = z.infer<typeof MaxRuleSchema>;
+export type StepRule = z.infer<typeof StepRuleSchema>;
 export type MinItemsRule = z.infer<typeof MinItemsRuleSchema>;
 export type MaxItemsRule = z.infer<typeof MaxItemsRuleSchema>;
 export type EmailRule = z.infer<typeof EmailRuleSchema>;
@@ -297,6 +406,8 @@ export type UrlRule = z.infer<typeof UrlRuleSchema>;
 export type UuidRule = z.infer<typeof UuidRuleSchema>;
 export type DateTimeRule = z.infer<typeof DateTimeRuleSchema>;
 export type DateRule = z.infer<typeof DateRuleSchema>;
+export type MinDateRule = z.infer<typeof MinDateRuleSchema>;
+export type MaxDateRule = z.infer<typeof MaxDateRuleSchema>;
 export type TimeRule = z.infer<typeof TimeRuleSchema>;
 export type Ipv4Rule = z.infer<typeof Ipv4RuleSchema>;
 export type Ipv6Rule = z.infer<typeof Ipv6RuleSchema>;
@@ -336,6 +447,13 @@ export interface ValidationContext {
 	readonly resolve: (fieldRef: string) => unknown;
 	/** Debounced work shared by parses that receive this scope. */
 	readonly debounceScope: DebounceScope;
+	/**
+	 * Whether the field's element counts `false` as no answer, as a checkbox does: the `required` rule refuses `false`
+	 * when it is set.
+	 *
+	 * @remarks Set from the element's registration (`falseIsUnanswered`); absent, `false` is an answer.
+	 */
+	readonly falseIsUnanswered?: boolean;
 	/** Makes the requests of a rule: the engine's `fetch`, with its CSRF policy applied. The registry sets it, and it is the only way to set it. */
 	readonly fetch: FormFetch;
 }
@@ -423,7 +541,7 @@ export type AnyValidationRegistration =
 export type ValidationRegistrationConstraint = {
 	readonly $type: string;
 	readonly schema: { readonly '~standard': { readonly validate: (value: unknown) => unknown } };
-	readonly metadata: { readonly name: string };
+	readonly metadata: Readonly<RegistrationMetadata>;
 	readonly category: ValidationRegistration['category'];
 	readonly handler: (rule: never, context: ValidationContext) => z.ZodMiniType;
 	readonly dependsOn?: (rule: never) => readonly string[];

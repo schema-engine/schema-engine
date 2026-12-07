@@ -8,12 +8,20 @@ import {
 	parseMaskPattern,
 	type MaskDefinitions,
 	type MaskResult,
+	type MaskToken,
 	type MaskSelection,
 } from './mask-format';
 
 type MaskedInputProps = Omit<React.ComponentProps<'input'>, 'onChange' | 'value' | 'defaultValue'> & {
 	mask: string;
 	defaultMaskValue?: string;
+	/**
+	 * The value the form holds, as `onAccept` reports it.
+	 *
+	 * @remarks A value other than the one the input last reported, such as one a reset or the application wrote, is
+	 * formatted into the input without being reported back. It takes the place of `defaultMaskValue`.
+	 */
+	value?: string;
 	unmask?: boolean;
 	definitions?: MaskDefinitions;
 	onAccept?: (value: string) => void;
@@ -41,12 +49,18 @@ function definitionKey(definitions: MaskDefinitions | undefined): string {
 	);
 }
 
+/** What the input shows for a value: the masked display of `text`, read as slot characters with `unmask`. */
+function formatText(text: string, tokens: MaskToken[], unmask: boolean | undefined): MaskResult {
+	return unmask ? formatUnmaskedValue(text, tokens) : applyMaskEdit({ raw: text, caret: text.length }, tokens);
+}
+
 /**
  * A text input that formats what is typed, pasted or deleted by a fixed-width pattern.
  *
  * @remarks
  * `onAccept` and `onChange` receive the masked text, or with `unmask` the slot characters without the separators,
- * each time it changes. The input keeps its own text and caret, so a `defaultMaskValue` is formatted once. While an
+ * each time it changes. The input keeps its own text and caret, so a `defaultMaskValue` is formatted once; a `value`
+ * is formatted again whenever it differs from what the input last reported. While an
  * IME composes, the text is left alone, since rewriting it would cancel the composition; it is formatted when the
  * composition ends.
  */
@@ -54,6 +68,7 @@ function MaskedInput({
 	className,
 	mask,
 	defaultMaskValue = '',
+	value,
 	unmask,
 	definitions,
 	onAccept,
@@ -74,25 +89,34 @@ function MaskedInput({
 	const beforeEdit = React.useRef<MaskSelection | undefined>(undefined);
 	/** @remarks The selection when an IME composition starts, so its commit is read as one insertion. */
 	const beforeComposition = React.useRef<MaskSelection | undefined>(undefined);
-	const [initial] = React.useState(() =>
-		unmask
-			? formatUnmaskedValue(defaultMaskValue, tokens)
-			: applyMaskEdit({ raw: defaultMaskValue, caret: defaultMaskValue.length }, tokens),
-	);
+	const [initial] = React.useState(() => formatText(value ?? defaultMaskValue, tokens, unmask));
 	const shown = React.useRef(initial);
 	const reported = React.useRef(unmask ? initial.unmasked : initial.value);
 	const appliedTokens = React.useRef(tokens);
-	React.useImperativeHandle(ref, () => inputRef.current!);
+	/**
+	 * @remarks The handle is the input itself, set once: without the empty list React would detach and attach the ref
+	 * on every render, and a field registry that registers the control on attach re-reports its validity each time.
+	 */
+	React.useImperativeHandle(ref, () => inputRef.current!, []);
+
+	React.useLayoutEffect(() => {
+		const input = inputRef.current;
+		if (!input || value === undefined || value === reported.current) return;
+		const result = formatText(value, tokens, unmask);
+		shown.current = result;
+		reported.current = unmask ? result.unmasked : result.value;
+		if (input.value !== result.value) input.value = result.value;
+	}, [value, tokens, unmask]);
 
 	React.useLayoutEffect(() => {
 		const input = inputRef.current;
 		if (!input) return undefined;
 
 		const selection = (): MaskSelection | undefined => {
-			const { value, selectionStart, selectionEnd } = input;
+			const { value: text, selectionStart, selectionEnd } = input;
 			return selectionStart === null || selectionEnd === null
 				? undefined
-				: { value, start: selectionStart, end: selectionEnd };
+				: { value: text, start: selectionStart, end: selectionEnd };
 		};
 		const capture = () => {
 			beforeEdit.current = selection();

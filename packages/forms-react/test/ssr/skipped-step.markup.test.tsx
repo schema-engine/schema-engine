@@ -2,13 +2,17 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
 import { FormEngineProvider } from '@/components/form-engine-provider';
 import { FormRenderer } from '@/components/internals/form-renderer';
+import { CardRecipe } from '@/components/schema-engine/forms/recipes/registrations';
 import { testEngine } from '../utils/form-harness';
+
+const engine = testEngine.extend({ recipes: [CardRecipe] });
 
 const input = (name: string, extra: Record<string, unknown> = {}) => ({ $type: 'input', id: name, name, ...extra });
 
 test('the server markup leaves out a field whose show condition reads a skipped step, as the client will', () => {
-	const config = testEngine.validateForm({
+	const config = engine.validateForm({
 		id: 'ssr-skip',
+		view: { $type: 'card' },
 		steps: [
 			{ id: 'one', title: 'One', elements: [input('hasCompany', { defaultValue: 'no' })] },
 			{
@@ -30,8 +34,8 @@ test('the server markup leaves out a field whose show condition reads a skipped 
 		],
 	});
 	const html = renderToStaticMarkup(
-		<FormEngineProvider engine={testEngine}>
-			<FormRenderer engine={testEngine} config={config} />
+		<FormEngineProvider engine={engine}>
+			<FormRenderer engine={engine} config={config} />
 		</FormEngineProvider>,
 	);
 	expect(html).toContain('name="card"');

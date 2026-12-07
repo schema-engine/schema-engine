@@ -25,9 +25,11 @@ import { createDefaultValidationRegistry, type ValidationRegistry } from '../sch
 import { logger } from '../lib/logger.js';
 import { toFieldArrayValue } from '../state-container/field-array.js';
 import { toHydration } from '../state-container/hydration.js';
+import { FormPathError } from '../state-container/path-error.js';
 import { selectFieldState, selectValue } from '../state-container/selectors.js';
 import {
 	FORM_ROOT,
+	type FormFieldEvent,
 	type FormStateContainer,
 	type FormStateContainerFactory,
 	type FormStateContainerOptions,
@@ -78,8 +80,8 @@ function createGate() {
 	};
 }
 
-const element = (config: Record<string, unknown>, containerKind?: 'array' | 'object') =>
-	markNormalizedElementConfig(config as unknown as ElementConfig, containerKind);
+const element = (config: Record<string, unknown>, containerKind?: 'array' | 'object', holdsValue?: false) =>
+	markNormalizedElementConfig(config as unknown as ElementConfig, containerKind, holdsValue);
 
 /** The timing a normalized form config always carries, for a container built without a config. */
 export const defaultModes = { validationMode: 'onSubmit', reValidateMode: 'onChange' } as const;
@@ -930,6 +932,24 @@ const cases: FormStateContainerCase[] = [
 			assertSame(store.getSnapshot(), before);
 			assertCallCount(listener, 0);
 			assertEqual(errorsOf(store), {});
+		},
+	},
+	{
+		rule: 'silent validity check',
+		name: 'checkValidity of paths answers for those fields and below, ignores the rest, and changes nothing',
+		async run(createStore) {
+			const store = createStore(fixture().options);
+			store.setValue('name', 'Ada');
+			store.setValue('nickname', '');
+			store.setValue('contacts', [{ email: '', label: '' }]);
+			const before = store.getSnapshot();
+			assertSame(await store.checkValidity(['name']), true);
+			assertSame(await store.checkValidity(['nickname']), false);
+			assertSame(await store.checkValidity(['contacts']), false);
+			assertSame(await store.checkValidity(['contacts.0.label']), true);
+			assertSame(await store.checkValidity(['name', 'nickname']), false);
+			assertSame(await store.checkValidity([]), true);
+			assertSame(store.getSnapshot(), before);
 		},
 	},
 	{
@@ -2735,6 +2755,165 @@ const cases: FormStateContainerCase[] = [
 		},
 	},
 	{
+		rule: 'submission-bound validation',
+		name: 'a value written under the name of an element that holds no value, or of a group of only such elements, is not submitted',
+		async run(createStore) {
+			const statics = (name: string) => element({ $type: 'submit', name }, undefined, false);
+			const store = createStore(
+				containerOptions({
+					registry: createDefaultValidationRegistry(),
+					elements: [
+						element({ $type: 'input', name: 'a' }),
+						statics('send'),
+						statics('meta.button'),
+						element({ $type: 'fieldset', name: 'aside', elements: [statics('hint')] }, 'object'),
+					],
+				}),
+			);
+			store.setValue('a', 'x');
+			store.setValue('send', { evil: [1] });
+			store.setValue('meta', { button: 1 });
+			store.setValue('aside', { hint: 'x' });
+			const submitted = await passedSubmission(store);
+			assertEqual(submitted.values, { a: 'x' });
+		},
+	},
+	{
+		rule: 'submission-bound validation',
+		name: 'a strict submission is invalid with one refusal per key it would strip or override, nested ones included, and a plain one drops them silently',
+		async run(createStore) {
+			const options = custom(
+				[
+					{ $type: 'input', name: 'kind' },
+					{
+						$type: 'input',
+						name: 'company',
+						rules: [{ $type: 'required' }],
+						constraints: [{ field: 'kind', $type: 'show', operator: 'equals', value: 'business' }],
+					},
+					{ $type: 'input', name: 'locked', disabled: true },
+					{
+						$type: 'arrayElements',
+						name: 'rows',
+						elements: [
+							{ $type: 'input', name: 'role' },
+							{
+								$type: 'input',
+								name: 'fax',
+								constraints: [{ field: 'role', $type: 'hide', operator: 'equals', value: 'office' }],
+							},
+						],
+					},
+					{
+						$type: 'arrayElements',
+						name: 'extras',
+						constraints: [{ field: 'kind', $type: 'show', operator: 'equals', value: 'business' }],
+						elements: [{ $type: 'input', name: 'note' }],
+					},
+				],
+				{},
+				{ payload: { tenant: 't1' } },
+			);
+			const posted = JSON.parse(
+				'{"kind":"person","company":"Acme","locked":"x","rows":[{"role":"office","fax":"1","zzz":2},{"role":"home","fax":"2"}],"extras":[{"note":"n"}],"tenant":"t2","zzz":{"__y":1},"__proto__":{"a":1}}',
+			) as Record<string, unknown>;
+
+			const store = createStore(options);
+			assertEqual(await store.submit({ strict: true, values: posted }), {
+				outcome: 'invalid',
+				refused: [
+					{ path: '__proto__', reason: 'reserved-segment' },
+					{ path: 'company', reason: 'excluded' },
+					{ path: 'locked', reason: 'excluded' },
+					{ path: 'rows.0.fax', reason: 'excluded' },
+					{ path: 'rows.0.zzz', reason: 'undeclared' },
+					{ path: 'extras', reason: 'excluded' },
+					{ path: 'tenant', reason: 'payload' },
+					{ path: 'zzz', reason: 'undeclared' },
+				],
+			});
+			assertLength(store.getSnapshot().rowIds.rows, 2);
+
+			const plain = await store.submit({ values: posted });
+			assertSame(plain.outcome, 'passed');
+			assertEqual(plain.outcome === 'passed' ? plain.values : undefined, {
+				kind: 'person',
+				rows: [{ role: 'office' }, { role: 'home', fax: '2' }],
+				tenant: 't1',
+			});
+
+			const clean = await store.submit({
+				strict: true,
+				values: { kind: 'person', rows: [{ role: 'home', fax: '2' }] },
+			});
+			assertSame(clean.outcome, 'passed');
+			assertEqual(await store.submit({ strict: true, values: { kind: 'business' } }), {
+				outcome: 'invalid',
+				refused: [],
+			});
+			assertSame(errorsOf(store).company?.type, 'required');
+
+			store.setValue('zzz', 1);
+			assertEqual(await store.submit({ strict: true }), {
+				outcome: 'invalid',
+				refused: [{ path: 'zzz', reason: 'undeclared' }],
+			});
+			assertEqual(await store.submit(), { outcome: 'invalid' });
+
+			const { gate, options: gated } = fixture();
+			gate.hold('held');
+			const racing = createStore(gated);
+			const pending = racing.submit({ strict: true, values: { name: 'Ada', slug: 'held', zzz: 1 } });
+			racing.setValue('name', 'Grace');
+			gate.settle('held', true);
+			assertEqual(await pending, { outcome: 'overtaken' });
+		},
+	},
+	{
+		rule: 'submission-bound validation',
+		name: 'a strict submission that an edit overtook, and that its retry finds invalid, refuses the keys of the values the retry validated',
+		async run(createStore) {
+			const { gate, options } = fixture();
+			gate.hold('held');
+			const store = createStore(options);
+			store.setValues({ name: '', slug: 'held' });
+			const pending = store.submit({ strict: true });
+			store.setValue('zzz', 1);
+			gate.settle('held', true);
+			assertEqual(await pending, { outcome: 'invalid', refused: [{ path: 'zzz', reason: 'undeclared' }] });
+		},
+	},
+	{
+		rule: 'submission-bound validation',
+		name: 'a strict submission refuses a reserved key inside the value of a field that holds a record, where a plain one drops it',
+		async run(createStore) {
+			const options = custom([{ $type: 'input', name: 'copy' }], {});
+			const posted = JSON.parse('{"copy":{"en":"x","constructor":"y","__proto__":{"polluted":true}}}') as Record<
+				string,
+				unknown
+			>;
+
+			const store = createStore(options);
+			assertEqual(await store.submit({ strict: true, values: posted }), {
+				outcome: 'invalid',
+				refused: [
+					{ path: 'copy.constructor', reason: 'reserved-segment' },
+					{ path: 'copy.__proto__', reason: 'reserved-segment' },
+				],
+			});
+			assertEqual(await store.submit({ strict: true, values: { copy: { a: { prototype: 'y' } } } }), {
+				outcome: 'invalid',
+				refused: [{ path: 'copy.a.prototype', reason: 'reserved-segment' }],
+			});
+
+			const plain = await store.submit({ values: posted });
+			assertEqual(plain.outcome === 'passed' ? plain.values : plain, { copy: { en: 'x' } });
+			store.setValue('copy', (posted as { copy: unknown }).copy);
+			assertEqual(store.getValue('copy'), { en: 'x' });
+			assertUndefined(({} as Record<string, unknown>).polluted);
+		},
+	},
+	{
 		rule: 'touched and dirty',
 		name: 'blur marks the path touched in one notification and validates by mode; written first, the value ends as one command would leave it',
 		async run(createStore) {
@@ -2770,6 +2949,8 @@ const cases: FormStateContainerCase[] = [
 			assertThrows(() => store.setValue('name.3.x', 'x'), /names row '3' of 'name'/);
 			assertThrows(() => store.setValue('name.03.x', 'x'), /names row '03' of 'name'/);
 			assertThrows(() => store.setValue('__secret', 1), /reserved segment/);
+			assertThrows(() => store.setValue('__secret', 1), FormPathError);
+			assertThrows(() => store.setValue('contacts.3.email', 'x'), FormPathError);
 			assertSame(store.getSnapshot(), before);
 			store.fieldArray('contacts').append({ email: 'd@example.com' });
 			store.setValue('contacts.3.email', 'e@example.com');
@@ -2778,6 +2959,65 @@ const cases: FormStateContainerCase[] = [
 				store.getSnapshot().rowIds.contacts.every((id) => typeof id === 'string'),
 				true,
 			);
+		},
+	},
+	{
+		rule: 'paths of writes',
+		name: 'setValues replaces every value with a whole tree: it makes the rows it holds, drops what it leaves out, and returns each key with a reserved segment instead of throwing',
+		async run(createStore) {
+			const store = createStore(fixture().options);
+			const listener = createSpy();
+			store.subscribe(listener);
+			const posted = JSON.parse(
+				'{"name":"Grace","contacts":[{"email":"x@example.com","__x":1}],"groups":[{"title":"g","members":[{"code":"m"}]}],"__proto__":{"polluted":true},"address":{"constructor":1,"street":"2 Side"}}',
+			) as Record<string, unknown>;
+			const refused = store.setValues(posted);
+			assertEqual(refused, [
+				{ path: 'contacts.0.__x', reason: 'reserved-segment' },
+				{ path: '__proto__', reason: 'reserved-segment' },
+				{ path: 'address.constructor', reason: 'reserved-segment' },
+			]);
+			assertCallCount(listener, 1);
+			assertEqual(store.getSnapshot().values, {
+				name: 'Grace',
+				contacts: [{ email: 'x@example.com' }],
+				groups: [{ title: 'g', members: [{ code: 'm' }] }],
+				address: { street: '2 Side' },
+			});
+			assertLength(store.getSnapshot().rowIds.contacts, 1);
+			assertLength(store.getSnapshot().rowIds['groups.0.members'], 1);
+			assertUndefined(({} as Record<string, unknown>).polluted);
+			const before = store.getSnapshot();
+			assertThrows(() => store.setValues([] as unknown as Record<string, unknown>), TypeError);
+			assertSame(store.getSnapshot(), before);
+			const opaque = [new Date(0)];
+			assertEqual(store.setValues({ name: 'Ada', files: opaque }), []);
+			assertSame(store.getSnapshot().values.files, opaque);
+			assertUndefined(store.getSnapshot().rowIds.files);
+
+			const onChange = createStore(fixture({ validationMode: 'onChange' }).options);
+			onChange.setValues({ name: '' });
+			await waitFor(() => assertSame(errorsOf(onChange).name?.type, 'required'));
+
+			const failed = createStore(fixture().options);
+			failed.setValue('name', '');
+			assertSame((await failed.validate()).outcome, 'invalid');
+			failed.setValues({ name: '', nickname: 'ada' });
+			await settle();
+			await waitFor(() => assertSame(isValidating(failed), false));
+			assertSame(errorsOf(failed).name?.type, 'required');
+
+			const fieldFailed = createStore(fixture().options);
+			fieldFailed.setValue('name', '');
+			assertSame((await fieldFailed.validate(['name'])).outcome, 'invalid');
+			fieldFailed.setValues({ name: 'Ada' });
+			await waitFor(() => assertUndefined(errorsOf(fieldFailed).name));
+
+			const touched = createStore(fixture({ validationMode: 'onTouched', defaults: { name: 'x' } }).options);
+			touched.blur('name');
+			await waitFor(() => assertSame(isValidating(touched), false));
+			touched.setValues({ name: '' });
+			await waitFor(() => assertSame(errorsOf(touched).name?.type, 'required'));
 		},
 	},
 	{
@@ -2902,6 +3142,87 @@ const cases: FormStateContainerCase[] = [
 			alone.setServerErrors({ ghost: { type: 'unknown_field' } });
 			assertEqual(Object.keys(errorsOf(store)), [FORM_ROOT]);
 			assertSame(errorsOf(store)[FORM_ROOT].type, 'unknown_field');
+		},
+	},
+	{
+		rule: 'field events',
+		name: 'a visit that ends with another value is a commit from the value at focus; one that ends where it began is none',
+		run(createStore) {
+			const store = createStore(fixture().options);
+			const events: FormFieldEvent[] = [];
+			store.subscribeFieldEvents((event) => events.push(event));
+			store.focus('name', { source: 'user' });
+			store.setValue('name', 'Grace');
+			store.blur('name');
+			assertEqual(events, [
+				{ type: 'focus', path: 'name', source: 'user' },
+				{ type: 'commit', path: 'name', value: 'Grace', previous: 'Ada', source: 'user' },
+			]);
+
+			events.length = 0;
+			store.focus('name', { source: 'program' });
+			store.setValue('name', 'Hedy');
+			store.setValue('name', 'Grace');
+			store.blur('name');
+			assertEqual(events, [{ type: 'focus', path: 'name', source: 'program' }]);
+		},
+	},
+	{
+		rule: 'field events',
+		name: 'a write with no visit around it, a reset and a row operation are never a focus or a commit',
+		run(createStore) {
+			const store = createStore(fixture().options);
+			const events: FormFieldEvent[] = [];
+			store.subscribeFieldEvents((event) => events.push(event));
+			store.setValue('name', 'Grace');
+			store.blur('name');
+			store.fieldArray('contacts').append({ email: 'd@example.com' });
+			store.focus('name', { source: 'user' });
+			store.reset();
+			store.blur('name');
+			store.focus('contacts', { source: 'user' });
+			store.fieldArray('contacts').remove(0);
+			store.blur('contacts');
+			assertEqual(
+				events.map(({ type }) => type),
+				['focus', 'focus'],
+			);
+		},
+	},
+	{
+		rule: 'field events',
+		name: 'a visit is one focus: the same path again is the same visit, and another path ends the one before it',
+		run(createStore) {
+			const store = createStore(fixture().options);
+			const events: FormFieldEvent[] = [];
+			store.subscribeFieldEvents((event) => events.push(event));
+			store.focus('name', { source: 'user' });
+			store.focus('name', { source: 'user' });
+			store.setValue('name', 'Grace');
+			store.focus('nickname', { source: 'user' });
+			assertEqual(events, [
+				{ type: 'focus', path: 'name', source: 'user' },
+				{ type: 'commit', path: 'name', value: 'Grace', previous: 'Ada', source: 'user' },
+				{ type: 'focus', path: 'nickname', source: 'user' },
+			]);
+			assertEqual(store.getSnapshot().touched, { name: true });
+		},
+	},
+	{
+		rule: 'field events',
+		name: 'the focused path is where the visit is now: it moves with its row, and it is none once a reset or a row operation ends the visit',
+		run(createStore) {
+			const store = createStore(fixture().options);
+			assertSame(store.getFocusedPath(), undefined);
+			store.focus('contacts.1.email', { source: 'user' });
+			assertSame(store.getFocusedPath(), 'contacts.1.email');
+			store.fieldArray('contacts').remove(0);
+			assertSame(store.getFocusedPath(), 'contacts.0.email');
+			store.fieldArray('contacts').remove(0);
+			assertSame(store.getFocusedPath(), undefined);
+			store.focus('name', { source: 'user' });
+			store.blur('name');
+			assertSame(store.getFocusedPath(), undefined);
 		},
 	},
 ];

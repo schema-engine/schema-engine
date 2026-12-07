@@ -1,7 +1,7 @@
 {
 	"name": "@schema-engine/forms",
 	"type": "module",
-	"version": "0.7.0",
+	"version": "0.8.0",
 	"description": "The forms domain of Schema Engine: JSON forms with elements, validation, constraints, steps, form state and submission, with no renderer",
 	"keywords": [
 		"schema-engine",
@@ -28,7 +28,8 @@
 	"types": "dist/index.d.ts",
 	"files": [
 		"/dist/*",
-		"/skill"
+		"/skill",
+		"/CHANGELOG.md"
 	],
 	"scripts": {
 		"build:lib": "pnpm clean && pnpm build:files && pnpm build:types",
@@ -56,6 +57,7 @@
 		"@schema-engine/scripts": "workspace:*",
 		"ajv": "^8.20.0",
 		"ajv-draft-04": "^1.0.0",
+		"arktype": "^3.0.4",
 		"effect": "^3.22.1",
 		"esbuild": "^0.27.0",
 		"typescript": "catalog:",

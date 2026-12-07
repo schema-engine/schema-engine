@@ -1,5 +1,5 @@
 import { parseActions, type ParsedActionSequence } from '@schema-engine/actions';
-import { FormActionTriggerSchema } from '../../actions/triggers.js';
+import { FormActionTriggerOptions } from '../../actions/triggers.js';
 import type { FormValidationIssue, Path } from './issues.js';
 import type { ValidateFormOptions } from './options.js';
 import { fromSchemaIssues } from './schema-issues.js';
@@ -18,7 +18,7 @@ export function parseOwnerActions(
 	ownerPath: Path,
 ): { issues: FormValidationIssue[]; items?: ParsedActionSequence } {
 	if (!items) return { issues: [] };
-	const result = parseActions(options.actions, items, { triggers: FormActionTriggerSchema.options });
+	const result = parseActions(options.actions, items, { triggers: FormActionTriggerOptions });
 	if (!result.success) return { issues: fromSchemaIssues(result.issues, [...ownerPath, 'actions']) };
 	return { issues: [], items: result.data };
 }

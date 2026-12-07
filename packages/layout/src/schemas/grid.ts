@@ -190,6 +190,14 @@ export const GridOffsetNames = ['three-quarters', 'two-thirds', 'half', 'third',
 
 export type GridOffsetName = (typeof GridOffsetNames)[number];
 
+/** A CSS grid line number: a whole number, negative to count from the end, never 0. */
+const GridLineNumberSchema = z.int().check(
+	z.refine((line) => line !== 0, {
+		message: 'A grid line number is never 0',
+		params: { code: 'layout/grid-line-zero' },
+	}),
+);
+
 const ElementGridPropertiesSchema = z.strictObject({
 	area: z
 		.optional(GridAreaNameSchema)
@@ -207,8 +215,20 @@ const ElementGridPropertiesSchema = z.strictObject({
 				'Number of tracks to span, never more than the grid has, or `"all"` for every track. A number needs a grid with a known track count, so not `columns: "auto"`; `"all"` works in every grid.',
 			),
 		),
-	column: z.optional(z.union([z.number(), z.string()])),
-	row: z.optional(z.union([z.number(), z.string()])),
+	column: z
+		.optional(z.union([GridLineNumberSchema, z.string()]))
+		.check(
+			z.describe(
+				'Grid line the item starts at: a whole number other than 0, or a CSS line value such as `1 / 3`.',
+			),
+		),
+	row: z
+		.optional(z.union([GridLineNumberSchema, z.string()]))
+		.check(
+			z.describe(
+				'Grid row line the item starts at: a whole number other than 0, or a CSS line value such as `2 / span 2`.',
+			),
+		),
 	justifySelf: z.optional(z.enum(['start', 'end', 'center', 'stretch'])),
 	alignSelf: z.optional(z.enum(['start', 'end', 'center', 'stretch'])),
 	placeSelf: z.optional(z.string()),

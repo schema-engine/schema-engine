@@ -107,25 +107,65 @@ A field state is the same object in every snapshot while it is unchanged. A bind
 
 ## Write state
 
-| Command                 | Does                                                                                                                                                        |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `setValue(path, value)` | Replaces the whole branch at the path. It is a change: it validates when the mode says so and drops what described the old value.                           |
-| `blur(path)`            | Marks the path touched and validates it when the mode says so.                                                                                              |
-| `reportNative(facts)`   | Reports what the browser says about each control. See [Native validity](/docs/renderer-authors/native-validity).                                            |
-| `fieldArray(path)`      | The array's commands: `append`, `prepend`, `insert`, `swap`, `move`, `update`, `replace` and `remove`. Each is one update, and a row's state moves with it. |
-| `reset(values?)`        | Restores the defaults, or replaces them with `values` first, and clears errors, marks and native facts. Every row gets a new id.                            |
+| Command                   | Does                                                                                                                                                                            |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `setValue(path, value)`   | Replaces the whole branch at the path. It is a change: it validates when the mode says so and drops what described the old value.                                               |
+| `setValues(values)`       | Replaces every value with a whole tree, such as a posted body, making the rows it holds. Returns each key with a reserved segment as `{ path, reason }` instead of throwing.    |
+| `focus(path, { source })` | Says the user is in the field, so a later `blur` can tell a commit. It ends the visit to another path as `blur` does. `source` is `'program'` when the form moved focus itself. |
+| `blur(path)`              | Marks the path touched and validates it when the mode says so, and ends the visit to the field.                                                                                 |
+| `reportNative(facts)`     | Reports what the browser says about each control. See [Native validity](/docs/renderer-authors/native-validity).                                                                |
+| `fieldArray(path)`        | The array's commands: `append`, `prepend`, `insert`, `swap`, `move`, `update`, `replace` and `remove`. Each is one update, and a row's state moves with it.                     |
+| `reset(values?)`          | Restores the defaults, or replaces them with `values` first, and clears errors, marks and native facts. Every row gets a new id.                                                |
 
-Every command is one atomic update and notifies subscribers once. A path with a segment that starts with `__`, or is `constructor` or `prototype`, is rejected, and so is a write to a row the array does not have: make rows with `fieldArray`.
+Every command is one atomic update and notifies subscribers once. A path with a segment that starts with `__`, or is `constructor` or `prototype`, is rejected, and so is a write to a row the array does not have: make rows with `fieldArray`. A rejected path throws a `FormPathError` (from `@schema-engine/forms/state-container`) with the `path` and a `reason`, `'reserved-segment'` or `'missing-row'`, so a server that writes the keys of a posted body can catch it and answer with a validation result rather than fail. A reserved key inside a value is not a path: `setValue('copy', { en: 'x', constructor: 'y' })` and a `submit({ values })` that is not strict drop it silently, so the field holds `{ en: 'x' }`. `setValues` returns it as a refusal, and `submit({ strict: true, values })` refuses it (`copy.constructor`, `'reserved-segment'`).
+
+## Field events
+
+`container.subscribeFieldEvents(listener)` publishes what happened to the field the user is in, so a runtime does not compare snapshots. The container keeps the focused path and the value the field held at `focus`; `blur` compares it with the value now, the way `dirty` compares a value with its default.
+
+| Event    | Shape                                               | When                                                                                                |
+| -------- | --------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `focus`  | `{ type: 'focus', path, source }`                   | `focus(path, { source })` for a path that is not already in focus.                                  |
+| `commit` | `{ type: 'commit', path, value, previous, source }` | `blur(path)` of the field in focus, when its value now differs from `previous`, the value at focus. |
+
+`source` is `'user'`, or `'program'` when the form moved focus itself (to the first error, `setFocus`, a row just added); a commit carries the source of the focus that began its visit. A blur that changed nothing, and a value typed then deleted or a list put back, is no commit, and there is no event for a blur alone: `touched` says a field was left. The commit is published after the blur has marked the path touched and started its validation (an async rule may still be running), so a listener reads the state the blur left. `container.getFocusedPath()` returns where the open visit is now (it moves with its row), or `undefined` once a reset or a row operation has ended it, so a renderer that keeps its own record of the visit can drop it.
+
+A write that is not a visit is never an event: `setValue` from code, `setValues`, `reset`, a field-array command, `sync` and hydration. A reset or a row operation during a visit starts the visit over from the value it left (a row operation also moves the visit with its row, and one that leaves no row for it, or a reset or a `setValue`, `setValues` or `submit({ values })` that does, ends it with no commit), a second `focus` of the same path is the same visit, and a `focus` of another path ends the first visit exactly as `blur` does: it marks the path touched, starts its validation, then publishes the commit. Events are not part of the snapshot, and `subscribe` does not hear them.
 
 ## Submit
 
 `container.submit()` clears the server's answer to the last submission, validates the whole form as `validate()` does and says how that ended:
 
-| Outcome       | Meaning                                                                                                                                                                                  |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `'passed'`    | Nothing blocks. `values` are exactly the values that passed, frozen, without the paths that took no part, plus the config's `payload`. `setServerErrors` hands back the server's answer. |
-| `'invalid'`   | An error blocks. Show the errors and focus the first control.                                                                                                                            |
-| `'overtaken'` | An edit, a row move, a reset or a later submission outran the check. There is no verdict: ask again and show nothing the user did not cause.                                             |
+| Outcome       | Meaning                                                                                                                                                                                                                                                                                         |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `'passed'`    | Nothing blocks. The `values` of a passed submission are exactly the values that passed, frozen, without the paths that took no part and the keys no field that holds a value declares (a named submit button's), plus the config's `payload`. `setServerErrors` hands back the server's answer. |
+| `'invalid'`   | An error blocks, or a strict submission refused a key (`refused`). Show the errors and focus the first control.                                                                                                                                                                                 |
+| `'overtaken'` | An edit, a row move, a reset or a later submission outran the check. There is no verdict: ask again and show nothing the user did not cause.                                                                                                                                                    |
+
+A server that checks a posted body passes it whole and asks for a strict submission, which refuses what a passed one would drop or replace instead of dropping it:
+
+```ts
+import { createFormStateContainer } from '@schema-engine/forms/state-container';
+import { engine } from './engine';
+
+const config = engine.defineForm({
+	id: 'contact',
+	steps: [{ id: 'main', title: 'Contact', elements: [{ $type: 'input', id: 'email', name: 'email' }] }],
+});
+
+/** Checks the JSON body a browser posted: what the fields found, and each key a plain submission would drop. */
+export async function checkPost(body: Record<string, unknown>) {
+	const container = createFormStateContainer({ config, registry: engine.validations });
+	const result = await container.submit({ strict: true, values: body });
+	if (result.outcome !== 'invalid') return result;
+	// { email: 'a@example.com', send: 'x' } is refused as [{ path: 'send', reason: 'undeclared' }]
+	return { refused: result.refused ?? [], errors: container.getSnapshot().errors };
+}
+```
+
+`values` replaces every value, as `setValues` does, and makes the rows it holds. Each refusal names its path and a reason: `'undeclared'` (no field that holds a value declares the key, a submit button's name too), `'excluded'` (a hidden or disabled field, a row field a constraint hides, a field of a skipped step), `'payload'` (the config's `payload` replaces the key) or `'reserved-segment'` (the key can never be a field, at any depth: `copy.constructor` inside the value of a field that holds a record is refused, not dropped). Keys with a reserved segment come first, then the others in the order of the values, and nothing below a refused key is listed. A plain `submit()` drops all of these silently, as before. Each field's value is checked against its value declaration, as any validation checks it, so a value of the wrong kind is that field's `valueMismatch` error. The shape of a list or a group is not checked: parse the passed values with `engine.submissionSchema(config)` for that, as the [runtime](/docs/renderer-authors/runtime#the-submission) does.
+
+The `values` are plain objects with `Object.prototype`, like `snapshot.values`, so test a key with `Object.hasOwn(values, key)`: `in` also finds `toString` and the other members of `Object.prototype`.
 
 A rendered form wraps this in its [runtime](/docs/renderer-authors/runtime#the-submission), which adds the submission state, the actions and your `onSubmit`.
 
@@ -156,15 +196,16 @@ export function hydrateOnClient(payload: string) {
 }
 ```
 
-`toHydration` returns the `values` and `rowIds`, which are plain and serializable. The client starts from those values and adopts those row ids, so a row the server rendered keeps its identity. A hydration whose ids do not match its own values throws an `Error`: it cannot come from a real snapshot, so there is nothing to catch. The row ids a container makes are deterministic, so a client built from the same defaults matches the server without a snapshot.
+`toHydration` returns the `values` and `rowIds`, which are plain and serializable. The client starts from those values and adopts those row ids, so a row the server rendered keeps its identity. A renderer whose client builds its form with [`createFormRuntime`](/docs/renderer-authors/runtime) builds the server container from `collectStartValues(engine, config, defaults)` instead of the raw `defaults`, so the snapshot holds only what the runtime keeps. A hydration whose ids do not match its own values throws an `Error`: it cannot come from a real snapshot, so there is nothing to catch. The row ids a container makes are deterministic, so a client built from the same defaults matches the server without a snapshot.
 
 ## Write a binding
 
 The contract is public, so a renderer for another framework, a native client or a test harness binds the same container. A binding:
 
 - reads `getSnapshot()` and `subscribe()`, and renders from the selectors;
-- sends each control's value with `setValue(path, value)`, its blur with `blur(path)` and its browser verdict with `reportNative(facts)`;
-- keeps focus, the native controls and the native submit, which are the host's;
+- sends each control's value with `setValue(path, value)`, its focus with `focus(path, { source })` once when the user enters a field and its blur with `blur(path)` once when the user leaves it (focus moving between the controls of one field is neither), and its browser verdict with `reportNative(facts)`;
+- marks the focus it moves itself (to the first error, a row it added) as `source: 'program'`, through one helper;
+- keeps the native controls and the native submit, which are the host's;
 - submits with `submit()`, or through the [runtime](/docs/renderer-authors/runtime), and shows the server's answer through `setServerErrors`.
 
 ## Test a container

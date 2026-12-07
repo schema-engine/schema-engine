@@ -4,6 +4,7 @@ import type { ElementMetadata } from './metadata.js';
 import type {
 	ContainerKind,
 	ElementChildPaths,
+	DerivedRules,
 	InputRegistration,
 	StaticRegistration,
 	ValueDeclaration,
@@ -45,6 +46,7 @@ type ContainerDeclaration<
 	childPaths: TChildPaths & ElementChildPaths;
 	containerKind?: TKind;
 	value?: never;
+	falseIsUnanswered?: never;
 };
 
 /**
@@ -59,11 +61,14 @@ type ValueDeclarationOf<TType extends string, TSchema extends StandardSchemaV1, 
 				childPaths?: undefined;
 				containerKind?: undefined;
 				value?: never;
+				falseIsUnanswered?: never;
 			}
 		: {
 				childPaths?: undefined;
 				containerKind?: undefined;
 				value: ValueDeclaration<WithNormalizedChildren<InferOutput<TSchema>>, TValue>;
+				/** See {@link InputRegistration.falseIsUnanswered}. */
+				falseIsUnanswered?: boolean;
 			};
 
 /**
@@ -116,6 +121,7 @@ type DefineInputRegistration<
 	TChildPaths extends ElementChildPaths | undefined,
 > = DefineElementRegistration<TType, TSchema, TProps> & {
 	validations?: readonly ValidationRegistrationConstraint[];
+	derivedRules?: DerivedRules<WithNormalizedChildren<InferOutput<TSchema>>>;
 } & InputValueDeclaration<TType, TSchema, TValue, TKind, TChildPaths>;
 
 /**

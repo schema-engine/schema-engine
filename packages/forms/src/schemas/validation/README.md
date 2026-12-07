@@ -163,53 +163,66 @@ const only = createValidationRegistry([postalCode]);
 
 ### String Validations
 
-| Type        | Parameters                                     | Description                                             | Zod Mini implementation              |
-| ----------- | ---------------------------------------------- | ------------------------------------------------------- | ------------------------------------ |
-| `required`  | `message?`                                     | Field is required                                       | `z.refine(...)`                      |
-| `email`     | `pattern?: string, message?`                   | Valid email address, optionally restricted by a regex   | `z.email(...).check(z.regex(...))`   |
-| `minLength` | `value: number, message?`                      | Minimum string length                                   | `z.string().check(z.minLength(...))` |
-| `maxLength` | `value: number, message?`                      | Maximum string length                                   | `z.string().check(z.maxLength(...))` |
-| `pattern`   | `value: string, message?`                      | Regex pattern match                                     | `z.string().check(z.regex(...))`     |
-| `url`       | `protocol?: regex, hostname?: regex, message?` | URL matching the optional protocol and hostname regexes | `z.url({ protocol, hostname })`      |
-| `uuid`      | `version?: v1-v5, message?`                    | UUID, optionally restricted to a version                | `z.uuid({ version })`                |
+| Type        | Parameters                                     | Description                                                                                                                | Zod Mini implementation                                              |
+| ----------- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `required`  | `message?`                                     | Field is required; text of only whitespace and invisible characters is empty, and `false` on a `falseIsUnanswered` element | `z.refine(...)`                                                      |
+| `email`     | `pattern?: string, message?`                   | Valid email address, optionally restricted by a regex                                                                      | `z.email(...).check(z.regex(...))`                                   |
+| `minLength` | `value: int >= 0, trim?: boolean, message?`    | Minimum string length, without the whitespace and invisible characters at either end when `trim` is set                    | `z.string().check(z.minLength(...))`, or `z.refine(...)` with `trim` |
+| `maxLength` | `value: int >= 0, trim?: boolean, message?`    | Maximum string length, without the whitespace and invisible characters at either end when `trim` is set                    | `z.string().check(z.maxLength(...))`, or `z.refine(...)` with `trim` |
+| `pattern`   | `value: string, message?`                      | Regex pattern match                                                                                                        | `z.string().check(z.regex(...))`                                     |
+| `url`       | `protocol?: regex, hostname?: regex, message?` | URL matching the optional protocol and hostname regexes                                                                    | `z.url({ protocol, hostname })`                                      |
+| `uuid`      | `version?: v1-v5, message?`                    | UUID, optionally restricted to a version                                                                                   | `z.uuid({ version })`                                                |
+
+Every regular expression in a form config is read in Unicode mode (the `u` flag), as masked-input `definitions` are. The four rule options that hold one, `email` `pattern`, `pattern` `value` and `url` `protocol` and `hostname`, are checked by the config check and compiled by the handler through one function (`configRegExp` in `lib/config-regexp.ts`), which the masked-input `definitions` use too, so a source the check accepts is the source the rule runs. `^\p{L}+$` takes `Müller` and refuses the text `p{L}`, and `.` matches an astral character whole. A source that compiles only without the flag, such as `\-` outside a class, `\_`, `\@`, or a lone `]` or `{`, is refused by `validateForm` with `forms/invalid-pattern` at the option, never thrown when a value is checked. The engine writes none of these options to a native `pattern` attribute or into the submission's JSON Schema; a rule handler converted with `z.toJSONSchema` writes the source as a JSON Schema `pattern`, which JSON Schema validators such as Ajv read in Unicode mode too.
 
 ### Number Validations
 
-| Type  | Parameters                | Description   | Zod Mini implementation        |
-| ----- | ------------------------- | ------------- | ------------------------------ |
-| `min` | `value: number, message?` | Minimum value | `z.number().check(z.gte(...))` |
-| `max` | `value: number, message?` | Maximum value | `z.number().check(z.lte(...))` |
+| Type   | Parameters                                   | Description                                                                                     | Zod Mini implementation                |
+| ------ | -------------------------------------------- | ----------------------------------------------------------------------------------------------- | -------------------------------------- |
+| `min`  | `value: number, message?`                    | Minimum value                                                                                   | `z.number().check(z.gte(...))`         |
+| `max`  | `value: number, message?`                    | Maximum value                                                                                   | `z.number().check(z.lte(...))`         |
+| `step` | `value: number > 0, base?: number, message?` | A whole number of `value`s from `base` (0 when absent), allowing the rounding of a decimal step | `z.number().check(z.refine(isOnStep))` |
+
+The number rules are format rules: they pass an optional field left blank, as HTML skips the range and step checks of an empty number input.
+
+An element's registration can derive rules from its own keys (`derivedRules`, returning `DerivedRule`s): `validateForm` merges them into its `rules` by `mergeDerivedRules`, the same hard-bound merge as a list's bounds below. `number` and `slider` derive `min`, `max` and `step` rules, the steps from `min`, else a `number`'s numeric `defaultValue`, else 0, with the step predicate their value schemas use; `input-otp` derives its complete-code `minLength`. `validateForm` also reports a lower bound above its upper one (`min`/`max`, `minLength`/`maxLength`, `minItems`/`maxItems`, `minSize`/`maxSize`) at the lower bound.
 
 ### Array Validations
 
-| Type       | Parameters                | Description          | Zod Mini implementation                |
-| ---------- | ------------------------- | -------------------- | -------------------------------------- |
-| `minItems` | `value: number, message?` | Minimum array length | `z.array(...).check(z.minLength(...))` |
-| `maxItems` | `value: number, message?` | Maximum array length | `z.array(...).check(z.maxLength(...))` |
+| Type       | Parameters                  | Description                                       | Zod Mini implementation                           |
+| ---------- | --------------------------- | ------------------------------------------------- | ------------------------------------------------- |
+| `minItems` | `value: int >= 0, message?` | Minimum array length                              | `z.array(...).check(z.minLength(...))`            |
+| `maxItems` | `value: int >= 0, message?` | Maximum array length; passes a list with no value | `z.nullish(z.array(...).check(z.maxLength(...)))` |
+
+A list container (`containerKind: 'array'`, whatever its `$type`) checks its `minItems` and `maxItems` attributes as these rules: `getValidationRulesForElement` adds them beside the `defaultFor` rules (a `minItems` of `0` adds none), and the attribute is the hard bound. `mergeDerivedRules`, the one merge for rules an element derives from its attributes, decides: a blocking rule of the same `$type` that is equal or tighter stands in for the derived rule, with its own `message` and `id`, so the list reports one issue; a looser one cannot relax it, so the derived rule stays beside it and `logger.warn` names the element and the attribute, once per element; a `warning` rule never stands in for it and runs in addition. The submission schema reads the same rules, so it holds a list to the bound validation does. A list with no rows, an empty array or no value, gives no field inside it a path, so a `required` rule inside a row reports nothing, and the list's own rules report at the list.
 
 ### Network & Format Validations
 
-| Type     | Parameters                     | Description                        | Zod Mini implementation               |
-| -------- | ------------------------------ | ---------------------------------- | ------------------------------------- |
-| `ipv4`   | `message?`                     | IPv4 address validation            | `z.ipv4(message)`                     |
-| `ipv6`   | `message?`                     | IPv6 address validation with zones | `z.ipv6(message)` plus zone check     |
-| `cidr`   | `version?: v4 or v6, message?` | IPv4 or IPv6 CIDR validation       | `z.cidrv4(...)` or `z.cidrv6(...)`    |
-| `phone`  | `message?`                     | E.164 phone number validation      | `z.e164(message)`                     |
-| `jwt`    | `alg?: string, message?`       | JWT token validation               | `z.jwt(...)`                          |
-| `hash`   | `algorithm: string, message?`  | Hash validation                    | `z.hash(...)`                         |
-| `base64` | `urlSafe?: boolean, message?`  | Base64 encoding validation         | `z.base64(...)` or `z.base64url(...)` |
-| `cuid`   | `message?`                     | CUID validation                    | `z.cuid(...)`                         |
-| `cuid2`  | `message?`                     | CUID2 validation                   | `z.cuid2(...)`                        |
-| `ulid`   | `message?`                     | ULID validation                    | `z.ulid(...)`                         |
-| `hex`    | `message?`                     | Hexadecimal string validation      | `z.hex(...)`                          |
+| Type     | Parameters                     | Description                            | Zod Mini implementation               |
+| -------- | ------------------------------ | -------------------------------------- | ------------------------------------- |
+| `ipv4`   | `message?`                     | IPv4 address validation                | `z.ipv4(message)`                     |
+| `ipv6`   | `message?`                     | IPv6 address validation with zones     | `z.ipv6(message)` plus zone check     |
+| `cidr`   | `version?: v4 or v6, message?` | IPv4 or IPv6 CIDR validation           | `z.cidrv4(...)` or `z.cidrv6(...)`    |
+| `phone`  | `message?`                     | E.164 phone number, separators ignored | `z.regex` (E.164 with ` ().-`)        |
+| `jwt`    | `alg?: string, message?`       | JWT token validation                   | `z.jwt(...)`                          |
+| `hash`   | `algorithm: string, message?`  | Hash validation                        | `z.hash(...)`                         |
+| `base64` | `urlSafe?: boolean, message?`  | Base64 encoding validation             | `z.base64(...)` or `z.base64url(...)` |
+| `cuid`   | `message?`                     | CUID validation                        | `z.cuid(...)`                         |
+| `cuid2`  | `message?`                     | CUID2 validation                       | `z.cuid2(...)`                        |
+| `ulid`   | `message?`                     | ULID validation                        | `z.ulid(...)`                         |
+| `hex`    | `message?`                     | Hexadecimal string validation          | `z.hex(...)`                          |
 
 ### Date & Time Validations
 
-| Type       | Parameters                              | Description             |
-| ---------- | --------------------------------------- | ----------------------- |
-| `datetime` | `precision?, offset?, local?, message?` | ISO datetime validation |
-| `date`     | `message?`                              | Date validation         |
-| `time`     | `precision?, message?`                  | Time validation         |
+| Type       | Parameters                                                                   | Description                                            |
+| ---------- | ---------------------------------------------------------------------------- | ------------------------------------------------------ |
+| `datetime` | `precision?: int >= -1, offset?, local?, message?`                           | ISO datetime validation                                |
+| `date`     | `message?`                                                                   | Date validation                                        |
+| `time`     | `precision?: int >= -1, message?`                                            | Time validation                                        |
+| `minDate`  | `offset?: int, unit?: days, months or years, timeZone?: IANA name, message?` | ISO date on or after today, moved by `offset` `unit`s  |
+| `maxDate`  | `offset?: int, unit?: days, months or years, timeZone?: IANA name, message?` | ISO date on or before today, moved by `offset` `unit`s |
+
+`minDate` and `maxDate` (in `date-bounds.ts`) bound a date by today, so a config stays valid over time: `{ $type: 'maxDate', offset: -1 }` is a date in the past, `{ $type: 'minDate', offset: 1 }` from tomorrow, and `{ $type: 'maxDate', offset: -18, unit: 'years' }` at least 18 years ago. `offset` is 0 and `unit` is `days` when absent, at most 100000 `unit`s either way, and both bounds are inclusive, like the native `min` and `max` of a date input. Today is the calendar date in `timeZone` (UTC when absent), read from the clock at each check and never in the runtime's own zone, so the browser and the server agree; a `timeZone` the runtime does not know fails the rule's schema with `forms/invalid-time-zone`. A month or year offset clamps the day to the last of the month it lands in (29 February minus 18 years is 28 February), so someone born on 29 February turns 18 on 1 March of a common year. They are `date` category rules, so an empty value passes, and a value that is not an ISO date (`YYYY-MM-DD`) passes too: the `date` rule reports it, which the React registry's `date` element derives. Their issue's `params` name the bound as the native constraint does, `{ min }` or `{ max }` as an ISO date, beside the `offset` and `unit` that moved it: `{ max: '2008-06-15', offset: -18, unit: 'years' }`. A bound past the year 9999 or before the year 0 is written in the expanded form, `+012026-06-15`.
 
 ### Cross-Field Validation
 
@@ -231,9 +244,9 @@ The assertion table and reference scoping are under
 
 ### Async Validation
 
-| Type    | Parameters                                                                                                               | Description            |
-| ------- | ------------------------------------------------------------------------------------------------------------------------ | ---------------------- |
-| `async` | `url, method?, headers?, extraPayload?, expectedResponse?, dependencies?, debounce?, cacheTTL?, disableCache?, message?` | Server-side validation |
+| Type    | Parameters                                                                                                                                 | Description            |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------- |
+| `async` | `url, method?, headers?, extraPayload?, expectedResponse?, dependencies?, debounce?: ms >= 0, cacheTTL?: ms >= 0, disableCache?, message?` | Server-side validation |
 
 ```typescript
 {
@@ -245,7 +258,9 @@ The assertion table and reference scoping are under
 }
 ```
 
-An `async` rule makes its request through `context.fetch`, which `createSchema` sets to the registry's `fetch`: the engine's, with its [CSRF policy](../../csrf/README.md) applied, or the global one for a standalone registry (`createDefaultValidationRegistry(extra, { fetch })`).
+An `async` rule sends `{ value, dependsOn?, ...extraPayload }` as a JSON body, or, for `GET`, as query parameters on its `url`: the entries of `formDataEntries`, the submit body's wire format (`value=ada`, `dependsOn.email=...`, a nested key dotted, a row of records indexed, a list of plain values as a repeated name, `true` as `on`; `false`, `null` and an empty object or array send nothing), replacing the parameters the URL already has under a payload key or a dotted name under one, even when that key sends nothing. A relative `url` stays relative and the fragment is dropped. `value` and `dependsOn` are the rule's own: `AsyncRuleSchema`, and so `validateForm` and the registry's `check`, refuses an `extraPayload` key that names either, or a dotted name under them (`dependsOn.email`), and the handler drops such a key from a rule that reaches `createSchema` unchecked, so the field's value and dependencies are always the ones sent.
+
+An `async` rule makes its request through `context.fetch`, which `createSchema` sets to the registry's `fetch`: the engine's, with its [CSRF policy](../../csrf/README.md) applied, or the global one for a standalone registry (`createDefaultValidationRegistry(extra, { fetch })`). A server that validates configs it did not write keeps the rule from requesting the author's `url`: see [Server use](../../engine/README.md#server-use). Its answers are cached per `fetch`, keyed by the request (method, `url`, headers and payload), so a rule is never served an answer another `fetch` produced: an engine whose `fetch` refuses still calls it when another engine has answered the same request. The cache holds the endpoint's answer, not a verdict: a rule whose request was already answered reuses that answer, read by its own `expectedResponse`, `message` and `cacheTTL` (how long an answer stays fresh for it, 5 minutes when absent; `0` reads none). An answer is cached once the rule that requested it could read it.
 
 The issue of an `async` rule has no `params`: its url, headers and dependencies never reach a snapshot. The text the endpoint answers with (`message` or `error`) is the issue's fallback `message`; it beats the rule's own `message`, which is the fallback only when the endpoint says nothing, because the endpoint knows the specific reason ("handle is taken") where the authored text is generic. An answer is a boolean, or an object whose `valid` (else `success`) is a boolean, or equals `expectedResponse` structurally (key order does not matter); anything else (`{}`, `null`, `"ok"`) is no answer and is treated as an outage. A non-ok response or a network failure is not an answer about the value: it throws `ValidationUnavailable`, which `validateFieldValue` reports as a `FormValidationFailure` (so `validate()` rejects and an automatic check logs it), and it is never cached. `relate` issues carry `params: { assert }`, the kind of assertion, and no field names.
 
@@ -253,13 +268,15 @@ The issue of an `async` rule has no `params`: its url, headers and dependencies 
 
 ### Phone Inputs
 
-The core `phone` rule checks E.164 numbers. The phone-input registration can replace that handler with its region-aware validator and applies `{ $type: 'phone' }` to `phone-input` fields when the author omitted it. Pair the field with `required` when a number is mandatory. The forms package does not depend on a phone-number library.
+The core `phone` rule checks the E.164 shape (`+`, then 7 to 15 digits, the first not `0`) once spaces, dashes, dots and round brackets are left out, so `+49 30 1234567`, `+49-30-1234567` and `+49 (30) 1234567` pass and `49 30 1234567` does not. The value is not rewritten: it is stored and submitted as typed. The check is one regular expression, so the rule's schema converts to a JSON Schema `pattern`. It is the default rule of `phone-input` (`defaultFor: ['phone-input']`), so every `phone-input` checks it on the server and in the browser, with or without a widget, and requires an international number: a national number such as `030 1234567` is refused, whatever the element's `international` (display only) says. An optional field left empty passes; pair the field with `required` when a number is mandatory. A `phone` rule the element configures stands in for the default, so it reports once with its own `message`. A host's `phone` registration replaces the core one, its `defaultFor` included: the copy-in phone widgets register one that checks a complete number with `libphonenumber-js` and keeps `defaultFor: ['phone-input']`, so that one runs alone, and a replacement without `defaultFor` gives `phone-input` no default rule. `rules: []` on the element does not remove a default rule: it lists no rules of its own, and the default is added beside them. To keep a number from blocking, write a `phone` rule with `severity: 'warning'`, which takes the default's place. The forms package does not depend on a phone-number library and holds no region list: `defaultCountry` is an open string that only the widget reads.
 
-Format rules skip an empty value. A rule of the `string` or `date` category (`email`, `url`, `pattern`, `minLength`, `phone`, and a consumer's registrations in those categories) passes `undefined`, `null` and `''`, so an optional field can be left blank; `required` is the rule that rejects it, and it reports alone for an empty value. `createZodSchemaFromRules` wraps those rules, re-raising a filled value's issues unchanged. Rules of other categories (`minItems`, `min`) are not wrapped.
+Format rules skip an empty value. A rule of the `string`, `date` or `number` category (`email`, `url`, `pattern`, `minLength`, `phone`, `min`, `max`, `step`, and a consumer's registrations in those categories) passes `undefined`, `null` and `''`, so an optional field can be left blank; `required` is the rule that rejects it, and it reports alone for an empty value. Text of only whitespace and invisible characters is empty to `required` (`isBlank` in `empty.ts`: text that `trimInvisible` reduces to `''`, as it holds only Unicode `White_Space` and `Default_Ignorable_Code_Point` characters, such as a zero-width space or joiner, a byte order mark or a soft hyphen), so on a required field format rules skip it too and report nothing beside `required`, whatever the authored order. That includes a field a `require` constraint makes required. On a field without `required`, format rules check it, and `minLength` and `maxLength` count its spaces unless the rule sets `trim` (off by default, since spaces count in a password), so a trimming `minLength` rejects ten spaces. `trim` drops the same characters at either end with `trimInvisible`: a character inside the text stays, such as the joiner of an emoji sequence, and so do the variation selectors and emoji tags that end the last visible character (`❤️`). No rule changes the submitted value. `createZodSchemaFromRules` wraps those rules, re-raising a filled value's issues unchanged. Rules of other categories (`minItems`, `async`, `relate`) are not wrapped, so `async` and `relate` still check such text.
 
-Required validation, `relate` emptiness assertions, constraint `is_empty` and `is_not_empty`, and async validation skips share one definition of empty: `undefined`, `null`, `''`, and `[]`. Values such as `false` and `0` are present. `validateForm` and `validateElement` reject a rule without a registered handler, or one its handler cannot build (an invalid `pattern`), with a `FormValidationError` that identifies the field and rule type, at the path of that rule's `$type` (for example `['steps', 0, 'elements', 2, 'rules', 1, '$type']`).
+`relate` emptiness assertions, constraint `is_empty` and `is_not_empty`, and async validation skips share one definition of empty: `undefined`, `null`, `''`, `[]` and an empty plain object `{}` (an `Object.prototype` or null-prototype record with no own key; a `Date`, a `File` or a class instance is a value). The submission schema does not read it: there `''` and `null` are the empty values any optional leaf may hold, and an empty list or object is a value its value schema checks. The `required` rule, and the format rules of a required field, use the same definition and add text of only whitespace and invisible characters, and `false` where the field's element counts it as no answer: its registration sets `falseIsUnanswered` beside `value`, as `checkbox` and `switch` do, so a required checkbox or switch must be ticked, as a native required checkbox must. The engine records the flag on the normalized element and value validation (`validateFieldValue`, which the container and `validateFormValues` use) passes it to the rule as `context.falseIsUnanswered`. `0` is present, and so is `false` on any other element (a yes or no input of your own answers `false`) and everywhere else. `validateForm` and `validateElement` reject a rule without a registered handler with a `FormValidationError` that identifies the field and rule type, at the path of that rule's `$type` (for example `['steps', 0, 'elements', 2, 'rules', 1, '$type']`), and options its registration refuses (a `pattern` that is not a Unicode-mode regular expression) at the key at fault.
 
-Debounced async rules share timers only within their caller-owned scope. Replacing a pending validation for the same rendered field path, endpoint, and dependency/extra payload sends only the latest request. A replaced parse of the same value shares that request's result. A replaced parse of a different value throws `ValidationSuperseded`, because its value was never checked: it has no result, which is neither a pass nor an issue, so a superseded submit-time validation cannot pass and nothing is shown. `validateFieldValue` reports it as `superseded`, and the form state container drops that run's result and leaves the path pending only while its latest run is in flight. Different forms use separate scopes, and different field paths in one scope do not cancel each other.
+After the rules, `validateFieldValue` checks the value against the element's value declaration (its registration's `value`, which the engine records on the normalized element), once no rule reported an error, so a value a rule refuses is reported once. An unset value (`undefined`, `null` or `''`) skips it unless the field is required, as in the submission schema. A refusal is the issue `{ type: 'valueMismatch', params?, severity: 'error' }` from the first issue the schema reports: a Zod refinement's `params` record is kept, and the schema's text is not, as it is the schema library's or the contract's and no author's, so the form's formatter words the issue. A declaration that throws is a `FormValidationFailure`, like a rule that could not run.
+
+Debounced async rules share timers only within their caller-owned scope. Replacing a pending validation for the same rendered field path, method, endpoint, headers, and dependency/extra payload sends only the latest request. A replaced parse of the same value shares that request's answer and reads it by its own rule's options. A replaced parse of a different value throws `ValidationSuperseded`, because its value was never checked: it has no result, which is neither a pass nor an issue, so a superseded submit-time validation cannot pass and nothing is shown. `validateFieldValue` reports it as `superseded`, and the form state container drops that run's result and leaves the path pending only while its latest run is in flight. Different forms use separate scopes, and different field paths in one scope do not cancel each other.
 
 ### Registering Custom Validations
 
@@ -300,6 +317,8 @@ const creditCard = {
 
 const engine = createFormEngine({ validations: [creditCard] });
 ```
+
+`category` decides what the rule does with an empty value: a `string`, `date` or `number` rule, like `creditCard`, skips it as the format rules above do, and a rule of any other category (`boolean`, `array`, `generic`, `cross-field`) is checked against every value, empty ones included.
 
 ### Several Validations
 
@@ -422,6 +441,10 @@ interface ValidationContext {
 	resolve: (fieldRef: string) => unknown;
 	/** Carries keyed debounce timers for the caller-owned scope. */
 	debounceScope: DebounceScope;
+	/** Whether the field's element counts `false` as no answer, as a checkbox does. */
+	falseIsUnanswered?: boolean;
+	/** Makes the requests of a rule: the engine's `fetch`, with its CSRF policy applied. */
+	fetch: FormFetch;
 }
 ```
 
@@ -434,9 +457,11 @@ constraints use, so one authored name cannot mean two different fields:
 | `accountType`     | `contacts.0.email` | `contacts.0.accountType` |
 | `country`         | `address.street`   | `address.country`        |
 | `billing.country` | `contacts.0.email` | `billing.country`        |
+| `$.country`       | `contacts.0.email` | `country`                |
 
 A bare name is a sibling; a name containing a dot is absolute from the form
-root. The rule lives in `@schema-engine/forms` as `resolveFieldRef`
+root, and a name that starts with `$.` is anchored at the root, the one way a
+field in a group or a row names a top-level field. The rule lives in `@schema-engine/forms` as `resolveFieldRef`
 and is shared with constraints.
 
 The array-row case is the reason the reference is scoped rather than literal: a
@@ -614,7 +639,7 @@ Build one with `createValidationRegistry(list)` or `createDefaultValidationRegis
 - `get(type: string): ValidationRegistration | undefined` - The registration for a type
 - `keys()` - All registered type names, in first-registration order
 - `createSchema(rule: ValidationRule, context: ValidationContext): z.ZodMiniType` - Create a Zod Mini schema from one rule. It throws a `ValidationRuleError` naming the type when no handler is registered or the handler throws; a rule is never skipped
-- `check(rule): string | undefined` - Why a rule cannot be used (no handler, or a handler that cannot build it, such as an invalid pattern), or `undefined`. A form config is validated with it
+- `check(rule): RuleCheck` - The rule as its registration parses it (`{ ok: true, rule }`), or the issues that make it unusable (`{ ok: false, issues }`: no registration, or options its schema refuses, such as a pattern that is not a Unicode-mode regular expression). A form config is validated with it
 - `getByCategory(category: string): ValidationRegistration[]` - Get validations by category
 - `getDefaultRulesForFieldType(fieldType: string): readonly BaseValidationRule[]` - The `defaultFor` rules for a field `$type`, derived at build and frozen. A replaced registration keeps the position its first registration had among a field type's defaults
 - `getRuleDependencies(rule): readonly string[]` - The field references a rule's `dependsOn` reports
@@ -655,7 +680,8 @@ interface ValidationRegistration extends BaseRegistration {
 Everything that takes validations (`createFormEngine({ validations })`, an element's `validations`,
 `createValidationRegistry`, `createDefaultValidationRegistry`) accepts `ValidationRegistrationConstraint`.
 It erases the rule type, so a `ValidationRegistration<PostcodeRule>` is accepted as it is, and it requires
-`handler` to return a Zod Mini schema.
+`handler` to return a Zod Mini schema. Its `metadata` is `{ name, description? }`, as a built-in rule's is, so a
+registration that re-declares a built-in can copy the built-in's `metadata`.
 
 ### ValidationRule Types
 

@@ -288,6 +288,30 @@ test('reset restores the defaults, and clears touched, errors and dirty', async 
 	expect(container.getSnapshot().dirty).toEqual({});
 });
 
+const textField = (name: string, extra: Record<string, unknown> = {}) => ({
+	$type: 'input',
+	id: name,
+	name,
+	label: name,
+	...extra,
+});
+
+test('a new config keeps a typed value, drops a removed field and starts a new one from its default', async () => {
+	const { host, form, make, render } = await mount([textField('name'), textField('note')]);
+	const first = form.container;
+	await userEvent.fill(host.querySelector<HTMLInputElement>('input[name="name"]')!, 'Ada');
+	await userEvent.fill(host.querySelector<HTMLInputElement>('input[name="note"]')!, 'Removed soon');
+
+	render(make([textField('name', { label: 'Full name' }), textField('email', { defaultValue: 'ada@example.com' })]));
+
+	await expect.poll(() => new FormController(host.querySelector('rui-form')!).container).not.toBe(first);
+	const next = new FormController(host.querySelector('rui-form')!).container;
+	expect(next?.getSnapshot().values).toEqual({ name: 'Ada', email: 'ada@example.com' });
+	await expect.poll(() => host.querySelector<HTMLInputElement>('input[name="name"]')?.value).toBe('Ada');
+	expect(host.querySelector('input[name="note"]')).toBeNull();
+	await expect.poll(() => host.querySelector<HTMLInputElement>('input[name="email"]')?.value).toBe('ada@example.com');
+});
+
 test('new default values with the same config start a fresh form', async () => {
 	const { host, form, config, render } = await mount([{ $type: 'input', id: 'name', name: 'name', label: 'Name' }], {
 		defaultValues: { name: 'A' },
@@ -344,7 +368,7 @@ test("the formatter is the renderer's, else the engine's, and changing it refres
 	await expect.poll(() => host.textContent).toContain('engine:name:validation:required');
 });
 
-test('the container starts from the hydration the server serialized, and only for the first form of a server-rendered instance', async () => {
+test('the container starts from the hydration it was given, and only for the first form of the instance', async () => {
 	const config = engine.validateForm({
 		id: 'rows',
 		steps: [
@@ -392,7 +416,22 @@ test('the container starts from the hydration the server serialized, and only fo
 
 	const client = build(false);
 	await expect.poll(() => new FormController(client.ruiForm).container).toBeTruthy();
-	expect(containerOf(client.ruiForm).getSnapshot().rowIds['contacts']).not.toEqual(['server-a', 'server-b']);
+	expect(containerOf(client.ruiForm).getSnapshot().rowIds['contacts']).toEqual(['server-a', 'server-b']);
+});
+
+test('a client render starts from the snapshot it is given, and reset restores the defaults', async () => {
+	const { host, container } = await mount([{ $type: 'input', id: 'title', name: 'title' }], {
+		defaultValues: { title: 'Start' },
+		snapshot: { values: { title: 'Typed' }, rowIds: {} },
+	});
+
+	expect(container.getSnapshot().values).toEqual({ title: 'Typed' });
+	expect(container.getSnapshot().dirty).toEqual({ title: true });
+	await expect.poll(() => host.querySelector('input')?.value).toBe('Typed');
+
+	container.reset();
+	expect(container.getSnapshot().values).toEqual({ title: 'Start' });
+	await expect.poll(() => host.querySelector('input')?.value).toBe('Start');
 });
 
 test('onSubmit receives the values that passed, the server-errors setter and the engine fetch', async () => {

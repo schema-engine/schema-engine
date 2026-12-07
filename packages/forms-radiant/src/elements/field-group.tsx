@@ -26,10 +26,11 @@ export interface FieldGroupConfig {
 	style?: Record<string, string | number | undefined>;
 	defaultValue?: unknown;
 	disabled?: boolean;
+	readOnly?: boolean;
 }
 
 export interface FieldGroupProps {
-	/** The element config its render receives: name, id, label, description, rules, the required overlay, grid, appearance, className, style, defaultValue, disabled. */
+	/** The element config its render receives: name, id, label, description, rules, the required overlay, grid, appearance, className, style, defaultValue, disabled, readOnly. */
 	config: FieldGroupConfig;
 	/** `before` (default), `after` (a switch) or `none` (a control that renders its own label, the checkbox). */
 	labelPlacement?: 'before' | 'after' | 'none';
@@ -103,6 +104,7 @@ export function FieldGroup(props: FieldGroupProps) {
 	return (
 		<FormField
 			required={authoredRequired}
+			readOnly={config.readOnly}
 			defaultValueData={defaultValue !== undefined ? JSON.stringify(defaultValue) : undefined}
 			class={config.className}
 			grid={config.grid}

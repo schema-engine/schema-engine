@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
-import { createFormEngine } from '@schema-engine/forms';
 import { renderToString } from '@ecopages/jsx/server';
 import { jsx } from '@ecopages/jsx/jsx-runtime';
+import { withRadiantServerCustomElementRenderBridge } from '@ecopages/radiant/server/radiant-element-ssr';
 import { FormInstance } from '@/components/form-instance';
 import { createRadiantFormEngine } from '@/registries/builder-registry';
 import { schemaFormRegistrations } from '@/registrations';
@@ -44,10 +44,10 @@ test('a field of that step with a constraint of its own is rendered hidden, not 
 	expect(html).toContain('name="details"');
 });
 
-test('a skipped step is hidden at its host when the form has no wizard, and the steps around it are not', () => {
-	const single = createFormEngine({ elements: schemaFormRegistrations });
-	const form = single.validateForm({
+test('a skipped step is hidden at its host when the form is on one page, and the steps around it are not', () => {
+	const form = engine.validateForm({
 		id: 'survey',
+		view: { $type: 'card' },
 		steps: [
 			{ id: 'experience', title: 'Experience', elements: [{ $type: 'input', id: 'rating', name: 'rating' }] },
 			{
@@ -60,10 +60,37 @@ test('a skipped step is hidden at its host when the form has no wizard, and the 
 		],
 	});
 
-	const html = renderToString(jsx(FormInstance, { config: form, engine: single }));
+	const html = renderToString(jsx(FormInstance, { config: form, engine }));
 	const hosts = [...html.matchAll(/<se-form-step\b[^>]*>/g)].map((match) => match[0]);
 
 	expect(hosts).toHaveLength(3);
 	expect(hosts.map((host) => /\bhidden\b/.test(host))).toEqual([false, true, false]);
 	expect(html).toContain('name="reason"');
+});
+
+test('the server renders the step state a step that starts skipped gives the client: its header and its hidden host', () => {
+	const form = engine.validateForm({
+		id: 'survey',
+		title: 'Survey',
+		view: { $type: 'card' },
+		steps: [
+			{ id: 'basics', title: 'Basics', elements: [{ $type: 'input', id: 'rating', name: 'rating' }] },
+			{
+				id: 'follow-up',
+				title: 'Follow-up',
+				constraints: [{ field: 'rating', operator: 'equals', value: 'poor', $type: 'show' }],
+				elements: [{ $type: 'input', id: 'reason', name: 'reason' }],
+			},
+		],
+	});
+
+	const html = withRadiantServerCustomElementRenderBridge(() =>
+		renderToString(jsx(FormInstance, { config: form, engine }), { mode: 'hydrate' }),
+	);
+	const header = /<se-step-header[\s\S]*?<\/se-step-header>/.exec(html)?.[0] ?? '';
+	const hosts = [...html.matchAll(/<se-form-step\b[^>]*>/g)].map((match) => match[0]);
+
+	expect(header).toMatch(/>Basics</);
+	expect(header).not.toMatch(/>Survey</);
+	expect(hosts.map((host) => /\bhidden\b/.test(host))).toEqual([false, true]);
 });

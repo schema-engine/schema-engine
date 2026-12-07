@@ -4,11 +4,17 @@ import {
 	FieldLabel,
 	FieldInputContainer,
 	FieldContent,
+	FieldDescription,
 	FieldHint,
 } from '@/components/ui/schema-engine/components/field';
-import { useFormField, combineHandlers } from '@schema-engine/forms-react/hooks';
+import { useFormField, combineHandlers, fieldText } from '@schema-engine/forms-react/hooks';
 import type { RadioFieldProps } from '@/components/schema-engine/forms/inputs/form-radio.types';
 import { Label } from '@/components/ui/label';
+
+/** The value of the option a key stands for, as the option declares it: a number stays a number. */
+function optionValueOf(options: readonly { value: string | number }[], key: string) {
+	return options.find((option) => String(option.value) === key)?.value ?? key;
+}
 
 export function FormRadio({
 	onChange: propsOnChange,
@@ -16,12 +22,14 @@ export function FormRadio({
 	onFocus: propsOnFocus,
 	...config
 }: RadioFieldProps) {
-	const { value, error, onChange, onBlur, fieldProps, required, containerStyles } = useFormField(config, {
+	const { focusProps, value, error, onChange, fieldProps, required, containerStyles } = useFormField(config, {
 		controlled: true,
+		onFocus: propsOnFocus,
+		onBlur: propsOnBlur,
 	});
 
 	return (
-		<FieldGroupRoot style={containerStyles}>
+		<FieldGroupRoot style={containerStyles} {...focusProps}>
 			{config.label ? (
 				<FieldLabel htmlFor={config.id} required={required} error={error} className="mb-4">
 					{config.label}
@@ -30,23 +38,38 @@ export function FormRadio({
 			<FieldContent className="space-y-3">
 				<RadioGroup
 					{...fieldProps}
-					value={value || ''}
-					onChange={(val: string) => combineHandlers(onChange, propsOnChange)(String(val))}
-					onBlur={combineHandlers(onBlur, propsOnBlur)}
-					onFocus={propsOnFocus}
+					value={fieldText(value) || null}
+					isReadOnly={fieldProps.readOnly}
+					onChange={(key: string) =>
+						combineHandlers(onChange, propsOnChange)(optionValueOf(config.options, key))
+					}
 					className={config.orientation === 'horizontal' ? 'flex space-x-4' : 'space-y-2'}
 					autoFocus={config.autoFocus}
 				>
-					{config.options.map((option) => (
-						<FieldInputContainer key={option.value}>
-							<RadioGroupItem
-								value={String(option.value)}
-								isDisabled={fieldProps.disabled || option.disabled}
-								id={`${config.id}-${option.value}`}
-							/>
-							<Label htmlFor={`${config.id}-${option.value}`}>{option.label}</Label>
-						</FieldInputContainer>
-					))}
+					{config.options.map((option, index) => {
+						const descriptionId = option.description
+							? `${config.id}-option-${index}-description`
+							: undefined;
+						return (
+							<FieldInputContainer
+								key={option.value}
+								className={descriptionId ? 'items-start' : undefined}
+							>
+								<RadioGroupItem
+									value={String(option.value)}
+									isDisabled={fieldProps.disabled || option.disabled}
+									id={`${config.id}-${option.value}`}
+									aria-describedby={descriptionId}
+								/>
+								<div className="grid gap-0.5">
+									<Label htmlFor={`${config.id}-${option.value}`}>{option.label}</Label>
+									{descriptionId ? (
+										<FieldDescription id={descriptionId}>{option.description}</FieldDescription>
+									) : null}
+								</div>
+							</FieldInputContainer>
+						);
+					})}
 				</RadioGroup>
 				<FieldHint error={error} description={config.description} display="alternate" />
 			</FieldContent>

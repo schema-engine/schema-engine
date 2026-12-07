@@ -82,7 +82,6 @@ export const contactFormConfig = {
 			$type: 'reset',
 			enabled: true,
 			triggers: ['form_submit_success'],
-			resetToDefaults: true,
 		},
 	],
 } satisfies FormConfig;

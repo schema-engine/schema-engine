@@ -72,9 +72,18 @@ function PlusIcon() {
 	);
 }
 
+/**
+ * @remarks
+ * The form's start values replace the array's own `defaultValue`, an absent array included: a list the start values
+ * leave out (its default refused, or a snapshot without it) starts with no rows. The `defaultValue` is read only when
+ * the array renders with no start values at all, as a standalone element.
+ */
 function createInitialArrayValue(config: ArrayElementsProps): unknown[] | undefined {
-	const formValue = getValueAtPath(config.initialFormValues ?? {}, config.name);
-	const configuredRows = [formValue, config.defaultValue].find(Array.isArray);
+	if (config.initialFormValues) {
+		const rows = getValueAtPath(config.initialFormValues, config.name);
+		return Array.isArray(rows) ? rows : undefined;
+	}
+	const configuredRows = [config.defaultValue].find(Array.isArray);
 	const scalar = usesScalarArrayItem(config, config.elements);
 	const rows = seedArrayRows(
 		config,
@@ -103,7 +112,13 @@ interface ArrayRow {
 interface ArrayContentProps {
 	config: ArrayElementsProps;
 	rows: State<readonly ArrayRow[]>;
-	initialValues: Record<string, unknown>;
+	/**
+	 * The values a row's fields render their `value` from.
+	 *
+	 * @remarks Read when each row renders, not once with the view: a row appended later renders without the host
+	 * rendering again, and must see the values the container created it with.
+	 */
+	initialValues: () => Record<string, unknown>;
 	renderValues: Record<string, unknown>;
 	fieldError?: string;
 }
@@ -151,7 +166,7 @@ function renderArrayContent({ config, rows, initialValues, renderValues, fieldEr
 								<FormElements
 									elements={elements}
 									engine={engine}
-									initialValues={initialValues}
+									initialValues={initialValues()}
 									values={renderValues}
 									namePrefix={scope.namePrefix}
 									nameStrategy={scope.nameStrategy}
@@ -269,7 +284,16 @@ export class SeFormArray extends RadiantElement {
 		return this.container?.getSnapshot().values ?? this.config.initialFormValues ?? {};
 	}
 
+	/**
+	 * The values the rows' fields render their `value` from.
+	 *
+	 * @remarks
+	 * Once there is a container these are its current values, so a row appended on the client, or one renamed by a
+	 * removal before it, renders the value its field holds instead of none: a number field's step base is its `value`
+	 * attribute, so a default off the step grid would otherwise fail `stepMismatch`. Before then, the start values.
+	 */
 	private rowInitialValues(): Record<string, unknown> {
+		if (this.container) return this.currentValues();
 		const values = structuredClone(this.config.initialFormValues ?? {});
 		const arrayValue = this.initialArrayValue();
 		if (arrayValue) setValueAtPath(values, this.config.name, arrayValue);
@@ -397,12 +421,11 @@ export class SeFormArray extends RadiantElement {
 		if (!engine && this.renderedIds().length > 0) return null;
 		this.setRows(this.renderedIds());
 		const renderValues = this.currentValues();
-		const initialValues = this.rowInitialValues();
 
 		return renderArrayContent({
 			config,
 			rows: this.rows,
-			initialValues,
+			initialValues: () => this.rowInitialValues(),
 			renderValues,
 			fieldError: this.fieldError,
 		});
@@ -416,7 +439,7 @@ export class SeFormArray extends RadiantElement {
  * `this.slotted`, which lets Radiant mark their position instead of serializing a second copy in a slotted template.
  */
 export function FormArrayElements(config: ArrayElementsProps) {
-	const { ssrInitialRows: _ssrInitialRows, ssrRowIds, initialFormValues, ...fieldConfig } = config;
+	const { ssrRowIds, initialFormValues, ...fieldConfig } = config;
 	const engine = resolveFormEngine();
 	const fieldHost = mergeFieldGridHost(fieldConfig.grid, fieldConfig.style, engine?.getLayout());
 	const initialValues = structuredClone(initialFormValues ?? {});
@@ -424,7 +447,6 @@ export function FormArrayElements(config: ArrayElementsProps) {
 	if (initialRows) setValueAtPath(initialValues, fieldConfig.name, initialRows);
 	const arrayConfig = {
 		...fieldConfig,
-		ssrInitialRows: initialRows ?? [],
 		ssrRowIds: ssrRowIds ?? [],
 		initialFormValues,
 	};
@@ -434,7 +456,7 @@ export function FormArrayElements(config: ArrayElementsProps) {
 				rows: createState<readonly ArrayRow[]>(
 					arrayConfig.ssrRowIds.map((id, index) => ({ id, index, config: arrayConfig, engine })),
 				),
-				initialValues,
+				initialValues: () => initialValues,
 				renderValues: initialValues,
 			})
 		: null;

@@ -27,7 +27,7 @@ export function describeViewCatalogFromRecipes(
 		recipes: recipes.map((recipe) => describeRecipeFromRegistration(recipe, generateViewSchema)),
 		rules: {
 			noViewSingleStep: 'Omit view for a single-step form to render fields only.',
-			noViewMultiStep: `Omit view for a multi-step form and validateForm writes the engine's default wizard recipe as its view (${DEFAULT_WIZARD_RECIPE} unless createFormEngine({ defaultWizardRecipe }) names another). If that recipe is not registered, validateForm still succeeds and warns, then every step renders on a single page without chrome.`,
+			noViewMultiStep: `Omit view for a multi-step form and validateForm writes the engine's default wizard recipe as its view (${DEFAULT_WIZARD_RECIPE} unless createFormEngine({ defaultWizardRecipe }) names another). If that recipe is not registered, validateForm still succeeds and warns, then the form shows one step at a time without chrome and submit acts as Next before the last step.`,
 			oneViewPerForm:
 				'Each form has at most one view. Recipes are code-defined; forms select view.$type and pass slot config.',
 		},
@@ -42,7 +42,8 @@ export function getAuthoringInstructionsFromCatalog(catalog: ViewCatalog): strin
 		`- ${catalog.rules.oneViewPerForm}`,
 		`- ${catalog.rules.noViewSingleStep}`,
 		`- ${catalog.rules.noViewMultiStep}`,
-		'- Invalid view.$type, malformed slot config, or kind/step mismatch throws at validateForm and render.',
+		'- A wizard recipe shows one step at a time, even when the form has one; a single-step recipe shows every step on one page and submits them together.',
+		'- Invalid view.$type or malformed slot config throws at validateForm and render.',
 		'- content is engine-owned and never appears in view JSON.',
 		'- Slot config has no $type; the recipe fixes block identity.',
 		'',

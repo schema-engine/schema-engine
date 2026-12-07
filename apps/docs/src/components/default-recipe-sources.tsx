@@ -42,7 +42,8 @@ export const DefaultRecipeSources = eco.component({
 				<div class="space-y-6">
 					<h3 class="text-lg font-semibold tracking-tight">Wizard recipes</h3>
 					<p class="text-sm text-muted-foreground">
-						Use these when the form has two or more steps. Each tab is a file; use Copy on the tab you need.
+						Use these to show one step at a time, whatever the number of steps. Each tab is a file; use Copy
+						on the tab you need.
 					</p>
 					{wizard.map((recipe) => (
 						<div class="space-y-2">

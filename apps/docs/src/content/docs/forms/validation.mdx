@@ -1,12 +1,12 @@
 ---
 title: 'Validation'
-description: 'Write validation rules in a form config: the syntax, the 27 built-in rules, presets and cross-field rules.'
+description: 'Write validation rules in a form config: the syntax, the 30 built-in rules, presets and cross-field rules.'
 order: 5
 ---
 
 # Validation
 
-A validation rule is a plain object in an element's `rules`: a `$type` that names a registered rule, the rule's own options and, optionally, a message. Rules are data, so they serialize with the rest of the form, and the engine turns each into a schema that checks the field's value. The engine registers 27 rule types. For a rule of your own, or a check that calls a server, see [Custom and async rules](/docs/forms/validation-custom).
+A validation rule is a plain object in an element's `rules`: a `$type` that names a registered rule, the rule's own options and, optionally, a message. Rules are data, so they serialize with the rest of the form, and the engine turns each into a schema that checks the field's value. The engine registers 30 rule types. For a rule of your own, or a check that calls a server, see [Custom and async rules](/docs/forms/validation-custom).
 
 ```ts title="signup.ts"
 import { engine } from './engine';
@@ -58,41 +58,52 @@ export const signup = engine.defineForm({
 
 The property is `rules`, not `validation`. Every rule accepts three optional keys besides its own options:
 
-| Key        | Meaning                                                                                                                        |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `message`  | The text to show when the rule fails. Without one the issue has no text of its own, and the formatter words it (see below)     |
-| `id`       | An identifier for the rule, to tell two rules of one `$type` apart                                                             |
-| `severity` | `'error'` (default) blocks the submission. `'warning'` reports advice that never blocks, with the shape and timing of an error |
+| Key        | Meaning                                                                                                                                                                                                                    |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `message`  | The text to show when the rule fails. Without one the issue has no text of its own, and the formatter words it (see below)                                                                                                 |
+| `id`       | An identifier for the rule, to tell two rules of one `$type` apart; unique among the rules of one element                                                                                                                  |
+| `severity` | `'error'` (default) blocks the submission. `'warning'` reports advice that never blocks, with the shape and timing of an error. A `required` warning leaves the field optional: no required key, marker or `aria-required` |
 
-An empty value passes every rule except `required`, so `email` on an optional field accepts a blank. A rule's `message` is the fallback of the engine's formatter, and a rule without one shows nothing unless the formatter words it: [Issue text](/docs/forms/issue-text) has the order. Where an issue is stored is in [Form state](/docs/forms/form-state).
+An empty value passes every rule except `required`, so `email` on an optional field accepts a blank. Text of only whitespace and invisible characters (Unicode `White_Space` and `Default_Ignorable_Code_Point`: a zero-width space or joiner, a word joiner, a byte order mark, a soft hyphen) is empty to `required`, so on a required field holding only those the format rules (the `string`, `date` and `number` categories, such as `email`, `pattern`, `minLength` or `min`) report nothing beside `required`, whatever the order of the rules. On a field without `required` the other rules still check it, so `email` rejects it. `false` is empty to `required` on an element whose registration sets `falseIsUnanswered`, as `checkbox` and `switch` do, so a required checkbox or switch must be ticked, as a native required checkbox must, and the submission schema refuses `false` there too when the field's key is required in it. On any other element `false` is an answer: a yes or no input of your own with boolean values answers a required question with `false`. A trimming `minLength` or `maxLength` counts the text without whitespace and invisible characters at either end. It keeps those inside the text, such as the joiner in an emoji sequence, and the variation selectors and emoji tags that end the last visible character (`❤️`). No rule changes the submitted value. A rule's `message` is the fallback of the engine's formatter, and a rule without one shows nothing unless the formatter words it: [Issue text](/docs/forms/issue-text) has the order. Where an issue is stored is in [Form state](/docs/forms/form-state).
 
 ## Built-in rules
 
 ### Strings
 
-| `$type`     | Options                                                | Holds when the value                               |
-| ----------- | ------------------------------------------------------ | -------------------------------------------------- |
-| `required`  |                                                        | is not empty: a string of spaces counts as present |
-| `minLength` | `value`                                                | has at least `value` characters                    |
-| `maxLength` | `value`                                                | has at most `value` characters                     |
-| `pattern`   | `value`: a regular expression source                   | matches the expression                             |
-| `email`     | `pattern`: an expression that replaces the default     | is an email address                                |
-| `url`       | `protocol`, `hostname`: expressions the URL must match | is a URL                                           |
-| `uuid`      | `version`: `v1` to `v5`                                | is a UUID, of that version when given              |
-| `phone`     |                                                        | is a phone number                                  |
-| `cuid`      |                                                        | is a CUID                                          |
-| `cuid2`     |                                                        | is a CUID2                                         |
-| `ulid`      |                                                        | is a ULID                                          |
-| `hex`       |                                                        | is a hexadecimal string                            |
+| `$type`     | Options                                                                                               | Holds when the value                                                                                                                                                   |
+| ----------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `required`  |                                                                                                       | is not empty: `{}` and text of only whitespace and invisible characters count as empty, and `false` on an element that sets `falseIsUnanswered` (`checkbox`, `switch`) |
+| `minLength` | `value`; `trim`: count without the whitespace and invisible characters at either end (off by default) | has at least `value` characters                                                                                                                                        |
+| `maxLength` | `value`; `trim`: count without the whitespace and invisible characters at either end (off by default) | has at most `value` characters                                                                                                                                         |
+| `pattern`   | `value`: a regular expression source                                                                  | matches the expression                                                                                                                                                 |
+| `email`     | `pattern`: an expression that replaces the default                                                    | is an email address                                                                                                                                                    |
+| `url`       | `protocol`, `hostname`: expressions the URL must match                                                | is a URL                                                                                                                                                               |
+| `uuid`      | `version`: `v1` to `v5`                                                                               | is a UUID, of that version when given                                                                                                                                  |
+| `phone`     |                                                                                                       | is an E.164 phone number (`+`, then 7 to 15 digits, the first not `0`) once spaces, dashes, dots and brackets are left out; the default rule of `phone-input`          |
+| `cuid`      |                                                                                                       | is a CUID                                                                                                                                                              |
+| `cuid2`     |                                                                                                       | is a CUID2                                                                                                                                                             |
+| `ulid`      |                                                                                                       | is a ULID                                                                                                                                                              |
+| `hex`       |                                                                                                       | is a hexadecimal string                                                                                                                                                |
+
+Every regular expression in a form config is read in Unicode mode (the `u` flag), as masked-input `definitions` are: the `value` of `pattern`, the `pattern` of `email`, and the `protocol` and `hostname` of `url`. So `^\p{L}+$` takes `Müller` and refuses the text `p{L}`, and `.` matches an emoji whole. Unicode mode is stricter about escapes: a needless escape such as `\-` outside a class or `\_` anywhere, and a lone `]` or `{`, are syntax errors there, and `validateForm` refuses such a source with `forms/invalid-pattern` before any value is checked. Drop the escape (`-` for `\-`), or put the punctuation in a class (`[-]`, `[\-]`).
+
+`phone` leaves spaces, dashes, dots and round brackets out before it checks, so `+49 30 1234567`, `+49-30-1234567` and `+49 (30) 1234567` pass, and `49 30 1234567` (no `+`) does not. The value is stored and submitted as typed, not rewritten. Every `phone-input` checks `phone` without listing it, on the server and in the browser, with or without a widget, so it requires an international number: a national number such as `030 1234567` is refused, whatever its `international` option says, as that option only chooses how the widget shows the number and a widget in national format must still write the `+` form. An optional `phone-input` left empty passes. A `phone` rule written on the element takes the default's place, so the field reports once, with that rule's `message`; with `severity: 'warning'` the number never blocks. `rules: []` does not remove the default rule: an empty list adds no rule of its own, and the default is added beside it. A `phone` registration of your own replaces the built-in rule with its `defaultFor`: the [Radiant phone input](/docs/forms-radiant/phone-input#the-validation-rule) and the React registry item register one that checks a complete number with `libphonenumber-js` and keep it the default of `phone-input`.
 
 ### Numbers and lists
 
-| `$type`    | Options | Holds when the value       |
-| ---------- | ------- | -------------------------- |
-| `min`      | `value` | is at least `value`        |
-| `max`      | `value` | is at most `value`         |
-| `minItems` | `value` | has at least `value` items |
-| `maxItems` | `value` | has at most `value` items  |
+| `$type`    | Options         | Holds when the value                                      |
+| ---------- | --------------- | --------------------------------------------------------- |
+| `min`      | `value`         | is at least `value`                                       |
+| `max`      | `value`         | is at most `value`                                        |
+| `step`     | `value`, `base` | is a whole number of `value`s from `base` (0 when absent) |
+| `minItems` | `value`         | has at least `value` items                                |
+| `maxItems` | `value`         | has at most `value` items, or has no value                |
+
+A list container (an `arrayElements`, or any element whose registration says `containerKind: 'array'`) checks its `minItems` and `maxItems` attributes as these rules, with the issue at the list. The attribute is the hard bound, which no rule loosens. A blocking rule of the same `$type` that is equal or tighter stands in for it, with its own `message` and `id`, so the list reports one issue. A looser one cannot relax it: the attribute still blocks, and the console warns once, naming the list. A `warning` rule adds a warning while the attribute still blocks. The [submission schema](/docs/forms/form-state#submitted-values) holds the list to the same bound. A list with no rows, an empty array or no value, has no row fields, so a `required` rule inside a row reports nothing until a row exists: `minItems: 1` asks for one.
+
+An element's registration can derive rules from its own keys the same way, merged by the same rule: `number` and `slider` derive `min`, `max` and `step` rules from their attributes, so a typed value out of range or off the step grid gets a field issue before any submission, worded by the [issue formatter](/docs/forms/issue-text) (`{ type: 'step', params: { step, base } }`). The steps count from `min`, else from a `number`'s numeric `defaultValue`, else from 0, as a native input counts them. `input-otp` derives its complete-code rule from `length`. An optional number left blank passes them, as HTML skips the range and step checks of an empty number input. `validateForm` merges the derived rules into the element's `rules`, and reports an element whose lower bound is above its upper one (`min` above `max`, `minLength` above `maxLength`, and the like) at the lower bound, since no value can meet both.
+
+A count is a whole number: the `value` of `minLength`, `maxLength`, `minItems` and `maxItems` is 0 or more, and a fraction or a negative number fails the form config. The `value` of `step` is above 0.
 
 ### Network and encodings
 
@@ -107,11 +118,30 @@ An empty value passes every rule except `required`, so `email` on an optional fi
 
 ### Dates and times
 
-| `$type`    | Options                        | Holds when the value    |
-| ---------- | ------------------------------ | ----------------------- |
-| `datetime` | `precision`, `offset`, `local` | is an ISO 8601 datetime |
-| `date`     |                                | is an ISO 8601 date     |
-| `time`     | `precision`                    | is an ISO 8601 time     |
+| `$type`    | Options                        | Holds when the value                                         |
+| ---------- | ------------------------------ | ------------------------------------------------------------ |
+| `datetime` | `precision`, `offset`, `local` | is an ISO 8601 datetime                                      |
+| `date`     |                                | is an ISO 8601 date                                          |
+| `time`     | `precision`                    | is an ISO 8601 time                                          |
+| `minDate`  | `offset`, `unit`, `timeZone`   | is an ISO date on or after today, moved by `offset` `unit`s  |
+| `maxDate`  | `offset`, `unit`, `timeZone`   | is an ISO date on or before today, moved by `offset` `unit`s |
+
+`precision` is the number of digits after the seconds, a whole number; -1 leaves out the seconds.
+
+`minDate` and `maxDate` compare a date with today, so a form config stays right as time passes. `offset` is a whole number, at most 100000 either way, negative for the past and 0 when absent; `unit` is `days` (the default), `months` or `years`. Both bounds are inclusive, as the native `min` and `max` of a date input are:
+
+```ts
+export const rules = {
+	birthDate: [{ $type: 'maxDate', offset: -1, message: 'Enter a date in the past' }],
+	delivery: [{ $type: 'minDate', offset: 1, message: 'We deliver from tomorrow' }],
+	adult: [{ $type: 'maxDate', offset: -18, unit: 'years', id: 'adult', message: 'You must be 18 or older' }],
+};
+```
+
+- **Today** is the calendar date in `timeZone`, an IANA name such as `Europe/Madrid`, and in UTC when the rule sets none. It is never the date where the code runs, so the browser and the server give the same answer for the same value at the same moment. Set `timeZone` to the zone whose calendar decides, such as the one an age check is held to; between midnight there and midnight in UTC, a rule without it is a day ahead of or behind that zone. A `timeZone` the runtime does not know fails the form config (`forms/invalid-time-zone`). The clock is read at each check, so a test fixes today with its runner's fake timers (`vi.setSystemTime`).
+- **Months and years** move on the calendar, then clamp the day to the last of the month they land in: 31 March minus one month is 28 February, and 29 February 2024 minus 18 years is 28 February 2006. So someone born on 29 February is 18 years old, by `{ $type: 'maxDate', offset: -18, unit: 'years' }`, on 1 March of a common year.
+- **The value** is an ISO date (`YYYY-MM-DD`), as the React registry's `date` element and an `input` with `inputType: 'date'` write it. An empty value passes, as it does for every rule but `required`, and so does a value that is not an ISO date, such as `2026-02-30`, a datetime or a `date-range` value: that is the `date` rule's to report, which the `date` element derives, so a field reports one issue for a bad value. On an `input`, add `{ $type: 'date' }` beside it. The `min` and `max` attributes of the `date` element are fixed ISO dates for the picker and add no rule.
+- **The issue** names the bound as the native constraint does, beside what moved it: `{ type: 'maxDate', params: { max: '2008-06-15', offset: -18, unit: 'years' } }`, so a formatter can say "on or before 15 June 2008" or "at least 18 years old". The engine writes no text: the rule's `message` is the fallback, as for every rule.
 
 ### Rules that read other things
 
@@ -165,12 +195,12 @@ The declaring field's own value comes first in the comparison, then each entry o
 | `exactlyOne`         | exactly one value is filled                           |
 | `allOrNone`          | all values are filled, or none are                    |
 
-| Option               | Default  | Description                                                                                                                                            |
-| -------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `fields`             | required | References to compare against, resolved relative to the declaring field. A dotted reference is absolute from the form root                             |
-| `includeSelf`        | `true`   | Whether the declaring field's value participates, first in the list                                                                                    |
-| `as`                 | `'auto'` | Comparison basis: `string`, `number`, `date`, `boolean` or `auto`                                                                                      |
-| `skipWhenIncomplete` | `true`   | Stay quiet while any participating value is empty. Ignored by `atLeastOne`, `exactlyOne` and `allOrNone`, which exist to fire on a partly filled group |
+| Option               | Default  | Description                                                                                                                                                |
+| -------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fields`             | required | References to compare against, resolved relative to the declaring field. A dotted reference is absolute from the form root, and `$.name` is anchored at it |
+| `includeSelf`        | `true`   | Whether the declaring field's value participates, first in the list                                                                                        |
+| `as`                 | `'auto'` | Comparison basis: `string`, `number`, `date`, `boolean` or `auto`                                                                                          |
+| `skipWhenIncomplete` | `true`   | Stay quiet while any participating value is empty. Ignored by `atLeastOne`, `exactlyOne` and `allOrNone`, which exist to fire on a partly filled group     |
 
 Ordering reads left to right with the declaring field first, so "this date must be after that one" is `descending`. A cross-field rule re-runs when a field it reads changes, not only when its own field is validated, so correcting a password clears the mismatch on the confirmation. The error surfaces once the dependent field has been touched or the form submitted, so typing a password does not light up a confirmation nobody has reached.
 
@@ -202,6 +232,18 @@ const confirmRules = [ValidationPresets.relate.matches('password', 'Passwords mu
 | `custom`  | `async(url, options?)`: the [built-in async rule](/docs/forms/validation-custom#the-built-in-async-rule)          |
 
 A preset takes the rule's value first, then the message: `minLength(8, 'At least 8 characters')`. The `relate` presets take the field to compare with, or a list of fields, resolved as in [Cross-field rules](#cross-field-rules).
+
+## Migrating from 0.7
+
+| 0.7                                                                                 | 0.8                                                                                                                                               |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `required` passed an unticked `checkbox` or `switch`                                | It refuses `false` there, as a native required checkbox does                                                                                      |
+| `required` passed `'   '`, a zero-width space and `{}`                              | All three are empty; register a `required` rule of your own to keep the old check                                                                 |
+| A list's `minItems` and `maxItems` attributes were not checked                      | They are, as rules at the list, and no authored rule loosens them                                                                                 |
+| `phone-input` accepted any text                                                     | It checks the E.164 shape by default, separators ignored; an optional one left empty passes, a `phone` rule with `severity: 'warning'` only warns |
+| `number` and `slider` checked no `min`, `max` or `step`                             | They derive those rules from their attributes, and an authored `min`, `max` or `step` passes an optional field left blank                         |
+| A shorter authored `minLength` replaced the complete code of `input-otp`            | The complete code is the derived `minLength` rule `complete-code`, which only a `minLength` at least as long replaces                             |
+| A value the element's value declaration refused failed the submission at form level | It is the field's `valueMismatch` error, shown and focused like a rule's; see [Submitted values](/docs/forms/form-state#submitted-values)         |
 
 ## Where to go next
 

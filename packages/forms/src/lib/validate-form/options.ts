@@ -22,4 +22,13 @@ export interface ValidateFormOptions {
 	grid?: LayoutTheme['grid'];
 	/** The application's schema of the submitted values, which the normalized form carries for the runtime to parse with. */
 	values?: StandardSchemaV1;
+	/**
+	 * Refuse what is otherwise only a warning: a constraint whose `field` resolves to no field the config declares is
+	 * an issue at the constraint's `field`.
+	 *
+	 * @remarks
+	 * Off by default, since a host may render a field the config does not declare (React's `useFormField`) for a
+	 * constraint to read. A server that publishes authored forms turns it on, so a dangling reference is a broken form.
+	 */
+	strict?: boolean;
 }

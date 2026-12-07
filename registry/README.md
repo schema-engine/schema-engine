@@ -31,22 +31,24 @@ Shells and blocks are consumer-owned registry source and are selected through ex
 
 ## Masked input
 
-The copied masked input follows the [shared pattern grammar](https://schema-engine.com/docs/forms/api-reference#masked-input-pattern). Unmasked defaults fill the slots directly. When the mask or its definitions change, the input reformats the current slot characters and reports a changed value through `onAccept` and `onChange`.
+The copied masked input follows the [shared pattern grammar](https://schema-engine.com/docs/forms/api-reference#masked-input-pattern). Unmasked defaults fill the slots directly. The primitive takes the form's `value` and formats a value it did not report itself, such as a reset or a value set from code, without reporting it back. When the mask or its definitions change, the input reformats the current slot characters and reports a changed value through `onAccept` and `onChange`.
 
 ## Recipe styles
 
 A recipe item ships its CSS beside the components, as `registry:file` entries the shadcn CLI copies to the `target` as given (`@components/schema-engine/forms/recipes/recipes.css` and one file per shell and block that has layout, such as `shells/card-shell.css` or `blocks/form-actions.css`). Nothing imports the CSS for you, so import the entry point once in the app's global stylesheet, after Tailwind, into the `components` layer:
 
 ```css
+@layer theme, base, schema-engine, components, utilities;
 @import 'tailwindcss';
 @import './components/schema-engine/forms/recipes/recipes.css' layer(components);
 ```
 
-The path is relative to your global stylesheet: `./components/schema-engine/forms/recipes/recipes.css` from a Vite `src/index.css`, `../components/schema-engine/forms/recipes/recipes.css` from a Next.js `app/globals.css`. The `layer(components)` keeps the recipe rules below Tailwind utilities; without Tailwind, import the file plain. Every rule sits inside `:where()`, so a host class on the same element wins either way. The shells and blocks carry no layout inline (the hero image stays an inline `background-image`, and the progress fill reaches the CSS as the custom property `--se-progress`), and the card shell reads the appearance tokens (`--se-space`, `--se-measure`, `--se-border-width`, `--se-shadow`, `--se-surface-background`) that the form's layout theme declares for the `data-se-size` and `data-se-surface` attributes. With the built-in axes and no host theme overrides, one `appearance` config gives the same card geometry here as in Radiant.
+The path is relative to your global stylesheet: `./components/schema-engine/forms/recipes/recipes.css` from a Vite `src/index.css`, `../components/schema-engine/forms/recipes/recipes.css` from a Next.js `app/globals.css`. The first line places the `schema-engine` layer of the layout theme sheet each form carries after Tailwind's reset and before your components ([Your rules and the theme sheet](https://schema-engine.com/docs/layout/theming#your-rules-and-the-theme-sheet)). The `layer(components)` keeps the recipe rules below Tailwind utilities; without Tailwind, import the file plain. Every rule sits inside `:where()`, so a host class on the same element wins either way. The shells and blocks carry no layout inline (the hero image stays an inline `background-image`, and the progress fill reaches the CSS as the custom property `--se-progress`), and the card shell reads the appearance tokens (`--se-space`, `--se-measure`, `--se-border-width`, `--se-shadow`, `--se-surface-background`) that the form's layout theme declares for the `data-se-size` and `data-se-surface` attributes. The stack shell of the `wizard` recipe reads `--se-space` for its gaps and, once its `shell` picks a `surface`, its padding and the surface tokens (without one it stays frameless); it keeps its 40rem width, so `size` does not widen it. With the built-in axes and no host theme overrides, one `appearance` config gives the same card geometry here as in Radiant.
 
 The control height and the field font size of the `size` axis ship separately, as `controls.css` in the `schema-engine-form-field-primitive` item (every form element and the recipes depend on it), at `components/ui/schema-engine/components/controls.css` in a default setup. Import it **unlayered**, after the layered recipes import:
 
 ```css
+@layer theme, base, schema-engine, components, utilities;
 @import 'tailwindcss';
 @import './components/schema-engine/forms/recipes/recipes.css' layer(components);
 @import './components/ui/schema-engine/components/controls.css';
@@ -64,11 +66,11 @@ used. Wrappers and primitives each have their own pair of directories.
 | Wrappers   | `registry/shared/forms`      | `registry/<base>/overlays/forms` |
 | Primitives | `registry/shared/primitives` | `registry/<base>/primitives`     |
 
-| Base       | Overrides                                         | Aggregate item      |
-| ---------- | ------------------------------------------------- | ------------------- |
-| Base UI    | combobox                                          | `schema-form`       |
-| Radix UI   | combobox                                          | `schema-form-radix` |
-| React Aria | combobox, phone input, drop zone + 7 RAC overlays | `schema-form-aria`  |
+| Base       | Overrides                                                       | Aggregate item      |
+| ---------- | --------------------------------------------------------------- | ------------------- |
+| Base UI    | combobox, number field                                          | `schema-form`       |
+| Radix UI   | combobox, number field                                          | `schema-form-radix` |
+| React Aria | combobox, number field, phone input, drop zone + 7 RAC overlays | `schema-form-aria`  |
 
 An override must genuinely differ from the shared file it shadows. `pnpm run registry:check` fails on any override that
 is byte-identical to its shared original, so a base cannot accumulate copies that silently drift.
@@ -79,3 +81,7 @@ the consumer's install, so `registry/ui-stubs` stands in for them — see its RE
 
 Run `pnpm --filter @schema-engine/registry-files check-types` to check all four
 registry source configurations; Turbo includes this workspace in `check-types`.
+
+`packages/forms-react/test/registry/aria-choice-values.browser.test.tsx` renders the React Aria overlays, so the aria
+configuration typechecks it and forms-react's test configuration leaves it out: its `@/components/ui/*` imports only
+match the overlays' props through `registry/aria/ui-stubs`.

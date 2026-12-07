@@ -27,6 +27,12 @@ type DateRangePickerProps = Omit<ComponentProps<'button'>, 'onChange' | 'value'>
 	max?: string;
 	numberOfMonths?: number;
 	presets?: boolean;
+	/**
+	 * Keeps the calendar closed, while the trigger stays focusable.
+	 *
+	 * @remarks The `aria-readonly` a field passes is dropped: the trigger is a `button`, a role it does not apply to.
+	 */
+	readOnly?: boolean;
 };
 
 function formatRangeLabel(value: DateRangeValue | undefined, dateFormat: string) {
@@ -105,6 +111,8 @@ function DateRangePicker({
 	max,
 	numberOfMonths = 2,
 	presets = true,
+	readOnly,
+	'aria-readonly': _ariaReadOnly,
 	...props
 }: DateRangePickerProps) {
 	const [open, setOpen] = useState(false);
@@ -130,6 +138,9 @@ function DateRangePicker({
 		draft?.from && draft.to ? matchDateRangePreset({ from: draft.from, to: draft.to }) : undefined;
 
 	const openPopover = (nextOpen: boolean) => {
+		if (nextOpen && readOnly) {
+			return;
+		}
 		if (nextOpen) {
 			const nextDraft = toDraftRange(value);
 			setDraft(nextDraft);

@@ -18,7 +18,9 @@ import {
 	type FormEngineRuntime as CoreFormEngine,
 	type FormRuntime,
 	type FormSubmissionState,
+	isOnePage,
 	type NormalizedFormConfig,
+	resolveParticipation,
 	type SubmissionActionResult,
 } from '@schema-engine/forms';
 import type { FormIssueFormatter, FormStateHydration, FormSubmissionIssue } from '@schema-engine/forms/state-container';
@@ -42,8 +44,8 @@ export interface FormInstanceProps {
 	config: NormalizedFormConfig;
 	defaultValues?: Record<string, unknown>;
 	engine?: CoreFormEngine;
-	/** The server's snapshot of the form (`toHydration(container.getServerSnapshot())`), which the first form of a server-rendered instance starts from. */
-	hydration?: FormStateHydration;
+	/** The snapshot the first form of the instance starts from: the server's (`toHydration(container.getServerSnapshot())`), or the application's on a client render. */
+	hydration?: FormStateHydration | null;
 }
 
 /**
@@ -135,14 +137,18 @@ export class FormInstanceElement extends RadiantElement {
 	@state engine?: CoreFormEngine;
 	@prop({ type: Object }) defaultValues?: Record<string, unknown>;
 	/**
-	 * What the server's container held: its values and row ids.
+	 * What the form starts from: the values and row ids the server's container held, or the application's `snapshot` on a client render.
 	 *
-	 * @remarks Used once, for the first form of an instance the server rendered, so the client keeps the rows the server rendered. A new config, engine or default values start a fresh form.
+	 * @remarks Used once, for the first form of the instance, so the client keeps the rows the server rendered. A later form starts from the one it replaces, or fresh when the default values changed. Unset, it is `null`, as every unset `Object` prop of Radiant is.
 	 */
-	@prop({ type: Object }) hydration?: FormStateHydration;
+	@prop({ type: Object }) hydration?: FormStateHydration | null;
 	private rendererFormatIssue?: FormIssueFormatter;
-	/** Whether no form has been built yet, so the form to build is the one the server rendered, if it did. */
-	private firstForm = true;
+	/**
+	 * The last form built, which the next one replaces: none yet means the form to build is the one `hydration` describes, if there is one.
+	 *
+	 * @remarks Kept after the form is released, so a config that was briefly invalid or absent, as while an editor types, does not lose what the user entered.
+	 */
+	private lastForm?: BoundForm;
 	@query('rui-form') private ruiForm!: RuiFormElement | null;
 	private bound?: BoundForm;
 	private releaseForm?: () => void;
@@ -158,9 +164,14 @@ export class FormInstanceElement extends RadiantElement {
 	})
 	provider!: ContextProvider<typeof formInstanceContext>;
 
+	/**
+	 * @remarks
+	 * The server render publishes the context before it builds the instance's children, so the blocks and step hosts it
+	 * renders read the same steps the client will, not a fallback.
+	 */
 	constructor() {
 		super();
-		registerSsrPreparationCallback(this, () => this.publish());
+		registerSsrPreparationCallback(this, () => this.publish(), 'beforeAuthoredChildren');
 	}
 
 	/**
@@ -258,7 +269,9 @@ export class FormInstanceElement extends RadiantElement {
 	 * @remarks
 	 * The runtime belongs to the instance, not to its connection: moving the element in the document keeps
 	 * the values, field state and step state, and the form is rebuilt only when the config, the engine or the
-	 * `rui-form` changes. Replacing the config or the engine starts a fresh form with its defaults and step state. A `rui-form` that
+	 * `rui-form` changes. The new form replaces the last one (`createFormRuntime`'s `previous`): each value the user
+	 * changed is kept where the new config still has its field with the same `$type`, and so is the current step where
+	 * its id survives, while the rest starts from the new defaults. New default values start a fresh form. A `rui-form` that
 	 * has not upgraded yet has no `connect`, so the form is built when its element is defined. A host that is not
 	 * connected, as while it is rendered on the server, builds nothing.
 	 *
@@ -295,11 +308,13 @@ export class FormInstanceElement extends RadiantElement {
 			return;
 		}
 		const inFlight: InFlightSubmit = { results: [] };
+		const last = this.lastForm;
 		const runtime = createFormRuntime({
 			engine,
 			config: normalized.data,
 			defaults: defaultValues,
-			snapshot: this.firstForm && this.isServerRendered ? this.hydration : undefined,
+			snapshot: last ? undefined : (this.hydration ?? undefined),
+			previous: last && last.defaultValues === defaultValues ? last.runtime : undefined,
 			host: {
 				focus: (paths) => ruiForm.focusField(paths),
 				sync: () => ruiForm.sync(),
@@ -312,7 +327,7 @@ export class FormInstanceElement extends RadiantElement {
 			navigate: (url) => (instanceCallbacks(this).navigate ?? defaultNavigate)(url),
 		});
 		const bound: BoundForm = { config, engine, host: ruiForm, defaultValues, runtime, inFlight };
-		this.firstForm = false;
+		this.lastForm = bound;
 		this.bound = bound;
 		this.attachForm(bound);
 		this.watchRuntime(bound);
@@ -465,9 +480,9 @@ export class FormInstanceElement extends RadiantElement {
 		const idle: FormSubmissionState = { status: 'idle', failures: [], submitCount: 0 };
 		return {
 			current: snapshot?.current ?? meta?.steps[0]?.id ?? '',
-			steps: snapshot?.steps ?? (meta ? initialSteps(meta) : []),
+			steps: snapshot?.steps ?? (meta ? initialSteps(meta, this.startSkippedSteps()) : []),
 			navigating: snapshot?.navigating ?? false,
-			isWizard: this.config && this.engine ? getViewRecipe(this.engine, this.config)?.kind === 'wizard' : false,
+			isWizard: this.config && this.engine ? !isOnePage(getViewRecipe(this.engine, this.config)) : false,
 			meta,
 			next: this.next,
 			back: this.back,
@@ -476,6 +491,20 @@ export class FormInstanceElement extends RadiantElement {
 			runtime: this.bound?.runtime,
 			formatIssue: this.issueFormatter(),
 		};
+	}
+
+	/**
+	 * The steps the values in `hydration` skip, for the context published while no runtime is bound.
+	 *
+	 * @remarks
+	 * A server render never binds a runtime, so the blocks it renders (the step header, the step hosts) read their steps
+	 * from this. `hydration` holds the values the server's container started from, and `resolveParticipation` is how that
+	 * container, and the client's runtime after it, decide which steps are skipped.
+	 */
+	private startSkippedSteps(): readonly string[] {
+		const { config, hydration } = this;
+		if (!config || !hydration) return [];
+		return resolveParticipation(config.steps, hydration.values).skippedSteps;
 	}
 
 	private metaSource?: NormalizedFormConfig;

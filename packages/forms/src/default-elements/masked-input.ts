@@ -1,7 +1,8 @@
 import * as z from 'zod/mini';
 import { BaseFieldSchema } from '../schemas/base-field.js';
 import { defineInputContract } from './define-contract.js';
-import { maskDefinitionProblem, maskPatternProblem } from './mask-pattern.js';
+import { refinementParams } from '../lib/validate-form/issues.js';
+import { fitsMask, maskDefinitionProblem, maskPatternProblem } from './mask-pattern.js';
 
 export const MaskedInputFieldExtensionSchema = z.object({
 	mask: z
@@ -19,41 +20,57 @@ export const MaskedInputFieldExtensionSchema = z.object({
 });
 
 /**
- * The masked-input config.
+ * The masked-input config, without the check of its `mask` and `definitions` ({@link maskedInputConfigCheck}).
  *
  * @remarks
  * `mask` is a fixed-width pattern (see `maskPatternProblem`): slots and plain separators only, so every renderer
  * reads an accepted pattern alike. For a phone number use `phone-input`; for a value of varying length, such as an
- * IBAN, use `input` with validation. The schema is not strict: a document that still sets the removed `lazy`,
- * `overwrite` or `placeholderChar` parses, and the key is ignored.
+ * IBAN, use `input` with validation. The schema is a plain object so that `z.extend` takes it, a new `$type`
+ * included, which Zod refuses for an object that carries a check: {@link MaskedInputElementContract} applies the
+ * check, and an extension applies it again with `.check(maskedInputConfigCheck)`.
  */
-export const MaskedInputFieldSchema = z
-	.extend(BaseFieldSchema, {
-		$type: z.literal('masked-input'),
-		...MaskedInputFieldExtensionSchema.shape,
-	})
-	.check(
-		z.superRefine((config, ctx) => {
-			const definitions = config.definitions ?? {};
-			const problem = maskPatternProblem(config.mask, definitions);
-			if (problem) {
-				ctx.addIssue({ code: 'custom', input: config.mask, path: ['mask'], message: `mask ${problem}` });
-			}
-			for (const [key, source] of Object.entries(definitions)) {
-				const definitionProblem = maskDefinitionProblem(key, source);
-				if (definitionProblem) {
-					ctx.addIssue({
-						code: 'custom',
-						input: source,
-						path: ['definitions', key],
-						message: definitionProblem,
-					});
-				}
-			}
-		}),
-	);
+export const MaskedInputFieldSchema = z.extend(BaseFieldSchema, {
+	$type: z.literal('masked-input'),
+	...MaskedInputFieldExtensionSchema.shape,
+});
 
 export type MaskedInputFieldConfig = z.infer<typeof MaskedInputFieldSchema>;
+
+/**
+ * Checks a masked-input config's `mask` against the fixed-width grammar (`forms/mask-pattern`, on `mask`) and each
+ * `definitions` entry (`forms/mask-definition`, on its key).
+ *
+ * @remarks
+ * It checks the whole config rather than one key, as the slots of a mask depend on `definitions`.
+ */
+export const maskedInputConfigCheck = z.superRefine<Pick<MaskedInputFieldConfig, 'mask' | 'definitions'>>(
+	(config, ctx) => {
+		const definitions = config.definitions ?? {};
+		const problem = maskPatternProblem(config.mask, definitions);
+		if (problem) {
+			const { message, ...reason } = problem;
+			ctx.addIssue({
+				code: 'custom',
+				input: config.mask,
+				path: ['mask'],
+				message: `mask ${message}`,
+				params: refinementParams('forms/mask-pattern', { ...reason, mask: config.mask }),
+			});
+		}
+		for (const [key, source] of Object.entries(definitions)) {
+			const definitionProblem = maskDefinitionProblem(key, source);
+			if (definitionProblem) {
+				ctx.addIssue({
+					code: 'custom',
+					input: source,
+					path: ['definitions', key],
+					message: definitionProblem.message,
+					params: refinementParams('forms/mask-definition', { key, reason: definitionProblem.reason }),
+				});
+			}
+		}
+	},
+);
 
 export const maskedInputFieldExample: MaskedInputFieldConfig = {
 	$type: 'masked-input',
@@ -67,16 +84,34 @@ export const maskedInputFieldExample: MaskedInputFieldConfig = {
 
 /**
  * The value a masked field writes: text, the masked display or, with `unmask`, the slot characters without the
- * separators.
+ * separators, complete for its `mask` ({@link fitsMask}).
+ *
+ * @remarks
+ * A value that leaves a slot empty, or does not fit the mask, is refused with the issue `{ message, params: { mask } }`,
+ * so the same schema refuses it on the field and in the submission schema a server parses with. The field's
+ * `valueMismatch` keeps only `params`: the English `message` is for a server's log, and the form's formatter words the
+ * field's issue.
  */
-export const maskedInputFieldValue = (_config?: Pick<MaskedInputFieldConfig, 'unmask'>): z.ZodMiniType<string> =>
-	z.string();
+export const maskedInputFieldValue = (
+	config: Pick<MaskedInputFieldConfig, 'mask' | 'definitions' | 'unmask'>,
+): z.ZodMiniType<string> =>
+	z.string().check(
+		z.superRefine((value, ctx) => {
+			if (fitsMask(value, config)) return;
+			ctx.addIssue({
+				code: 'custom',
+				input: value,
+				message: `Enter the whole value, in the format ${config.mask}`,
+				params: { mask: config.mask },
+			});
+		}),
+	);
 
 /** The contract of the `masked-input` element: what every renderer of it agrees on. */
 export const MaskedInputElementContract = defineInputContract({
 	$type: 'masked-input',
 	appearanceAxes: ['size'],
-	schema: MaskedInputFieldSchema,
+	schema: MaskedInputFieldSchema.check(maskedInputConfigCheck),
 	value: maskedInputFieldValue,
 	metadata: {
 		name: 'Masked Input',

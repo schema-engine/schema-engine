@@ -1,7 +1,7 @@
 {
 	"name": "@schema-engine/actions",
 	"type": "module",
-	"version": "0.7.0",
+	"version": "0.8.0",
 	"description": "Registered actions that run from plain data: serializable workflows of sequential and parallel steps, checked before they run",
 	"keywords": [
 		"schema-engine",
@@ -36,7 +36,8 @@
 	},
 	"files": [
 		"/dist/*",
-		"/skill"
+		"/skill",
+		"/CHANGELOG.md"
 	],
 	"scripts": {
 		"build:lib": "pnpm clean && pnpm build:files && pnpm build:types",

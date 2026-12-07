@@ -132,7 +132,7 @@ describe('defineForm contract', () => {
 		).toBe(false);
 	});
 
-	test('single-step recipe rejects extra steps via defineForm', () => {
+	test('single-step recipe takes extra steps via defineForm', () => {
 		const engine = createFormEngine({ elements: [noteElement], recipes: [cardRecipe] });
 
 		const form = engine.defineForm({
@@ -145,7 +145,7 @@ describe('defineForm contract', () => {
 		expect(form.steps).toHaveLength(1);
 		expect(form.steps[0]?.elements).toHaveLength(1);
 
-		expect(() =>
+		expect(
 			engine.defineForm({
 				id: 'contact',
 				view: { $type: 'card' },
@@ -153,8 +153,8 @@ describe('defineForm contract', () => {
 					{ id: 'one', title: 'One', elements: [] },
 					{ id: 'two', title: 'Two', elements: [] },
 				],
-			}),
-		).toThrow(/single-step/i);
+			}).steps,
+		).toHaveLength(2);
 	});
 
 	test('bulk registration preserves defineForm authoring types', () => {

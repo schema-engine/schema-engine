@@ -8,7 +8,7 @@ order: 4
 
 A Radiant form is a `rui-form` from Radiant UI that bridges the form's controls to the engine's [form state](/docs/forms/form-state). `se-form-instance` creates the form's runtime, mounts it and hands its state container to `rui-form` with `ruiForm.connect(container, { formatError, submitHandler, resetHandler })`.
 
-`rui-form` keeps control registration, the control value bridge, native validity, ARIA and presentation. The container owns validation timing, touched and dirty state, defaults and which errors show, so `rui-form` ignores its own `mode`, `defaultValues`, `resolver` and field `rules` while a container is connected. It sends a control's value with `setValue`, its blur with `blur` and its [native validity](/docs/forms/form-state#native-validity) with `reportNative`. `formatError` is the form's [issue formatter](/docs/forms/issue-text), `submitHandler` runs the form's submission and `resetHandler` is `container.reset()`.
+`rui-form` keeps control registration, the control value bridge, native validity, ARIA and presentation. The container owns validation timing, touched and dirty state, defaults and which errors show, so `rui-form` ignores its own `mode`, `defaultValues`, `resolver` and field `rules` while a container is connected. It sends a control's value with `setValue`, one `focus(path, { source })` and one `blur` for each visit to a field (a move between the field's controls or into a popup it owns is no leave, and `source` is `'program'` for the focus the form moves itself), and its [native validity](/docs/forms/form-state#native-validity) with `reportNative`. `formatError` is the form's [issue formatter](/docs/forms/issue-text), `submitHandler` runs the form's submission and `resetHandler` is `container.reset()`.
 
 You do not call `connect` yourself in a Radiant form. A host that needs the container reads it through `FormController`.
 
@@ -85,7 +85,7 @@ slider with one thumb is a number. `rui-form` is connected to the container as i
 hold text, lists of text or lists of numbers, so each of the `select`, `combobox`, `radio`, `checkbox-group` and `slider`
 elements wraps its control in a host (`se-select`, `se-combobox`, `se-radio-group`, `se-checkbox-group`, `se-slider`)
 whose `value` is the declared one: the host maps it to and from what the control holds, and dispatches `input` and
-`change` on itself. A custom control writes its declared value itself.
+`change` on itself. A custom control writes its declared value itself. The drop zone writes `File` objects for a native post; to submit references to files uploaded first, write a control of your own (see [Upload files before submitting](/docs/forms/engine#upload-files-before-submitting)).
 
 ## Write a custom control
 

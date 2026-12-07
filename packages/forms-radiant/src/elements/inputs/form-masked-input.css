@@ -1,11 +1,15 @@
-se-masked-input {
-	display: block;
+/* In the schema-engine layer with the layout theme sheet, so a host rule on the same element wins (see hosts.css). */
+@layer schema-engine {
+	se-masked-input {
+		display: block;
+	}
+
+	.se-masked {
+		position: relative;
+	}
 }
 
-.se-masked {
-	position: relative;
-}
-
+/* On a Radiant UI component, so unlayered to outrank Radiant UI's components layer (see hosts.css). */
 .se-masked__input {
 	width: 100%;
 }

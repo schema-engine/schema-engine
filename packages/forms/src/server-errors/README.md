@@ -27,7 +27,8 @@ if (result.outcome === 'passed') {
   is none). `message` is `detail`. The other members of a Problem Details error, and the `meta` of a JSON:API error,
   become `params` when they are plain serializable values. `title` and `status` are not carried: the engine has no
   text of its own, and a host words an issue by its `type`.
-- **No `errors`.** A Problem Details response without `errors` is one issue on `FORM_ROOT`.
+- **No `errors`.** A Problem Details response without `errors`, or with an empty list, is one issue on
+  `FORM_ROOT`. A JSON:API document without an `errors` list throws.
 - **Several errors on one path** become a list, in the order they came.
 - **Unknown shapes throw** a `ServerErrorsInputError` rather than being guessed at: input that is not an object
   with a recognisable member, an `errors` that is not a list of objects, a pointer that is not one.

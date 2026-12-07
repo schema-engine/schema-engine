@@ -1,7 +1,14 @@
 /** @jsxImportSource react */
 import { useState } from 'react';
 import * as z from 'zod/mini';
-import { BaseFieldSchema, createFormEngine, defineInput, defineStatic, type FormValues } from '@schema-engine/forms';
+import {
+	BaseFieldSchema,
+	BaseStaticSchema,
+	createFormEngine,
+	defineInput,
+	defineStatic,
+	type FormValues,
+} from '@schema-engine/forms';
 import { FormRenderer } from '@schema-engine/forms-react';
 import { fieldText, useFormField } from '@schema-engine/forms-react/hooks';
 
@@ -11,17 +18,22 @@ const TextSchema = z.extend(BaseFieldSchema, {
 });
 
 function TextField(config: z.output<typeof TextSchema>) {
-	const { defaultValue, error, fieldProps, labelProps, errorProps } = useFormField(config);
+	const { defaultValue, error, fieldProps, focusProps, labelProps, errorProps } = useFormField(config);
 	return (
 		<div>
 			<label {...labelProps}>{config.label}</label>
-			<input {...fieldProps} type={config.inputType ?? 'text'} defaultValue={fieldText(defaultValue)} />
+			<input
+				{...fieldProps}
+				{...focusProps}
+				type={config.inputType ?? 'text'}
+				defaultValue={fieldText(defaultValue)}
+			/>
 			{errorProps && <p {...errorProps}>{error}</p>}
 		</div>
 	);
 }
 
-const SubmitSchema = z.extend(BaseFieldSchema, { $type: z.literal('submit') });
+const SubmitSchema = z.extend(BaseStaticSchema, { $type: z.literal('submit') });
 
 function SubmitButton(config: z.output<typeof SubmitSchema>) {
 	return <button type="submit">{config.label}</button>;

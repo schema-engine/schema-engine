@@ -1,8 +1,8 @@
 import * as z from 'zod/mini';
-import { BaseFieldSchema } from '../schemas/base-field.js';
+import { BaseStaticSchema } from '../schemas/base-field.js';
 import { defineStaticContract } from './define-contract.js';
 
-export const SubmitButtonSchema = z.extend(BaseFieldSchema, {
+export const SubmitButtonSchema = z.extend(BaseStaticSchema, {
 	$type: z.literal('submit'),
 	label: z._default(z.string(), 'Submit'),
 });

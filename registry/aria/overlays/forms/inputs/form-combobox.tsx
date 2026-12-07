@@ -1,4 +1,5 @@
 import type * as React from 'react';
+import { Text } from 'react-aria-components';
 import { FieldGroup } from '@/components/ui/schema-engine/components/field';
 import { combineHandlers, useFormField } from '@schema-engine/forms-react/hooks';
 import {
@@ -16,30 +17,36 @@ import {
 } from '@/components/ui/schema-engine/components/combobox';
 import type { ComboboxFieldProps, ComboboxOption } from '@/components/schema-engine/forms/inputs/form-combobox.types';
 
+/** The value of the option a key stands for, as the option declares it: a number stays a number. */
+function optionValueOf(options: readonly { value: string | number }[], key: string) {
+	return options.find((option) => String(option.value) === key)?.value ?? key;
+}
+
 export function FormCombobox({
 	onChange: propsOnChange,
 	onBlur: propsOnBlur,
 	onFocus: propsOnFocus,
 	...config
 }: ComboboxFieldProps) {
-	const { value, error, onChange, onBlur, fieldProps, required, containerStyles } = useFormField(config, {
+	const { focusProps, value, error, onChange, fieldProps, required, containerStyles } = useFormField(config, {
 		controlled: true,
+		onFocus: propsOnFocus,
+		onBlur: propsOnBlur,
 	});
 	const isMultiple = Boolean(config.multiple);
 	const values = isMultiple ? (Array.isArray(value) ? value : []) : value == null || value === '' ? [] : [value];
 	const selectedKeys = values.map(String);
 	const anchor = useComboboxAnchor();
 
-	const handleSelectionChange = (key: React.Key | null) => {
-		if (key == null) {
-			combineHandlers(onChange, propsOnChange)(isMultiple ? [] : '');
-			return;
-		}
-		combineHandlers(onChange, propsOnChange)(isMultiple ? [String(key)] : String(key));
+	const handleChange = (next: React.Key | null | React.Key[]) => {
+		const keys = next == null ? [] : Array.isArray(next) ? next : [next];
+		const nextValues = keys.map((key) => optionValueOf(config.options, String(key)));
+		combineHandlers(onChange, propsOnChange)(isMultiple ? nextValues : (nextValues[0] ?? ''));
 	};
 
 	return (
 		<FieldGroup
+			focusProps={focusProps}
 			label={config.label || config.name}
 			htmlFor={config.id}
 			hiddenLabel={!config.label}
@@ -51,9 +58,10 @@ export function FormCombobox({
 			<Combobox
 				{...fieldProps}
 				selectionMode={isMultiple ? 'multiple' : 'single'}
-				selectedKey={selectedKeys[0] ?? null}
-				onSelectionChange={handleSelectionChange}
+				value={isMultiple ? selectedKeys : (selectedKeys[0] ?? null)}
+				onChange={handleChange}
 				isDisabled={fieldProps.disabled}
+				isReadOnly={fieldProps.readOnly}
 				allowsEmptyCollection
 				items={config.options}
 			>
@@ -63,25 +71,24 @@ export function FormCombobox({
 							<ComboboxChipList<ComboboxOption>>
 								{(item) => <ComboboxChip id={String(item.value)}>{item.label}</ComboboxChip>}
 							</ComboboxChipList>
-							<ComboboxChipsInput
-								placeholder={config.placeholder}
-								onBlur={combineHandlers(onBlur, propsOnBlur)}
-								onFocus={propsOnFocus}
-							/>
+							<ComboboxChipsInput placeholder={config.placeholder} />
 						</ComboboxChips>
 					</div>
 				) : (
-					<ComboboxInput
-						placeholder={config.placeholder || 'Select an option...'}
-						onBlur={combineHandlers(onBlur, propsOnBlur)}
-						onFocus={propsOnFocus}
-					/>
+					<ComboboxInput placeholder={config.placeholder || 'Select an option...'} />
 				)}
 				<ComboboxContent anchor={anchor}>
 					<ComboboxList items={config.options}>
 						{(item: ComboboxOption) => (
 							<ComboboxItem key={String(item.value)} id={String(item.value)} textValue={item.label}>
-								{item.label}
+								<span className="grid">
+									<Text slot="label">{item.label}</Text>
+									{item.description ? (
+										<Text slot="description" className="text-muted-foreground text-xs">
+											{item.description}
+										</Text>
+									) : null}
+								</span>
 							</ComboboxItem>
 						)}
 					</ComboboxList>

@@ -8,12 +8,16 @@
 export { createFormStateContainer } from './create-form-state-container.js';
 export { toFieldArrayValue } from './field-array.js';
 export { toHydration } from './hydration.js';
+export { FormPathError } from './path-error.js';
+export type { FormPathRefusalReason } from './path-error.js';
 export type { FieldArrayCommands, FieldArrayValue } from './field-array.js';
 export { issueText } from './issue-text.js';
 export { selectFieldState, selectValue } from './selectors.js';
 export type { FormFieldState } from './selectors.js';
 export { FORM_ROOT } from './types.js';
 export type {
+	FormFieldEvent,
+	FormFieldSource,
 	FormIssueFormatter,
 	FormReValidateMode,
 	FormStateContainer,
@@ -28,8 +32,11 @@ export type {
 	FormStateSnapshot,
 	FormStateSource,
 	FormSubmissionIssue,
+	FormSubmitOptions,
 	FormSubmitResult,
 	FormValidateResult,
+	FormValueRefusal,
+	FormValueRefusalReason,
 	FormStateWarning,
 	FormValidationMode,
 	NativeValidity,

@@ -28,7 +28,14 @@ interface StandardSource {
 	readonly vendor: string;
 	readonly converter: StandardJSONSchemaV1.Converter;
 	readonly open: () => z.ZodMiniType;
+	readonly compose?: ComposeExport;
 }
+
+/** Adds what the engine owns to the JSON Schema a schema wrote for itself, for the `io` and `target` of one conversion. */
+export type ComposeExport = (
+	own: JSONSchemaObject,
+	options: { readonly io: 'input' | 'output'; readonly target: JSONSchemaTarget },
+) => JSONSchemaObject;
 
 const STANDARD_SOURCES = new WeakMap<object, StandardSource>();
 
@@ -49,6 +56,8 @@ function vendorOf(schema: unknown): string {
  * @param schema - The schema a registration declares, from any Standard Schema library
  * @param open - The open object the caller lists the schema by when it cannot be read. A `standard` schema is listed
  * by it too, for a conversion whose `target` the schema's own converter throws on.
+ * @param compose - What the caller would compose around a Zod schema before it converts, applied to what a `standard`
+ * schema wrote for itself instead, such as the envelope of an action. The `open` object is not composed again.
  *
  * @remarks
  * One decision, in this order:
@@ -65,12 +74,16 @@ function vendorOf(schema: unknown): string {
  * A `standard` schema is a fresh Zod `any` placeholder on every call, so two registrations that share a schema object
  * keep their own catalog ids.
  */
-export function resolveExportSchema(schema: unknown, open: () => z.ZodMiniType): ExportSchemaSource {
+export function resolveExportSchema(
+	schema: unknown,
+	open: () => z.ZodMiniType,
+	compose?: ComposeExport,
+): ExportSchemaSource {
 	if (isZodType(schema)) return { kind: 'zod', schema };
 	const converter = readStandardJSONSchema(schema);
 	if (!converter) return { kind: 'open' };
 	const placeholder = z.any();
-	STANDARD_SOURCES.set(placeholder, { vendor: vendorOf(schema), converter, open });
+	STANDARD_SOURCES.set(placeholder, { vendor: vendorOf(schema), converter, open, ...(compose ? { compose } : {}) });
 	return { kind: 'standard', schema: placeholder };
 }
 
@@ -98,7 +111,7 @@ export interface ExportConversion {
  * sees what the entry is. They are annotations, so they change nothing the schema accepts. The entry of a collection
  * is the schema's own document root, so it is written there without hoisting.
  *
- * A converter that throws (a target it does not support, as ArkType does for `openapi-3.0`) does not stop the export: the
+ * A converter that throws (a target it does not support, as ArkType does for `draft-04`) does not stop the export: the
  * schema is listed by the `open` object it was resolved with, and a warning names its vendor and the target.
  */
 export function createExportConversion(options: {
@@ -110,8 +123,9 @@ export function createExportConversion(options: {
 	const embedder = createJSONSchemaEmbedder(target, placement);
 
 	function ownJSONSchema(source: StandardSource): JSONSchemaObject {
+		let own: JSONSchemaObject;
 		try {
-			return source.converter[io]({ target });
+			own = source.converter[io]({ target });
 		} catch (error) {
 			logger.warn(
 				`A '${source.vendor}' schema could not write JSON Schema for target '${target}' (${io}), so the export lists it by its shape.`,
@@ -123,6 +137,7 @@ export function createExportConversion(options: {
 				unrepresentable: 'any',
 			}) as JSONSchemaObject;
 		}
+		return source.compose ? source.compose(own, { io, target }) : own;
 	}
 
 	return {

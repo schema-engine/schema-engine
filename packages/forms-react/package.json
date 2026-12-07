@@ -1,7 +1,7 @@
 {
 	"name": "@schema-engine/forms-react",
 	"type": "module",
-	"version": "0.7.0",
+	"version": "0.8.0",
 	"description": "The React renderer for Schema Engine forms",
 	"keywords": [
 		"schema-engine",
@@ -28,7 +28,8 @@
 	"types": "dist/index.d.ts",
 	"files": [
 		"/dist/*",
-		"/skill"
+		"/skill",
+		"/CHANGELOG.md"
 	],
 	"scripts": {
 		"build:lib": "pnpm clean && pnpm build:files && pnpm build:types",

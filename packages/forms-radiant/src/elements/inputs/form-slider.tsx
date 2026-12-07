@@ -20,7 +20,7 @@ const ARIA_TARGET = '[data-thumb="value"]';
 })
 export class SeSlider extends ControlHost<number | undefined, number[]> {
 	declare readonly [JSX_PROPS]?: Partial<
-		Pick<SeSlider, 'name' | 'disabled' | 'value' | 'min' | 'max' | 'step' | 'orientation'>
+		Pick<SeSlider, 'name' | 'disabled' | 'readOnly' | 'value' | 'min' | 'max' | 'step' | 'orientation'>
 	>;
 
 	/** The field's context, painted onto the `ARIA_TARGET` by `fieldAriaBindings` (see `ControlHost`). */
@@ -34,6 +34,7 @@ export class SeSlider extends ControlHost<number | undefined, number[]> {
 	@prop({ type: Number, defaultValue: 100 }) max = 100;
 	@prop({ type: Number, defaultValue: 1 }) step = 1;
 	@prop({ type: String }) orientation: 'horizontal' | 'vertical' = 'horizontal';
+	@prop({ type: Boolean, defaultValue: false, attribute: 'readonly' }) readOnly = false;
 
 	protected get controlTag(): string {
 		return 'rui-slider';
@@ -57,6 +58,7 @@ export class SeSlider extends ControlHost<number | undefined, number[]> {
 				step={this.step}
 				orientation={this.orientation}
 				disabled={this.disabled}
+				prop:readOnly={this.readOnly}
 				showValue
 				value={this.toControl(this.value)}
 			/>
@@ -76,6 +78,7 @@ export function FormSlider(config: SliderFieldProps) {
 				step={config.step ?? 1}
 				orientation={config.orientation}
 				disabled={config.disabled}
+				readOnly={Boolean(config.readOnly)}
 				value={config.defaultValue}
 			/>
 		</FieldGroup>

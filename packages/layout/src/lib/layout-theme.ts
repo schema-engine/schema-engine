@@ -45,6 +45,35 @@ export interface LayoutThemeOptions<
 	 * different ids.
 	 */
 	readonly tokens?: AppearanceTokenOverrides<TAppearance>;
+	/**
+	 * The cascade layer the theme's stylesheet sits in. Defaults to `'schema-engine'`.
+	 *
+	 * @remarks
+	 * A layer name, dotted for a nested layer (`components.schema-engine`); a name that is not one, or that uses a
+	 * CSS-wide keyword, throws. Any host rule that is unlayered, or in a layer that comes later, beats the theme's
+	 * rules on the same element. A layer takes its place in the order where it is first named, and a renderer
+	 * renders the sheet with each form, after the host's own stylesheets,
+	 * so a host names the layer in its `@layer` order statement: after its reset layer, so a reset's `margin: 0` does
+	 * not undo an item's authored margins, and before its components (`@layer theme, base, schema-engine, components,
+	 * utilities;` with Tailwind). A nested name such as `components.schema-engine` needs no order statement: a layer
+	 * nested in `components` sits below the rules of `components` itself. The sheet only wraps its rules in
+	 * `@layer <name> { ... }`, so it never reorders the layers a host has declared. A name other than the default is
+	 * part of the theme's identity, so themes that differ only in it have different ids.
+	 */
+	readonly layer?: string;
+}
+
+/** The cascade layer a theme's stylesheet sits in when its options name none. */
+const DEFAULT_LAYOUT_LAYER = 'schema-engine';
+
+/** One identifier of a CSS `<layer-name>`, written with ASCII letters, digits, `-` and `_`. */
+const LAYER_IDENT = /^-?[A-Za-z_][\w-]*$/;
+
+/** The CSS-wide keywords, which make an `@layer` rule invalid when one is an identifier of its name. */
+const CSS_WIDE_KEYWORDS = new Set(['initial', 'inherit', 'unset', 'revert', 'revert-layer']);
+
+function isLayerName(name: string): boolean {
+	return name.split('.').every((ident) => LAYER_IDENT.test(ident) && !CSS_WIDE_KEYWORDS.has(ident.toLowerCase()));
 }
 
 /** Inputs to {@link createLayoutTheme} that come from the domain rather than the author. */
@@ -67,8 +96,7 @@ export interface LayoutThemeCompilerOptions {
  * Produced once by {@link createLayoutTheme}, frozen, and safe to share between consumers: engines
  * built on the same theme carry the same `data-se-theme` and the same stylesheet content.
  * A renderer puts `id` on the elements the stylesheet should reach, as `data-se-theme`, and
- * emits `css` for each form it renders: React hoists equal stylesheets to one element, while
- * Radiant inlines an identical copy per form, by design.
+ * emits `css` with each form it renders, an identical copy per form, by design.
  */
 export interface LayoutTheme<TAxes extends Record<string, string> = Record<string, string>> {
 	/** Identity of the whole theme; the value of `data-se-theme` and the scope of every rule in `css`. */
@@ -79,7 +107,7 @@ export interface LayoutTheme<TAxes extends Record<string, string> = Record<strin
 	readonly axes: Readonly<{ [A in keyof TAxes]: readonly TAxes[A][] }>;
 	/** The theme's axes as registrations: values, tokens, default and metadata. */
 	readonly appearance: AxisRegistry;
-	/** The stylesheet for grid and appearance together, scoped by `[data-se-theme="<id>"]`. */
+	/** The stylesheet for grid and appearance together, scoped by `[data-se-theme="<id>"]`, in its cascade layer. */
 	readonly css: string;
 }
 
@@ -149,7 +177,7 @@ function canonicalTokenOverrides({ tokenOverrides }: CompiledAppearance) {
  * that describe the same theme give the same id, whatever the key order of the grid's responsive
  * entries, so engines built from equal options share a stylesheet.
  *
- * Throws on a grid or axis that is invalid, and on an appearance axis named in
+ * Throws on a grid or axis that is invalid, on a `layer` that is not a cascade layer name, and on an appearance axis named in
  * `reservedNames`: each domain lists the `data-se-*` attributes its renderers already write, so
  * this package hard-codes none.
  */
@@ -157,6 +185,12 @@ export function createLayoutTheme<const TAppearance extends readonly AnyAxisRegi
 	options?: LayoutThemeOptions<TAppearance>,
 	compiler: LayoutThemeCompilerOptions = {},
 ): LayoutTheme<ResolvedAppearanceAxes<TAppearance>> {
+	const layer = options?.layer ?? DEFAULT_LAYOUT_LAYER;
+	if (!isLayerName(layer)) {
+		throw new Error(
+			`Layout theme layer '${layer}' is not a cascade layer name; give identifiers joined by dots, such as 'schema-engine' or 'vendor.schema-engine'.`,
+		);
+	}
 	const grid = resolveGridTheme(options?.grid);
 	const appearance = compileAppearance(options?.appearance, compiler, options?.tokens);
 	const id = hashThemeId(
@@ -164,9 +198,11 @@ export function createLayoutTheme<const TAppearance extends readonly AnyAxisRegi
 			grid: canonicalGridTheme(grid),
 			appearance: canonicalAppearance(appearance),
 			tokens: canonicalTokenOverrides(appearance),
+			...(layer === DEFAULT_LAYOUT_LAYER ? {} : { layer }),
 		}),
 	);
-	const css = [getGridThemeCss(grid, id), getAppearanceCss(appearance, id)].filter(Boolean).join('\n');
+	const rules = [getGridThemeCss(grid, id), getAppearanceCss(appearance, id)].filter(Boolean).join('\n');
+	const css = `@layer ${layer}{\n${rules}\n}`;
 	const theme = { id, grid, axes: appearance.axes, appearance: appearance.registry, css };
 	Object.defineProperty(theme, LAYOUT_THEME_BRAND, { value: true, enumerable: false });
 	Object.freeze(theme);

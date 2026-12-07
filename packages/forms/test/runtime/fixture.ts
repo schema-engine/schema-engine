@@ -106,6 +106,7 @@ const probes = (id: string) => [
 			'step_enter',
 			'form_mount',
 			'form_change',
+			'form_reset',
 			'form_submit',
 			'form_submit_start',
 			'form_submit_success',

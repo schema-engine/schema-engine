@@ -31,15 +31,21 @@ export const engine = createRadiantFormEngine({
 
 A form with a `phone-input` element and no registration fails validation with the unknown element error. The country picker shows the ISO code of the selected country, and each option lists the country's name, ISO code and calling code, which the search matches.
 
+## The region
+
+The widget reads `defaultCountry` as a region code in the style of `libphonenumber-js` (ISO 3166-1 alpha-2, such as `'DE'`) and starts on that region, `'US'` when it is missing. `international: true` shows the number in international format, with the calling code, instead of the region's national format; the value is the E.164 number either way, as every `phone-input` refuses a national number such as `030 1234567`. Forms does not check `defaultCountry`, which is an open string, and holds no region list. A form builder that offers a choice of regions takes the list from `libphonenumber-js`: `getCountries()` returns the codes and `getCountryCallingCode(code)` the calling code of each.
+
 ## The validation rule
 
-The core `phone` rule checks E.164 syntax, so `+9991234567` passes it. The copy adds a rule of the same `$type` that checks a complete, assigned number with `libphonenumber-js`, and makes it the default rule of every `phone-input`. Registered on an engine, it replaces the core rule for every element of that engine, so an explicit `{ $type: 'phone' }` rule on an `input` is checked with it too.
+The core `phone` rule checks E.164 syntax, ignoring spaces, dashes, dots and brackets, so `+9991234567` and `+999 123 4567` pass it, and it is already the default rule of every `phone-input`, so an engine without this copy still refuses a value that is not E.164. The copy adds a rule of the same `$type` that checks a complete, assigned number with `libphonenumber-js`, and keeps it the default rule of every `phone-input`. Registered on an engine, it replaces the core rule for every element of that engine, so a `phone-input` runs this rule alone, and an explicit `{ $type: 'phone' }` rule on an `input` is checked with it too.
 
-| The engine is built with                    | A `phone` rule on any element checks                          |
-| ------------------------------------------- | ------------------------------------------------------------- |
-| `schemaFormRegistrations` only              | E.164 syntax                                                  |
-| `PhoneInputElementRegistration`             | a complete number, and `phone-input` gets the rule by default |
-| `createPhoneValidationRegistration()` alone | a complete number                                             |
+| The engine is built with                    | A `phone` rule on any element checks |
+| ------------------------------------------- | ------------------------------------ |
+| `schemaFormRegistrations` only              | E.164 syntax                         |
+| `PhoneInputElementRegistration`             | a complete number                    |
+| `createPhoneValidationRegistration()` alone | a complete number                    |
+
+Whichever it is, `phone-input` gets the `phone` rule by default, and an optional `phone-input` left empty passes.
 
 To keep the number check without the widget, on a client or a headless server, register the validation alone. It lives in `radiant-phone-number.ts`, which imports no component, so a server imports only that file:
 
@@ -51,7 +57,7 @@ import { createPhoneValidationRegistration } from './radiant-phone-number';
 export const engine = createFormEngine({ elements, validations: [createPhoneValidationRegistration()] });
 ```
 
-For a phone field with no library at all, use `{ $type: 'input', type: 'tel', rules: [{ $type: 'phone' }] }`.
+For a phone field with no library at all, use `{ $type: 'input', inputType: 'tel', rules: [{ $type: 'phone' }] }`.
 
 ## The source
 

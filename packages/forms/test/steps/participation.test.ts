@@ -15,7 +15,7 @@ import {
 const registry = createDefaultValidationRegistry();
 const element = (config: Record<string, unknown>) => markNormalizedElementConfig(config as unknown as ElementConfig);
 const input = (name: string, extra: Record<string, unknown> = {}) => element({ $type: 'input', name, ...extra });
-const when = (field: string, value: unknown, $type: 'show' | 'hide' | 'require') => ({
+const when = (field: string, value: string | boolean, $type: 'show' | 'hide' | 'require') => ({
 	field,
 	operator: 'equals' as const,
 	value,
@@ -113,6 +113,29 @@ describe('resolveParticipation', () => {
 		expect(hidden.excluded).toEqual(['detail', 'followUp']);
 		const shown = resolveParticipation(steps, { kind: 'business', detail: 'yes', followUp: '' });
 		expect(shown.excluded).toEqual([]);
+	});
+
+	test('a group whose only field is hidden is empty for a later constraint', () => {
+		const steps: ValidationStep[] = [
+			{
+				id: 'only',
+				elements: [
+					input('flag'),
+					markNormalizedElementConfig(
+						{
+							$type: 'fieldSet',
+							name: 'address',
+							elements: [{ $type: 'input', name: 'street', constraints: [when('flag', 'yes', 'show')] }],
+						} as unknown as ElementConfig,
+						'object',
+					),
+					input('fallback', { constraints: [{ field: 'address', operator: 'is_empty', $type: 'show' }] }),
+				],
+			},
+		];
+
+		const participation = resolveParticipation(steps, { flag: 'no', address: { street: '1 Main' }, fallback: '' });
+		expect(participation.excluded).toEqual(['address.street']);
 	});
 
 	test('a constraint reads the raw value of a field not yet resolved', () => {

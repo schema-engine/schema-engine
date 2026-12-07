@@ -5,12 +5,14 @@ import { FormValidationError, getRenderableSteps } from '@/lib/validate-form';
 import { isNormalizedFormConfig, isNormalizedElementConfig } from '@/lib/normalized-form-config';
 import { defineFormRecipe } from '@/recipes/define-form-recipe';
 import { defineRecipeSpec } from '@/recipes/define-recipe-spec';
-import { sidebarWizardSpec } from '@/recipes/built-in-specs';
+import { cardSpec, sidebarWizardSpec, wizardSpec } from '@/recipes/built-in-specs';
 import { defineInput } from '@/types';
 import { ElementGridConfigSchema } from '@schema-engine/layout';
 import { elementChildrenSchema } from '@/lib/element-children';
 import { logger } from '@/lib/logger';
 import { anyValue } from '../lib/any-value';
+import { FieldSetContract, InputElementContract } from '@/default-elements';
+import { collectStartValues, createFormRuntime } from '@/runtime';
 
 const cardRecipe = defineFormRecipe(
 	defineRecipeSpec({
@@ -376,31 +378,32 @@ describe('validateFormConfig', () => {
 		).toThrow(FormValidationError);
 	});
 
-	test('rejects single-step recipe on multi-step form', () => {
+	test('accepts a single-step recipe on a multi-step form', () => {
 		const engine = createEngine();
 
-		expect(() =>
-			engine.validateForm({
-				id: 'bad',
-				view: { $type: 'card' },
-				steps: [
-					{ id: 'one', title: 'One', elements: [] },
-					{ id: 'two', title: 'Two', elements: [] },
-				],
-			}),
-		).toThrow(/single-step/i);
+		const form = engine.validateForm({
+			id: 'one-page',
+			view: { $type: 'card' },
+			steps: [
+				{ id: 'one', title: 'One', elements: [] },
+				{ id: 'two', title: 'Two', elements: [] },
+			],
+		});
+
+		expect(form.view).toMatchObject({ $type: 'card' });
+		expect(form.steps).toHaveLength(2);
 	});
 
-	test('rejects wizard recipe on single-step form', () => {
+	test('accepts a wizard recipe on a one-step form', () => {
 		const engine = createEngine();
 
-		expect(() =>
-			engine.validateForm({
-				id: 'bad',
-				view: { $type: 'wizard' },
-				steps: [{ id: 'one', title: 'One', elements: [] }],
-			}),
-		).toThrow(/wizard/i);
+		const form = engine.validateForm({
+			id: 'short-wizard',
+			view: { $type: 'wizard' },
+			steps: [{ id: 'one', title: 'One', elements: [] }],
+		});
+
+		expect(form.view).toMatchObject({ $type: 'wizard' });
 	});
 
 	test('rejects extra view keys for the recipe schema', () => {
@@ -454,6 +457,26 @@ describe('validateFormConfig', () => {
 		).not.toThrow();
 	});
 
+	test('the wizard keeps the shell of a card view it replaces, appearance included', () => {
+		const engine = createFormEngine({
+			recipes: [
+				defineFormRecipe(cardSpec, { shell: null, slots: {} }),
+				defineFormRecipe(wizardSpec, { slots: {} }),
+			],
+		});
+		const shell = { appearance: { size: 'compact', surface: 'flat' } };
+		const steps = [
+			{ id: 'one', title: 'One', elements: [] },
+			{ id: 'two', title: 'Two', elements: [] },
+		];
+
+		const card = engine.validateForm({ id: 'switch', view: { $type: 'card', shell }, steps });
+		const wizard = engine.validateForm({ id: 'switch', view: { $type: 'wizard', shell }, steps });
+
+		expect(card.view).toMatchObject({ shell });
+		expect(wizard.view).toMatchObject({ $type: 'wizard', shell });
+	});
+
 	test('describeRecipe emits viewSchema from the recipe schema', () => {
 		const engine = createEngine();
 		const descriptor = engine.describeRecipe('card');
@@ -472,7 +495,7 @@ describe('validateFormConfig', () => {
 		});
 	});
 
-	test('flattens every step when the form has no view', () => {
+	test('paints only the current step when the form has no view, as a wizard does', () => {
 		const config = {
 			id: 'headless-wizard',
 			steps: [
@@ -481,8 +504,26 @@ describe('validateFormConfig', () => {
 			],
 		};
 
-		expect(getRenderableSteps(config, 'one').map((step) => step.id)).toEqual(['one', 'two']);
-		expect(getRenderableSteps({ ...config, view: { $type: 'wizard' } }, 'two').map((step) => step.id)).toEqual([
+		expect(getRenderableSteps(config, 'two', undefined).map((step) => step.id)).toEqual(['two']);
+		expect(
+			getRenderableSteps({ ...config, view: { $type: 'wizard' } }, 'two', { kind: 'wizard' }).map(
+				(step) => step.id,
+			),
+		).toEqual(['two']);
+	});
+
+	test('a single-step view paints every step on one page', () => {
+		const config = {
+			id: 'one-page',
+			view: { $type: 'card' },
+			steps: [
+				{ id: 'one', title: 'One', elements: [] },
+				{ id: 'two', title: 'Two', elements: [] },
+			],
+		};
+
+		expect(getRenderableSteps(config, 'one', { kind: 'single-step' }).map((step) => step.id)).toEqual([
+			'one',
 			'two',
 		]);
 	});
@@ -625,12 +666,78 @@ describe('validateFormConfig', () => {
 		expect(!result.success && result.issues).toMatchObject([
 			{
 				path: ['steps', 0, 'elements', 0, 'rules', 0, 'value'],
-				message: expect.stringContaining('Must be a valid regular expression'),
+				message: expect.stringContaining('Must be a regular expression in Unicode mode'),
 			},
 		]);
 	});
 
-	test.each(['__root__', '__proto__', 'constructor', 'address.__private', 'prototype'])(
+	test.each(['value', 'dependsOn', 'dependsOn.email', 'value.start'])(
+		'rejects an async rule whose extraPayload names %s, a part of the payload the rule sends',
+		(key) => {
+			const field = defineInput({
+				value: anyValue,
+				$type: 'input',
+				schema: z.looseObject({ $type: z.literal('input'), name: z.string() }),
+				metadata: { name: 'Input', category: 'input' },
+				render: () => null,
+			});
+			const engine = createFormEngine({ elements: [field] });
+
+			const result = engine.safeValidateForm({
+				id: 'async-payload',
+				steps: [
+					{
+						id: 'main',
+						title: 'Main',
+						elements: [
+							{
+								$type: 'input',
+								id: 'handle',
+								name: 'handle',
+								rules: [
+									{ $type: 'async', url: '/check', extraPayload: { [key]: 'fixed', tenant: 'acme' } },
+								],
+							},
+						],
+					},
+				],
+			});
+
+			expect(result.success).toBe(false);
+			expect(!result.success && result.issues).toMatchObject([
+				{ path: ['steps', 0, 'elements', 0, 'rules', 0, 'extraPayload', key] },
+			]);
+		},
+	);
+
+	test('accepts an async rule whose extraPayload keys only start like value or dependsOn', () => {
+		const field = defineInput({
+			value: anyValue,
+			$type: 'input',
+			schema: z.looseObject({ $type: z.literal('input'), name: z.string() }),
+			metadata: { name: 'Input', category: 'input' },
+			render: () => null,
+		});
+		const engine = createFormEngine({ elements: [field] });
+		const extraPayload = { values: 1, valueType: 'text', dependsOnField: 'x', 'valueish.a': 2 };
+
+		const result = engine.safeValidateForm({
+			id: 'async-payload',
+			steps: [
+				{
+					id: 'main',
+					title: 'Main',
+					elements: [
+						{ $type: 'input', name: 'handle', rules: [{ $type: 'async', url: '/check', extraPayload }] },
+					],
+				},
+			],
+		});
+
+		expect(result.success).toBe(true);
+	});
+
+	test.each(['__root__', '__proto__', 'constructor', 'address.__private', 'prototype', 'line.0', '12', 'a.007.b'])(
 		'rejects the reserved field name %s',
 		(name) => {
 			const field = defineInput({
@@ -650,6 +757,33 @@ describe('validateFormConfig', () => {
 			).toThrow(/elements\[0\] \(a\)\.name: Field name '.*' uses the reserved segment/);
 		},
 	);
+
+	test('accepts a name segment that holds digits without being all digits', () => {
+		const field = defineInput({
+			value: anyValue,
+			$type: 'field',
+			schema: z.looseObject({ $type: z.literal('field'), id: z.string(), name: z.string() }),
+			metadata: { name: 'Field', category: 'input' },
+			render: () => null,
+		});
+		const engine = createFormEngine({ elements: [field] });
+
+		expect(() =>
+			engine.validateForm({
+				id: 'digits',
+				steps: [
+					{
+						id: 'main',
+						title: 'Main',
+						elements: [
+							{ $type: 'field', id: 'a', name: '2fa' },
+							{ $type: 'field', id: 'b', name: 'line.0b' },
+						],
+					},
+				],
+			}),
+		).not.toThrow();
+	});
 
 	test('rejects a reserved name that a registration produces rather than the author wrote', () => {
 		const field = defineInput({
@@ -970,5 +1104,36 @@ describe('validateFormConfig', () => {
 				],
 			}),
 		).toThrow(/must implement Standard Schema/i);
+	});
+});
+
+describe('an own __proto__ key of a JSON config', () => {
+	const engine = createFormEngine({
+		elements: [
+			{ ...InputElementContract, render: () => null },
+			{ ...FieldSetContract, render: () => null },
+		],
+	});
+	const json =
+		'{"id":"f","steps":[{"id":"m","title":"M","elements":[{"$type":"fieldSet","name":"g","defaultValue":{"__proto__":{"polluted":"yes"},"a":"x","rows":[{"__proto__":{"b":1}}]},"elements":[{"$type":"input","name":"a"}]}]}]}';
+
+	test('stays a key of the normalized config and never becomes a prototype', () => {
+		const config = engine.validateForm(JSON.parse(json) as unknown);
+		const defaultValue = (config.steps[0]!.elements[0] as unknown as { defaultValue: { rows: object[] } })
+			.defaultValue;
+
+		expect(Object.getPrototypeOf(defaultValue)).toBe(Object.prototype);
+		expect(Object.hasOwn(defaultValue, '__proto__')).toBe(true);
+		expect(Object.getPrototypeOf(defaultValue.rows[0])).toBe(Object.prototype);
+		expect(Object.hasOwn(defaultValue.rows[0]!, '__proto__')).toBe(true);
+		expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+	});
+
+	test('is not a value the form starts with, and the rest of the default is', () => {
+		const config = engine.validateForm(JSON.parse(json) as unknown);
+		const runtime = createFormRuntime({ engine, config, host: { focus: vi.fn() } });
+
+		expect(collectStartValues(engine, config)).toEqual({ g: { a: 'x', rows: [{}] } });
+		expect(runtime.container.getValue('g')).toEqual({ a: 'x', rows: [{}] });
 	});
 });

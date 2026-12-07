@@ -1,7 +1,7 @@
 {
 	"name": "@schema-engine/forms-radiant",
 	"type": "module",
-	"version": "0.7.0",
+	"version": "0.8.0",
 	"description": "The Radiant renderer for Schema Engine forms, with 18 ready elements built on Radiant UI",
 	"keywords": [
 		"schema-engine",
@@ -54,7 +54,8 @@
 	"style": "dist/index.css",
 	"files": [
 		"/dist/*",
-		"/skill"
+		"/skill",
+		"/CHANGELOG.md"
 	],
 	"scripts": {
 		"build:lib": "pnpm clean && pnpm build:files && pnpm build:types",
@@ -71,7 +72,7 @@
 	"peerDependencies": {
 		"@ecopages/jsx": ">=0.15.2",
 		"@ecopages/radiant": ">=0.15.2",
-		"@ecopages/radiant-ui": ">=0.8.2",
+		"@ecopages/radiant-ui": ">=0.8.3",
 		"@ecopages/signals": ">=0.15.2",
 		"@schema-engine/forms": "workspace:^",
 		"@schema-engine/layout": "workspace:^",
@@ -85,7 +86,7 @@
 		"@babel/plugin-transform-class-properties": "^7.28.0",
 		"@ecopages/jsx": "0.15.2",
 		"@ecopages/radiant": "0.15.2",
-		"@ecopages/radiant-ui": "0.8.2",
+		"@ecopages/radiant-ui": "0.8.3",
 		"@ecopages/signals": "0.15.2",
 		"@ecopages/storybook-radiant-vite": "0.2.5",
 		"@ecopages/vite-plugin-radiant": "0.2.5",
@@ -105,7 +106,7 @@
 		"@vitest/browser-playwright": "catalog:",
 		"esbuild": "^0.27.0",
 		"nitro": "^3.0.260311-beta",
-		"playwright": "^1.61.1",
+		"playwright": "^1.65.2",
 		"storybook": "^10.6.9",
 		"typescript": "catalog:",
 		"vite": "^8.0.0",

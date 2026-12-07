@@ -2,7 +2,15 @@ import { expectTypeOf } from 'vitest';
 import { ActionDispatcher } from '../src/dispatcher';
 import { parseActions } from '../src/parse-actions';
 import { createRegistry } from '@schema-engine/registry';
-import type { ActionConfigBase, ActionRegistration, ParsedAction, ParsedActionSequence } from '../src/types';
+import type {
+	ActionConfigBase,
+	ActionConfigInput,
+	ActionRegistration,
+	ParsedAction,
+	ParsedActionSequence,
+	TriggerInput,
+	TriggerItem,
+} from '../src/types';
 
 const registry = createRegistry('Action', [] as ActionRegistration[]);
 const dispatcher = new ActionDispatcher(registry);
@@ -22,3 +30,23 @@ if (result.success) {
 	dispatcher.hasMatching(result.data, 'submit');
 	expectTypeOf(result.data[0]).toExtend<ParsedAction | readonly ParsedAction[] | undefined>();
 }
+
+// a parsed entry holds items only; what an author writes is a name or an item
+expectTypeOf<ActionConfigBase['triggers']>().toEqualTypeOf<readonly TriggerItem[] | undefined>();
+expectTypeOf<ActionConfigInput['triggers']>().toEqualTypeOf<readonly TriggerInput[] | undefined>();
+expectTypeOf<'submit'>().toExtend<TriggerInput>();
+expectTypeOf<{ trigger: 'submit' }>().toExtend<TriggerInput>();
+// @ts-expect-error a parsed entry does not hold a bare name
+const bare: ActionConfigBase = { id: 'a', $type: 'post', triggers: ['submit'] };
+void bare;
+
+// a lane is a string, and accept sees the item that matched
+void dispatcher.dispatch({
+	actions: [],
+	trigger: 'submit',
+	context: {},
+	lane: 'email',
+	accept: (item) => item.trigger === 'submit',
+});
+// @ts-expect-error a lane key is a string
+void dispatcher.dispatch({ actions: [], trigger: 'submit', context: {}, lane: 1 });

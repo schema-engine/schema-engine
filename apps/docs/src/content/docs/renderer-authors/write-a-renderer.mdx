@@ -10,11 +10,11 @@ An app draws a form with [Forms React](/docs/forms-react/overview) or [Forms Rad
 
 A renderer is small because the engine owns the rules. `createFormRuntime` builds one **form runtime** for each form you draw. The runtime builds the form's [state container](/docs/renderer-authors/state-container) and owns what is around it, so React and Radiant share one lifecycle instead of two copies.
 
-| Owner     | Owns                                                                                                                                                                                |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Container | The values, the state of each field, validation, which fields and steps take part, the captured submission and `reset()`.                                                           |
-| Runtime   | The submission, the one lock, `form_mount` and `form_change`, every action dispatch, the wizard's steps and navigation, and submit as Next.                                         |
-| Renderer  | The elements, their context, the focus, `sync`, the native submit and its events. It hands the ones the runtime needs to it as the [host](/docs/renderer-authors/runtime#the-host). |
+| Owner     | Owns                                                                                                                                                                                                                                                                                             |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Container | The values, the state of each field, validation, which fields and steps take part, the captured submission and `reset()`.                                                                                                                                                                        |
+| Runtime   | The submission, the one lock, the lifecycle triggers (`form_mount`, `form_unmount`, `form_change`, `form_reset`, `form_submit_invalid` and `step_invalid`), the field triggers (`field_focus` and `field_commit`), every action dispatch, the wizard's steps and navigation, and submit as Next. |
+| Renderer  | The elements, their context, the focus, `sync`, the native submit and its events. It hands the ones the runtime needs to it as the [host](/docs/renderer-authors/runtime#the-host).                                                                                                              |
 
 ## An engine to draw with
 
@@ -55,11 +55,11 @@ A recipe written by hand states its `schema` and `slots` and may leave out `slot
 
 ## A renderer in one file
 
-This renderer draws a text field for each element of the first step, the issue of each field and a submit button, in the DOM. It does five things, and every renderer does the same five:
+This renderer draws a text field for each named element of the first step, the issue of each field and a submit button, in the DOM. It does five things, and every renderer does the same five:
 
 1. **Create the runtime** with the engine, the config and a `host`. The host is the part only the renderer can do: here, focusing the first control with an error.
 2. **Draw the elements** from `config.steps`. A real renderer looks each `$type` up in the engine and calls its `render`.
-3. **Forward what the user does** to the container: `setValue(path, value)` when a control changes and `blur(path)` when it loses focus.
+3. **Forward what the user does** to the container: `setValue(path, value)` when a control changes, `focus(path, { source: 'user' })` when focus enters a field (`'program'` when the renderer moved focus itself, as it does to the first invalid field) and `blur(path)` when it leaves it, but not when the window loses focus. A field with several controls reports one of each per visit.
 4. **Show what the container reports.** `getSnapshot()` holds the errors, `subscribe` says when they change, and `issueText` turns an issue into the words of the form's formatter.
 5. **Submit and mount.** A submit event calls `runtime.submit()`, and `runtime.mount()` starts the lifecycle. The function it returns is the cleanup.
 
@@ -73,7 +73,7 @@ import {
 import { issueText } from '@schema-engine/forms/state-container';
 
 /**
- * Draws the first step of a form into `root`: a text field and an error for each element, and a submit button.
+ * Draws the first step of a form into `root`: a text field and an error for each named element, and a submit button.
  *
  * @returns Stops the form: the runtime revokes any command in flight, and the markup is removed.
  *
@@ -91,28 +91,52 @@ export function renderForm(
 	const form = document.createElement('form');
 	form.noValidate = true;
 
+	/**
+	 * Whether a `blur` is the window or tab losing focus, which is no leave: focus goes to no element, and the control
+	 * is still the active element.
+	 */
+	const windowBlur = (event: FocusEvent) => event.relatedTarget === null && document.activeElement === event.target;
+
+	let moving = false;
+	/** @remarks `focus` fires before `focus()` returns, so the flag is up for the listener. */
+	const moveFocus = (control: HTMLElement | null | undefined) => {
+		moving = true;
+		try {
+			control?.focus();
+		} finally {
+			moving = false;
+		}
+	};
+
 	const runtime = createFormRuntime({
 		engine,
 		config,
 		onSubmit,
 		host: {
 			focus: (paths) =>
-				form.querySelector<HTMLElement>(paths.map((path) => `[name="${CSS.escape(path)}"]`).join(','))?.focus(),
+				moveFocus(
+					form.querySelector<HTMLElement>(paths.map((path) => `[name="${CSS.escape(path)}"]`).join(',')),
+				),
 		},
 	});
 	const { container } = runtime;
 	const errors = new Map<string, HTMLElement>();
 
 	for (const element of config.steps[0]?.elements ?? []) {
+		const { name } = element;
+		if (!name) continue;
 		const label = document.createElement('label');
 		const control = document.createElement('input');
-		control.name = element.name;
-		control.addEventListener('input', () => container.setValue(element.name, control.value));
-		control.addEventListener('blur', () => container.blur(element.name));
+		control.name = name;
+		control.addEventListener('input', () => container.setValue(name, control.value));
+		control.addEventListener('focus', () => container.focus(name, { source: moving ? 'program' : 'user' }));
+		control.addEventListener('blur', (event) => {
+			if (!windowBlur(event)) container.blur(name);
+		});
 		const error = document.createElement('p');
 		error.role = 'alert';
-		errors.set(element.name, error);
-		label.append(element.label ?? element.name, control);
+		errors.set(name, error);
+		label.append(element.label ?? name, control);
 		form.append(label, error);
 	}
 
@@ -177,6 +201,7 @@ The example leaves out what a real renderer needs, and each part has a page of i
 
 - **Commands and steps.** `next()`, `back()`, `goTo(id)`, the outcome each returns and the step state a progress bar reads: [Form runtime](/docs/renderer-authors/runtime).
 - **The whole container.** Field state, field arrays with stable row ids, warnings, validity and the server's snapshot to hydrate from: [State container](/docs/renderer-authors/state-container).
+- **Field visits.** One `focus` and one `blur` per field, not per control, with no leave on a window focus loss or a press of the field's label, and a `blur` when a field unmounts while the container still has its visit: [Form runtime](/docs/renderer-authors/runtime#create-a-runtime). The example ignores a window focus loss, but a press of its label still ends the visit.
 - **What the browser says.** A control's `validity`, reported with `reportNative` so a number input that holds `1e` is not read as empty: [Native validity](/docs/renderer-authors/native-validity).
 - **Proof.** `formStateContainerConformance` runs the contract against a container of your own, as [State container](/docs/renderer-authors/state-container#test-a-container) shows.
 

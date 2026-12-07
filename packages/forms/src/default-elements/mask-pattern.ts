@@ -1,3 +1,6 @@
+import type { MaskDefinitionReason, MaskPatternProblemParams } from '../lib/validate-form/issues.js';
+import { configRegExp } from '../lib/config-regexp.js';
+
 const RESERVED = ['\\', '[', ']', '{', '}'];
 const BUILT_IN_SLOTS = ['0', 'a', '*'];
 const LINE_BREAKS = ['\n', '\r'];
@@ -17,10 +20,16 @@ const LINE_BREAKS = ['\n', '\r'];
  * A mask whose only would-be slots are `definitions` keys that `maskDefinitionProblem` rejects (an astral key) is
  * not reported as slotless: the rejected key is the root cause and is reported on its own entry.
  */
-export function maskPatternProblem(mask: string, definitions: Record<string, string>): string | undefined {
+export function maskPatternProblem(
+	mask: string,
+	definitions: Record<string, string>,
+): (MaskPatternProblemParams & { message: string }) | undefined {
 	const characters = Array.from(mask);
 	if (characters.some((char) => LINE_BREAKS.includes(char))) {
-		return 'has a line break, which a single-line input cannot hold, so it cannot be a separator';
+		return {
+			reason: 'line-break',
+			message: 'has a line break, which a single-line input cannot hold, so it cannot be a separator',
+		};
 	}
 	let hasSlot = false;
 	let hasRejectedSlot = false;
@@ -28,29 +37,91 @@ export function maskPatternProblem(mask: string, definitions: Record<string, str
 		const char = characters[index]!;
 
 		if (char === '\\') {
-			if (index === characters.length - 1) return 'ends with "\\", which escapes nothing';
+			if (index === characters.length - 1) {
+				return { reason: 'trailing-escape', message: 'ends with "\\", which escapes nothing' };
+			}
 			index += 1;
 			continue;
 		}
 		if (RESERVED.includes(char)) {
-			return `has "${char}", which a fixed-width mask does not use: fixed text and optional sections are not supported, so escape it with "\\${char}" to show it as a separator`;
+			return {
+				reason: 'reserved-character',
+				character: char,
+				message: `has "${char}", which a fixed-width mask does not use: fixed text and optional sections are not supported, so escape it with "\\${char}" to show it as a separator`,
+			};
 		}
 		hasSlot ||= BUILT_IN_SLOTS.includes(char) || (char.length === 1 && Object.hasOwn(definitions, char));
 		hasRejectedSlot ||= char.length !== 1 && Object.hasOwn(definitions, char);
 	}
 
-	return hasSlot || hasRejectedSlot ? undefined : 'must contain at least one slot';
+	return hasSlot || hasRejectedSlot ? undefined : { reason: 'no-slot', message: 'must contain at least one slot' };
 }
 
-/** What is wrong with one `definitions` entry of a `masked-input`, or `undefined`. */
-export function maskDefinitionProblem(key: string, source: string): string | undefined {
-	if (Array.from(key).length !== 1) return `definition "${key}" is not a single character`;
-	if (key.length !== 1) return `definition "${key}" must be a character in the Basic Multilingual Plane`;
-	if (RESERVED.includes(key)) return `definition "${key}" is a character the pattern grammar reserves`;
+/**
+ * What is wrong with one `definitions` entry of a `masked-input`, or `undefined`.
+ *
+ * @remarks A source must compile as a Unicode-mode regular expression ({@link configRegExp}), the way
+ * {@link fitsMask} reads it.
+ */
+export function maskDefinitionProblem(
+	key: string,
+	source: string,
+): { reason: MaskDefinitionReason; message: string } | undefined {
+	if (Array.from(key).length !== 1) {
+		return { reason: 'not-one-character', message: `definition "${key}" is not a single character` };
+	}
+	if (key.length !== 1) {
+		return { reason: 'astral', message: `definition "${key}" must be a character in the Basic Multilingual Plane` };
+	}
+	if (RESERVED.includes(key)) {
+		return { reason: 'reserved', message: `definition "${key}" is a character the pattern grammar reserves` };
+	}
 	try {
-		new RegExp(source);
+		configRegExp(source);
 	} catch {
-		return `definition "${key}" is not a regular expression`;
+		return {
+			reason: 'not-regex',
+			message: `definition "${key}" is not a regular expression in Unicode mode (the u flag)`,
+		};
 	}
 	return undefined;
+}
+
+const BUILT_IN_SLOT_TESTS: Readonly<Record<string, RegExp>> = { '0': /\d/, a: /\p{L}/u, '*': /[^]/u };
+
+/**
+ * Whether a `masked-input` value is complete: every slot of `mask` holds a character that fits it, and, unless
+ * `unmask`, every separator stands in its place.
+ *
+ * @remarks
+ * The value is what the control writes: the display, or with `unmask` the slot characters alone. `0` is a digit, `a` a
+ * letter, `*` any character and a `definitions` key its regular expression, read in Unicode mode, as the masked input reads them. Characters
+ * are counted whole, so an astral character fills one slot.
+ */
+export function fitsMask(
+	value: string,
+	{
+		mask,
+		definitions = {},
+		unmask = false,
+	}: { mask: string; definitions?: Record<string, string>; unmask?: boolean },
+): boolean {
+	const pattern: (string | RegExp)[] = [];
+	const characters = Array.from(mask);
+	for (let index = 0; index < characters.length; index += 1) {
+		const char = characters[index]!;
+		if (char === '\\' && index + 1 < characters.length) {
+			index += 1;
+			pattern.push(characters[index]!);
+			continue;
+		}
+		const source = char.length === 1 && Object.hasOwn(definitions, char) ? definitions[char] : undefined;
+		pattern.push(source === undefined ? (BUILT_IN_SLOT_TESTS[char] ?? char) : configRegExp(source));
+	}
+	const expected = unmask ? pattern.filter((token) => token instanceof RegExp) : pattern;
+	const given = Array.from(value);
+	return (
+		given.length === expected.length &&
+		expected.every((token, index) => (token instanceof RegExp ? token.test(given[index]!) : token === given[index]))
+	);
 }

@@ -187,7 +187,7 @@ describe('one pass: every issue of a form is reported together', () => {
 		if (result.success) return;
 		expect(result.issues.map(({ code, path }) => ({ code, path: path.join('.') }))).toEqual([
 			{ code: 'registry/missing-type', path: 'steps.0.elements.0.$type' },
-			{ code: undefined, path: 'steps.0.elements.1.name' },
+			{ code: 'forms/reserved-segment', path: 'steps.0.elements.1.name' },
 		]);
 	});
 });
@@ -267,6 +267,8 @@ describe('one pass: children a schema adds to an element that holds none', () =>
 			{
 				path: ['steps', 0, 'elements', 0, 'elements'],
 				message: `Element 'sneaky' declares no child path, so it cannot hold elements.`,
+				code: 'forms/no-child-path',
+				params: { type: 'sneaky' },
 			},
 		]);
 	});

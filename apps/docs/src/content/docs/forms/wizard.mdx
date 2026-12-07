@@ -6,7 +6,7 @@ order: 9
 
 # Wizard
 
-A form with more than one step is a wizard. The config decides everything about it: the steps and their order, which steps are skipped and how freely a visitor jumps between them. A view recipe draws the controls (Previous, Next and the submit button). The [Registration wizard](/docs/examples/registration-wizard) example has the files of both renderers; this page covers the config, and how to read and move the wizard from a component of your own.
+A form with more than one step is a wizard, unless its view is a single-step recipe such as `card`, which shows every step on one page and submits them together. A wizard recipe also takes a form of one step. The config decides everything about a wizard: the steps and their order, which steps are skipped and how freely a visitor jumps between them. A view recipe draws the controls (Previous, Next and the submit button). The [Registration wizard](/docs/examples/registration-wizard) example has the files of both renderers; this page covers the config, and how to read and move the wizard from a component of your own.
 
 ## Define the steps
 
@@ -99,7 +99,7 @@ The config decides how the wizard behaves:
 - **The current step can become skipped**, for example after an action. The wizard then moves back to the nearest step before it that takes part, and never forward without validating.
 - **A server error on an earlier step moves the wizard there**, so it is never invisible. See [Server errors](/docs/forms/server-errors).
 
-Step triggers `step_leave`, `step_change` and `step_enter` fire when the current step changes. They cannot block a move: the validation of the step is the guard.
+Step triggers `step_leave`, `step_change` and `step_enter` fire when the current step changes. They cannot block a move: the validation of the step is the guard. When it refuses a move, `step_invalid` fires with the failing paths in `invalid`, an empty list when the check could not run.
 
 ## What a command returns
 
@@ -235,7 +235,7 @@ The same controller gives the element `submission`, a signal over the form's [su
 
 ## Reset
 
-`useFormContext().reset`, an action's `form.reset`, a native reset button and `FormController.container.reset()` all return the form to its first step with an idle submission and no step trigger fired.
+`useFormContext().reset`, an action's `form.reset`, a native reset button and `FormController.container.reset()` all return the form to its first step with an idle submission. They fire `form_reset` once and no step trigger.
 
 ## Where to go next
 

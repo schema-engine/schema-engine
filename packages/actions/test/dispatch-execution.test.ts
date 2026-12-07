@@ -59,7 +59,7 @@ describe('ActionDispatcher', () => {
 			const actions: TestActionConfig[] = [{ id: 'action-1', $type: 'test-action', name: 'First Action' }];
 
 			const results = await executor.dispatch({
-				actions: parsed(actions),
+				actions: parsed(registry, actions),
 				trigger: 'submit',
 				context: createContext(),
 			});
@@ -92,7 +92,11 @@ describe('ActionDispatcher', () => {
 				{ id: 'action-3', $type: 'log-action', name: 'third' },
 			];
 
-			await executor.dispatch({ actions: parsed(actions), trigger: 'submit', context: createContext() });
+			await executor.dispatch({
+				actions: parsed(registry, actions),
+				trigger: 'submit',
+				context: createContext(),
+			});
 
 			expect(executionLog).toEqual(['first', 'second', 'third']);
 		});
@@ -147,7 +151,11 @@ describe('ActionDispatcher', () => {
 				{ id: 'action-2', $type: 'action-b', name: 'second' },
 			];
 
-			await executor.dispatch({ actions: parsed(actions), trigger: 'submit', context: createContext() });
+			await executor.dispatch({
+				actions: parsed(registry, actions),
+				trigger: 'submit',
+				context: createContext(),
+			});
 
 			expect(executionLog).toEqual(['c', 'a', 'b']);
 		});
@@ -182,7 +190,7 @@ describe('ActionDispatcher', () => {
 			};
 
 			await executor.dispatch({
-				actions: parsed([{ id: 'action-1', $type: 'context-test', name: 'test' }]),
+				actions: parsed(registry, [{ id: 'action-1', $type: 'context-test', name: 'test' }]),
 				trigger: 'submit',
 				context: testContext,
 			});
@@ -220,9 +228,13 @@ describe('ActionDispatcher', () => {
 				value: { nested: 'data' },
 			};
 
-			await executor.dispatch({ actions: parsed([testConfig]), trigger: 'submit', context: createContext() });
+			await executor.dispatch({
+				actions: parsed(registry, [testConfig]),
+				trigger: 'submit',
+				context: createContext(),
+			});
 
-			expect(receivedConfig).toEqual(testConfig);
+			expect(receivedConfig).toEqual({ ...testConfig, triggers: [{ trigger: 'submit' }] });
 		});
 	});
 
@@ -244,7 +256,7 @@ describe('ActionDispatcher', () => {
 
 			const executor = new ActionDispatcher<TestContext, TestTrigger>(registry);
 			await executor.dispatch({
-				actions: parsed([{ id: 'action-1', $type: 'mount-action', name: 'test' }]),
+				actions: parsed(registry, [{ id: 'action-1', $type: 'mount-action', name: 'test' }]),
 				trigger: 'mount',
 				context: createContext(),
 			});
@@ -269,7 +281,7 @@ describe('ActionDispatcher', () => {
 
 			const executor = new ActionDispatcher<TestContext, TestTrigger>(registry);
 			await executor.dispatch({
-				actions: parsed([{ id: 'action-1', $type: 'mount-action', name: 'test' }]),
+				actions: parsed(registry, [{ id: 'action-1', $type: 'mount-action', name: 'test' }]),
 				trigger: 'submit',
 				context: createContext(),
 			});
@@ -295,7 +307,7 @@ describe('ActionDispatcher', () => {
 			const executor = new ActionDispatcher<TestContext, TestTrigger>(registry);
 
 			await executor.dispatch({
-				actions: parsed([
+				actions: parsed(registry, [
 					{
 						id: 'action-1',
 						$type: 'flexible-action',
@@ -311,7 +323,7 @@ describe('ActionDispatcher', () => {
 			executionLog = [];
 
 			await executor.dispatch({
-				actions: parsed([
+				actions: parsed(registry, [
 					{
 						id: 'action-1',
 						$type: 'flexible-action',
@@ -345,9 +357,9 @@ describe('ActionDispatcher', () => {
 			const action = { id: 'action-1', $type: 'multi-trigger', name: 'test' };
 			const context = createContext();
 
-			await executor.dispatch({ actions: parsed([action]), trigger: 'mount', context });
-			await executor.dispatch({ actions: parsed([action]), trigger: 'submit', context });
-			await executor.dispatch({ actions: parsed([action]), trigger: 'change', context });
+			await executor.dispatch({ actions: parsed(registry, [action]), trigger: 'mount', context });
+			await executor.dispatch({ actions: parsed(registry, [action]), trigger: 'submit', context });
+			await executor.dispatch({ actions: parsed(registry, [action]), trigger: 'change', context });
 
 			expect(executionLog).toEqual(['executed', 'executed', 'executed']);
 		});
@@ -371,7 +383,7 @@ describe('ActionDispatcher', () => {
 
 			const executor = new ActionDispatcher<TestContext, TestTrigger>(registry);
 			await executor.dispatch({
-				actions: parsed([{ id: 'action-1', $type: 'test-action', name: 'test', enabled: false }]),
+				actions: parsed(registry, [{ id: 'action-1', $type: 'test-action', name: 'test', enabled: false }]),
 				trigger: 'submit',
 				context: createContext(),
 			});
@@ -396,7 +408,7 @@ describe('ActionDispatcher', () => {
 
 			const executor = new ActionDispatcher<TestContext, TestTrigger>(registry);
 			await executor.dispatch({
-				actions: parsed([{ id: 'action-1', $type: 'test-action', name: 'test' }]),
+				actions: parsed(registry, [{ id: 'action-1', $type: 'test-action', name: 'test' }]),
 				trigger: 'submit',
 				context: createContext(),
 			});
@@ -421,7 +433,7 @@ describe('ActionDispatcher', () => {
 
 			const executor = new ActionDispatcher<TestContext, TestTrigger>(registry);
 			await executor.dispatch({
-				actions: parsed([{ id: 'action-1', $type: 'test-action', name: 'test', enabled: true }]),
+				actions: parsed(registry, [{ id: 'action-1', $type: 'test-action', name: 'test', enabled: true }]),
 				trigger: 'submit',
 				context: createContext(),
 			});
@@ -448,7 +460,7 @@ describe('ActionDispatcher', () => {
 
 			const executor = new ActionDispatcher<TestContext, TestTrigger>(registry);
 			const results = await executor.dispatch({
-				actions: parsed([{ id: 'action-1', $type: 'failing-action', name: 'test' }]),
+				actions: parsed(registry, [{ id: 'action-1', $type: 'failing-action', name: 'test' }]),
 				trigger: 'submit',
 				context: createContext(),
 			});
@@ -475,7 +487,7 @@ describe('ActionDispatcher', () => {
 
 			const executor = new ActionDispatcher<TestContext, TestTrigger>(registry);
 			const results = await executor.dispatch({
-				actions: parsed([{ id: 'action-1', $type: 'throwing-action', name: 'test' }]),
+				actions: parsed(registry, [{ id: 'action-1', $type: 'throwing-action', name: 'test' }]),
 				trigger: 'submit',
 				context: createContext(),
 			});
@@ -501,7 +513,7 @@ describe('ActionDispatcher', () => {
 
 			const executor = new ActionDispatcher<TestContext, TestTrigger>(registry);
 			const results = await executor.dispatch({
-				actions: parsed([{ id: 'action-1', $type: 'throwing-string', name: 'test' }]),
+				actions: parsed(registry, [{ id: 'action-1', $type: 'throwing-string', name: 'test' }]),
 				trigger: 'submit',
 				context: createContext(),
 			});
@@ -528,7 +540,7 @@ describe('ActionDispatcher', () => {
 
 			const executor = new ActionDispatcher<TestContext, TestTrigger>(registry);
 			const results = await executor.dispatch({
-				actions: parsed([
+				actions: parsed(registry, [
 					{ id: 'action-1', $type: 'mixed-action', name: 'success1' },
 					{ id: 'action-2', $type: 'mixed-action', name: 'fail' },
 					{ id: 'action-3', $type: 'mixed-action', name: 'success2' },
@@ -560,7 +572,7 @@ describe('ActionDispatcher', () => {
 
 			const executor = new ActionDispatcher<TestContext, TestTrigger>(registry);
 			const results = await executor.dispatch({
-				actions: parsed([
+				actions: parsed(registry, [
 					{ id: 'action-1', $type: 'stop-action', name: 'first' },
 					{ id: 'action-2', $type: 'stop-action', name: 'stop' },
 					{ id: 'action-3', $type: 'stop-action', name: 'never-reached' },
@@ -576,7 +588,7 @@ describe('ActionDispatcher', () => {
 		test('should handle unregistered action type', async () => {
 			const executor = new ActionDispatcher<TestContext, TestTrigger>(registry);
 			const results = await executor.dispatch({
-				actions: parsed([{ id: 'action-1', $type: 'non-existent', name: 'test' }]),
+				actions: parsed(registry, [{ id: 'action-1', $type: 'non-existent', name: 'test' }]),
 				trigger: 'submit',
 				context: createContext(),
 			});
@@ -605,7 +617,7 @@ describe('ActionDispatcher', () => {
 
 			const executor = new ActionDispatcher<TestContext, TestTrigger>(registry);
 			const results = await executor.dispatch({
-				actions: parsed([{ id: 'action-1', $type: 'message-action', name: 'test' }]),
+				actions: parsed(registry, [{ id: 'action-1', $type: 'message-action', name: 'test' }]),
 				trigger: 'submit',
 				context: createContext(),
 			});
@@ -630,7 +642,7 @@ describe('ActionDispatcher', () => {
 
 			const executor = new ActionDispatcher<TestContext, TestTrigger>(registry);
 			const results = await executor.dispatch({
-				actions: parsed([{ id: 'action-1', $type: 'data-action', name: 'test' }]),
+				actions: parsed(registry, [{ id: 'action-1', $type: 'data-action', name: 'test' }]),
 				trigger: 'submit',
 				context: createContext(),
 			});
@@ -655,7 +667,7 @@ describe('ActionDispatcher', () => {
 
 			const executor = new ActionDispatcher<TestContext, TestTrigger>(registry);
 			const results = await executor.dispatch({
-				actions: parsed([
+				actions: parsed(registry, [
 					{ id: 'action-1', $type: 'result-action', name: 'first' },
 					{ id: 'action-2', $type: 'result-action', name: 'second' },
 				]),
@@ -673,7 +685,7 @@ describe('ActionDispatcher', () => {
 		test('should handle empty actions array', async () => {
 			const executor = new ActionDispatcher<TestContext, TestTrigger>(registry);
 			const results = await executor.dispatch({
-				actions: parsed([]),
+				actions: parsed(registry, []),
 				trigger: 'submit',
 				context: createContext(),
 			});
@@ -698,7 +710,7 @@ describe('ActionDispatcher', () => {
 
 			const executor = new ActionDispatcher<TestContext, TestTrigger>(registry);
 			const results = await executor.dispatch({
-				actions: parsed([{ id: 'action-1', $type: 'mount-only', name: 'test' }]),
+				actions: parsed(registry, [{ id: 'action-1', $type: 'mount-only', name: 'test' }]),
 				trigger: 'submit',
 				context: createContext(),
 			});
@@ -723,7 +735,7 @@ describe('ActionDispatcher', () => {
 
 			const executor = new ActionDispatcher<TestContext, TestTrigger>(registry);
 			const results = await executor.dispatch({
-				actions: parsed([{ id: 'action-1', $type: 'no-triggers', name: 'test' }]),
+				actions: parsed(registry, [{ id: 'action-1', $type: 'no-triggers', name: 'test' }]),
 				trigger: 'submit',
 				context: createContext(),
 			});
@@ -748,7 +760,7 @@ describe('ActionDispatcher', () => {
 
 			const executor = new ActionDispatcher<TestContext, TestTrigger>(registry);
 			const results = await executor.dispatch({
-				actions: parsed([{ id: 'action-1', $type: 'empty-triggers', name: 'test', triggers: [] }]),
+				actions: parsed(registry, [{ id: 'action-1', $type: 'empty-triggers', name: 'test', triggers: [] }]),
 				trigger: 'submit',
 				context: createContext(),
 			});
@@ -777,7 +789,7 @@ describe('ActionDispatcher', () => {
 
 			const executor = new ActionDispatcher<TestContext, TestTrigger>(registry);
 			await executor.dispatch({
-				actions: parsed([
+				actions: parsed(registry, [
 					{ id: 'action-1', $type: 'delay-action', name: 'first' },
 					{ id: 'action-2', $type: 'delay-action', name: 'second' },
 				]),
@@ -810,7 +822,7 @@ describe('ActionDispatcher', () => {
 
 			const executor = new ActionDispatcher<TestContext, TestTrigger>(registry);
 			await executor.dispatch({
-				actions: parsed([
+				actions: parsed(registry, [
 					{ id: 'action-1', $type: 'sequential-action', name: 'first' },
 					{ id: 'action-2', $type: 'sequential-action', name: 'second' },
 					{ id: 'action-3', $type: 'sequential-action', name: 'third' },
@@ -842,7 +854,7 @@ describe('ActionDispatcher', () => {
 
 			const executor = new ActionDispatcher<TestContext, TestTrigger>(registry);
 			const results = await executor.dispatch({
-				actions: parsed([{ id: 'action-1', $type: 'sync-action', name: 'test' }]),
+				actions: parsed(registry, [{ id: 'action-1', $type: 'sync-action', name: 'test' }]),
 				trigger: 'submit',
 				context: createContext(),
 			});
@@ -871,7 +883,7 @@ describe('ActionDispatcher', () => {
 
 			const executor = new ActionDispatcher<TestContext, TestTrigger>(registry);
 			await executor.dispatch({
-				actions: parsed([
+				actions: parsed(registry, [
 					{ id: 'action-1', $type: 'complex-action', name: 'enabled-match' },
 					{ id: 'action-2', $type: 'complex-action', name: 'disabled', enabled: false },
 					{ id: 'action-3', $type: 'complex-action', name: 'wrong-trigger', triggers: ['mount'] },
@@ -915,7 +927,7 @@ describe('ActionDispatcher', () => {
 
 			const executor = new ActionDispatcher<TestContext, TestTrigger>(registry);
 			await executor.dispatch({
-				actions: parsed([
+				actions: parsed(registry, [
 					{ id: 'action-1', $type: 'type-a', name: 'a1' },
 					{ id: 'action-2', $type: 'type-b', name: 'b1' },
 					{ id: 'action-3', $type: 'type-a', name: 'a2' },
@@ -949,7 +961,7 @@ describe('ActionDispatcher', () => {
 
 			const executor = new ActionDispatcher<TestContext, TestTrigger>(registry);
 			await executor.dispatch({
-				actions: parsed([
+				actions: parsed(registry, [
 					{ id: 'action-1', $type: 'stateful-action', name: 'first', value: 'one' },
 					{ id: 'action-2', $type: 'stateful-action', name: 'second', value: 'two' },
 					{ id: 'action-3', $type: 'stateful-action', name: 'read' },
@@ -982,12 +994,46 @@ describe('ActionDispatcher', () => {
 
 		const executor = new ActionDispatcher(registry);
 		await executor.dispatch({
-			actions: parsed([{ id: 'child', $type: 'test-action', name: 'child' }]),
+			actions: parsed(registry, [{ id: 'child', $type: 'test-action', name: 'child' }]),
 			trigger: 'submit',
 			context: createContext(),
 			triggeredBy: triggerAction,
 		});
 
 		expect(receivedTriggeredBy).toEqual(triggerAction);
+	});
+
+	test('looks up the handler of a plain entry when its turn comes, so an earlier action may replace it', async () => {
+		const handler = (name: string) => ({
+			$type: 'plain',
+			schema: z.any(),
+			metadata: { name, defaultTriggers: ['submit' as const] },
+			execute: async () => {
+				executionLog.push(name);
+				return { success: true };
+			},
+		});
+		registry.register(handler('old'));
+		registry.register({
+			$type: 'swap',
+			schema: z.any(),
+			metadata: { name: 'Swap', defaultTriggers: ['submit'] },
+			execute: async () => {
+				registry.register(handler('new'));
+				executionLog.push('swap');
+				return { success: true };
+			},
+		});
+
+		await new ActionDispatcher(registry).dispatch({
+			actions: parsed(registry, [
+				{ id: 'first', $type: 'swap', name: 'first' },
+				{ id: 'second', $type: 'plain', name: 'second' },
+			]),
+			trigger: 'submit',
+			context: createContext(),
+		});
+
+		expect(executionLog).toEqual(['swap', 'new']);
 	});
 });

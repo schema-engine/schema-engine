@@ -2,6 +2,7 @@ import type { JsxRenderable } from '@ecopages/jsx/jsx-runtime';
 import {
 	type NormalizedElementConfig,
 	type FormEngineRuntime as FormEngine,
+	composeParticipationPath,
 	isFieldRequired,
 } from '@schema-engine/forms';
 import { renderRegisteredElement } from './render-registered-element.js';
@@ -74,10 +75,7 @@ export function FormElement({
 	}
 
 	const baseRequired = isFieldRequired('rules' in config ? config.rules : undefined);
-	const ownName = 'name' in config && config.name ? config.name : undefined;
-	const ownId = 'id' in config ? config.id : undefined;
-	const enclosing = fieldConstraintContext.fieldPath ?? scopePath;
-	const fieldPath = name ?? ownName ?? (ownId ? (enclosing ? `${enclosing}.${ownId}` : ownId) : (enclosing ?? ''));
+	const fieldPath = composeParticipationPath(config, name, fieldConstraintContext.fieldPath ?? scopePath);
 	const participation = constraintContext?.participation ?? peekOwningParticipation();
 	const snapshot = participation
 		? constraintsFromParticipation(participation, fieldPath, baseRequired)

@@ -33,3 +33,4 @@
 export * from './types.js';
 export * from './dispatcher.js';
 export * from './parse-actions.js';
+export { debounceSchema } from './debounce.js';

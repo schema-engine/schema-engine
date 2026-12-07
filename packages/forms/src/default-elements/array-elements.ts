@@ -9,8 +9,8 @@ import { defineInputContract } from './define-contract.js';
 
 export const ArrayElementConfigSchema = z.extend(BaseFieldSchema, {
 	$type: z.literal('arrayElements'),
-	minItems: z.optional(z.number().check(z.gte(0))).check(z.describe('Minimum number of items allowed')),
-	maxItems: z.optional(z.number().check(z.gte(1))).check(z.describe('Maximum number of items allowed')),
+	minItems: z.optional(z.int().check(z.gte(0))).check(z.describe('Minimum number of items allowed')),
+	maxItems: z.optional(z.int().check(z.gte(1))).check(z.describe('Maximum number of items allowed')),
 	addButtonText: z.optional(z.string()).check(z.describe('Text for the add button')),
 	removeButtonText: z.optional(z.string()).check(z.describe('Text for the remove button')),
 	emptyStateMessage: z.optional(z.string()).check(z.describe('Message shown when array is empty')),

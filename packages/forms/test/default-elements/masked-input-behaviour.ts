@@ -298,6 +298,16 @@ export const maskedInputBehaviour: readonly MaskedInputBehaviourCase[] = [
 		unmasked: 'AB34',
 	},
 	{
+		name: 'reads a definition as a Unicode-mode regular expression',
+		mask: 'A-00',
+		definitions: { A: '\\p{Lu}' },
+		from: '',
+		action: { kind: 'type', text: 'a1Ä12' },
+		shown: 'Ä-12',
+		caret: 4,
+		unmasked: 'Ä12',
+	},
+	{
 		name: 'drops what overflows the last slot',
 		mask: EXPIRY,
 		from: '',

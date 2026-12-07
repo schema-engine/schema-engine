@@ -1,7 +1,13 @@
 import type React from 'react';
 import { useFormEngine } from '../../hooks/index.js';
 import { useContainerSelector } from '../../hooks/form-state/context.js';
-import { applyFieldOverlay, type NormalizedElementConfig, isNormalizedElementConfig } from '@schema-engine/forms';
+import {
+	applyFieldOverlay,
+	composeParticipationPath,
+	type NormalizedElementConfig,
+	isNormalizedElementConfig,
+} from '@schema-engine/forms';
+import { GRID_ITEM_CLASS, gridElement, type LayoutTheme } from '@schema-engine/layout';
 import { selectFieldState } from '@schema-engine/forms/state-container';
 import { FieldHostContext } from '../../contexts/field-constraint-context.js';
 import { ElementError } from './element-error.js';
@@ -14,12 +20,21 @@ export interface FormElementProps {
 	config: NormalizedElementConfig;
 	/** Render-time field path. The frozen config is not cloned. */
 	name?: string;
+	/** Path of the enclosing object or array row, which an element without a name is keyed under by its `id`. */
+	scopePath?: string;
 	/** Render-time HTML id. Prefer a stable instance id, not an array index. */
 	id?: string;
 	/** Stable array-item identity forwarded to nested containers. */
 	instanceId?: string;
 	className?: string;
 	style?: React.CSSProperties;
+}
+
+/** The classes {@link gridElement} gives an item beyond {@link GRID_ITEM_CLASS}; see `FieldHostConfig.itemClassName`. */
+function itemClassName(layout: LayoutTheme, config: NormalizedElementConfig): string | undefined {
+	if (!config.grid) return undefined;
+	const classes = gridElement(layout, 'item', { grid: config.grid }).className.split(' ');
+	return classes.filter((name) => name !== GRID_ITEM_CLASS).join(' ') || undefined;
 }
 
 /**
@@ -30,13 +45,13 @@ export interface FormElementProps {
  * evaluation of the form's constraints, with the constraints of the containers around the element folded in.
  * A field that takes no part is not rendered.
  */
-export function FormElement({ config, name, id, instanceId, className, style }: FormElementProps) {
+export function FormElement({ config, name, scopePath, id, instanceId, className, style }: FormElementProps) {
 	const { engine } = useFormEngine();
 	const elementType = config.$type;
 	if (!isNormalizedElementConfig(config)) {
 		throw new Error(`FormElement config must be normalized before render (${elementType}).`);
 	}
-	const fieldPath = name ?? config.name;
+	const fieldPath = composeParticipationPath(config, name, scopePath);
 	const state = useContainerSelector((snapshot) => selectFieldState(snapshot, fieldPath));
 	const disabled = ('disabled' in config && config.disabled === true) || state.disabled;
 
@@ -65,7 +80,13 @@ export function FormElement({ config, name, id, instanceId, className, style }: 
 	const enhancedConfig = applyFieldOverlay({ ...config, disabled }, { name, id, instanceId });
 
 	return (
-		<FieldHostContext.Provider value={{ appearance: config.appearance, className: config.className }}>
+		<FieldHostContext.Provider
+			value={{
+				appearance: config.appearance,
+				className: config.className,
+				itemClassName: itemClassName(engine.getLayout(), config),
+			}}
+		>
 			<Component {...enhancedConfig} />
 		</FieldHostContext.Provider>
 	);

@@ -1,1 +1,1 @@
-pnpm check-types:scripts && pnpm registry:check && turbo check-types test:all && pnpm lint-staged
+pnpm check-types:scripts && pnpm registry:check && env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE turbo check-types test:all && pnpm lint-staged

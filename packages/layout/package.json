@@ -1,7 +1,7 @@
 {
 	"name": "@schema-engine/layout",
 	"type": "module",
-	"version": "0.7.0",
+	"version": "0.8.0",
 	"description": "Domain-neutral layout for Schema Engine: a named grid, appearance axes and a theme compiler",
 	"keywords": [
 		"schema-engine",
@@ -40,7 +40,8 @@
 	},
 	"files": [
 		"/dist/*",
-		"/skill"
+		"/skill",
+		"/CHANGELOG.md"
 	],
 	"scripts": {
 		"build:lib": "pnpm clean && pnpm build:files && pnpm build:types",
@@ -70,7 +71,7 @@
 		"@vitest/browser": "catalog:",
 		"@vitest/browser-playwright": "catalog:",
 		"esbuild": "^0.27.0",
-		"playwright": "^1.63.0",
+		"playwright": "^1.65.2",
 		"typescript": "catalog:",
 		"vitest": "catalog:",
 		"zod": "^4.5.0"

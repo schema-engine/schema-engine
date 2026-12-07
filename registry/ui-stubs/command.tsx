@@ -83,9 +83,10 @@ export function CommandGroup({ children, ...props }: ComponentProps<'div'> & Stu
 export function CommandItem({
 	onSelect,
 	children,
+	keywords: _keywords,
 	...props
 }: Omit<ComponentProps<'div'>, 'onSelect'> &
-	StubExtras & { value?: string; onSelect?: (value: string) => void; children?: ReactNode }) {
+	StubExtras & { value?: string; keywords?: string[]; onSelect?: (value: string) => void; children?: ReactNode }) {
 	const { rest } = splitExtras(props);
 	return (
 		<div role="option" aria-selected={false} {...rest} onClick={() => onSelect?.(String(props.value ?? ''))}>

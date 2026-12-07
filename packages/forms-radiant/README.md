@@ -8,15 +8,18 @@ The Radiant renderer for [`@schema-engine/forms`](https://www.npmjs.com/package/
 pnpm add @schema-engine/forms @schema-engine/forms-radiant @schema-engine/layout @schema-engine/actions @schema-engine/registry @ecopages/radiant-ui @ecopages/radiant @ecopages/jsx @ecopages/signals zod
 ```
 
-Use `@ecopages/radiant`, `@ecopages/jsx` and `@ecopages/signals` 0.15.2 or later and `@ecopages/radiant-ui` 0.8.2 or later.
+Use `@ecopages/radiant`, `@ecopages/jsx` and `@ecopages/signals` 0.15.2 or later and `@ecopages/radiant-ui` 0.8.3 or later.
 
 Set `"jsx": "react-jsx"` and `"jsxImportSource": "@ecopages/jsx"` in `tsconfig.json`, and load the stylesheets once:
 
 ```css
+@layer theme, base, schema-engine, components, utilities;
 @import '@ecopages/radiant-ui/themes/default';
 @import '@ecopages/radiant-ui/styles.css';
 @import '@schema-engine/forms-radiant/index.css';
 ```
+
+The layout theme sheet each form injects (none with `themeStyle={false}`, for a page that ships it itself), and the rules `index.css` gives the field hosts, fieldsets, array rows, drop zone and masked and OTP inputs, sit in the `schema-engine` cascade layer, so a class of yours on a field wins over them; the first line keeps that layer below Radiant UI's `components` layer and yours. The rules of `index.css` on Radiant UI's own components stay unlayered, so they outrank Radiant UI, and so do the shells, the wizard blocks and `appearance.css`. A theme with its own `layer` moves only the theme sheet: the rules of `index.css` stay in `schema-engine`, so keep that name in every order statement you ship, a generated template's and a separately built embed stylesheet's included: one that loads first and leaves it out fails silently, with the grid's rules beating your classes.
 
 ## Example
 
@@ -50,6 +53,10 @@ export function ContactForm({ onSubmit }: { onSubmit: (values: FormValues) => vo
 	return <FormRenderer engine={engine} config={contactConfig} onSubmit={onSubmit} />;
 }
 ```
+
+## Field focus
+
+`rui-form` reports one focus and one blur per visit to a field, so a field's blur validation and the `field_focus` and `field_commit` actions follow what the user does. Moving between the controls of a field, into a popup it owns, a press of a label whose control takes focus back and a window focus loss are no leave (a label bound to no focusable control, as the select's, the one-time code's and the drop zone's are today, is one: [#536](https://github.com/schema-engine/schema-engine/issues/536)), and the focus the form moves itself (the first error after a failed submit) is `source: 'program'`.
 
 ## Entry points
 

@@ -79,7 +79,7 @@ function createMinimalStandardSchema(): StandardSchemaV1<MinimalFixtureConfig> {
 }
 
 describe('FormRenderer missing-recipe fallback', () => {
-	test('renders every step on one page when no wizard recipe is registered', () => {
+	test('renders only the current step when no wizard recipe is registered, as its runtime walks one step per press', () => {
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 		const engine = createHeadlessEngine();
 		const config = engine.defineForm({
@@ -105,8 +105,8 @@ describe('FormRenderer missing-recipe fallback', () => {
 			render(<FormRenderer config={config} engine={engine} />);
 
 			expect(screen.getByLabelText('First name')).toBeInTheDocument();
-			expect(screen.getByLabelText('Last name')).toBeInTheDocument();
-			expect(screen.getByRole('button', { name: 'Send' })).toBeInTheDocument();
+			expect(screen.queryByLabelText('Last name')).toBeNull();
+			expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
 			expect(warn).toHaveBeenCalled();
 		} finally {
 			warn.mockRestore();

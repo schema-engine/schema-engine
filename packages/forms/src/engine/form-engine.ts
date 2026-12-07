@@ -8,7 +8,7 @@ import type { StandardJSONSchemaV1 } from '../lib/standard-json-schema.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { JSONSchemaTarget } from '@schema-engine/registry';
 import * as z from 'zod/mini';
-import type { FormEngineSchemaArtifacts } from './schema-artifacts.js';
+import type { FormConfigSchemaHoist, FormEngineSchemaArtifacts } from './schema-artifacts.js';
 import {
 	safeValidateFormConfig,
 	validateElementConfig,
@@ -67,8 +67,24 @@ export interface EngineRegistries {
 	csrf?: CsrfPolicy;
 }
 
-/** What `validateForm` takes beside the config: the application's schema of the submitted values. */
-export interface ValidateFormValuesOption<TSchema extends StandardSchemaV1 = StandardSchemaV1> {
+/** What `validateForm` takes beside the config. */
+export interface ValidateFormStrictOption {
+	/**
+	 * Refuse a constraint whose `field` resolves to no field the config declares, as an issue at the constraint's
+	 * `field`, instead of warning once.
+	 *
+	 * @remarks
+	 * Off by default, since a host may render a field the config does not declare (React's `useFormField`) for a
+	 * constraint to read. A server that publishes authored forms turns it on. A form this engine already normalized is
+	 * checked too.
+	 */
+	readonly strict?: boolean;
+}
+
+/** {@link ValidateFormStrictOption} with the application's schema of the submitted values. */
+export interface ValidateFormValuesOption<
+	TSchema extends StandardSchemaV1 = StandardSchemaV1,
+> extends ValidateFormStrictOption {
 	readonly values: TSchema;
 }
 
@@ -103,8 +119,9 @@ export class FormEngine<
 	 * The registered actions, read-only, with the read side of {@link FormEngine.elements}.
 	 *
 	 * @remarks
-	 * It is a lookup the actions package reads: `new ActionDispatcher(engine.actions)` and
-	 * `parseActions(engine.actions, input)` take it as it is.
+	 * It is a lookup the actions package reads: `new ActionDispatcher(engine.actions)` takes it as it is. The actions of a
+	 * form are parsed by `validateForm`, which knows the options each form trigger takes; `parseActions(engine.actions, input)`
+	 * knows none, so it refuses an entry whose trigger items carry one, such as the default `auto_save`.
 	 */
 	readonly actions: ActionRegistry;
 
@@ -147,10 +164,10 @@ export class FormEngine<
 	 *
 	 * @remarks
 	 * Compiled once when the engine is built (or taken as given from `createFormEngine({ layout })`).
-	 * Renderers emit `css` inside the rendered form markup, so SSR output is styled with no FOUC and
+	 * Renderers emit `css` with the rendered form markup, so SSR output is styled with no FOUC and
 	 * no runtime injection, and put `id` on the form, grid and item elements as `data-se-theme`.
-	 * Engines built on the same theme share its id; React hoists the shared stylesheet to one
-	 * element, while Radiant inlines an identical copy per form.
+	 * Engines built on the same theme share its id; each renderer inlines an identical copy of the
+	 * stylesheet per form.
 	 */
 	getLayout(): LayoutTheme {
 		return this.layout;
@@ -189,6 +206,9 @@ export class FormEngine<
 	 * Returns a frozen {@link NormalizedFormConfig} owned by this engine.
 	 *
 	 * @remarks
+	 * The `values` overload comes first, so an options object typed by a variable that holds `values` keeps its schema's
+	 * output type rather than matching an overload without `values`.
+	 *
 	 * A config that arrives as JSON cannot be typed by inference, so the application binds the schema of what it
 	 * submits with `values`: the runtime parses a submission with it after the one derived from the elements, and
 	 * the values type of the form is its output. Without `values`, `onSubmit` receives {@link FormValues}, still
@@ -196,12 +216,6 @@ export class FormEngine<
 	 * type, and anything else (JSON, an authoring object) gives `FormValues`, so it is not a form of a narrower type: the
 	 * values type is a claim only a normalized form can make, and naming one for plain input is a type error.
 	 */
-	validateForm<TValues extends FormValues = FormValues>(
-		config: ValuesBrand<TValues>,
-	): NormalizedFormConfig<TOutputs['elements'], TOutputs['recipes'], TOutputs['actions'], NoInfer<TValues>>;
-	validateForm(
-		config: unknown,
-	): NormalizedFormConfig<TOutputs['elements'], TOutputs['recipes'], TOutputs['actions'], FormValues>;
 	validateForm<TSchema extends StandardSchemaV1>(
 		config: unknown,
 		options: ValidateFormValuesOption<TSchema>,
@@ -211,8 +225,16 @@ export class FormEngine<
 		TOutputs['actions'],
 		StandardSchemaV1.InferOutput<TSchema>
 	>;
-	validateForm(config: unknown, options?: ValidateFormValuesOption): unknown {
-		return validateFormConfig(config, this.validateOptions(options?.values));
+	validateForm<TValues extends FormValues = FormValues>(
+		config: ValuesBrand<TValues>,
+		options?: ValidateFormStrictOption,
+	): NormalizedFormConfig<TOutputs['elements'], TOutputs['recipes'], TOutputs['actions'], NoInfer<TValues>>;
+	validateForm(
+		config: unknown,
+		options?: ValidateFormStrictOption,
+	): NormalizedFormConfig<TOutputs['elements'], TOutputs['recipes'], TOutputs['actions'], FormValues>;
+	validateForm(config: unknown, options?: Partial<ValidateFormValuesOption>): unknown {
+		return validateFormConfig(config, this.validateOptions(options));
 	}
 
 	/**
@@ -228,11 +250,6 @@ export class FormEngine<
 	 *
 	 * Still throws for a misuse of the API, such as a registration whose Standard Schema is async.
 	 */
-	safeValidateForm(
-		config: unknown,
-	): FormValidationResult<
-		NormalizedFormConfig<TOutputs['elements'], TOutputs['recipes'], TOutputs['actions'], FormValues>
-	>;
 	safeValidateForm<TSchema extends StandardSchemaV1>(
 		config: unknown,
 		options: ValidateFormValuesOption<TSchema>,
@@ -244,13 +261,20 @@ export class FormEngine<
 			StandardSchemaV1.InferOutput<TSchema>
 		>
 	>;
-	safeValidateForm(config: unknown, options?: ValidateFormValuesOption): unknown {
-		return safeValidateFormConfig(config, this.validateOptions(options?.values));
+	safeValidateForm(
+		config: unknown,
+		options?: ValidateFormStrictOption,
+	): FormValidationResult<
+		NormalizedFormConfig<TOutputs['elements'], TOutputs['recipes'], TOutputs['actions'], FormValues>
+	>;
+	safeValidateForm(config: unknown, options?: Partial<ValidateFormValuesOption>): unknown {
+		return safeValidateFormConfig(config, this.validateOptions(options));
 	}
 
-	private validateOptions(values?: StandardSchemaV1) {
+	private validateOptions({ values, strict }: Partial<ValidateFormValuesOption> = {}) {
 		return {
 			values,
+			strict,
 			owner: this,
 			recipes: this.recipes,
 			defaultWizardRecipe: this.registries.defaultWizardRecipe,
@@ -304,7 +328,7 @@ export class FormEngine<
 	 * @remarks
 	 * It follows the rules the form state container submits by: dotted names nest, named containers become
 	 * objects, a container of kind `array` becomes a list, a one-child row is a list of values (unless its child is a container of its own, which makes the rows objects), and the config's
-	 * `payload` keys are added. A field is a required key only when it has a `required` rule and neither it, a
+	 * `payload` keys are added. A field is a required key only when it has a blocking `required` rule (not `severity: 'warning'`) and neither it, a
 	 * container around it nor its step has `constraints` or `disabled`; any other key may be absent, and an
 	 * optional leaf field may hold its empty value (`''` or `null`), and a list or a group its empty list or object. Keys no field declares are not part of it.
 	 * `createFormRuntime` parses every submission with it, so one that does not match fails with a
@@ -375,6 +399,11 @@ export class FormEngine<
 		}
 	}
 
+	/**
+	 * @remarks
+	 * Its converters write what {@link FormEngine.generateFormConfigSchema} writes for the same target, and take
+	 * `libraryOptions: { hoist: 'repeated' }` for its `hoist` option.
+	 */
 	getFormConfigStandardSchema(): StandardJSONSchemaV1 {
 		return this.schemaArtifacts.jsonSchema.formConfigStandardSchema;
 	}
@@ -409,13 +438,21 @@ export class FormEngine<
 	 * @remarks
 	 * `io` defaults to `'input'`, as it does for {@link FormEngine.generateJSONSchemaCollection} and
 	 * {@link FormEngine.generateActionConfigSchema}: the export describes what authors write, and an element
-	 * schema that pipes a transform (Radiant's `input-otp`) has no JSON Schema for its output side, so
-	 * `io: 'output'` throws for an engine that registers one.
+	 * schema that pipes a transform has no JSON Schema for its output side, so `io: 'output'` throws for an
+	 * engine that registers one.
 	 *
 	 * `target` is a Standard JSON Schema name: `'draft-2020-12'` (the default), `'draft-07'`, `'draft-04'` or
 	 * `'openapi-3.0'`. Any other value throws before a schema is converted.
+	 *
+	 * The document defines each registration (`element:<type>`), the `validation-rule` union and the shared
+	 * subschemas (`grid-item`, `grid-item-breakpoint`, `grid-layout`, `grid-layout-breakpoint`, `constraint`) once. `hoist: 'repeated'` also defines every other subschema it would
+	 * write more than once, under a name of its content; see {@link FormConfigSchemaHoist}. Any other value throws.
 	 */
-	generateFormConfigSchema(options?: { target?: JSONSchemaTarget; io?: 'input' | 'output' }) {
+	generateFormConfigSchema(options?: {
+		target?: JSONSchemaTarget;
+		io?: 'input' | 'output';
+		hoist?: FormConfigSchemaHoist;
+	}) {
 		return this.schemaArtifacts.jsonSchema.generateFormConfig(options);
 	}
 

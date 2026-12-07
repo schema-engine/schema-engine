@@ -59,7 +59,7 @@ Duplicate `$type` values follow last-wins semantics, with no warning, so `[...de
 
 ### What the engine registers
 
-`createFormEngine` builds one read-only registry per kind, from the lists you pass, and the engine exposes them as `engine.elements`, `engine.recipes`, `engine.actions` and `engine.validations`. Each has `get($type)`, `has($type)`, `all()`, `keys()`, `size` and `kind`, and `all()` and `keys()` return frozen arrays. `engine.actions` goes straight to `new ActionDispatcher(engine.actions)` and `parseActions(engine.actions, input)`:
+`createFormEngine` builds one read-only registry per kind, from the lists you pass, and the engine exposes them as `engine.elements`, `engine.recipes`, `engine.actions` and `engine.validations`. Each has `get($type)`, `has($type)`, `all()`, `keys()`, `size` and `kind`, and `all()` and `keys()` return frozen arrays. `engine.actions` goes straight to `new ActionDispatcher(engine.actions)`.
 
 | You pass                        | Registry label | Registration                               | Metadata entry id |
 | ------------------------------- | -------------- | ------------------------------------------ | ----------------- |
@@ -69,7 +69,9 @@ Duplicate `$type` values follow last-wins semantics, with no warning, so `[...de
 | `layout: { appearance: [...] }` | `Axis`         | `defineAxis`                               | `axis:<$type>`    |
 | `validations`                   | `Validation`   | A validation registration with a `handler` | none              |
 
-The engine starts empty except for what it ships: the 27 [validation rules](/docs/forms/validation) and the two appearance axes `size` and `surface` of the layout theme. It registers no element, recipe or action. `SubmitActionRegistration` and `NotificationActionRegistration` come from `@schema-engine/forms`, and the browser actions from `@schema-engine/forms/browser`: [Actions in forms](/docs/forms/actions) lists them. A recipe is also checked against the forms recipe protocol, and a registration that declares an axis the theme lacks fails the engine build.
+Parse the actions of a form with `engine.validateForm` (or `defineForm`), which checks each trigger item against the options its form trigger takes. `parseActions` over `engine.actions` alone does not know the form triggers, so it takes any trigger name and no option: it refuses an `auto_save` entry, whose default `form_change` item carries a `debounce`.
+
+The engine starts empty except for what it ships: the 30 [validation rules](/docs/forms/validation) and the two appearance axes `size` and `surface` of the layout theme. It registers no element, recipe or action. `SubmitActionRegistration` and `NotificationActionRegistration` come from `@schema-engine/forms`, and the browser actions from `@schema-engine/forms/browser`: [Actions in forms](/docs/forms/actions) lists them. A recipe is also checked against the forms recipe protocol, and a registration that declares an axis the theme lacks fails the engine build.
 
 ```ts
 import { createFormEngine } from '@schema-engine/forms';
@@ -97,7 +99,7 @@ The engine binds no application field components or visual recipes: a renderer p
 
 Pass the schema directly. `defineInput` checks that `render` accepts the schema's output (defaults and transforms applied). Form authors still write schema input, so defaulted properties stay optional in `defineForm`.
 
-An input also declares the value its control writes, with `value`: a function of the configured element that returns a Standard Schema. It is what lets the engine check every submission and type `onSubmit` from the config (see [Submitted values](/docs/forms/form-state#submitted-values)). Here a rating is a whole number from one to its `max`. What `render` returns is the renderer's business: a renderer package's elements return what that renderer draws, and these return nothing.
+An input also declares the value its control writes, with `value`: a function of the configured element that returns a Standard Schema. It is what lets the engine check every submission and type `onSubmit` from the config (see [Submitted values](/docs/forms/form-state#submitted-values)). Here a rating is a whole number from one to its `max`. The schema runs on a value that is set: an empty string or `null` is not set, so it is skipped unless the field is required (a blocking `required` rule, no `constraints` or `disabled` on it or a container around it, and no `constraints` on its step), since an optional field the user left empty must still submit. A `value` of `z.string().check(z.minLength(1))` with no `required` rule accepts `{ field: '' }`; add the `required` rule to ask for a value. An empty list or object is a value, and the schema checks it. What `render` returns is the renderer's business: a renderer package's elements return what that renderer draws, and these return nothing.
 
 ```ts
 import { defineInput, createFormEngine } from '@schema-engine/forms';
@@ -132,6 +134,92 @@ engine.defineForm({
 });
 ```
 
+## Upload files before submitting
+
+The `drop-zone` element's value is `File[]`, made for a native multipart post: the `submit` action and a Forms Radiant native post send each file as a `Blob` entry under the field's name. Those files do not survive JSON. A `File` serializes to `{}`, so a JSON body loses them, and so does a [hydration](/docs/renderer-authors/state-container#server-rendering) from `toHydration`: an edit form cannot start from the attachments it already has. The JSON Schema of the submission schema describes each file as `{}` (`items: {}`), so a server cannot validate the files from it.
+
+To post JSON, render on the server or check the files on the server, upload each file as soon as the user drops or picks it and keep a reference to it, such as an id, as the value. Register an element with `$type: 'drop-zone'` that spreads `DropZoneElementContract` with a `value` of your reference shape and a `render` of your own. The value and the widget change together: the shipped widgets of both renderers write `File`, so one of them under a `value` of ids reports a `valueMismatch` error on the field whenever it validates files. Form configs stay as they are, since the element keeps the contract's `$type` and keys.
+
+This React widget, a plain file input, uploads the files the user picks and writes the ids your server answers:
+
+```tsx
+import * as z from 'zod/mini';
+import { useState } from 'react';
+import { createFormEngine, defineInput } from '@schema-engine/forms';
+import { DropZoneElementContract, type DropZoneFieldConfig } from '@schema-engine/forms/default-elements';
+import { useFormField } from '@schema-engine/forms-react/hooks';
+
+/** Stores one file on your server and answers its id. */
+async function upload(file: File): Promise<string> {
+	const body = new FormData();
+	body.append('file', file);
+	const response = await fetch('/uploads', { method: 'POST', body });
+	if (!response.ok) throw new Error(`Upload failed with ${response.status}`);
+	const { id } = (await response.json()) as { id: string };
+	return id;
+}
+
+function UploadDropZone(config: DropZoneFieldConfig) {
+	const { value, onChange, fieldProps, focusProps, labelProps, error, errorProps } = useFormField(config, {
+		controlled: true,
+	});
+	const [uploading, setUploading] = useState(false);
+	const [failed, setFailed] = useState(false);
+	const ids = Array.isArray(value) ? value : [];
+
+	const add = async (files: File[]) => {
+		setUploading(true);
+		setFailed(false);
+		try {
+			const added = await Promise.all(files.map(upload));
+			onChange([...ids, ...added].slice(-config.maxFiles));
+		} catch {
+			setFailed(true);
+		} finally {
+			setUploading(false);
+		}
+	};
+
+	return (
+		<div {...focusProps}>
+			<label {...labelProps}>{config.label}</label>
+			<input
+				type="file"
+				ref={fieldProps.ref}
+				id={fieldProps.id}
+				aria-invalid={fieldProps['aria-invalid']}
+				aria-describedby={fieldProps['aria-describedby']}
+				multiple={config.maxFiles > 1}
+				disabled={fieldProps.disabled || uploading}
+				onChange={(event) => {
+					void add(Array.from(event.currentTarget.files ?? []));
+					event.currentTarget.value = '';
+				}}
+			/>
+			<p>{uploading ? 'Uploading' : `${ids.length} of ${config.maxFiles} uploaded`}</p>
+			{failed && <p role="alert">The upload failed. Try again.</p>}
+			{errorProps && <p {...errorProps}>{error}</p>}
+		</div>
+	);
+}
+
+export const UploadDropZoneRegistration = defineInput({
+	...DropZoneElementContract,
+	value: ({ maxFiles }) => z.array(z.string().check(z.minLength(1))).check(z.maxLength(maxFiles)),
+	render: UploadDropZone,
+});
+
+export const engine = createFormEngine({ elements: [UploadDropZoneRegistration] });
+```
+
+The file input carries no `name` and no `required`: the ids are the value, not the input's files, and the input is emptied once its files are read. At the `maxFiles` limit, the newest uploads replace the oldest. The widget leaves out `accept`, `maxSize` and `minSize` to stay short; check them before uploading. Ids are plain strings, so they travel in a JSON body, a hydration and `defaultValues`, the `submit` action sends each one as an entry under the field's name, and the JSON Schema describes each one as `{ type: 'string', minLength: 1 }`.
+
+Your application owns the rest:
+
+- **Storage and the reference.** Where files go, what a reference holds (an id, a signed id, a URL with a name) and how the server checks that each one is a file the user uploaded.
+- **Submit while uploads run.** The form does not know an upload is in flight: keep the submit button disabled until they finish, or the submission carries only the ids written so far.
+- **The widget.** In React, the registry's drop zone is source you copy and own: edit it to upload and write references instead of starting from scratch ([Registry fields](/docs/forms-react/components#own-them)). In Forms Radiant, write an element of your own that writes the references ([Write a custom control](/docs/forms-radiant/form-controls#write-a-custom-control)), and register it after the barrel ([Override a registration](/docs/forms-radiant/getting-started#override-a-registration)).
+
 ## Register a container
 
 A container is an input that declares `childPaths: [{ keys: ['elements'], list: true }]`, the [registry's own syntax](/docs/registry/api-reference#childpath) for where a node holds child nodes. Its schema still declares `elements`, with `elementChildrenSchema`. Nested authoring uses the same engine registrations as top-level fields, and nested children are typed from them.
@@ -162,9 +250,11 @@ Forms fixes the key. Value paths, field scopes, grids and the submission shape a
 
 A container declares no `value`: its value is its children's, which the engine composes by the same path rules. `defineInput` requires `value` exactly when there is no `childPaths`, and rejects one on a container. `containerKind` only says how the children make that value, `'object'` (the default) or `'array'` for rows, so it needs `childPaths` beside it. A schema that declares `elements` without `childPaths` does not compile: the error names `elementsWithoutChildPaths` and the `$type`. `createFormEngine` rejects an input without `value` or `childPaths`, whatever its `metadata.category`: the helpers set `kind: 'input'` or `kind: 'static'`, which is what the engine reads, and a registration written by hand states its `kind`.
 
-Children are checked as the author wrote them, by the registry's [`safeParseTree`](/docs/registry/resolve-a-document). A container schema that drops, renames or resizes `elements`, or defaults it to a list that holds elements, throws a `RegistryError` with the code `'schema-breaks-child-path'`, since that is a bug of the registration and no issue of the form. A transform that reorders the children is ignored: issues and the normalized form keep the authored order. An element whose schema drops or changes its `$type`, or returns something that is not an object, throws `RegistryError` with the code `'schema-changes-type'` for the same reason. A schema never sees an element's `appearance`, which the engine resolves and writes back, so a strict schema still supports axes.
+Children are checked as the author wrote them, by the registry's [`safeParseTree`](/docs/registry/resolve-a-document). A container schema that drops, renames or resizes `elements`, or defaults it to a list that holds elements, throws a `RegistryError` with the code `'schema-breaks-child-path'`, since that is a bug of the registration and no issue of the form. A transform that reorders the children is ignored: issues and the normalized form keep the authored order. An element whose schema drops or changes its `$type`, or returns something that is not an object, throws `RegistryError` with the code `'schema-changes-type'` for the same reason. A schema never sees an element's `appearance`, which the engine resolves and writes back, so a strict schema still supports axes. Nor does it see `elements` on an element that declares no child path: that is `forms/no-child-path`.
 
-The issues of a form come in one pass. The registry's come first (every schema that failed), then the checks forms adds (rules, reserved names, grid, appearance) on every element whose own schema passed, parent before children, in document order, and the children of an element with an issue are checked too. An element with an issue still counts for grid placement, payload key collisions and the fields a later step's constraint may read.
+An element config refuses a key its schema does not declare. `BaseFieldSchema` is a strict object and `z.extend` keeps it strict, so every default element and every custom element built on it refuses a misspelled or wrong-cased key, such as `readonly` for `readOnly`, with `forms/unknown-element-key` at the key. The code is read from a Zod schema's `unrecognized_keys`. Key names follow the DOM and React property names (`readOnly`, `autoComplete`, `autoFocus`, `inputMode`, `spellCheck`). A custom element that wants an open config spreads the shape instead, `z.looseObject({ ...BaseFieldSchema.shape, ... })`, and a schema of another library keeps the strictness its author gave it. The objects an element holds follow the same rule: an unknown key in any of them, such as a choice option, a constraint or the `grid`, is `forms/unknown-element-key` too, at that key (`options.0.lable`), and the engine's own check of `constraints` reports it so on an element whose schema is open. A step's constraints are strict as well and report Zod's own `unrecognized_keys`.
+
+The issues of a form come in one pass. The registry's come first (every schema that failed), then the checks forms adds (rules, constraints, reserved names, grid, appearance) on every element whose own schema passed, parent before children, in document order, and the children of an element with an issue are checked too. An element with an issue still counts for grid placement, payload key collisions and the fields a later step's constraint may read.
 
 Field paths are a render-time scope, not a copy of each child's config. A renderer that draws a container gives each child its scope: `objectFieldScope(name, config)` for an object, and `arrayItemScope(name, index, instanceId)` for an array, where `instanceId` is a stable item id, not the current index, so ids survive item removal. Scalar array items set `{ scalar: true }` so the child binds to the item path itself. [`FormElements`](/docs/forms-react/api-reference#formelements) of Forms React is the React way to draw the children.
 
@@ -216,11 +306,11 @@ export const config: FormConfig = {
 };
 ```
 
-The recipe determines its kind and its allowed slots. Single-step recipes require exactly one step, cannot declare a progress slot, and still render a submit-only actions bar. Wizard recipes require at least two steps. Do not place shell, header, progress or action configuration on individual steps. A single-step form may omit `view` to render fields directly.
+The recipe determines its kind and its allowed slots. The kind says how the steps are shown, not how many a form has: a single-step recipe shows every step on one page with a submit-only actions bar (its header names the form when there is more than one step, and one submit submits every step) and cannot declare a progress slot, and a wizard recipe shows one step at a time, even when there is only one. Do not place shell, header, progress or action configuration on individual steps. A single-step form may omit `view` to render fields directly.
 
-Validation writes the resolved `view` into the normalized config: a multi-step form that omits `view` gets `{ $type: 'bare-controls' }` (or the engine's `defaultWizardRecipe`), and each slot config is the recipe's `slotDefaults` under the author's keys, merged deep. When the default recipe is not registered the form validates without a `view`, validation warns, and the renderer paints fields without chrome. Renderers read the normalized `view` and apply no defaults of their own.
+Validation writes the resolved `view` into the normalized config: a multi-step form that omits `view` gets `{ $type: 'bare-controls' }` (or the engine's `defaultWizardRecipe`), and each slot config is the recipe's `slotDefaults` under the author's keys, merged deep. When the default recipe is not registered the form validates without a `view`, validation warns, and the renderer paints the current step's fields without chrome; submit acts as Next before the last step, as in a wizard. Renderers read the normalized `view` and apply no defaults of their own.
 
-A multi-step form is a wizard. A step may take `constraints` (`show` or `hide`, on non-row fields of earlier steps; the first step has none) and is skipped when they hide it, and the form's `navigation` is `'linear'` (default) or `'free'`. [Wizard](/docs/forms/wizard) has the rest.
+A form of several steps is a wizard unless its view is a single-step recipe, which shows every step on one page. A step may take `constraints` (`show` or `hide`, on non-row fields of earlier steps; the first step has none) and is skipped when they hide it, and the form's `navigation` is `'linear'` (default) or `'free'`. [Wizard](/docs/forms/wizard) has the rest.
 
 ## Form configuration errors
 
@@ -230,6 +320,11 @@ Validation errors are about a field's _value_. A form's _configuration_ (a width
 | ------------------------------------------------- | ----------------------------------------------------------------- |
 | The third field of step 1 has `grid.width: halve` | `['steps', 0, 'elements', 2, 'grid', 'width']`                    |
 | A fieldset child uses a rule with no handler      | `['steps', 0, 'elements', 1, 'elements', 0, 'rules', 0, '$type']` |
+| A constraint has `contains` with a list           | `['steps', 0, 'elements', 1, 'constraints', 0, 'value']`          |
+| A constraint has `equals: 'x'` on a list field    | `['steps', 0, 'elements', 1, 'constraints', 0, 'operator']`       |
+| A constraint reads no declared field (`strict`)   | `['steps', 0, 'elements', 1, 'constraints', 0, 'field']`          |
+| A second element has an `id` another one has      | `['steps', 1, 'elements', 0, 'id']`                               |
+| A second rule of one element has the same `id`    | `['steps', 0, 'elements', 2, 'rules', 1, 'id']`                   |
 | `view.$type` is not a registered recipe           | `['view', '$type']`                                               |
 | A problem with the whole form                     | `[]`                                                              |
 
@@ -240,7 +335,79 @@ steps[0] (info).elements[2] (email).grid.width: Expected one of full, three-quar
 view.$type: No registration for $type 'nope'. Register it with createFormEngine({ recipes: [...] }).
 ```
 
-An issue a schema reported also has a `code` and `params` (for example `too_small` with `{ minimum: 3 }`), so an editor can localize the diagnostic instead of showing the English `message`. An issue the registry finds (a `$type` nothing registers, a node that is not an object) has a namespaced `code`, such as `registry/unregistered-type`, with `params` that hold what it `received`; an issue the engine finds itself has neither. A union that fails is reported at the key that failed in the branch the value was closest to, or at the union when no branch is.
+An issue a schema reported also has a `code` and `params` (for example `too_small` with `{ minimum: 3 }`), so an editor can localize the diagnostic instead of showing the English `message`. An issue the registry finds (a `$type` nothing registers, a node that is not an object) has a namespaced `code`, such as `registry/unregistered-type`, with `params` that hold what it `received`. A union that fails is reported at the key that failed in the branch the value was closest to, or at the union when no branch is.
+
+An issue forms finds itself has a stable `forms/` code with the offending data as `params`, so a host words it in its own language, as it words a field's issue from `type` and `params`, and the English `message`, which may be reworded, stays the default. `FormConfigIssue` narrows `params` by `code`. A refinement of forms' own schema (`style`, `htmlAttributes`, a masked input's mask) has a `forms/` code too, not Zod's `custom`. A grid, appearance or recipe view issue that `@schema-engine/layout` finds keeps layout's `layout/` code and params (`LayoutIssueCode`, `LayoutIssueParams`), listed after this table.
+
+| `code`                               | What is wrong                                                                                                                         | `params`                                     |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| `forms/reserved-segment`             | A name segment or payload key starts with `__` (such as `__metadata`) or is `__proto__`, `constructor`, `prototype`, or `$` in a name | `{ segment, name }` or `{ segment, key }`    |
+| `forms/digit-segment`                | A name segment is all digits, which reads as a row index                                                                              | `{ segment, name }`                          |
+| `forms/payload-names-field`          | A payload key is also a field                                                                                                         | `{ key }`                                    |
+| `forms/duplicate-step-id`            | Two steps share an id                                                                                                                 | `{ id }`                                     |
+| `forms/duplicate-element-id`         | Two elements of the form share an id, in any step and at any depth                                                                    | `{ id }`                                     |
+| `forms/duplicate-rule-id`            | Two rules of one element share an id, or a rule takes the id of one the element derives (`complete-code`) and leaves it in place      | `{ id }`                                     |
+| `forms/first-step-constraints`       | The first step has constraints                                                                                                        | `{}`                                         |
+| `forms/step-constraint-source`       | A step constraint reads a field no earlier step holds outside an array row                                                            | `{ step, field }`                            |
+| `forms/unresolved-constraint-source` | Under `strict`, a constraint reads a field the form does not declare; `resolved` is the path its `field` resolves to                  | `{ field, operator, resolved }`              |
+| `forms/constraint-kind`              | The operator does not read the kind of value its field holds                                                                          | `{ field, operator, kind, use }`             |
+| `forms/constraint-value`             | The field can never hold the value, so the constraint never matches                                                                   | `{ field, operator, value }`                 |
+| `forms/constraint-text-value`        | `contains` or `not_contains` on a text field with a value that is not text                                                            | `{ field, operator, value }`                 |
+| `forms/constraints-without-key`      | An element has `constraints` but neither a `name` nor an `id`, so they would never apply: give it an `id`                             | `{ type }`                                   |
+| `forms/contradictory-bounds`         | A lower bound is above its upper one                                                                                                  | `{ type, lowerKey, lower, upperKey, upper }` |
+| `forms/no-child-path`                | `elements` on an element that declares no child path                                                                                  | `{ type }`                                   |
+| `forms/unknown-element-key`          | A key a Zod element schema does not declare, such as `readonly` for `readOnly`                                                        | `{ type, key }`                              |
+| `forms/rule-not-built`               | A rule's handler threw while it was built                                                                                             | `{ type, reason }`                           |
+| `forms/no-steps`                     | The form has no step                                                                                                                  | `{}`                                         |
+| `forms/foreign-normalized`           | Another engine normalized the config                                                                                                  | `{ formId }`                                 |
+| `forms/grid-width-and-column`        | Named widths beside a raw `column`                                                                                                    | `{ keys }`                                   |
+| `forms/grid-width-overflow`          | A `width` and `offset` span more than the named-width tracks                                                                          | `{ slot, tracks, max }`                      |
+| `forms/grid-area-in-container`       | An `area` on a child of a container                                                                                                   | `{}`                                         |
+| `forms/grid-area-and-placement`      | An `area` beside a `width`, `offset`, `column` or `row`                                                                               | `{ keys }`                                   |
+| `forms/subgrid-array`                | An array sets `subgrid`                                                                                                               | `{}`                                         |
+| `forms/subgrid-no-elements`          | A `subgrid` has no children                                                                                                           | `{}`                                         |
+| `forms/grid-areas-and-tracks`        | A grid's `areas` beside its `columns` or `minColumnWidth`                                                                             | `{ keys }`                                   |
+| `forms/grid-areas-no-default`        | `areas` per breakpoint without `default`                                                                                              | `{}`                                         |
+| `forms/grid-widths-and-tracks`       | A field's named widths in a grid that sets `areas` or columns                                                                         | `{ keys }`                                   |
+| `forms/subgrid-in-areas`             | A subgrid in a grid that draws `areas`                                                                                                | `{}`                                         |
+| `forms/grid-area-without-areas`      | An `area` in a grid that draws no `areas`                                                                                             | `{}`                                         |
+| `forms/style-key`                    | A `style` key is not a CSS custom property (`--name`)                                                                                 | `{ key }`                                    |
+| `forms/style-value`                  | A `style` value holds `;`, `{` or `}`                                                                                                 | `{ key, value }`                             |
+| `forms/html-attributes`              | `htmlAttributes` hold a reserved control prop or an event handler                                                                     | `{ keys }`                                   |
+| `forms/mask-pattern`                 | A masked input's `mask` is not a fixed-width pattern                                                                                  | `{ mask, reason, character? }`               |
+| `forms/mask-definition`              | A masked input's `definitions` entry is invalid                                                                                       | `{ key, reason }`                            |
+| `forms/extra-payload-key`            | An async rule's `extraPayload` names `value`, `dependsOn` or a dotted name under either                                               | `{ key }`                                    |
+| `forms/invalid-pattern`              | A rule's regular expression (`pattern` `value`, `email` `pattern`, `url` `protocol` or `hostname`) is not valid with the `u` flag     | `{ pattern }`                                |
+| `forms/invalid-time-zone`            | A `minDate` or `maxDate` rule's `timeZone` is not an IANA time zone the runtime knows                                                 | `{ timeZone }`                               |
+| `forms/empty-option-value`           | A choice option's `value` is `''`                                                                                                     | `{}`                                         |
+| `forms/duplicate-option-value`       | A choice option's `value`, as text, is an earlier option's (`1` and `'1'` collide); at the later option                               | `{ value }`                                  |
+| `forms/schema-failed`                | A schema failed without reporting an issue                                                                                            | `{}`                                         |
+
+A `slot` is the breakpoint an issue is about. The `reason` of `forms/mask-pattern` is `line-break`, `trailing-escape`, `reserved-character` (with the `character`) or `no-slot`; of `forms/mask-definition`, `not-one-character`, `astral`, `reserved` or `not-regex` (a source that does not compile as a Unicode-mode regular expression).
+
+| `code`                         | What is wrong                                           | `params`                         |
+| ------------------------------ | ------------------------------------------------------- | -------------------------------- |
+| `layout/subgrid-placement`     | A subgrid sets a placement it cannot take               | `{ key, slot }`                  |
+| `layout/span-placement`        | `span` and another placement set one slot's column      | `{ key, slot }`                  |
+| `layout/span-auto-columns`     | A numeric `span` in a grid of `'auto'` columns          | `{ slot }`                       |
+| `layout/undeclared-tracks`     | `columns: 'tracks'` under a theme without `grid.tracks` | `{ slot }`                       |
+| `layout/ragged-area-row`       | A template row's cell count differs from row 1          | `{ slot, row, cells, expected }` |
+| `layout/area-not-rectangular`  | A template area does not fill a rectangle               | `{ slot, area }`                 |
+| `layout/unknown-area`          | An item claims an area the template does not draw       | `{ slot, area, areas }`          |
+| `layout/unclaimed-area`        | No item claims an area the template draws               | `{ slot, area }`                 |
+| `layout/grid-line-zero`        | A grid line number is 0                                 | `{}`                             |
+| `layout/appearance-not-object` | An `appearance` is not an object                        | `{}`                             |
+| `layout/unknown-axis`          | An axis the theme does not declare                      | `{ axis, declared }`             |
+| `layout/unsupported-axis`      | An axis the owner does not support                      | `{ axis, supported }`            |
+| `layout/axis-value`            | A value that is not one of the axis's values            | `{ axis, value, values }`        |
+| `layout/view-not-object`       | A recipe view is not an object                          | `{}`                             |
+| `layout/view-type`             | A recipe view's `$type` is not the recipe's             | `{ expected }`                   |
+| `layout/view-missing-type`     | A recipe's view schema dropped `$type`                  | `{ recipe }`                     |
+| `layout/unknown-view-key`      | A view key the recipe does not declare                  | `{ recipe, key, slots }`         |
+
+`{ strict: true }` refuses what is otherwise only a warning: a constraint whose `field` resolves to no field the form declares. Without it the console warns once per form, since a host may render that field itself ([Constraints](/docs/forms/constraints)); a server that publishes authored forms turns it on. A form the engine already normalized is checked too.
+
+Ids are unique where something is named by them: step ids among the steps, element ids across the whole form (every step, inside groups and rows too, since an element's `id` is the base of its control's HTML id, which the document must hold once, in a row as anywhere else), and rule ids among the rules of one element, so the `ruleId` of an issue names one rule. A step and an element may share an id, and two elements may reuse a rule id. The issue is at the second occurrence, with the code `forms/duplicate-step-id`, `forms/duplicate-element-id` or `forms/duplicate-rule-id` and the id as `params`. A rule the element derives from its attributes counts too: an OTP's `complete-code` rule is held by an authored `minLength` with that id at least as long as the code, and any other authored rule with that id is `forms/duplicate-rule-id` at the authored rule.
 
 A malformed form envelope (its own shape, such as `steps` not being an array) stops the deeper checks and is reported alone. An unrecognized key is reported at the key itself, for example `['view', 'shell', 'bogus']`.
 
@@ -264,6 +431,72 @@ export function loadForm(json: unknown) {
 
 The `{ message, path }` shape is a Standard Schema issue, so a YAML loader or an editor can map each `path` to a line or a field. A renderer calls `validateForm`, so an invalid config thrown at render time shows the same lines in the error message.
 
+## Server use
+
+The [`async` rule](/docs/forms/validation-custom#the-built-in-async-rule) requests the `url` the form author wrote, with the submitted values, through the engine's `fetch`, which is the global one unless you pass your own. A server that validates a form config it did not write would then request any address the author chose. Build that server's engine in one of two ways.
+
+Pass a `fetch` that allows only the hosts you trust, or refuses every request. The `async` rule's request goes through it, and so does every action that uses its `context.fetch`, the `submit` action included unless `formSubmitPlugin` was given its own `request`.
+
+```ts title="allowlist-fetch.ts"
+import { createFormEngine } from '@schema-engine/forms';
+import { email, text } from './registrations';
+
+const allowed = new Set(['https://api.example.com']);
+
+export const engine = createFormEngine({
+	elements: [text, email],
+	fetch: async (input, init) => {
+		const url = new URL(input);
+		if (!allowed.has(url.origin)) throw new Error(`Refused a request to ${url.origin}`);
+		return fetch(url, { ...init, redirect: 'error' });
+	},
+});
+```
+
+`redirect: 'error'` keeps an allowed host from redirecting the request somewhere else. To refuse every request, pass `fetch: async () => { throw new Error('Refused'); }`.
+
+Or register an `async` rule of your own. A registration in `validations` with a built-in `$type` replaces the built-in rule, so this one refuses without making a request. It covers the rule only, not actions:
+
+```ts title="refuse-async.ts"
+import * as z from 'zod/mini';
+import {
+	AsyncRuleSchema,
+	createFormEngine,
+	ValidationUnavailable,
+	type AsyncRule,
+	type ValidationRegistration,
+} from '@schema-engine/forms';
+import { email, text } from './registrations';
+
+const refuseAsync: ValidationRegistration<AsyncRule> = {
+	$type: 'async',
+	schema: AsyncRuleSchema,
+	metadata: { name: 'Async' },
+	category: 'cross-field',
+	handler: () =>
+		z.unknown().check(
+			z.refine((value) => {
+				if (
+					value === undefined ||
+					value === null ||
+					value === '' ||
+					(Array.isArray(value) && value.length === 0)
+				)
+					return true;
+				throw new ValidationUnavailable();
+			}),
+		),
+};
+
+export const engine = createFormEngine({ elements: [text, email], validations: [refuseAsync] });
+```
+
+It leaves an empty field alone, as the built-in rule does, which requests nothing for an empty value. Keeping `AsyncRuleSchema` means a form config is checked as before: an `async` rule without a `url` is still a config error.
+
+When a request is refused, the rule could not run, so the field gets no error and the submission does not pass. `container.submit()` rejects with a `FormValidationFailure` whose `ruleType` is `'async'` and whose `reason` is `'unavailable'`: the built-in rule turns anything its `fetch` throws into a `ValidationUnavailable`, and an override that throws anything else reports `'error'`. On the last step, the form runtime's `submit()` returns `'failed'`, the submission's `status` is `'error'` with one `validationFailed` failure, `submitCount` does not move, and neither the submit actions nor `onSubmit` run. Before the last step, a `submit()`, `next()` or forward `goTo()` in `linear` navigation whose step check reaches the field returns `'failed'` and records no failure.
+
+Wherever you validate values yourself, pass the engine's registry, `validateFormValues({ registry: engine.validations, ... })`: a registry you build with `createValidationRegistry` or `createDefaultValidationRegistry` uses the global `fetch` unless you pass it one.
+
 ## The catalog
 
 The engine records a metadata entry for every element, recipe, action and axis it builds. An entry is `{ id, title, description, componentType, category }`, and its `id` is `<componentType>:<$type>`. `engine.getSchemaCatalog()` returns these entries: they are the metadata the JSON Schema export and the authoring catalog read, so an editor completes a registration you added. They are not the registrations. To list what the engine has registered, use `engine.elements.all()`, `engine.recipes.all()` and `engine.actions.all()`, and `engine.validations` for the rules.
@@ -280,6 +513,23 @@ export const jsonSchema = engine.generateFormConfigSchema({ io: 'input' }); // l
 ```
 
 The registration's `metadata.name` is the title, and `metadata.description` and `metadata.category` follow. Validation rules are held in their own registry (`engine.validations`) and are not catalog entries.
+
+## Migrating from 0.7
+
+`validateForm` refuses some configs 0.7 accepted, each with a `forms/` code:
+
+| 0.7                                                         | 0.8                                                                                                                 |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| A key the element does not declare was dropped              | `forms/unknown-element-key` at the key                                                                              |
+| `readonly`                                                  | `readOnly`, as in the DOM                                                                                           |
+| `pattern: 'numeric'` on `input-otp`                         | `allowedCharacters: 'numeric'`                                                                                      |
+| `checked` and `form` on `checkbox`, `size` on `switch`      | Removed: no renderer read them. Start a checkbox with `defaultValue`; size a switch with the `size` appearance axis |
+| Two elements, or two rules of one element, with one `id`    | `forms/duplicate-element-id` or `forms/duplicate-rule-id`: rename one                                               |
+| A name with an all-digit segment (`line.0`)                 | `forms/digit-segment`: rename the field                                                                             |
+| A choice option with the value `''`, or two with one value  | `forms/empty-option-value` or `forms/duplicate-option-value`                                                        |
+| A fraction or a negative count (`rows: 2.5`, `maxFiles: 0`) | Refused at the key                                                                                                  |
+
+One check is gone: a single-step recipe on a form of several steps, and a wizard recipe on a form of one, now validate ([View recipes and steps](#view-recipes-and-steps)).
 
 ## Where to go next
 

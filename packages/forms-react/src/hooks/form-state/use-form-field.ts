@@ -7,6 +7,8 @@ import { isElementRequired } from '../is-element-required.js';
 import { useOptionalFormEngine } from '../use-form-context.js';
 import { logger } from '../../lib/logger.js';
 import { useContainerSelector, useFormStateContext } from './context.js';
+import type { FieldVisitListener } from './field-registry.js';
+import { useFieldFocus, useFieldVisitListener } from './use-field-focus.js';
 import type { ControlledFormField, FormField, FormFieldConfig, FormFieldOptions, FormFieldStatus } from './types.js';
 
 let fallbackValidationRegistry: ValidationRegistry | undefined;
@@ -55,6 +57,9 @@ function useControlledValue(path: string, controlled: boolean): unknown {
 
 const subscribeNever = () => () => undefined;
 
+/** The `onChange` of a read-only controlled field: the user cannot change its value, so the write is dropped. */
+const ignoreChange = (_value: unknown) => undefined;
+
 /**
  * The value an uncontrolled control starts with, frozen when the field mounts.
  *
@@ -80,7 +85,7 @@ function useDefaultValue(path: string): unknown {
  * Relies on React 19, where a ref callback returns its own cleanup: the registry's disposer runs when the
  * control detaches or the path changes, and the callback is never called with `null`.
  */
-function useFieldRef(path: string, controlled: boolean, rendered: unknown) {
+function useFieldRef(path: string, controlled: boolean, rendered: unknown, listener: FieldVisitListener) {
 	const { fields } = useFormStateContext();
 	return useCallback(
 		(element: HTMLElement | null) =>
@@ -89,9 +94,10 @@ function useFieldRef(path: string, controlled: boolean, rendered: unknown) {
 						path,
 						element,
 						controlled ? { mode: 'controlled' } : { mode: 'uncontrolled', rendered },
+						listener,
 					)
 				: undefined,
-		[fields, path, controlled, rendered],
+		[fields, path, controlled, rendered, listener],
 	);
 }
 
@@ -122,6 +128,28 @@ function useNativeBinding(path: string, controlled: boolean, bound: boolean): vo
 }
 
 /**
+ * The `onChange` of a controlled field: writes the value, and reads the control's native validity when the value stayed the same.
+ *
+ * @remarks
+ * A change of value renders the field, and the read after that render ({@link useNativeBinding}) sees the control
+ * once the component has rendered the new value: React Aria sets its custom validity in an effect of that render,
+ * so a read in the handler would bind the validity of the earlier value to the new one. A change that keeps the
+ * value, such as the text of a date that is not complete yet, renders nothing, so it is read here, as the native
+ * path reads every change; the control already says what it thinks of the text the user typed.
+ */
+function useControlledChange(path: string): (next: unknown) => void {
+	const { container, fields } = useFormStateContext();
+	return useCallback(
+		(next: unknown) => {
+			const before = selectValue(container.getSnapshot(), path);
+			container.setValue(path, next);
+			if (Object.is(selectValue(container.getSnapshot(), path), before)) fields.reportNative(path);
+		},
+		[container, fields, path],
+	);
+}
+
+/**
  * Whether a field is required: the field's own rules say so, or a `require` constraint of it or of a container around it holds.
  *
  * @remarks The constraint part is the container's (`selectFieldState`), so it agrees with show and hide. With no config it is not required.
@@ -148,49 +176,68 @@ function useFieldRequired(config: FormFieldConfig | undefined): boolean {
  * Given a path (a field, an array, or `FORM_ROOT` for the form itself) it is the state and formatted texts
  * of that path alone; `useWatch` reads values.
  *
+ * A `readOnly` config keeps the value as it is while the field stays focusable, submitted and validated:
+ * `fieldProps` carries `readOnly` and `aria-readonly`, and a controlled field's `onChange` ignores every write, so
+ * a control with no read-only state of its own (a select, a checkbox, a slider) keeps showing the value. Code still
+ * changes it (`setValue`, a reset).
+ *
  * By default the control keeps its own value (`defaultValue`, `fieldProps.onChange`) and the field
  * re-renders only when its error, warning or flags change, never for a keystroke. A component that takes only
  * `value` and `onChange` props passes `{ controlled: true }` and re-renders with its value. In both modes
  * `fieldProps.ref` also reports what the browser says about a native control (`validity`) as the native
  * facts of the container, and focuses it for `setFocus` and a failed submit.
+ *
+ * `focusProps` is the field's focus and blur: spread them on the element that holds the field's controls, once
+ * per field. They report one focus and one blur per visit, so a move between two controls of the field, or into a
+ * popup it renders, is neither, and a field validates on blur when the user leaves it.
  */
 export function useFormField(path: string): FormFieldStatus;
-export function useFormField(config: FormFieldConfig, options: { controlled: true }): ControlledFormField;
-export function useFormField(config: FormFieldConfig, options?: { controlled?: false }): FormField;
+export function useFormField(
+	config: FormFieldConfig,
+	options: FormFieldOptions & { controlled: true },
+): ControlledFormField;
+export function useFormField(config: FormFieldConfig, options?: FormFieldOptions & { controlled?: false }): FormField;
 export function useFormField(
 	target: string | FormFieldConfig,
 	options?: FormFieldOptions,
 ): FormFieldStatus | FormField | ControlledFormField {
 	const config = typeof target === 'string' ? undefined : target;
-	if (config && !config.name) {
+	const path = typeof target === 'string' ? target : target.name;
+	if (path === undefined || (config && !path)) {
 		throw new Error(`Field configuration is missing required "name" property. Config: ${JSON.stringify(config)}`);
 	}
-	const path = typeof target === 'string' ? target : target.name;
 	const controlled = options?.controlled === true;
-	const { container, fields } = useFormStateContext();
+	const { fields } = useFormStateContext();
+	const listener = useFieldVisitListener({
+		onFocus: options?.onFocus,
+		onBlur: options?.onBlur,
+		focus: options?.focus,
+	});
+	const focusProps = useFieldFocus(path, listener);
 	const status = useFieldStatus(path);
 	const required = useFieldRequired(config);
 	const value = useControlledValue(path, controlled);
 	const defaultValue = useDefaultValue(path);
 	useNativeBinding(path, controlled, config !== undefined);
 
-	const ref = useFieldRef(path, controlled, defaultValue);
+	const ref = useFieldRef(path, controlled, defaultValue, listener);
 	const onNativeChange = useCallback(
 		(event: ChangeEvent<HTMLElement>) => fields.change(path, event.currentTarget),
 		[fields, path],
 	);
-	const onNativeBlur = useCallback(() => fields.blur(path), [fields, path]);
-	const onValueChange = useCallback((next: unknown) => container.setValue(path, next), [container, path]);
+	const onValueChange = useControlledChange(path);
 	if (!config) return status;
 
 	const disabled = Boolean(config.disabled);
+	const readOnly = config.readOnly === true;
 	const control = mergeControlProps(
 		{
 			id: config.id,
 			name: path,
 			required,
 			disabled,
-			readOnly: config.readonly,
+			readOnly: config.readOnly,
+			...(readOnly ? { 'aria-readonly': true as const } : {}),
 			ref,
 			'aria-invalid': status.invalid,
 			'aria-describedby': status.error ? `${config.id}-error` : undefined,
@@ -199,6 +246,7 @@ export function useFormField(
 	);
 	const element = {
 		...status,
+		focusProps,
 		required,
 		disabled,
 		labelProps: { htmlFor: config.id },
@@ -206,7 +254,7 @@ export function useFormField(
 		containerStyles: { ...getGridItemVariables(config.grid), ...config.style } satisfies CSSProperties,
 	};
 	if (controlled) {
-		return { ...element, value, onChange: onValueChange, onBlur: onNativeBlur, fieldProps: control };
+		return { ...element, value, onChange: readOnly ? ignoreChange : onValueChange, fieldProps: control };
 	}
-	return { ...element, defaultValue, fieldProps: { ...control, onChange: onNativeChange, onBlur: onNativeBlur } };
+	return { ...element, defaultValue, fieldProps: { ...control, onChange: onNativeChange } };
 }

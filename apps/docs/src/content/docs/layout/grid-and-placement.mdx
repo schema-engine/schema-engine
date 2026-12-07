@@ -155,7 +155,7 @@ export const checkout = engine.defineForm({
 });
 ```
 
-Validation names the path of whatever it rejects:
+Validation names the path of whatever it rejects, with a code and the offending data as `params` ([Form configuration errors](/docs/forms/engine#form-configuration-errors) lists the `layout/` and `forms/` codes):
 
 - Rows of one template must have the same number of cells, and each name's cells
   must form a rectangle. CSS drops a whole template that breaks either rule.
@@ -176,7 +176,9 @@ Validation names the path of whatever it rejects:
 Raw `column`, `row` and `placeSelf` stay available as the escape hatch for
 anything the names do not cover. `column: 2` is a CSS grid line, not a span:
 it starts the field at line 2. Use `column: 'span 2'` to span two columns, or
-`column: '4 / 10'` for explicit lines. A raw `column` field may sit next to
+`column: '4 / 10'` for explicit lines. A number is a whole line number other
+than 0, negative to count from the end, as in CSS: `column: 1.5` or `0` fails
+the config. A raw `column` field may sit next to
 width fields, but it counts tracks of the 12 the widths use there, so
 `column: 'span 2'` is two of twelve, a sixth of the row.
 

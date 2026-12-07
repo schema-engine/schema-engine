@@ -40,13 +40,18 @@ export interface MaskResult {
 }
 
 /**
- * The slot test of a `definitions` entry. A `g` or `y` flag is dropped, because `test` on such an expression reads
+ * The slot test of a `definitions` entry.
+ *
+ * @remarks
+ * A source compiles in Unicode mode, as the `masked-input` contract checks it and the built-in `a` slot reads, so
+ * `\p{Lu}` is a Unicode property. A `RegExp` keeps its own flags, since adding `u` could make it throw or match
+ * differently from what its author wrote. A `g` or `y` flag is dropped, because `test` on such an expression reads
  * and writes `lastIndex`, so one call would change the next.
  */
 function slotTest(definition: string | RegExp): (char: string) => boolean {
 	const expression =
 		typeof definition === 'string'
-			? new RegExp(definition)
+			? new RegExp(definition, 'u')
 			: new RegExp(definition.source, definition.flags.replace(/[gy]/g, ''));
 	return (char) => expression.test(char);
 }

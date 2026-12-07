@@ -3,7 +3,9 @@ import { frozenCopy } from '../lib/frozen-copy.js';
 import type { IdTree } from './row-ids.js';
 import { getValueAtPath } from '../lib/path-values.js';
 import { join, toInternalRecord, toPlainRecord, type NullMap } from './value-tree.js';
-import { pickDeclared, type ObjectShape } from '../lib/submission-shape.js';
+import { pickDeclared, type ObjectShape, type SubmissionShape } from '../lib/submission-shape.js';
+import { isPlainObject } from '../lib/is-plain-object.js';
+import type { FormValueRefusal } from './types.js';
 
 /**
  * What the container keeps of one `submit()`: the values it is about, and how its validation ended.
@@ -103,4 +105,41 @@ export function toFormPath(record: SubmissionRecord, path: string): string {
 				);
 				return join(full, String(kept[Number(segment)]));
 			}, '');
+}
+
+/**
+ * What a strict submission refuses: each key of the captured values that the submitted values would not carry as given.
+ *
+ * @remarks
+ * Read from the form's paths, before an excluded row is left out of its array. A key the config's `payload` also has
+ * is `'payload'`, a key no field declares (a static element's name included) is `'undeclared'`, and a key at a path
+ * that took no part is `'excluded'`, in that order; nothing below a refused key is reported. A key whose value is
+ * `undefined` is absent, as the submission schema reads it. A value that is not the kind its shape expects is left to
+ * the submission schema.
+ */
+export function refusedKeys(record: SubmissionRecord): FormValueRefusal[] {
+	const refused: FormValueRefusal[] = [];
+	const visit = (shape: SubmissionShape, value: unknown, path: string): void => {
+		if (shape.kind === 'array' && Array.isArray(value)) {
+			value.forEach((row, index) => keep(shape.row, row, join(path, String(index))));
+		}
+		if (shape.kind === 'object' && isPlainObject(value)) {
+			for (const [key, child] of Object.entries(value)) {
+				const at = join(path, key);
+				if (path === '' && Object.hasOwn(record.payload, key)) {
+					if (child !== undefined) refused.push({ path: at, reason: 'payload' });
+				} else {
+					keep(shape.fields[key], child, at);
+				}
+			}
+		}
+	};
+	const keep = (shape: SubmissionShape | undefined, value: unknown, path: string): void => {
+		if (value === undefined) return;
+		if (!shape) refused.push({ path, reason: 'undeclared' });
+		else if (isPathExcluded(record.excluded, path)) refused.push({ path, reason: 'excluded' });
+		else visit(shape, value, path);
+	};
+	visit(record.shape, record.values, '');
+	return refused;
 }

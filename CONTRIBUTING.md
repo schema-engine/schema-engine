@@ -16,8 +16,31 @@ Node `^24.22.0` or `>=26.0.0` and pnpm 10 are required (the `engines` field of `
 - **`next`** is the default branch. Every pull request targets it, and Cloudflare builds a preview of the docs from it.
 - **`main`** is what is released. Cloudflare deploys the docs from it, so the live docs always describe the versions on npm.
 - **All packages share one version.** They form one `fixed` group in `.changeset/config.json`, so a release bumps every package to the same version, even one with no changes. Two copies of `@schema-engine/registry` in an app split its types, and one number makes a mismatch visible.
-- **A user-facing change carries a changeset** (`pnpm changeset`). When changesets reach `next`, the release workflow opens or refreshes a Version Packages pull request against `next`.
+- **A user-facing change carries a changeset** (`pnpm changeset`). When changesets reach `next`, the release workflow opens or refreshes a Version Packages pull request against `next` and dispatches CI on it, since the PR's own `pull_request` run waits for approval when the workflow token made the push.
 - **To release:** merge the Version Packages PR into `next`, then merge `next` into `main`. The push to `main` publishes the new versions to npm (trusted publishing) and pushes their tags; the docs deploy from the same push. The publish job refuses to run if a changeset reached `main` without being versioned.
+
+## Canary builds
+
+A push to `next` that has a pending changeset and a passing CI run publishes all six packages under the `canary` dist-tag, built by CI with provenance. The version is the next version the pending changesets calculate, then `-canary-`, the UTC date and time, and the short commit, for example `0.7.1-canary-20261204221742-2e6bfd4`. `latest` is never touched. A push with no pending changeset publishes nothing; the push that merges the Version Packages PR is one, because that merge consumes the changesets.
+
+Install one, and pin the exact version for a reproducible result:
+
+```sh
+pnpm add @schema-engine/forms@canary @schema-engine/registry@canary @schema-engine/layout@canary @schema-engine/actions@canary
+pnpm add @schema-engine/forms@0.7.1-canary-20261204221742-2e6bfd4
+```
+
+Add every `@schema-engine/*` package you use at `@canary`, so they resolve to one build. The packages depend on each other with `workspace:^`, which pnpm turns into `^<version>` when it publishes, so a canary accepts later canaries of the same version too. `forms-radiant` peers `@ecopages/jsx`, `@ecopages/radiant` and `@ecopages/signals` at `>=0.15.2` and `@ecopages/radiant-ui` at `>=0.8.3`, ranges a canary of those packages does not satisfy; install one with an override or an exact version, and expect a peer warning.
+
+The canary of the last commit before the Version Packages merge is the release candidate: the merge itself has no changeset, so it gets none. Before merging the Version Packages PR into `next`, and then `next` into `main`, verify that canary, not a local build, in the docs app and in an app that installs it; name the commit in the release PR and merge nothing into `next` in between.
+
+How it works, in [`release.yml`](./.github/workflows/release.yml) (the file each package's npm trusted publisher names):
+
+- `canary-gate` looks for changeset files at the pushed commit and, if there are some, waits for the `ci.yml` run of that commit on `next` and fails unless it succeeded. A newer push cancels it. After a CI rerun, rerun the failed jobs of the release run for that commit.
+- `canary` runs `changeset version --snapshot canary` in the CI checkout only (never committed; a changeset with no packages versions nothing and is skipped), builds with `pnpm build:lib`, runs `pnpm canary:check`, and publishes with `changeset publish --tag canary --no-git-tag`. It is queued, not cancelled, so a started publish finishes; if one fails part way, rerun the failed jobs of the newest run, which versions again and publishes the whole set.
+- `canary:check` ([`scripts/check-canary-plan.ts`](./scripts/check-canary-plan.ts)) first refuses, from the manifests alone, a checkout where no package is at a canary version, then reads `changeset publish-plan` and fails unless every package in it is a canary version, the `fixed` group is whole and at one version, no package sets `publishConfig.tag`, every package that publishes from a directory was built at the planned version, and every package already has a published version on npm (it asks the registry with no credentials; an empty answer counts as unpublished, and it fails if it cannot read the registry or the plan). A skipped snapshot step cannot push a stable version under `canary`, and a package's first publish is always a release. `pnpm turbo test:all --filter=@schema-engine/scripts` covers it, a real Changesets snapshot in a temporary repository and the workflow's safety conditions.
+- The `canary` job holds `id-token: write`, and that credential can publish any version of the packages under any tag, `latest` included, because npm's trusted publisher filters on the workflow file only. That `latest` moves only through the release is enforced by the scripts and by review, not by the credential, so review a pull request into `next` as you would one into `main`.
+- Snapshots cannot be combined with pre mode, so the canary jobs fail while `.changeset/pre.json` is in `pre` mode. `baseBranch` in `.changeset/config.json` is `next`, the branch pull requests target, so `changeset status` and `changeset add` compare against it.
 
 ## The pre-commit hook
 

@@ -11,8 +11,8 @@ import { getAppearanceAttributes, type AppearanceSelection } from '@schema-engin
  * The `FormRenderer` view authors every step's fields once inside this host.
  * There is no render override and no slot projection: the host binds its own
  * `hidden` attribute to a flag derived from the instance context, so step
- * switching is pure DOM. The host is hidden while its step is skipped, and in a
- * wizard while it is not the current step. The view also passes the initial `hidden`
+ * switching is pure DOM. The host is hidden while its step is skipped, and unless the
+ * form is on one page while it is not the current step. The view also passes the initial `hidden`
  * attribute, by the same rule on the form's initial values. Until an instance value
  * arrives the host keeps the attribute the view wrote.
  *
@@ -68,7 +68,7 @@ export function FormStep({
 	children,
 }: {
 	stepId: string;
-	/** The server-rendered visibility: true for every step but the first of a wizard. */
+	/** The server-rendered visibility: true for every step but the first unless the form is on one page. */
 	hidden?: boolean;
 	/** The step's authored `className`. */
 	class?: string;

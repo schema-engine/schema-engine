@@ -9,6 +9,13 @@ export function ViewProvider({ children, value }: { children: ReactNode; value: 
 	return <ViewContext.Provider value={value}>{children}</ViewContext.Provider>;
 }
 
+/**
+ * The view model of the form's recipe.
+ *
+ * @throws {Error} Outside a view context: a form has one only when it has a `view`, so in a form without one this
+ * throws in every component, a child of `FormRenderer` included. `useFormWizard().current` reads the active step
+ * there, and {@link useOptionalViewContext} returns `null`.
+ */
 export function useViewContext(): ViewModel {
 	const context = useContext(ViewContext);
 	if (!context) {
@@ -21,15 +28,21 @@ export function useOptionalViewContext(): ViewModel | null {
 	return useContext(ViewContext);
 }
 
+/** @throws {Error} Outside a view context, as {@link useViewContext} does. */
 export function useActiveStep() {
 	return useViewContext().activeStep;
 }
 
+/** @throws {Error} Outside a view context, as {@link useViewContext} does. */
 export function useFormNavigation(): ViewNavigation {
 	return useViewContext().navigation;
 }
 
-/** Reads the complete config of one slot, typed by the slot schema's output. */
+/**
+ * Reads the complete config of one slot, typed by the slot schema's output.
+ *
+ * @throws {Error} Outside a view context, as {@link useViewContext} does.
+ */
 export function useViewConfig<TSchema extends StandardSchemaV1>(
 	slot: RecipeSlot,
 	schema: TSchema,

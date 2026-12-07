@@ -20,8 +20,10 @@ export function FormSelect({
 	onFocus: propsOnFocus,
 	...config
 }: SelectFieldProps) {
-	const { value, error, onChange, onBlur, fieldProps, required, containerStyles } = useFormField(config, {
+	const { focusProps, value, error, onChange, fieldProps, required, containerStyles } = useFormField(config, {
 		controlled: true,
+		onFocus: propsOnFocus,
+		onBlur: propsOnBlur,
 	});
 	const isMultiple = Boolean(config.multiple);
 	const [open, setOpen] = React.useState(false);
@@ -43,6 +45,7 @@ export function FormSelect({
 
 	return (
 		<FieldGroup
+			focusProps={focusProps}
 			label={config.label || config.name}
 			htmlFor={config.id}
 			hiddenLabel={!config.label}
@@ -80,8 +83,6 @@ export function FormSelect({
 					data-se-control={isMultiple ? undefined : ''}
 					{...fieldProps}
 					className={isMultiple ? 'h-auto min-h-8 w-full' : undefined}
-					onBlur={combineHandlers(onBlur, propsOnBlur)}
-					onFocus={propsOnFocus}
 				>
 					{isMultiple ? (
 						selectedOptions.length > 0 ? (
@@ -122,14 +123,30 @@ export function FormSelect({
 					)}
 				</SelectTrigger>
 				<SelectContent>
-					{config.options.map((option) => {
+					{config.options.map((option, index) => {
 						const key = optionKey(option);
 						const isSelected = selectedValues.includes(key);
+						const labelId = option.description ? `${config.id}-option-${index}-label` : undefined;
+						const descriptionId = option.description
+							? `${config.id}-option-${index}-description`
+							: undefined;
+						const text = (
+							<span className="grid">
+								<span id={labelId}>{option.label}</span>
+								{descriptionId ? (
+									<span id={descriptionId} className="text-muted-foreground text-xs">
+										{option.description}
+									</span>
+								) : null}
+							</span>
+						);
 						return (
 							<SelectItem
 								key={key}
 								value={key}
 								disabled={option.disabled}
+								aria-labelledby={labelId}
+								aria-describedby={descriptionId}
 								className={isMultiple ? 'pr-2 [&_.absolute]:hidden' : undefined}
 							>
 								{isMultiple ? (
@@ -144,10 +161,10 @@ export function FormSelect({
 										>
 											{isSelected ? <Check className="size-2.5" /> : null}
 										</span>
-										{option.label}
+										{text}
 									</span>
 								) : (
-									option.label
+									text
 								)}
 							</SelectItem>
 						);

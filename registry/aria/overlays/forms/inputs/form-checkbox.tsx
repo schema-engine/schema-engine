@@ -15,19 +15,22 @@ export function FormCheckbox({
 	onFocus: propsOnFocus,
 	...config
 }: CheckboxFieldProps) {
-	const { value, error, onChange, onBlur, fieldProps, containerStyles } = useFormField(config, { controlled: true });
+	const { focusProps, value, error, onChange, fieldProps, containerStyles } = useFormField(config, {
+		controlled: true,
+		onFocus: propsOnFocus,
+		onBlur: propsOnBlur,
+	});
 
 	return (
-		<FieldGroupRoot style={containerStyles}>
+		<FieldGroupRoot style={containerStyles} {...focusProps}>
 			<FieldContent>
 				<FieldInputContainer>
 					<Checkbox
 						{...fieldProps}
 						id={config.id}
 						isSelected={Boolean(value)}
+						isReadOnly={fieldProps.readOnly}
 						onChange={combineHandlers(onChange, propsOnChange)}
-						onBlur={combineHandlers(onBlur, propsOnBlur)}
-						onFocus={propsOnFocus}
 						autoFocus={config.autoFocus}
 						aria-label={config.label}
 					/>

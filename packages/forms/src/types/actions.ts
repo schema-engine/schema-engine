@@ -1,7 +1,32 @@
 import type { FormFetch } from '../lib/form-fetch.js';
 import type { FormActionTrigger } from '../actions/triggers.js';
 import type { ActionRuntimeContext } from '@schema-engine/actions';
-import type { FormStateError, FormValidateResult } from '../state-container/types.js';
+import type { FormFieldSource, FormStateError, FormValidateResult } from '../state-container/types.js';
+
+/**
+ * The field a `field_focus` or `field_commit` action ran for.
+ *
+ * @remarks `value` and `previous` are plain values, as `form.getValue` returns them, never the container's frozen copies.
+ */
+export interface FormActionField {
+	/** The dotted path of the field, with its row index in it: `contacts.1.email`. */
+	path: string;
+	/** The value of the field: at focus on `field_focus`, and the value the user left it with on `field_commit`. */
+	value: unknown;
+	/** The value the field had when the visit began, which on `field_focus` is `value` itself. */
+	previous: unknown;
+	/**
+	 * Whether the committed value passes the field's rules, and the rules of the fields below it, once every rule pending at the commit settled.
+	 *
+	 * @remarks
+	 * `undefined` on `field_focus`, which waits for nothing. It answers for the value of the commit, as `form.checkValidity` does for the form, and records and shows no error.
+	 * Getting it runs the field's rules once more for the commit: an asynchronous rule is called again and a debounced rule's delay applies before the action runs, whether or not the action reads it.
+	 * A commit whose value the field no longer holds when it is published, or whose rules could not run, is not checked: `valid` is `false`, and no entry with a `validity` of `'valid'` or `'invalid'` answers it.
+	 */
+	valid: boolean | undefined;
+	/** `'program'` when the form moved focus itself (to the first error, `setFocus`, a row that was just added), `'user'` when the user did. */
+	source: FormFieldSource;
+}
 
 /**
  * Base action context for the builder pattern.
@@ -33,13 +58,47 @@ export interface BuilderActionBaseContext {
 	errors: Readonly<Record<string, FormStateError>>;
 	/** Form metadata and timing information */
 	metadata: {
-		/** Timestamp when current step started */
+		/**
+		 * When the current step became current, a `Date.now()` timestamp.
+		 *
+		 * @remarks Set when the runtime moves to the step, a reset back to the first step included; the form's first step starts when the runtime is created.
+		 */
 		stepStartTime: number;
+		/**
+		 * Time spent on the current step so far (ms): the time of the dispatch minus `stepStartTime`.
+		 *
+		 * @remarks Optional so a context built by hand (a test of an action) need not set it; the runtime always sets it, and a reader without it can use `Date.now() - stepStartTime`.
+		 */
+		stepTime?: number;
 		/** Total time spent in form (ms) */
 		totalFormTime: number;
 		/** Number of user interactions */
 		userInteractions: number;
 	};
+	/**
+	 * The dotted paths the update changed, such as `contacts.1.email`, on a `form_change` action.
+	 *
+	 * @remarks
+	 * Present only when the trigger is `form_change`. A debounced `form_change` lists the paths changed since the last run that
+	 * finished, once each: the paths of every run that a newer one replaced before it finished, and of the updates of its wait. An array is listed itself when its row count changes, next to the paths of the rows that were added, removed or moved, so
+	 * `changed.some((path) => path === 'contacts' || path.startsWith('contacts.'))` asks whether a list of rows changed. An object
+	 * is listed itself only when it is added or removed as a whole (`address`, when `address` was absent): a key added to or
+	 * removed from an object that exists before and after is listed as its own path (`address.line2`).
+	 */
+	changed?: readonly string[];
+	/**
+	 * The dotted paths that failed validation, on a `form_submit_invalid` or `step_invalid` action.
+	 *
+	 * @remarks Present only for those triggers. It is empty when validation could not run, and `errors` then holds no error for it.
+	 */
+	invalid?: readonly string[];
+	/**
+	 * The field the user visited, on a `field_focus` or `field_commit` action.
+	 *
+	 * @remarks Present only for those triggers. A handler narrows on `trigger`, and the entry answers the whole form: it is never attached to an element.
+	 * The entries that answer are those of the step current when the visit began, while `stepId` stays the step current at the dispatch: a field that Next unmounts commits to its own step's entries with the next step's `stepId`.
+	 */
+	field?: FormActionField;
 	/**
 	 * The engine's request function, with its CSRF policy applied.
 	 *

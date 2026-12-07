@@ -25,7 +25,17 @@ Each component follows a consistent 3-file pattern:
 
 ## Native and controlled fields
 
-`Input` and `Textarea` render native controls, so they bind with `useFormField(config)` and are uncontrolled: they spread `fieldProps`, take `defaultValue`, and the form reads, writes back and validates the browser's own `validity`. Every field that wraps a Radix, Base UI or react-aria component takes only `value` and `onChange` props, so it binds with `useFormField(config, { controlled: true })`. The array shell reads no value, so a keystroke in a row does not render it.
+`Input` and `Textarea` render native controls, so they bind with `useFormField(config)` and are uncontrolled: they spread `fieldProps`, take `defaultValue`, and the form reads, writes back and validates the browser's own `validity`. Every field that wraps a Radix, Base UI or react-aria component takes only `value` and `onChange` props, so it binds with `useFormField(config, { controlled: true })`. The array shell reads no value, so a keystroke in a row does not render it. Every field spreads the `focusProps` of `useFormField` once, on its root (`FieldGroup` takes them as `focusProps`, `FieldGroupRoot` as its `onFocus` and `onBlur`), never on each control: the root holds the field's controls and the popups it renders, so the form hears one focus and one blur per visit and `validationMode: 'onBlur'` validates when the user leaves the field, not while they open a select. The element's own `onFocus` and `onBlur` props are called once per visit too.
+
+## Read-only fields
+
+`readOnly: true` keeps the value from the user while the field stays focusable, in the tab order, submitted and validated; it never sets `disabled`. `useFormField` puts `readOnly` and `aria-readonly` in `fieldProps` and makes a controlled field's `onChange` ignore every write, so every controlled field here keeps its value whatever its `ui` component does with the props. On top of that:
+
+- `Input`, `Textarea`, `MaskedInput`, `InputOTP`, `NumberField` and the phone number take the DOM's `readOnly` (the number field passes it to Base UI's `readOnly` or React Aria's `isReadOnly`, so its steppers do nothing).
+- `Select` (single and multiple), `Radio`, `Checkbox`, `Switch` and `Slider` spread `fieldProps`, so `aria-readonly` lands where the `ui` component puts its props: the select trigger, the radio group, the checkbox and the switch, and for a slider its root (a Base UI or Radix slider does not hand it to the thumb). `CheckboxGroup` puts `readOnly` and `aria-readonly` on each checkbox. A select still opens its list, and a pick or a chip's remove button changes nothing.
+- `Combobox` hands `readOnly` to its root: Base UI's combobox takes it natively, the Radix primitive keeps its popup closed and puts `aria-readonly` on its trigger, and React Aria's takes `isReadOnly`.
+- `DatePicker` and `DateRangePicker` keep the calendar closed, the phone input keeps its country list closed, and `Dropzone` opens no file chooser and takes no drop.
+- The React Aria overlays pass `isReadOnly` to React Aria's checkbox, switch, radio group, checkbox group and combobox. React Aria's select and slider have no read-only state, so they rely on the ignored `onChange`: the select opens its list and a pick changes nothing.
 
 ## Quick Start
 
@@ -72,55 +82,62 @@ const engine = createFormEngine({
 
 ```typescript
 const formConfig = {
-	fields: [
+	id: 'contact',
+	steps: [
 		{
-			$type: 'input',
-			name: 'email',
-			label: 'Email Address',
-			inputType: 'email',
-			placeholder: 'Enter your email',
-			rules: [{ $type: 'required', message: 'Email is required' }],
-		},
-		{
-			$type: 'textarea',
-			name: 'message',
-			label: 'Message',
-			placeholder: 'Enter your message',
-			rows: 5,
-		},
-		{
-			$type: 'select',
-			name: 'country',
-			label: 'Country',
-			options: [
-				{ value: 'us', label: 'United States' },
-				{ value: 'ca', label: 'Canada' },
-				{ value: 'uk', label: 'United Kingdom' },
+			id: 'details',
+			title: 'Details',
+			elements: [
+				{
+					$type: 'input',
+					name: 'email',
+					label: 'Email Address',
+					inputType: 'email',
+					placeholder: 'Enter your email',
+					rules: [{ $type: 'required', message: 'Email is required' }],
+				},
+				{
+					$type: 'textarea',
+					name: 'message',
+					label: 'Message',
+					placeholder: 'Enter your message',
+					rows: 5,
+				},
+				{
+					$type: 'select',
+					name: 'country',
+					label: 'Country',
+					options: [
+						{ value: 'us', label: 'United States' },
+						{ value: 'ca', label: 'Canada' },
+						{ value: 'uk', label: 'United Kingdom' },
+					],
+				},
+				{
+					$type: 'checkbox-group',
+					name: 'interests',
+					label: 'Interests',
+					options: [
+						{ value: 'sports', label: 'Sports' },
+						{ value: 'music', label: 'Music' },
+						{ value: 'reading', label: 'Reading' },
+					],
+				},
+				{
+					$type: 'slider',
+					name: 'rating',
+					label: 'Rating',
+					min: 0,
+					max: 10,
+					step: 1,
+				},
+				{
+					$type: 'input-otp',
+					name: 'otp',
+					label: 'Verification Code',
+					length: 6,
+				},
 			],
-		},
-		{
-			$type: 'checkbox-group',
-			name: 'interests',
-			label: 'Interests',
-			options: [
-				{ value: 'sports', label: 'Sports' },
-				{ value: 'music', label: 'Music' },
-				{ value: 'reading', label: 'Reading' },
-			],
-		},
-		{
-			$type: 'slider',
-			name: 'rating',
-			label: 'Rating',
-			min: 0,
-			max: 10,
-			step: 1,
-		},
-		{
-			$type: 'input-otp',
-			name: 'otp',
-			label: 'Verification Code',
-			length: 6,
 		},
 	],
 };
@@ -161,6 +178,10 @@ const formConfig = {
 }
 ```
 
+### Choice options
+
+The options of `radio`, `checkbox-group`, `select` and `combobox` take `value`, `label`, an optional `disabled` and an optional `description`. The description renders after the label, linked by `aria-describedby` to the option (its radio or checkbox, or its listbox option in a `select` or `combobox`, whose trigger or input shows the label only), so the label alone stays the option's name. The Radix port's combobox primitive renders its own option list, which leaves the description out.
+
 ### Select Field
 
 ```typescript
@@ -187,7 +208,7 @@ when a chips-based multi-selection is needed.
 	name: 'fieldName',
 	label: 'Choose One',
 	options: [
-		{ value: 'opt1', label: 'Option 1' },
+		{ value: 'opt1', label: 'Option 1', description: 'Shown under the label' },
 		{ value: 'opt2', label: 'Option 2' },
 	],
 	orientation: 'vertical', // vertical, horizontal
@@ -231,25 +252,25 @@ when a chips-based multi-selection is needed.
 	name: 'fieldName',
 	label: 'Enter Code',
 	length: 6,
-	pattern: 'numeric', // numeric, alphanumeric
-	incompleteMessage: 'Enter all 6 characters', // optional, shown for a partly filled code
+	allowedCharacters: 'numeric', // numeric, alphanumeric
+	incompleteMessage: 'Enter all 6 characters', // optional fallback text; a formatIssue words ruleId 'complete-code' first
 }
 ```
 
-The field schema adds an exact-length rule that accepts an empty code or one with every slot filled, unless you write a `minLength`, `maxLength` or `pattern` rule. Headless `validateFormValues` and the renderer apply the same rule.
+The element derives the rule `{ $type: 'minLength', id: 'complete-code', value: length }`, which accepts an empty code or one with every slot filled; a `minLength` rule you write at least as long replaces it, and a shorter one cannot relax it; the value holds at most `length` characters. Headless `validateFormValues` and the renderer apply the same rule.
 
 ## Features
 
 All Base UI form input elements:
 
-- ✅ Integrate seamlessly with form engine validation and state management
-- ✅ Support standard field properties (name, label, description, disabled, readonly, etc.)
-- ✅ Include proper error handling and display
-- ✅ Support custom event handlers (onChange, onBlur, onFocus)
-- ✅ Fully typed with TypeScript and Zod schemas
-- ✅ Follow the same patterns as shadcn/ui elements
-- ✅ Accessible with proper ARIA attributes
-- ✅ Support grid layout and custom styling
+- Integrate seamlessly with form engine validation and state management
+- Support standard field properties (name, label, description, disabled, readOnly, etc.)
+- Include proper error handling and display
+- Support custom event handlers (onChange, onBlur, onFocus)
+- Fully typed with TypeScript and Zod schemas
+- Follow the same patterns as shadcn/ui elements
+- Accessible with proper ARIA attributes
+- Support grid layout and custom styling
 
 ## Validation
 
@@ -341,5 +362,4 @@ buttons; `FormElement` disables its rows.
 ## See Also
 
 - [Base UI Form Elements Overview](../README.md)
-- [Field Development Guide](../../shadcn/inputs/README.md)
 - [Submit Button Action](../actions/index.ts)

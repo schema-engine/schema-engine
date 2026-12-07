@@ -1,4 +1,5 @@
 import type { FormConfigView } from './normalized-form-config.js';
+import type { RecipeKind } from '../recipes/protocol.js';
 
 /** Default `view.$type` for multi-step forms that omit `view`; see `createFormEngine({ defaultWizardRecipe })`. */
 export const DEFAULT_WIZARD_RECIPE = 'bare-controls';
@@ -19,17 +20,32 @@ export function stepGrid<TGrid>(
 }
 
 /**
- * Steps to paint for a normalized form.
+ * Whether a form shows every step on one page, given the recipe its `view` selects (`undefined` without a view).
  *
- * A recipe owns wizard navigation, so with a `view` only the current step is rendered.
- * Without a `view`, every step is flattened onto one page so later fields stay reachable.
+ * @remarks
+ * Only a single-step recipe does. A form with no view, such as a multi-step form whose default wizard recipe is not
+ * registered, walks its steps one at a time like a wizard without chrome: submit acts as Next before the last step,
+ * and only the current step is painted, so a press never acts on a step the user cannot see. The one place the rule
+ * lives, so the runtime and every renderer agree on it.
  */
-export function getRenderableSteps<T extends FormConfigView>(config: T, currentStep: string): T['steps'] {
-	if (config.view) {
-		const step = config.steps.find(({ id }) => id === currentStep) ?? config.steps[0];
-		return step ? [step] : [];
-	}
-	return config.steps;
+export function isOnePage(recipe: { readonly kind: RecipeKind } | undefined): boolean {
+	return recipe?.kind === 'single-step';
+}
+
+/**
+ * Steps to paint for a normalized form, given the recipe its `view` selects (`undefined` without a view).
+ *
+ * @remarks
+ * Every step on one page when {@link isOnePage}; otherwise only the current step, even when the form has one step.
+ */
+export function getRenderableSteps<T extends FormConfigView>(
+	config: T,
+	currentStep: string,
+	recipe: { readonly kind: RecipeKind } | undefined,
+): T['steps'] {
+	if (isOnePage(recipe)) return config.steps;
+	const step = config.steps.find(({ id }) => id === currentStep) ?? config.steps[0];
+	return step ? [step] : [];
 }
 
 /**

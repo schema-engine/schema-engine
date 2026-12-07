@@ -38,13 +38,14 @@ function createIsolationEngine(message: string, minimum: number) {
 		metadata: { name: 'Isolated input', category: 'input' },
 		validations: [createValidation(message, minimum)],
 		render: (config: IsolatedInputConfig) => {
-			const { defaultValue, error, fieldProps } = useFormField(config);
+			const { defaultValue, error, fieldProps, focusProps } = useFormField(config);
 
 			return (
 				<label>
 					{config.label}
 					<input
 						{...fieldProps}
+						{...focusProps}
 						data-testid={`${config.id}-input`}
 						defaultValue={String(defaultValue ?? '')}
 					/>

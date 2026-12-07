@@ -1,17 +1,17 @@
 /** @jsxImportSource react */
 import * as z from 'zod/mini';
-import { createFormEngine, defineInput, defineStatic, BaseFieldSchema } from '@schema-engine/forms';
+import { createFormEngine, defineInput, defineStatic, BaseFieldSchema, BaseStaticSchema } from '@schema-engine/forms';
 import { fieldText, useFormField } from '@schema-engine/forms-react/hooks';
 
 const TextSchema = z.extend(BaseFieldSchema, { $type: z.literal('text') });
 
 /** A native control: uncontrolled, so a keystroke renders nothing. */
 function TextField(config: z.output<typeof TextSchema>) {
-	const { defaultValue, error, fieldProps, labelProps, errorProps } = useFormField(config);
+	const { defaultValue, error, fieldProps, focusProps, labelProps, errorProps } = useFormField(config);
 	return (
 		<div>
 			<label {...labelProps}>{config.label}</label>
-			<input {...fieldProps} defaultValue={fieldText(defaultValue)} />
+			<input {...fieldProps} {...focusProps} defaultValue={fieldText(defaultValue)} />
 			{errorProps && <p {...errorProps}>{error}</p>}
 		</div>
 	);
@@ -21,9 +21,9 @@ const RatingSchema = z.extend(BaseFieldSchema, { $type: z.literal('rating'), max
 
 /** A component that takes `value` and `onChange`: controlled, so it renders with its value. */
 function RatingField(config: z.output<typeof RatingSchema>) {
-	const { value, onChange, onBlur, fieldProps, error, errorProps } = useFormField(config, { controlled: true });
+	const { value, onChange, focusProps, fieldProps, error, errorProps } = useFormField(config, { controlled: true });
 	return (
-		<div role="radiogroup" aria-label={config.label} onBlur={onBlur}>
+		<div role="radiogroup" aria-label={config.label} {...focusProps}>
 			{Array.from({ length: config.max }, (_, index) => index + 1).map((star) => (
 				<button
 					key={star}
@@ -40,7 +40,7 @@ function RatingField(config: z.output<typeof RatingSchema>) {
 	);
 }
 
-const SubmitSchema = z.extend(BaseFieldSchema, { $type: z.literal('submit') });
+const SubmitSchema = z.extend(BaseStaticSchema, { $type: z.literal('submit') });
 
 function SubmitButton(config: z.output<typeof SubmitSchema>) {
 	return <button type="submit">{config.label}</button>;

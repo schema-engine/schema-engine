@@ -140,6 +140,7 @@ describe('webhook', () => {
 - Keep schemas strict and serializable: the entry is data that travels as JSON.
 - Keep `execute()` focused on one side effect.
 - Use `defaultTriggers` for broad defaults and per-entry `triggers` for overrides.
+- Debounce work that a burst of triggers would repeat, with `debounce` on the trigger item, and pass `signal` on to anything that can stop early: a debounced run is aborted when a newer run of the same item supersedes it.
 - Return `shouldContinue: false` only when you want to stop the workflow.
 - Observe `signal` in anything that waits.
 
