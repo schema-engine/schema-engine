@@ -85,7 +85,7 @@ export type ConstraintSourceKind = 'rows' | 'list' | 'text' | 'boolean' | 'scala
  * - `forms/mask-pattern`: a masked input's `mask` that is not a fixed-width pattern, for a `reason`: `line-break`,
  *   `trailing-escape`, `reserved-character` (with the `character`) or `no-slot`.
  * - `forms/mask-definition`: a `definitions` entry whose key or source is invalid, for a `reason`:
- *   `not-one-character`, `astral`, `reserved` or `not-regex`.
+ *   `not-one-character`, `astral`, `reserved` or `not-regex` (not a Unicode-mode regular expression).
  * - `forms/extra-payload-key`: an async rule's `extraPayload` key that names what the rule sends itself.
  * - `forms/invalid-pattern`: a `pattern` that is not a regular expression.
  * - `forms/invalid-time-zone`: a `minDate` or `maxDate` rule's `timeZone` that the runtime does not know as an IANA

@@ -383,7 +383,7 @@ An issue forms finds itself has a stable `forms/` code with the offending data a
 | `forms/duplicate-option-value`       | A choice option's `value`, as text, is an earlier option's (`1` and `'1'` collide); at the later option                               | `{ value }`                                  |
 | `forms/schema-failed`                | A schema failed without reporting an issue                                                                                            | `{}`                                         |
 
-A `slot` is the breakpoint an issue is about. The `reason` of `forms/mask-pattern` is `line-break`, `trailing-escape`, `reserved-character` (with the `character`) or `no-slot`; of `forms/mask-definition`, `not-one-character`, `astral`, `reserved` or `not-regex`.
+A `slot` is the breakpoint an issue is about. The `reason` of `forms/mask-pattern` is `line-break`, `trailing-escape`, `reserved-character` (with the `character`) or `no-slot`; of `forms/mask-definition`, `not-one-character`, `astral`, `reserved` or `not-regex` (a source that does not compile as a Unicode-mode regular expression).
 
 | `code`                         | What is wrong                                           | `params`                         |
 | ------------------------------ | ------------------------------------------------------- | -------------------------------- |
