@@ -1,7 +1,7 @@
 {
 	"name": "@schema-engine/forms-radiant",
 	"type": "module",
-	"version": "0.8.0",
+	"version": "0.8.1",
 	"description": "The Radiant renderer for Schema Engine forms, with 18 ready elements built on Radiant UI",
 	"keywords": [
 		"schema-engine",
@@ -54,8 +54,7 @@
 	"style": "dist/index.css",
 	"files": [
 		"/dist/*",
-		"/skill",
-		"/CHANGELOG.md"
+		"/skill"
 	],
 	"scripts": {
 		"build:lib": "pnpm clean && pnpm build:files && pnpm build:types",
