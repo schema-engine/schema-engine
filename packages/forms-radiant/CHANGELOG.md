@@ -2,28 +2,15 @@
 
 ## 0.8.0
 
-Config and validation changes are in the `@schema-engine/forms` changelog.
-
 ### Breaking changes
 
 - Needs `@ecopages/radiant-ui` 0.8.3 or later ([#544](https://github.com/schema-engine/schema-engine/pull/544)).
 - A new config keeps what the user typed; render a new `se-form-renderer` to start fresh ([#607](https://github.com/schema-engine/schema-engine/pull/607)).
-- The layout theme sheet and the renderer's own rules sit in the `schema-engine` cascade layer; keep that layer in your order statement ([#568](https://github.com/schema-engine/schema-engine/pull/568)).
-- The built-in `submit` action sends files and nested values as multipart entries ([#552](https://github.com/schema-engine/schema-engine/pull/552)).
-- The failed-submission alert shows the server's message, and the failure reports the server's `type` ([#570](https://github.com/schema-engine/schema-engine/pull/570)).
-- The built-in action buttons are named by their visible text; the `*AriaLabel` keys are gone ([#516](https://github.com/schema-engine/schema-engine/pull/516)).
-- Renderer authors: `getRenderableSteps` needs `getViewRecipe(engine, config)` ([#596](https://github.com/schema-engine/schema-engine/pull/596)).
+- The theme sheet sits in the `schema-engine` cascade layer ([#568](https://github.com/schema-engine/schema-engine/pull/568)).
 
 ### Changes
 
-- `FormRenderer` takes `themeStyle` ([#603](https://github.com/schema-engine/schema-engine/pull/603)) and `snapshot`, to start from a server's state ([#575](https://github.com/schema-engine/schema-engine/pull/575)).
-- Fields report one focus and one blur per visit ([#544](https://github.com/schema-engine/schema-engine/pull/544)).
-- `readOnly` works on text controls, the slider and every other default element ([#598](https://github.com/schema-engine/schema-engine/pull/598), [#623](https://github.com/schema-engine/schema-engine/pull/623)).
-- A multi-step form with no `view` shows one step at a time ([#622](https://github.com/schema-engine/schema-engine/pull/622)); the header takes `showTitle` ([#604](https://github.com/schema-engine/schema-engine/pull/604)); `autoDismiss` hides only a success alert ([#549](https://github.com/schema-engine/schema-engine/pull/549)).
-- A form rendered on the server shows the state the browser starts from ([#538](https://github.com/schema-engine/schema-engine/pull/538), [#627](https://github.com/schema-engine/schema-engine/pull/627)).
-- `masked-input` `definitions` are read in Unicode mode ([#631](https://github.com/schema-engine/schema-engine/pull/631)).
-- The package ships its `CHANGELOG.md` ([#630](https://github.com/schema-engine/schema-engine/pull/630)).
-- Updated dependencies: `@schema-engine/forms@0.8.0`, `@schema-engine/layout@0.8.0`.
+- `FormRenderer` takes `themeStyle` and `snapshot`, `readOnly` works on every element, and server rendering shows the start state ([#603](https://github.com/schema-engine/schema-engine/pull/603), [#575](https://github.com/schema-engine/schema-engine/pull/575), [#623](https://github.com/schema-engine/schema-engine/pull/623), [#627](https://github.com/schema-engine/schema-engine/pull/627)). Config changes: see `@schema-engine/forms`.
 
 ## 0.7.0
 
