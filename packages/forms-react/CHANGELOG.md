@@ -2,25 +2,15 @@
 
 ## 0.8.0
 
-Config and validation changes are in the `@schema-engine/forms` changelog.
-
 ### Breaking changes
 
-- `fieldProps.onBlur` and the `onBlur` of `{ controlled: true }` are removed; spread `focusProps` on the element that holds the field's controls ([#505](https://github.com/schema-engine/schema-engine/pull/505)).
-- A new config keeps what the user typed; pass `key={config.id}` to `FormRenderer` to start fresh ([#607](https://github.com/schema-engine/schema-engine/pull/607)).
-- The layout theme sheet is a `<style>` before each form, in the `schema-engine` cascade layer; list that layer in your order statement ([#568](https://github.com/schema-engine/schema-engine/pull/568)).
-- The built-in action buttons are named by their visible text; the `*AriaLabel` keys are gone ([#516](https://github.com/schema-engine/schema-engine/pull/516)).
-- Renderer authors: `getRenderableSteps` needs `getViewRecipe(engine, config)` ([#596](https://github.com/schema-engine/schema-engine/pull/596)).
+- `focusProps` replaces `fieldProps.onBlur` ([#505](https://github.com/schema-engine/schema-engine/pull/505)).
+- A new config keeps what the user typed; pass a new `key` to start fresh ([#607](https://github.com/schema-engine/schema-engine/pull/607)).
+- The theme sheet sits in the `schema-engine` cascade layer ([#568](https://github.com/schema-engine/schema-engine/pull/568)).
 
 ### Changes
 
-- `FormRenderer` takes `themeStyle` ([#603](https://github.com/schema-engine/schema-engine/pull/603)) and `snapshot`, to start from a server's state ([#575](https://github.com/schema-engine/schema-engine/pull/575)).
-- `useFormField(config, { focus })` focuses a field whose root takes no focus ([#574](https://github.com/schema-engine/schema-engine/pull/574)).
-- `readOnly` works on every default element ([#623](https://github.com/schema-engine/schema-engine/pull/623)); a multi-step form with no `view` shows one step at a time ([#622](https://github.com/schema-engine/schema-engine/pull/622)); the header takes `showTitle` ([#604](https://github.com/schema-engine/schema-engine/pull/604)).
-- A controlled field reads native validity on a change that keeps the value ([#573](https://github.com/schema-engine/schema-engine/pull/573)); fixes to field visit reporting ([#626](https://github.com/schema-engine/schema-engine/pull/626)).
-- shadcn registry: option descriptions ([#595](https://github.com/schema-engine/schema-engine/pull/595)), typed option values in React Aria ([#593](https://github.com/schema-engine/schema-engine/pull/593)), Radix combobox search by label ([#597](https://github.com/schema-engine/schema-engine/pull/597)), the masked input render loop ([#618](https://github.com/schema-engine/schema-engine/pull/618)) and Unicode-mode `definitions` ([#631](https://github.com/schema-engine/schema-engine/pull/631)), and the success alert stays until the next submit ([#549](https://github.com/schema-engine/schema-engine/pull/549)). Run `shadcn add` again to update copied widgets.
-- The package ships its `CHANGELOG.md` ([#630](https://github.com/schema-engine/schema-engine/pull/630)).
-- Updated dependencies: `@schema-engine/forms@0.8.0`, `@schema-engine/layout@0.8.0`.
+- `FormRenderer` takes `themeStyle` and `snapshot`, `readOnly` works on every element, and the shadcn registry has fixes ([#603](https://github.com/schema-engine/schema-engine/pull/603), [#575](https://github.com/schema-engine/schema-engine/pull/575), [#623](https://github.com/schema-engine/schema-engine/pull/623)). Config changes: see `@schema-engine/forms`.
 
 ## 0.7.0
 

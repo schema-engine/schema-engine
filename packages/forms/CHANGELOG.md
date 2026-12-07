@@ -4,59 +4,16 @@
 
 ### Breaking changes
 
-Config:
-
-- Element configs, choice options, constraints and `grid` refuse unknown keys. Keys follow the DOM and React names: `readonly` is `readOnly`, `input-otp` `pattern` is `allowedCharacters`, and `checkbox` `checked`/`form` and `switch` `size` are gone ([#594](https://github.com/schema-engine/schema-engine/pull/594), [#598](https://github.com/schema-engine/schema-engine/pull/598)).
-- Duplicate element ids, and duplicate rule ids within one element, are refused ([#584](https://github.com/schema-engine/schema-engine/pull/584), [#625](https://github.com/schema-engine/schema-engine/pull/625)).
-- An element with `constraints` needs a `name` or an `id` ([#616](https://github.com/schema-engine/schema-engine/pull/616)); a field name with an all-digit segment such as `line.0` is refused ([#577](https://github.com/schema-engine/schema-engine/pull/577)).
-- Counts are whole numbers in range, and `step` is above 0 ([#549](https://github.com/schema-engine/schema-engine/pull/549)). Choice options refuse an empty or repeated `value` ([#592](https://github.com/schema-engine/schema-engine/pull/592)).
-- Each constraint operator has one meaning; lists use `in`, `not_in`, `contains_any` and `contains_all` ([#558](https://github.com/schema-engine/schema-engine/pull/558)).
-- Every regular expression in a config (`pattern`, rule patterns, `masked-input` `definitions`) is read in Unicode mode, with the `u` flag ([#631](https://github.com/schema-engine/schema-engine/pull/631), [#632](https://github.com/schema-engine/schema-engine/pull/632)).
-- `minDate` and `maxDate` take an `offset` of at most 100000 either way ([#625](https://github.com/schema-engine/schema-engine/pull/625)).
-- The wizard and form action schemas drop the `*AriaLabel` keys; buttons are named by their visible text ([#516](https://github.com/schema-engine/schema-engine/pull/516)).
-- Action `triggers` take items: a name or `{ trigger, ...options }` ([#503](https://github.com/schema-engine/schema-engine/pull/503)).
-- The `reset` action drops `resetToDefaults`, and `confirmMessage` needs a `confirm` on `formResetPlugin` ([#525](https://github.com/schema-engine/schema-engine/pull/525)). `auto_save` drops `storageKey`; give the plugins `getStorageKey(formId)` ([#546](https://github.com/schema-engine/schema-engine/pull/546)).
-
-Validation and values:
-
-- A field's value schema runs with its rules, also on the server: an unlisted option or a wrong type is a `valueMismatch` with no message, worded by `formatIssue` ([#618](https://github.com/schema-engine/schema-engine/pull/618)).
-- `masked-input` refuses a value that does not fill its mask, and `maskedInputFieldValue(config)` needs the config ([#618](https://github.com/schema-engine/schema-engine/pull/618)). Validate with `MaskedInputElementContract.schema`, not `MaskedInputFieldSchema` alone ([#613](https://github.com/schema-engine/schema-engine/pull/613)).
-- `phone-input` checks E.164 by default, ignoring spaces, dashes, dots and brackets. Add a `phone` rule with `severity: 'warning'` to stop it blocking ([#614](https://github.com/schema-engine/schema-engine/pull/614)).
-- Of the defaults that reach one field, the outer one wins, and of two at one level the first ([#554](https://github.com/schema-engine/schema-engine/pull/554)).
-- A new config keeps what the user typed; give the form a new identity to start fresh ([#607](https://github.com/schema-engine/schema-engine/pull/607)).
-- `form_change` no longer runs for a reset; list `form_reset` too ([#525](https://github.com/schema-engine/schema-engine/pull/525)).
-- Config issues carry a `code` and `params` ([#587](https://github.com/schema-engine/schema-engine/pull/587)).
-
-Submission and plugins:
-
-- The `submit` action sends files and nested values as multipart entries ([#552](https://github.com/schema-engine/schema-engine/pull/552)), and its metadata under `__metadata` ([#553](https://github.com/schema-engine/schema-engine/pull/553)).
-- A failed submission reports the server's `type` (`'server'` by default) instead of `callbackFailed` ([#570](https://github.com/schema-engine/schema-engine/pull/570)).
-- `GDPRConsent` drops `saveDraft`, `loadDraft` and `clearDraft` ([#557](https://github.com/schema-engine/schema-engine/pull/557)).
-- The JSON Schema export defines shared subschemas once and refers to them with `$ref` ([#569](https://github.com/schema-engine/schema-engine/pull/569)).
-
-For your own `FormStateContainer` or renderer:
-
-- Implement `setValues` ([#578](https://github.com/schema-engine/schema-engine/pull/578)), `focus`, `getFocusedPath` and `subscribeFieldEvents` ([#505](https://github.com/schema-engine/schema-engine/pull/505)), and the strict `submit` options ([#579](https://github.com/schema-engine/schema-engine/pull/579)).
-- `getRenderableSteps` needs `getViewRecipe(engine, config)` as its third argument ([#596](https://github.com/schema-engine/schema-engine/pull/596)).
+- Stricter config: unknown keys, duplicate ids, out-of-range counts, empty or repeated option values and non-Unicode regexes are refused; `readonly` is `readOnly` ([#594](https://github.com/schema-engine/schema-engine/pull/594), [#584](https://github.com/schema-engine/schema-engine/pull/584), [#549](https://github.com/schema-engine/schema-engine/pull/549), [#592](https://github.com/schema-engine/schema-engine/pull/592), [#632](https://github.com/schema-engine/schema-engine/pull/632)).
+- Each constraint operator has one meaning; lists use `in`, `contains_any` and `contains_all` ([#558](https://github.com/schema-engine/schema-engine/pull/558)).
+- Every submit, on the server too, checks each field's value schema; `phone-input` checks E.164 by default ([#618](https://github.com/schema-engine/schema-engine/pull/618), [#614](https://github.com/schema-engine/schema-engine/pull/614)).
+- A new config keeps what the user typed ([#607](https://github.com/schema-engine/schema-engine/pull/607)).
+- Action `triggers` take items, and `reset`, `auto_save`, `submit` and `GDPRConsent` changed options ([#503](https://github.com/schema-engine/schema-engine/pull/503), [#525](https://github.com/schema-engine/schema-engine/pull/525), [#546](https://github.com/schema-engine/schema-engine/pull/546), [#552](https://github.com/schema-engine/schema-engine/pull/552), [#557](https://github.com/schema-engine/schema-engine/pull/557)).
+- A custom `FormStateContainer` or renderer needs the new members ([#505](https://github.com/schema-engine/schema-engine/pull/505), [#578](https://github.com/schema-engine/schema-engine/pull/578), [#579](https://github.com/schema-engine/schema-engine/pull/579), [#596](https://github.com/schema-engine/schema-engine/pull/596)).
 
 ### Changes
 
-- New rules `minDate` and `maxDate` ([#605](https://github.com/schema-engine/schema-engine/pull/605)); new operators `greater_than_or_equal` and `less_than_or_equal` ([#611](https://github.com/schema-engine/schema-engine/pull/611)).
-- New triggers `field_focus`, `field_commit`, `form_reset`, `form_submit_invalid` and `step_invalid`, a `fields` filter, and `debounce` on `form_change`, which `auto_save` uses ([#503](https://github.com/schema-engine/schema-engine/pull/503), [#525](https://github.com/schema-engine/schema-engine/pull/525), [#534](https://github.com/schema-engine/schema-engine/pull/534)). `metadata.stepTime` in the action context ([#571](https://github.com/schema-engine/schema-engine/pull/571)).
-- The form state container adds `setValues`, `checkValidity(paths)`, focus tracking and a strict submission ([#505](https://github.com/schema-engine/schema-engine/pull/505), [#534](https://github.com/schema-engine/schema-engine/pull/534), [#578](https://github.com/schema-engine/schema-engine/pull/578), [#579](https://github.com/schema-engine/schema-engine/pull/579)); strict form validation for servers that publish authored forms ([#583](https://github.com/schema-engine/schema-engine/pull/583)).
-- Choice options take a `description` ([#595](https://github.com/schema-engine/schema-engine/pull/595)); `choiceOptions(optionSchema)` builds options from your own schema ([#606](https://github.com/schema-engine/schema-engine/pull/606)).
-- The header takes `showTitle` ([#604](https://github.com/schema-engine/schema-engine/pull/604)); a recipe takes any number of steps, and `wizard` takes a `shell` ([#596](https://github.com/schema-engine/schema-engine/pull/596)).
-- `generateFormConfigSchema({ hoist: 'repeated' })` ([#588](https://github.com/schema-engine/schema-engine/pull/588)).
-- New exports from `@schema-engine/forms/default-elements`: `fitsMask` ([#630](https://github.com/schema-engine/schema-engine/pull/630)), `optionValue` and `optionList` ([#564](https://github.com/schema-engine/schema-engine/pull/564)).
-- Required: whitespace-only text and `{}` are empty, a required checkbox or switch must be ticked, and a `required` rule with `severity: 'warning'` no longer makes the field required ([#514](https://github.com/schema-engine/schema-engine/pull/514), [#551](https://github.com/schema-engine/schema-engine/pull/551), [#585](https://github.com/schema-engine/schema-engine/pull/585), [#591](https://github.com/schema-engine/schema-engine/pull/591)).
-- The `minItems` and `maxItems` of a list are enforced ([#551](https://github.com/schema-engine/schema-engine/pull/551)).
-- `readOnly` is honoured on every default element ([#623](https://github.com/schema-engine/schema-engine/pull/623)); a multi-step form with no `view` shows one step at a time ([#622](https://github.com/schema-engine/schema-engine/pull/622)).
-- Fixes to start values, server rendering and `form_change` ([#530](https://github.com/schema-engine/schema-engine/pull/530), [#538](https://github.com/schema-engine/schema-engine/pull/538), [#541](https://github.com/schema-engine/schema-engine/pull/541), [#556](https://github.com/schema-engine/schema-engine/pull/556), [#624](https://github.com/schema-engine/schema-engine/pull/624)).
-- Fixes to the submission schema and value types ([#512](https://github.com/schema-engine/schema-engine/pull/512), [#513](https://github.com/schema-engine/schema-engine/pull/513), [#529](https://github.com/schema-engine/schema-engine/pull/529), [#576](https://github.com/schema-engine/schema-engine/pull/576), [#625](https://github.com/schema-engine/schema-engine/pull/625)).
-- Fixes to the `async` rule ([#527](https://github.com/schema-engine/schema-engine/pull/527), [#528](https://github.com/schema-engine/schema-engine/pull/528), [#537](https://github.com/schema-engine/schema-engine/pull/537), [#542](https://github.com/schema-engine/schema-engine/pull/542), [#562](https://github.com/schema-engine/schema-engine/pull/562), [#625](https://github.com/schema-engine/schema-engine/pull/625)).
-- An in-place validation registration takes `metadata` ([#629](https://github.com/schema-engine/schema-engine/pull/629)); an own `__proto__` key in a JSON config stays a key when copied ([#559](https://github.com/schema-engine/schema-engine/pull/559)).
-- The package ships its `CHANGELOG.md` ([#630](https://github.com/schema-engine/schema-engine/pull/630)).
-- Updated dependencies: `@schema-engine/actions@0.8.0`, `@schema-engine/layout@0.8.0`, `@schema-engine/registry@0.8.0`.
+- New `minDate` and `maxDate` rules, new triggers, option descriptions, `showTitle`, `readOnly` on every element, and fixes to validation, start values and the submission schema. All changes: [#609](https://github.com/schema-engine/schema-engine/pull/609).
 
 ## 0.7.0
 

@@ -2,9 +2,7 @@
 
 ## 0.8.0
 
-- New `RegistryErrorCode` `'action-arguments-not-an-object'` ([#503](https://github.com/schema-engine/schema-engine/pull/503)).
-- An own `__proto__` key in a JSON config stays a key when the config is copied ([#559](https://github.com/schema-engine/schema-engine/pull/559)).
-- The package ships its `CHANGELOG.md` ([#630](https://github.com/schema-engine/schema-engine/pull/630)).
+- New error code `'action-arguments-not-an-object'` ([#503](https://github.com/schema-engine/schema-engine/pull/503)); a JSON config keeps an own `__proto__` key when copied ([#559](https://github.com/schema-engine/schema-engine/pull/559)).
 
 ## 0.7.0
 

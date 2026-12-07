@@ -4,19 +4,12 @@
 
 ### Breaking changes
 
-- Runs of one entry wait for each other in a serial lane. An action that awaits a dispatch to its own lane starts it with `void` or gives it another `lane` ([#503](https://github.com/schema-engine/schema-engine/pull/503)).
-- `ParseActionsOptions.triggers` takes a record, and the `triggers` of a parsed entry are items, not names ([#503](https://github.com/schema-engine/schema-engine/pull/503)).
-- `ActionDispatchResult['status']` gains `'skipped'`, for an action aborted before it started ([#525](https://github.com/schema-engine/schema-engine/pull/525)).
+- Runs of one entry wait for each other; start a dispatch to your own lane with `void` ([#503](https://github.com/schema-engine/schema-engine/pull/503)).
+- `triggers` are items, and `ActionDispatchResult['status']` gains `'skipped'` ([#503](https://github.com/schema-engine/schema-engine/pull/503), [#525](https://github.com/schema-engine/schema-engine/pull/525)).
 
 ### Changes
 
-- A trigger item can `debounce`; new `isAbortError(error)` ([#503](https://github.com/schema-engine/schema-engine/pull/503)).
-- `ActionDispatcher` takes `mergeContext(replaced, next)` for debounced runs ([#525](https://github.com/schema-engine/schema-engine/pull/525)).
-- A debounced run looks its handler up when it starts ([#624](https://github.com/schema-engine/schema-engine/pull/624)).
-- `Action <id> failed` is logged only for a `failed` result ([#546](https://github.com/schema-engine/schema-engine/pull/546)).
-- An own `__proto__` key in a JSON config stays a key when the config is copied ([#559](https://github.com/schema-engine/schema-engine/pull/559)).
-- The package ships its `CHANGELOG.md` ([#630](https://github.com/schema-engine/schema-engine/pull/630)).
-- Updated dependencies: `@schema-engine/registry@0.8.0`.
+- Trigger `debounce`, `isAbortError` and `mergeContext` ([#503](https://github.com/schema-engine/schema-engine/pull/503), [#525](https://github.com/schema-engine/schema-engine/pull/525)).
 
 ## 0.7.0
 

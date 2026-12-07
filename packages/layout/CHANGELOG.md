@@ -4,15 +4,8 @@
 
 ### Breaking changes
 
-- The theme sheet sits in a `schema-engine` cascade layer, so your own rules win. A host with layers lists `schema-engine` in its order statement; `hidden` in `grid.responsive` is a class, and `createLayoutTheme({ layer })` names another layer ([#568](https://github.com/schema-engine/schema-engine/pull/568)).
-- A number in `grid.column` or `grid.row` is a CSS grid line: a whole number other than 0 ([#549](https://github.com/schema-engine/schema-engine/pull/549)).
-
-### Changes
-
-- Every issue of `validateForm` and `safeValidateForm` has a stable `code` and `params` ([#590](https://github.com/schema-engine/schema-engine/pull/590)).
-- An own `__proto__` key in a JSON config stays a key when the config is copied ([#559](https://github.com/schema-engine/schema-engine/pull/559)).
-- The package ships its `CHANGELOG.md` ([#630](https://github.com/schema-engine/schema-engine/pull/630)).
-- Updated dependencies: `@schema-engine/registry@0.8.0`.
+- The theme sheet sits in the `schema-engine` cascade layer; list it in your layer order ([#568](https://github.com/schema-engine/schema-engine/pull/568)).
+- A number in `grid.column` or `grid.row` is a CSS grid line ([#549](https://github.com/schema-engine/schema-engine/pull/549)).
 
 ## 0.7.0
 
