@@ -1,5 +1,47 @@
 # @schema-engine/layout
 
+## 0.8.0
+
+### Minor Changes
+
+- [#590](https://github.com/schema-engine/schema-engine/pull/590) [`10c9d51`](https://github.com/schema-engine/schema-engine/commit/10c9d51a15a1639966a083fb4f0ce37a976d3c68) Thanks [@andeeplus](https://github.com/andeeplus)! - Every issue `validateForm` and `safeValidateForm` return now has a stable `code` and its offending data as `params`.
+
+    Layout's checks return a `LayoutIssue` with a `layout/` code: the grid placement and areas checks (`subgridPlacementIssue`, `spanPlacementIssue`, `gridSpanIssues`, `gridTracksIssues`, `areaTemplateIssues`, `areaClaimIssues`), `checkAppearance`, `resolveRecipeView` and a recipe's view schema. `LayoutIssueParams` types the `params` of each code, `LayoutIssueCode` is the union of the codes, and `LayoutIssue` narrows `params` by `code`. A grid line number of 0 is `layout/grid-line-zero`, the issue's `code` in `validateForm`; a direct parse of the grid schema gives a Zod `custom` issue with that code as `params.code`.
+
+    Forms keeps a layout issue's code and params when it lays the issue under the form, and gives its own grid checks a `forms/grid-...` or `forms/subgrid-...` code. Forms' own schema refinements have a `forms/` code instead of Zod's `custom`: `style` (`forms/style-key`, `forms/style-value`), `htmlAttributes` (`forms/html-attributes`), a masked input's `mask` and `definitions` (`forms/mask-pattern`, `forms/mask-definition`, with a `reason`), an async rule's `extraPayload` (`forms/extra-payload-key`) and a rule's `pattern` (`forms/invalid-pattern`). A schema that fails without an issue gives `forms/schema-failed`. The English messages are unchanged. The codes and their params are listed on Forms > Engine.
+
+- [#549](https://github.com/schema-engine/schema-engine/pull/549) [`87087fc`](https://github.com/schema-engine/schema-engine/commit/87087fc0f66518e44becee4ad719cb04e3a8d245) Thanks [@andeeplus](https://github.com/andeeplus)! - An item's `grid.column` and `grid.row` take a number only as a CSS grid line number: a whole number other than 0, negative to count from the end. A fraction such as `column: 1.5`, or `0`, now fails the config instead of writing a line CSS ignores; a CSS line value as text (`'1 / 3'`, `'span 2'`) is unchanged. Breaking: give such an item a whole line number, or a line value as text.
+
+- [#568](https://github.com/schema-engine/schema-engine/pull/568) [`a40eed8`](https://github.com/schema-engine/schema-engine/commit/a40eed8877e4603f6f491dd3026ea278db90dff8) Thanks [@andeeplus](https://github.com/andeeplus)! - Put the layout theme sheet in a cascade layer, so your own rules on a grid item win. The sheet a renderer injects at runtime was unlayered, and unlayered styles beat every layered one: a field whose class in `@layer components` made it a flex column became `display: block`, and a button you spanned with `grid-column: 1 / -1` took one track of a 12-column grid. Only the custom property `--se-item-display-mode` could change the `display`.
+
+    `theme.css` now sits in one `schema-engine` layer, wrapped as `@layer schema-engine { ... }` with no order statement of its own, so a rule of yours wins when it is unlayered or in a layer you list after `schema-engine`. Both renderers render the sheet with each form, after your stylesheets, so a host with layers of its own names the layer in its order statement, before any stylesheet: after its reset layer and before its components.
+
+    ```css
+    @layer theme, base, schema-engine, components, utilities;
+    @import 'tailwindcss';
+    ```
+
+    `createLayoutTheme({ layer })` names another layer; a nested name such as `components.schema-engine` needs no order statement. A name that is not a cascade layer name throws, and a name other than `schema-engine` is part of the theme id.
+
+    The sheet sets no `display` on an item any more. `hidden` in `grid.responsive` is a class now, not a custom property: `gridElement` gives the item `se-grid-hide-<slot>` for each width its `hidden` resolves to `true` at, and the sheet sets `display: none !important` in that width range only, so a `display` of yours cannot show a hidden item and a shown item keeps its own `display`. In a theme that queries the container, the ranges are container queries, so `hidden` applies only inside the `se-grid-container` wrapper the renderers add; a hand-built grid without it hides no item. A child of a grid that is not an item takes the grid's default column, so in a grid of named widths it spans the row, as an item with no `width` does; in a grid with a column count it takes the next track, as before.
+
+    Forms Radiant: the rules `index.css` gives the renderer's own elements (field hosts, fieldsets, array rows, the drop zone and the masked and OTP inputs) sit in a `schema-engine` layer, whatever `layer` the theme names, so keep `schema-engine` in your order statement; the rules that adjust Radiant UI's own components stay unlayered. The step grid no longer sets `align-items` and `align-content`, and the fieldset no longer sets its block margins or column gap, so the grid config of a step and of a fieldset applies. Forms React: the theme sheet is a `<style>` rendered just before each form, as Radiant renders one with each form, instead of one stylesheet hoisted to the head. React puts a hoisted stylesheet at the start of the head, which named the theme's layer before your order statement and put it below your reset. `useFieldClassName()` now includes the classes that hide a field where its `grid` sets `hidden`, so the registry's `FieldGroupRoot` keeps hiding it.
+
+    Breaking:
+
+    - With cascade layers of your own, add `schema-engine` to your `@layer` order statement, as above. Without it, the layer is created when the sheet arrives, after the layers you declared before, and the theme's rules beat those layers. Name it in every `@layer` order statement you ship, not only the main one: the templates or starters a generator writes and a stylesheet built on its own, such as an embed's, included. A statement that loads before yours, or is the only one on a page (an embed's), and leaves `schema-engine` out puts the layer after every layer it lists. That fails silently: nothing throws or warns, and the only sign is a theme rule (a grid's `display`, an item's `grid-column` or margin) beating your class.
+    - `--se-item-display-mode` is gone: give the item its `display` with a class.
+    - `getGridItemVariables` no longer writes `--se-item-display` and its per-breakpoint variants. A host that wrote its own classes beside them takes the item's classes from `gridElement(theme, 'item', { grid })`. A React widget that builds its own host on `containerStyles` adds `useFieldClassName()` to the host's classes, as `FieldGroupRoot` does.
+    - Rules of yours that lost to the sheet before now apply. A class that sets `display`, `grid-column`, `margin` or `justify-self` on an item (yours, or one a component library gives it) overrides what the item's `grid` config sets, so check the classes your fields and buttons carry. A UA margin is still reset by the item's zero block margins.
+
+### Patch Changes
+
+- [#559](https://github.com/schema-engine/schema-engine/pull/559) [`530a48b`](https://github.com/schema-engine/schema-engine/commit/530a48b7c2ec9147adc330f900637f70d0be898d) Thanks [@andeeplus](https://github.com/andeeplus)! - An own `__proto__` key in a JSON config (as `JSON.parse` gives it) now stays a key wherever the config is copied, and never becomes the prototype of the copy. Before, `validateForm` turned such a key in a `defaultValue` into the prototype of the normalized default, so the default was refused and the form started without it. The same could happen to an action entry, whose own schema then read fields from that prototype, to a recipe view merged over its slot defaults, and to a JSON Schema the registry rewrites. The key itself is still never a value of the form: a path segment of `__proto__` is reserved.
+
+- [#630](https://github.com/schema-engine/schema-engine/pull/630) [`81ebbce`](https://github.com/schema-engine/schema-engine/commit/81ebbcec4ca65f17e08f76e444cc087d40053c00) Thanks [@andeeplus](https://github.com/andeeplus)! - Every package ships its `CHANGELOG.md`, so the breaking changes of a version can be read in `node_modules` and on the npm page.
+- Updated dependencies [[`530a48b`](https://github.com/schema-engine/schema-engine/commit/530a48b7c2ec9147adc330f900637f70d0be898d), [`81ebbce`](https://github.com/schema-engine/schema-engine/commit/81ebbcec4ca65f17e08f76e444cc087d40053c00), [`591cf88`](https://github.com/schema-engine/schema-engine/commit/591cf8810d7d901d487b17a6d8c60a0e67a15c80)]:
+    - @schema-engine/registry@0.8.0
+
 ## 0.7.0
 
 ### Minor Changes
