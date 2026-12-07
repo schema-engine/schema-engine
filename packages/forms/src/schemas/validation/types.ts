@@ -3,16 +3,18 @@ import * as z from 'zod/mini';
 import type { BaseRegistration, RegistrationMetadata } from '@schema-engine/registry';
 import type { DebounceScope } from '../../lib/debounce.js';
 import { refinementParams } from '../../lib/validate-form/issues.js';
+import { configRegExp } from '../../lib/config-regexp.js';
 
+/** A rule option that holds a regular expression: it must compile as the rule compiles it ({@link configRegExp}). */
 const RegexPatternSchema = z.string().check(
 	z.superRefine((pattern, ctx) => {
 		try {
-			RegExp(pattern);
+			configRegExp(pattern);
 		} catch {
 			ctx.addIssue({
 				code: 'custom',
 				input: pattern,
-				message: 'Must be a valid regular expression',
+				message: 'Must be a regular expression in Unicode mode (the u flag)',
 				params: refinementParams('forms/invalid-pattern', { pattern }),
 			});
 		}

@@ -666,7 +666,7 @@ describe('validateFormConfig', () => {
 		expect(!result.success && result.issues).toMatchObject([
 			{
 				path: ['steps', 0, 'elements', 0, 'rules', 0, 'value'],
-				message: expect.stringContaining('Must be a valid regular expression'),
+				message: expect.stringContaining('Must be a regular expression in Unicode mode'),
 			},
 		]);
 	});
