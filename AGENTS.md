@@ -2,7 +2,7 @@
 
 Coding standards for agents. Domain vocabulary: [CONTEXT.md](./CONTEXT.md). How to describe the project in the README, docs and talks: [ABOUT.md](./ABOUT.md).
 When behavior changes, update that folder's README and any parent index that lists it. Use CONTEXT.md terms consistently. Do not hand-edit package versions or `CHANGELOG.md` for release notes.
-User-facing public package changes need a changeset (`pnpm changeset`).
+User-facing public package changes need a changeset (`pnpm changeset`): a sentence or two, no code examples; details go in the PR.
 
 ## Comments
 
