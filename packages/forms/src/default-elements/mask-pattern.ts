@@ -1,4 +1,5 @@
 import type { MaskDefinitionReason, MaskPatternProblemParams } from '../lib/validate-form/issues.js';
+import { configRegExp } from '../lib/config-regexp.js';
 
 const RESERVED = ['\\', '[', ']', '{', '}'];
 const BUILT_IN_SLOTS = ['0', 'a', '*'];
@@ -57,20 +58,10 @@ export function maskPatternProblem(
 }
 
 /**
- * The slot test of a `definitions` source.
- *
- * @remarks
- * It compiles in Unicode mode, as the built-in `a` slot does, so `\p{Lu}` is a Unicode property and not the text
- * `p{Lu}`. Unicode mode is stricter: a source such as `\-` outside a class is a syntax error, and it throws.
- */
-function definitionTest(source: string): RegExp {
-	return new RegExp(source, 'u');
-}
-
-/**
  * What is wrong with one `definitions` entry of a `masked-input`, or `undefined`.
  *
- * @remarks A source must compile as a Unicode-mode regular expression, the way {@link fitsMask} reads it.
+ * @remarks A source must compile as a Unicode-mode regular expression ({@link configRegExp}), the way
+ * {@link fitsMask} reads it.
  */
 export function maskDefinitionProblem(
 	key: string,
@@ -86,7 +77,7 @@ export function maskDefinitionProblem(
 		return { reason: 'reserved', message: `definition "${key}" is a character the pattern grammar reserves` };
 	}
 	try {
-		definitionTest(source);
+		configRegExp(source);
 	} catch {
 		return {
 			reason: 'not-regex',
@@ -125,7 +116,7 @@ export function fitsMask(
 			continue;
 		}
 		const source = char.length === 1 && Object.hasOwn(definitions, char) ? definitions[char] : undefined;
-		pattern.push(source === undefined ? (BUILT_IN_SLOT_TESTS[char] ?? char) : definitionTest(source));
+		pattern.push(source === undefined ? (BUILT_IN_SLOT_TESTS[char] ?? char) : configRegExp(source));
 	}
 	const expected = unmask ? pattern.filter((token) => token instanceof RegExp) : pattern;
 	const given = Array.from(value);

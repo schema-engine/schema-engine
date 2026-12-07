@@ -1,4 +1,5 @@
 import * as z from 'zod/mini';
+import { configRegExp } from '../../lib/config-regexp.js';
 import type {
 	RequiredRule,
 	MinLengthRule,
@@ -169,7 +170,7 @@ export const defaultValidations: readonly AnyValidationRegistration[] = [
 		params: (rule: EmailRule) => (rule.pattern === undefined ? undefined : { pattern: rule.pattern }),
 		handler: (rule: EmailRule) => {
 			const email = z.email(rule.message);
-			return rule.pattern ? email.check(z.regex(new RegExp(rule.pattern), rule.message)) : email;
+			return rule.pattern ? email.check(z.regex(configRegExp(rule.pattern), rule.message)) : email;
 		},
 	},
 	{
@@ -178,7 +179,7 @@ export const defaultValidations: readonly AnyValidationRegistration[] = [
 		metadata: { name: 'Pattern', description: 'The text matches the regular expression `value`.' },
 		category: 'string',
 		params: (rule: PatternRule) => ({ pattern: rule.value }),
-		handler: (rule: PatternRule) => z.string().check(z.regex(new RegExp(rule.value), rule.message)),
+		handler: (rule: PatternRule) => z.string().check(z.regex(configRegExp(rule.value), rule.message)),
 	},
 	{
 		$type: 'url',
@@ -189,8 +190,8 @@ export const defaultValidations: readonly AnyValidationRegistration[] = [
 		handler: (rule: UrlRule) =>
 			z.url({
 				error: rule.message,
-				protocol: rule.protocol ? new RegExp(rule.protocol) : undefined,
-				hostname: rule.hostname ? new RegExp(rule.hostname) : undefined,
+				protocol: rule.protocol ? configRegExp(rule.protocol) : undefined,
+				hostname: rule.hostname ? configRegExp(rule.hostname) : undefined,
 			}),
 	},
 	{

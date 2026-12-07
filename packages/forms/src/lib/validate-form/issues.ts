@@ -87,7 +87,8 @@ export type ConstraintSourceKind = 'rows' | 'list' | 'text' | 'boolean' | 'scala
  * - `forms/mask-definition`: a `definitions` entry whose key or source is invalid, for a `reason`:
  *   `not-one-character`, `astral`, `reserved` or `not-regex` (not a Unicode-mode regular expression).
  * - `forms/extra-payload-key`: an async rule's `extraPayload` key that names what the rule sends itself.
- * - `forms/invalid-pattern`: a `pattern` that is not a regular expression.
+ * - `forms/invalid-pattern`: a rule's regular expression (the `value` of `pattern`, the `pattern` of `email`, the
+ *   `protocol` or `hostname` of `url`) that is not a Unicode-mode regular expression.
  * - `forms/invalid-time-zone`: a `minDate` or `maxDate` rule's `timeZone` that the runtime does not know as an IANA
  *   time zone.
  * - `forms/empty-option-value`: a choice option whose `value` is `''`.
