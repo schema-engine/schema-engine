@@ -1,5 +1,13 @@
 # @schema-engine/layout
 
+## 0.8.1
+
+### Patch Changes
+
+- The packages no longer ship `CHANGELOG.md`; each README links the changelog on GitHub. ([#636](https://github.com/schema-engine/schema-engine/pull/636))
+- Updated dependencies [[`2b291b4`](https://github.com/schema-engine/schema-engine/commit/2b291b40aaa2874b84dabcf643bb16b28fde13c2)]:
+    - @schema-engine/registry@0.8.1
+
 ## 0.8.0
 
 ### Breaking changes

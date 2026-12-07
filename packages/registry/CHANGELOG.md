@@ -1,5 +1,11 @@
 # @schema-engine/registry
 
+## 0.8.1
+
+### Patch Changes
+
+- The packages no longer ship `CHANGELOG.md`; each README links the changelog on GitHub. ([#636](https://github.com/schema-engine/schema-engine/pull/636))
+
 ## 0.8.0
 
 - New error code `'action-arguments-not-an-object'` ([#503](https://github.com/schema-engine/schema-engine/pull/503)); a JSON config keeps an own `__proto__` key when copied ([#559](https://github.com/schema-engine/schema-engine/pull/559)).
