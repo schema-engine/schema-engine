@@ -236,14 +236,14 @@ describe('the forms example pages', () => {
 
 		await pwExpect(reactPanel).toBeVisible();
 		await pwExpect(radiantPanel).toBeHidden();
-		await pwExpect(reactPanel.locator('figure[data-title="contact-form.react.tsx"]')).toBeVisible();
+		await pwExpect(reactPanel.locator('.code-file[data-title="contact-form.react.tsx"]')).toBeVisible();
 		await pwExpect(reactPanel).toContainText('createFormEngine');
 
 		await tabs.getByRole('radio', { name: 'Radiant' }).check();
 		await pwExpect(radiantPanel).toBeVisible();
 		await pwExpect(reactPanel).toBeHidden();
 		await pwExpect(radiantPanel).toContainText('createRadiantFormEngine');
-		await pwExpect(radiantPanel.locator('figure[data-title="contact-form.radiant.tsx"]')).toBeVisible();
+		await pwExpect(radiantPanel.locator('.code-file[data-title="contact-form.radiant.tsx"]')).toBeVisible();
 	});
 
 	test('the demos sit side by side when the column has room for two forms, and behind tabs when it has not', async () => {

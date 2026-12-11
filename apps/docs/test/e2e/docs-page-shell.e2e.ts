@@ -9,10 +9,21 @@ test('built docs HTML carries SEO links, heading ids and copy buttons', async ()
 
 	expect(html).toMatch(/<link rel="canonical" href="https?:\/\/[^"]+\/docs\/forms\/engine">/);
 	expect(html).toContain('rel="alternate" type="text/markdown"');
-	expect(html).toContain('/docs-llm/forms/engine.md');
+	expect(html).toMatch(
+		/<link rel="alternate" type="text\/markdown" href="https?:\/\/[^"]+\/docs\/forms\/engine\.md">/,
+	);
 	expect(html).toContain('property="og:image"');
 	expect(html).toMatch(/<h2 id="[a-z0-9-]+"/);
 	expect(html).toContain('data-rehype-pretty-copy=');
+});
+
+test('the Markdown export is served at its earlier /docs-llm address too', async () => {
+	const twin = await fetch(`${baseUrl}/docs/forms/engine.md`);
+	const legacy = await fetch(`${baseUrl}/docs-llm/forms/engine.md`);
+
+	expect(twin.status).toBe(200);
+	expect(legacy.status).toBe(200);
+	expect(await legacy.text()).toBe(await twin.text());
 });
 
 test('sitemap lists docs pages and the llms index', async () => {
@@ -38,7 +49,7 @@ test('a fenced code block copies its source, announces the result and a blank li
 		await button.focus();
 		await button.click();
 		await page.waitForFunction(
-			() => document.querySelector('[data-code-copy-status]')?.textContent === 'Code copied to clipboard',
+			() => document.querySelector('[data-copy-status]')?.textContent === 'Code copied to clipboard',
 		);
 		expect(await button.getAttribute('aria-label')).toBe('Copy code');
 		expect(await button.getAttribute('data-copy-state')).toBe('copied');
@@ -68,14 +79,9 @@ test('the built docs shell defines the Radiant UI and docs custom elements it re
 		await page.goto(`${baseUrl}/docs/forms-react/layouts`, { waitUntil: 'networkidle' });
 
 		const undefinedTags = await page.evaluate(() =>
-			[
-				'rui-toc',
-				'rui-sidebar',
-				'rui-breadcrumb',
-				'rui-tabs',
-				'radiant-code-tabs',
-				'radiant-copy-for-llm',
-			].filter((tag) => document.querySelector(tag) !== null && customElements.get(tag) === undefined),
+			['rui-toc', 'rui-sidebar', 'rui-breadcrumb', 'rui-tabs', 'radiant-code-tabs', 'docs-copy-for-llm'].filter(
+				(tag) => document.querySelector(tag) !== null && customElements.get(tag) === undefined,
+			),
 		);
 		expect(undefinedTags).toEqual([]);
 
@@ -105,9 +111,9 @@ test('a heading fragment link lands on its heading', async () => {
 
 test('Copy for LLM renders on the server and copies the page Markdown export', async () => {
 	const html = await (await fetch(`${baseUrl}${pagePath}`)).text();
-	expect(html).toContain('<radiant-copy-for-llm llm-url="/docs-llm/forms/engine.md"');
+	expect(html).toContain('<docs-copy-for-llm llm-url="/docs/forms/engine.md"');
 
-	const markdown = await fetch(`${baseUrl}/docs-llm/forms/engine.md`);
+	const markdown = await fetch(`${baseUrl}/docs/forms/engine.md`);
 	expect(markdown.status).toBe(200);
 	const expected = await markdown.text();
 
