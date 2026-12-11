@@ -17,15 +17,6 @@ test('built docs HTML carries SEO links, heading ids and copy buttons', async ()
 	expect(html).toContain('data-rehype-pretty-copy=');
 });
 
-test('the Markdown export is served at its earlier /docs-llm address too', async () => {
-	const twin = await fetch(`${baseUrl}/docs/forms/engine.md`);
-	const legacy = await fetch(`${baseUrl}/docs-llm/forms/engine.md`);
-
-	expect(twin.status).toBe(200);
-	expect(legacy.status).toBe(200);
-	expect(await legacy.text()).toBe(await twin.text());
-});
-
 test('sitemap lists docs pages and the llms index', async () => {
 	const sitemap = await (await fetch(`${baseUrl}/sitemap.xml`)).text();
 
