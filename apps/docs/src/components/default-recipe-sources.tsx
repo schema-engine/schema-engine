@@ -1,6 +1,6 @@
 import { eco } from '@ecopages/core';
 import type { JsxRenderable } from '@ecopages/jsx';
-import { CodeTabs } from '@/components/code-tabs';
+import { CodeTabs } from '@ecopages/docs-kit/code-tabs';
 import { defaultRecipeSources, type RecipeSourceGroup } from '@/lib/default-recipe-sources';
 
 function isWizardRecipe(id: string) {

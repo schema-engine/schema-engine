@@ -11,7 +11,7 @@ const TOAST = 'Message sent! Thanks for reaching out.';
 function watchConfettiRequests(page: Page): string[] {
 	const requests: string[] = [];
 	page.on('request', (request) => {
-		if (request.url().includes('canvas-confetti')) requests.push(request.url());
+		if (request.url().includes('confetti')) requests.push(request.url());
 	});
 	return requests;
 }

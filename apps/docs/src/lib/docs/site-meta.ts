@@ -1,21 +1,8 @@
-/**
- * SEO and site-origin helpers for the docs site.
- *
- * @remarks
- * Copied from the Ecopages docs starter (`templates/docs-starter/src/lib/docs/site-meta.ts`)
- * with the site name, origin and GitHub link set for Schema Engine. Keep it in sync with the
- * template rather than diverging.
- */
-import { getDocsLlmUrlFromPathname } from './docs-llm-url';
-
-export const SITE_GITHUB = 'https://github.com/schema-engine/schema-engine';
-export const DEFAULT_OG_IMAGE_PATH = '/assets/images/default-og.png';
-export const SITE_NAME = 'Schema Engine';
+/** The site's origin when `ECOPAGES_BASE_URL` does not name another. */
 export const DEFAULT_SITE_ORIGIN = 'https://schema-engine.com';
-export const DOCS_SITEMAP_EXTRA_URLS = ['/llms.txt', '/skill.txt'] as const;
 
 /**
- * Canonical origin for the `eco.config.ts` `baseUrl`, LLM index links, and SEO helpers.
+ * Canonical origin for the `eco.config.ts` `baseUrl` and the links of the scripts that write public files.
  */
 export function configuredSiteOrigin(): string {
 	return process.env.ECOPAGES_BASE_URL ?? DEFAULT_SITE_ORIGIN;
@@ -28,99 +15,19 @@ export function normalizeSiteOrigin(origin: string): string {
 	return origin.replace(/\/+$/, '');
 }
 
-function resolvedOrigin(origin?: string): string {
-	return normalizeSiteOrigin(origin ?? configuredSiteOrigin());
-}
-
 /**
  * Joins a site origin with a pathname into an absolute URL.
+ *
+ * @remarks
+ * For the scripts that run outside the app, such as the skill copy; a Page builds absolute URLs with
+ * `docs.urls.absolute()`.
  */
 export function absoluteUrl(pathname: string, origin?: string): string {
-	const base = resolvedOrigin(origin);
+	const base = normalizeSiteOrigin(origin ?? configuredSiteOrigin());
 	if (!pathname || pathname === '/') {
 		return `${base}/`;
 	}
 
 	const path = pathname.startsWith('/') ? pathname : `/${pathname}`;
 	return `${base}${path}`;
-}
-
-function isAbsoluteHttpUrl(value: string): boolean {
-	try {
-		const parsed = new URL(value);
-		return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-	} catch {
-		return false;
-	}
-}
-
-/**
- * Resolves `metadata.image` (public path, `public/...`, or absolute `http(s)` URL) to an absolute URL.
- */
-export function absoluteImageUrl(image: string | undefined, origin?: string): string {
-	const raw = image?.trim() || DEFAULT_OG_IMAGE_PATH;
-	if (isAbsoluteHttpUrl(raw)) {
-		return raw;
-	}
-
-	const withoutPublic = raw.replace(/^public\//, '/');
-	const path = withoutPublic.startsWith('/') ? withoutPublic : `/${withoutPublic}`;
-	return absoluteUrl(path, origin);
-}
-
-export function ogTypeForPathname(pathname: string | undefined): 'website' | 'article' {
-	if (!pathname || pathname === '/') {
-		return 'website';
-	}
-
-	return pathname.startsWith('/docs/') ? 'article' : 'website';
-}
-
-export type DocsPageHeadLinks = {
-	canonical: string | null;
-	markdownAlternate: string | null;
-};
-
-/**
- * Canonical and Markdown alternate URLs emitted in docs HTML `<head>`.
- */
-export function docsPageHeadLinks(pathname: string | undefined, origin?: string): DocsPageHeadLinks {
-	if (!pathname) {
-		return { canonical: null, markdownAlternate: null };
-	}
-
-	const llmPath = getDocsLlmUrlFromPathname(pathname);
-	return {
-		canonical: absoluteUrl(pathname, origin),
-		markdownAlternate: llmPath ? absoluteUrl(llmPath, origin) : null,
-	};
-}
-
-export type SoftwareApplicationJsonLd = {
-	'@context': 'https://schema.org';
-	'@type': 'SoftwareApplication';
-	name: string;
-	description: string;
-	url: string;
-	applicationCategory: string;
-	operatingSystem: string;
-	license: string;
-	sameAs: string[];
-};
-
-/**
- * Homepage identity for agents that parse JSON-LD.
- */
-export function homepageSoftwareApplicationJsonLd(description: string, origin?: string): SoftwareApplicationJsonLd {
-	return {
-		'@context': 'https://schema.org',
-		'@type': 'SoftwareApplication',
-		name: SITE_NAME,
-		description,
-		url: absoluteUrl('/', origin),
-		applicationCategory: 'DeveloperApplication',
-		operatingSystem: 'Any',
-		license: 'https://opensource.org/licenses/MIT',
-		sameAs: [SITE_GITHUB],
-	};
 }

@@ -1,5 +1,6 @@
 import { chromium } from 'playwright';
 import { expect, inject, test } from 'vitest';
+import { docs } from '../../src/docs.config';
 
 const baseUrl = inject('docsBaseUrl');
 const experimentalPath = '/docs/forms/agent-tool';
@@ -44,6 +45,17 @@ test('a page without it shows no flask in its breadcrumb, and its sidebar link h
 test('llms.txt notes the experimental page and no stable one', async () => {
 	const lines = (await (await fetch(`${baseUrl}/llms.txt`)).text()).split('\n');
 
-	expect(lines.find((line) => line.includes('/docs-llm/forms/agent-tool.md'))).toMatch(/\(experimental\)$/);
-	expect(lines.find((line) => line.includes('/docs-llm/forms/engine.md'))).not.toMatch(/experimental/);
+	expect(lines.find((line) => line.includes('/docs/forms/agent-tool.md'))).toMatch(/^- \[[^\]]+ \(experimental\)\]/);
+	expect(lines.find((line) => line.includes('/docs/forms/engine.md'))).not.toMatch(/experimental/);
+});
+
+test('llms.txt lists the sections in sidebar order, after the reading notes and before the agent skill', async () => {
+	const index = await (await fetch(`${baseUrl}/llms.txt`)).text();
+	const sections = [...index.matchAll(/^## (.+)$/gm)].map((match) => match[1]!);
+
+	expect(sections).toEqual([
+		'How to read the docs',
+		...Object.values(docs.sections).map((section) => section.title),
+		'Agent skill',
+	]);
 });

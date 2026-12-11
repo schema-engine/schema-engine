@@ -1,0 +1,37 @@
+/**
+ * What the site adds to the kit's shell: the docs width, the experimental flask and the file name above a fenced
+ * block.
+ */
+.docs-layout {
+	--rui-sidebar-container: var(--site-container);
+}
+
+.docs-site-header__inner {
+	max-width: var(--site-container);
+}
+
+.docs-status-badge {
+	@apply ml-2 inline-flex shrink-0 items-center px-1.5;
+}
+
+.docs-nav-label {
+	@apply flex items-center;
+
+	.docs-status-badge {
+		@apply ml-auto;
+	}
+}
+
+/** A fence with `title="name.ts"` is a file: `remarkCodeTitle` wraps it, and its name sits above the code. */
+.code-file {
+	@apply my-8;
+
+	&::before {
+		content: attr(data-title);
+		@apply block rounded-t-md border border-b-0 border-border bg-background-accent px-4 py-1.5 font-mono text-xs text-on-background-accent;
+	}
+
+	> figure[data-rehype-pretty-code-figure] {
+		@apply my-0 rounded-t-none;
+	}
+}

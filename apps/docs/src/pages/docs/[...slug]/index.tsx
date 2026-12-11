@@ -1,13 +1,10 @@
 import { eco, mergePageDependencies } from '@ecopages/core';
-import type { JsxRenderable } from '@ecopages/jsx';
-import { entries, getEntryBySegments } from 'ecopages:content/docs';
-import { getComponent, getEntryDependencies } from 'ecopages:content/docs/server';
-import type { Entry } from 'ecopages:content/docs';
-import { CopyForLlm } from '@/components/copy-for-llm';
-import { DocsBreadcrumb } from '@/components/docs-breadcrumb';
-import { DOCS_ROOT } from '@/content/docs';
-import { getDocsLlmUrl } from '@/lib/docs/docs-llm-url';
+import { docsPage } from '@ecopages/docs-kit/page';
+import * as content from 'ecopages:content/docs';
+import * as server from 'ecopages:content/docs/server';
+import { docs } from '@/docs.config';
 import { DocsLayout } from '@/layouts/docs-layout';
+import { HOME_CRUMB } from '@/layouts/site-layout';
 import { ReactFormDemoEmbed } from '@/components/react-form-demo/react-form-demo-embed';
 import { ReactFormPreview } from '@/components/react-form-demo/react-form-preview.react';
 
@@ -42,7 +39,7 @@ async function loadShadcnDemoEmbed() {
  * ships SSR markup without hydration chunks.
  */
 async function resolveDocsEntryDependencies(slug: string) {
-	const entryDependencies = await getEntryDependencies(slug);
+	const entryDependencies = await server.getEntryDependencies(slug);
 	const page = REACT_DEMO_PAGES[slug];
 	if (!page && !REACT_DEMO_SECTIONS.some((section) => slug.startsWith(section))) {
 		return entryDependencies;
@@ -52,58 +49,27 @@ async function resolveDocsEntryDependencies(slug: string) {
 	});
 }
 
-/**
- * @remarks
- * Returns `undefined` for an empty slug so the layout renders no pagination
- * instead of matching a `/docs/` href that no nav item has.
- */
-function docsHref(slug: string | string[] | undefined): string | undefined {
-	const segments = [slug ?? []].flat().filter(Boolean);
-	return segments.length > 0 ? `${DOCS_ROOT}/${segments.join('/')}` : undefined;
-}
+const page = docsPage(docs, content, server, {
+	layout: { home: HOME_CRUMB },
+	title: (entry) => `Docs | ${entry.title}`,
+});
 
-export default eco.page<{ entry: Entry }, JsxRenderable>({
+/**
+ * The kit's docs Page, with the site's Layout and the React demos' dependencies.
+ *
+ * @remarks
+ * The kit's Page gives the paths, the props, the metadata and the render. Its Layout is replaced by the site's, which
+ * passes the same props, and its dependencies by the entry's own with the React islands the demo pages embed.
+ */
+export default eco.page({
+	...page,
 	layout: {
 		component: DocsLayout,
-		props: ({ params }) => ({ currentHref: docsHref(params?.slug) }),
+		props: ({ params }) => {
+			const slug = [params?.slug ?? []].flat().join('/');
+			const entry = content.entries.find((candidate) => candidate.slug === slug);
+			return entry ? { currentPath: docs.urls.page(entry), markdownTwin: docs.urls.markdownTwin(entry) } : {};
+		},
 	},
-	/**
-	 * @remarks MDX entry assets still flow through `getEntryDependencies`; the
-	 * page's own components are picked up from the static imports above.
-	 */
-	dependencies: async ({ props }) => resolveDocsEntryDependencies(props.entry.slug),
-	paths: async () =>
-		entries.map((post) => ({
-			params: {
-				slug: post.segments,
-			},
-		})),
-	props: async ({ params }) => {
-		const segments = Array.isArray(params.slug) ? params.slug : [params.slug];
-		const entry = getEntryBySegments(segments);
-
-		return {
-			entry,
-		};
-	},
-	metadata: ({ props: { entry } }) => ({
-		title: `Docs | ${entry.title}`,
-		description: entry.description,
-		url: `${DOCS_ROOT}/${entry.segments.join('/')}`,
-	}),
-	render: async ({ entry }) => {
-		const Content = await getComponent(entry.slug);
-
-		return (
-			<section class="docs-page">
-				<div class="docs-bar unstyled">
-					<DocsBreadcrumb entry={entry} />
-					<CopyForLlm
-						llmUrl={getDocsLlmUrl(entry.segments[0]!, entry.segments[entry.segments.length - 1]!)}
-					/>
-				</div>
-				<Content />
-			</section>
-		);
-	},
+	dependencies: ({ props }) => resolveDocsEntryDependencies(props.slug),
 });

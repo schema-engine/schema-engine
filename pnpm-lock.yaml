@@ -168,53 +168,53 @@ importers:
         version: 1.4.0
     devDependencies:
       '@ecopages/browser-router':
-        specifier: ^0.11.2
-        version: 0.11.2(@ecopages/core@0.11.2)
+        specifier: 0.12.0-canary-20261211171100-640fd6e
+        version: 0.12.0-canary-20261211171100-640fd6e(@ecopages/core@0.12.0-canary-20261211171100-640fd6e)
       '@ecopages/content-processor':
-        specifier: ^0.11.2
-        version: 0.11.2(@ecopages/core@0.11.2)(typescript@5.9.3)
+        specifier: 0.12.0-canary-20261211171100-640fd6e
+        version: 0.12.0-canary-20261211171100-640fd6e(@ecopages/core@0.12.0-canary-20261211171100-640fd6e)(typescript@5.9.3)
       '@ecopages/core':
-        specifier: ^0.11.2
-        version: 0.11.2(@ecopages/dev-toolbar@0.11.2)(typescript@5.9.3)
+        specifier: 0.12.0-canary-20261211171100-640fd6e
+        version: 0.12.0-canary-20261211171100-640fd6e(@ecopages/dev-toolbar@0.12.0-canary-20261211171100-640fd6e)(typescript@5.9.3)
       '@ecopages/dev-toolbar':
-        specifier: ^0.11.2
-        version: 0.11.2(@ecopages/core@0.11.2)(@ecopages/signals@0.15.2)
+        specifier: 0.12.0-canary-20261211171100-640fd6e
+        version: 0.12.0-canary-20261211171100-640fd6e(@ecopages/core@0.12.0-canary-20261211171100-640fd6e)(@ecopages/signals@0.15.2)
+      '@ecopages/docs-kit':
+        specifier: 0.12.0-canary-20261211171100-640fd6e
+        version: 0.12.0-canary-20261211171100-640fd6e(78ea36c2faa093c47aedbdf7bf2ee7a1)
       '@ecopages/ecopages-jsx':
-        specifier: ^0.11.2
-        version: 0.11.2(@ecopages/core@0.11.2)(@ecopages/jsx@0.15.2(@ecopages/signals@0.15.2))(@ecopages/radiant@0.15.2(@ecopages/jsx@0.15.2(@ecopages/signals@0.15.2))(@ecopages/signals@0.15.2))(typescript@5.9.3)
+        specifier: 0.12.0-canary-20261211171100-640fd6e
+        version: 0.12.0-canary-20261211171100-640fd6e(@ecopages/core@0.12.0-canary-20261211171100-640fd6e)(@ecopages/jsx@0.15.2(@ecopages/signals@0.15.2))(@ecopages/radiant@0.15.2(@ecopages/jsx@0.15.2(@ecopages/signals@0.15.2))(@ecopages/signals@0.15.2))(typescript@5.9.3)
       '@ecopages/file-system':
-        specifier: ^0.11.2
-        version: 0.11.2
+        specifier: 0.12.0-canary-20261211171100-640fd6e
+        version: 0.12.0-canary-20261211171100-640fd6e
       '@ecopages/jsx':
         specifier: ^0.15.2
         version: 0.15.2(@ecopages/signals@0.15.2)
       '@ecopages/lightningcss-processor':
-        specifier: ^0.11.2
-        version: 0.11.2(@ecopages/core@0.11.2)(@tailwindcss/node@4.3.3)(@tailwindcss/oxide@4.3.3)(tailwindcss@4.3.3)(typescript@5.9.3)
+        specifier: 0.12.0-canary-20261211171100-640fd6e
+        version: 0.12.0-canary-20261211171100-640fd6e(@ecopages/core@0.12.0-canary-20261211171100-640fd6e)(@tailwindcss/node@4.3.3)(@tailwindcss/oxide@4.3.3)(tailwindcss@4.3.3)(typescript@5.9.3)
+      '@ecopages/mdx':
+        specifier: 0.12.0-canary-20261211171100-640fd6e
+        version: 0.12.0-canary-20261211171100-640fd6e(@ecopages/core@0.12.0-canary-20261211171100-640fd6e)(@mdx-js/mdx@3.1.1)(typescript@5.9.3)
       '@ecopages/radiant':
         specifier: ^0.15.2
         version: 0.15.2(@ecopages/jsx@0.15.2(@ecopages/signals@0.15.2))(@ecopages/signals@0.15.2)
       '@ecopages/radiant-ui':
-        specifier: 0.8.3
-        version: 0.8.3(@ecopages/jsx@0.15.2(@ecopages/signals@0.15.2))(@ecopages/radiant@0.15.2(@ecopages/jsx@0.15.2(@ecopages/signals@0.15.2))(@ecopages/signals@0.15.2))(@ecopages/signals@0.15.2)
+        specifier: 0.8.6
+        version: 0.8.6(@ecopages/jsx@0.15.2(@ecopages/signals@0.15.2))(@ecopages/radiant@0.15.2(@ecopages/jsx@0.15.2(@ecopages/signals@0.15.2))(@ecopages/signals@0.15.2))(@ecopages/signals@0.15.2)
       '@ecopages/react':
-        specifier: ^0.11.2
-        version: 0.11.2(@ecopages/core@0.11.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(typescript@5.9.3)
+        specifier: 0.12.0-canary-20261211171100-640fd6e
+        version: 0.12.0-canary-20261211171100-640fd6e(@ecopages/core@0.12.0-canary-20261211171100-640fd6e)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(typescript@5.9.3)
       '@ecopages/scripts-injector':
         specifier: ^0.1.5
         version: 0.1.5(typescript@5.9.3)
       '@ecopages/signals':
         specifier: ^0.15.2
         version: 0.15.2
-      '@mdx-js/esbuild':
-        specifier: ^3.1.1
-        version: 3.1.1(esbuild@0.27.7)
       '@mdx-js/mdx':
         specifier: ^3.1.1
         version: 3.1.1
-      '@pierre/highlights':
-        specifier: ^0.5.1
-        version: 0.5.1
       '@playwright/test':
         specifier: ^1.65.2
         version: 1.65.2
@@ -233,9 +233,9 @@ importers:
       '@types/canvas-confetti':
         specifier: ^1.9.0
         version: 1.9.0
-      '@types/hast':
-        specifier: ^3.0.4
-        version: 3.0.5
+      '@types/mdast':
+        specifier: ^4.0.4
+        version: 4.0.4
       '@types/node':
         specifier: ^24.13.2
         version: 24.13.6
@@ -247,19 +247,16 @@ importers:
         version: 19.3.0(@types/react@19.3.0)
       '@vitest/browser-playwright':
         specifier: 'catalog:'
-        version: 5.1.1(msw@2.15.0(@types/node@24.13.6)(typescript@5.9.3))(playwright@1.65.2)(vite@8.3.1(@types/node@24.13.6)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vitest@5.1.1)
+        version: 5.1.1(msw@2.15.0(@types/node@24.13.6)(typescript@5.9.3))(playwright@1.65.2)(vite@8.3.1(@types/node@24.13.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vitest@5.1.1)
       ecopages:
-        specifier: ^0.11.2
-        version: 0.11.2(@ecopages/dev-toolbar@0.11.2)(typescript@5.9.3)
+        specifier: 0.12.0-canary-20261211171100-640fd6e
+        version: 0.12.0-canary-20261211171100-640fd6e(@ecopages/dev-toolbar@0.12.0-canary-20261211171100-640fd6e)(typescript@5.9.3)
       libphonenumber-js:
         specifier: ^1.13.12
         version: 1.13.14
       playwright:
         specifier: ^1.65.2
         version: 1.65.2
-      remark-gfm:
-        specifier: ^4.0.1
-        version: 4.0.1
       tailwindcss:
         specifier: ^4.1.18
         version: 4.3.3
@@ -269,15 +266,9 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 5.9.3
-      unified:
-        specifier: ^11.0.5
-        version: 11.0.5
-      unist-util-visit:
-        specifier: ^5.1.0
-        version: 5.1.0
       vitest:
         specifier: 'catalog:'
-        version: 5.1.1(@types/node@24.13.6)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(msw@2.15.0(@types/node@24.13.6)(typescript@5.9.3))(vite@8.3.1(@types/node@24.13.6)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.1(@types/node@24.13.6)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(msw@2.15.0(@types/node@24.13.6)(typescript@5.9.3))(vite@8.3.1(@types/node@24.13.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       yaml:
         specifier: 2.9.1
         version: 2.9.1
@@ -380,8 +371,8 @@ importers:
         specifier: 0.15.2
         version: 0.15.2(@ecopages/jsx@0.15.2(@ecopages/signals@0.15.2))(@ecopages/signals@0.15.2)
       '@ecopages/radiant-ui':
-        specifier: 0.8.3
-        version: 0.8.3(@ecopages/jsx@0.15.2(@ecopages/signals@0.15.2))(@ecopages/radiant@0.15.2(@ecopages/jsx@0.15.2(@ecopages/signals@0.15.2))(@ecopages/signals@0.15.2))(@ecopages/signals@0.15.2)
+        specifier: 0.8.6
+        version: 0.8.6(@ecopages/jsx@0.15.2(@ecopages/signals@0.15.2))(@ecopages/radiant@0.15.2(@ecopages/jsx@0.15.2(@ecopages/signals@0.15.2))(@ecopages/signals@0.15.2))(@ecopages/signals@0.15.2)
       '@ecopages/signals':
         specifier: 0.15.2
         version: 0.15.2
@@ -962,43 +953,63 @@ packages:
   '@date-fns/tz@1.5.0':
     resolution: {integrity: sha512-lwYN/vDPeNRULcepoE/LO2Pgx+7/RV+S9ARfbc9lr2DtGkOD7pAiruHvbR1RX3Qyf6ja47EWJDMsNK5vK08DJg==}
 
-  '@ecopages/browser-router@0.11.2':
-    resolution: {integrity: sha512-7sieLEwHmIGJRNJnYgXTnx8TEf5azvDijUZbccs/bkFuAJAzGBMNvbuz4UERC6z7mtZYr1eb4u41JhM55IMemQ==}
+  '@ecopages/browser-router@0.12.0-canary-20261211171100-640fd6e':
+    resolution: {integrity: sha512-Er6ClEkEe4YXslXP9RpjJG9dZ0gXIgUsIcjsgbe6QCg8ZCcrOeWquOi1jpVejYJVt+qkI8No8NyDFkAJLoeuWw==}
     engines: {node: ^24.22.0 || >=26.0.0}
     peerDependencies:
-      '@ecopages/core': 0.11.2
+      '@ecopages/core': 0.12.0-canary-20261211171100-640fd6e
 
-  '@ecopages/content-processor@0.11.2':
-    resolution: {integrity: sha512-zSgAShebaY+quLrQVsDEGd/gwk7pyzBIA4PohYB5+u6p9P10ddMU2Oen9r9qZYeXM1hGP0m8YM+Ipat+whXYbQ==}
+  '@ecopages/content-processor@0.12.0-canary-20261211171100-640fd6e':
+    resolution: {integrity: sha512-6xt71hCuayljCucnpkEWvf2flQ8JtBJvIg54pbqxJtjx5+sqEC7JGBNJX/3FZ85Xbw3IxXRIKZzlsoW/yedoAw==}
     engines: {node: ^24.22.0 || >=26.0.0}
     peerDependencies:
-      '@ecopages/core': 0.11.2
+      '@ecopages/core': 0.12.0-canary-20261211171100-640fd6e
 
-  '@ecopages/core@0.11.2':
-    resolution: {integrity: sha512-iMvmk82hoZiCTunb852GYAfc/UJMXcH1AU7uw8opug4HOYMxMOn2xr5eI+cTcNFLbatfQIy8E3/p4wP1AHfQmQ==}
+  '@ecopages/core@0.12.0-canary-20261211171100-640fd6e':
+    resolution: {integrity: sha512-ofY84FSsfmzyjHghP5oBCOkmSn2QErkCdVBCi6/B9EvO+m6wo8eUjgZw4PYEL/Ua7BVoKJitRcGy/E/PZum2ew==}
     engines: {node: ^24.22.0 || >=26.0.0}
     peerDependencies:
-      '@ecopages/dev-toolbar': 0.11.2
+      '@ecopages/dev-toolbar': 0.12.0-canary-20261211171100-640fd6e
     peerDependenciesMeta:
       '@ecopages/dev-toolbar':
         optional: true
 
-  '@ecopages/dev-toolbar@0.11.2':
-    resolution: {integrity: sha512-DkorGmtgeFwOeFV2Ch2t3iWWlIEiY+95TsZ4haA093EnbC1qDQasQtHJFcYXRdoE3OUGpc5monbdf9wHEUXQyQ==}
+  '@ecopages/dev-toolbar@0.12.0-canary-20261211171100-640fd6e':
+    resolution: {integrity: sha512-/wd9iB9XZ50FkWQYF9Xup0Dq1WKQqmsTAs33Eb4Qo8eHgW3/wCT0lyPsG96bw9vidhfV48AzONen0Mjz2NYk7A==}
     engines: {node: ^24.22.0 || >=26.0.0}
     peerDependencies:
-      '@ecopages/core': 0.11.2
+      '@ecopages/core': 0.12.0-canary-20261211171100-640fd6e
 
-  '@ecopages/ecopages-jsx@0.11.2':
-    resolution: {integrity: sha512-pFNv/e2XDNxbQcHUHSTIZRYDkRqYtMm2KaGwxiMvrFym+zc+DpMkp5c8lJ3XXhiO09HRM6bLR3prc0Li60o2GA==}
+  '@ecopages/docs-kit@0.12.0-canary-20261211171100-640fd6e':
+    resolution: {integrity: sha512-ZXfcw6FUUkvIDRpJco0F4F9LHWN5TjhimouCnVhPfgXTBpAqLZxtTTWbUuCxHfQzKCXT+OKZ0nQ21hi6V2n78Q==}
     engines: {node: ^24.22.0 || >=26.0.0}
     peerDependencies:
-      '@ecopages/core': 0.11.2
-      '@ecopages/jsx': ^0.15.0
+      '@ecopages/browser-router': 0.12.0-canary-20261211171100-640fd6e
+      '@ecopages/content-processor': 0.12.0-canary-20261211171100-640fd6e
+      '@ecopages/core': 0.12.0-canary-20261211171100-640fd6e
+      '@ecopages/ecopages-jsx': 0.12.0-canary-20261211171100-640fd6e
+      '@ecopages/jsx': ^0.15.2
+      '@ecopages/mdx': 0.12.0-canary-20261211171100-640fd6e
+      '@ecopages/radiant': ^0.15.2
+      '@ecopages/radiant-ui': ^0.8.5
+    peerDependenciesMeta:
+      '@ecopages/browser-router':
+        optional: true
+      '@ecopages/radiant':
+        optional: true
+      '@ecopages/radiant-ui':
+        optional: true
+
+  '@ecopages/ecopages-jsx@0.12.0-canary-20261211171100-640fd6e':
+    resolution: {integrity: sha512-gc/XsrBnNQNNgbYk0AaXkVGIXtxpi6CFqfH+9HIHCwM+yzQwzo0+k4/Hf+9mdc1u8LFimVjS+B1/WkQPCUraQg==}
+    engines: {node: ^24.22.0 || >=26.0.0}
+    peerDependencies:
+      '@ecopages/core': 0.12.0-canary-20261211171100-640fd6e
+      '@ecopages/jsx': ^0.15.2
       '@ecopages/radiant': ^0.15.0
 
-  '@ecopages/file-system@0.11.2':
-    resolution: {integrity: sha512-wG8/+ZhwgG92C56nD0qGt++8y/c/pfXKWu10vtsE8kQhWkLwlKErSW34GptBjlwy/XZ52cRq3rUCvCPF5KzwYA==}
+  '@ecopages/file-system@0.12.0-canary-20261211171100-640fd6e':
+    resolution: {integrity: sha512-YVMmt2qpRN2quIf64Co2siAZBCKNMB52DrU/yxppuGv55D5oBbTG7Jw3PtR9oNm9pKRdjSk1ACv7NvoRSpVbCQ==}
     engines: {node: ^24.22.0 || >=26.0.0}
 
   '@ecopages/jsx@0.15.2':
@@ -1006,11 +1017,11 @@ packages:
     peerDependencies:
       '@ecopages/signals': '>=0.15.2'
 
-  '@ecopages/lightningcss-processor@0.11.2':
-    resolution: {integrity: sha512-ngY4KLT/G0WPa65EqxWNE6NG7+FO7FkxKYR3yXTxhuTnp0o/U5TEs+vhDVvUqyKZSFUt99OJMMAqJiJ2JbokUQ==}
+  '@ecopages/lightningcss-processor@0.12.0-canary-20261211171100-640fd6e':
+    resolution: {integrity: sha512-/EjSftlPVuK8dtJ7Yu7L5z1igfRlhJeCzOJpv8ptLfVvNVFYzYt/KgvN6hmQ0CtIvAJbsvpa3btUaZiTgs31rw==}
     engines: {node: ^24.22.0 || >=26.0.0}
     peerDependencies:
-      '@ecopages/core': 0.11.2
+      '@ecopages/core': 0.12.0-canary-20261211171100-640fd6e
       '@tailwindcss/node': '>=4'
       '@tailwindcss/oxide': '>=4'
       tailwindcss: '>=4'
@@ -1027,15 +1038,15 @@ packages:
     peerDependencies:
       typescript: ^5.0.0
 
-  '@ecopages/mdx@0.11.2':
-    resolution: {integrity: sha512-dAC1MGcd/7ymMISEGUNhjdcEGiB50hC/yy6kR6YiyGM1kAXbEts860gCLN37qvAdPzJV/dqip6yjwT4yGt1YfA==}
+  '@ecopages/mdx@0.12.0-canary-20261211171100-640fd6e':
+    resolution: {integrity: sha512-uNYKeLNwMhial8YDmBFyEQTbEpuE6+8YyIGxbhjwQMEmkEoZEbHosg6iYOtxTzKMl5anzeqIlnw8u+EEnPgr7A==}
     engines: {node: ^24.22.0 || >=26.0.0}
     peerDependencies:
-      '@ecopages/core': 0.11.2
+      '@ecopages/core': 0.12.0-canary-20261211171100-640fd6e
       '@mdx-js/mdx': ^3.1.0
 
-  '@ecopages/radiant-ui@0.8.3':
-    resolution: {integrity: sha512-+r7EhcHZ2JBxPXJ5Yzv4vfpHO+5iRCHjByISSCkv21qp39UZCuISyURJazBSESinA5EVSvkqoU6DAY8AxNtmRQ==}
+  '@ecopages/radiant-ui@0.8.6':
+    resolution: {integrity: sha512-QyWsLaOw1o2se5AfgVWw3l99P55PN07XVHsEUUkMdzS9nnE+YxXXM4vY8Lhpgw0qvYcKOVgluhnC1hbZ/fCuAQ==}
     peerDependencies:
       '@ecopages/jsx': '>=0.15.2'
       '@ecopages/radiant': '>=0.15.2'
@@ -1047,11 +1058,11 @@ packages:
       '@ecopages/jsx': '>=0.15.2'
       '@ecopages/signals': '>=0.15.2'
 
-  '@ecopages/react@0.11.2':
-    resolution: {integrity: sha512-zF+Ioz7hvAvIdz3PBaiH4DHp64dpA2YZfbQKI4+gUUKZadGbFbTp3XmwKltkyvMYUmPg2txe/nfoyPwDMls0mw==}
+  '@ecopages/react@0.12.0-canary-20261211171100-640fd6e':
+    resolution: {integrity: sha512-Eo0ft3wpqvRTefQrmaA3MEjx1JYjLVZFpZTBU08eUOS10l4Moc0KtxVFH0z1NJw6zz+keXz7LO+FsJCq2HLeTw==}
     engines: {node: ^24.22.0 || >=26.0.0}
     peerDependencies:
-      '@ecopages/core': 0.11.2
+      '@ecopages/core': 0.12.0-canary-20261211171100-640fd6e
       '@types/react': ^19
       '@types/react-dom': ^19
       react: ^19.3.0
@@ -1545,11 +1556,6 @@ packages:
   '@manypkg/tools@2.1.2':
     resolution: {integrity: sha512-6QEf6yqFbETdwGITKq57aYoPfX/3K8XFNwsAlx0C1M7o8cb79sv1M3w+tWuWvIcSbNqrLF7OD7YpZMVVz335hQ==}
     engines: {node: '>=20.0.0'}
-
-  '@mdx-js/esbuild@3.1.1':
-    resolution: {integrity: sha512-NS35VhTdvKNj5/B1JSD5W3kN1R0WDHgk+zCWq+tSChQw5L2Bgeiz7yyZPFrc5LWuPVOxE1xMbJr82bO9VVzmfQ==}
-    peerDependencies:
-      esbuild: '>=0.14.0'
 
   '@mdx-js/mdx@3.1.1':
     resolution: {integrity: sha512-f6ZO2ifpwAQIpzGWaBQT2TXxPv6z3RBzQKpVftEWN78Vl/YweF1uwussDx8ECAXVtr3Rs89fKyG9YlzUs9DyGQ==}
@@ -3846,8 +3852,8 @@ packages:
     resolution: {integrity: sha512-IrPdXQsk2BbzvCBGBOTmmSH5SodmqZNt4ERAZDmW4CT+tL8VtvinqywuANaFu4bOMWki16nqf0e4oC0QIaDr/g==}
     engines: {node: '>=10'}
 
-  ecopages@0.11.2:
-    resolution: {integrity: sha512-VhfeePUiFgM4KyRagmg2c4BNeEdBryC3LjJUMmoCSgCPF7FRKmzkbN89bl3BIn1hE3uzGXHq5m4dTB2RAZVsxQ==}
+  ecopages@0.12.0-canary-20261211171100-640fd6e:
+    resolution: {integrity: sha512-2xV6H/4j2x3XI9JJwh45b0b/OAGhznATjp/P2DNkMUaJqL/+ouEseIqBDO6Rc4qYf/8a1LeZUb0nUhif6hyq4w==}
     engines: {node: ^24.22.0 || >=26.0.0}
     hasBin: true
     peerDependencies:
@@ -4639,6 +4645,9 @@ packages:
     resolution: {integrity: sha512-tEBHqDnIoM/1rXME1zgka9g6Q2lcoCkxHLuc7ODJ5BxbP5d4c2Z5cGgtXAku59200Cx7diuHTOYfSBD8n6mm8A==}
     engines: {node: '>=16 || 14 >=14.17'}
 
+  minisearch@7.2.0:
+    resolution: {integrity: sha512-dqT2XBYUOZOiC5t2HRnwADjhNS2cecp9u+TJRiJ1Qp/f5qjkeT5APcGPjHw+bz89Ms8Jp+cG4AlE+QZ/QnDglg==}
+
   morphdom@2.7.8:
     resolution: {integrity: sha512-D/fR4xgGUyVRbdMGU6Nejea1RFzYxYtyurG4Fbv2Fi/daKlWKuXGLOdXtl+3eIwL110cI2hz1ZojGICjjFLgTg==}
 
@@ -4820,6 +4829,10 @@ packages:
   pathval@2.0.1:
     resolution: {integrity: sha512-//nshmD55c46FuFw26xV/xFAaB5HF9Xdap7HJBBnrKdAd6/GxDBaNA1870O79+9ueg61cZLSVc+OaFlfmObYVQ==}
     engines: {node: '>= 14.16'}
+
+  pele@1.13.0:
+    resolution: {integrity: sha512-Ie8UKY9x00MsuR3jO6AzUwzK2Z6MIV3Tf4EDdITiuk8Uaz8K7g0R082WqsqNaSU8DdgkrRvZThzhit83mi/uiw==}
+    engines: {node: '>=20'}
 
   picocolors@1.1.1:
     resolution: {integrity: sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA==}
@@ -5953,15 +5966,15 @@ snapshots:
 
   '@date-fns/tz@1.5.0': {}
 
-  '@ecopages/browser-router@0.11.2(@ecopages/core@0.11.2)':
+  '@ecopages/browser-router@0.12.0-canary-20261211171100-640fd6e(@ecopages/core@0.12.0-canary-20261211171100-640fd6e)':
     dependencies:
-      '@ecopages/core': 0.11.2(@ecopages/dev-toolbar@0.11.2)(typescript@5.9.3)
+      '@ecopages/core': 0.12.0-canary-20261211171100-640fd6e(@ecopages/dev-toolbar@0.12.0-canary-20261211171100-640fd6e)(typescript@5.9.3)
       morphdom: 2.7.8
 
-  '@ecopages/content-processor@0.11.2(@ecopages/core@0.11.2)(typescript@5.9.3)':
+  '@ecopages/content-processor@0.12.0-canary-20261211171100-640fd6e(@ecopages/core@0.12.0-canary-20261211171100-640fd6e)(typescript@5.9.3)':
     dependencies:
-      '@ecopages/core': 0.11.2(@ecopages/dev-toolbar@0.11.2)(typescript@5.9.3)
-      '@ecopages/file-system': 0.11.2
+      '@ecopages/core': 0.12.0-canary-20261211171100-640fd6e(@ecopages/dev-toolbar@0.12.0-canary-20261211171100-640fd6e)(typescript@5.9.3)
+      '@ecopages/file-system': 0.12.0-canary-20261211171100-640fd6e
       '@ecopages/logger': 0.2.3(typescript@5.9.3)
       remark-frontmatter: 5.0.0
       unified: 11.0.5
@@ -5970,10 +5983,10 @@ snapshots:
       - supports-color
       - typescript
 
-  '@ecopages/core@0.11.2(@ecopages/dev-toolbar@0.11.2)(typescript@5.9.3)':
+  '@ecopages/core@0.12.0-canary-20261211171100-640fd6e(@ecopages/dev-toolbar@0.12.0-canary-20261211171100-640fd6e)(typescript@5.9.3)':
     dependencies:
       '@clack/prompts': 1.8.1
-      '@ecopages/file-system': 0.11.2
+      '@ecopages/file-system': 0.12.0-canary-20261211171100-640fd6e
       '@ecopages/logger': 0.2.3(typescript@5.9.3)
       '@ecopages/scripts-injector': 0.1.5(typescript@5.9.3)
       '@jridgewell/remapping': 2.3.5
@@ -5985,27 +5998,55 @@ snapshots:
       rolldown: 1.3.2
       ws: 8.23.0
     optionalDependencies:
-      '@ecopages/dev-toolbar': 0.11.2(@ecopages/core@0.11.2)(@ecopages/signals@0.15.2)
+      '@ecopages/dev-toolbar': 0.12.0-canary-20261211171100-640fd6e(@ecopages/core@0.12.0-canary-20261211171100-640fd6e)(@ecopages/signals@0.15.2)
     transitivePeerDependencies:
       - bufferutil
       - typescript
       - utf-8-validate
 
-  '@ecopages/dev-toolbar@0.11.2(@ecopages/core@0.11.2)(@ecopages/signals@0.15.2)':
+  '@ecopages/dev-toolbar@0.12.0-canary-20261211171100-640fd6e(@ecopages/core@0.12.0-canary-20261211171100-640fd6e)(@ecopages/signals@0.15.2)':
     dependencies:
-      '@ecopages/core': 0.11.2(@ecopages/dev-toolbar@0.11.2)(typescript@5.9.3)
+      '@ecopages/core': 0.12.0-canary-20261211171100-640fd6e(@ecopages/dev-toolbar@0.12.0-canary-20261211171100-640fd6e)(typescript@5.9.3)
       '@ecopages/jsx': 0.15.2(@ecopages/signals@0.15.2)
       '@ecopages/radiant': 0.15.2(@ecopages/jsx@0.15.2(@ecopages/signals@0.15.2))(@ecopages/signals@0.15.2)
       axe-core: 4.13.0
     transitivePeerDependencies:
       - '@ecopages/signals'
 
-  '@ecopages/ecopages-jsx@0.11.2(@ecopages/core@0.11.2)(@ecopages/jsx@0.15.2(@ecopages/signals@0.15.2))(@ecopages/radiant@0.15.2(@ecopages/jsx@0.15.2(@ecopages/signals@0.15.2))(@ecopages/signals@0.15.2))(typescript@5.9.3)':
+  '@ecopages/docs-kit@0.12.0-canary-20261211171100-640fd6e(78ea36c2faa093c47aedbdf7bf2ee7a1)':
     dependencies:
-      '@ecopages/core': 0.11.2(@ecopages/dev-toolbar@0.11.2)(typescript@5.9.3)
-      '@ecopages/file-system': 0.11.2
+      '@ecopages/content-processor': 0.12.0-canary-20261211171100-640fd6e(@ecopages/core@0.12.0-canary-20261211171100-640fd6e)(typescript@5.9.3)
+      '@ecopages/core': 0.12.0-canary-20261211171100-640fd6e(@ecopages/dev-toolbar@0.12.0-canary-20261211171100-640fd6e)(typescript@5.9.3)
+      '@ecopages/ecopages-jsx': 0.12.0-canary-20261211171100-640fd6e(@ecopages/core@0.12.0-canary-20261211171100-640fd6e)(@ecopages/jsx@0.15.2(@ecopages/signals@0.15.2))(@ecopages/radiant@0.15.2(@ecopages/jsx@0.15.2(@ecopages/signals@0.15.2))(@ecopages/signals@0.15.2))(typescript@5.9.3)
+      '@ecopages/file-system': 0.12.0-canary-20261211171100-640fd6e
       '@ecopages/jsx': 0.15.2(@ecopages/signals@0.15.2)
-      '@ecopages/mdx': 0.11.2(@ecopages/core@0.11.2)(@mdx-js/mdx@3.1.1)(typescript@5.9.3)
+      '@ecopages/mdx': 0.12.0-canary-20261211171100-640fd6e(@ecopages/core@0.12.0-canary-20261211171100-640fd6e)(@mdx-js/mdx@3.1.1)(typescript@5.9.3)
+      '@pierre/highlights': 0.5.1
+      '@types/estree': 1.0.9
+      '@types/hast': 3.0.5
+      '@types/mdast': 4.0.4
+      mdast-util-gfm: 3.1.0
+      mdast-util-mdx-jsx: 3.2.0
+      mdast-util-mdxjs-esm: 2.0.1
+      mdast-util-to-markdown: 2.1.2
+      mdast-util-to-string: 4.0.0
+      minisearch: 7.2.0
+      pele: 1.13.0
+      remark-gfm: 4.0.1
+      unified: 11.0.5
+    optionalDependencies:
+      '@ecopages/browser-router': 0.12.0-canary-20261211171100-640fd6e(@ecopages/core@0.12.0-canary-20261211171100-640fd6e)
+      '@ecopages/radiant': 0.15.2(@ecopages/jsx@0.15.2(@ecopages/signals@0.15.2))(@ecopages/signals@0.15.2)
+      '@ecopages/radiant-ui': 0.8.6(@ecopages/jsx@0.15.2(@ecopages/signals@0.15.2))(@ecopages/radiant@0.15.2(@ecopages/jsx@0.15.2(@ecopages/signals@0.15.2))(@ecopages/signals@0.15.2))(@ecopages/signals@0.15.2)
+    transitivePeerDependencies:
+      - supports-color
+
+  '@ecopages/ecopages-jsx@0.12.0-canary-20261211171100-640fd6e(@ecopages/core@0.12.0-canary-20261211171100-640fd6e)(@ecopages/jsx@0.15.2(@ecopages/signals@0.15.2))(@ecopages/radiant@0.15.2(@ecopages/jsx@0.15.2(@ecopages/signals@0.15.2))(@ecopages/signals@0.15.2))(typescript@5.9.3)':
+    dependencies:
+      '@ecopages/core': 0.12.0-canary-20261211171100-640fd6e(@ecopages/dev-toolbar@0.12.0-canary-20261211171100-640fd6e)(typescript@5.9.3)
+      '@ecopages/file-system': 0.12.0-canary-20261211171100-640fd6e
+      '@ecopages/jsx': 0.15.2(@ecopages/signals@0.15.2)
+      '@ecopages/mdx': 0.12.0-canary-20261211171100-640fd6e(@ecopages/core@0.12.0-canary-20261211171100-640fd6e)(@mdx-js/mdx@3.1.1)(typescript@5.9.3)
       '@ecopages/radiant': 0.15.2(@ecopages/jsx@0.15.2(@ecopages/signals@0.15.2))(@ecopages/signals@0.15.2)
       '@mdx-js/mdx': 3.1.1
       vfile: 6.0.3
@@ -6013,16 +6054,16 @@ snapshots:
       - supports-color
       - typescript
 
-  '@ecopages/file-system@0.11.2': {}
+  '@ecopages/file-system@0.12.0-canary-20261211171100-640fd6e': {}
 
   '@ecopages/jsx@0.15.2(@ecopages/signals@0.15.2)':
     dependencies:
       '@ecopages/signals': 0.15.2
 
-  '@ecopages/lightningcss-processor@0.11.2(@ecopages/core@0.11.2)(@tailwindcss/node@4.3.3)(@tailwindcss/oxide@4.3.3)(tailwindcss@4.3.3)(typescript@5.9.3)':
+  '@ecopages/lightningcss-processor@0.12.0-canary-20261211171100-640fd6e(@ecopages/core@0.12.0-canary-20261211171100-640fd6e)(@tailwindcss/node@4.3.3)(@tailwindcss/oxide@4.3.3)(tailwindcss@4.3.3)(typescript@5.9.3)':
     dependencies:
-      '@ecopages/core': 0.11.2(@ecopages/dev-toolbar@0.11.2)(typescript@5.9.3)
-      '@ecopages/file-system': 0.11.2
+      '@ecopages/core': 0.12.0-canary-20261211171100-640fd6e(@ecopages/dev-toolbar@0.12.0-canary-20261211171100-640fd6e)(typescript@5.9.3)
+      '@ecopages/file-system': 0.12.0-canary-20261211171100-640fd6e
       '@ecopages/logger': 0.2.3(typescript@5.9.3)
       browserslist: 4.29.5
       lightningcss: 1.33.0
@@ -6037,18 +6078,23 @@ snapshots:
     dependencies:
       typescript: 5.9.3
 
-  '@ecopages/mdx@0.11.2(@ecopages/core@0.11.2)(@mdx-js/mdx@3.1.1)(typescript@5.9.3)':
+  '@ecopages/mdx@0.12.0-canary-20261211171100-640fd6e(@ecopages/core@0.12.0-canary-20261211171100-640fd6e)(@mdx-js/mdx@3.1.1)(typescript@5.9.3)':
     dependencies:
-      '@ecopages/core': 0.11.2(@ecopages/dev-toolbar@0.11.2)(typescript@5.9.3)
-      '@ecopages/file-system': 0.11.2
+      '@ecopages/core': 0.12.0-canary-20261211171100-640fd6e(@ecopages/dev-toolbar@0.12.0-canary-20261211171100-640fd6e)(typescript@5.9.3)
+      '@ecopages/file-system': 0.12.0-canary-20261211171100-640fd6e
       '@ecopages/logger': 0.2.3(typescript@5.9.3)
       '@mdx-js/mdx': 3.1.1
+      mdast-util-to-hast: 13.2.1
+      remark-mdx: 3.1.1
+      remark-parse: 11.0.0
       source-map: 0.8.0
+      unified: 11.0.5
       vfile: 6.0.3
     transitivePeerDependencies:
+      - supports-color
       - typescript
 
-  '@ecopages/radiant-ui@0.8.3(@ecopages/jsx@0.15.2(@ecopages/signals@0.15.2))(@ecopages/radiant@0.15.2(@ecopages/jsx@0.15.2(@ecopages/signals@0.15.2))(@ecopages/signals@0.15.2))(@ecopages/signals@0.15.2)':
+  '@ecopages/radiant-ui@0.8.6(@ecopages/jsx@0.15.2(@ecopages/signals@0.15.2))(@ecopages/radiant@0.15.2(@ecopages/jsx@0.15.2(@ecopages/signals@0.15.2))(@ecopages/signals@0.15.2))(@ecopages/signals@0.15.2)':
     dependencies:
       '@ecopages/jsx': 0.15.2(@ecopages/signals@0.15.2)
       '@ecopages/radiant': 0.15.2(@ecopages/jsx@0.15.2(@ecopages/signals@0.15.2))(@ecopages/signals@0.15.2)
@@ -6059,12 +6105,12 @@ snapshots:
       '@ecopages/jsx': 0.15.2(@ecopages/signals@0.15.2)
       '@ecopages/signals': 0.15.2
 
-  '@ecopages/react@0.11.2(@ecopages/core@0.11.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(typescript@5.9.3)':
+  '@ecopages/react@0.12.0-canary-20261211171100-640fd6e(@ecopages/core@0.12.0-canary-20261211171100-640fd6e)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(typescript@5.9.3)':
     dependencies:
-      '@ecopages/core': 0.11.2(@ecopages/dev-toolbar@0.11.2)(typescript@5.9.3)
-      '@ecopages/file-system': 0.11.2
+      '@ecopages/core': 0.12.0-canary-20261211171100-640fd6e(@ecopages/dev-toolbar@0.12.0-canary-20261211171100-640fd6e)(typescript@5.9.3)
+      '@ecopages/file-system': 0.12.0-canary-20261211171100-640fd6e
       '@ecopages/logger': 0.2.3(typescript@5.9.3)
-      '@ecopages/mdx': 0.11.2(@ecopages/core@0.11.2)(@mdx-js/mdx@3.1.1)(typescript@5.9.3)
+      '@ecopages/mdx': 0.12.0-canary-20261211171100-640fd6e(@ecopages/core@0.12.0-canary-20261211171100-640fd6e)(@mdx-js/mdx@3.1.1)(typescript@5.9.3)
       '@mdx-js/mdx': 3.1.1
       '@types/react': 19.3.0
       '@types/react-dom': 19.3.0(@types/react@19.3.0)
@@ -6438,17 +6484,6 @@ snapshots:
       jju: 1.4.0
       tinyglobby: 0.2.17
       yaml: 2.9.1
-
-  '@mdx-js/esbuild@3.1.1(esbuild@0.27.7)':
-    dependencies:
-      '@mdx-js/mdx': 3.1.1
-      '@types/unist': 3.0.3
-      esbuild: 0.27.7
-      source-map: 0.7.6
-      vfile: 6.0.3
-      vfile-message: 4.0.3
-    transitivePeerDependencies:
-      - supports-color
 
   '@mdx-js/mdx@3.1.1':
     dependencies:
@@ -8150,6 +8185,19 @@ snapshots:
       - utf-8-validate
       - vite
 
+  '@vitest/browser-playwright@5.1.1(msw@2.15.0(@types/node@24.13.6)(typescript@5.9.3))(playwright@1.65.2)(vite@8.3.1(@types/node@24.13.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vitest@5.1.1)':
+    dependencies:
+      '@vitest/browser': 5.1.1(msw@2.15.0(@types/node@24.13.6)(typescript@5.9.3))(vite@8.3.1(@types/node@24.13.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vitest@5.1.1)
+      '@vitest/mocker': 5.1.1(msw@2.15.0(@types/node@24.13.6)(typescript@5.9.3))(vite@8.3.1(@types/node@24.13.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      playwright: 1.65.2
+      tinyrainbow: 3.2.0
+      vitest: 5.1.1(@types/node@24.13.6)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(msw@2.15.0(@types/node@24.13.6)(typescript@5.9.3))(vite@8.3.1(@types/node@24.13.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+    transitivePeerDependencies:
+      - bufferutil
+      - msw
+      - utf-8-validate
+      - vite
+
   '@vitest/browser@5.1.1(msw@2.15.0(@types/node@24.13.6)(typescript@5.9.3))(vite@8.3.1(@types/node@24.13.6)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vitest@5.1.1)':
     dependencies:
       '@blazediff/core': 1.10.0
@@ -8161,6 +8209,24 @@ snapshots:
       sirv: 3.0.2
       tinyrainbow: 3.2.0
       vitest: 5.1.1(@types/node@24.13.6)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(msw@2.15.0(@types/node@24.13.6)(typescript@5.9.3))(vite@8.3.1(@types/node@24.13.6)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      ws: 8.23.0
+    transitivePeerDependencies:
+      - bufferutil
+      - msw
+      - utf-8-validate
+      - vite
+
+  '@vitest/browser@5.1.1(msw@2.15.0(@types/node@24.13.6)(typescript@5.9.3))(vite@8.3.1(@types/node@24.13.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vitest@5.1.1)':
+    dependencies:
+      '@blazediff/core': 1.10.0
+      '@vitest/mocker': 5.1.1(msw@2.15.0(@types/node@24.13.6)(typescript@5.9.3))(vite@8.3.1(@types/node@24.13.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      '@vitest/ui': 5.1.1(vitest@5.1.1)
+      '@vitest/utils': 5.1.1
+      magic-string: 1.4.5
+      pngjs: 7.0.0
+      sirv: 3.0.2
+      tinyrainbow: 3.2.0
+      vitest: 5.1.1(@types/node@24.13.6)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(msw@2.15.0(@types/node@24.13.6)(typescript@5.9.3))(vite@8.3.1(@types/node@24.13.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       ws: 8.23.0
     transitivePeerDependencies:
       - bufferutil
@@ -8186,6 +8252,16 @@ snapshots:
       msw: 2.15.0(@types/node@24.13.6)(typescript@5.9.3)
       vite: 8.3.1(@types/node@24.13.6)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
 
+  '@vitest/mocker@5.1.1(msw@2.15.0(@types/node@24.13.6)(typescript@5.9.3))(vite@8.3.1(@types/node@24.13.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))':
+    dependencies:
+      '@jridgewell/trace-mapping': 0.3.31
+      '@vitest/spy': 5.1.1
+      estree-walker: 3.0.3
+      magic-string: 1.4.5
+    optionalDependencies:
+      msw: 2.15.0(@types/node@24.13.6)(typescript@5.9.3)
+      vite: 8.3.1(@types/node@24.13.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
+
   '@vitest/pretty-format@3.2.4':
     dependencies:
       tinyrainbow: 2.0.0
@@ -8208,7 +8284,7 @@ snapshots:
       pathe: 2.0.3
       sirv: 3.0.2
       tinyrainbow: 3.2.0
-      vitest: 5.1.1(@types/node@24.13.6)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(msw@2.15.0(@types/node@24.13.6)(typescript@5.9.3))(vite@8.3.1(@types/node@24.13.6)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      vitest: 5.1.1(@types/node@24.13.6)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(msw@2.15.0(@types/node@24.13.6)(typescript@5.9.3))(vite@8.3.1(@types/node@24.13.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   '@vitest/utils@3.2.4':
     dependencies:
@@ -8496,11 +8572,11 @@ snapshots:
   dotenv@8.6.0:
     optional: true
 
-  ecopages@0.11.2(@ecopages/dev-toolbar@0.11.2)(typescript@5.9.3):
+  ecopages@0.12.0-canary-20261211171100-640fd6e(@ecopages/dev-toolbar@0.12.0-canary-20261211171100-640fd6e)(typescript@5.9.3):
     dependencies:
       '@clack/prompts': 1.8.1
-      '@ecopages/core': 0.11.2(@ecopages/dev-toolbar@0.11.2)(typescript@5.9.3)
-      '@ecopages/file-system': 0.11.2
+      '@ecopages/core': 0.12.0-canary-20261211171100-640fd6e(@ecopages/dev-toolbar@0.12.0-canary-20261211171100-640fd6e)(typescript@5.9.3)
+      '@ecopages/file-system': 0.12.0-canary-20261211171100-640fd6e
       '@ecopages/logger': 0.2.3(typescript@5.9.3)
       giget: 2.0.0
       tsx: 4.23.15
@@ -9546,6 +9622,8 @@ snapshots:
 
   minipass@7.1.3: {}
 
+  minisearch@7.2.0: {}
+
   morphdom@2.7.8: {}
 
   mrmime@2.0.1: {}
@@ -9824,6 +9902,8 @@ snapshots:
   pathe@2.0.3: {}
 
   pathval@2.0.1: {}
+
+  pele@1.13.0: {}
 
   picocolors@1.1.1: {}
 
@@ -10600,6 +10680,21 @@ snapshots:
       tsx: 4.23.15
       yaml: 2.9.1
 
+  vite@8.3.1(@types/node@24.13.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1):
+    dependencies:
+      lightningcss: 1.33.0
+      picomatch: 4.0.7
+      postcss: 8.5.28
+      rolldown: 1.2.11
+      tinyglobby: 0.2.17
+    optionalDependencies:
+      '@types/node': 24.13.6
+      esbuild: 0.28.2
+      fsevents: 2.3.3
+      jiti: 2.7.0
+      tsx: 4.23.15
+      yaml: 2.9.1
+
   vitest-browser-react@2.3.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(vitest@5.1.1):
     dependencies:
       react: 19.3.0
@@ -10628,6 +10723,29 @@ snapshots:
     optionalDependencies:
       '@types/node': 24.13.6
       '@vitest/browser-playwright': 5.1.1(msw@2.15.0(@types/node@24.13.6)(typescript@5.9.3))(playwright@1.65.2)(vite@8.3.1(@types/node@24.13.6)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vitest@5.1.1)
+      '@vitest/ui': 5.1.1(vitest@5.1.1)
+    transitivePeerDependencies:
+      - msw
+
+  vitest@5.1.1(@types/node@24.13.6)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(msw@2.15.0(@types/node@24.13.6)(typescript@5.9.3))(vite@8.3.1(@types/node@24.13.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)):
+    dependencies:
+      '@types/chai': 5.2.3
+      '@vitest/mocker': 5.1.1(msw@2.15.0(@types/node@24.13.6)(typescript@5.9.3))(vite@8.3.1(@types/node@24.13.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      chai: 6.3.0
+      es-module-lexer: 2.3.2
+      expect-type: 1.4.0
+      magic-string: 1.4.5
+      obug: 3.0.0
+      picomatch: 4.0.7
+      std-env: 4.3.0
+      tinybench: 6.2.5
+      tinyexec: 1.3.1
+      tinyglobby: 0.2.17
+      vite: 8.3.1(@types/node@24.13.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
+      why-is-node-running: 3.2.1
+    optionalDependencies:
+      '@types/node': 24.13.6
+      '@vitest/browser-playwright': 5.1.1(msw@2.15.0(@types/node@24.13.6)(typescript@5.9.3))(playwright@1.65.2)(vite@8.3.1(@types/node@24.13.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vitest@5.1.1)
       '@vitest/ui': 5.1.1(vitest@5.1.1)
     transitivePeerDependencies:
       - msw

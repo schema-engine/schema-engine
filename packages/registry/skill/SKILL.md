@@ -65,7 +65,7 @@ Each package ships this router as its own `skill/SKILL.md` and its references in
 
 ## Documentation map
 
-The full documentation is at `/docs` on the deployed site. The LLM-exported corpus is `/llms.txt` (index) and `/docs-llm/<section>/<slug>.md` (page bodies).
+The full documentation is at `/docs` on the deployed site. The LLM-exported corpus is `/llms.txt` (index) and `/docs/<section>/<page>.md` (page bodies, one beside each page).
 
 | Section                        | Path prefix                               |
 | ------------------------------ | ----------------------------------------- |
