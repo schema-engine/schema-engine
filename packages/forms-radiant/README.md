@@ -56,7 +56,7 @@ export function ContactForm({ onSubmit }: { onSubmit: (values: FormValues) => vo
 
 ## Field focus
 
-`rui-form` reports one focus and one blur per visit to a field, so a field's blur validation and the `field_focus` and `field_commit` actions follow what the user does. Moving between the controls of a field, into a popup it owns, a press of a label whose control takes focus back and a window focus loss are no leave (a label bound to no focusable control, as the select's, the one-time code's and the drop zone's are today, is one: [#536](https://github.com/schema-engine/schema-engine/issues/536)), and the focus the form moves itself (the first error after a failed submit) is `source: 'program'`.
+`rui-form` reports one focus and one blur per visit to a field, so a field's blur validation and the `field_focus` and `field_commit` actions follow what the user does. Moving between the controls of a field, into a popup it owns, a press of a label whose control takes focus back and a window focus loss are no leave (a label bound to no focusable control, as the select's is until the Radiant UI that focuses its trigger from its label is the one this package builds against, is one: [#536](https://github.com/schema-engine/schema-engine/issues/536)), and the focus the form moves itself (the first error after a failed submit) is `source: 'program'`. The label of the one-time code binds its first slot and names the group of slots, and the label of the drop zone binds its file input.
 
 ## Entry points
 
