@@ -1371,6 +1371,18 @@ describe('safeParseTree', () => {
 			expect(result.issues).toEqual(hookIssues);
 		});
 
+		it('returns every issue of a hook that reports more than a call can take as arguments', () => {
+			const many: RegistryIssue[] = Array.from({ length: 200_000 }, (_, index) => ({
+				message: 'repeated',
+				path: ['rules', index],
+			}));
+			const result = safeParseTree(flow, twoWithOneId, { refine: () => many });
+
+			if (result.success) throw new Error('expected a failure');
+			expect(result.issues).toHaveLength(many.length);
+			expect(result.issues.at(-1)).toBe(many.at(-1));
+		});
+
 		it('is called once, and not when the root fails', () => {
 			const refine = vi.fn(() => []);
 

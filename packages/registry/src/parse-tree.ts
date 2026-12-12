@@ -445,6 +445,6 @@ export function safeParseTree<
 			: asResult({ success: false, issues, tree: toPartial(walked, outputs) });
 	const refined = found.tree && options?.refine?.(found.tree);
 	if (!refined?.length) return found;
-	issues.push(...refined);
+	for (const issue of refined) issues.push(issue);
 	return asResult({ success: false, issues, tree: found.success ? toPartial(walked, outputs) : found.tree });
 }
