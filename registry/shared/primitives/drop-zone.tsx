@@ -29,6 +29,8 @@ const renderBytes = (bytes: number) => {
 const DropzoneContext = createContext<DropzoneContextType | undefined>(undefined);
 
 export type DropzoneProps = Omit<DropzoneOptions, 'onDrop'> & {
+	/** The id of the zone's button, which is the control the field's label binds and a press on the label focuses. */
+	id?: string;
 	src?: File[];
 	className?: string;
 	onDrop?: (acceptedFiles: File[], fileRejections: FileRejection[], event: DropEvent) => void;
@@ -38,6 +40,7 @@ export type DropzoneProps = Omit<DropzoneOptions, 'onDrop'> & {
 };
 
 export const Dropzone = ({
+	id,
 	accept,
 	maxFiles = 1,
 	maxSize,
@@ -74,6 +77,7 @@ export const Dropzone = ({
 	return (
 		<DropzoneContext.Provider key={JSON.stringify(src)} value={{ src, accept, maxSize, minSize, maxFiles }}>
 			<Button
+				id={id}
 				data-slot="dropzone"
 				className={cn(
 					'relative h-auto w-full flex-col overflow-hidden p-8 text-foreground hover:no-underline border-dashed border-2 border-input text-center justify-center transition-colors hover:bg-muted/50',

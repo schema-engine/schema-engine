@@ -27,6 +27,8 @@ Each component follows a consistent 3-file pattern:
 
 `Input` and `Textarea` render native controls, so they bind with `useFormField(config)` and are uncontrolled: they spread `fieldProps`, take `defaultValue`, and the form reads, writes back and validates the browser's own `validity`. Every field that wraps a Radix, Base UI or react-aria component takes only `value` and `onChange` props, so it binds with `useFormField(config, { controlled: true })`. The array shell reads no value, so a keystroke in a row does not render it. Every field spreads the `focusProps` of `useFormField` once, on its root (`FieldGroup` takes them as `focusProps`, `FieldGroupRoot` as its `onFocus` and `onBlur`), never on each control: the root holds the field's controls and the popups it renders, so the form hears one focus and one blur per visit and `validationMode: 'onBlur'` validates when the user leaves the field, not while they open a select. The element's own `onFocus` and `onBlur` props are called once per visit too.
 
+`Dropzone` takes the `id` of `fieldProps` on its button, the one element of the zone that takes focus and a labelable one, so the label's `for` binds it: pressing the label focuses the zone and the label names it. The file input inside takes no id.
+
 ## Read-only fields
 
 `readOnly: true` keeps the value from the user while the field stays focusable, in the tab order, submitted and validated; it never sets `disabled`. `useFormField` puts `readOnly` and `aria-readonly` in `fieldProps` and makes a controlled field's `onChange` ignore every write, so every controlled field here keeps its value whatever its `ui` component does with the props. On top of that:
