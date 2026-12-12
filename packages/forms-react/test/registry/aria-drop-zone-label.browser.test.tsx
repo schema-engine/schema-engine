@@ -44,6 +44,9 @@ describe('React Aria drop zone state', () => {
 
 		expect(registered, 'the ref holds the zone').toBe(zone);
 		expect(zone).toHaveAttribute('aria-invalid', 'true');
-		expect(zone).toHaveAttribute('aria-describedby', 'files-error');
+		expect(
+			zone?.getAttribute('aria-describedby')?.split(' '),
+			"the zone lists the field's description reference",
+		).toContain('files-error');
 	});
 });

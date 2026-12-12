@@ -73,7 +73,23 @@ describe('Drop zone state', () => {
 		expect(onSubmit).not.toHaveBeenCalled();
 		expect(document.activeElement, 'the form focuses the zone').toBe(zone);
 		expect(zone).toHaveAttribute('aria-invalid', 'true');
-		expect(zone).toHaveAttribute('aria-describedby', 'files-error');
+		expect(
+			zone?.getAttribute('aria-describedby')?.split(' '),
+			"the zone lists the field's description reference",
+		).toContain('files-error');
+	});
+
+	test('describes the zone with what it shows, so a chosen file is announced beside the label', async () => {
+		const { view, currentZone } = renderForm();
+		const input = view.container.querySelector<HTMLInputElement>('input[type="file"]');
+
+		fireEvent.change(input!, {
+			target: { files: [new File(['hello'], 'report.pdf', { type: 'application/pdf' })] },
+		});
+		await screen.findByText('report.pdf');
+
+		expect(currentZone()).toHaveAccessibleName('Files');
+		expect(currentZone()).toHaveAccessibleDescription(/report\.pdf/);
 	});
 
 	test('setFocus focuses the zone after a file is chosen, which renders the zone again', async () => {

@@ -1,7 +1,7 @@
 'use client';
 import { UploadIcon } from 'lucide-react';
 import type { ComponentProps, ReactNode, Ref } from 'react';
-import { createContext, useCallback, useContext } from 'react';
+import { createContext, useCallback, useContext, useId } from 'react';
 import type { DropEvent, DropzoneOptions, FileRejection } from 'react-dropzone';
 import { useDropzone } from 'react-dropzone';
 import { Button } from '@/components/ui/button';
@@ -33,7 +33,7 @@ const DropzoneContext = createContext<DropzoneContextType | undefined>(undefined
  *
  * @remarks
  * The label's `for` binds the button by `id`, the form registers and focuses it by `ref`, and the field's state reaches
- * assistive technology through `aria-invalid` and `aria-describedby`. The file input inside takes none of them. `ref`
+ * assistive technology through `aria-invalid` and `aria-describedby`. The label names the button, which hides the text it shows (the instructions or the chosen files), so the button is also described by that text, after the field's own description reference. The file input inside takes none of them. `ref`
  * holds the button as react-dropzone types its root.
  */
 type DropzoneControlProps = Pick<ComponentProps<'button'>, 'id' | 'aria-invalid' | 'aria-describedby'> & {
@@ -68,6 +68,7 @@ export const Dropzone = ({
 	children,
 	...props
 }: DropzoneProps) => {
+	const contentId = useId();
 	const { getRootProps, getInputProps, isDragActive, rootRef } = useDropzone({
 		accept,
 		maxFiles,
@@ -108,7 +109,7 @@ export const Dropzone = ({
 			<Button
 				id={id}
 				aria-invalid={ariaInvalid}
-				aria-describedby={ariaDescribedBy}
+				aria-describedby={[ariaDescribedBy, contentId].filter(Boolean).join(' ')}
 				data-slot="dropzone"
 				className={cn(
 					'relative h-auto w-full flex-col overflow-hidden p-8 text-foreground hover:no-underline border-dashed border-2 border-input text-center justify-center transition-colors hover:bg-muted/50',
@@ -122,7 +123,9 @@ export const Dropzone = ({
 				ref={zoneRef}
 			>
 				<input {...getInputProps()} disabled={disabled} />
-				{children}
+				<span id={contentId} className="contents">
+					{children}
+				</span>
 			</Button>
 		</DropzoneContext.Provider>
 	);

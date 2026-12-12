@@ -2,7 +2,7 @@
 
 import { UploadIcon } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useId } from 'react';
 import { DropZone as DropZonePrimitive, FileTrigger } from 'react-aria-components';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -33,7 +33,7 @@ const DropzoneContext = createContext<DropzoneContextType | undefined>(undefined
  *
  * @remarks
  * The label's `for` binds the button by `id`, the form registers and focuses it by `ref`, and the field's state reaches
- * assistive technology through `aria-invalid` and `aria-describedby`. The file input inside takes none of them.
+ * assistive technology through `aria-invalid` and `aria-describedby`. The label names the button, which hides the text it shows (the instructions or the chosen files), so the button is also described by that text, after the field's own description reference. The file input inside takes none of them.
  */
 type DropzoneControlProps = Pick<ComponentProps<'button'>, 'id' | 'ref' | 'aria-invalid' | 'aria-describedby'>;
 
@@ -69,13 +69,14 @@ export const Dropzone = ({
 	className,
 	children,
 }: DropzoneProps) => {
+	const contentId = useId();
 	const acceptString = accept ? Object.keys(accept).join(',') : undefined;
 	const surface = (
 		<Button
 			id={id}
 			ref={ref}
 			aria-invalid={ariaInvalid}
-			aria-describedby={ariaDescribedBy}
+			aria-describedby={[ariaDescribedBy, contentId].filter(Boolean).join(' ')}
 			data-slot="dropzone"
 			className={cn(
 				'relative h-auto w-full flex-col overflow-hidden p-8 text-foreground hover:no-underline border-dashed border-2 border-input text-center justify-center transition-colors hover:bg-muted/50',
@@ -86,7 +87,9 @@ export const Dropzone = ({
 			type="button"
 			variant="link"
 		>
-			{children}
+			<span id={contentId} className="contents">
+				{children}
+			</span>
 		</Button>
 	);
 
