@@ -77,6 +77,7 @@ export function FormCombobox({
 							))}
 							<ComboboxChipsInput
 								aria-describedby={fieldProps['aria-describedby']}
+								aria-invalid={fieldProps['aria-invalid']}
 								placeholder={config.placeholder}
 							/>
 						</ComboboxChips>
@@ -84,6 +85,7 @@ export function FormCombobox({
 				) : (
 					<ComboboxInput
 						aria-describedby={fieldProps['aria-describedby']}
+						aria-invalid={fieldProps['aria-invalid']}
 						placeholder={config.placeholder || 'Select an option...'}
 					/>
 				)}

@@ -29,18 +29,22 @@ export function FormRadio({
 			onBlur: propsOnBlur,
 		});
 
+	const labelId = config.label ? `${config.id}-label` : undefined;
+
 	return (
 		<FieldGroupRoot style={containerStyles} {...focusProps}>
 			{config.label ? (
-				<FieldLabel htmlFor={config.id} required={required} error={error} className="mb-4">
+				<FieldLabel id={labelId} required={required} error={error} className="mb-4">
 					{config.label}
 				</FieldLabel>
 			) : null}
 			<FieldContent className="space-y-3">
 				<RadioGroup
 					{...fieldProps}
+					aria-labelledby={labelId}
 					value={fieldText(value) || null}
 					isReadOnly={fieldProps.readOnly}
+					isInvalid={fieldProps['aria-invalid']}
 					onChange={(key: string) =>
 						combineHandlers(onChange, propsOnChange)(optionValueOf(config.options, key))
 					}

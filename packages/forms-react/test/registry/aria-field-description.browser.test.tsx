@@ -1,5 +1,5 @@
 import { render } from '@testing-library/react';
-import { vi } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { createFormEngine, defineInput } from '@schema-engine/forms';
 import {
@@ -13,6 +13,7 @@ import {
 	SwitchElementContract,
 } from '@schema-engine/forms/default-elements';
 import { describeFieldDescription } from '../../../../test-utils/field-description-acceptance';
+import type { MountFocusForm } from '../../../../test-utils/field-focus-acceptance';
 import { FormRenderer } from '@/components/internals/form-renderer';
 import { useFormStateContext, type FormStateContextValue } from '@/hooks/form-state/context';
 import { FormCheckbox } from '../../../../registry/aria/overlays/forms/inputs/form-checkbox';
@@ -85,21 +86,58 @@ const engine = createFormEngine({
 	],
 });
 
-describeFieldDescription(
-	'Forms React, React Aria port',
-	async (config) => {
-		const probed: Partial<FormStateContextValue> = {};
-		function Probe() {
-			Object.assign(probed, useFormStateContext());
-			return null;
-		}
-		const view = render(
-			<FormRenderer config={engine.validateForm(config)} engine={engine}>
-				<Probe />
-			</FormRenderer>,
-		);
-		if (!probed.container) throw new Error('The form did not mount.');
-		return { container: probed.container, cleanup: view.unmount };
+const mount: MountFocusForm = async (config) => {
+	const probed: Partial<FormStateContextValue> = {};
+	function Probe() {
+		Object.assign(probed, useFormStateContext());
+		return null;
+	}
+	const view = render(
+		<FormRenderer config={engine.validateForm(config)} engine={engine}>
+			<Probe />
+		</FormRenderer>,
+	);
+	if (!probed.container) throw new Error('The form did not mount.');
+	return { container: probed.container, cleanup: view.unmount };
+};
+
+describeFieldDescription('Forms React, React Aria port', mount, {
+	only: ['checkbox', 'checkbox-group', 'combobox', 'number', 'radio', 'select', 'slider', 'switch'],
+	invalidByLibrary: {
+		select: 'a Select marks its root data-invalid, and its trigger Button passes no aria-invalid (react-aria useButton, filterDOMProps)',
+		slider: 'a Slider has no invalid state (no isInvalid on Slider; isInvalid on SliderThumb is deprecated in react-aria useSliderThumb)',
 	},
-	{ only: ['checkbox', 'checkbox-group', 'combobox', 'number', 'radio', 'select', 'slider', 'switch'] },
-);
+});
+
+describe('Forms React, React Aria port: a select with an error is invalid in React Aria terms', () => {
+	test('the Select around the trigger is data-invalid with an error, and not without', async () => {
+		const { container, cleanup } = await mount({
+			id: 'select-invalid',
+			steps: [
+				{
+					id: 'main',
+					title: 'Main',
+					elements: [
+						{
+							$type: 'select',
+							id: 'fruit',
+							name: 'fruit',
+							label: 'Fruit',
+							options: [{ value: 'apple', label: 'Apple' }],
+							rules: [{ $type: 'required', message: 'Pick a fruit' }],
+						},
+					],
+				},
+			],
+		});
+		try {
+			const select = () => document.getElementById('fruit')?.closest('.react-aria-Select');
+			expect(select()).not.toBeNull();
+			expect(select()?.hasAttribute('data-invalid')).toBe(false);
+			await container.validate();
+			await expect.poll(() => select()?.hasAttribute('data-invalid')).toBe(true);
+		} finally {
+			cleanup();
+		}
+	});
+});

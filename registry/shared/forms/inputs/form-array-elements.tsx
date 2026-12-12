@@ -1,6 +1,6 @@
 import { Button } from '@/components/ui/button';
 import { Trash2, Plus } from 'lucide-react';
-import { FieldGroup } from '@/components/ui/schema-engine/components/field';
+import { FieldContent, FieldGroupRoot, FieldHint, FieldLabel } from '@/components/ui/schema-engine/components/field';
 import { useFormField, useFieldArray } from '@schema-engine/forms-react/hooks';
 import { ChildGrid, FormElements } from '@schema-engine/forms-react/primitives';
 import { arrayItemScope, createArrayRowDefault, usesScalarArrayItem } from '@schema-engine/forms';
@@ -132,7 +132,8 @@ function ArrayActions({ canAdd, disabled, addButtonText, onAdd }: ArrayActionsPr
  * Array field that manages dynamic lists of form fields.
  * Field paths and instance ids are composed at render time.
  *
- * @remarks A disabled array disables its add and remove buttons; its rows are disabled by the renderer.
+ * @remarks A disabled array disables its add and remove buttons; its rows are disabled by the renderer. Its label
+ * names the group of rows through `aria-labelledby` and has no `for`, since no one control stands for the array.
  */
 export function FormArrayElements(config: ArrayElementsProps) {
 	const { fields, append, remove } = useFieldArray(config.name);
@@ -158,29 +159,30 @@ export function FormArrayElements(config: ArrayElementsProps) {
 	const addButtonText = config.addButtonText || 'Add item';
 	const removeButtonText = config.removeButtonText || 'Remove item';
 
-	return (
-		<FieldGroup
-			label={config.label || config.name}
-			htmlFor={config.id}
-			hiddenLabel={!config.label}
-			description={config.description}
-			error={error}
-			style={containerStyles}
-		>
-			<div className="space-y-4">
-				<ArrayItemsList
-					fields={fields}
-					config={config}
-					scalar={scalar}
-					canRemove={canRemove}
-					disabled={disabled}
-					removeButtonText={removeButtonText}
-					emptyStateMessage={emptyStateMessage}
-					onRemove={handleRemove}
-				/>
+	const labelId = `${config.id}-label`;
 
-				<ArrayActions canAdd={canAdd} disabled={disabled} addButtonText={addButtonText} onAdd={handleAdd} />
-			</div>
-		</FieldGroup>
+	return (
+		<FieldGroupRoot style={containerStyles} hasError={Boolean(error)}>
+			<FieldLabel id={labelId} hiddenLabel={!config.label} error={error}>
+				{config.label || config.name}
+			</FieldLabel>
+			<FieldContent>
+				<div role="group" aria-labelledby={labelId} className="space-y-4">
+					<ArrayItemsList
+						fields={fields}
+						config={config}
+						scalar={scalar}
+						canRemove={canRemove}
+						disabled={disabled}
+						removeButtonText={removeButtonText}
+						emptyStateMessage={emptyStateMessage}
+						onRemove={handleRemove}
+					/>
+
+					<ArrayActions canAdd={canAdd} disabled={disabled} addButtonText={addButtonText} onAdd={handleAdd} />
+				</div>
+				<FieldHint error={error} description={config.description} />
+			</FieldContent>
+		</FieldGroupRoot>
 	);
 }

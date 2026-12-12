@@ -26,6 +26,7 @@ export function FormCheckboxGroup({
 
 	const selectedValues = Array.isArray(value) ? value : [];
 	const isHorizontal = config.orientation === 'horizontal';
+	const labelId = config.label ? `${config.id}-label` : undefined;
 
 	const handleChange = (itemValue: string | number, checked: boolean) => {
 		const newValues = checked ? [...selectedValues, itemValue] : selectedValues.filter((v) => v !== itemValue);
@@ -35,13 +36,14 @@ export function FormCheckboxGroup({
 	return (
 		<FieldGroupRoot style={containerStyles} {...focusProps}>
 			{config.label ? (
-				<FieldLabel htmlFor={config.id} required={required} error={error} className="mb-4">
+				<FieldLabel id={labelId} required={required} error={error} className="mb-4">
 					{config.label}
 				</FieldLabel>
 			) : null}
 			<FieldContent>
 				<div
 					aria-describedby={fieldProps['aria-describedby']}
+					aria-labelledby={labelId}
 					className={isHorizontal ? 'flex flex-wrap gap-4' : 'space-y-3'}
 					role="group"
 				>
@@ -60,6 +62,7 @@ export function FormCheckboxGroup({
 									onChange={(checked: boolean) => handleChange(option.value, Boolean(checked))}
 									isDisabled={fieldProps.disabled || option.disabled}
 									isReadOnly={fieldProps.readOnly}
+									isInvalid={fieldProps['aria-invalid']}
 									autoFocus={config.autoFocus}
 									aria-describedby={descriptionId}
 								/>
