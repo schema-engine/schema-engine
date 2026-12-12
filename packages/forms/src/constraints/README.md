@@ -26,6 +26,11 @@ answers `{ shouldShow, shouldDisable, isRequired }`. `show` constraints are alte
 values already keyed by authored name. Renderers never call these: `resolveParticipation` in `engine/value-validation.ts`
 does, and renderers read its result from the container.
 
+`constraintHolds(condition, values, fieldPath?)` answers whether one condition holds, for a host that builds its own rule
+on a form's answers. `condition` is a constraint without its `$type` (`ConstraintCondition`). It resolves `field` with
+`resolveConstraintPath` and reads the value with `getValueAtPath`, so it decides exactly as the form does. It is the
+only evaluator the package root exports.
+
 Each operator has one meaning, items compare strictly (`1` is not `'1'`), and each `not_` operator is the exact
 opposite of its positive one. No operator reads a one-item list as its item. The comparisons (`greater_than`,
 `less_than`, `greater_than_or_equal`, `less_than_or_equal`) read only a number or text that reads as one, so none holds
