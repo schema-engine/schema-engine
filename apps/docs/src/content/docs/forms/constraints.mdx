@@ -176,7 +176,7 @@ constraintHolds(condition, { weight: '10' }); // true
 constraintHolds(condition, { weight: 'abc' }); // false
 ```
 
-`field` resolves like a constraint's: a bare name is a sibling of `fieldPath`, so `country` with `fieldPath` `contacts.0.email` reads `contacts.0.country`. Without `fieldPath` it reads the top level. `constraintHolds` does not validate the condition: a value of the wrong kind for its operator is refused by `validateForm` when it sits in a form's constraints, and here it simply does not hold.
+`field` resolves like a constraint's: a bare name is a sibling of `fieldPath`, so `country` with `fieldPath` `contacts.0.email` reads `contacts.0.country`. Without `fieldPath` it reads the top level. `constraintHolds` does not validate the condition: pass a valid one, as the `ConstraintCondition` type describes. A value of the wrong kind for its operator (`in: 'abc'`, `contains_any: 'a'`), which `validateForm` refuses in a form's constraints, has no defined result here.
 
 ## Migrating from 0.7
 
