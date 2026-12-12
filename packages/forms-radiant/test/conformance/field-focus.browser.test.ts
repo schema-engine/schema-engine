@@ -86,6 +86,28 @@ describe('Forms Radiant: the label of a field names and focuses its control', ()
 		}
 	});
 
+	test("a press on a drop zone's label clicks its file input once", async () => {
+		const { host, cleanup } = await mountForm(
+			singleElementForm({ $type: 'drop-zone', id: 'files', name: 'files', label: 'Files' }),
+		);
+		try {
+			const label = getByText(host, 'Files') as HTMLLabelElement;
+			const input = host.querySelector<HTMLInputElement>('input[type="file"]');
+			await expect.poll(() => label.control).toBe(input);
+			let clicks = 0;
+			input?.addEventListener('click', (event) => {
+				clicks += 1;
+				event.preventDefault();
+			});
+
+			label.click();
+
+			expect(clicks, 'one click reaches the file input').toBe(1);
+		} finally {
+			cleanup();
+		}
+	});
+
 	test('a one-time code names its group with the label and binds its first slot', async () => {
 		const { host, cleanup } = await mountForm(
 			singleElementForm({ $type: 'input-otp', id: 'otp', name: 'otp', label: 'One-time code', length: 4 }),

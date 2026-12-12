@@ -124,9 +124,11 @@ export class SeDropZone extends RadiantElement {
 	 *
 	 * @remarks A press on the surface lands on no focusable element, so without the focus the user would pick a file
 	 * without ever entering the field: the form would hear no focus, and the blur validation and `field_commit` that
-	 * follow a visit would never run.
+	 * follow a visit would never run. A click whose target is the file input itself, such as the one a press on the
+	 * field's label forwards to it, has already opened the chooser and only bubbles here, so it is not replayed.
 	 */
-	private readonly onSurfaceClick = () => {
+	private readonly onSurfaceClick = (event: Event) => {
+		if (event.target === this.fileInput) return;
 		if (!this.disabled) {
 			this.fileInput?.focus();
 			this.fileInput?.click();
