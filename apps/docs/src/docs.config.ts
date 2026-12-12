@@ -1,5 +1,6 @@
 import { defineDocs } from '@ecopages/docs-kit/config';
 import { docsExtraFrontmatterSchema } from './content/docs';
+import { SKILL_FOLDER } from './lib/docs/agent-skill';
 import {
 	actionsIcon,
 	examplesIcon,
@@ -61,10 +62,12 @@ export const docs = defineDocs({
 					links: [
 						{ title: 'Skill index', path: '/skill.txt' },
 						{ title: 'SKILL.md: the core concepts and the router', path: '/skill/SKILL.md' },
+						{ title: 'Agent Skills Discovery index', path: '/.well-known/agent-skills/index.json' },
 					],
 				},
 			],
 		},
 		search: { groupBy: 'section', recentStorageKey: 'schema-engine-docs:search' },
+		agentSkills: { skills: [SKILL_FOLDER] },
 	},
 });

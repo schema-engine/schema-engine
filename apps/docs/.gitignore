@@ -4,8 +4,7 @@ dist
 .env
 
 # generated before dev/build
-src/public/skill
-src/public/skill.txt
+src/skills
 src/components/ui
 
 # copied from registry/ before dev/build
