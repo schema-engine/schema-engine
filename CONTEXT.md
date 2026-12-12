@@ -106,7 +106,9 @@ declaring element is rendered: inside `contacts.0.email` the sibling is
 starts with `$.` is anchored at the root (`$.country`), the one way a field in a
 group or a row names a top-level field; no field name may have a `$` segment. `resolveConstraintPath` and `evaluateConstraints` own that rule, but only
 `resolveParticipation` calls them: a renderer, including a standalone element, asks the container's participation
-(or a one-step `resolveParticipation` of the element) and never resolves paths or evaluates constraints itself. No
+(or a one-step `resolveParticipation` of the element) and never resolves paths or evaluates constraints itself. A host
+that builds its own rule on a form's answers evaluates one condition with `constraintHolds`, the one evaluator the
+package exports, which resolves `field` by the same rule. No
 operator unwraps a one-element array: a list field is asked with `contains`,
 `contains_any` or `contains_all`.
 

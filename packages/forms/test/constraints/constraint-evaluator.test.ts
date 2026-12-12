@@ -1,5 +1,6 @@
 import { describe, test, expect } from 'vitest';
-import { evaluateResolvedConstraints } from '../../src/constraints/constraint-evaluator';
+import { constraintHolds, evaluateResolvedConstraints } from '../../src/constraints/constraint-evaluator';
+import { resolveParticipation } from '../../src/engine/value-validation';
 import type { ConstraintLogic } from '../../src/schemas';
 
 function evaluate(input: {
@@ -841,5 +842,51 @@ describe('evaluateResolvedConstraints', () => {
 			expect(result.shouldDisable).toBe(false);
 			expect(result.isRequired).toBe(false);
 		});
+	});
+});
+
+describe('constraintHolds', () => {
+	test('greater_than reads text that is a number, and refuses text that is not', () => {
+		const condition = { field: 'w', operator: 'greater_than', value: 9 } as const;
+		expect(constraintHolds(condition, { w: '10' })).toBe(true);
+		expect(constraintHolds(condition, { w: 'abc' })).toBe(false);
+	});
+
+	test('equals compares lists without order', () => {
+		const condition = { field: 'w', operator: 'equals', value: ['a', 'b'] } as const;
+		expect(constraintHolds(condition, { w: ['b', 'a'] })).toBe(true);
+		expect(constraintHolds(condition, { w: ['b'] })).toBe(false);
+	});
+
+	test('a full constraint is accepted and its $type does not change the answer', () => {
+		const constraint: ConstraintLogic = { $type: 'hide', field: 'w', operator: 'equals', value: 1 };
+		expect(constraintHolds(constraint, { w: 1 })).toBe(true);
+		expect(constraintHolds(constraint, { w: 2 })).toBe(false);
+	});
+
+	test('field resolves against fieldPath like a constraint of that field: a bare name is a sibling', () => {
+		const values = { country: 'top', contacts: [{ email: 'x', country: 'IT' }] };
+		const bare = { field: 'country', operator: 'equals', value: 'IT' } as const;
+		expect(constraintHolds(bare, values, 'contacts.0.email')).toBe(true);
+		expect(constraintHolds(bare, values)).toBe(false);
+		expect(constraintHolds({ ...bare, field: '$.country' }, values, 'contacts.0.email')).toBe(false);
+		expect(constraintHolds({ ...bare, field: '$.country', value: 'top' }, values, 'contacts.0.email')).toBe(true);
+	});
+
+	test.each<[ConstraintLogic['operator'], unknown, unknown]>([
+		['equals', 3, 3],
+		['equals', 3, '3'],
+		['equals', ['a', 'b'], ['b', 'a']],
+		['greater_than', 9, '10'],
+		['greater_than', 9, 'abc'],
+		['in', ['a', 'b'], 'a'],
+		['contains', 'x', ['x', 'y']],
+		['is_empty', undefined, ''],
+		['is_not_empty', undefined, ''],
+	])('%s %j against %j agrees with the form deciding a show constraint', (operator, value, answer) => {
+		const constraint = { $type: 'show', field: 'w', operator, value } as ConstraintLogic;
+		const step = { elements: [{ id: 'p', name: 'p', constraints: [constraint] }] };
+		const hidden = resolveParticipation([step], { w: answer }).fields.p.hidden;
+		expect(constraintHolds(constraint, { w: answer })).toBe(!hidden);
 	});
 });

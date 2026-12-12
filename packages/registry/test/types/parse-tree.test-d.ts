@@ -5,6 +5,7 @@ import {
 	safeParseTree,
 	type BaseRegistration,
 	type ParseOptions,
+	type ParseTreeOptions,
 	type PartialNode,
 	type ReadOnlyRegistry,
 	type RegistryIssue,
@@ -132,6 +133,38 @@ describe('the root', () => {
 			expectTypeOf(result.tree).not.toBeNever();
 			expectTypeOf(result.tree.$type).toEqualTypeOf<'page' | 'widget'>();
 		}
+	});
+
+	it('keeps narrowing the root from a literal accepts when the options carry a refine hook', () => {
+		const result = safeParseTree(nodes, {}, { accepts: ['page'], refine: () => [] });
+
+		if (result.success) expectTypeOf(result.tree.$type).toEqualTypeOf<'page'>();
+		else if (result.tree) expectTypeOf(result.tree.$type).toEqualTypeOf<'page'>();
+	});
+
+	it('gives a refine hook the registrations as a whole, parsed or partial, whatever accepts narrows', () => {
+		safeParseTree(
+			nodes,
+			{},
+			{
+				accepts: ['page'],
+				refine: (tree) => {
+					expectTypeOf(tree.$type).toEqualTypeOf<NodeType>();
+					expectTypeOf(tree.path).toEqualTypeOf<NonNullable<RegistryIssue['path']>>();
+					return [];
+				},
+			},
+		);
+	});
+
+	it('requires a refine hook to return issues, and keeps refine off safeParseNode options', () => {
+		// @ts-expect-error a hook returns a list of issues
+		safeParseTree(nodes, {}, { refine: () => 'issue' });
+		const options: ParseTreeOptions<'page'> = { refine: () => [] };
+		expectTypeOf(options.refine).not.toBeUndefined();
+		// @ts-expect-error refine belongs to safeParseTree, not to the options a node is parsed with
+		const nodeOptions: ParseOptions = { refine: () => [] };
+		void nodeOptions;
 	});
 
 	it('rejects an accepts name the lookup lacks', () => {

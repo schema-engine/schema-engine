@@ -468,7 +468,12 @@ export class FormEngine<
 
 	/**
 	 * Return a new engine with additional registrations merged in.
-	 * Duplicate `$type` values follow last-wins semantics.
+	 * Duplicate `$type` values follow last-wins semantics, unless this call passes `duplicates: 'error'`, which throws
+	 * `'duplicate-type'` for a new registration that repeats a `$type` of this engine or another new one.
+	 *
+	 * @remarks
+	 * `duplicates` applies to this call only: the engine does not store the setting it was created with, so an
+	 * `extend` without it replaces, whatever `createFormEngine` was given.
 	 */
 	extend<
 		const TNewElements extends readonly ElementRegistrationConstraint[] = readonly [],
@@ -499,6 +504,7 @@ export class FormEngine<
 			formatIssue: this.registries.formatIssue,
 			fetch: this.registries.baseFetch,
 			csrf: this.registries.csrf,
+			duplicates: options?.duplicates,
 		}) as unknown as FormEngine<
 			LastWinsMerge<TElements, MergedRegistrationMap<TNewElements>>,
 			LastWinsMerge<TRecipes, MergedRegistrationMap<TNewRecipes>>,

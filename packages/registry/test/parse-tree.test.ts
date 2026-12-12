@@ -1,5 +1,5 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as z from 'zod/mini';
 import {
 	RegistryError,
@@ -1268,6 +1268,172 @@ describe('safeParseTree', () => {
 			]);
 
 			expect(() => safeParseTree(later, { $type: 'later' })).toThrow('Async Standard Schema');
+		});
+	});
+
+	describe('Scenario: a document-level check reports through the registry', () => {
+		const flow = createRegistry('FlowNode', [
+			{
+				$type: 'flow',
+				schema: z.object({ $type: z.literal('flow'), rules: z.array(z.unknown()) }),
+				metadata: { name: 'Flow' },
+				childPaths: [{ keys: ['rules'], accepts: ['rule'], list: true }],
+			},
+			{
+				$type: 'rule',
+				schema: z.object({ $type: z.literal('rule'), id: z.string(), field: z.string() }),
+				metadata: { name: 'Rule' },
+			},
+		]);
+
+		/** The issue of each rule whose id an earlier rule already holds, at that rule's own path. */
+		function repeatedIds(tree: { children: readonly { nodes: readonly unknown[] }[] }): RegistryIssue[] {
+			const seen = new Set<unknown>();
+			const issues: RegistryIssue[] = [];
+			for (const node of tree.children[0]!.nodes as readonly {
+				path: readonly (string | number)[];
+				data?: unknown;
+				output?: unknown;
+			}[]) {
+				const { id } = (node.data ?? node.output) as { id: string };
+				if (seen.has(id))
+					issues.push({ code: 'flow/repeated-id', message: `Id '${id}' is repeated.`, path: node.path });
+				seen.add(id);
+			}
+			return issues;
+		}
+
+		const twoWithOneId = {
+			$type: 'flow',
+			rules: [
+				{ $type: 'rule', id: 'a', field: 'email' },
+				{ $type: 'rule', id: 'a', field: 'age' },
+			],
+		};
+		const withInvalid = { ...twoWithOneId, rules: [...twoWithOneId.rules, { $type: 'rule', id: 'b' }] };
+
+		it('fails a document whose nodes are each valid, with the hook issue at the second rule', () => {
+			const result = safeParseTree(flow, twoWithOneId, { accepts: ['flow'], refine: repeatedIds });
+
+			if (result.success) throw new Error('expected a failure');
+			expect(result.issues).toEqual([
+				{ code: 'flow/repeated-id', message: "Id 'a' is repeated.", path: ['rules', 1] },
+			]);
+			expect(result.tree?.$type).toBe('flow');
+			expect(result.tree?.data).toEqual(twoWithOneId);
+		});
+
+		it('hands the hook a parsed tree when the registry found nothing, and the result a partial one built from it', () => {
+			const seen: unknown[] = [];
+			const result = safeParseTree(flow, twoWithOneId, {
+				refine: (tree) => {
+					seen.push(tree);
+					return [{ message: 'no', path: tree.path }];
+				},
+			});
+
+			expect(seen).toHaveLength(1);
+			expect(seen[0]).toHaveProperty('data.rules.length', 2);
+			expect(seen[0]).not.toHaveProperty('output');
+			if (result.success) throw new Error('expected a failure');
+			expect(result.tree).toHaveProperty('output');
+			expect(result.tree?.data).toBe((seen[0] as { data: unknown }).data);
+		});
+
+		it('hands the hook the partial tree the failed result carries, and appends its issues after the registry own', () => {
+			const seen: unknown[] = [];
+			const result = safeParseTree(flow, withInvalid, {
+				accepts: ['flow'],
+				refine: (tree) => {
+					seen.push(tree);
+					return repeatedIds(tree);
+				},
+			});
+
+			expect(result.success).toBe(false);
+			if (result.success) return;
+			expect(seen).toHaveLength(1);
+			expect(seen[0]).toBe(result.tree);
+			expect(result.issues.map(({ code, path }) => [code, path])).toEqual([
+				['invalid_type', ['rules', 2, 'field']],
+				['flow/repeated-id', ['rules', 1]],
+			]);
+		});
+
+		it('keeps the order the hook returns its issues in, and their code and path untouched', () => {
+			const hookIssues: RegistryIssue[] = [
+				{ code: 'x/second-listed-first', message: 'b', path: ['rules', 1] },
+				{ message: 'no code', path: [] },
+			];
+			const result = safeParseTree(flow, twoWithOneId, { refine: () => hookIssues });
+
+			if (result.success) throw new Error('expected a failure');
+			expect(result.issues).toEqual(hookIssues);
+		});
+
+		it('returns every issue of a hook that reports more than a call can take as arguments', () => {
+			const many: RegistryIssue[] = Array.from({ length: 200_000 }, (_, index) => ({
+				message: 'repeated',
+				path: ['rules', index],
+			}));
+			const result = safeParseTree(flow, twoWithOneId, { refine: () => many });
+
+			if (result.success) throw new Error('expected a failure');
+			expect(result.issues).toHaveLength(many.length);
+			expect(result.issues.at(-1)).toBe(many.at(-1));
+		});
+
+		it('is called once, and not when the root fails', () => {
+			const refine = vi.fn(() => []);
+
+			safeParseTree(flow, { $type: 'flow', rules: 'nope' }, { refine });
+			safeParseTree(flow, { $type: 'other' }, { refine });
+			safeParseTree(flow, { $type: 'rule', id: 'a' }, { accepts: ['flow'], refine });
+			expect(refine).not.toHaveBeenCalled();
+
+			safeParseTree(flow, twoWithOneId, { refine });
+			expect(refine).toHaveBeenCalledTimes(1);
+		});
+
+		it('gives the hook nodes whose path starts with options.path', () => {
+			const paths: unknown[] = [];
+			const result = safeParseTree(flow, twoWithOneId, {
+				path: ['doc', 'flow'],
+				refine: (tree) => {
+					paths.push(tree.path, ...(tree.children[0]?.nodes.map((node) => node.path) ?? []));
+					return repeatedIds(tree);
+				},
+			});
+
+			expect(paths).toEqual([
+				['doc', 'flow'],
+				['doc', 'flow', 'rules', 0],
+				['doc', 'flow', 'rules', 1],
+			]);
+			if (result.success) throw new Error('expected a failure');
+			expect(result.issues.map(({ path }) => path)).toEqual([['doc', 'flow', 'rules', 1]]);
+		});
+
+		it('leaves the result as it is without the option, and with a hook that returns nothing', () => {
+			const plain = safeParseTree(flow, withInvalid, { accepts: ['flow'] });
+			const empty = safeParseTree(flow, withInvalid, { accepts: ['flow'], refine: () => [] });
+			expect(empty).toEqual(plain);
+
+			const valid = safeParseTree(flow, twoWithOneId, { accepts: ['flow'] });
+			const validEmpty = safeParseTree(flow, twoWithOneId, { accepts: ['flow'], refine: () => [] });
+			expect(valid.success).toBe(true);
+			expect(validEmpty).toEqual(valid);
+			expect(plain.success || plain.issues.map(({ path }) => path)).toEqual([['rules', 2, 'field']]);
+		});
+
+		it('lets an exception of the hook propagate', () => {
+			expect(() =>
+				safeParseTree(flow, twoWithOneId, {
+					refine: () => {
+						throw new Error('hook broke');
+					},
+				}),
+			).toThrow('hook broke');
 		});
 	});
 });

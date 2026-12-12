@@ -163,6 +163,21 @@ A rule authored once in an array row applies to each row on its own row. A bare 
 
 `validateForm` logs a warning, once per form, for a constraint whose `field` resolves to a path where the form declares no field: such a constraint reads no value. It is a warning and not an issue, since a host may render a field the config does not declare, such as one drawn with React's `useFormField`. On a step, where a constraint reads only fields of earlier steps, it is an issue. A server that publishes authored forms, where a dangling reference is a broken form, validates with `engine.validateForm(json, { strict: true })` (or `safeValidateForm`): the warning becomes an issue at the constraint's `field`, such as `['steps', 0, 'elements', 1, 'constraints', 0, 'field']`, and nothing is logged.
 
+## Evaluate one condition in a host
+
+A host that builds its own rule on a form's answers, such as a condition that fires when a field has a value, can use the operators of a constraint through `constraintHolds(condition, values, fieldPath?)`. It answers the same question a form's own `show` and `hide` constraints ask, with the same edge rules: a number against its string form, list order, numeric text against `greater_than`, empty values. `condition` is a constraint without its `$type` (`ConstraintCondition`), and a full constraint is accepted too.
+
+```ts
+import { constraintHolds } from '@schema-engine/forms';
+
+const condition = { field: 'weight', operator: 'greater_than', value: 9 } as const;
+
+constraintHolds(condition, { weight: '10' }); // true
+constraintHolds(condition, { weight: 'abc' }); // false
+```
+
+`field` resolves like a constraint's: a bare name is a sibling of `fieldPath`, so `country` with `fieldPath` `contacts.0.email` reads `contacts.0.country`. Without `fieldPath` it reads the top level. `constraintHolds` does not validate the condition: pass a valid one, as the `ConstraintCondition` type describes. A value of the wrong kind for its operator (`in: 'abc'`, `contains_any: 'a'`), which `validateForm` refuses in a form's constraints, has no defined result here.
+
 ## Migrating from 0.7
 
 The operators changed meaning in 0.8, so that each has one:

@@ -1,4 +1,4 @@
-import type { ReadonlyConstraint } from '../schemas/index.js';
+import type { ConstraintCondition, ReadonlyConstraint } from '../schemas/base-field.js';
 import { getValueAtPath } from '../lib/path-values.js';
 import { resolveFieldRef } from '../lib/field-ref.js';
 import { isEmpty } from '../schemas/validation/empty.js';
@@ -24,7 +24,7 @@ export interface ConstraintEvaluationResult {
  * `greater_than_or_equal: 4` and `less_than: 4` both fail for it. A constraint value of
  * the wrong kind (`in: 'a'`, `contains: ['a']`) is refused by `ConstraintLogicSchema`, not handled here.
  */
-function evaluateConstraint(constraint: ReadonlyConstraint, watchedValue: unknown): boolean {
+function evaluateConstraint(constraint: ConstraintCondition, watchedValue: unknown): boolean {
 	const { operator, value } = constraint;
 
 	switch (operator) {
@@ -112,6 +112,23 @@ function toNumber(value: unknown): number {
  * lives in `lib/field-ref` because neither subsystem owns it.
  */
 export const resolveConstraintPath = resolveFieldRef;
+
+/**
+ * Whether one condition holds for the form's values, as a field's own `show`, `hide`, `enable`, `disable` and
+ * `require` constraints decide it.
+ *
+ * @remarks
+ * For a host that builds its own rule on a form's answers and wants the operators of a constraint, with the same edge
+ * rules: `condition.field` is resolved against `fieldPath` like a constraint's, and the operator reads the value at
+ * that path. A full constraint is accepted, and its `$type` is ignored.
+ */
+export function constraintHolds(
+	condition: ConstraintCondition,
+	values: Record<string, unknown>,
+	fieldPath?: string,
+): boolean {
+	return evaluateConstraint(condition, getValueAtPath(values, resolveConstraintPath(condition.field, fieldPath)));
+}
 
 /**
  * Every value path a constraint set depends on, in declaration order.
