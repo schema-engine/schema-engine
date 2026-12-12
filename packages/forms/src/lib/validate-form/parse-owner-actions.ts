@@ -8,7 +8,7 @@ import { fromSchemaIssues } from './schema-issues.js';
 /**
  * Parses the `actions` of the form or of a step with {@link parseActions}, at `actions` under the owner.
  *
- * @param scope - For a step, the ids of the actions a trigger dispatches beside it: the form's `actions`, plus every
+ * @param used - For a step, the ids of the actions a trigger dispatches beside it: the form's `actions`, plus every
  * earlier step's on a single-step recipe, where all steps run together. A wizard runs one step at a time, so there a step
  * is checked against the form's ids only.
  *
@@ -21,13 +21,13 @@ export function parseOwnerActions(
 	items: readonly unknown[] | undefined,
 	options: Pick<ValidateFormOptions, 'actions'>,
 	ownerPath: Path,
-	scope?: readonly Identity[],
+	used?: readonly Identity[],
 ): { issues: FormValidationIssue[]; items?: ParsedActionSequence } {
 	if (!items) return { issues: [] };
 	const result = parseActions(options.actions, items, {
 		triggers: FormActionTriggerOptions,
 		path: [...ownerPath, 'actions'],
-		scope,
+		used,
 	});
 	if (!result.success) return { issues: fromSchemaIssues(result.issues, []) };
 	return { issues: [], items: result.data };

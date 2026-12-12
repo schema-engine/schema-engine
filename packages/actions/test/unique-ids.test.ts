@@ -78,11 +78,11 @@ describe('parseActions: ids unique within the list', () => {
 		});
 	});
 
-	test('scope counts ids of the entries that run beside the list, without checking them among themselves', () => {
-		const scope = actionIdentities([entry('save'), entry('save')], ['actions']);
+	test('used counts ids of the entries that run beside the list, without checking them among themselves', () => {
+		const used = actionIdentities([entry('save'), entry('save')], ['actions']);
 		const result = parseActions(registry, [entry('save'), entry('notify')], {
 			path: ['steps', 0, 'actions'],
-			scope,
+			used,
 		});
 		expect(result).toMatchObject({
 			success: false,

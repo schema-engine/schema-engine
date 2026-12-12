@@ -17,7 +17,7 @@ export interface RepeatedIdentityOptions {
 	 * Identities that are in the same list but are not among the ones checked, so a key that appears there is already
 	 * taken. They are not checked against each other.
 	 */
-	readonly scope?: readonly Identity[];
+	readonly used?: readonly Identity[];
 }
 
 /** An issue of {@link repeatedIdentityIssues}: `received` is the key that repeats. */
@@ -37,14 +37,14 @@ export interface DuplicateIdentityIssue extends RegistryIssue {
  * issue carries `code: 'registry/duplicate-identity'` and the repeated key as `received`.
  *
  * @param identities - The keys to check, each with the path the document authored it at.
- * @param options - The label of the key in the message, and the identities already in scope.
+ * @param options - The label of the key in the message, and the identities already used.
  */
 export function repeatedIdentityIssues(
 	identities: readonly Identity[],
-	{ label = 'Identity', scope = [] }: RepeatedIdentityOptions = {},
+	{ label = 'Identity', used = [] }: RepeatedIdentityOptions = {},
 ): DuplicateIdentityIssue[] {
 	const first = new Map<string, Identity['path']>();
-	for (const { key, path } of scope) if (!first.has(key)) first.set(key, path);
+	for (const { key, path } of used) if (!first.has(key)) first.set(key, path);
 	const issues: DuplicateIdentityIssue[] = [];
 	for (const { key, path } of identities) {
 		const earlier = first.get(key);

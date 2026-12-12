@@ -36,10 +36,10 @@ export interface ParseActionsOptions {
 	 *
 	 * @remarks
 	 * The list a domain dispatches can be assembled from lists it parses one by one (forms runs the form's `actions`
-	 * and the current step's `actions` together), so no single parse sees both. The scope is not checked against itself:
+	 * and the current step's `actions` together), so no single parse sees both. The used ids are not checked against each other:
 	 * the list it came from is parsed on its own.
 	 */
-	scope?: readonly Identity[];
+	used?: readonly Identity[];
 }
 
 /** The registrations {@link parseActions} reads: the schema of the action's arguments and, when its metadata has them, its default triggers. */
@@ -87,7 +87,7 @@ function issueAt(path: IssuePath, message: string): StandardSchemaIssue {
  * `[...path, index, memberIndex, 'id']` in a group.
  *
  * @remarks
- * The ids the dispatcher checks for repeats are these, and the ones a domain passes as `scope` of the other list it
+ * The ids the dispatcher checks for repeats are these, and the ones a domain passes as `used` of the other list it
  * dispatches with this one.
  */
 export function actionIdentities(input: unknown, path: Identity['path'] = []): Identity[] {
@@ -286,7 +286,7 @@ function entrySchema(
  * and normalized the same way, or `[]` when it has none. A trigger listed twice in one entry is an issue at its second item, because the dispatcher runs the first match. An item with a `debounce` inside a group is an issue, because
  * the members of a group share one cancellation. An `id` another entry of the list already has is an issue at the `id` of the later entry, a
  * group member in the scope of the surrounding list, whichever lookup the entries come from: the dispatcher reports every
- * result by `actionId`, so the ids of one dispatched list must tell them apart. `options.scope` extends the list with the ids of
+ * result by `actionId`, so the ids of one dispatched list must tell them apart. `options.used` extends the list with the ids of
  * the entries that run beside it. `TConfig` is the caller's claim about the result; the parse itself checks the schemas, not that claim.
  *
  * @throws {Error} When a registration's schema validates asynchronously, which is a misuse of the registry.
@@ -339,9 +339,7 @@ export function parseActions<TConfig extends ActionConfigBase = ActionConfigBase
 		if (action) sequence.push(action);
 	});
 
-	issues.push(
-		...repeatedIdentityIssues(actionIdentities(input, base), { label: 'Action id', scope: options?.scope }),
-	);
+	issues.push(...repeatedIdentityIssues(actionIdentities(input, base), { label: 'Action id', used: options?.used }));
 	if (issues.length > 0) return { success: false, issues };
 	return { success: true, data: sequence };
 }

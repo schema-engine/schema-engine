@@ -119,7 +119,7 @@ export function sectionTitles(document: unknown): string[] {
 }
 ```
 
-`repeatedIdentityIssues(identities, { label?, scope? })` checks a list of keys that must not repeat, for a rule `safeParseTree` cannot see (call it from `refine`, or where a domain parses a list): `identities` is `{ key, path }[]` in document order, with `path` where the key is authored. It returns a `registry/duplicate-identity` issue (`received` is the key) at the `path` of each repeat, whose message names the path of the first use, and `scope` lists identities already in the same list, counted as used and not checked among themselves.
+`repeatedIdentityIssues(identities, { label?, used? })` checks a list of keys that must not repeat, for a rule `safeParseTree` cannot see (call it from `refine`, or where a domain parses a list): `identities` is `{ key, path }[]` in document order, with `path` where the key is authored. It returns a `registry/duplicate-identity` issue (`received` is the key) at the `path` of each repeat, whose message names the path of the first use, and `used` lists identities already in the same list, counted as used and not checked among themselves.
 
 `formatIssuePath(path, source?)` writes the `path` of an issue as text: keys joined by dots and indexes in brackets (`children[1].label`), the empty string for a missing or empty path. A segment may be a key or a Standard Schema `{ key }` object. Given the document as `source`, an array item with a string `id` is followed by it, `children[1] (hero).label`.
 

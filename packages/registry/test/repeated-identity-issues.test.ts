@@ -49,8 +49,8 @@ describe('repeatedIdentityIssues', () => {
 		).toEqual([]);
 	});
 
-	test('counts a key already in scope as the first use, and does not check the scope against itself', () => {
-		const scope = [
+	test('counts a key already used as the first use, and does not check the used keys against each other', () => {
+		const used = [
 			{ key: 'save', path: ['actions', 0, 'id'] },
 			{ key: 'save', path: ['actions', 1, 'id'] },
 		];
@@ -59,7 +59,7 @@ describe('repeatedIdentityIssues', () => {
 				{ key: 'save', path: ['steps', 0, 'actions', 0, 'id'] },
 				{ key: 'notify', path: ['steps', 0, 'actions', 1, 'id'] },
 			],
-			{ scope },
+			{ used },
 		);
 		expect(issues).toHaveLength(1);
 		expect(issues[0]).toMatchObject({ path: ['steps', 0, 'actions', 0, 'id'] });
