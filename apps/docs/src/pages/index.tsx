@@ -12,7 +12,9 @@ import {
 	RuiFeedArticleHeader,
 } from '@ecopages/radiant-ui/feed';
 import { RuiHeading, RuiHeadingEyebrow, RuiHeadingTitle } from '@ecopages/radiant-ui/heading';
-import { BaseLayout } from '@/layouts/base-layout';
+import { docsBaseLayout, type DocsPageMetadata } from '@ecopages/docs-kit/layouts';
+import { docs, SITE_GITHUB } from '@/docs.config';
+import { siteLayout } from '@/layouts/site-layout';
 import { FormRendererPreview } from '@/components/form-renderer';
 import { contactFormConfig, contactFormConfigExample, contactFormYamlExample } from '@/homepage/examples';
 import './index.css';
@@ -484,13 +486,28 @@ const HomePage = () => (
 	</div>
 );
 
+const HOME_DESCRIPTION =
+	'A common language for describing interfaces and processes as JSON, with your own components and actions: a registry, serializable workflows, forms, and React and Radiant renderers.';
+
 export default eco.page({
-	layout: BaseLayout,
-	metadata: () => ({
+	layout: docsBaseLayout(docs, siteLayout),
+	metadata: (): DocsPageMetadata => ({
 		title: 'Schema Engine',
-		description:
-			'A common language for describing interfaces and processes as JSON, with your own components and actions: a registry, serializable workflows, forms, and React and Radiant renderers.',
+		description: HOME_DESCRIPTION,
 		url: '/',
+		jsonLd: [
+			{
+				'@context': 'https://schema.org',
+				'@type': 'SoftwareApplication',
+				name: docs.site.title,
+				description: HOME_DESCRIPTION,
+				url: docs.urls.absolute('/'),
+				applicationCategory: 'DeveloperApplication',
+				operatingSystem: 'Any',
+				license: 'https://opensource.org/licenses/MIT',
+				sameAs: [SITE_GITHUB],
+			},
+		],
 	}),
 	render: HomePage,
 });

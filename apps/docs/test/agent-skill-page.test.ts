@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
-import { DOCS_SECTION_ORDER } from '../src/content/docs';
+import { docs } from '../src/docs.config';
 import { findSkillSources } from '../scripts/skill-sources';
 
 const sources = await findSkillSources();
@@ -26,7 +26,7 @@ test('the page names where the router and a reference are installed and where th
 
 test('the router documentation map lists every docs section in sidebar order, each at an existing page', () => {
 	const paths = [...router.matchAll(/`(\/docs\/[\w-]+\/[\w-]+)`/g)].map((match) => match[1]!);
-	expect(paths.map((path) => path.split('/')[2])).toEqual([...DOCS_SECTION_ORDER]);
+	expect(paths.map((path) => path.split('/')[2])).toEqual(Object.keys(docs.sections));
 	for (const path of paths) {
 		expect(existsSync(join(import.meta.dirname, '../src/content', `${path}.mdx`)), `${path} has no page`).toBe(
 			true,

@@ -12,7 +12,6 @@ import * as z from 'zod/mini';
 import * as reactJsxRuntime from 'react/jsx-runtime';
 import * as reactPrimitives from '@schema-engine/forms-react/primitives';
 import { BaseFieldSchema } from '@schema-engine/forms';
-import { slugifyHeadingText } from '../src/mdx/rehype-heading-ids';
 import { anyValue } from './any-value';
 import { codeBlocks, docsRoot, readPage, run, titledRunner, tsBlock, typecheck } from './snippet-harness';
 
@@ -62,6 +61,21 @@ function pages(): Map<string, string> {
 	}
 	return map;
 }
+/**
+ * The id the docs kit's `rehypeHeadingIds` gives a heading with this text.
+ *
+ * @remarks
+ * The kit does not export its slug function, so the rule is repeated here: lowercase, whitespace runs to `-`, and
+ * every character but a word character or `-` dropped.
+ */
+function slugifyHeadingText(text: string): string {
+	return text
+		.trim()
+		.toLowerCase()
+		.replace(/\s+/g, '-')
+		.replace(/[^\w-]/g, '');
+}
+
 function anchors(text: string): Set<string> {
 	const used = new Set<string>();
 	let fenced = false;

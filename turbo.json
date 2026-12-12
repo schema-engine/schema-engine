@@ -53,15 +53,7 @@
 		},
 		"@schema-engine/docs#build": {
 			"dependsOn": ["^build", "^build:lib"],
-			"outputs": [
-				".eco/**",
-				"dist/**",
-				"src/generated/**",
-				"src/public/skill/**",
-				"src/public/skill.txt",
-				"src/public/llms.txt",
-				"src/public/docs-llm/**"
-			],
+			"outputs": [".eco/**", "dist/**", "src/generated/**", "src/public/skill/**", "src/public/skill.txt"],
 			"inputs": [
 				"$TURBO_DEFAULT$",
 				"$TURBO_ROOT$/registry.json",

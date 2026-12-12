@@ -4,12 +4,9 @@ dist
 .env
 
 # generated before dev/build
-src/public/llms.txt
-src/public/docs-llm
 src/public/skill
 src/public/skill.txt
 src/components/ui
-.docs-llm-staging
 
 # copied from registry/ before dev/build
 src/generated
