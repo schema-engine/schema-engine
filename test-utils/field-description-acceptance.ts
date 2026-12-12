@@ -17,8 +17,8 @@
  * invalid.
  *
  * No label's `for` may name an id no element carries, and a group, which its label names and does not focus
- * (`labelRefocuses: false` in the focus table), has the label's text as its accessible name, as a `group` or a
- * `radiogroup`.
+ * (`labelRefocuses: false` in the focus table, and the array, which the table does not hold), has the label's text as
+ * its accessible name, as a `group` or a `radiogroup`.
  */
 import { describe, expect, test } from 'vitest';
 import { queryAllByRole } from '@testing-library/dom';
@@ -159,7 +159,28 @@ function labelsOfMissing(): readonly string[] {
 		.map((label) => `${label.textContent} (for="${label.getAttribute('for')}")`);
 }
 
-async function checkLabel(mount: MountFocusForm, behaviour: FieldFocusCase): Promise<void> {
+type LabelCase = Pick<FieldFocusCase, 'name' | 'element' | 'labelRefocuses'>;
+
+/**
+ * The groups the focus table has no case for, checked for their label only.
+ *
+ * @remarks An array is visited through the fields of its rows, so it has no visit of its own to put in the table.
+ */
+const labelOnlyGroups: readonly LabelCase[] = [
+	{
+		name: 'array',
+		element: {
+			$type: 'arrayElements',
+			id: 'items',
+			name: 'items',
+			label: 'Items',
+			elements: [{ $type: 'input', id: 'item', name: 'item', label: 'Item' }],
+		},
+		labelRefocuses: false,
+	},
+];
+
+async function checkLabel(mount: MountFocusForm, behaviour: LabelCase): Promise<void> {
 	const { cleanup } = await mount({
 		id: 'field-label',
 		steps: [{ id: 'main', title: 'Main', elements: [behaviour.element] }],
@@ -191,9 +212,10 @@ export function describeFieldDescription(
 	adaptation: FieldDescriptionAdaptation = {},
 ): void {
 	describe(`${label}: what describes a control exists and is read with it`, () => {
+		const runs = (behaviour: LabelCase) =>
+			!adaptation.lacks?.includes(behaviour.name) && (adaptation.only?.includes(behaviour.name) ?? true);
 		const cases = fieldFocusBehaviour
-			.filter((behaviour) => !adaptation.lacks?.includes(behaviour.name))
-			.filter((behaviour) => adaptation.only?.includes(behaviour.name) ?? true)
+			.filter(runs)
 			.flatMap((behaviour) =>
 				describings.map(
 					(describing) => [`${behaviour.name} with ${describing}`, behaviour, describing] as const,
@@ -223,7 +245,9 @@ export function describeFieldDescription(
 				return reason === undefined ? [] : [[`${run[0]}, by its library's model: ${reason}`, run[1], run[2]] as const];
 			}),
 		)('%s', (_name, behaviour, erroring) => checkInvalid(mount, behaviour, erroring));
-		const labelRuns = elements.map((behaviour) => [`${behaviour.name} with its label`, behaviour] as const);
+		const labelRuns = [...elements, ...labelOnlyGroups.filter(runs)].map(
+			(behaviour) => [`${behaviour.name} with its label`, behaviour] as const,
+		);
 		test.each(labelRuns)('%s', (_name, behaviour) => checkLabel(mount, behaviour));
 	});
 }
