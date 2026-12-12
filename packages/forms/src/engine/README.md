@@ -212,7 +212,10 @@ fourth, built with `createRegistry('Validation', ...)` (see `createValidationReg
 registry checks the winning registration's Standard Schema once, at build, and throws naming
 the offending kind and `$type` (for example `Element 'note' schema must implement
 Standard Schema`). Later duplicates replace earlier registrations without a
-warning. A registration overridden later in the list is skipped by every build
+warning, unless `duplicates: 'error'` is passed: `createFormEngine({ duplicates })` and `extend({ duplicates })`
+hand it to the element, recipe and action registries (`createFormRecipeRegistry` forwards it), which throw
+`'duplicate-type'`. The option applies to its call only: the engine does not store it and `extend` does not inherit it,
+so under `'error'` `extend` checks the base registrations followed by the new ones. Validation rules are not checked. A registration overridden later in the list is skipped by every build
 check (schema, recipe slots, declared axes). The registries and the copies they
 store are frozen and the registration objects you pass stay untouched, so
 `FormEngine` shares its registries with engines built by `extend` without copying. It exposes them as the

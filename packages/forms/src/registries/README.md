@@ -13,7 +13,7 @@ rules are in a `ValidationRegistry`, see [validation](../schemas/validation/READ
 These are type aliases of `ReadOnlyRegistry<AnyElementRegistration>`,
 `ReadOnlyRegistry<AnyRecipeRegistration>` and
 `ReadOnlyRegistry<AnyActionRegistration>`; they are not classes to instantiate.
-`buildFormEngine` builds them: later duplicates win without a warning, each
+`buildFormEngine` builds them: later duplicates win without a warning (or throw `'duplicate-type'` for `duplicates: 'error'`, which applies to that build only), each
 winning schema is checked as a Standard Schema, and the stored registrations are
 frozen shallow copies of the ones you passed, which stay untouched. Recipes are
 also checked against the forms recipe protocol (`createFormRecipeRegistry`) and
