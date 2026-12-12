@@ -9,11 +9,12 @@ export function FormNumber({
 	onFocus: propsOnFocus,
 	...config
 }: NumberFieldProps) {
-	const { focusProps, value, error, onChange, fieldProps, required, containerStyles } = useFormField(config, {
-		controlled: true,
-		onFocus: propsOnFocus,
-		onBlur: propsOnBlur,
-	});
+	const { focusProps, value, error, errorProps, descriptionProps, onChange, fieldProps, required, containerStyles } =
+		useFormField(config, {
+			controlled: true,
+			onFocus: propsOnFocus,
+			onBlur: propsOnBlur,
+		});
 
 	const numericValue = typeof value === 'number' ? value : '';
 
@@ -25,7 +26,9 @@ export function FormNumber({
 			hiddenLabel={!config.label}
 			required={required}
 			description={config.description}
+			descriptionProps={descriptionProps}
 			error={error}
+			errorProps={errorProps}
 			style={containerStyles}
 		>
 			<NumberField

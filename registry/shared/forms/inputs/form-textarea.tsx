@@ -9,10 +9,11 @@ export function FormTextarea({
 	onFocus: propsOnFocus,
 	...config
 }: TextareaFieldProps) {
-	const { focusProps, defaultValue, error, fieldProps, required, containerStyles } = useFormField(config, {
-		onFocus: propsOnFocus,
-		onBlur: propsOnBlur,
-	});
+	const { focusProps, defaultValue, error, errorProps, descriptionProps, fieldProps, required, containerStyles } =
+		useFormField(config, {
+			onFocus: propsOnFocus,
+			onBlur: propsOnBlur,
+		});
 
 	return (
 		<FieldGroup
@@ -22,7 +23,9 @@ export function FormTextarea({
 			hiddenLabel={!config.label}
 			required={required}
 			description={config.description}
+			descriptionProps={descriptionProps}
 			error={error}
+			errorProps={errorProps}
 			style={containerStyles}
 		>
 			<Textarea

@@ -29,6 +29,10 @@ Each component follows a consistent 3-file pattern:
 
 `Dropzone` puts the `id`, `ref`, `aria-invalid` and `aria-describedby` of `fieldProps` on its button, the one element of the zone that takes focus and a labelable one: the label's `for` binds it, so pressing the label focuses the zone and the label names it, and `setFocus` and a failed submit focus it. The text the zone shows (the instructions or the chosen files) describes it, after the field's own `aria-describedby`, when it has an `id` a label binds; without one, that text is its name. The file input inside takes none of them.
 
+## Description and error
+
+`useFormField` writes the ids of the field's description and error into the control's `aria-describedby` (`<id>-description` while the config has a `description`, `<id>-error` while there is an error) and returns the same ids as `descriptionProps` and `errorProps`. `FieldGroup` and `FieldHint` take both and give them to the elements that show the texts, so the control's accessible description is the description and the error and `aria-describedby` never names a missing element. An element that renders no `FieldGroup` passes them to `FieldHint` itself. With the default `display="alternate"` the error replaces the description on screen: the description stays in the document, hidden, so its id still resolves. An element passes `fieldProps['aria-describedby']` to the one control a screen reader lands on; the group of a `CheckboxGroup` and a `RadioGroup` take it, as do the input of a `Combobox`, the input of a `NumberField` (the root of React Aria's) and the root of the React Aria slider.
+
 ## Read-only fields
 
 `readOnly: true` keeps the value from the user while the field stays focusable, in the tab order, submitted and validated; it never sets `disabled`. `useFormField` puts `readOnly` and `aria-readonly` in `fieldProps` and makes a controlled field's `onChange` ignore every write, so every controlled field here keeps its value whatever its `ui` component does with the props. On top of that:

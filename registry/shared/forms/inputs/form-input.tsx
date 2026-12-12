@@ -9,10 +9,11 @@ export function FormInput({
 	onFocus: propsOnFocus,
 	...config
 }: InputFieldProps) {
-	const { focusProps, defaultValue, error, fieldProps, required, containerStyles } = useFormField(config, {
-		onFocus: propsOnFocus,
-		onBlur: propsOnBlur,
-	});
+	const { focusProps, defaultValue, error, errorProps, descriptionProps, fieldProps, required, containerStyles } =
+		useFormField(config, {
+			onFocus: propsOnFocus,
+			onBlur: propsOnBlur,
+		});
 
 	const { inputType, autoComplete, autoFocus, inputMode, spellCheck, placeholder } = config;
 
@@ -24,7 +25,9 @@ export function FormInput({
 			hiddenLabel={!config.label}
 			required={required}
 			description={config.description}
+			descriptionProps={descriptionProps}
 			error={error}
+			errorProps={errorProps}
 			style={containerStyles}
 		>
 			<Input

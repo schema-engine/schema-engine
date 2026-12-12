@@ -18,11 +18,12 @@ export function FormCheckboxGroup({
 	onFocus: propsOnFocus,
 	...config
 }: CheckboxGroupFieldProps) {
-	const { focusProps, value, error, onChange, fieldProps, required, containerStyles } = useFormField(config, {
-		controlled: true,
-		onFocus: propsOnFocus,
-		onBlur: propsOnBlur,
-	});
+	const { focusProps, value, error, errorProps, descriptionProps, onChange, fieldProps, required, containerStyles } =
+		useFormField(config, {
+			controlled: true,
+			onFocus: propsOnFocus,
+			onBlur: propsOnBlur,
+		});
 
 	const selectedValues = Array.isArray(value) ? value : [];
 	const isHorizontal = config.orientation === 'horizontal';
@@ -42,6 +43,7 @@ export function FormCheckboxGroup({
 			<FieldContent>
 				<div
 					{...mergeControlProps({ id: config.id }, config.htmlAttributes)}
+					aria-describedby={fieldProps['aria-describedby']}
 					className={isHorizontal ? 'flex flex-wrap gap-4' : 'space-y-3'}
 					role="group"
 				>
@@ -74,7 +76,13 @@ export function FormCheckboxGroup({
 						);
 					})}
 				</div>
-				<FieldHint error={error} description={config.description} display="alternate" />
+				<FieldHint
+					error={error}
+					errorProps={errorProps}
+					description={config.description}
+					descriptionProps={descriptionProps}
+					display="alternate"
+				/>
 			</FieldContent>
 		</FieldGroupRoot>
 	);
