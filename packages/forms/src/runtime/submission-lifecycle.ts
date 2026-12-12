@@ -89,13 +89,12 @@ export async function runSubmissionLifecycle<TAction extends FormActionConfig = 
 		const submitContext = currentContext();
 		const results: SubmissionActionResult[] = [];
 		for (const [sequenceIndex, entry] of actions.entries()) {
-			const actionsInEntry = isGroup(entry) ? entry : [entry];
 			const dispatched = await dispatch({ actions: [entry], trigger: 'form_submit', context: submitContext });
 			for (const result of dispatched) {
 				const action = isGroup(entry)
-					? result.groupIndex !== undefined
-						? entry[result.groupIndex]
-						: actionsInEntry.find((candidate) => candidate.id === result.actionId)
+					? result.groupIndex === undefined
+						? undefined
+						: entry[result.groupIndex]
 					: entry;
 				if (!action) throw new Error('A grouped action result must identify its action.');
 				let tagged: SubmissionActionResult = {

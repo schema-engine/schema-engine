@@ -1,13 +1,14 @@
 import type { FormConfig, FormConfigEnvelope, FormTaggedConfig } from '../schemas/form-config.js';
 import { formConfigEnvelopeSchema } from '../schemas/form-config.js';
-import { safeParseStandardSchema } from '@schema-engine/registry';
+import { actionIdentities } from '@schema-engine/actions';
+import { safeParseStandardSchema, type Identity } from '@schema-engine/registry';
 import {
 	markNormalizedFormConfig,
 	getNormalizedFormOwner,
 	type NormalizedElementConfig,
 	type NormalizedFormConfig,
 } from './normalized-form-config.js';
-import { stepGrid } from './form-view.js';
+import { isOnePage, stepGrid } from './form-view.js';
 import { walkNamedElements } from './field-scope.js';
 import { ENGINE_KEY_PREFIX, isReservedPathKey } from './reserved-path-keys.js';
 import { getDefaultLayoutTheme } from '@schema-engine/layout';
@@ -126,6 +127,15 @@ export function safeValidateFormConfig(
 	const formAppearance = resolveAppearance(envelope.appearance, formScope, { subject: 'The form', path: [] });
 	issues.push(...formAppearance.issues);
 
+	const formActionIds = actionIdentities(envelope.actions, ['actions']);
+	/**
+	 * Whether a trigger runs the actions of every step beside the form's, as the runtime does for a single-step recipe, so the
+	 * ids of all steps share one dispatched list. A wizard runs the current step's only.
+	 */
+	const stepsRunTogether = isOnePage(
+		typeof envelope.view?.$type === 'string' ? options.recipes.get(envelope.view.$type) : undefined,
+	);
+	const earlierStepActionIds: Identity[] = [];
 	const placed: PlacedElement[][] = [];
 	const retainedSteps: RetainedStep[] = [];
 	const steps = envelope.steps.map((step, stepIndex) => {
@@ -142,7 +152,8 @@ export function safeValidateFormConfig(
 			stepPath,
 			stepAppearance.childScope,
 		);
-		const actions = parseOwnerActions(step.actions, options, stepPath);
+		const actions = parseOwnerActions(step.actions, options, stepPath, [...formActionIds, ...earlierStepActionIds]);
+		if (stepsRunTogether) earlierStepActionIds.push(...actionIdentities(step.actions, [...stepPath, 'actions']));
 		issues.push(...elements.issues, ...actions.issues);
 		placed.push(elements.retained.map(placedFromRetained));
 		retainedSteps.push({ id: step.id, elements: elements.retained, constraints: step.constraints });

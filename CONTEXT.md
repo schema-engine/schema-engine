@@ -346,7 +346,7 @@ failures are reported through `onActionResults`.
 
 A step's **step actions** (its `actions`) are active while that step is current: every
 trigger dispatches the form's `actions`, then the current step's, and
-`collectStepActions` is the single rule. Because `step_leave`
+`collectStepActions` is the single rule, and the ids of the actions in that list are unique: `validateForm` checks the form's `actions` with one step's at a time (with every step's on a single-step recipe, where they all run), and the same id on two wizard steps is allowed. Because `step_leave`
 fires while the step being left is current and `step_change` and `step_enter` once the
 entered step is, a step's `step_enter` action runs on entering that step and its
 `step_leave` action on leaving it, by Next, Back or a jump. Completing the last

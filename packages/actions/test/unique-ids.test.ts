@@ -111,6 +111,9 @@ describe('actionIdentities', () => {
 	});
 });
 
+const renamed = (actions: ParsedActionSequence, ids: string[]): ParsedActionSequence =>
+	actions.map((action, index) => ({ ...(action as object), id: ids[index] })) as unknown as ParsedActionSequence;
+
 describe('ActionDispatcher: an assembled sequence with a repeated id', () => {
 	const options = { triggers: { go: z.object({ debounce: z.optional(z.number()) }) } };
 	const parse = (lookup: typeof registry, ids: string[]): ParsedActionSequence => {
@@ -122,8 +125,6 @@ describe('ActionDispatcher: an assembled sequence with a repeated id', () => {
 		if (!parsed.success) throw new Error('expected the entries to parse');
 		return parsed.data;
 	};
-	const renamed = (actions: ParsedActionSequence, ids: string[]): ParsedActionSequence =>
-		actions.map((action, index) => ({ ...(action as object), id: ids[index] })) as unknown as ParsedActionSequence;
 
 	test('is refused before any handler starts or timer is armed', async () => {
 		const execute = vi.fn(() => ({ success: true as const }));

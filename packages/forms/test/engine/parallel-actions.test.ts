@@ -60,24 +60,43 @@ test('rejects an unregistered action inside a parallel group', () => {
 	).toThrow(/unknown/i);
 });
 
-test('keeps grouped callbacks matched to configurations with duplicate action IDs', async () => {
+test('refuses duplicate action IDs in a group, since results are told apart by id', () => {
+	const submit = formSubmitPlugin({
+		request: async () => new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }),
+	});
+	const engine = createFormEngine({ actions: [submit] });
+	expect(() =>
+		engine.validateForm({
+			id: 'duplicates',
+			steps: [{ id: 'step', title: 'Step', elements: [] }],
+			actions: [
+				[
+					{ id: 'same', $type: 'submit', endpoint: '/first' },
+					{ id: 'same', $type: 'submit', endpoint: '/second' },
+				],
+			],
+		}),
+	).toThrow(/actions\[0\]\[1\] \(same\)\.id: Action id 'same' is already used at actions\[0\]\[0\]\.id/);
+});
+
+test('keeps grouped callbacks matched to their configuration by group index', async () => {
 	const received: string[] = [];
 	const submit = formSubmitPlugin({
 		request: async () => new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }),
 	});
 	const engine = createFormEngine({ actions: [submit] });
 	const form = engine.validateForm({
-		id: 'duplicates',
+		id: 'distinct',
 		steps: [{ id: 'step', title: 'Step', elements: [] }],
 		actions: [
 			[
-				{ id: 'same', $type: 'submit', endpoint: '/first' },
-				{ id: 'same', $type: 'submit', endpoint: '/second' },
+				{ id: 'first', $type: 'submit', endpoint: '/first' },
+				{ id: 'second', $type: 'submit', endpoint: '/second' },
 			],
 		],
 	});
 	const dispatcher = new ActionDispatcher(engine.actions);
-	const context = { formData: {}, metadata: {}, formId: 'duplicates' } as BuilderActionBaseContext;
+	const context = { formData: {}, metadata: {}, formId: 'distinct' } as BuilderActionBaseContext;
 	const result = await runSubmissionLifecycle((input) => dispatcher.dispatch(input), {
 		actions: form.actions ?? [],
 		context,
@@ -87,8 +106,8 @@ test('keeps grouped callbacks matched to configurations with duplicate action ID
 	});
 	expect(received).toEqual(['/first', '/second']);
 	expect(result.results).toMatchObject([
-		{ actionId: 'same', groupIndex: 0 },
-		{ actionId: 'same', groupIndex: 1 },
+		{ actionId: 'first', groupIndex: 0 },
+		{ actionId: 'second', groupIndex: 1 },
 	]);
 });
 
