@@ -332,6 +332,54 @@ The document has one definition per `$type` under `$defs`, and the root is the u
 
 A slot is replaced by what it is: an array slot gets its `items` replaced, an object slot becomes the union, and an open slot (`z.unknown()`, which exports as `{}`) becomes `{ anyOf: [U, { type: 'array', items: U }] }`, a child or a list of children, where `U` is the union. A path without `accepts` takes every `$type` of the lookup. A schema without `~standard.jsonSchema` makes the default `resolve` throw a [`RegistryError`](/docs/registry/api-reference#registryerror) with code `'schema-without-json-schema'` that names its `$type`, so a document never accepts anything somewhere without a sign. A `resolve` that returns `undefined` for a schema (`resolve: () => undefined` for all) lists it by an open object that holds its `$type` and its child paths, on purpose. A slot it cannot reach, behind `allOf`, a `$ref` or a union, throws a [`RegistryError`](/docs/registry/api-reference#registryerror) with code `'unreachable-child-path'`, naming the `$type` and the child path, because guessing would write a document that disagrees with the registration. [`exportTreeSchema`](/docs/registry/api-reference#exporttreeschema) lists the options.
 
+### Narrow a field to one document's values
+
+A model that writes a document should be offered only the values this document allows, such as the names of the fields a form has, and a name outside them should fail the parse too. Make the narrowing part of a registration, and build one registry for the document with it. A registration that repeats a `$type` replaces the earlier one and keeps its position, so the library's registry is spread first and the narrowed registration follows:
+
+```ts title="flow.ts"
+import * as z from 'zod/mini';
+import { createRegistry } from '@schema-engine/registry';
+
+export const answerTest = {
+	$type: 'answerTest',
+	schema: z.object({ $type: z.literal('answerTest'), field: z.string() }),
+	metadata: { name: 'Answer test' },
+};
+
+export const flowNodes = createRegistry('FlowNode', [
+	{
+		$type: 'flow',
+		schema: z.object({ $type: z.literal('flow'), rules: z.array(z.unknown()) }),
+		metadata: { name: 'Flow' },
+		childPaths: [{ keys: ['rules'], accepts: ['answerTest'], list: true }],
+	},
+	answerTest,
+]);
+```
+
+```ts title="narrowed-document.ts"
+import * as z from 'zod/mini';
+import { createRegistry, exportTreeSchema, safeParseTree } from '@schema-engine/registry';
+import { flowNodes, answerTest } from './flow';
+
+export function flowFor(fieldNames: [string, ...string[]]) {
+	const registry = createRegistry('FlowNode', [
+		...flowNodes.all(),
+		{ ...answerTest, schema: z.extend(answerTest.schema, { field: z.enum(fieldNames) }) },
+	]);
+	return {
+		jsonSchema: exportTreeSchema(registry, {
+			accepts: ['flow'],
+			resolve: (schema, { io, target }) =>
+				schema instanceof z.core.$ZodType ? z.toJSONSchema(schema, { io, target }) : undefined,
+		}),
+		parse: (document: unknown) => safeParseTree(registry, document, { accepts: ['flow'] }),
+	};
+}
+```
+
+With `flowFor(['email', 'age'])`, `jsonSchema` writes `field` as `{ "type": "string", "enum": ["email", "age"] }`, and `parse` refuses `field: 'nope'` with an issue at `['rules', 1, 'field']`, since both read one schema. Do not write the enum into the JSON Schema in the `resolve` callback instead: that narrows only the export, the parse keeps accepting any string, and the contract you gave the model and the check you run on its answer say different things.
+
 ## When the vocabulary is in two registries
 
 A document may name `$type`s from more than one registry, a layout registry and a registry of the components that fill its slots, say. Hand `safeParseTree` one lookup over both: a layout's `accepts` names components the layout registry does not hold, and the lookup does.
