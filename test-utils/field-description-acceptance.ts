@@ -1,8 +1,9 @@
 /**
- * Shared browser acceptance for what describes a field's control: every renderer mounts each default
+ * Shared browser acceptance for what describes and names a field's control: every renderer mounts each default
  * element with an error, with a description and with both, and checks that `aria-describedby` only names elements
  * that exist, that the text a user needs reaches the control's accessible description and that a control with an
- * error says it is invalid.
+ * error says it is invalid. It also mounts each element with its label and checks that the label names what it
+ * labels.
  *
  * @remarks
  * The elements are those of the focus table (`packages/forms/test/default-elements/field-focus-behaviour.ts`), one
@@ -14,8 +15,13 @@
  * describes a control describes it as invalid, wherever it puts both (the input, or the group that holds the
  * options, whose members then hold it when the group's role takes no `aria-invalid`). With no error, no element is
  * invalid.
+ *
+ * No label's `for` may name an id no element carries, and a group, which its label names and does not focus
+ * (`labelRefocuses: false` in the focus table), has the label's text as its accessible name, as a `group` or a
+ * `radiogroup`.
  */
 import { describe, expect, test } from 'vitest';
+import { queryAllByRole } from '@testing-library/dom';
 import {
 	fieldFocusBehaviour,
 	type FieldFocusCase,
@@ -146,9 +152,36 @@ async function checkInvalid(mount: MountFocusForm, behaviour: FieldFocusCase, er
 	}
 }
 
+/** The labels of the page whose `for` names an id no element carries. */
+function labelsOfMissing(): readonly string[] {
+	return [...document.querySelectorAll('label[for]')]
+		.filter((label) => document.getElementById(label.getAttribute('for') ?? '') === null)
+		.map((label) => `${label.textContent} (for="${label.getAttribute('for')}")`);
+}
+
+async function checkLabel(mount: MountFocusForm, behaviour: FieldFocusCase): Promise<void> {
+	const { cleanup } = await mount({
+		id: 'field-label',
+		steps: [{ id: 'main', title: 'Main', elements: [behaviour.element] }],
+	});
+	try {
+		const label = String(behaviour.element.label);
+		await expect.poll(() => document.body.textContent, { message: 'the form shows the label' }).toContain(label);
+		expect(labelsOfMissing(), 'no label points at an id no element carries').toEqual([]);
+		if (behaviour.labelRefocuses === false) {
+			const named = ['group', 'radiogroup'].flatMap((role) =>
+				queryAllByRole(document.body, role, { name: label }),
+			);
+			expect(named, 'one group is named by the label text').toHaveLength(1);
+		}
+	} finally {
+		cleanup();
+	}
+}
+
 /**
- * Registers a test per default element and per way of describing it, each mounting the element alone, and per
- * element a test that it is invalid with an error and not without.
+ * Registers a test per default element and per way of describing it, each mounting the element alone, per
+ * element a test that it is invalid with an error and not without, and per element a test that its label names it.
  *
  * @remarks `mount` is called once per test, into `document.body`, and its `cleanup` runs when the test ends.
  */
@@ -190,5 +223,7 @@ export function describeFieldDescription(
 				return reason === undefined ? [] : [[`${run[0]}, by its library's model: ${reason}`, run[1], run[2]] as const];
 			}),
 		)('%s', (_name, behaviour, erroring) => checkInvalid(mount, behaviour, erroring));
+		const labelRuns = elements.map((behaviour) => [`${behaviour.name} with its label`, behaviour] as const);
+		test.each(labelRuns)('%s', (_name, behaviour) => checkLabel(mount, behaviour));
 	});
 }

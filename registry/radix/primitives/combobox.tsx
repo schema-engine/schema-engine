@@ -7,6 +7,7 @@ import { Check, ChevronDown, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 type ComboboxContextValue = {
+	id?: string;
 	multiple?: boolean;
 	value: unknown;
 	onValueChange: (value: unknown) => void;
@@ -30,6 +31,8 @@ function useComboboxContext() {
 }
 
 type ComboboxRootProps = {
+	/** The id of the control the field's label points at: the trigger, or the input of the chips. */
+	id?: string;
 	children?: React.ReactNode;
 	multiple?: boolean;
 	value?: unknown;
@@ -43,6 +46,7 @@ type ComboboxRootProps = {
 };
 
 function Combobox({
+	id,
 	children,
 	multiple = false,
 	value,
@@ -60,6 +64,7 @@ function Combobox({
 	return (
 		<ComboboxContext.Provider
 			value={{
+				id,
 				multiple,
 				value,
 				onValueChange: onValueChange ?? (() => undefined),
@@ -94,7 +99,7 @@ function ComboboxInput({
 	onBlur?: React.FocusEventHandler<HTMLButtonElement>;
 	onFocus?: React.FocusEventHandler<HTMLButtonElement>;
 }) {
-	const { multiple, value, itemToStringLabel, open, disabled, readOnly } = useComboboxContext();
+	const { id, multiple, value, itemToStringLabel, open, disabled, readOnly } = useComboboxContext();
 
 	if (multiple) {
 		return null;
@@ -107,6 +112,7 @@ function ComboboxInput({
 		<PopoverTrigger
 			type="button"
 			role="combobox"
+			id={id}
 			data-se-control
 			aria-expanded={open}
 			aria-readonly={readOnly || undefined}
@@ -317,10 +323,11 @@ function ComboboxChip({ className, children, ...props }: React.ComponentProps<'s
 }
 
 function ComboboxChipsInput({ className, placeholder, onBlur, onFocus, ...props }: React.ComponentProps<'input'>) {
-	const { setOpen, disabled, readOnly } = useComboboxContext();
+	const { id, setOpen, disabled, readOnly } = useComboboxContext();
 
 	return (
 		<input
+			id={id}
 			className={cn(
 				'min-w-16 flex-1 border-0 bg-transparent p-0 text-sm shadow-none outline-none focus:ring-0',
 				className,
