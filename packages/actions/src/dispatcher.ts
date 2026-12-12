@@ -10,9 +10,10 @@ import type {
 	ParsedActionSequence,
 	TriggerItem,
 } from './types.js';
-import type { NodeLookup } from '@schema-engine/registry';
+import { formatIssuePath, repeatedIdentityIssues, type NodeLookup } from '@schema-engine/registry';
 import { resolveDebounce } from './debounce.js';
 import { loggableError, logger } from './logger.js';
+import { actionIdentities } from './parse-actions.js';
 
 type MetadataContext = { metadata?: Record<string, unknown> };
 
@@ -178,6 +179,13 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 	 * fires while a run it started earlier is in flight, that run's signal is aborted and the newest starts after it settled.
 	 * A member of a group is never debounced: it runs at once, since members share one cancellation.
 	 *
+	 * A sequence in which two entries share an `id` is refused, with an `Error` that names every repeat, before any handler starts
+	 * or timer is armed, so the promise rejects and nothing ran. Results are reported by `actionId`, so the entries of one
+	 * dispatch must tell them apart. A {@link ParsedActionSequence} is a plain array, which a caller can assemble from lists it
+	 * parsed one by one, and each parse only sees its own list. {@link parseActions} reports a repeat in an authored
+	 * document as an issue with its path, so one that reaches the dispatcher is a bug of whoever composed the sequence, not a
+	 * mistake of the document: it is thrown, not returned as a result, because no result of the sequence could be told apart.
+	 *
 	 * An action that awaits a dispatch reaching its own entry and lane deadlocks: runs of one lane never overlap, so the
 	 * inner run waits for the outer run, which waits for it. Do not await such a dispatch from a handler; start it with
 	 * `void`, give it another `lane`, or let its entry answer another trigger.
@@ -192,7 +200,14 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 		accept,
 		signal: outer,
 	}: ActionDispatchInput<TConfig, TBaseContext, TTrigger>): Promise<ActionDispatchResult[]> {
-		if (!actions?.length || outer?.aborted) return [];
+		if (!actions?.length) return [];
+		const repeated = repeatedIdentityIssues(actionIdentities(actions), { label: 'Action id' });
+		if (repeated.length > 0) {
+			throw new Error(
+				`The sequence repeats an action id, so its results could not be told apart. ${repeated.map((issue) => `${formatIssuePath(issue.path)}: ${issue.message}`).join(' ')}`,
+			);
+		}
+		if (outer?.aborted) return [];
 		const enhancedContext = metadata ? this.mergeMetadata(context, metadata) : context;
 		const results: ActionDispatchResult[] = [];
 		const detached = new Set<number>();

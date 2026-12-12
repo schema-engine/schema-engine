@@ -444,6 +444,34 @@ Writes the `path` of an issue as text for a log or a message: keys are joined by
 
 With the document as `source`, an array item that has a string `id` is followed by the id in parentheses, `steps[0] (main).elements[1] (email).id`, so a log of a large document names the node it means.
 
+## repeatedIdentityIssues
+
+```typescript
+interface Identity {
+	readonly key: string;
+	readonly path: NonNullable<RegistryIssue['path']>;
+}
+
+interface RepeatedIdentityOptions {
+	readonly label?: string;
+	readonly used?: readonly Identity[];
+}
+
+interface DuplicateIdentityIssue extends RegistryIssue {
+	readonly code: 'registry/duplicate-identity';
+	readonly received: string;
+}
+
+function repeatedIdentityIssues(
+	identities: readonly Identity[],
+	options?: RepeatedIdentityOptions,
+): DuplicateIdentityIssue[];
+```
+
+Returns one issue at each identity whose `key` an earlier one of the list already has, for a rule the registry cannot see, such as the ids of the entries one dispatch runs, or labels that must be unique across a host's document. `identities` is in document order and each `path` is where the document authored the key (`['actions', 0, 'id']`). The issue sits at the repeat's own `path`, has `code: 'registry/duplicate-identity'` and the repeated key as `received`, and its message names the path of the first use with [`formatIssuePath`](#formatissuepath): `Action id 'save' is already used at actions[0].id: it must be unique.` A key used three times gives two issues, both naming the first. Keys are compared as exact text.
+
+`options.label` is what the message calls the key, `Identity` by default. `options.used` lists identities that are already in the same list but are not among those checked: a key found there counts as used, and they are not checked against each other. `parseActions` and the forms validator use it so an entry is checked against the entries that run in the same dispatch. A host calls the helper from the `refine` of [`safeParseTree`](#safeparsetree), as [Check a rule that spans nodes](/docs/registry/resolve-a-document#check-a-rule-that-spans-nodes) shows.
+
 ## createMutableRegistry
 
 ```typescript

@@ -94,7 +94,7 @@ describe('step constraints and navigation in a form config', () => {
 
 	test('duplicate step ids are rejected, naming the second step', () => {
 		expect(() => engine.validateForm(form([step('a', [input('x')]), step('a', [input('y')])]))).toThrow(
-			/steps\[1\].*duplicate/is,
+			/steps\[1\].*already used at steps\[0\]\.id/is,
 		);
 	});
 

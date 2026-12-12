@@ -181,6 +181,8 @@ A trigger item is a trigger name, or an object `{ "trigger": "form_change", ...o
 A step can declare its own `actions`. They are active while that step is the current
 one: every trigger runs the form's `actions` first, then the current step's.
 
+The `id` of an action is unique in the list a trigger dispatches, which is the form's `actions` plus one step's `actions` (a group's members count in their list). `validateForm` refuses a repeat at the later entry's `id`, with `registry/duplicate-identity` and the path of the first, for example `['steps', 0, 'actions', 1, 'id']` against `actions[0].id`, because results and `onActionResults` name an entry by its `id`. Two steps never run together, so the same `id` on two steps is fine (`notify` on step `a` and on step `b`), unless the form's own `actions` hold it too. On a form whose view is a single-step recipe every step runs together, so there an `id` is unique across the form's actions and all the steps'.
+
 - `step_leave` fires while the step being left is current, so it runs that step's actions,
   whether the user moves on with Next, goes back with Back, or jumps to another step.
 - `step_change` and `step_enter` fire once the new step is current, so they run the entered

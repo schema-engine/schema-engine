@@ -90,6 +90,7 @@ const ALLOWED_FENCES: AllowedFence[] = [
 	},
 	...declarations('actions/api-reference', [
 		'parseActions',
+		'actionIdentities',
 		'ActionDispatcher',
 		'ActionRegistration',
 		'ActionDispatchInput',
@@ -116,6 +117,7 @@ const ALLOWED_FENCES: AllowedFence[] = [
 		'safeParseTree',
 		'exportTreeSchema',
 		'formatIssuePath',
+		'repeatedIdentityIssues',
 		'createMutableRegistry',
 		'BaseRegistration',
 		'ComponentRegistration',

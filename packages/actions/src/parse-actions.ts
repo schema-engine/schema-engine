@@ -1,8 +1,10 @@
 import {
+	repeatedIdentityIssues,
 	safeParseNode,
 	safeParseStandardSchema,
 	standardSchema,
 	type BaseRegistration,
+	type Identity,
 	type NodeLookup,
 	type RegistryIssue,
 	type StandardSchemaIssue,
@@ -23,6 +25,21 @@ export interface ParseActionsOptions {
 	 * A trigger takes `debounce` when its schema checks it, for example with {@link debounceSchema}.
 	 */
 	triggers?: Readonly<Record<string, BaseRegistration['schema'] | null>>;
+	/**
+	 * Where the list sits in its document. Every issue's `path` starts with it, and so does the path a repeated `id`
+	 * message names. Defaults to the list's own root.
+	 */
+	path?: Identity['path'];
+	/**
+	 * The ids of entries that run in the same dispatch as this list without being part of it, as {@link actionIdentities}
+	 * reads them from the other list. An entry whose `id` is in it is an issue, naming the path the id was authored at.
+	 *
+	 * @remarks
+	 * The list a domain dispatches can be assembled from lists it parses one by one (forms runs the form's `actions`
+	 * and the current step's `actions` together), so no single parse sees both. The used ids are not checked against each other:
+	 * the list it came from is parsed on its own.
+	 */
+	used?: readonly Identity[];
 }
 
 /** The registrations {@link parseActions} reads: the schema of the action's arguments and, when its metadata has them, its default triggers. */
@@ -44,7 +61,8 @@ function defaultTriggersOf(registration: ParseableRegistration): readonly unknow
  * issues sit where that function puts them: an entry that is not an object at the entry, and a missing or unregistered
  * `$type` at `$type`. An unregistered `$type` says where to register it ({@link NodeLookup.hint}). An empty group is an issue at its index.
  * An issue the registry creates has its namespaced `code` (`registry/unregistered-type` with `received`, say); the ones
- * of the engine's own checks have none.
+ * of the engine's own checks have none, except a repeated `id`, which is `registry/duplicate-identity` at the `id` of
+ * the later entry. With `options.path` every path starts with it.
  */
 export type ParseActionsResult<TConfig extends ActionConfigBase = ActionConfigBase> =
 	{ success: true; data: ParsedActionSequence<TConfig> } | { success: false; issues: RegistryIssue[] };
@@ -57,6 +75,32 @@ type IssuePath = NonNullable<StandardSchemaIssue['path']>;
 
 function issueAt(path: IssuePath, message: string): StandardSchemaIssue {
 	return { message, path };
+}
+
+/**
+ * The ids of the entries of an action list, each at the path it is authored at, in dispatch order.
+ *
+ * @param input - A list as authored or as {@link parseActions} returns it: entries, where an array entry is a group. An
+ * entry that is not an object with a non-empty string `id` is left out, since `parseActions` reports it; so is anything
+ * that is not a list.
+ * @param path - Where the list sits in its document. The path of an id is `[...path, index, 'id']`, or
+ * `[...path, index, memberIndex, 'id']` in a group.
+ *
+ * @remarks
+ * The ids the dispatcher checks for repeats are these, and the ones a domain passes as `used` of the other list it
+ * dispatches with this one.
+ */
+export function actionIdentities(input: unknown, path: Identity['path'] = []): Identity[] {
+	if (!Array.isArray(input)) return [];
+	const identityOf = (entry: unknown, at: Identity['path']): Identity[] =>
+		isRecord(entry) && typeof entry.id === 'string' && entry.id !== ''
+			? [{ key: entry.id, path: [...at, 'id'] }]
+			: [];
+	return input.flatMap((entry: unknown, index) =>
+		Array.isArray(entry)
+			? entry.flatMap((member: unknown, memberIndex) => identityOf(member, [...path, index, memberIndex]))
+			: identityOf(entry, [...path, index]),
+	);
 }
 
 const DEFAULT_HINT = 'Register it in the action registry.';
@@ -240,7 +284,10 @@ function entrySchema(
  * transforms apply. Every parsed entry carries its `triggers`, each item an object (`{ trigger }` for a name) that went
  * through the schema of its trigger: an entry without `triggers` gets the `defaultTriggers` of its registration, checked
  * and normalized the same way, or `[]` when it has none. A trigger listed twice in one entry is an issue at its second item, because the dispatcher runs the first match. An item with a `debounce` inside a group is an issue, because
- * the members of a group share one cancellation. `TConfig` is the caller's claim about the result; the parse itself checks the schemas, not that claim.
+ * the members of a group share one cancellation. An `id` another entry of the list already has is an issue at the `id` of the later entry, a
+ * group member in the scope of the surrounding list, whichever lookup the entries come from: the dispatcher reports every
+ * result by `actionId`, so the ids of one dispatched list must tell them apart. `options.used` extends the list with the ids of
+ * the entries that run beside it. `TConfig` is the caller's claim about the result; the parse itself checks the schemas, not that claim.
  *
  * @throws {Error} When a registration's schema validates asynchronously, which is a misuse of the registry.
  */
@@ -249,8 +296,9 @@ export function parseActions<TConfig extends ActionConfigBase = ActionConfigBase
 	input: unknown,
 	options?: ParseActionsOptions,
 ): ParseActionsResult<TConfig> {
+	const base = options?.path ?? [];
 	if (!Array.isArray(input)) {
-		return { success: false, issues: [issueAt([], 'Actions must be an array.')] };
+		return { success: false, issues: [issueAt(base, 'Actions must be an array.')] };
 	}
 
 	const lookup = (inGroup: boolean): NodeLookup<Pick<BaseRegistration, 'schema'>> => ({
@@ -266,7 +314,7 @@ export function parseActions<TConfig extends ActionConfigBase = ActionConfigBase
 	const sequence: Array<ParsedAction<TConfig> | Array<ParsedAction<TConfig>>> = [];
 	const collect = (
 		entry: unknown,
-		path: ReadonlyArray<PropertyKey>,
+		path: IssuePath,
 		found: NodeLookup<Pick<BaseRegistration, 'schema'>>,
 	): ParsedAction<TConfig> | undefined => {
 		const parsed = safeParseNode(found, entry, { path });
@@ -278,19 +326,20 @@ export function parseActions<TConfig extends ActionConfigBase = ActionConfigBase
 	input.forEach((entry: unknown, index) => {
 		if (Array.isArray(entry)) {
 			if (entry.length === 0) {
-				issues.push(issueAt([index], 'A group of actions must hold at least one action.'));
+				issues.push(issueAt([...base, index], 'A group of actions must hold at least one action.'));
 				return;
 			}
 			const group = entry
-				.map((member: unknown, memberIndex) => collect(member, [index, memberIndex], members))
+				.map((member: unknown, memberIndex) => collect(member, [...base, index, memberIndex], members))
 				.filter((action): action is ParsedAction<TConfig> => action !== undefined);
 			sequence.push(group);
 			return;
 		}
-		const action = collect(entry, [index], entries);
+		const action = collect(entry, [...base, index], entries);
 		if (action) sequence.push(action);
 	});
 
+	issues.push(...repeatedIdentityIssues(actionIdentities(input, base), { label: 'Action id', used: options?.used }));
 	if (issues.length > 0) return { success: false, issues };
 	return { success: true, data: sequence };
 }

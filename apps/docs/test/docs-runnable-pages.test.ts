@@ -132,6 +132,31 @@ describe('registry/resolve-a-document', () => {
 		]);
 		expect(pathsOf({ $type: 'stack', children: [badges[0]] })).toBe(true);
 	});
+
+	test('refine-unique.ts reports a repeated label at the repeat, naming the first use', () => {
+		const { parseWithUniqueLabels } = titledRunner('registry/resolve-a-document', packages).load(
+			'refine-unique.ts',
+		) as {
+			parseWithUniqueLabels: (
+				document: unknown,
+			) => registryPackage.SafeParseTreeResult<registryPackage.TreeRegistration>;
+		};
+		const stack = (...labels: string[]) => ({
+			$type: 'stack',
+			children: labels.map((label) => ({ $type: 'badge', label })),
+		});
+		const repeated = parseWithUniqueLabels(stack('Paid', 'Paid'));
+		expect(repeated.success).toBe(false);
+		expect(repeated.success || repeated.issues).toEqual([
+			{
+				code: 'registry/duplicate-identity',
+				message: "Badge label 'Paid' is already used at children[0].label: it must be unique.",
+				path: ['children', 1, 'label'],
+				received: 'Paid',
+			},
+		]);
+		expect(parseWithUniqueLabels(stack('Paid', 'Due')).success).toBe(true);
+	});
 });
 
 const propertiesOf = (document: Record<string, unknown>, type: string) =>
