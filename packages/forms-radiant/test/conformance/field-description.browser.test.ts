@@ -34,9 +34,6 @@ describeFieldDescription(
 	},
 	{
 		lacks: ['date', 'date-range', 'phone-input'],
-		descriptionNotWired: {
-			array: "the fieldset's aria-describedby names the array's error only (describeGroup in form-array-elements.tsx), and the description paragraph carries no id",
-		},
 		controlRoles: { number: 'spinbutton', 'input-otp': 'group' },
 		namedElsewhere: {
 			'drop-zone':

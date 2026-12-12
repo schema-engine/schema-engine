@@ -55,14 +55,6 @@ export interface FieldDescriptionAdaptation {
 	 */
 	readonly invalidByLibrary?: Readonly<Record<string, string>>;
 	/**
-	 * The elements whose renderer shows a description that no `aria-describedby` names yet, each with the reason.
-	 *
-	 * @remarks
-	 * A gap to close, not a design: the "with description" and "with both" cases are registered as skipped, named with
-	 * the reason, until the renderer wires it. Their "with error" case still runs.
-	 */
-	readonly descriptionNotWired?: Readonly<Record<string, string>>;
-	/**
 	 * The role of the control that carries an element's name, for an element whose control library gives it another
 	 * role than the focus table's target does.
 	 *
@@ -314,20 +306,7 @@ export function describeFieldDescription(
 					(describing) => [`${behaviour.name} with ${describing}`, behaviour, describing] as const,
 				),
 			);
-		const undescribed = (behaviour: FieldCase, describing: Describing) =>
-			describing === 'error' ? undefined : adaptation.descriptionNotWired?.[behaviour.name];
-		test.each(cases.filter(([, behaviour, describing]) => undescribed(behaviour, describing) === undefined))(
-			'%s',
-			(_name, behaviour, describing) => check(mount, behaviour, describing),
-		);
-		test.skip.each(
-			cases.flatMap(([name, behaviour, describing]) => {
-				const reason = undescribed(behaviour, describing);
-				return reason === undefined
-					? []
-					: [[`${name}, a known gap: ${reason}`, behaviour, describing] as const];
-			}),
-		)('%s', (_name, behaviour, describing) => check(mount, behaviour, describing));
+		test.each(cases)('%s', (_name, behaviour, describing) => check(mount, behaviour, describing));
 
 		const elements = [...new Set(cases.map(([, behaviour]) => behaviour))];
 		const invalidRuns = elements.flatMap((behaviour) =>
