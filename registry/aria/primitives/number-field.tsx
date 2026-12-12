@@ -22,6 +22,8 @@ type NumberFieldProps = {
 	autoFocus?: boolean;
 	inputMode?: React.HTMLAttributes<HTMLInputElement>['inputMode'];
 	required?: boolean;
+	/** The ids of the elements that describe the control, from the field's `aria-describedby`. */
+	'aria-describedby'?: string;
 	className?: string;
 };
 
@@ -42,6 +44,7 @@ function NumberField({
 	autoFocus,
 	inputMode,
 	required,
+	'aria-describedby': describedBy,
 	className,
 }: NumberFieldProps) {
 	const numericValue = typeof value === 'number' ? value : undefined;
@@ -49,6 +52,7 @@ function NumberField({
 	return (
 		<AriaNumberField
 			id={id}
+			aria-describedby={describedBy}
 			name={name}
 			value={numericValue}
 			minValue={min}

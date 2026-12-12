@@ -91,7 +91,7 @@ export type FormFieldConfig = Pick<
 	ElementConfig,
 	'name' | 'id' | 'disabled' | 'readOnly' | 'htmlAttributes' | 'grid' | 'style' | 'constraints'
 > &
-	RequiredFlagSource;
+	RequiredFlagSource & { description?: string };
 
 /** The props a field puts on its control, over the config's `htmlAttributes`. */
 export interface FormControlProps {
@@ -109,6 +109,7 @@ export interface FormControlProps {
 	 */
 	ref: RefCallback<HTMLElement | null>;
 	'aria-invalid': boolean;
+	/** The ids of the elements that describe the control: the field's description and its error, as `descriptionProps` and `errorProps` give them. */
 	'aria-describedby': string | undefined;
 }
 
@@ -148,7 +149,13 @@ interface FormFieldElement extends FormFieldStatus {
 	/** The field's focus and blur, for the element that holds its controls. */
 	focusProps: FieldFocusProps;
 	labelProps: { htmlFor: string | undefined };
-	/** Props for the element that shows the error; `null` when there is no text to show. */
+	/**
+	 * Props for the element that shows the config's `description`; `null` when there is none.
+	 *
+	 * @remarks The control's `aria-describedby` names this id while the config has a description, so the element stays in the document even when it is hidden, for instance while the error replaces it.
+	 */
+	descriptionProps: { id: string } | null;
+	/** Props for the element that shows the error; `null` when there is no text to show. The control's `aria-describedby` names this id. */
 	errorProps: { id: string; role: 'alert' } | null;
 	containerStyles: CSSProperties;
 }

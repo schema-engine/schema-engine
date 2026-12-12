@@ -172,7 +172,9 @@ function useFieldRequired(config: FormFieldConfig | undefined): boolean {
  * @remarks
  * Given the config of an element it is everything a registry widget needs: the field's state (`error`,
  * `warning`, `issue`, `invalid` and the flags), its `required` evaluated against the element's constraints,
- * and the props of its control, label and error (`fieldProps`, `labelProps`, `errorProps`, `containerStyles`).
+ * and the props of its control, label, description and error (`fieldProps`, `labelProps`, `descriptionProps`,
+ * `errorProps`, `containerStyles`). The control's `aria-describedby` names the ids in `descriptionProps` and `errorProps`,
+ * so the widget gives them to the elements that show those texts and the control is described by both.
  * Given a path (a field, an array, or `FORM_ROOT` for the form itself) it is the state and formatted texts
  * of that path alone; `useWatch` reads values.
  *
@@ -230,6 +232,9 @@ export function useFormField(
 
 	const disabled = Boolean(config.disabled);
 	const readOnly = config.readOnly === true;
+	const descriptionProps = config.description ? { id: `${config.id}-description` } : null;
+	const errorProps = status.error ? { id: `${config.id}-error`, role: 'alert' as const } : null;
+	const describedBy = [descriptionProps?.id, errorProps?.id].filter(Boolean).join(' ');
 	const control = mergeControlProps(
 		{
 			id: config.id,
@@ -240,7 +245,7 @@ export function useFormField(
 			...(readOnly ? { 'aria-readonly': true as const } : {}),
 			ref,
 			'aria-invalid': status.invalid,
-			'aria-describedby': status.error ? `${config.id}-error` : undefined,
+			'aria-describedby': describedBy || undefined,
 		},
 		config.htmlAttributes,
 	);
@@ -250,7 +255,8 @@ export function useFormField(
 		required,
 		disabled,
 		labelProps: { htmlFor: config.id },
-		errorProps: status.error ? { id: `${config.id}-error`, role: 'alert' as const } : null,
+		descriptionProps,
+		errorProps,
 		containerStyles: { ...getGridItemVariables(config.grid), ...config.style } satisfies CSSProperties,
 	};
 	if (controlled) {
