@@ -242,7 +242,9 @@ export function describeFieldDescription(
 		test.skip.each(
 			invalidRuns.flatMap((run) => {
 				const reason = byLibrary(run);
-				return reason === undefined ? [] : [[`${run[0]}, by its library's model: ${reason}`, run[1], run[2]] as const];
+				return reason === undefined
+					? []
+					: [[`${run[0]}, by its library's model: ${reason}`, run[1], run[2]] as const];
 			}),
 		)('%s', (_name, behaviour, erroring) => checkInvalid(mount, behaviour, erroring));
 		const labelRuns = [...elements, ...labelOnlyGroups.filter(runs)].map(
