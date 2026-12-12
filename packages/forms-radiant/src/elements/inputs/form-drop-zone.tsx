@@ -1,6 +1,8 @@
 import './form-drop-zone.css';
 import { customElement, onUpdated, prop, RadiantElement, state, ref } from '@ecopages/radiant';
 import { announceControlConnect } from '@ecopages/radiant-ui/form';
+import { contextSelector } from '@ecopages/radiant/context';
+import { fieldAria, fieldContext, type FieldContextValue } from '@ecopages/radiant-ui/field';
 import { registerHostControl } from '../../lib/control-host.js';
 import type { JSX_PROPS, JsxRenderable } from '@ecopages/jsx';
 import { emitControlChange } from '../../lib/field-control.js';
@@ -61,13 +63,24 @@ function formatFileNames(files: File[]) {
 	return new Intl.ListFormat('en').format(files.map((file) => file.name));
 }
 
-@customElement('se-drop-zone')
+/**
+ * @remarks
+ * The file input inside the host is the one control the field names: the host declares it as its ARIA target and
+ * carries no control id of its own, so the label's `for` resolves to a labelable element.
+ */
+@customElement('se-drop-zone', {
+	hostAttributes: { 'data-rui-control': '', 'data-rui-aria-target': '[data-ref="input"]' },
+})
 export class SeDropZone extends RadiantElement {
 	declare readonly [JSX_PROPS]?: Partial<
 		Pick<SeDropZone, 'name' | 'maxFiles' | 'maxSize' | 'minSize' | 'disabled' | 'accept'>
 	>;
 
 	@prop({ type: String }) name = '';
+
+	@contextSelector({ context: fieldContext })
+	@state
+	protected field?: FieldContextValue = undefined;
 
 	protected override onConnected(): void {
 		super.onConnected();
@@ -186,9 +199,9 @@ export class SeDropZone extends RadiantElement {
 				data-disabled={this.disabled ? 'true' : 'false'}
 			>
 				<input
+					{...fieldAria(this.field)}
 					data-ref="input"
 					on:change={this.onInputChange}
-					data-rui-control
 					class="se-dropzone__input"
 					type="file"
 					name={this.name}
