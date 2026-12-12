@@ -1,13 +1,19 @@
 /**
- * Shared browser acceptance for what describes a field's control: every renderer mounts each default element with an
- * error, with a description and with both, and checks that `aria-describedby` only names elements that exist and that
- * the text a user needs reaches the control's accessible description.
+ * Shared browser acceptance for what describes a field's control: every renderer mounts each default
+ * element with an error, with a description and with both, and checks that `aria-describedby` only names elements
+ * that exist, that the text a user needs reaches the control's accessible description and that a control with an
+ * error says it is invalid.
  *
  * @remarks
  * The elements are those of the focus table (`packages/forms/test/default-elements/field-focus-behaviour.ts`), one
  * per default `$type`, so a new element is covered by both. The description is read the way assistive technology
  * does: the text of the elements `aria-describedby` names, found by id, hidden or not. A control that names no
  * element, or a name no element carries, fails.
+ *
+ * The control that is invalid is the element that takes the `aria-describedby` naming the error: a renderer that
+ * describes a control describes it as invalid, wherever it puts both (the input, or the group that holds the
+ * options, whose members then hold it when the group's role takes no `aria-invalid`). With no error, no element is
+ * invalid.
  */
 import { describe, expect, test } from 'vitest';
 import {
@@ -26,6 +32,16 @@ export interface FieldDescriptionAdaptation {
 	readonly lacks?: readonly string[];
 	/** The only elements to run, for a port of the registry that replaces some of the shared ones. */
 	readonly only?: readonly string[];
+	/**
+	 * The elements whose control library, by its design, puts no `aria-invalid` on the control the error describes,
+	 * each with the reason and where the library shows it.
+	 *
+	 * @remarks
+	 * Their "invalid with an error" case is registered as skipped, named with the reason, so the exclusion shows in
+	 * every run; their "valid with none" case still runs. The renderer checks the library's own invalid output in its
+	 * test instead. Not for a control the renderer could mark and does not: fix that.
+	 */
+	readonly invalidByLibrary?: Readonly<Record<string, string>>;
 }
 
 const errorText = 'This value is not allowed';
@@ -89,7 +105,50 @@ async function check(mount: MountFocusForm, behaviour: FieldFocusCase, describin
 }
 
 /**
- * Registers a test per default element and per way of describing it, each mounting the element alone.
+ * Whether a control says it is invalid: it carries `aria-invalid="true"`, or it is a `group`, whose role takes no
+ * `aria-invalid`, and every checkbox it holds does.
+ */
+function saysInvalid(control: Element, invalid: ReadonlySet<Element>): boolean {
+	if (invalid.has(control)) return true;
+	if (control.getAttribute('role') !== 'group') return false;
+	const members = [...control.querySelectorAll('input[type="checkbox"], [role="checkbox"]')];
+	return members.length > 0 && members.every((member) => invalid.has(member));
+}
+
+async function checkInvalid(mount: MountFocusForm, behaviour: FieldFocusCase, erroring: boolean): Promise<void> {
+	const element = {
+		...behaviour.element,
+		description: descriptionText,
+		...(erroring ? { rules: [{ $type: 'required', message: errorText }] } : {}),
+	};
+	const { container, cleanup } = await mount({
+		id: 'field-invalid',
+		steps: [{ id: 'main', title: 'Main', elements: [element] }],
+	});
+	try {
+		if (erroring) await container.validate();
+		await expect
+			.poll(() => document.body.textContent, { message: 'the form shows what it should' })
+			.toContain(erroring ? errorText : descriptionText);
+		const invalid = new Set(document.querySelectorAll('[aria-invalid="true"]'));
+		if (!erroring) {
+			expect([...invalid], 'no element is invalid while the field has no error').toEqual([]);
+			return;
+		}
+		const described = describedBy().carriers.filter((carrier) => descriptionOf(carrier).includes(errorText));
+		expect(described, 'a control is described by the error').not.toEqual([]);
+		expect(
+			described.filter((carrier) => !saysInvalid(carrier, invalid)),
+			'the element that is described by the error is invalid',
+		).toEqual([]);
+	} finally {
+		cleanup();
+	}
+}
+
+/**
+ * Registers a test per default element and per way of describing it, each mounting the element alone, and per
+ * element a test that it is invalid with an error and not without.
  *
  * @remarks `mount` is called once per test, into `document.body`, and its `cleanup` runs when the test ends.
  */
@@ -108,5 +167,28 @@ export function describeFieldDescription(
 				),
 			);
 		test.each(cases)('%s', (_name, behaviour, describing) => check(mount, behaviour, describing));
+
+		const elements = [...new Set(cases.map(([, behaviour]) => behaviour))];
+		const invalidRuns = elements.flatMap((behaviour) =>
+			([true, false] as const).map(
+				(erroring) =>
+					[
+						`${behaviour.name} is ${erroring ? 'invalid with an error' : 'valid with none'}`,
+						behaviour,
+						erroring,
+					] as const,
+			),
+		);
+		const byLibrary = ([, behaviour, erroring]: (typeof invalidRuns)[number]) =>
+			erroring ? adaptation.invalidByLibrary?.[behaviour.name] : undefined;
+		test.each(invalidRuns.filter((run) => byLibrary(run) === undefined))('%s', (_name, behaviour, erroring) =>
+			checkInvalid(mount, behaviour, erroring),
+		);
+		test.skip.each(
+			invalidRuns.flatMap((run) => {
+				const reason = byLibrary(run);
+				return reason === undefined ? [] : [[`${run[0]}, by its library's model: ${reason}`, run[1], run[2]] as const];
+			}),
+		)('%s', (_name, behaviour, erroring) => checkInvalid(mount, behaviour, erroring));
 	});
 }

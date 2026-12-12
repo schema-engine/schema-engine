@@ -24,6 +24,8 @@ type NumberFieldProps = {
 	required?: boolean;
 	/** The ids of the elements that describe the control, from the field's `aria-describedby`. */
 	'aria-describedby'?: string;
+	/** Whether the field has an error, from the field's `aria-invalid`. */
+	'aria-invalid'?: boolean;
 	className?: string;
 };
 
@@ -45,6 +47,7 @@ function NumberField({
 	inputMode,
 	required,
 	'aria-describedby': describedBy,
+	'aria-invalid': invalid,
 	className,
 }: NumberFieldProps) {
 	const numericValue = typeof value === 'number' ? value : null;
@@ -69,6 +72,7 @@ function NumberField({
 			>
 				<NumberFieldPrimitive.Input
 					aria-describedby={describedBy}
+					aria-invalid={invalid}
 					placeholder={placeholder}
 					autoComplete={autoComplete}
 					autoFocus={autoFocus}

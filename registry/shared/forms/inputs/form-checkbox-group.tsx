@@ -63,6 +63,7 @@ export function FormCheckboxGroup({
 									disabled={fieldProps.disabled || option.disabled}
 									readOnly={fieldProps.readOnly}
 									aria-readonly={fieldProps['aria-readonly']}
+									aria-invalid={fieldProps['aria-invalid']}
 									autoFocus={config.autoFocus}
 									aria-describedby={descriptionId}
 								/>

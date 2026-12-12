@@ -65,6 +65,7 @@ export function FormCombobox({
 				onChange={handleChange}
 				isDisabled={fieldProps.disabled}
 				isReadOnly={fieldProps.readOnly}
+				isInvalid={fieldProps['aria-invalid']}
 				allowsEmptyCollection
 				items={config.options}
 			>

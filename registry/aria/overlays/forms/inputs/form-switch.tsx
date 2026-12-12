@@ -31,6 +31,7 @@ export function FormSwitch({
 						id={config.id}
 						isSelected={Boolean(value)}
 						isReadOnly={fieldProps.readOnly}
+						isInvalid={fieldProps['aria-invalid']}
 						onChange={combineHandlers(onChange, propsOnChange)}
 						autoFocus={config.autoFocus}
 					/>

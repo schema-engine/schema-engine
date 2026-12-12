@@ -41,6 +41,7 @@ export function FormRadio({
 					{...fieldProps}
 					value={fieldText(value) || null}
 					isReadOnly={fieldProps.readOnly}
+					isInvalid={fieldProps['aria-invalid']}
 					onChange={(key: string) =>
 						combineHandlers(onChange, propsOnChange)(optionValueOf(config.options, key))
 					}

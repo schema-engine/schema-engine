@@ -82,6 +82,7 @@ export function FormSelect({
 					combineHandlers(onChange, propsOnChange)(optionValueOf(config.options, String(key ?? '')));
 				}}
 				isDisabled={fieldProps.disabled}
+				isInvalid={fieldProps['aria-invalid']}
 			>
 				<SelectTrigger
 					data-se-control={isMultiple ? undefined : ''}

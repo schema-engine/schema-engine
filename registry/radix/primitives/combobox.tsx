@@ -85,10 +85,12 @@ function ComboboxInput({
 	onBlur,
 	onFocus,
 	'aria-describedby': describedBy,
+	'aria-invalid': invalid,
 }: {
 	className?: string;
 	placeholder?: string;
 	'aria-describedby'?: string;
+	'aria-invalid'?: boolean;
 	onBlur?: React.FocusEventHandler<HTMLButtonElement>;
 	onFocus?: React.FocusEventHandler<HTMLButtonElement>;
 }) {
@@ -109,6 +111,7 @@ function ComboboxInput({
 			aria-expanded={open}
 			aria-readonly={readOnly || undefined}
 			aria-describedby={describedBy}
+			aria-invalid={invalid}
 			disabled={disabled}
 			className={cn(
 				'border-input bg-background flex h-8 w-full items-center justify-between rounded-lg border px-2.5 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50',
