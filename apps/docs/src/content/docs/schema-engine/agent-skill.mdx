@@ -10,15 +10,18 @@ The agent skill is a guide written for an AI coding agent. It teaches the agent 
 
 ## Where to read it
 
-| Source                                                              | Version               |
-| ------------------------------------------------------------------- | --------------------- |
-| `node_modules/@schema-engine/<package>/skill/SKILL.md`              | The one you installed |
-| `node_modules/@schema-engine/<package>/skill/reference/<file>`      | The one you installed |
-| [`/skill/SKILL.md`](/skill/SKILL.md) on this site                   | The latest version    |
-| [`/skill/reference/<file>`](/skill/reference/forms.md) on this site | The latest version    |
-| [`/skill.txt`](/skill.txt), an index of the skill's files           | The latest version    |
+| Source                                                                                              | Version               |
+| --------------------------------------------------------------------------------------------------- | --------------------- |
+| `node_modules/@schema-engine/<package>/skill/SKILL.md`                                              | The one you installed |
+| `node_modules/@schema-engine/<package>/skill/reference/<file>`                                      | The one you installed |
+| [`/skill/SKILL.md`](/skill/SKILL.md) on this site                                                   | The latest version    |
+| [`/skill/reference/<file>`](/skill/reference/forms.md) on this site                                 | The latest version    |
+| [`/skill.txt`](/skill.txt), an index of the skill's files                                           | The latest version    |
+| [`/.well-known/agent-skills/index.json`](/.well-known/agent-skills/index.json), the discovery index | The latest version    |
 
 It is one skill, and every package ships its own part of it. Every package carries the router, `SKILL.md`, and its own references in its `skill/reference/` folder. Installing a package puts both in `node_modules`, and a reference always matches the version of its package: point your agent at the `node_modules` copy for the API you have. The router lists every reference with its package, so an agent reads the rows of the packages the project depends on and skips the rest. The site serves the latest router and the references of every package at `/skill/`, so use that copy when you want the latest guide or your agent cannot read `node_modules`.
+
+The site also publishes the skill for [Agent Skills Discovery](https://github.com/cloudflare/agent-skills-discovery-rfc): `/.well-known/agent-skills/index.json` lists it as `schema-engine`, with the SHA-256 digest of its `SKILL.md`, and serves the same files under `/.well-known/agent-skills/schema-engine/`, so an agent that looks there finds and installs it without being told the URL.
 
 ## How it is laid out
 
