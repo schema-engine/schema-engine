@@ -75,6 +75,7 @@ export function unregisteredTypeMessage(type: string, hint?: string): string {
  * - `'registry/not-a-node'`: a value at a child path is neither an object nor a list.
  * - `'registry/not-a-list'`: a value at a child path that sets `list` is not an array.
  * - `'registry/contains-itself'`: a node is reached again through its own ancestors.
+ * - `'registry/duplicate-identity'`: {@link repeatedIdentityIssues} found a key (`received`) already used earlier in its list.
  *
  * The messages are written for a person and may be reworded; the codes stay.
  */
@@ -89,7 +90,7 @@ export interface RegistryIssue extends StandardSchemaIssue {
 	 * libraries have an `expected` or `received` of their own, so check `code` first.
 	 */
 	readonly expected?: readonly string[];
-	/** What was there, for `'registry/not-accepted'` and `'registry/unregistered-type'`: the `$type`. */
+	/** What was there, for `'registry/not-accepted'` and `'registry/unregistered-type'`: the `$type`; for `'registry/duplicate-identity'`: the repeated key. */
 	readonly received?: string;
 }
 
