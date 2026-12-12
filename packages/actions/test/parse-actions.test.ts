@@ -323,7 +323,7 @@ describe('parseActions: trigger items', () => {
 				registry,
 				[
 					[member({ triggers: [{ trigger: 'change', debounce: 5 }] })],
-					member({ triggers: [{ trigger: 'change', debounce: 5 }] }),
+					{ ...member({ triggers: [{ trigger: 'change', debounce: 5 }] }), id: 'b' },
 				],
 				takesDebounce,
 			);
