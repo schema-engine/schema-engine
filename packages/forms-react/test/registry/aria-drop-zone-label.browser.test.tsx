@@ -50,3 +50,17 @@ describe('React Aria drop zone state', () => {
 		).toContain('files-error');
 	});
 });
+
+describe('React Aria drop zone without a label', () => {
+	test('is named by the text it shows, which it does not repeat as its description', () => {
+		const view = render(
+			<Dropzone>
+				<DropzoneEmptyState />
+			</Dropzone>,
+		);
+		const zone = view.container.querySelector<HTMLElement>('[data-slot="dropzone"]');
+
+		expect(zone).toHaveAccessibleName(/Upload/);
+		expect(zone).not.toHaveAccessibleDescription();
+	});
+});

@@ -5,6 +5,7 @@ import { createFormEngine } from '@schema-engine/forms';
 import { useFormContext } from '@/hooks';
 import { FormRenderer } from '@/components/internals/form-renderer';
 import { schemaFormRegistrations } from '@/components/schema-engine/forms/registrations';
+import { Dropzone, DropzoneEmptyState } from '../../../../registry/shared/primitives/drop-zone';
 
 const engine = createFormEngine({ elements: schemaFormRegistrations });
 
@@ -104,5 +105,20 @@ describe('Drop zone state', () => {
 		await userEvent.click(screen.getByRole('button', { name: 'Focus files' }));
 
 		expect(document.activeElement).toBe(currentZone());
+	});
+});
+
+describe('Drop zone without a label', () => {
+	test('is named by the text it shows, which it does not repeat as its description', () => {
+		const view = render(
+			<Dropzone>
+				<DropzoneEmptyState />
+			</Dropzone>,
+		);
+		const zone = view.container.querySelector<HTMLElement>('[data-slot="dropzone"]');
+
+		expect(zone, 'the text it shows is its name, so it is not also its description').not.toHaveAttribute(
+			'aria-describedby',
+		);
 	});
 });

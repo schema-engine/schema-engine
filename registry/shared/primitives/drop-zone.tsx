@@ -33,7 +33,7 @@ const DropzoneContext = createContext<DropzoneContextType | undefined>(undefined
  *
  * @remarks
  * The label's `for` binds the button by `id`, the form registers and focuses it by `ref`, and the field's state reaches
- * assistive technology through `aria-invalid` and `aria-describedby`. The label names the button, which hides the text it shows (the instructions or the chosen files), so the button is also described by that text, after the field's own description reference. The file input inside takes none of them. `ref`
+ * assistive technology through `aria-invalid` and `aria-describedby`. The label names the button, which hides the text it shows (the instructions or the chosen files), so a button with an `id` (one a label binds) is also described by that text, after the field's own description reference. Without an `id` that text is the button's name and is not repeated as its description. The file input inside takes none of them. `ref`
  * holds the button as react-dropzone types its root.
  */
 type DropzoneControlProps = Pick<ComponentProps<'button'>, 'id' | 'aria-invalid' | 'aria-describedby'> & {
@@ -109,7 +109,7 @@ export const Dropzone = ({
 			<Button
 				id={id}
 				aria-invalid={ariaInvalid}
-				aria-describedby={[ariaDescribedBy, contentId].filter(Boolean).join(' ')}
+				aria-describedby={[ariaDescribedBy, id ? contentId : undefined].filter(Boolean).join(' ') || undefined}
 				data-slot="dropzone"
 				className={cn(
 					'relative h-auto w-full flex-col overflow-hidden p-8 text-foreground hover:no-underline border-dashed border-2 border-input text-center justify-center transition-colors hover:bg-muted/50',

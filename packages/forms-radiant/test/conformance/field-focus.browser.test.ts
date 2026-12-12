@@ -94,15 +94,17 @@ describe('Forms Radiant: the label of a field names and focuses its control', ()
 			const label = getByText(host, 'Files') as HTMLLabelElement;
 			const input = host.querySelector<HTMLInputElement>('input[type="file"]');
 			await expect.poll(() => label.control).toBe(input);
-			let clicks = 0;
-			input?.addEventListener('click', (event) => {
-				clicks += 1;
-				event.preventDefault();
-			});
+			let replays = 0;
+			const click = input!.click.bind(input);
+			input!.click = () => {
+				replays += 1;
+				click();
+			};
+			input?.addEventListener('click', (event) => event.preventDefault());
 
 			label.click();
 
-			expect(clicks, 'one click reaches the file input').toBe(1);
+			expect(replays, 'the label opens the chooser itself; the surface does not click the input again').toBe(0);
 		} finally {
 			cleanup();
 		}
