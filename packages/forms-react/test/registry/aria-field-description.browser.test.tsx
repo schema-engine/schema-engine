@@ -3,9 +3,11 @@ import { describe, expect, test, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { createFormEngine, defineInput } from '@schema-engine/forms';
 import {
+	ArrayElementContract,
 	CheckboxElementContract,
 	CheckboxGroupElementContract,
 	ComboboxElementContract,
+	InputElementContract,
 	NumberElementContract,
 	RadioElementContract,
 	SelectElementContract,
@@ -24,6 +26,8 @@ import { FormSelect } from '../../../../registry/aria/overlays/forms/inputs/form
 import { FormSlider } from '../../../../registry/aria/overlays/forms/inputs/form-slider';
 import { FormSwitch } from '../../../../registry/aria/overlays/forms/inputs/form-switch';
 import { FormNumber } from '@/components/schema-engine/forms/inputs/form-number';
+import { FormArrayElements } from '@/components/schema-engine/forms/inputs/form-array-elements';
+import { FormInput } from '@/components/schema-engine/forms/inputs/form-input';
 
 /**
  * The shadcn React Aria `ui` components the aria overlays bind to, as thin wrappers of `react-aria-components`, and the port's number field.
@@ -75,6 +79,8 @@ vi.mock(
 
 const engine = createFormEngine({
 	elements: [
+		defineInput({ ...ArrayElementContract, render: FormArrayElements }),
+		defineInput({ ...InputElementContract, render: FormInput }),
 		defineInput({ ...CheckboxElementContract, render: FormCheckbox }),
 		defineInput({ ...CheckboxGroupElementContract, render: FormCheckboxGroup }),
 		defineInput({ ...ComboboxElementContract, render: FormCombobox }),
@@ -103,7 +109,7 @@ const mount: MountFocusForm = async (config) => {
 
 describeFieldDescription('Forms React, React Aria port', mount, {
 	controlRoles: { select: 'button' },
-	only: ['checkbox', 'checkbox-group', 'combobox', 'number', 'radio', 'select', 'slider', 'switch'],
+	only: ['array', 'checkbox', 'checkbox-group', 'combobox', 'number', 'radio', 'select', 'slider', 'switch'],
 	invalidByLibrary: {
 		select: 'a Select marks its root data-invalid, and its trigger Button passes no aria-invalid (react-aria useButton, filterDOMProps)',
 		slider: 'a Slider has no invalid state (no isInvalid on Slider; isInvalid on SliderThumb is deprecated in react-aria useSliderThumb)',

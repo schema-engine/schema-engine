@@ -3,18 +3,20 @@
  * element with an error, with a description and with both, and checks that `aria-describedby` only names elements
  * that exist, that the text a user needs reaches the control's accessible description and that a control with an
  * error says it is invalid. It also mounts each element with its label and checks that the label names what it
- * labels.
+ * labels and that the control's accessible name contains it.
  *
  * @remarks
  * The elements are those of the focus table (`packages/forms/test/default-elements/field-focus-behaviour.ts`), one
- * per default `$type`, so a new element is covered by both. The description is read the way assistive technology
+ * per default `$type`, so a new element is covered by both, and the groups the table has none for (the array, which
+ * is visited through the fields of its rows). The description is read the way assistive technology
  * does: the text of the elements `aria-describedby` names, found by id, hidden or not. A control that names no
  * element, or a name no element carries, fails.
  *
  * The control that is invalid is the element that takes the `aria-describedby` naming the error: a renderer that
  * describes a control describes it as invalid, wherever it puts both (the input, or the group that holds the
  * options, whose members then hold it when the group's role takes no `aria-invalid`). With no error, no element is
- * invalid.
+ * invalid. An array's group is described by its error and no element is invalid (`membersInvalid: false`): the
+ * `group` role takes no `aria-invalid`, and its rows are fields of their own, valid while the array's count is not.
  *
  * Each element's control is named by its label: its accessible name contains the label's text, so a control library
  * that names its control from something else (a select that is named by its value alone) fails. The control is the
@@ -52,6 +54,14 @@ export interface FieldDescriptionAdaptation {
 	 * test instead. Not for a control the renderer could mark and does not: fix that.
 	 */
 	readonly invalidByLibrary?: Readonly<Record<string, string>>;
+	/**
+	 * The elements whose renderer shows a description that no `aria-describedby` names yet, each with the reason.
+	 *
+	 * @remarks
+	 * A gap to close, not a design: the "with description" and "with both" cases are registered as skipped, named with
+	 * the reason, until the renderer wires it. Their "with error" case still runs.
+	 */
+	readonly descriptionNotWired?: Readonly<Record<string, string>>;
 	/**
 	 * The role of the control that carries an element's name, for an element whose control library gives it another
 	 * role than the focus table's target does.
@@ -91,7 +101,55 @@ const descriptionOf = (carrier: Element): string =>
 		.map((id) => document.getElementById(id)?.textContent ?? '')
 		.join(' ');
 
-async function check(mount: MountFocusForm, behaviour: FieldFocusCase, describing: Describing): Promise<void> {
+/** An element to run: a focus table case, or one of the groups the table has none for. */
+type FieldCase = Pick<FieldFocusCase, 'name' | 'element' | 'labelRefocuses'> & {
+	/** The role of the control that carries the name, for the groups the table does not hold. */
+	readonly role?: string;
+	/**
+	 * `false` for a group whose members are not controls of the group, so that no element says it is invalid.
+	 *
+	 * @remarks The `group` role takes no `aria-invalid` (WAI-ARIA 1.2), and a checkbox group puts it on each checkbox
+	 * because its checkboxes are the group's values. An array's rows are fields of their own, valid while the array is
+	 * not, so marking them would be wrong: the error reaches the group through `aria-describedby`, whose error text
+	 * is a `role="alert"`, and no element is `aria-invalid`.
+	 */
+	readonly membersInvalid?: false;
+};
+
+/**
+ * The role of the control a text target of the focus table stands for: a checkbox or a switch is found by its visible
+ * label there, and a group by the text of one of its options.
+ */
+const roleOfTextTarget: Readonly<Record<string, string>> = {
+	checkbox: 'checkbox',
+	switch: 'switch',
+	'checkbox-group': 'group',
+	radio: 'radiogroup',
+	'drop-zone': 'presentation',
+};
+
+/**
+ * The groups the focus table has no case for.
+ *
+ * @remarks An array is visited through the fields of its rows, so it has no visit of its own to put in the table.
+ */
+const groupsOutsideTheTable: readonly FieldCase[] = [
+	{
+		name: 'array',
+		role: 'group',
+		element: {
+			$type: 'arrayElements',
+			id: 'items',
+			name: 'items',
+			label: 'Items',
+			elements: [{ $type: 'input', id: 'item', name: 'item', label: 'Item' }],
+		},
+		labelRefocuses: false,
+		membersInvalid: false,
+	},
+];
+
+async function check(mount: MountFocusForm, behaviour: FieldCase, describing: Describing): Promise<void> {
 	const element = {
 		...behaviour.element,
 		...(describing === 'error' ? {} : { description: descriptionText }),
@@ -138,7 +196,7 @@ function saysInvalid(control: Element, invalid: ReadonlySet<Element>): boolean {
 	return members.length > 0 && members.every((member) => invalid.has(member));
 }
 
-async function checkInvalid(mount: MountFocusForm, behaviour: FieldFocusCase, erroring: boolean): Promise<void> {
+async function checkInvalid(mount: MountFocusForm, behaviour: FieldCase, erroring: boolean): Promise<void> {
 	const element = {
 		...behaviour.element,
 		description: descriptionText,
@@ -160,6 +218,10 @@ async function checkInvalid(mount: MountFocusForm, behaviour: FieldFocusCase, er
 		}
 		const described = describedBy().carriers.filter((carrier) => descriptionOf(carrier).includes(errorText));
 		expect(described, 'a control is described by the error').not.toEqual([]);
+		if (behaviour.membersInvalid === false) {
+			expect([...invalid], 'the group takes no aria-invalid and its rows are valid').toEqual([]);
+			return;
+		}
 		expect(
 			described.filter((carrier) => !saysInvalid(carrier, invalid)),
 			'the element that is described by the error is invalid',
@@ -176,45 +238,7 @@ function labelsOfMissing(): readonly string[] {
 		.map((label) => `${label.textContent} (for="${label.getAttribute('for')}")`);
 }
 
-/** An element to run for its label and its name: a focus table case, or one of the groups the table has none for. */
-type LabelCase = Pick<FieldFocusCase, 'name' | 'element' | 'labelRefocuses'> & {
-	/** The role of the control that carries the name, for the groups the table does not hold. */
-	readonly role?: string;
-};
-
-/**
- * The role of the control a text target of the focus table stands for: a checkbox or a switch is found by its visible
- * label there, and a group by the text of one of its options.
- */
-const roleOfTextTarget: Readonly<Record<string, string>> = {
-	checkbox: 'checkbox',
-	switch: 'switch',
-	'checkbox-group': 'group',
-	radio: 'radiogroup',
-	'drop-zone': 'presentation',
-};
-
-/**
- * The groups the focus table has no case for, checked for their label only.
- *
- * @remarks An array is visited through the fields of its rows, so it has no visit of its own to put in the table.
- */
-const labelOnlyGroups: readonly LabelCase[] = [
-	{
-		name: 'array',
-		role: 'group',
-		element: {
-			$type: 'arrayElements',
-			id: 'items',
-			name: 'items',
-			label: 'Items',
-			elements: [{ $type: 'input', id: 'item', name: 'item', label: 'Item' }],
-		},
-		labelRefocuses: false,
-	},
-];
-
-async function checkLabel(mount: MountFocusForm, behaviour: LabelCase): Promise<void> {
+async function checkLabel(mount: MountFocusForm, behaviour: FieldCase): Promise<void> {
 	const { cleanup } = await mount({
 		id: 'field-label',
 		steps: [{ id: 'main', title: 'Main', elements: [behaviour.element] }],
@@ -235,7 +259,7 @@ async function checkLabel(mount: MountFocusForm, behaviour: LabelCase): Promise<
 }
 
 /** The role of the control that carries the name of an element: the adaptation's, the table target's or the markup's. */
-function controlRoleOf(behaviour: LabelCase, adaptation: FieldDescriptionAdaptation): string {
+function controlRoleOf(behaviour: FieldCase, adaptation: FieldDescriptionAdaptation): string {
 	const listed = adaptation.controlRoles?.[behaviour.name];
 	if (listed) return listed;
 	if (behaviour.role) return behaviour.role;
@@ -246,7 +270,7 @@ function controlRoleOf(behaviour: LabelCase, adaptation: FieldDescriptionAdaptat
 
 async function checkName(
 	mount: MountFocusForm,
-	behaviour: LabelCase,
+	behaviour: FieldCase,
 	adaptation: FieldDescriptionAdaptation,
 ): Promise<void> {
 	const { cleanup } = await mount({
@@ -281,16 +305,29 @@ export function describeFieldDescription(
 	adaptation: FieldDescriptionAdaptation = {},
 ): void {
 	describe(`${label}: what describes a control exists and is read with it`, () => {
-		const runs = (behaviour: LabelCase) =>
+		const runs = (behaviour: FieldCase) =>
 			!adaptation.lacks?.includes(behaviour.name) && (adaptation.only?.includes(behaviour.name) ?? true);
-		const cases = fieldFocusBehaviour
+		const cases = [...fieldFocusBehaviour, ...groupsOutsideTheTable]
 			.filter(runs)
 			.flatMap((behaviour) =>
 				describings.map(
 					(describing) => [`${behaviour.name} with ${describing}`, behaviour, describing] as const,
 				),
 			);
-		test.each(cases)('%s', (_name, behaviour, describing) => check(mount, behaviour, describing));
+		const undescribed = (behaviour: FieldCase, describing: Describing) =>
+			describing === 'error' ? undefined : adaptation.descriptionNotWired?.[behaviour.name];
+		test.each(cases.filter(([, behaviour, describing]) => undescribed(behaviour, describing) === undefined))(
+			'%s',
+			(_name, behaviour, describing) => check(mount, behaviour, describing),
+		);
+		test.skip.each(
+			cases.flatMap(([name, behaviour, describing]) => {
+				const reason = undescribed(behaviour, describing);
+				return reason === undefined
+					? []
+					: [[`${name}, a known gap: ${reason}`, behaviour, describing] as const];
+			}),
+		)('%s', (_name, behaviour, describing) => check(mount, behaviour, describing));
 
 		const elements = [...new Set(cases.map(([, behaviour]) => behaviour))];
 		const invalidRuns = elements.flatMap((behaviour) =>
@@ -316,14 +353,10 @@ export function describeFieldDescription(
 					: [[`${run[0]}, by its library's model: ${reason}`, run[1], run[2]] as const];
 			}),
 		)('%s', (_name, behaviour, erroring) => checkInvalid(mount, behaviour, erroring));
-		const labelRuns = [...elements, ...labelOnlyGroups.filter(runs)].map(
-			(behaviour) => [`${behaviour.name} with its label`, behaviour] as const,
-		);
+		const labelRuns = elements.map((behaviour) => [`${behaviour.name} with its label`, behaviour] as const);
 		test.each(labelRuns)('%s', (_name, behaviour) => checkLabel(mount, behaviour));
-		const nameRuns = [...elements, ...labelOnlyGroups.filter(runs)].map(
-			(behaviour) => [`${behaviour.name} is named by its label`, behaviour] as const,
-		);
-		const elsewhere = (behaviour: LabelCase) => adaptation.namedElsewhere?.[behaviour.name];
+		const nameRuns = elements.map((behaviour) => [`${behaviour.name} is named by its label`, behaviour] as const);
+		const elsewhere = (behaviour: FieldCase) => adaptation.namedElsewhere?.[behaviour.name];
 		test.each(nameRuns.filter(([, behaviour]) => elsewhere(behaviour) === undefined))('%s', (_name, behaviour) =>
 			checkName(mount, behaviour, adaptation),
 		);
