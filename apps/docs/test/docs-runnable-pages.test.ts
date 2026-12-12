@@ -107,6 +107,33 @@ describe('registry pages', () => {
 	});
 });
 
+describe('registry/resolve-a-document', () => {
+	test('refine.ts reports a repeated badge at its path, on a valid and on a broken document', () => {
+		const { parseWithUniqueBadges } = titledRunner('registry/resolve-a-document', packages).load('refine.ts') as {
+			parseWithUniqueBadges: (
+				document: unknown,
+			) => registryPackage.SafeParseTreeResult<registryPackage.TreeRegistration>;
+		};
+		const badges = [
+			{ $type: 'badge', label: 'Paid' },
+			{ $type: 'stack', children: [{ $type: 'badge', label: 'Paid' }] },
+		];
+		const pathsOf = (document: unknown) => {
+			const result = parseWithUniqueBadges(document);
+			return result.success || result.issues.map(({ code, path }) => [code, path]);
+		};
+
+		expect(pathsOf({ $type: 'stack', children: badges })).toEqual([
+			['blocks/repeated-badge', ['children', 1, 'children', 0]],
+		]);
+		expect(pathsOf({ $type: 'stack', children: [...badges, { $type: 'badge', label: 5 }] })).toEqual([
+			['invalid_type', ['children', 2, 'label']],
+			['blocks/repeated-badge', ['children', 1, 'children', 0]],
+		]);
+		expect(pathsOf({ $type: 'stack', children: [badges[0]] })).toBe(true);
+	});
+});
+
 const propertiesOf = (document: Record<string, unknown>, type: string) =>
 	(document.$defs as Record<string, { properties: Record<string, unknown> }>)[type]!.properties;
 
@@ -127,6 +154,28 @@ describe('the JSON Schema export of a Zod registry', () => {
 		expect(propertiesOf(documentSchema, 'machine-layout').slots).toMatchObject({
 			properties: { controls: { type: 'array', items: { anyOf: [{ $ref: '#/$defs/knob' }] } } },
 		});
+	});
+
+	test('registry/resolve-a-document narrows a field per document in the export and the parse together', () => {
+		const { flowFor } = titledRunner('registry/resolve-a-document', packages).load('narrowed-document.ts') as {
+			flowFor: (names: string[]) => {
+				jsonSchema: Record<string, unknown>;
+				parse: (document: unknown) => registryPackage.SafeParseTreeResult<registryPackage.TreeRegistration>;
+			};
+		};
+		const { jsonSchema, parse } = flowFor(['email', 'age']);
+		const document = (field: string) => ({
+			$type: 'flow',
+			rules: [
+				{ $type: 'answerTest', field: 'email' },
+				{ $type: 'answerTest', field },
+			],
+		});
+
+		expect(propertiesOf(jsonSchema, 'answerTest').field).toEqual({ type: 'string', enum: ['email', 'age'] });
+		const refused = parse(document('nope'));
+		expect(refused.success || refused.issues.map(({ path }) => path)).toEqual([['rules', 1, 'field']]);
+		expect(parse(document('age')).success).toBe(true);
 	});
 
 	test('registry/api-reference converts Zod and throws for a schema that has no converter, as the default does', () => {
