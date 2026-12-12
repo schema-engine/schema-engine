@@ -1,7 +1,7 @@
 'use client';
 
 import { UploadIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { createContext, useContext } from 'react';
 import { DropZone as DropZonePrimitive, FileTrigger } from 'react-aria-components';
 import { Button } from '@/components/ui/button';
@@ -28,9 +28,16 @@ const renderBytes = (bytes: number) => {
 
 const DropzoneContext = createContext<DropzoneContextType | undefined>(undefined);
 
-export type DropzoneProps = {
-	/** The id of the zone's button, which is the control the field's label binds and a press on the label focuses. */
-	id?: string;
+/**
+ * The field's control props that land on the zone's button, the one element of the zone that takes focus.
+ *
+ * @remarks
+ * The label's `for` binds the button by `id`, the form registers and focuses it by `ref`, and the field's state reaches
+ * assistive technology through `aria-invalid` and `aria-describedby`. The file input inside takes none of them.
+ */
+type DropzoneControlProps = Pick<ComponentProps<'button'>, 'id' | 'ref' | 'aria-invalid' | 'aria-describedby'>;
+
+export type DropzoneProps = DropzoneControlProps & {
 	src?: File[];
 	className?: string;
 	accept?: Record<string, string[]>;
@@ -47,6 +54,9 @@ export type DropzoneProps = {
 
 export const Dropzone = ({
 	id,
+	ref,
+	'aria-invalid': ariaInvalid,
+	'aria-describedby': ariaDescribedBy,
 	accept,
 	maxFiles = 1,
 	maxSize,
@@ -63,6 +73,9 @@ export const Dropzone = ({
 	const surface = (
 		<Button
 			id={id}
+			ref={ref}
+			aria-invalid={ariaInvalid}
+			aria-describedby={ariaDescribedBy}
 			data-slot="dropzone"
 			className={cn(
 				'relative h-auto w-full flex-col overflow-hidden p-8 text-foreground hover:no-underline border-dashed border-2 border-input text-center justify-center transition-colors hover:bg-muted/50',

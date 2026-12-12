@@ -24,3 +24,26 @@ describe('React Aria drop zone label', () => {
 		expect(document.activeElement).toBe(zone);
 	});
 });
+
+describe('React Aria drop zone state', () => {
+	test('puts the field ref and its state attributes on the zone', () => {
+		let registered: HTMLElement | null = null;
+		const view = render(
+			<Dropzone
+				id="files"
+				ref={(element) => {
+					registered = element;
+				}}
+				aria-invalid
+				aria-describedby="files-error"
+			>
+				<DropzoneEmptyState />
+			</Dropzone>,
+		);
+		const zone = view.container.querySelector<HTMLElement>('[data-slot="dropzone"]');
+
+		expect(registered, 'the ref holds the zone').toBe(zone);
+		expect(zone).toHaveAttribute('aria-invalid', 'true');
+		expect(zone).toHaveAttribute('aria-describedby', 'files-error');
+	});
+});
