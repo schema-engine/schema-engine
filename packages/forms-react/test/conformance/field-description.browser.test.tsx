@@ -15,25 +15,17 @@ vi.mock('@/components/ui/popover', () => import('../../.storybook/ui/popover'));
 
 const engine = createFormEngine({ elements: schemaFormRegistrations });
 
-/**
- * The zone's primitive passes none of the field's control props to its button, so the zone has no `aria-describedby`
- * until issue #536 binds them.
- */
-describeFieldDescription(
-	'Forms React',
-	async (config) => {
-		const probed: Partial<FormStateContextValue> = {};
-		function Probe() {
-			Object.assign(probed, useFormStateContext());
-			return null;
-		}
-		const view = render(
-			<FormRenderer config={engine.validateForm(config)} engine={engine}>
-				<Probe />
-			</FormRenderer>,
-		);
-		if (!probed.container) throw new Error('The form did not mount.');
-		return { container: probed.container, cleanup: view.unmount };
-	},
-	{ awaiting: { 'drop-zone': '#536' } },
-);
+describeFieldDescription('Forms React', async (config) => {
+	const probed: Partial<FormStateContextValue> = {};
+	function Probe() {
+		Object.assign(probed, useFormStateContext());
+		return null;
+	}
+	const view = render(
+		<FormRenderer config={engine.validateForm(config)} engine={engine}>
+			<Probe />
+		</FormRenderer>,
+	);
+	if (!probed.container) throw new Error('The form did not mount.');
+	return { container: probed.container, cleanup: view.unmount };
+});

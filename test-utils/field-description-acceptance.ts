@@ -20,14 +20,12 @@ import type { MountFocusForm } from './field-focus-acceptance';
  * Where a renderer's elements are not the table's yet.
  *
  * @remarks
- * `lacks` lists the elements the renderer does not have, `only` the elements to run when a port replaces only some. `awaiting` maps an element to the issue that gives its
- * control what it needs: its cases are expected to fail (`test.fails`), so the entry has to go when the fix lands.
+ * `lacks` lists the elements the renderer does not have, `only` the elements to run when a port replaces only some.
  */
 export interface FieldDescriptionAdaptation {
 	readonly lacks?: readonly string[];
 	/** The only elements to run, for a port of the registry that replaces some of the shared ones. */
 	readonly only?: readonly string[];
-	readonly awaiting?: Readonly<Record<string, string>>;
 }
 
 const errorText = 'This value is not allowed';
@@ -109,14 +107,6 @@ export function describeFieldDescription(
 					(describing) => [`${behaviour.name} with ${describing}`, behaviour, describing] as const,
 				),
 			);
-		const awaitingCase = ([, behaviour]: (typeof cases)[number]) =>
-			adaptation.awaiting?.[behaviour.name] !== undefined;
-
-		test.each(cases.filter((run) => !awaitingCase(run)))('%s', (_name, behaviour, describing) =>
-			check(mount, behaviour, describing),
-		);
-		test.fails.each(cases.filter(awaitingCase))('%s, until its issue is fixed', (_name, behaviour, describing) =>
-			check(mount, behaviour, describing),
-		);
+		test.each(cases)('%s', (_name, behaviour, describing) => check(mount, behaviour, describing));
 	});
 }
