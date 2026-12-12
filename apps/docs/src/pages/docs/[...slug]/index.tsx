@@ -1,10 +1,10 @@
-import { eco, mergePageDependencies } from '@ecopages/core';
+import { eco } from '@ecopages/core';
+import type { DocsEntry } from '@ecopages/docs-kit/config';
 import { docsPage } from '@ecopages/docs-kit/page';
 import * as content from 'ecopages:content/docs';
 import * as server from 'ecopages:content/docs/server';
 import { docs } from '@/docs.config';
-import { DocsLayout } from '@/layouts/docs-layout';
-import { HOME_CRUMB } from '@/layouts/site-layout';
+import { siteLayout } from '@/layouts/site-layout';
 import { ReactFormDemoEmbed } from '@/components/react-form-demo/react-form-demo-embed';
 import { ReactFormPreview } from '@/components/react-form-demo/react-form-preview.react';
 
@@ -32,44 +32,27 @@ async function loadShadcnDemoEmbed() {
 }
 
 /**
- * @remarks
- * MDX entries only contribute their own module identity to
- * `getEntryDependencies`. Embedded React islands (`EcoEmbed` of
- * `ReactFormPreview`) must be merged explicitly or the page browser graph
- * ships SSR markup without hydration chunks.
+ * The React islands a demo page embeds through `EcoEmbed`, which its compiled MDX does not list, so its browser graph
+ * would otherwise ship the server markup without the hydration chunks.
  */
-async function resolveDocsEntryDependencies(slug: string) {
-	const entryDependencies = await server.getEntryDependencies(slug);
+async function reactDemoDependencies({ slug }: DocsEntry) {
 	const page = REACT_DEMO_PAGES[slug];
-	if (!page && !REACT_DEMO_SECTIONS.some((section) => slug.startsWith(section))) {
-		return entryDependencies;
-	}
-	return mergePageDependencies(entryDependencies, {
+	if (!page && !REACT_DEMO_SECTIONS.some((section) => slug.startsWith(section))) return undefined;
+	return {
 		components: [ReactFormDemoEmbed, ReactFormPreview, ...(page?.shadcn ? [await loadShadcnDemoEmbed()] : [])],
-	});
+	};
 }
 
-const page = docsPage(docs, content, server, {
-	layout: { home: HOME_CRUMB },
-	title: (entry) => `Docs | ${entry.title}`,
-});
-
 /**
- * The kit's docs Page, with the site's Layout and the React demos' dependencies.
- *
  * @remarks
- * The kit's Page gives the paths, the props, the metadata and the render. Its Layout is replaced by the site's, which
- * passes the same props, and its dependencies by the entry's own with the React islands the demo pages embed.
+ * The table of contents leaves out the headings of the live form demos: every engine form root carries
+ * `data-se-theme`, and listing a heading inside one would also make `RuiToc` give it an `id` at runtime, before React
+ * hydrates the island, so the server-rendered heading would mismatch in dev.
  */
-export default eco.page({
-	...page,
-	layout: {
-		component: DocsLayout,
-		props: ({ params }) => {
-			const slug = [params?.slug ?? []].flat().join('/');
-			const entry = content.entries.find((candidate) => candidate.slug === slug);
-			return entry ? { currentPath: docs.urls.page(entry), markdownTwin: docs.urls.markdownTwin(entry) } : {};
-		},
-	},
-	dependencies: ({ props }) => resolveDocsEntryDependencies(props.slug),
-});
+export default eco.page(
+	docsPage(docs, content, server, {
+		layout: { ...siteLayout, toc: { exclude: '[data-se-theme]' } },
+		title: (entry) => `Docs | ${entry.title}`,
+		dependencies: reactDemoDependencies,
+	}),
+);

@@ -5,13 +5,11 @@ import * as z from 'zod/mini';
  * The frontmatter fields the docs add to the kit's.
  *
  * @remarks
- * The kit reads `title`, `description`, `order`, `llms` and `search`. The site requires `description` on every page,
- * and adds `status`.
+ * The kit reads `title`, `description`, `order`, `llms`, `search` and `badge`. The site requires `description` on
+ * every page.
  */
 export const docsExtraFrontmatterSchema = z.object({
 	description: z.string(),
-	/** Marks a page about an API that may still change. It adds a flask badge to the sidebar and the page and a note in `llms.txt`. */
-	status: z.optional(z.literal('experimental')),
 });
 
 /** The frontmatter of a docs page: the kit's fields and the site's. */

@@ -9,7 +9,6 @@ import { reactPlugin } from '@ecopages/react';
 import { devToolbar } from '@ecopages/dev-toolbar/config';
 import { docs } from './src/docs.config';
 import { configuredSiteOrigin } from './src/lib/docs/site-meta';
-import { remarkCodeTitle } from './src/mdx/remark-code-title';
 
 /**
  * @remarks
@@ -20,42 +19,38 @@ import { remarkCodeTitle } from './src/mdx/remark-code-title';
  * end-to-end suite starts never writes into the production `dist` the other tests serve.
  */
 export default defineConfig(
-	withDocs(
-		docs,
-		{
-			rootDir: import.meta.dirname,
-			distDir: process.env.DOCS_DIST_DIR ?? 'dist',
-			workDir: process.env.DOCS_WORK_DIR ?? '.eco',
-			baseUrl: configuredSiteOrigin(),
-			sitemap: { extraUrls: ['/skill.txt'] },
-			integrations: [
-				reactPlugin({
-					extensions: ['.react.tsx'],
-					explicitGraph: true,
-				}),
-			],
-			defaultMetadata: {
-				title: 'Schema Engine | Docs',
-				description: docs.site.description,
-				keywords: ['schema-engine', 'forms', 'json', 'zod', 'react'],
-			},
-			processors: [
-				lightningCssProcessorPlugin({
-					...tailwindV4Preset({
-						referencePath: path.resolve(import.meta.dirname, 'src/styles/tailwind.css'),
-					}),
-					targets: ['chrome >= 111', 'safari >= 16.4', 'firefox >= 128'],
-					plugins: [suffixNesting()],
-				}),
-			],
-			additionalWatchPaths: [
-				'src/data',
-				'../../registry/shared/forms',
-				'../../packages/forms-react/.storybook/ui',
-				'../../packages/forms-radiant/dist',
-			],
-			devToolbar: devToolbar(),
+	withDocs(docs, {
+		rootDir: import.meta.dirname,
+		distDir: process.env.DOCS_DIST_DIR ?? 'dist',
+		workDir: process.env.DOCS_WORK_DIR ?? '.eco',
+		baseUrl: configuredSiteOrigin(),
+		sitemap: { extraUrls: ['/skill.txt'] },
+		integrations: [
+			reactPlugin({
+				extensions: ['.react.tsx'],
+				explicitGraph: true,
+			}),
+		],
+		defaultMetadata: {
+			title: 'Schema Engine | Docs',
+			description: docs.site.description,
+			keywords: ['schema-engine', 'forms', 'json', 'zod', 'react'],
 		},
-		{ mdx: { presentationRemarkPlugins: [remarkCodeTitle] } },
-	),
+		processors: [
+			lightningCssProcessorPlugin({
+				...tailwindV4Preset({
+					referencePath: path.resolve(import.meta.dirname, 'src/styles/tailwind.css'),
+				}),
+				targets: ['chrome >= 111', 'safari >= 16.4', 'firefox >= 128'],
+				plugins: [suffixNesting()],
+			}),
+		],
+		additionalWatchPaths: [
+			'src/data',
+			'../../registry/shared/forms',
+			'../../packages/forms-react/.storybook/ui',
+			'../../packages/forms-radiant/dist',
+		],
+		devToolbar: devToolbar(),
+	}),
 );
