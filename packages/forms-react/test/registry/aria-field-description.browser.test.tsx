@@ -102,6 +102,7 @@ const mount: MountFocusForm = async (config) => {
 };
 
 describeFieldDescription('Forms React, React Aria port', mount, {
+	controlRoles: { select: 'button' },
 	only: ['checkbox', 'checkbox-group', 'combobox', 'number', 'radio', 'select', 'slider', 'switch'],
 	invalidByLibrary: {
 		select: 'a Select marks its root data-invalid, and its trigger Button passes no aria-invalid (react-aria useButton, filterDOMProps)',
@@ -138,6 +139,35 @@ describe('Forms React, React Aria port: a select with an error is invalid in Rea
 			await expect.poll(() => select()?.hasAttribute('data-invalid')).toBe(true);
 		} finally {
 			cleanup();
+		}
+	});
+});
+
+describe('Forms React, React Aria port: a select and a slider are labelled for React Aria', () => {
+	test.each([
+		[
+			'select',
+			{
+				$type: 'select',
+				id: 'fruit',
+				name: 'fruit',
+				label: 'Fruit',
+				options: [{ value: 'apple', label: 'Apple' }],
+			},
+		],
+		['slider', { $type: 'slider', id: 'level', name: 'level', label: 'Level', min: 0, max: 10 }],
+	])('a %s given a label makes React Aria log no missing-label warning', async (_name, element) => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const { cleanup } = await mount({
+			id: 'rac-label',
+			steps: [{ id: 'main', title: 'Main', elements: [element] }],
+		});
+		try {
+			await expect.poll(() => document.body.textContent).toContain(element.label);
+			expect(warn.mock.calls.flat().filter((message) => String(message).includes('visible label'))).toEqual([]);
+		} finally {
+			cleanup();
+			warn.mockRestore();
 		}
 	});
 });

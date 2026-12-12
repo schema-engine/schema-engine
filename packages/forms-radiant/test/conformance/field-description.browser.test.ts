@@ -32,5 +32,12 @@ describeFieldDescription(
 			},
 		};
 	},
-	{ lacks: ['date', 'date-range', 'phone-input'] },
+	{
+		lacks: ['date', 'date-range', 'phone-input'],
+		controlRoles: { number: 'spinbutton', 'input-otp': 'group' },
+		namedElsewhere: {
+			'drop-zone':
+				'its control is a file input, which has no ARIA role, and field-focus.browser.test.ts checks the label names it',
+		},
+	},
 );

@@ -16,6 +16,10 @@
  * options, whose members then hold it when the group's role takes no `aria-invalid`). With no error, no element is
  * invalid.
  *
+ * Each element's control is named by its label: its accessible name contains the label's text, so a control library
+ * that names its control from something else (a select that is named by its value alone) fails. The control is the
+ * focus table's target when that is a role and name, and otherwise the role the element's markup is known by.
+ *
  * No label's `for` may name an id no element carries, and a group, which its label names and does not focus
  * (`labelRefocuses: false` in the focus table, and the array, which the table does not hold), has the label's text as
  * its accessible name, as a `group` or a `radiogroup`.
@@ -48,6 +52,19 @@ export interface FieldDescriptionAdaptation {
 	 * test instead. Not for a control the renderer could mark and does not: fix that.
 	 */
 	readonly invalidByLibrary?: Readonly<Record<string, string>>;
+	/**
+	 * The role of the control that carries an element's name, for an element whose control library gives it another
+	 * role than the focus table's target does.
+	 *
+	 * @remarks For instance a React Aria `Select` is a `button` that opens a listbox, where the table names a `combobox`.
+	 */
+	readonly controlRoles?: Readonly<Record<string, string>>;
+	/**
+	 * The elements whose control has no role to find it by, each with the reason and the renderer's own test of its name.
+	 *
+	 * @remarks Their name case is registered as skipped, named with the reason, so the exclusion shows in every run.
+	 */
+	readonly namedElsewhere?: Readonly<Record<string, string>>;
 }
 
 const errorText = 'This value is not allowed';
@@ -159,7 +176,23 @@ function labelsOfMissing(): readonly string[] {
 		.map((label) => `${label.textContent} (for="${label.getAttribute('for')}")`);
 }
 
-type LabelCase = Pick<FieldFocusCase, 'name' | 'element' | 'labelRefocuses'>;
+/** An element to run for its label and its name: a focus table case, or one of the groups the table has none for. */
+type LabelCase = Pick<FieldFocusCase, 'name' | 'element' | 'labelRefocuses'> & {
+	/** The role of the control that carries the name, for the groups the table does not hold. */
+	readonly role?: string;
+};
+
+/**
+ * The role of the control a text target of the focus table stands for: a checkbox or a switch is found by its visible
+ * label there, and a group by the text of one of its options.
+ */
+const roleOfTextTarget: Readonly<Record<string, string>> = {
+	checkbox: 'checkbox',
+	switch: 'switch',
+	'checkbox-group': 'group',
+	radio: 'radiogroup',
+	'drop-zone': 'presentation',
+};
 
 /**
  * The groups the focus table has no case for, checked for their label only.
@@ -169,6 +202,7 @@ type LabelCase = Pick<FieldFocusCase, 'name' | 'element' | 'labelRefocuses'>;
 const labelOnlyGroups: readonly LabelCase[] = [
 	{
 		name: 'array',
+		role: 'group',
 		element: {
 			$type: 'arrayElements',
 			id: 'items',
@@ -195,6 +229,41 @@ async function checkLabel(mount: MountFocusForm, behaviour: LabelCase): Promise<
 			);
 			expect(named, 'one group is named by the label text').toHaveLength(1);
 		}
+	} finally {
+		cleanup();
+	}
+}
+
+/** The role of the control that carries the name of an element: the adaptation's, the table target's or the markup's. */
+function controlRoleOf(behaviour: LabelCase, adaptation: FieldDescriptionAdaptation): string {
+	const listed = adaptation.controlRoles?.[behaviour.name];
+	if (listed) return listed;
+	if (behaviour.role) return behaviour.role;
+	const table = fieldFocusBehaviour.find(({ name }) => name === behaviour.name);
+	if (table && 'role' in table.target) return table.target.role;
+	return roleOfTextTarget[behaviour.name] ?? 'textbox';
+}
+
+async function checkName(
+	mount: MountFocusForm,
+	behaviour: LabelCase,
+	adaptation: FieldDescriptionAdaptation,
+): Promise<void> {
+	const { cleanup } = await mount({
+		id: 'field-name',
+		steps: [{ id: 'main', title: 'Main', elements: [behaviour.element] }],
+	});
+	try {
+		const label = String(behaviour.element.label);
+		const role = controlRoleOf(behaviour, adaptation);
+		await expect.poll(() => document.body.textContent, { message: 'the form shows the label' }).toContain(label);
+		const controls = queryAllByRole(document.body, role);
+		expect(controls, `the form has a ${role}`).not.toEqual([]);
+		const named = queryAllByRole(document.body, role, { name: (name) => name.includes(label) });
+		expect(
+			controls.filter((control) => !named.includes(control)),
+			`every ${role} is named by the label "${label}"`,
+		).toEqual([]);
 	} finally {
 		cleanup();
 	}
@@ -251,5 +320,18 @@ export function describeFieldDescription(
 			(behaviour) => [`${behaviour.name} with its label`, behaviour] as const,
 		);
 		test.each(labelRuns)('%s', (_name, behaviour) => checkLabel(mount, behaviour));
+		const nameRuns = [...elements, ...labelOnlyGroups.filter(runs)].map(
+			(behaviour) => [`${behaviour.name} is named by its label`, behaviour] as const,
+		);
+		const elsewhere = (behaviour: LabelCase) => adaptation.namedElsewhere?.[behaviour.name];
+		test.each(nameRuns.filter(([, behaviour]) => elsewhere(behaviour) === undefined))('%s', (_name, behaviour) =>
+			checkName(mount, behaviour, adaptation),
+		);
+		test.skip.each(
+			nameRuns.flatMap(([name, behaviour]) => {
+				const reason = elsewhere(behaviour);
+				return reason === undefined ? [] : [[`${name}, tested elsewhere: ${reason}`, behaviour] as const];
+			}),
+		)('%s', (_name, behaviour) => checkName(mount, behaviour, adaptation));
 	});
 }

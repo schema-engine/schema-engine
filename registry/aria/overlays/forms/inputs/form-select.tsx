@@ -34,6 +34,7 @@ export function FormSelect({
 	const selectedValues = isMultiple ? (Array.isArray(value) ? value : []).map(String) : [];
 	const selectedOptions = config.options.filter((option) => selectedValues.includes(optionKey(option)));
 	const selectValue = fieldText(value);
+	const labelId = `${config.id}-label`;
 	const selectedLabel = config.options.find((option) => optionKey(option) === selectValue)?.label;
 
 	const commitMultiple = (next: string[]) => {
@@ -50,6 +51,7 @@ export function FormSelect({
 			focusProps={focusProps}
 			label={config.label || config.name}
 			htmlFor={config.id}
+			labelId={labelId}
 			hiddenLabel={!config.label}
 			required={required}
 			description={config.description}
@@ -59,6 +61,7 @@ export function FormSelect({
 			style={containerStyles}
 		>
 			<Select
+				aria-labelledby={labelId}
 				{...(isMultiple
 					? {
 							isOpen: open,

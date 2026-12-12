@@ -95,7 +95,7 @@ const cases: Case[] = [
 		name: 'select',
 		element: { $type: 'select', id: 'rating', name: 'rating', label: 'Rating', options: stars },
 		drive: async () => {
-			await userEvent.click(screen.getByRole('button', { name: 'Select an item' }));
+			await userEvent.click(screen.getByRole('button', { name: 'Select an item Rating' }));
 			await userEvent.click(await screen.findByRole('option', { name: 'Two stars' }));
 		},
 		submits: { rating: 2 },
@@ -206,7 +206,7 @@ describe('the description of an aria choice option', () => {
 	test('select describes an option in its list and shows only the label in its trigger', async () => {
 		renderPlan({ $type: 'select' });
 
-		await userEvent.click(screen.getByRole('button', { name: 'Select an item' }));
+		await userEvent.click(screen.getByRole('button', { name: 'Select an item Plan' }));
 		const basic = await screen.findByRole('option', { name: 'Basic', description: 'Up to 5 users' });
 		expect(screen.getByRole('option', { name: 'Pro' })).not.toHaveAccessibleDescription();
 		await userEvent.click(basic);
