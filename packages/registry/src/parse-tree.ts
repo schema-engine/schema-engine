@@ -100,6 +100,39 @@ type RootOf<TAll extends TreeRegistration, TOptions> = TOptions extends {
 	: TAll;
 
 /**
+ * What a call of {@link safeParseTree} may be told: {@link ParseOptions} and a hook for a rule over the whole document.
+ *
+ * @remarks
+ * `refine` is only here, not on {@link ParseOptions}, which {@link safeParseNode} shares: a node cannot see its
+ * document. `TTree` is the tree the hook is given: for {@link safeParseTree}, any node of the lookup, parsed or partial.
+ *
+ * It is not narrowed by a literal `accepts`, although the result is. The narrowed root is read from the options type,
+ * so a hook typed by it would make the options type depend on itself, and TypeScript then types the hook's parameter
+ * as the loosest tree. A hook narrows by `$type`, as it does to read a child.
+ */
+export interface ParseTreeOptions<
+	TType extends string = string,
+	TTree = ParsedNode<TreeRegistration> | PartialNode<TreeRegistration>,
+> extends ParseOptions<TType> {
+	/**
+	 * A check of a rule that spans nodes, such as ids unique across the document or a reference to a node elsewhere.
+	 * It returns the issues it finds, or an empty list.
+	 *
+	 * @remarks
+	 * Called once, with the root, and only when the root's own schema passed, so a call that has no `tree` never calls
+	 * it. The issues it returns keep their own `code` and `path`, and follow the registry's own, in the order returned.
+	 * A node's `path` already starts with `path`, so a hook copies it. Any issue makes the call fail. A throw from the
+	 * hook is not caught.
+	 *
+	 * The hook is given the {@link ParsedNode} when the registry found no issue, and the {@link PartialNode} when it
+	 * found some, which is the `tree` the failed result carries. When the hook is the first to find an issue, the
+	 * failed result's `tree` is the same document converted to a {@link PartialNode}: the nodes it holds are new
+	 * objects, with the same `data`, `registration` and `path`.
+	 */
+	readonly refine?: (tree: TTree) => readonly RegistryIssue[];
+}
+
+/**
  * A node the walk kept, in the shape of a {@link ParsedNode}, which the success path returns as it is.
  *
  * @remarks
@@ -236,8 +269,9 @@ function withChildData(
  *
  * @param registry - Where each node's `$type` finds its registration
  * @param root - The document's root node, as it arrived
- * @param options - Where the root sits in a larger document (`path`, which starts every issue's `path`) and which
- * `$type`s the root may have (`accepts`), see {@link ParseOptions}
+ * @param options - Where the root sits in a larger document (`path`, which starts every issue's `path`), which
+ * `$type`s the root may have (`accepts`) and a hook for a rule over the whole document (`refine`), see
+ * {@link ParseTreeOptions}
  *
  * @remarks
  * Each node goes through {@link safeParseNode} with its full path, and `accepts` of the position it sits in (the
@@ -263,6 +297,13 @@ function withChildData(
  * slot does not accept and the edge of a cycle are left out. Each child is parsed once, from the authored value, and
  * the authored document and the schema outputs are never written to.
  *
+ * A rule that spans nodes (ids unique across the document, a reference to a node elsewhere) goes in `options.refine`,
+ * which is called once, with the root, when the root's own schema passed: with the {@link ParsedNode} when the registry
+ * found no issue, and with the {@link PartialNode} the failed result carries when it found some. The issues it returns
+ * are appended after the registry's own, in the order returned and with their own `code` and `path`, and any of them
+ * fails the call. When the hook is the first to find an issue, `tree` is the {@link PartialNode} of the tree the hook
+ * saw, built from the same data. The hook is not called when the root failed, and an exception it throws propagates.
+ *
  * The parent schema owns, at a child path, whether the value may be missing, list or single, and list bounds; it does
  * not own the children, whose data replaces whatever the schema returned there. For each node it parses, `safeParseTree`
  * holds the schema to that contract and throws a {@link RegistryError} when it breaks it, since that is a bug of the
@@ -284,7 +325,10 @@ function withChildData(
  */
 export function safeParseTree<
 	TAll extends TreeRegistration,
-	const TOptions extends ParseOptions<TAll['$type']> = ParseOptions<TAll['$type']>,
+	const TOptions extends ParseTreeOptions<TAll['$type'], ParsedNode<TAll> | PartialNode<TAll>> = ParseTreeOptions<
+		TAll['$type'],
+		ParsedNode<TAll> | PartialNode<TAll>
+	>,
 >(
 	registry: NodeLookup<TAll> & CheckLookup<TAll>,
 	root: unknown,
@@ -389,10 +433,18 @@ export function safeParseTree<
 		return kept;
 	}
 
+	function asResult(result: unknown): SafeParseTreeResult<TAll, RootOf<TAll, TOptions>> {
+		return result as SafeParseTreeResult<TAll, RootOf<TAll, TOptions>>;
+	}
+
 	const walked = walk(root, options?.path ?? [], [], options?.accepts);
-	let result: unknown;
-	if (walked?.data !== undefined && issues.length === 0) result = { success: true, tree: walked };
-	else if (walked) result = { success: false, issues, tree: toPartial(walked, outputs) };
-	else result = { success: false, issues };
-	return result as SafeParseTreeResult<TAll, RootOf<TAll, TOptions>>;
+	if (!walked) return asResult({ success: false, issues });
+	const found =
+		walked.data !== undefined && issues.length === 0
+			? asResult({ success: true, tree: walked })
+			: asResult({ success: false, issues, tree: toPartial(walked, outputs) });
+	const refined = found.tree && options?.refine?.(found.tree);
+	if (!refined?.length) return found;
+	issues.push(...refined);
+	return asResult({ success: false, issues, tree: found.success ? toPartial(walked, outputs) : found.tree });
 }
