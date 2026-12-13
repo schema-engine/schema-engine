@@ -37,7 +37,7 @@
 			"dependsOn": ["^build:lib"]
 		},
 		"test:all": {
-			"dependsOn": ["build:lib", "^build:lib", "^test:all"]
+			"dependsOn": ["build:lib", "^build:lib"]
 		},
 		"test:e2e": {
 			"dependsOn": ["^build:lib", "build"],
