@@ -34,7 +34,11 @@ export interface FieldGroupProps {
 	config: FieldGroupConfig;
 	/** `before` (default), `after` (a switch) or `none` (a control that renders its own label, the checkbox). */
 	labelPlacement?: 'before' | 'after' | 'none';
-	/** Whether the label points at `config.id` (default `true`); `false` for a group with no single control, the radio group. */
+	/**
+	 * Whether the label points at `config.id` (default `true`); `false` for a control that is not one labelable element: a
+	 * group (the radio and checkbox groups) or the select, whose trigger is a `div`. `rui-field` names those with
+	 * `aria-labelledby` and focuses them on a label press.
+	 */
 	labelFor?: boolean;
 	/**
 	 * The default the field seeds, when it is not `config.defaultValue` as it is (a serialized choice value, the drop zone's `[]`).

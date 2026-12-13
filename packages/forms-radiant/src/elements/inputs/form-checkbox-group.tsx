@@ -66,7 +66,7 @@ registerHostControl('se-checkbox-group', { mode: 'wraps' });
 
 export function FormCheckboxGroup(config: CheckboxGroupFieldProps) {
 	return (
-		<FieldGroup config={config} defaultValue={serializeChoiceValue(config.defaultValue)}>
+		<FieldGroup config={config} labelFor={false} defaultValue={serializeChoiceValue(config.defaultValue)}>
 			<SeCheckboxGroup
 				name={config.name}
 				disabled={config.disabled}
