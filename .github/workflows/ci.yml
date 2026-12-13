@@ -54,8 +54,10 @@ jobs:
             - name: Test the release scripts
               run: pnpm --filter @schema-engine/scripts test:all
 
+            # Two suites at a time: each package runs unit and browser projects, and more at once overloads the runner past
+            # the tests' timeouts.
             - name: Type-check and test every package
-              run: pnpm turbo check-types test:all --filter=!@schema-engine/scripts
+              run: pnpm turbo check-types test:all --filter=!@schema-engine/scripts --concurrency=2
 
             - name: Build the docs
               run: pnpm build:docs
@@ -92,7 +94,7 @@ jobs:
 
             - name: Type-check and test the packages that use Zod
               run: >-
-                  pnpm turbo check-types test:all
+                  pnpm turbo check-types test:all --concurrency=2
                   --filter=@schema-engine/registry
                   --filter=@schema-engine/actions
                   --filter=@schema-engine/layout
