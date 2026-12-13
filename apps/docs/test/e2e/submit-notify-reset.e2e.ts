@@ -54,8 +54,8 @@ test('the actions run after navigating within the docs', async () => {
 		const page = await browser.newPage({ viewport });
 		await page.goto(`${baseUrl}/docs/schema-engine/introduction`, { waitUntil: 'networkidle' });
 		await page.evaluate(() => Reflect.set(window, '__docsNavigationProbe', true));
-		await page.locator('a[href="/docs/examples/submit-notify-reset"]').first().click();
-		await pwExpect(page).toHaveURL(`${baseUrl}/docs/examples/submit-notify-reset`);
+		await page.locator('a[href="/docs/examples/submit-notify-reset/"]').first().click();
+		await pwExpect(page).toHaveURL(`${baseUrl}/docs/examples/submit-notify-reset/`);
 		expect(await page.evaluate(() => Reflect.get(window, '__docsNavigationProbe'))).toBe(true);
 		const demo = page.locator('.docs-form-renderer-preview');
 		const email = demo.locator('input[name="email"]');

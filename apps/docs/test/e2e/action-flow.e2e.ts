@@ -53,7 +53,7 @@ test('dispatches sequential actions from the overview playground', async () => {
 			timeout: 15_000,
 		});
 		await page.goto(`${baseUrl}/docs/forms/actions`, { waitUntil: 'networkidle' });
-		expect(await page.locator('.rui-alert a[href="/docs/actions/overview"]').count()).toBe(1);
+		expect(await page.locator('.rui-alert a[href="/docs/actions/overview/"]').count()).toBe(1);
 	} finally {
 		await browser.close();
 	}
