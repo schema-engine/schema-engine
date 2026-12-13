@@ -3,8 +3,8 @@ import { expect, inject, test } from 'vitest';
 import { docs } from '../../src/docs.config';
 
 const baseUrl = inject('docsBaseUrl');
-const experimentalPath = '/docs/forms/agent-tool';
-const stablePath = '/docs/forms/engine';
+const experimentalPath = '/docs/forms/agent-tool/';
+const stablePath = '/docs/forms/engine/';
 
 const badge = '.docs-badge[data-badge="experimental"]';
 

@@ -5,12 +5,12 @@ import { chromium, type Browser, type BrowserContext, type Page } from 'playwrig
 const baseUrl = inject('docsBaseUrl');
 
 const STYLING_PAGES = [
-	['/docs/layout/overview', 'Layout'],
-	['/docs/layout/layout-themes', 'Layout themes'],
-	['/docs/layout/appearance-axes', 'Appearance axes'],
-	['/docs/layout/theming', 'Theming'],
-	['/docs/examples/theming', 'A themed form'],
-	['/docs/registry/registries', 'Read-only and mutable registries'],
+	['/docs/layout/overview/', 'Layout'],
+	['/docs/layout/layout-themes/', 'Layout themes'],
+	['/docs/layout/appearance-axes/', 'Appearance axes'],
+	['/docs/layout/theming/', 'Theming'],
+	['/docs/examples/theming/', 'A themed form'],
+	['/docs/registry/registries/', 'Read-only and mutable registries'],
 ] as const;
 
 describe('styling docs pages', () => {
@@ -41,12 +41,12 @@ describe('styling docs pages', () => {
 
 	test('the sidebar lists the Styling section after Forms Radiant', async () => {
 		await page.goto(`${baseUrl}/docs/layout/overview`, { waitUntil: 'networkidle' });
-		const section = page.locator('a[href="/docs/layout/overview"]').first();
+		const section = page.locator('a[href="/docs/layout/overview/"]').first();
 		await pwExpect(section).toBeAttached();
 		for (const [path] of STYLING_PAGES.slice(0, 5)) {
 			await pwExpect(page.locator(`a[href="${path}"]`).first()).toBeAttached();
 		}
-		await pwExpect(page.locator('a[href="/docs/registry/registries"]').first()).toBeAttached();
+		await pwExpect(page.locator('a[href="/docs/registry/registries/"]').first()).toBeAttached();
 	});
 
 	test('the llms exports carry the new pages', async () => {

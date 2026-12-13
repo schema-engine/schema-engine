@@ -3,10 +3,10 @@ import { expect as pwExpect } from '@playwright/test';
 import { chromium, type Browser, type Page } from 'playwright';
 
 const baseUrl = inject('docsBaseUrl');
-const contactPath = '/docs/examples/contact-form';
-const wizardPath = '/docs/examples/registration-wizard';
-const surveyPath = '/docs/examples/branching-survey';
-const shadcnPath = '/docs/forms-react/components';
+const contactPath = '/docs/examples/contact-form/';
+const wizardPath = '/docs/examples/registration-wizard/';
+const surveyPath = '/docs/examples/branching-survey/';
+const shadcnPath = '/docs/forms-react/components/';
 
 /** Waits until React has hydrated every live demo on the page, so a click is not lost to a pre-hydration form. */
 async function waitForHydration(page: Page, count = 1): Promise<void> {
