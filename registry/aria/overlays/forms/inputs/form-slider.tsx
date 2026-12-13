@@ -22,7 +22,6 @@ export function FormSlider({
 		<FieldGroup
 			focusProps={focusProps}
 			label={config.label || config.name}
-			htmlFor={config.id}
 			hiddenLabel={!config.label}
 			required={required}
 			description={config.description}

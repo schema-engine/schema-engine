@@ -22,7 +22,8 @@
  * that names its control from something else (a select that is named by its value alone) fails. The control is the
  * focus table's target when that is a role and name, and otherwise the role the element's markup is known by.
  *
- * No label's `for` may name an id no element carries, and a group, which its label names and does not focus
+ * No label's `for` may name an id no element carries or an element no label labels (a `div`, which is not labelable:
+ * a press on such a label focuses nothing), and a group, which its label names and does not focus
  * (`labelRefocuses: false` in the focus table, and the array, which the table does not hold), has the label's text as
  * its accessible name, as a `group` or a `radiogroup`.
  */
@@ -67,6 +68,14 @@ export interface FieldDescriptionAdaptation {
 	 * @remarks Their name case is registered as skipped, named with the reason, so the exclusion shows in every run.
 	 */
 	readonly namedElsewhere?: Readonly<Record<string, string>>;
+	/**
+	 * The elements whose label's `for` names an element that no label labels, each with the reason.
+	 *
+	 * @remarks
+	 * A known defect of the renderer's control library, listed until it is fixed and not a design: a press on such a
+	 * label focuses nothing. Only that check is skipped for them; a `for` that names no element at all still fails.
+	 */
+	readonly labelForNonLabelable?: Readonly<Record<string, string>>;
 }
 
 const errorText = 'This value is not allowed';
@@ -230,7 +239,21 @@ function labelsOfMissing(): readonly string[] {
 		.map((label) => `${label.textContent} (for="${label.getAttribute('for')}")`);
 }
 
-async function checkLabel(mount: MountFocusForm, behaviour: FieldCase): Promise<void> {
+/** The labels of the page whose `for` names an element that no label labels, so that a press on them does nothing. */
+function labelsOfNonLabelable(): readonly string[] {
+	return [...document.querySelectorAll<HTMLLabelElement>('label[for]')]
+		.filter((label) => document.getElementById(label.htmlFor) !== null && label.control === null)
+		.map(
+			(label) =>
+				`${label.textContent} (for="${label.htmlFor}", a ${document.getElementById(label.htmlFor)?.localName})`,
+		);
+}
+
+async function checkLabel(
+	mount: MountFocusForm,
+	behaviour: FieldCase,
+	adaptation: FieldDescriptionAdaptation,
+): Promise<void> {
 	const { cleanup } = await mount({
 		id: 'field-label',
 		steps: [{ id: 'main', title: 'Main', elements: [behaviour.element] }],
@@ -239,6 +262,9 @@ async function checkLabel(mount: MountFocusForm, behaviour: FieldCase): Promise<
 		const label = String(behaviour.element.label);
 		await expect.poll(() => document.body.textContent, { message: 'the form shows the label' }).toContain(label);
 		expect(labelsOfMissing(), 'no label points at an id no element carries').toEqual([]);
+		if (adaptation.labelForNonLabelable?.[behaviour.name] === undefined) {
+			expect(labelsOfNonLabelable(), 'no label points at an element that no label labels').toEqual([]);
+		}
 		if (behaviour.labelRefocuses === false) {
 			const named = ['group', 'radiogroup'].flatMap((role) =>
 				queryAllByRole(document.body, role, { name: label }),
@@ -333,7 +359,7 @@ export function describeFieldDescription(
 			}),
 		)('%s', (_name, behaviour, erroring) => checkInvalid(mount, behaviour, erroring));
 		const labelRuns = elements.map((behaviour) => [`${behaviour.name} with its label`, behaviour] as const);
-		test.each(labelRuns)('%s', (_name, behaviour) => checkLabel(mount, behaviour));
+		test.each(labelRuns)('%s', (_name, behaviour) => checkLabel(mount, behaviour, adaptation));
 		const nameRuns = elements.map((behaviour) => [`${behaviour.name} is named by its label`, behaviour] as const);
 		const elsewhere = (behaviour: FieldCase) => adaptation.namedElsewhere?.[behaviour.name];
 		test.each(nameRuns.filter(([, behaviour]) => elsewhere(behaviour) === undefined))('%s', (_name, behaviour) =>
