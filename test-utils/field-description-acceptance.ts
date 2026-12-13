@@ -118,15 +118,15 @@ type FieldCase = Pick<FieldFocusCase, 'name' | 'element' | 'labelRefocuses'> & {
 };
 
 /**
- * The role of the control a text target of the focus table stands for: a checkbox or a switch is found by its visible
- * label there, and a group by the text of one of its options.
+ * The role of the control a text target of the focus table stands for: a checkbox, a switch or a drop zone's button is
+ * found by its visible label or text there, and a group by the text of one of its options.
  */
 const roleOfTextTarget: Readonly<Record<string, string>> = {
 	checkbox: 'checkbox',
 	switch: 'switch',
 	'checkbox-group': 'group',
 	radio: 'radiogroup',
-	'drop-zone': 'presentation',
+	'drop-zone': 'button',
 };
 
 /**
