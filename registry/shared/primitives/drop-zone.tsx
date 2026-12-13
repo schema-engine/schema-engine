@@ -50,6 +50,13 @@ export type DropzoneProps = Omit<DropzoneOptions, 'onDrop'> &
 		children?: ReactNode;
 	};
 
+/**
+ * A button that opens the file chooser and takes dropped files.
+ *
+ * @remarks
+ * react-dropzone gives its root `role="presentation"` unless `getRootProps` is given a role, which would hide the
+ * button from role queries and assistive technology, so the zone passes the role the button has natively.
+ */
 export const Dropzone = ({
 	id,
 	ref,
@@ -119,7 +126,7 @@ export const Dropzone = ({
 				disabled={disabled}
 				type="button"
 				variant="link"
-				{...getRootProps()}
+				{...getRootProps({ role: 'button' })}
 				ref={zoneRef}
 			>
 				<input {...getInputProps()} disabled={disabled} />
