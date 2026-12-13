@@ -19,11 +19,6 @@ const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
  * Where Radiant markup is not the table's: the number field is a spinbutton, the one-time code is a group of slots
  * entered at the first, a combobox opens from its trigger button, and it has no date, date range or phone input
  * element.
- *
- * @remarks
- * The label of a select is bound to its trigger, a `div` that a browser does not focus from a label, so pressing it
- * moves focus nowhere and is a leave (issue #536); it is listed with `labelRefocuses: false` until the Radiant UI
- * that focuses the trigger from its label is the one this package is built against.
  */
 const adaptation: FieldFocusAdaptation = {
 	lacks: ['date', 'date-range', 'phone-input'],
@@ -31,7 +26,6 @@ const adaptation: FieldFocusAdaptation = {
 		number: { target: { role: 'spinbutton', name: 'Amount' } },
 		'input-otp': { target: { role: 'textbox', name: 'Character 1 of 4' } },
 		combobox: { target: { role: 'button', name: 'Show suggestions' } },
-		select: { labelRefocuses: false },
 	},
 };
 

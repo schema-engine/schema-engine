@@ -14,9 +14,6 @@ import '@/styles/hosts.css';
 
 const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
 
-const radiantLabelForDiv =
-	"Radiant UI's field points the label's for at the control host, a div that no label labels (ecopages/radiant#887; the entry goes when forms-radiant takes that release)";
-
 /** Radiant has no date, date range or phone input element. */
 describeFieldDescription(
 	'Forms Radiant',
@@ -37,11 +34,6 @@ describeFieldDescription(
 	},
 	{
 		lacks: ['date', 'date-range', 'phone-input'],
-		labelForNonLabelable: {
-			'checkbox-group': radiantLabelForDiv,
-			radio: radiantLabelForDiv,
-			select: radiantLabelForDiv,
-		},
 		controlRoles: { number: 'spinbutton', 'input-otp': 'group' },
 		namedElsewhere: {
 			'drop-zone':
