@@ -1,5 +1,17 @@
 # @schema-engine/forms-radiant
 
+## 0.9.0
+
+### Patch Changes
+
+- Pressing the label of a drop zone or a one-time code now focuses its control and no longer ends the field visit, and the label names it. In `forms-radiant` the drop zone's label binds its file input, which carries the only control id, and the one-time code's label binds its first slot and names the group. In the React registry the drop zone's button takes the field's `id`, `ref`, `aria-invalid` and `aria-describedby`, so its label binds it, `setFocus` and a failed submit focus it, and it says when it is invalid; the text it shows (the instructions or the chosen files) describes it, so a chosen file is still announced. Copy the `drop-zone.tsx` primitive again to get the fix. ([#651](https://github.com/schema-engine/schema-engine/pull/651))
+- The fieldset of an array element now names the array's description in `aria-describedby`, before its error, so the description is read with the array as it is with every other element. The description takes the id `<id>-description`; before, the fieldset named only the error. ([#660](https://github.com/schema-engine/schema-engine/pull/660))
+- Pressing the label of a Radiant select now focuses its trigger, so it keeps the field's visit instead of ending it. The labels of the select and the checkbox group no longer carry a `for` that names no element: `FieldGroup` passes `labelFor={false}` for them, as for the radio group, and `rui-field` names them with `aria-labelledby`. The minimum `@ecopages/radiant-ui` peer is now 0.8.9, the release with those fixes (ecopages/radiant#880, [#887](https://github.com/schema-engine/schema-engine/issues/887)). ([#664](https://github.com/schema-engine/schema-engine/pull/664))
+- Updated dependencies [[`7bd5d07`](https://github.com/schema-engine/schema-engine/commit/7bd5d07c9d4f31261f8484c7cd354bb1a769af99), [`5de5a8f`](https://github.com/schema-engine/schema-engine/commit/5de5a8f4c2174982de08ab539217d72a0e89b978), [`a894484`](https://github.com/schema-engine/schema-engine/commit/a894484b40c4f4e595e0dc719b0e6c2086829414), [`0fd4073`](https://github.com/schema-engine/schema-engine/commit/0fd40739d98dab477e98e27deda09e7eba906c87), [`33e8721`](https://github.com/schema-engine/schema-engine/commit/33e8721abf43bbbd0080509236801a7732355b5b), [`7f6b72e`](https://github.com/schema-engine/schema-engine/commit/7f6b72e978ef344049086f203b80c982c764cc5f)]:
+    - @schema-engine/forms@0.9.0
+    - @schema-engine/registry@0.9.0
+    - @schema-engine/layout@0.9.0
+
 ## 0.8.1
 
 ### Patch Changes

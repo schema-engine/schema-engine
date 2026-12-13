@@ -1,5 +1,12 @@
 # @schema-engine/layout
 
+## 0.9.0
+
+### Patch Changes
+
+- Updated dependencies [[`0fd4073`](https://github.com/schema-engine/schema-engine/commit/0fd40739d98dab477e98e27deda09e7eba906c87), [`33e8721`](https://github.com/schema-engine/schema-engine/commit/33e8721abf43bbbd0080509236801a7732355b5b), [`7f6b72e`](https://github.com/schema-engine/schema-engine/commit/7f6b72e978ef344049086f203b80c982c764cc5f)]:
+    - @schema-engine/registry@0.9.0
+
 ## 0.8.1
 
 ### Patch Changes

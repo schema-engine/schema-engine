@@ -1,5 +1,0 @@
----
-'@schema-engine/forms-react': patch
----
-
-A control whose field has an error now says it is invalid. The number field primitives of the Base UI, React Aria and Radix ports dropped the `aria-invalid` the field gives them, so an invalid number field was never announced as invalid; they take it now, on the input that takes `aria-describedby`. Each checkbox of a checkbox group (the `group` role takes no `aria-invalid`, so the options carry it), the combobox's input (the Radix primitive too) and, in the React Aria port, the checkbox, switch, radio group and combobox did not pass it either. The registry sources are copied into apps, so copy the changed ones again: the `number-field` primitive of your port, the Radix `combobox` primitive, and the `form-checkbox-group` and `form-combobox` elements (in the React Aria port also `form-checkbox`, `form-switch`, `form-radio` and `form-select`). The React Aria `Select` now takes `isInvalid`, which React Aria shows as `data-invalid` on the select, not as `aria-invalid` on its trigger; React Aria's `Slider` has no invalid state.
