@@ -50,8 +50,12 @@ jobs:
             - name: Lint
               run: pnpm lint
 
+            # The release scripts' tests start git, the Changesets CLI and node, so they run alone, not beside the package suites.
+            - name: Test the release scripts
+              run: pnpm --filter @schema-engine/scripts test:all
+
             - name: Type-check and test every package
-              run: pnpm turbo check-types test:all
+              run: pnpm turbo check-types test:all --filter=!@schema-engine/scripts
 
             - name: Build the docs
               run: pnpm build:docs
