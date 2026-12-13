@@ -1,5 +1,13 @@
 # @schema-engine/registry
 
+## 0.9.0
+
+### Patch Changes
+
+- `safeParseTree` takes a `refine` option for a rule that spans nodes, such as ids unique across the document. Its issues join the registry's own in `issues`, and `ParseTreeOptions` is exported. ([#648](https://github.com/schema-engine/schema-engine/pull/648))
+- Adds `repeatedIdentityIssues(identities, options?)`, the `Identity` type and the `registry/duplicate-identity` issue code. It checks a list of keys that must not repeat and returns one issue at each repeat, naming where the key was first used, so a domain or a host (from `refine`) does not write the check again. ([#650](https://github.com/schema-engine/schema-engine/pull/650))
+- The skill's `SKILL.md` names each docs page's Markdown at `/docs/<section>/<page>.md`, the address the docs site serves it at, in place of `/docs-llm/<section>/<slug>.md`. ([#640](https://github.com/schema-engine/schema-engine/pull/640))
+
 ## 0.8.1
 
 ### Patch Changes
