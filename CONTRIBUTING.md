@@ -107,7 +107,7 @@ The stories double as browser tests: `pnpm turbo test:all --filter=@schema-engin
 - **The shadcn example renders copied source.** `apps/docs/scripts/copy-registry-demo.ts` copies the registry's `input` field and `card` recipe into `apps/docs/src/generated/shadcn` with the target paths and import rewrites `shadcn add` applies, and writes the components as `.react.tsx`, the extension the docs' React integration owns. It does not run the CLI. Only the page that shows the example loads its engine and stylesheets.
 - **An example is a folder** under `apps/docs/src/lib/examples/` with a page of the same name in `apps/docs/src/content/docs/examples/`. `apps/docs/test/examples.test.ts` fails an example whose page does not show every file word for word, whose files import anything but packages and each other, or that has no test.
 - **Every TypeScript fence of a page is type-checked** by `apps/docs/test/docs-snippets.test.ts`. A fence with `title="name.ts"` is a file that later fences of its page can import, and a fragment that cannot compile goes in its allow-list with the reason.
-- **The skill and the `llms` exports are generated** into `apps/docs/src/public` from the packages and the pages, so they are never edited there.
+- **The skill and the `llms` exports are generated** from the packages and the pages, so they are never edited in the docs app: the skill is gathered into `apps/docs/src/skills/schema-engine`, which the site serves at `/skill/` and under `/.well-known/agent-skills/`.
 
 ## Browser tests
 

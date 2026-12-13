@@ -383,6 +383,7 @@ export type FormEngineRegistrationLists = {
 	layout?: LayoutInput;
 	fetch?: FormFetch;
 	csrf?: CsrfPolicy;
+	duplicates?: 'override' | 'error';
 };
 
 /**
@@ -422,15 +423,19 @@ function resolveLayout(layout: LayoutInput | undefined): LayoutTheme {
  */
 export function buildFormEngine(lists: FormEngineRegistrationLists) {
 	const layout = resolveLayout(lists.layout);
+	const { duplicates } = lists;
 	const elementRegistry = createRegistry('Element', (lists.elements ?? []) as readonly AnyElementRegistration[], {
 		hint: 'Register it with createFormEngine({ elements: [...] }).',
+		duplicates,
 	});
 	for (const registration of lists.elements ?? []) assertElementDeclarations(registration);
 	const recipeRegistry = createFormRecipeRegistry((lists.recipes ?? []) as readonly AnyRecipeRegistration[], {
 		hint: 'Register it with createFormEngine({ recipes: [...] }).',
+		duplicates,
 	});
 	const actionRegistry = createRegistry('Action', (lists.actions ?? []) as readonly AnyActionRegistration[], {
 		hint: 'Register it with createFormEngine({ actions: [...] }).',
+		duplicates,
 	});
 
 	for (const element of elementRegistry.all()) {

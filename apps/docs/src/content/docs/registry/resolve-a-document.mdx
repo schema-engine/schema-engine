@@ -126,6 +126,68 @@ export function parsedNodes(document: unknown): string[] {
 
 `describe` reads the node's own configuration from `data`, which a leaf has on both branches, and finds the children only through `children`. This is the one way to walk a document's children: there is no separate helper for a slot and no check to register, since a registration's `childPaths` already say where the children are. The next section prints its result for the `broken` document, beside the issues.
 
+## Check a rule that spans nodes
+
+A node's own schema cannot see the document: ids or labels that must be unique across it, a reference to a node somewhere else, or a node that is only allowed under one parent are rules of the whole tree. Pass them as `refine`, so their issues come out of the same call as the registry's, in the same shape:
+
+```ts title="refine.ts"
+import { safeParseTree, type RegistryIssue } from '@schema-engine/registry';
+import { blocks } from './blocks';
+
+export function parseWithUniqueBadges(document: unknown) {
+	return safeParseTree(blocks, document, {
+		accepts: ['stack'],
+		refine: (tree) => {
+			const seen = new Set<string>();
+			const issues: RegistryIssue[] = [];
+			const visit = (node: typeof tree): void => {
+				if (node.$type === 'badge' && node.data) {
+					if (seen.has(node.data.label)) {
+						issues.push({
+							code: 'blocks/repeated-badge',
+							message: `The badge '${node.data.label}' is repeated.`,
+							path: node.path,
+						});
+					}
+					seen.add(node.data.label);
+				}
+				for (const { nodes } of node.children) nodes.forEach(visit);
+			};
+			visit(tree);
+			return issues;
+		},
+	});
+}
+```
+
+`refine` is called once, with the root, when the root's own schema passed. It gets the `ParsedNode` when the registry found no issue, and the `PartialNode` (the one the failed result carries) when it found some, so the walk is the one of the previous section and runs on both. The issues it returns are appended after the registry's own, in the order returned, with the `code` and `path` you gave them: copy a node's `path`, which already starts with `options.path`. Any of them makes `success` false and the result carries `tree` as a `PartialNode`. The hook is not called when the root failed, since there is no tree, and an exception it throws propagates.
+
+A rule of the kind "this key must not repeat" is common enough that the registry has a helper for it. `repeatedIdentityIssues` takes the keys with the path each is authored at, in document order, and returns a `registry/duplicate-identity` issue at each repeat, at its own path, whose message names where the key was first used. A host calls it from `refine` for its own documents:
+
+```ts title="refine-unique.ts"
+import { repeatedIdentityIssues, safeParseTree, type Identity } from '@schema-engine/registry';
+import { blocks } from './blocks';
+
+export function parseWithUniqueLabels(document: unknown) {
+	return safeParseTree(blocks, document, {
+		accepts: ['stack'],
+		refine: (tree) => {
+			const labels: Identity[] = [];
+			const visit = (node: typeof tree): void => {
+				if (node.$type === 'badge' && node.data) {
+					labels.push({ key: node.data.label, path: [...node.path, 'label'] });
+				}
+				for (const { nodes } of node.children) nodes.forEach(visit);
+			};
+			visit(tree);
+			return repeatedIdentityIssues(labels, { label: 'Badge label' });
+		},
+	});
+}
+```
+
+For `{ $type: 'stack', children: [{ $type: 'badge', label: 'Paid' }, { $type: 'badge', label: 'Paid' }] }` the issue is at `['children', 1, 'label']` with the message `Badge label 'Paid' is already used at children[0].label: it must be unique.` See [`repeatedIdentityIssues`](/docs/registry/api-reference#repeatedidentityissues).
+
 ## The render step
 
 Rendering takes a resolved tree and maps each node to output. It does no validation, because resolving has already done it. A `ParsedNode` holds the `registration`, the `data` its schema returned with its children's data in place, the `path` of the node in the document and its `children`: one `{ keys, nodes }` per child path the registration declares, in declaration order, with `nodes` empty when the node holds none there. A tool that wants one path finds its entry by comparing `keys` element by element, never by index and never by joining them (`['a.b']` and `['a', 'b']` are two paths):
@@ -295,6 +357,54 @@ The document has one definition per `$type` under `$defs`, and the root is the u
 ```
 
 A slot is replaced by what it is: an array slot gets its `items` replaced, an object slot becomes the union, and an open slot (`z.unknown()`, which exports as `{}`) becomes `{ anyOf: [U, { type: 'array', items: U }] }`, a child or a list of children, where `U` is the union. A path without `accepts` takes every `$type` of the lookup. A schema without `~standard.jsonSchema` makes the default `resolve` throw a [`RegistryError`](/docs/registry/api-reference#registryerror) with code `'schema-without-json-schema'` that names its `$type`, so a document never accepts anything somewhere without a sign. A `resolve` that returns `undefined` for a schema (`resolve: () => undefined` for all) lists it by an open object that holds its `$type` and its child paths, on purpose. A slot it cannot reach, behind `allOf`, a `$ref` or a union, throws a [`RegistryError`](/docs/registry/api-reference#registryerror) with code `'unreachable-child-path'`, naming the `$type` and the child path, because guessing would write a document that disagrees with the registration. [`exportTreeSchema`](/docs/registry/api-reference#exporttreeschema) lists the options.
+
+### Narrow a field to one document's values
+
+A model that writes a document should be offered only the values this document allows, such as the names of the fields a form has, and a name outside them should fail the parse too. Make the narrowing part of a registration, and build one registry for the document with it. A registration that repeats a `$type` replaces the earlier one and keeps its position, so the library's registry is spread first and the narrowed registration follows:
+
+```ts title="flow.ts"
+import * as z from 'zod/mini';
+import { createRegistry } from '@schema-engine/registry';
+
+export const answerTest = {
+	$type: 'answerTest',
+	schema: z.object({ $type: z.literal('answerTest'), field: z.string() }),
+	metadata: { name: 'Answer test' },
+};
+
+export const flowNodes = createRegistry('FlowNode', [
+	{
+		$type: 'flow',
+		schema: z.object({ $type: z.literal('flow'), rules: z.array(z.unknown()) }),
+		metadata: { name: 'Flow' },
+		childPaths: [{ keys: ['rules'], accepts: ['answerTest'], list: true }],
+	},
+	answerTest,
+]);
+```
+
+```ts title="narrowed-document.ts"
+import * as z from 'zod/mini';
+import { createRegistry, exportTreeSchema, safeParseTree } from '@schema-engine/registry';
+import { flowNodes, answerTest } from './flow';
+
+export function flowFor(fieldNames: [string, ...string[]]) {
+	const registry = createRegistry('FlowNode', [
+		...flowNodes.all(),
+		{ ...answerTest, schema: z.extend(answerTest.schema, { field: z.enum(fieldNames) }) },
+	]);
+	return {
+		jsonSchema: exportTreeSchema(registry, {
+			accepts: ['flow'],
+			resolve: (schema, { io, target }) =>
+				schema instanceof z.core.$ZodType ? z.toJSONSchema(schema, { io, target }) : undefined,
+		}),
+		parse: (document: unknown) => safeParseTree(registry, document, { accepts: ['flow'] }),
+	};
+}
+```
+
+With `flowFor(['email', 'age'])`, `jsonSchema` writes `field` as `{ "type": "string", "enum": ["email", "age"] }`, and `parse` refuses `field: 'nope'` with an issue at `['rules', 1, 'field']`, since both read one schema. Do not write the enum into the JSON Schema in the `resolve` callback instead: that narrows only the export, the parse keeps accepting any string, and the contract you gave the model and the check you run on its answer say different things.
 
 ## When the vocabulary is in two registries
 

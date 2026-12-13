@@ -25,6 +25,11 @@ function sanitizeChar(value: string, allowedCharacters: 'numeric' | 'alphanumeri
  * is a shorter string that a length rule rejects. Writing a value that equals
  * the current one is a no-op, which keeps a store echo from re-spreading a code
  * with gaps from the first slot.
+ *
+ * The field's label names the group (`aria-labelledby` on the fieldset, which a screen reader announces before the
+ * slot it enters) and binds the first slot with `for`, so pressing the label focuses the first slot with no script.
+ * A fieldset is not labelable, so a `for` on it would do nothing; each slot keeps its own name, `Character 1 of 4`,
+ * which wins over the label for the slot itself.
  */
 @customElement('se-input-otp', {
 	hostAttributes: { 'data-rui-control': '', 'data-rui-aria-target': '[data-ref="group"]' },
@@ -133,9 +138,10 @@ export class SeInputOtp extends FormAssociatedElement {
 	override render(): JsxRenderable {
 		const { length } = this;
 		const firstHalf = Math.ceil(length / 2);
+		const { id: controlId, ...groupAria } = fieldAria(this.field);
 
 		return (
-			<fieldset class="se-otp" data-ref="group" on:focusout={this.onGroupFocusOut} {...fieldAria(this.field)}>
+			<fieldset class="se-otp" data-ref="group" on:focusout={this.onGroupFocusOut} {...groupAria}>
 				{Array.from({ length }, (_, index) => [
 					index === firstHalf ? (
 						<span class="se-otp__separator" aria-hidden="true">
@@ -143,6 +149,7 @@ export class SeInputOtp extends FormAssociatedElement {
 						</span>
 					) : null,
 					<input
+						id={index === 0 ? controlId : undefined}
 						class="rui-input se-otp__slot"
 						data-ref="slot"
 						aria-label={`Character ${index + 1} of ${length}`}

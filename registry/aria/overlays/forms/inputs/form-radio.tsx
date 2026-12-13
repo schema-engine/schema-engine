@@ -22,24 +22,29 @@ export function FormRadio({
 	onFocus: propsOnFocus,
 	...config
 }: RadioFieldProps) {
-	const { focusProps, value, error, onChange, fieldProps, required, containerStyles } = useFormField(config, {
-		controlled: true,
-		onFocus: propsOnFocus,
-		onBlur: propsOnBlur,
-	});
+	const { focusProps, value, error, errorProps, descriptionProps, onChange, fieldProps, required, containerStyles } =
+		useFormField(config, {
+			controlled: true,
+			onFocus: propsOnFocus,
+			onBlur: propsOnBlur,
+		});
+
+	const labelId = config.label ? `${config.id}-label` : undefined;
 
 	return (
 		<FieldGroupRoot style={containerStyles} {...focusProps}>
 			{config.label ? (
-				<FieldLabel htmlFor={config.id} required={required} error={error} className="mb-4">
+				<FieldLabel id={labelId} required={required} error={error} className="mb-4">
 					{config.label}
 				</FieldLabel>
 			) : null}
 			<FieldContent className="space-y-3">
 				<RadioGroup
 					{...fieldProps}
+					aria-labelledby={labelId}
 					value={fieldText(value) || null}
 					isReadOnly={fieldProps.readOnly}
+					isInvalid={fieldProps['aria-invalid']}
 					onChange={(key: string) =>
 						combineHandlers(onChange, propsOnChange)(optionValueOf(config.options, key))
 					}
@@ -71,7 +76,13 @@ export function FormRadio({
 						);
 					})}
 				</RadioGroup>
-				<FieldHint error={error} description={config.description} display="alternate" />
+				<FieldHint
+					error={error}
+					errorProps={errorProps}
+					description={config.description}
+					descriptionProps={descriptionProps}
+					display="alternate"
+				/>
 			</FieldContent>
 		</FieldGroupRoot>
 	);

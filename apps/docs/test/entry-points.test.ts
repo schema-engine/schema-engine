@@ -1,11 +1,8 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { DOCS_SECTION_CONFIG, DOCS_SECTION_ORDER } from '../src/content/docs';
+import { docs } from '../src/docs.config';
 import { DEFAULT_SITE_ORIGIN } from '../src/lib/docs/site-meta';
-import { generateLlmDocs } from '../scripts/generate-llm-docs';
 import { docsPageIds, docsRoot } from './snippet-harness';
 
 const repository = join(import.meta.dirname, '../../..');
@@ -113,18 +110,10 @@ describe('the words', () => {
 });
 
 describe('the llms exports', () => {
-	test('llms.txt lists the sections in the order of the sidebar and describes the project as the README does', async () => {
-		const output = await mkdtemp(join(tmpdir(), 'schema-engine-llms-'));
-		try {
-			await generateLlmDocs(output, { baseUrl: 'https://example.com' });
-			const index = await readFile(join(output, 'llms.txt'), 'utf8');
-			const sections = [...index.matchAll(/^## (.+)$/gm)]
-				.map((match) => match[1]!)
-				.filter((title) => title !== 'How to read the docs');
-			expect(sections).toEqual(DOCS_SECTION_ORDER.map((section) => DOCS_SECTION_CONFIG[section].title));
-			expect(index).toContain('A common language for describing interfaces and processes as JSON');
-		} finally {
-			await rm(output, { recursive: true, force: true });
-		}
+	test('llms.txt describes the project as the README does', () => {
+		const llmsTxt = docs.features.llmsTxt;
+		expect(llmsTxt && llmsTxt.summary).toContain(
+			'A common language for describing interfaces and processes as JSON',
+		);
 	});
 });

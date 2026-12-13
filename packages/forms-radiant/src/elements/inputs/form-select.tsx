@@ -84,7 +84,7 @@ registerHostControl('se-select', { mode: 'wraps' });
 
 export function FormSelect(config: SelectFieldProps) {
 	return (
-		<FieldGroup config={config} defaultValue={serializeChoiceValue(config.defaultValue)}>
+		<FieldGroup config={config} labelFor={false} defaultValue={serializeChoiceValue(config.defaultValue)}>
 			<SeSelect
 				name={config.name}
 				disabled={config.disabled}

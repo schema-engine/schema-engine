@@ -17,14 +17,16 @@ export function FormCheckboxGroup({
 	onFocus: propsOnFocus,
 	...config
 }: CheckboxGroupFieldProps) {
-	const { focusProps, value, error, onChange, fieldProps, required, containerStyles } = useFormField(config, {
-		controlled: true,
-		onFocus: propsOnFocus,
-		onBlur: propsOnBlur,
-	});
+	const { focusProps, value, error, errorProps, descriptionProps, onChange, fieldProps, required, containerStyles } =
+		useFormField(config, {
+			controlled: true,
+			onFocus: propsOnFocus,
+			onBlur: propsOnBlur,
+		});
 
 	const selectedValues = Array.isArray(value) ? value : [];
 	const isHorizontal = config.orientation === 'horizontal';
+	const labelId = config.label ? `${config.id}-label` : undefined;
 
 	const handleChange = (itemValue: string | number, checked: boolean) => {
 		const newValues = checked ? [...selectedValues, itemValue] : selectedValues.filter((v) => v !== itemValue);
@@ -34,12 +36,17 @@ export function FormCheckboxGroup({
 	return (
 		<FieldGroupRoot style={containerStyles} {...focusProps}>
 			{config.label ? (
-				<FieldLabel htmlFor={config.id} required={required} error={error} className="mb-4">
+				<FieldLabel id={labelId} required={required} error={error} className="mb-4">
 					{config.label}
 				</FieldLabel>
 			) : null}
 			<FieldContent>
-				<div className={isHorizontal ? 'flex flex-wrap gap-4' : 'space-y-3'}>
+				<div
+					aria-describedby={fieldProps['aria-describedby']}
+					aria-labelledby={labelId}
+					className={isHorizontal ? 'flex flex-wrap gap-4' : 'space-y-3'}
+					role="group"
+				>
 					{config.options.map((option, index) => {
 						const descriptionId = option.description
 							? `${config.id}-option-${index}-description`
@@ -55,6 +62,7 @@ export function FormCheckboxGroup({
 									onChange={(checked: boolean) => handleChange(option.value, Boolean(checked))}
 									isDisabled={fieldProps.disabled || option.disabled}
 									isReadOnly={fieldProps.readOnly}
+									isInvalid={fieldProps['aria-invalid']}
 									autoFocus={config.autoFocus}
 									aria-describedby={descriptionId}
 								/>
@@ -68,7 +76,13 @@ export function FormCheckboxGroup({
 						);
 					})}
 				</div>
-				<FieldHint error={error} description={config.description} display="alternate" />
+				<FieldHint
+					error={error}
+					errorProps={errorProps}
+					description={config.description}
+					descriptionProps={descriptionProps}
+					display="alternate"
+				/>
 			</FieldContent>
 		</FieldGroupRoot>
 	);

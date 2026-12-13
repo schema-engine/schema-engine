@@ -1,5 +1,16 @@
 # @schema-engine/actions
 
+## 0.9.0
+
+### Minor Changes
+
+- `parseActions` refuses an `id` that another entry of the same list already has, a group member counting in the list around it, with a `registry/duplicate-identity` issue at the later entry's `id`; `ActionDispatcher.dispatch` rejects an assembled sequence with a repeated `id` before any handler starts. `parseActions` also takes `path` and `used` options, and `actionIdentities` is exported. Before, `[{ "id": "save", ... }, { "id": "save", ... }]` parsed and its results could not be told apart by `actionId`; now rename one of them, `{ "id": "save-draft", ... }`. ([#650](https://github.com/schema-engine/schema-engine/pull/650))
+
+### Patch Changes
+
+- Updated dependencies [[`0fd4073`](https://github.com/schema-engine/schema-engine/commit/0fd40739d98dab477e98e27deda09e7eba906c87), [`33e8721`](https://github.com/schema-engine/schema-engine/commit/33e8721abf43bbbd0080509236801a7732355b5b), [`7f6b72e`](https://github.com/schema-engine/schema-engine/commit/7f6b72e978ef344049086f203b80c982c764cc5f)]:
+    - @schema-engine/registry@0.9.0
+
 ## 0.8.1
 
 ### Patch Changes

@@ -28,7 +28,7 @@ See [Engine and registrations](https://schema-engine.com/docs/forms/engine) for 
 ## Form configuration validation
 
 `validateForm` and `safeValidateForm` share one pipeline (`safeValidateFormConfig` in `lib/validate-form.ts`, which also re-exports the public pieces). The checks it
-runs live next to it in `lib/validate-form/`: `step-checks.ts` (unique step ids, and element ids unique across the form; a step constraint reads only non-row fields of earlier steps, so the first step has none), `constraint-checks.ts` (every element's `constraints` against the constraint schema, whatever its own schema says, and each operator against the kind of value its source field's registration says it holds: a list of values or of records, text, a boolean, or a number; each value against the source field's value schema; and a warning for a source where the form declares no field, an issue at the constraint's `field` under `validateForm(config, { strict: true })`), `issues.ts` (issue types and path helpers), `validation-error.ts`
+runs live next to it in `lib/validate-form/`: `step-checks.ts` (unique step ids, through the registry's `repeatedIdentityIssues`, and element ids unique across the form; a step constraint reads only non-row fields of earlier steps, so the first step has none), `constraint-checks.ts` (every element's `constraints` against the constraint schema, whatever its own schema says, and each operator against the kind of value its source field's registration says it holds: a list of values or of records, text, a boolean, or a number; each value against the source field's value schema; and a warning for a source where the form declares no field, an issue at the constraint's `field` under `validateForm(config, { strict: true })`), `issues.ts` (issue types and path helpers), `validation-error.ts`
 (`FormValidationError`; `formatIssuePath` comes from `@schema-engine/registry`), `schema-issues.ts` (schema issues to form issues, including the
 closest-union-branch choice), `grid-checks.ts` (named placement, areas, template and `columns: 'tracks'` checks, the last against the engine's layout theme), `parse-elements.ts`
 (elements and actions, and rule ids unique per element) and `parse-view.ts` (the view recipe).
@@ -212,7 +212,10 @@ fourth, built with `createRegistry('Validation', ...)` (see `createValidationReg
 registry checks the winning registration's Standard Schema once, at build, and throws naming
 the offending kind and `$type` (for example `Element 'note' schema must implement
 Standard Schema`). Later duplicates replace earlier registrations without a
-warning. A registration overridden later in the list is skipped by every build
+warning, unless `duplicates: 'error'` is passed: `createFormEngine({ duplicates })` and `extend({ duplicates })`
+hand it to the element, recipe and action registries (`createFormRecipeRegistry` forwards it), which throw
+`'duplicate-type'`. The option applies to its call only: the engine does not store it and `extend` does not inherit it,
+so under `'error'` `extend` checks the base registrations followed by the new ones. Validation rules are not checked. A registration overridden later in the list is skipped by every build
 check (schema, recipe slots, declared axes). The registries and the copies they
 store are frozen and the registration objects you pass stay untouched, so
 `FormEngine` shares its registries with engines built by `extend` without copying. It exposes them as the

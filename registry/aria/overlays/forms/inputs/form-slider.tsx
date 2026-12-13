@@ -9,11 +9,12 @@ export function FormSlider({
 	onFocus: propsOnFocus,
 	...config
 }: SliderFieldProps) {
-	const { focusProps, value, error, onChange, fieldProps, required, containerStyles } = useFormField(config, {
-		controlled: true,
-		onFocus: propsOnFocus,
-		onBlur: propsOnBlur,
-	});
+	const { focusProps, value, error, errorProps, descriptionProps, onChange, fieldProps, required, containerStyles } =
+		useFormField(config, {
+			controlled: true,
+			onFocus: propsOnFocus,
+			onBlur: propsOnBlur,
+		});
 
 	const sliderValue = typeof value === 'number' ? value : config.min || 0;
 
@@ -21,16 +22,19 @@ export function FormSlider({
 		<FieldGroup
 			focusProps={focusProps}
 			label={config.label || config.name}
-			htmlFor={config.id}
 			hiddenLabel={!config.label}
 			required={required}
 			description={config.description}
+			descriptionProps={descriptionProps}
 			error={error}
+			errorProps={errorProps}
 			style={containerStyles}
 		>
 			<div className="flex items-center gap-4">
 				<Slider
 					id={config.id}
+					aria-label={config.label || config.name}
+					aria-describedby={fieldProps['aria-describedby']}
 					minValue={config.min || 0}
 					maxValue={config.max || 100}
 					step={config.step || 1}

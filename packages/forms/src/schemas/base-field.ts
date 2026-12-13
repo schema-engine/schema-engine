@@ -213,3 +213,15 @@ export type ConstraintLogic = z.infer<typeof ConstraintLogicSchema>;
 export type StepConstraint = z.infer<typeof StepConstraintSchema>;
 /** A constraint as the engine reads it: an authored one, or one of a normalized (deeply read-only) config. */
 export type ReadonlyConstraint = DeepReadonly<ConstraintLogic>;
+/**
+ * One condition of a constraint: a {@link ReadonlyConstraint} without its `$type`.
+ *
+ * @remarks
+ * `Omit` is applied to each operator's variant, so `operator` still decides the kind of `value`. A full constraint is
+ * assignable to it, so a host can pass one it already holds.
+ */
+export type ConstraintCondition = ReadonlyConstraint extends infer Variant
+	? Variant extends unknown
+		? Omit<Variant, '$type'>
+		: never
+	: never;

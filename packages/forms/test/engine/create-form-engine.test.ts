@@ -5,6 +5,7 @@ import * as z from 'zod/mini';
 import { createFormEngine } from '@/engine/create-form-engine';
 import { defineFormRecipe, defineRecipeSpec } from '@/recipes';
 import { defineInput } from '@/types';
+import { RegistryError } from '@schema-engine/registry';
 import {
 	createValidationContext,
 	createZodSchemaFromRules,
@@ -315,4 +316,129 @@ test('extend replaces the catalog title and description for an overridden regist
 		description: 'A dated note',
 	});
 	expect(base.getSchemaCatalog().get('element:note')?.title).toBe('Note');
+});
+
+describe('the duplicates option', () => {
+	const noteAgain = defineInput({
+		value: anyValue,
+		$type: 'note',
+		schema: noteSchema,
+		metadata: { name: 'Note again', category: 'input' },
+		render: () => null,
+	});
+	const recipe = (name: string) =>
+		defineFormRecipe(
+			defineRecipeSpec({
+				$type: 'card',
+				kind: 'single-step',
+				metadata: { name },
+				slotSchemas: { shell: z.strictObject({}) },
+			}),
+			{},
+		);
+	const action = (name: string) => ({
+		$type: 'ping',
+		schema: z.object({ $type: z.literal('ping') }),
+		metadata: { name },
+		execute: () => undefined,
+	});
+	const duplicateType = (kind: string, type: string) =>
+		expect.objectContaining({ code: 'duplicate-type', message: `${kind} '${type}' is registered twice.` });
+
+	describe('createFormEngine', () => {
+		test('error refuses a repeated element type, naming it', () => {
+			const build = () => createFormEngine({ elements: [noteElement, noteAgain], duplicates: 'error' });
+
+			expect(build).toThrow(RegistryError);
+			expect(build).toThrow(duplicateType('Element', 'note'));
+		});
+
+		test('without the option, a custom element replaces the one with its $type', () => {
+			const engine = createFormEngine({ elements: [noteElement, noteAgain] });
+
+			expect(engine.elements.get('note')?.metadata.name).toBe('Note again');
+			expect(
+				createFormEngine({ elements: [noteElement, noteAgain], duplicates: 'override' }).elements.keys(),
+			).toEqual(['note']);
+		});
+
+		test('error accepts a list without a repeat', () => {
+			const engine = createFormEngine({ elements: [noteElement, textareaElement], duplicates: 'error' });
+
+			expect(engine.elements.keys()).toEqual(['note', 'textarea']);
+		});
+
+		test('error refuses a repeated recipe type and a repeated action type', () => {
+			expect(() => createFormEngine({ recipes: [recipe('One'), recipe('Two')], duplicates: 'error' })).toThrow(
+				duplicateType('Recipe', 'card'),
+			);
+			expect(() => createFormEngine({ actions: [action('One'), action('Two')], duplicates: 'error' })).toThrow(
+				duplicateType('Action', 'ping'),
+			);
+			expect(
+				createFormEngine({ recipes: [recipe('One'), recipe('Two')] }).recipes.get('card')?.metadata.name,
+			).toBe('Two');
+			expect(
+				createFormEngine({ actions: [action('One'), action('Two')] }).actions.get('ping')?.metadata.name,
+			).toBe('Two');
+		});
+	});
+
+	describe('FormEngine.extend', () => {
+		test('error throws for a new element that repeats a type of the engine, and accepts a new type', () => {
+			const base = createFormEngine({ elements: [noteElement] });
+
+			expect(() => base.extend({ elements: [noteAgain], duplicates: 'error' })).toThrow(
+				duplicateType('Element', 'note'),
+			);
+			expect(base.extend({ elements: [textareaElement], duplicates: 'error' }).elements.keys()).toEqual([
+				'note',
+				'textarea',
+			]);
+		});
+
+		test('error throws for two new elements that share a type', () => {
+			const base = createFormEngine();
+
+			expect(() => base.extend({ elements: [noteElement, noteAgain], duplicates: 'error' })).toThrow(
+				duplicateType('Element', 'note'),
+			);
+		});
+
+		test('error applies to recipes and actions too', () => {
+			const base = createFormEngine({ recipes: [recipe('One')], actions: [action('One')] });
+
+			expect(() => base.extend({ recipes: [recipe('Two')], duplicates: 'error' })).toThrow(
+				duplicateType('Recipe', 'card'),
+			);
+			expect(() => base.extend({ actions: [action('Two')], duplicates: 'error' })).toThrow(
+				duplicateType('Action', 'ping'),
+			);
+		});
+
+		test('does not inherit the option: a strict engine extended without it replaces a base type', () => {
+			const strict = createFormEngine({ elements: [noteElement], duplicates: 'error' });
+			const extended = strict.extend({ elements: [noteAgain] });
+
+			expect(extended.elements.get('note')?.metadata.name).toBe('Note again');
+			expect(strict.elements.get('note')?.metadata.name).toBe('Note');
+		});
+
+		test('override on extend replaces a base type, as the default does', () => {
+			const extended = createFormEngine({ elements: [noteElement] }).extend({
+				elements: [noteAgain],
+				duplicates: 'override',
+			});
+
+			expect(extended.elements.get('note')?.metadata.name).toBe('Note again');
+		});
+
+		test('a loose engine extended with error checks the base followed by the new, and the extension is not strict afterwards', () => {
+			const loose = createFormEngine({ elements: [noteElement, noteAgain] });
+			const strict = loose.extend({ elements: [textareaElement], duplicates: 'error' });
+
+			expect(strict.elements.keys()).toEqual(['note', 'textarea']);
+			expect(strict.extend({ elements: [noteElement] }).elements.get('note')?.metadata.name).toBe('Note');
+		});
+	});
 });

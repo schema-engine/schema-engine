@@ -1,8 +1,8 @@
 'use client';
 
 import { UploadIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
-import { createContext, useContext } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
+import { createContext, useContext, useId } from 'react';
 import { DropZone as DropZonePrimitive, FileTrigger } from 'react-aria-components';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -28,7 +28,16 @@ const renderBytes = (bytes: number) => {
 
 const DropzoneContext = createContext<DropzoneContextType | undefined>(undefined);
 
-export type DropzoneProps = {
+/**
+ * The field's control props that land on the zone's button, the one element of the zone that takes focus.
+ *
+ * @remarks
+ * The label's `for` binds the button by `id`, the form registers and focuses it by `ref`, and the field's state reaches
+ * assistive technology through `aria-invalid` and `aria-describedby`. The label names the button, which hides the text it shows (the instructions or the chosen files), so a button with an `id` (one a label binds) is also described by that text, after the field's own description reference. Without an `id` that text is the button's name and is not repeated as its description. The file input inside takes none of them.
+ */
+type DropzoneControlProps = Pick<ComponentProps<'button'>, 'id' | 'ref' | 'aria-invalid' | 'aria-describedby'>;
+
+export type DropzoneProps = DropzoneControlProps & {
 	src?: File[];
 	className?: string;
 	accept?: Record<string, string[]>;
@@ -44,6 +53,10 @@ export type DropzoneProps = {
 };
 
 export const Dropzone = ({
+	id,
+	ref,
+	'aria-invalid': ariaInvalid,
+	'aria-describedby': ariaDescribedBy,
 	accept,
 	maxFiles = 1,
 	maxSize,
@@ -56,9 +69,14 @@ export const Dropzone = ({
 	className,
 	children,
 }: DropzoneProps) => {
+	const contentId = useId();
 	const acceptString = accept ? Object.keys(accept).join(',') : undefined;
 	const surface = (
 		<Button
+			id={id}
+			ref={ref}
+			aria-invalid={ariaInvalid}
+			aria-describedby={[ariaDescribedBy, id ? contentId : undefined].filter(Boolean).join(' ') || undefined}
 			data-slot="dropzone"
 			className={cn(
 				'relative h-auto w-full flex-col overflow-hidden p-8 text-foreground hover:no-underline border-dashed border-2 border-input text-center justify-center transition-colors hover:bg-muted/50',
@@ -69,7 +87,9 @@ export const Dropzone = ({
 			type="button"
 			variant="link"
 		>
-			{children}
+			<span id={contentId} className="contents">
+				{children}
+			</span>
 		</Button>
 	);
 

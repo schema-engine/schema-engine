@@ -36,6 +36,11 @@ interface CreateFormEngineOptions<TElements, TRecipes, TActions, TLayout> {
 	 * Inherited by `extend()`.
 	 */
 	csrf?: CsrfPolicy;
+	/**
+	 * A repeated `$type` in the element, recipe or action list: `'override'` (the default)
+	 * replaces, `'error'` throws `'duplicate-type'`. This call only; `extend()` takes its own.
+	 */
+	duplicates?: 'override' | 'error';
 }
 
 function createFormEngine<
@@ -58,7 +63,10 @@ engine's layout theme, which `engine.getLayout()` returns (`id`, `grid`, `axes`,
 
 Each array is structurally constrained: `$type`, a Standard Schema
 (`~standard.validate`), and the registration's render/execute function.
-Duplicate `$type` values follow last-wins at runtime. Tuples and inline arrays
+Duplicate `$type` values follow last-wins at runtime, unless `duplicates: 'error'` is passed, which throws a
+`RegistryError` with code `'duplicate-type'` for a repeat in the element, recipe or action list.
+`engine.extend()` takes `duplicates` too, and checks the engine's registrations followed by the new ones; the option
+applies to that call only and is not inherited. Tuples and inline arrays
 use last-wins typing; open `T[]` values use a union of configs for the same
 `$type`. Spread shared registration barrels and append overrides when needed.
 

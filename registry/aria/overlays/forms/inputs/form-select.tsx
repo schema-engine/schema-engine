@@ -21,11 +21,12 @@ export function FormSelect({
 	onFocus: propsOnFocus,
 	...config
 }: SelectFieldProps) {
-	const { focusProps, value, error, onChange, fieldProps, required, containerStyles } = useFormField(config, {
-		controlled: true,
-		onFocus: propsOnFocus,
-		onBlur: propsOnBlur,
-	});
+	const { focusProps, value, error, errorProps, descriptionProps, onChange, fieldProps, required, containerStyles } =
+		useFormField(config, {
+			controlled: true,
+			onFocus: propsOnFocus,
+			onBlur: propsOnBlur,
+		});
 	const isMultiple = Boolean(config.multiple);
 	const [open, setOpen] = React.useState(false);
 	const selectingRef = React.useRef(false);
@@ -33,6 +34,7 @@ export function FormSelect({
 	const selectedValues = isMultiple ? (Array.isArray(value) ? value : []).map(String) : [];
 	const selectedOptions = config.options.filter((option) => selectedValues.includes(optionKey(option)));
 	const selectValue = fieldText(value);
+	const labelId = `${config.id}-label`;
 	const selectedLabel = config.options.find((option) => optionKey(option) === selectValue)?.label;
 
 	const commitMultiple = (next: string[]) => {
@@ -49,13 +51,17 @@ export function FormSelect({
 			focusProps={focusProps}
 			label={config.label || config.name}
 			htmlFor={config.id}
+			labelId={labelId}
 			hiddenLabel={!config.label}
 			required={required}
 			description={config.description}
+			descriptionProps={descriptionProps}
 			error={error}
+			errorProps={errorProps}
 			style={containerStyles}
 		>
 			<Select
+				aria-labelledby={labelId}
 				{...(isMultiple
 					? {
 							isOpen: open,
@@ -79,6 +85,7 @@ export function FormSelect({
 					combineHandlers(onChange, propsOnChange)(optionValueOf(config.options, String(key ?? '')));
 				}}
 				isDisabled={fieldProps.disabled}
+				isInvalid={fieldProps['aria-invalid']}
 			>
 				<SelectTrigger
 					data-se-control={isMultiple ? undefined : ''}

@@ -30,7 +30,7 @@ async function write(file: string, text = '# Title'): Promise<void> {
 	await writeFile(file, text);
 }
 
-test('serves the router of the registry package and every package reference, file for file, and indexes each', async () => {
+test('gathers the router of the registry package and every package reference, file for file', async () => {
 	const output = await scratch();
 	const sources = await findSkillSources();
 	await copySkill(output, sources);
@@ -38,15 +38,12 @@ test('serves the router of the registry package and every package reference, fil
 	expect(sources.references.map(({ package: pkg }) => pkg)).toEqual(
 		expect.arrayContaining(['registry', 'actions', 'layout', 'forms', 'forms-react', 'forms-radiant']),
 	);
-	expect(await filesUnder(join(output, 'skill'))).toEqual(
+	expect(await filesUnder(output)).toEqual(
 		['SKILL.md', ...sources.references.map(({ name }) => join('reference', name))].toSorted(),
 	);
-	expect(await readFile(join(output, 'skill', 'SKILL.md'), 'utf8')).toBe(await readFile(sources.router, 'utf8'));
-	const index = await readFile(join(output, 'skill.txt'), 'utf8');
-	expect(index).toContain('/skill/SKILL.md');
+	expect(await readFile(join(output, 'SKILL.md'), 'utf8')).toBe(await readFile(sources.router, 'utf8'));
 	for (const { name, file } of sources.references) {
-		expect(await readFile(join(output, 'skill', 'reference', name), 'utf8')).toBe(await readFile(file, 'utf8'));
-		expect(index).toContain(`/skill/reference/${name}`);
+		expect(await readFile(join(output, 'reference', name), 'utf8')).toBe(await readFile(file, 'utf8'));
 	}
 });
 
@@ -54,11 +51,11 @@ test('replaces what an earlier copy left, so a deleted reference is not served',
 	const output = await scratch();
 	const sources = await findSkillSources();
 	await copySkill(output, sources);
-	await writeFile(join(output, 'skill', 'reference', 'stale.md'), '# Stale');
+	await writeFile(join(output, 'reference', 'stale.md'), '# Stale');
 
 	await copySkill(output, sources);
 
-	expect(await filesUnder(join(output, 'skill'))).not.toContain(join('reference', 'stale.md'));
+	expect(await filesUnder(output)).not.toContain(join('reference', 'stale.md'));
 });
 
 test('refuses a reference name two packages ship', async () => {

@@ -33,6 +33,7 @@ export type {
 	RecipeRegistrationConstraint,
 	ValueEntry,
 } from './builder/types.utils.js';
+export { constraintHolds } from './constraints/constraint-evaluator.js';
 export { createFormEngine } from './engine/create-form-engine.js';
 export type {
 	CreateFormEngineOptions,
@@ -135,6 +136,7 @@ export type {
 	BaseFieldInput,
 	BaseStaticField,
 	BaseStaticFieldInput,
+	ConstraintCondition,
 	ConstraintLogic,
 	StepConstraint,
 } from './schemas/base-field.js';

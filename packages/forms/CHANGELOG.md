@@ -1,5 +1,20 @@
 # @schema-engine/forms
 
+## 0.9.0
+
+### Minor Changes
+
+- `validateForm` refuses an action `id` that repeats within the list a trigger dispatches, the form's `actions` plus one step's (every step's on a single-step recipe), as a `registry/duplicate-identity` issue at the later entry's `id` that names the first; the same `id` on two wizard steps stays allowed. Step ids are checked by the same helper and keep `forms/duplicate-step-id`, but the message now names the first step. Before, a form with `{ id: 'save' }` in its `actions` and in a step's `actions` validated and `onActionResults` reported two results with `actionId: 'save'`; now rename one, for example `{ id: 'save-draft' }`. ([#650](https://github.com/schema-engine/schema-engine/pull/650))
+
+### Patch Changes
+
+- Adds `constraintHolds(condition, values, fieldPath?)` and the `ConstraintCondition` type, so a host can evaluate one condition with the operators of a form's own constraints instead of keeping a copy of the evaluator. ([#648](https://github.com/schema-engine/schema-engine/pull/648))
+- `createFormEngine` and `engine.extend` take `duplicates: 'override' | 'error'` for the element, recipe and action lists. `'error'` throws `duplicate-type` for a repeated `$type`; the default stays `'override'`, and the option applies to its call only. ([#648](https://github.com/schema-engine/schema-engine/pull/648))
+- Updated dependencies [[`31e4d13`](https://github.com/schema-engine/schema-engine/commit/31e4d13ad9495ef4e1a878be4d8429ca7a20ff99), [`0fd4073`](https://github.com/schema-engine/schema-engine/commit/0fd40739d98dab477e98e27deda09e7eba906c87), [`33e8721`](https://github.com/schema-engine/schema-engine/commit/33e8721abf43bbbd0080509236801a7732355b5b), [`7f6b72e`](https://github.com/schema-engine/schema-engine/commit/7f6b72e978ef344049086f203b80c982c764cc5f)]:
+    - @schema-engine/actions@0.9.0
+    - @schema-engine/registry@0.9.0
+    - @schema-engine/layout@0.9.0
+
 ## 0.8.1
 
 ### Patch Changes

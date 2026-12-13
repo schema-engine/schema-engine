@@ -28,11 +28,12 @@ export function FormCombobox({
 	onFocus: propsOnFocus,
 	...config
 }: ComboboxFieldProps) {
-	const { focusProps, value, error, onChange, fieldProps, required, containerStyles } = useFormField(config, {
-		controlled: true,
-		onFocus: propsOnFocus,
-		onBlur: propsOnBlur,
-	});
+	const { focusProps, value, error, errorProps, descriptionProps, onChange, fieldProps, required, containerStyles } =
+		useFormField(config, {
+			controlled: true,
+			onFocus: propsOnFocus,
+			onBlur: propsOnBlur,
+		});
 	const isMultiple = Boolean(config.multiple);
 	const values = isMultiple ? (Array.isArray(value) ? value : []) : value == null || value === '' ? [] : [value];
 	const selectedKeys = values.map(String);
@@ -52,7 +53,9 @@ export function FormCombobox({
 			hiddenLabel={!config.label}
 			required={required}
 			description={config.description}
+			descriptionProps={descriptionProps}
 			error={error}
+			errorProps={errorProps}
 			style={containerStyles}
 		>
 			<Combobox
@@ -62,6 +65,7 @@ export function FormCombobox({
 				onChange={handleChange}
 				isDisabled={fieldProps.disabled}
 				isReadOnly={fieldProps.readOnly}
+				isInvalid={fieldProps['aria-invalid']}
 				allowsEmptyCollection
 				items={config.options}
 			>

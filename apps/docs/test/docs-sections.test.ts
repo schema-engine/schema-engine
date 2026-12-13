@@ -1,7 +1,7 @@
 import { readdir } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { DOCS_ROOT, isDocsSectionId } from '../src/content/docs';
+import { docs } from '../src/docs.config';
 
 const contentRoot = join(import.meta.dirname, '../src/content/docs');
 
@@ -11,7 +11,7 @@ async function contentPagePaths(): Promise<string[]> {
 		.filter((file) => file.endsWith('.mdx'))
 		.map(
 			(file) =>
-				`${DOCS_ROOT}/${file
+				`${docs.root}/${file
 					.split(sep)
 					.join('/')
 					.replace(/\.mdx$/, '')}`,
@@ -23,7 +23,7 @@ async function contentPagePaths(): Promise<string[]> {
 function misplacedPages(paths: string[]): string[] {
 	return paths.filter((path) => {
 		const [, , section, ...rest] = path.split('/');
-		return !isDocsSectionId(section ?? '') || rest.length !== 1;
+		return !Object.hasOwn(docs.sections, section ?? '') || rest.length !== 1;
 	});
 }
 

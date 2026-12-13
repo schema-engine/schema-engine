@@ -95,11 +95,30 @@ export function FieldMessage({ type = 'description', className, ...props }: Fiel
 
 interface FieldHintProps extends React.ComponentProps<'div'> {
 	error?: string;
+	/** The field's `errorProps` from `useFormField`: the id the control's `aria-describedby` names. */
+	errorProps?: React.ComponentProps<'p'> | null;
 	description?: string;
+	/** The field's `descriptionProps` from `useFormField`: the id the control's `aria-describedby` names. */
+	descriptionProps?: React.ComponentProps<'p'> | null;
 	display?: 'alternate' | 'both';
 }
 
-export function FieldHint({ error, description, display = 'alternate', className, ...props }: FieldHintProps) {
+/**
+ * The description and the error of a field.
+ *
+ * @remarks
+ * With `display="alternate"` the error replaces the description, which stays in the document, hidden: the control's
+ * `aria-describedby` names the description for as long as the config has one, so the element it names must exist.
+ */
+export function FieldHint({
+	error,
+	errorProps,
+	description,
+	descriptionProps,
+	display = 'alternate',
+	className,
+	...props
+}: FieldHintProps) {
 	const hasError = !!error;
 	const hasDescription = !!description;
 
@@ -107,28 +126,16 @@ export function FieldHint({ error, description, display = 'alternate', className
 		return null;
 	}
 
-	if (display === 'alternate') {
-		return (
-			<div className={cn('flex flex-col gap-1', className)} data-slot="field-hint" {...props}>
-				{hasError ? (
-					<FieldError>{error}</FieldError>
-				) : hasDescription ? (
-					<FieldDescription>{description}</FieldDescription>
-				) : null}
-			</div>
-		);
-	}
-
-	if (display === 'both') {
-		return (
-			<div className={cn('flex flex-col gap-1', className)} data-slot="field-hint" {...props}>
-				{hasDescription && <FieldDescription>{description}</FieldDescription>}
-				{hasError && <FieldError>{error}</FieldError>}
-			</div>
-		);
-	}
-
-	return null;
+	return (
+		<div className={cn('flex flex-col gap-1', className)} data-slot="field-hint" {...props}>
+			{hasDescription && (
+				<FieldDescription {...descriptionProps} hidden={display === 'alternate' && hasError}>
+					{description}
+				</FieldDescription>
+			)}
+			{hasError && <FieldError {...errorProps}>{error}</FieldError>}
+		</div>
+	);
 }
 
 interface FieldGroupRootProps extends React.ComponentProps<'div'> {
@@ -179,10 +186,20 @@ export function FieldContent({ className, ...props }: FieldContentProps) {
 interface FieldGroupProps {
 	label: string;
 	htmlFor?: string;
+	/**
+	 * The label's `id`, for a control that is named through `aria-labelledby` and not through the label's `for`.
+	 *
+	 * @remarks A React Aria `Select` names its trigger from its value, which hides the label's `for`, so it takes this id as its `aria-labelledby`.
+	 */
+	labelId?: string;
 	hiddenLabel?: boolean;
 	required?: boolean;
 	description?: string;
+	/** The field's `descriptionProps` from `useFormField`. */
+	descriptionProps?: React.ComponentProps<'p'> | null;
 	error?: string;
+	/** The field's `errorProps` from `useFormField`. */
+	errorProps?: React.ComponentProps<'p'> | null;
 	className?: string;
 	children: React.ReactNode;
 	style?: React.CSSProperties;
@@ -195,10 +212,13 @@ interface FieldGroupProps {
 export function FieldGroup({
 	label,
 	htmlFor,
+	labelId,
 	hiddenLabel = false,
 	required = false,
 	description,
+	descriptionProps,
 	error,
+	errorProps,
 	className,
 	children,
 	style,
@@ -212,6 +232,7 @@ export function FieldGroup({
 	return (
 		<FieldGroupRoot className={className} style={style} hasError={hasError} {...focusProps}>
 			<FieldLabel
+				id={labelId}
 				htmlFor={htmlFor}
 				hiddenLabel={hiddenLabel}
 				required={required}
@@ -222,7 +243,13 @@ export function FieldGroup({
 			</FieldLabel>
 			<FieldContent>
 				{children}
-				<FieldHint error={error} description={description} display={display} />
+				<FieldHint
+					error={error}
+					errorProps={errorProps}
+					description={description}
+					descriptionProps={descriptionProps}
+					display={display}
+				/>
 			</FieldContent>
 		</FieldGroupRoot>
 	);

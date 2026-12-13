@@ -1,8 +1,10 @@
+import { repeatedIdentityIssues } from '@schema-engine/registry';
 import { containerKindOf } from '../container-kind-of.js';
 import { getElementChildren } from '../element-children.js';
 import { getElementId, getElementName } from '../field-scope.js';
 import { resolveFieldRef } from '../field-ref.js';
 import { codedIssue, type FormValidationIssue } from './issues.js';
+import { schemaIssuePath } from './schema-issues.js';
 import type { ValidateFormOptions } from './options.js';
 import type { RetainedElement, RetainedStep } from './parse-elements.js';
 
@@ -44,21 +46,14 @@ export function stepStructureIssues(
 	steps: readonly RetainedStep[],
 	elementRegistry: ValidateFormOptions['elements'],
 ): FormValidationIssue[] {
-	const issues: FormValidationIssue[] = [];
-	const seen = new Set<string>();
+	const issues: FormValidationIssue[] = repeatedIdentityIssues(
+		steps.map((step, index) => ({ key: step.id, path: ['steps', index, 'id'] })),
+		{ label: 'Step id' },
+	).map(({ path, message, received }) =>
+		codedIssue(schemaIssuePath(path), message, 'forms/duplicate-step-id', { id: received }),
+	);
 	const earlier = new Set<string>();
 	steps.forEach((step, index) => {
-		if (seen.has(step.id)) {
-			issues.push(
-				codedIssue(
-					['steps', index, 'id'],
-					`Step id '${step.id}' is a duplicate: step ids must be unique.`,
-					'forms/duplicate-step-id',
-					{ id: step.id },
-				),
-			);
-		}
-		seen.add(step.id);
 		if (index === 0 && step.constraints?.length) {
 			issues.push(
 				codedIssue(

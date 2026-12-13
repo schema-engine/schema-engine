@@ -4,9 +4,10 @@ import { useFormField, combineHandlers } from '@schema-engine/forms-react/hooks'
 import type { DropZoneFieldProps } from './form-drop-zone.types';
 
 export function FormDropZone({ onChange: propsOnChange, onDropChange, ...config }: DropZoneFieldProps) {
-	const { focusProps, value, error, onChange, fieldProps, required, containerStyles } = useFormField(config, {
-		controlled: true,
-	});
+	const { focusProps, value, error, errorProps, descriptionProps, onChange, fieldProps, required, containerStyles } =
+		useFormField(config, {
+			controlled: true,
+		});
 
 	const { accept, maxSize, minSize, maxFiles, disabled } = config;
 
@@ -25,7 +26,9 @@ export function FormDropZone({ onChange: propsOnChange, onDropChange, ...config 
 			hiddenLabel={!config.label}
 			required={required}
 			description={config.description}
+			descriptionProps={descriptionProps}
 			error={error}
+			errorProps={errorProps}
 			style={containerStyles}
 		>
 			<Dropzone

@@ -92,9 +92,29 @@ export interface CreateFormEngineOptions<
 	 * {@link FormEngine.extend} inherits it.
 	 */
 	csrf?: CsrfPolicy;
+	/**
+	 * What a repeated `$type` in the element, recipe or action list does: `'override'` (the default) lets a later
+	 * registration replace an earlier one, and `'error'` throws a `RegistryError` with code `'duplicate-type'` that
+	 * names it.
+	 *
+	 * @remarks
+	 * Use `'error'` for a catalog where a repeat is always a mistake, such as a closed set of elements that a later
+	 * module may add to but never replace. The default is what `[...defaults, custom]` needs to replace a built-in on
+	 * purpose. It applies to this call only: {@link FormEngine.extend} does not inherit it and takes its own, which
+	 * checks the base registrations followed by the new ones. Validation rules are not checked: they are stored by
+	 * `$type` with the later one winning, whatever the option says.
+	 */
+	duplicates?: 'override' | 'error';
 }
 
-/** Options for {@link FormEngine.extend}; layout theme and default wizard recipe are always inherited from the source engine. */
+/**
+ * Options for {@link FormEngine.extend}; layout theme and default wizard recipe are always inherited from the source engine.
+ *
+ * @remarks
+ * `duplicates` is the exception to inheriting: it applies to this call only. With `'error'`, `extend` throws
+ * `'duplicate-type'` when a new registration repeats a `$type` of the source engine or another new one; without it,
+ * a new registration replaces, whatever the source engine was built with.
+ */
 export type ExtendFormEngineOptions<
 	TElements extends readonly ElementRegistrationConstraint[] = readonly [],
 	TRecipes extends readonly RecipeRegistrationConstraint[] = readonly [],
@@ -126,7 +146,7 @@ export type FormEngineFromOptions<
 /**
  * Create an immutable {@link FormEngine} from declarative registration arrays.
  *
- * Duplicate `$type` values follow last-wins semantics at runtime. For typing,
+ * Duplicate `$type` values follow last-wins semantics at runtime, unless `duplicates: 'error'` asks for an error. For typing,
  * last-wins applies to tuples and inline arrays; open `T[]` values use a union
  * of configs for the same `$type`. Spread shared barrels and append overrides:
  *
@@ -153,5 +173,6 @@ export function createFormEngine<
 		formatIssue: options?.formatIssue,
 		fetch: options?.fetch,
 		csrf: options?.csrf,
+		duplicates: options?.duplicates,
 	}) as unknown as FormEngineFromOptions<TElements, TRecipes, TActions, TLayout>;
 }

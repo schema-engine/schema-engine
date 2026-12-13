@@ -7,6 +7,7 @@ import {
 	RegistryError,
 	createRegistry,
 	exportTreeSchema,
+	safeParseTree,
 	type BaseRegistration,
 	type ExportSchemaContext,
 	type JSONSchemaObject,
@@ -1244,6 +1245,67 @@ describe('exportTreeSchema', () => {
 			expect(() =>
 				new Ajv2020({ strict: true, strictTypes: true, allowUnionTypes: true }).compile(document),
 			).not.toThrow();
+		});
+	});
+
+	describe('Scenario: A field narrowed for one document is narrowed in the export and the parse together', () => {
+		const flow = {
+			$type: 'flow',
+			schema: z.object({ $type: z.literal('flow'), rules: z.array(z.unknown()) }),
+			metadata: { name: 'Flow' },
+			childPaths: [{ keys: ['rules'], accepts: ['answerTest'], list: true as const }],
+		};
+		const answerTest = {
+			$type: 'answerTest',
+			schema: z.object({ $type: z.literal('answerTest'), field: z.string() }),
+			metadata: { name: 'Answer test' },
+		};
+		const base = createRegistry('FlowNode', [flow, answerTest]);
+		const names = ['email', 'age'] as const;
+
+		/** The registry of one document: the library's, with the registration whose field is that document's names. */
+		const forDocument = createRegistry('FlowNode', [
+			...base.all(),
+			{ ...answerTest, schema: z.extend(answerTest.schema, { field: z.enum(names) }) },
+		]);
+		const document = (field: string) => ({
+			$type: 'flow',
+			rules: [
+				{ $type: 'answerTest', field: 'email' },
+				{ $type: 'answerTest', field },
+			],
+		});
+
+		it('keeps the position of the registration it replaces', () => {
+			expect(forDocument.keys()).toEqual(base.keys());
+			expect(forDocument.get('answerTest')).not.toBe(base.get('answerTest'));
+		});
+
+		it('exports the field as the enum of the document', () => {
+			const plain = exportTreeSchema(base, { accepts: ['flow'], resolve: zodResolve });
+			const narrowed = exportTreeSchema(forDocument, { accepts: ['flow'], resolve: zodResolve });
+
+			expect(plain.$defs).toMatchObject({ answerTest: { properties: { field: { type: 'string' } } } });
+			expect(narrowed.$defs).toMatchObject({ answerTest: { properties: { field: { enum: ['email', 'age'] } } } });
+		});
+
+		it('refuses a name outside the set in the parse, at the field path, as the export does', () => {
+			const validate = compileJSONSchema(
+				exportTreeSchema(forDocument, { accepts: ['flow'], resolve: zodResolve }),
+			);
+			const refused = safeParseTree(forDocument, document('nope'), { accepts: ['flow'] });
+
+			expect(refused.success).toBe(false);
+			if (refused.success) return;
+			expect(refused.issues.map(({ path }) => path)).toEqual([['rules', 1, 'field']]);
+			expect(validate(document('nope'))).toBe(false);
+
+			expect(safeParseTree(forDocument, document('age'), { accepts: ['flow'] }).success).toBe(true);
+			expect(validate(document('age'))).toBe(true);
+		});
+
+		it('leaves the registry it was built from as it was', () => {
+			expect(safeParseTree(base, document('nope'), { accepts: ['flow'] }).success).toBe(true);
 		});
 	});
 });

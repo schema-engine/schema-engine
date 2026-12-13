@@ -15,11 +15,12 @@ export function FormSwitch({
 	onFocus: propsOnFocus,
 	...config
 }: SwitchFieldProps) {
-	const { focusProps, value, error, onChange, fieldProps, containerStyles } = useFormField(config, {
-		controlled: true,
-		onFocus: propsOnFocus,
-		onBlur: propsOnBlur,
-	});
+	const { focusProps, value, error, errorProps, descriptionProps, onChange, fieldProps, containerStyles } =
+		useFormField(config, {
+			controlled: true,
+			onFocus: propsOnFocus,
+			onBlur: propsOnBlur,
+		});
 
 	return (
 		<FieldGroupRoot style={containerStyles} {...focusProps}>
@@ -38,7 +39,13 @@ export function FormSwitch({
 						</FieldLabel>
 					)}
 				</FieldInputContainer>
-				<FieldHint error={error} description={config.description} display="alternate" />
+				<FieldHint
+					error={error}
+					errorProps={errorProps}
+					description={config.description}
+					descriptionProps={descriptionProps}
+					display="alternate"
+				/>
 			</FieldContent>
 		</FieldGroupRoot>
 	);

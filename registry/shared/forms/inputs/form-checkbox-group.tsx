@@ -18,14 +18,16 @@ export function FormCheckboxGroup({
 	onFocus: propsOnFocus,
 	...config
 }: CheckboxGroupFieldProps) {
-	const { focusProps, value, error, onChange, fieldProps, required, containerStyles } = useFormField(config, {
-		controlled: true,
-		onFocus: propsOnFocus,
-		onBlur: propsOnBlur,
-	});
+	const { focusProps, value, error, errorProps, descriptionProps, onChange, fieldProps, required, containerStyles } =
+		useFormField(config, {
+			controlled: true,
+			onFocus: propsOnFocus,
+			onBlur: propsOnBlur,
+		});
 
 	const selectedValues = Array.isArray(value) ? value : [];
 	const isHorizontal = config.orientation === 'horizontal';
+	const labelId = config.label ? `${config.id}-label` : undefined;
 
 	const handleChange = (itemValue: string | number, checked: boolean) => {
 		const newValues = checked ? [...selectedValues, itemValue] : selectedValues.filter((v) => v !== itemValue);
@@ -35,13 +37,15 @@ export function FormCheckboxGroup({
 	return (
 		<FieldGroupRoot style={containerStyles} {...focusProps}>
 			{config.label && (
-				<FieldLabel htmlFor={config.id} required={required} error={error} className="mb-4">
+				<FieldLabel id={labelId} required={required} error={error} className="mb-4">
 					{config.label}
 				</FieldLabel>
 			)}
 			<FieldContent>
 				<div
 					{...mergeControlProps({ id: config.id }, config.htmlAttributes)}
+					aria-describedby={fieldProps['aria-describedby']}
+					aria-labelledby={labelId}
 					className={isHorizontal ? 'flex flex-wrap gap-4' : 'space-y-3'}
 					role="group"
 				>
@@ -61,6 +65,7 @@ export function FormCheckboxGroup({
 									disabled={fieldProps.disabled || option.disabled}
 									readOnly={fieldProps.readOnly}
 									aria-readonly={fieldProps['aria-readonly']}
+									aria-invalid={fieldProps['aria-invalid']}
 									autoFocus={config.autoFocus}
 									aria-describedby={descriptionId}
 								/>
@@ -74,7 +79,13 @@ export function FormCheckboxGroup({
 						);
 					})}
 				</div>
-				<FieldHint error={error} description={config.description} display="alternate" />
+				<FieldHint
+					error={error}
+					errorProps={errorProps}
+					description={config.description}
+					descriptionProps={descriptionProps}
+					display="alternate"
+				/>
 			</FieldContent>
 		</FieldGroupRoot>
 	);

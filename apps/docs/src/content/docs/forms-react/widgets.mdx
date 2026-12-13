@@ -19,6 +19,8 @@ A widget is the React component a registration renders for one field. It binds t
 
 **Controlled is for a component with no native element to read**: a Radix, Base UI or react-aria checkbox, select or slider, a date picker, a phone input, a drop zone. It takes `value` and `onChange(value)`, and `focusProps` goes on the element around the component. `fieldProps` keeps its `ref`, which focuses the control and reports the browser's verdict when it lands on a native element. A component with no focusable root, such as a date picker of segments or a slider whose thumb takes focus, puts `ref` on its root and passes a `focus` option, `useFormField(config, { controlled: true, focus: (root) => root.querySelector<HTMLElement>('[role=spinbutton]')?.focus() })`, which the form calls with the root instead of focusing it whenever it moves focus into the field (`setFocus`, a failed submit or step, a new row).
 
+**The control's `aria-describedby` names the field's description and its error**: the id of `descriptionProps` while the config has a `description`, the id of `errorProps` while there is an error (each is `null` otherwise). Spread each on the element that shows its text, `{descriptionProps && <p {...descriptionProps}>{config.description}</p>}` beside `{errorProps && <p {...errorProps}>{error}</p>}`, so every id the control names exists. A widget that shows the error in place of the description keeps the description in the document with `hidden`, which still describes the control.
+
 Both modes are in this file: a text field that is uncontrolled, a rating that is controlled and a submit button.
 
 ```tsx title="react-widgets.react.tsx"

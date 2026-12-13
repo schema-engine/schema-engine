@@ -1,5 +1,5 @@
 import { contactFormConfig } from '@/lib/form-configs/homepage-contact';
-import { highlightToHtml } from '@/lib/pierre-highlight';
+import { highlightToHtml } from '@ecopages/docs-kit/highlight';
 import { stringifyYaml } from '@schema-engine/registry/yaml';
 
 export { contactFormConfig };

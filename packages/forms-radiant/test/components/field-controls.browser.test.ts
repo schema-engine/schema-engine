@@ -159,7 +159,10 @@ test('a field observes only the name attribute of its control and leaves every c
 		const otpHost = host.querySelector('se-input-otp')!;
 		expect(otpHost.hasAttribute('id')).toBe(false);
 		expect(otpHost.hasAttribute('aria-labelledby')).toBe(false);
-		expect(group()?.id).toBe(host.querySelector('se-field label')?.getAttribute('for'));
+		expect(host.querySelector('se-input-otp input')?.id).toBe(
+			host.querySelector('se-field label')?.getAttribute('for'),
+		);
+		expect(group()?.hasAttribute('id')).toBe(false);
 	} finally {
 		window.MutationObserver = NativeObserver;
 	}

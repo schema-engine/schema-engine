@@ -51,8 +51,8 @@ describe('styling docs pages', () => {
 
 	test('the llms exports carry the new pages', async () => {
 		const index = await (await fetch(`${baseUrl}/llms.txt`)).text();
-		expect(index).toContain('/docs-llm/examples/theming.md');
-		const markdown = await (await fetch(`${baseUrl}/docs-llm/examples/theming.md`)).text();
+		expect(index).toContain('/docs/examples/theming.md');
+		const markdown = await (await fetch(`${baseUrl}/docs/examples/theming.md`)).text();
 		expect(markdown).toContain('Two `half` fields share a row');
 	});
 

@@ -48,7 +48,7 @@ An action entry is one object in a workflow, validated against the schema of the
 
 | Field      | Meaning                                                                                                 |
 | ---------- | ------------------------------------------------------------------------------------------------------- |
-| `id`       | Identifies this entry. Results carry it as `actionId`                                                   |
+| `id`       | Identifies this entry, unique within the list that is dispatched. Results carry it as `actionId`        |
 | `$type`    | The registered action to run                                                                            |
 | `enabled`  | `false` skips the entry. Omitted or `true` runs it                                                      |
 | `triggers` | The triggers this entry answers. Omitted, the parsed entry carries the registration's `defaultTriggers` |

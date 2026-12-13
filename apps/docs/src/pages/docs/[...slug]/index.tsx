@@ -1,13 +1,10 @@
-import { eco, mergePageDependencies } from '@ecopages/core';
-import type { JsxRenderable } from '@ecopages/jsx';
-import { entries, getEntryBySegments } from 'ecopages:content/docs';
-import { getComponent, getEntryDependencies } from 'ecopages:content/docs/server';
-import type { Entry } from 'ecopages:content/docs';
-import { CopyForLlm } from '@/components/copy-for-llm';
-import { DocsBreadcrumb } from '@/components/docs-breadcrumb';
-import { DOCS_ROOT } from '@/content/docs';
-import { getDocsLlmUrl } from '@/lib/docs/docs-llm-url';
-import { DocsLayout } from '@/layouts/docs-layout';
+import { eco } from '@ecopages/core';
+import type { DocsEntry } from '@ecopages/docs-kit/config';
+import { docsPage } from '@ecopages/docs-kit/page';
+import * as content from 'ecopages:content/docs';
+import * as server from 'ecopages:content/docs/server';
+import { docs } from '@/docs.config';
+import { siteLayout } from '@/layouts/site-layout';
 import { ReactFormDemoEmbed } from '@/components/react-form-demo/react-form-demo-embed';
 import { ReactFormPreview } from '@/components/react-form-demo/react-form-preview.react';
 
@@ -35,75 +32,27 @@ async function loadShadcnDemoEmbed() {
 }
 
 /**
- * @remarks
- * MDX entries only contribute their own module identity to
- * `getEntryDependencies`. Embedded React islands (`EcoEmbed` of
- * `ReactFormPreview`) must be merged explicitly or the page browser graph
- * ships SSR markup without hydration chunks.
+ * The React islands a demo page embeds through `EcoEmbed`, which its compiled MDX does not list, so its browser graph
+ * would otherwise ship the server markup without the hydration chunks.
  */
-async function resolveDocsEntryDependencies(slug: string) {
-	const entryDependencies = await getEntryDependencies(slug);
+async function reactDemoDependencies({ slug }: DocsEntry) {
 	const page = REACT_DEMO_PAGES[slug];
-	if (!page && !REACT_DEMO_SECTIONS.some((section) => slug.startsWith(section))) {
-		return entryDependencies;
-	}
-	return mergePageDependencies(entryDependencies, {
+	if (!page && !REACT_DEMO_SECTIONS.some((section) => slug.startsWith(section))) return undefined;
+	return {
 		components: [ReactFormDemoEmbed, ReactFormPreview, ...(page?.shadcn ? [await loadShadcnDemoEmbed()] : [])],
-	});
+	};
 }
 
 /**
  * @remarks
- * Returns `undefined` for an empty slug so the layout renders no pagination
- * instead of matching a `/docs/` href that no nav item has.
+ * The table of contents leaves out the headings of the live form demos: every engine form root carries
+ * `data-se-theme`, and listing a heading inside one would also make `RuiToc` give it an `id` at runtime, before React
+ * hydrates the island, so the server-rendered heading would mismatch in dev.
  */
-function docsHref(slug: string | string[] | undefined): string | undefined {
-	const segments = [slug ?? []].flat().filter(Boolean);
-	return segments.length > 0 ? `${DOCS_ROOT}/${segments.join('/')}` : undefined;
-}
-
-export default eco.page<{ entry: Entry }, JsxRenderable>({
-	layout: {
-		component: DocsLayout,
-		props: ({ params }) => ({ currentHref: docsHref(params?.slug) }),
-	},
-	/**
-	 * @remarks MDX entry assets still flow through `getEntryDependencies`; the
-	 * page's own components are picked up from the static imports above.
-	 */
-	dependencies: async ({ props }) => resolveDocsEntryDependencies(props.entry.slug),
-	paths: async () =>
-		entries.map((post) => ({
-			params: {
-				slug: post.segments,
-			},
-		})),
-	props: async ({ params }) => {
-		const segments = Array.isArray(params.slug) ? params.slug : [params.slug];
-		const entry = getEntryBySegments(segments);
-
-		return {
-			entry,
-		};
-	},
-	metadata: ({ props: { entry } }) => ({
-		title: `Docs | ${entry.title}`,
-		description: entry.description,
-		url: `${DOCS_ROOT}/${entry.segments.join('/')}`,
+export default eco.page(
+	docsPage(docs, content, server, {
+		layout: { ...siteLayout, toc: { exclude: '[data-se-theme]' } },
+		title: (entry) => `Docs | ${entry.title}`,
+		dependencies: reactDemoDependencies,
 	}),
-	render: async ({ entry }) => {
-		const Content = await getComponent(entry.slug);
-
-		return (
-			<section class="docs-page">
-				<div class="docs-bar unstyled">
-					<DocsBreadcrumb entry={entry} />
-					<CopyForLlm
-						llmUrl={getDocsLlmUrl(entry.segments[0]!, entry.segments[entry.segments.length - 1]!)}
-					/>
-				</div>
-				<Content />
-			</section>
-		);
-	},
-});
+);

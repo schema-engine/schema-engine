@@ -12,7 +12,7 @@ import * as z from 'zod/mini';
 import * as reactJsxRuntime from 'react/jsx-runtime';
 import * as reactPrimitives from '@schema-engine/forms-react/primitives';
 import { BaseFieldSchema } from '@schema-engine/forms';
-import { slugifyHeadingText } from '../src/mdx/rehype-heading-ids';
+import { slugifyHeadingText } from '@ecopages/docs-kit/mdx';
 import { anyValue } from './any-value';
 import { codeBlocks, docsRoot, readPage, run, titledRunner, tsBlock, typecheck } from './snippet-harness';
 

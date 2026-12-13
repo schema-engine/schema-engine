@@ -3,7 +3,7 @@ import type { JsxRenderable } from '@ecopages/jsx';
 import { unsafeHtml } from '@ecopages/jsx/jsx-runtime';
 import type { FormConfig } from '@schema-engine/forms';
 import { formConfigToCode } from '@/lib/form-config-code';
-import { highlightToHtml } from '@/lib/pierre-highlight';
+import { highlightToHtml } from '@ecopages/docs-kit/highlight';
 
 /**
  * Renders a form configuration snippet from the same object the live demo
