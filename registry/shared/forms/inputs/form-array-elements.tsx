@@ -133,12 +133,14 @@ function ArrayActions({ canAdd, disabled, addButtonText, onAdd }: ArrayActionsPr
  * Field paths and instance ids are composed at render time.
  *
  * @remarks A disabled array disables its add and remove buttons; its rows are disabled by the renderer. Its label
- * names the group of rows through `aria-labelledby` and has no `for`, since no one control stands for the array.
+ * names the group of rows through `aria-labelledby` and has no `for`, since no one control stands for the array. The
+ * group's `aria-describedby` names the array's description and error. The group carries no `aria-invalid`: its role
+ * takes none, and its rows are fields of their own, valid while the array's count is not.
  */
 export function FormArrayElements(config: ArrayElementsProps) {
 	const { fields, append, remove } = useFieldArray(config.name);
 
-	const { error, containerStyles } = useFormField(config);
+	const { error, errorProps, descriptionProps, fieldProps, containerStyles } = useFormField(config);
 
 	const scalar = usesScalarArrayItem(config, config.elements);
 
@@ -167,7 +169,12 @@ export function FormArrayElements(config: ArrayElementsProps) {
 				{config.label || config.name}
 			</FieldLabel>
 			<FieldContent>
-				<div role="group" aria-labelledby={labelId} className="space-y-4">
+				<div
+					role="group"
+					aria-labelledby={labelId}
+					aria-describedby={fieldProps['aria-describedby']}
+					className="space-y-4"
+				>
 					<ArrayItemsList
 						fields={fields}
 						config={config}
@@ -181,7 +188,12 @@ export function FormArrayElements(config: ArrayElementsProps) {
 
 					<ArrayActions canAdd={canAdd} disabled={disabled} addButtonText={addButtonText} onAdd={handleAdd} />
 				</div>
-				<FieldHint error={error} description={config.description} />
+				<FieldHint
+					error={error}
+					errorProps={errorProps}
+					description={config.description}
+					descriptionProps={descriptionProps}
+				/>
 			</FieldContent>
 		</FieldGroupRoot>
 	);

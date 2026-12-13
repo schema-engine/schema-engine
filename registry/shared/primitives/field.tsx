@@ -186,6 +186,12 @@ export function FieldContent({ className, ...props }: FieldContentProps) {
 interface FieldGroupProps {
 	label: string;
 	htmlFor?: string;
+	/**
+	 * The label's `id`, for a control that is named through `aria-labelledby` and not through the label's `for`.
+	 *
+	 * @remarks A React Aria `Select` names its trigger from its value, which hides the label's `for`, so it takes this id as its `aria-labelledby`.
+	 */
+	labelId?: string;
 	hiddenLabel?: boolean;
 	required?: boolean;
 	description?: string;
@@ -206,6 +212,7 @@ interface FieldGroupProps {
 export function FieldGroup({
 	label,
 	htmlFor,
+	labelId,
 	hiddenLabel = false,
 	required = false,
 	description,
@@ -225,6 +232,7 @@ export function FieldGroup({
 	return (
 		<FieldGroupRoot className={className} style={style} hasError={hasError} {...focusProps}>
 			<FieldLabel
+				id={labelId}
 				htmlFor={htmlFor}
 				hiddenLabel={hiddenLabel}
 				required={required}

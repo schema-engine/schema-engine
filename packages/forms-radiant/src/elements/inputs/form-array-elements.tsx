@@ -126,8 +126,7 @@ interface ArrayContentProps {
 /**
  * @remarks
  * The error region is a controlled `RuiFieldError`: no `rui-field` wraps the array to fill it, so the
- * array passes its message as `error`. Its `id` is what the owning fieldset's `aria-describedby` points
- * at while the array has an error.
+ * array passes its message as `error`.
  *
  * A disabled array, authored or by a constraint, renders its rows and its add
  * and remove buttons disabled, and its rows get the required marker as a
@@ -135,6 +134,22 @@ interface ArrayContentProps {
  */
 function arrayErrorId(config: ArrayElementsProps): string {
 	return `${config.instanceId ?? config.id ?? config.name}-error`;
+}
+
+function arrayDescriptionId(config: ArrayElementsProps): string {
+	return `${config.instanceId ?? config.id ?? config.name}-description`;
+}
+
+/**
+ * The owning fieldset's `aria-describedby`: the description while the config has one, then the error while there is
+ * one, in the order `rui-field` names them for every other element.
+ */
+function arrayDescribedBy(config: ArrayElementsProps, fieldError: string | undefined): string | undefined {
+	const ids = [
+		...(config.description ? [arrayDescriptionId(config)] : []),
+		...(fieldError ? [arrayErrorId(config)] : []),
+	];
+	return ids.length ? ids.join(' ') : undefined;
 }
 
 function renderArrayContent({ config, rows, initialValues, renderValues, fieldError }: ArrayContentProps) {
@@ -266,13 +281,15 @@ export class SeFormArray extends RadiantElement {
 
 	/**
 	 * @remarks
-	 * The fieldset is rendered by `FormArrayElements`, outside this host's view, so its
-	 * `aria-describedby` is written here, only while the error region has text.
+	 * The fieldset is rendered by `FormArrayElements`, outside this host's view, so its `aria-describedby` is
+	 * written here, its one owner, on connect and on every container change: the error is named only while the
+	 * error region has text.
 	 */
 	private describeGroup(): void {
 		const group = this.parentElement;
 		if (!group?.matches('fieldset') || !this.config) return;
-		if (this.fieldError) group.setAttribute('aria-describedby', arrayErrorId(this.config));
+		const describedBy = arrayDescribedBy(this.config, this.fieldError);
+		if (describedBy) group.setAttribute('aria-describedby', describedBy);
 		else group.removeAttribute('aria-describedby');
 	}
 
@@ -367,6 +384,7 @@ export class SeFormArray extends RadiantElement {
 
 	protected override onConnected(): void {
 		this.engine ??= resolveFormEngine(this);
+		this.describeGroup();
 		this.setRows(this.ids);
 	}
 
@@ -475,7 +493,11 @@ export function FormArrayElements(config: ArrayElementsProps) {
 					<RequiredMarker required={isFieldRequired(fieldConfig.rules) || isRenderedRequired(fieldConfig)} />
 				</legend>
 			) : null}
-			{fieldConfig.description ? <p class="se-form-array-field__description">{fieldConfig.description}</p> : null}
+			{fieldConfig.description ? (
+				<p id={arrayDescriptionId(fieldConfig)} class="se-form-array-field__description">
+					{fieldConfig.description}
+				</p>
+			) : null}
 			<SeFormArray config={arrayConfig}>{children}</SeFormArray>
 		</fieldset>
 	);

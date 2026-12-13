@@ -3,9 +3,11 @@ import { describe, expect, test, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { createFormEngine, defineInput } from '@schema-engine/forms';
 import {
+	ArrayElementContract,
 	CheckboxElementContract,
 	CheckboxGroupElementContract,
 	ComboboxElementContract,
+	InputElementContract,
 	NumberElementContract,
 	RadioElementContract,
 	SelectElementContract,
@@ -24,6 +26,8 @@ import { FormSelect } from '../../../../registry/aria/overlays/forms/inputs/form
 import { FormSlider } from '../../../../registry/aria/overlays/forms/inputs/form-slider';
 import { FormSwitch } from '../../../../registry/aria/overlays/forms/inputs/form-switch';
 import { FormNumber } from '@/components/schema-engine/forms/inputs/form-number';
+import { FormArrayElements } from '@/components/schema-engine/forms/inputs/form-array-elements';
+import { FormInput } from '@/components/schema-engine/forms/inputs/form-input';
 
 /**
  * The shadcn React Aria `ui` components the aria overlays bind to, as thin wrappers of `react-aria-components`, and the port's number field.
@@ -75,6 +79,8 @@ vi.mock(
 
 const engine = createFormEngine({
 	elements: [
+		defineInput({ ...ArrayElementContract, render: FormArrayElements }),
+		defineInput({ ...InputElementContract, render: FormInput }),
 		defineInput({ ...CheckboxElementContract, render: FormCheckbox }),
 		defineInput({ ...CheckboxGroupElementContract, render: FormCheckboxGroup }),
 		defineInput({ ...ComboboxElementContract, render: FormCombobox }),
@@ -102,7 +108,8 @@ const mount: MountFocusForm = async (config) => {
 };
 
 describeFieldDescription('Forms React, React Aria port', mount, {
-	only: ['checkbox', 'checkbox-group', 'combobox', 'number', 'radio', 'select', 'slider', 'switch'],
+	controlRoles: { select: 'button' },
+	only: ['array', 'checkbox', 'checkbox-group', 'combobox', 'number', 'radio', 'select', 'slider', 'switch'],
 	invalidByLibrary: {
 		select: 'a Select marks its root data-invalid, and its trigger Button passes no aria-invalid (react-aria useButton, filterDOMProps)',
 		slider: 'a Slider has no invalid state (no isInvalid on Slider; isInvalid on SliderThumb is deprecated in react-aria useSliderThumb)',
@@ -138,6 +145,35 @@ describe('Forms React, React Aria port: a select with an error is invalid in Rea
 			await expect.poll(() => select()?.hasAttribute('data-invalid')).toBe(true);
 		} finally {
 			cleanup();
+		}
+	});
+});
+
+describe('Forms React, React Aria port: a select and a slider are labelled for React Aria', () => {
+	test.each([
+		[
+			'select',
+			{
+				$type: 'select',
+				id: 'fruit',
+				name: 'fruit',
+				label: 'Fruit',
+				options: [{ value: 'apple', label: 'Apple' }],
+			},
+		],
+		['slider', { $type: 'slider', id: 'level', name: 'level', label: 'Level', min: 0, max: 10 }],
+	])('a %s given a label makes React Aria log no missing-label warning', async (_name, element) => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const { cleanup } = await mount({
+			id: 'rac-label',
+			steps: [{ id: 'main', title: 'Main', elements: [element] }],
+		});
+		try {
+			await expect.poll(() => document.body.textContent).toContain(element.label);
+			expect(warn.mock.calls.flat().filter((message) => String(message).includes('visible label'))).toEqual([]);
+		} finally {
+			cleanup();
+			warn.mockRestore();
 		}
 	});
 });

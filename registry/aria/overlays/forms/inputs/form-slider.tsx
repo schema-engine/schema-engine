@@ -34,6 +34,7 @@ export function FormSlider({
 			<div className="flex items-center gap-4">
 				<Slider
 					id={config.id}
+					aria-label={config.label || config.name}
 					aria-describedby={fieldProps['aria-describedby']}
 					minValue={config.min || 0}
 					maxValue={config.max || 100}
