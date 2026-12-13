@@ -15,7 +15,7 @@ import '@/styles/hosts.css';
 const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
 
 const radiantLabelForDiv =
-	"Radiant UI's field points the label's for at the control host, a div that no label labels, so a press on the label focuses nothing";
+	"Radiant UI's field points the label's for at the control host, a div that no label labels (ecopages/radiant#887; the entry goes when forms-radiant takes that release)";
 
 /** Radiant has no date, date range or phone input element. */
 describeFieldDescription(
