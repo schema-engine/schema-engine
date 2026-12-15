@@ -25,6 +25,8 @@ import {
 	FormField,
 	formInstanceContext,
 	mergeFieldGridHost,
+	fieldRequired,
+	RequiredMarker,
 } from '@schema-engine/forms-radiant/primitives';
 import type {
 	ChildGridProps,
@@ -57,6 +59,8 @@ export const values = [
 	FormField,
 	formInstanceContext,
 	mergeFieldGridHost,
+	fieldRequired,
+	RequiredMarker,
 	InputElementRegistration,
 	FormDebugger,
 	FormDebuggerElement,
