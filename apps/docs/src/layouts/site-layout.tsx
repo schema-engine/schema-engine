@@ -3,7 +3,7 @@ import type { DocsCrumb } from '@ecopages/docs-kit/components';
 import type { DocsPageLayoutOptions } from '@ecopages/docs-kit/page';
 import { RuiChip } from '@ecopages/radiant-ui/chip';
 import { Logo } from '@/components/logo/logo';
-import { schemaEngineVersion } from '@/lib/schema-engine-version';
+import { schemaEngineVersion } from '@/generated/schema-engine-version';
 
 /** The Schema Engine version beside the header's brand, from wide screens up. */
 export const VersionChip = (): JsxRenderable => (

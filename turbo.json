@@ -58,6 +58,7 @@
 				"$TURBO_DEFAULT$",
 				"$TURBO_ROOT$/registry.json",
 				"$TURBO_ROOT$/registry/**",
+				"$TURBO_ROOT$/packages/forms/package.json",
 				"$TURBO_ROOT$/packages/forms-react/.storybook/ui/**"
 			]
 		},
