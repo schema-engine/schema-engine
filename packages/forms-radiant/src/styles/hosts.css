@@ -34,6 +34,10 @@
 		display: block;
 	}
 
+	[data-se-control-root] {
+		display: contents;
+	}
+
 	.se-form-constraint[hidden],
 	se-form-step[hidden],
 	se-constraint[hidden] {

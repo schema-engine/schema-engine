@@ -1,4 +1,5 @@
 import { onUpdated, prop, RadiantElement } from '@ecopages/radiant';
+import type { JsxRenderable } from '@ecopages/jsx';
 import { createEventListenerController } from '@ecopages/radiant-ui/controllers';
 import { announceControlConnect, registerFieldControl, type FieldControlAdapter } from '@ecopages/radiant-ui/form';
 import { emitControlChange, emitControlCommit } from './field-control.js';
@@ -59,6 +60,21 @@ export abstract class ControlHost<TValue, THeld = unknown> extends RadiantElemen
 
 	/** The declared value for what the control holds. */
 	protected abstract fromControl(held: unknown): TValue;
+
+	/** The Radiant UI control, holding the declared value as {@link toControl} maps it. */
+	protected abstract renderControl(): JsxRenderable;
+
+	/**
+	 * The control inside a plain element, `display: contents` in the renderer's stylesheet.
+	 *
+	 * @remarks
+	 * `@ecopages/jsx` renders, rather than hydrates, a view whose root is a custom element that takes its children as
+	 * a value, which every Radiant UI control does. With the control as the root, a host upgrading over server markup
+	 * replaced the control the server printed; under a plain root it adopts it.
+	 */
+	override render(): JsxRenderable {
+		return <div data-se-control-root="">{this.renderControl()}</div>;
+	}
 
 	constructor() {
 		super();

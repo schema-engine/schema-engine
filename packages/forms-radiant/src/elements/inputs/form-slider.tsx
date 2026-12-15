@@ -49,7 +49,7 @@ export class SeSlider extends ControlHost<number | undefined, number[]> {
 		return typeof thumb === 'number' ? thumb : undefined;
 	}
 
-	override render(): JsxRenderable {
+	protected override renderControl(): JsxRenderable {
 		return (
 			<RuiSlider
 				name={this.name}

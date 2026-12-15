@@ -46,7 +46,7 @@ export class SeRadioGroup extends ChoiceHost<string> {
 		return key === undefined ? '' : choiceValueOf(this.options, key);
 	}
 
-	override render(): JsxRenderable {
+	protected override renderControl(): JsxRenderable {
 		return (
 			<RuiRadioGroup
 				name={this.name}
