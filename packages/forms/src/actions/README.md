@@ -138,7 +138,7 @@ The submit action accepts `endpoint`, `method` (`POST`, `PUT`, or `PATCH`),
 optional `successMessage`, `errorMessage`, `redirectUrl`, and `triggers`.
 Submission data is sent as `FormData` in the form's one wire format, `formDataEntries`, the one the Forms Radiant
 native post sends. It cannot carry `null` or an empty list or object, so such a cleared value reaches the server as a
-missing name, like an untouched one. The body also carries the context's `metadata` as `__metadata.stepStartTime` (when the
+missing name, like an untouched one. A server reads a native post back with `formDataValues(engine, config, formData)`, its inverse. The body also carries the context's `metadata` as `__metadata.stepStartTime` (when the
 current step became current), `__metadata.stepTime` (milliseconds on that step), `__metadata.totalFormTime` and
 `__metadata.userInteractions`: names starting with `__` are the engine's, so no field
 takes them. On a 2xx response, `onSuccess` and the result's `data` get the parsed body when its

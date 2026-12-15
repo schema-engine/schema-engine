@@ -82,6 +82,13 @@ export {
 } from './lib/field-scope.js';
 export type { FieldOverlay, FieldScope } from './lib/field-scope.js';
 export { formDataEntries } from './lib/form-data-entries.js';
+export { formDataValues } from './lib/form-data-values.js';
+export type {
+	FormDataExpected,
+	FormDataIssue,
+	FormDataValuesResult,
+	FormDataValuesSource,
+} from './lib/form-data-values.js';
 export type { FormFetch } from './lib/form-fetch.js';
 export { gridTrackItems } from './lib/grid-track-items.js';
 export { DEFAULT_WIZARD_RECIPE, assertFormEngine, getRenderableSteps, isOnePage, stepGrid } from './lib/form-view.js';

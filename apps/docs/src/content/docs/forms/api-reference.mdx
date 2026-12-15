@@ -368,6 +368,8 @@ and adds `jsonSchema` (built with that library's converter) is exported exactly.
 
 `FormValidationFailure`, which `container.validate()` rejects with when a rule cannot run, is exported by `@schema-engine/forms` itself.
 
+`formDataEntries(values)`, the form's `FormData` wire format, and its inverse `formDataValues(engine, config, formData)`, which decodes a native post into the values the form declares ([Read a native post](/docs/forms/engine#read-a-native-post)), are exported by `@schema-engine/forms`.
+
 `createFormRuntime`, which a renderer calls for each form it draws, is also exported by `@schema-engine/forms`. An app does not call it: the [Form runtime](/docs/renderer-authors/runtime) page of the Renderer authors section describes it.
 
 ## RecipeRegistration
