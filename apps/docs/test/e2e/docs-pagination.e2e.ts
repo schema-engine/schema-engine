@@ -2,7 +2,7 @@ import { expect, inject, test } from 'vitest';
 import { chromium } from 'playwright';
 
 const baseUrl = inject('docsBaseUrl');
-const pagePath = '/docs/forms-react/layouts';
+const pagePath = '/docs/forms-react/layouts/';
 
 test('pagination links are in the server HTML and follow client navigation', async () => {
 	const html = await (await fetch(`${baseUrl}${pagePath}`)).text();

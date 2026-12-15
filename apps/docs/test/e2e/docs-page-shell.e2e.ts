@@ -2,12 +2,12 @@ import { expect, inject, test } from 'vitest';
 import { chromium } from 'playwright';
 
 const baseUrl = inject('docsBaseUrl');
-const pagePath = '/docs/forms/engine';
+const pagePath = '/docs/forms/engine/';
 
 test('built docs HTML carries SEO links, heading ids and copy buttons', async () => {
 	const html = await (await fetch(`${baseUrl}${pagePath}`)).text();
 
-	expect(html).toMatch(/<link rel="canonical" href="https?:\/\/[^"]+\/docs\/forms\/engine">/);
+	expect(html).toMatch(/<link rel="canonical" href="https?:\/\/[^"]+\/docs\/forms\/engine\/">/);
 	expect(html).toContain('rel="alternate" type="text/markdown"');
 	expect(html).toMatch(
 		/<link rel="alternate" type="text\/markdown" href="https?:\/\/[^"]+\/docs\/forms\/engine\.md">/,
@@ -20,7 +20,7 @@ test('built docs HTML carries SEO links, heading ids and copy buttons', async ()
 test('sitemap lists docs pages and the llms index', async () => {
 	const sitemap = await (await fetch(`${baseUrl}/sitemap.xml`)).text();
 
-	expect(sitemap).toContain('/docs/forms/engine');
+	expect(sitemap).toContain('/docs/forms/engine/');
 	expect(sitemap).toContain('/llms.txt');
 });
 

@@ -7,7 +7,7 @@ dist
 src/skills
 src/components/ui
 
-# copied from registry/ before dev/build
+# copied from registry/ and written from the package version before dev/build
 src/generated
 dist-dev-smoke
 .eco-dev-smoke
