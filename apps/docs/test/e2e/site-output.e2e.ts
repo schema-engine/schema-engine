@@ -1,10 +1,10 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { SITE_GITHUB } from '../src/docs.config';
-import { CONTACT_EMAIL, DEFAULT_SITE_ORIGIN } from '../src/lib/docs/site-meta';
+import { SITE_GITHUB } from '../../src/docs.config';
+import { CONTACT_EMAIL, DEFAULT_SITE_ORIGIN } from '../../src/lib/docs/site-meta';
 
-const client = join(import.meta.dirname, '..', 'dist', 'client');
+const client = join(import.meta.dirname, '../..', 'dist', 'client');
 
 const read = (file: string): string => readFileSync(join(client, file), 'utf8');
 
@@ -23,13 +23,14 @@ function visibleText(html: string): string {
 }
 
 /**
- * Checks the files of a built site, so it runs against `dist/client` and is skipped when no build exists.
+ * Checks the files of a built site: the pages, sitemap and JSON-LD under `dist/client`.
  *
  * @remarks
- * The expected origin is the default one, so a build with `ECOPAGES_BASE_URL` set fails these checks. Run `pnpm build`
- * first.
+ * It runs in the e2e project, after the build: the project's global setup starts a preview that builds the site
+ * first, so a missing build fails these checks instead of skipping them. The expected origin is the default one, so a
+ * build with `ECOPAGES_BASE_URL` set fails.
  */
-describe.skipIf(!existsSync(join(client, 'index.html')))('built site', () => {
+describe('built site', () => {
 	describe.each(['about', 'contact', 'privacy'])('/%s/', (name) => {
 		const html = () => read(`${name}/index.html`);
 

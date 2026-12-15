@@ -1,5 +1,5 @@
 import { eco } from '@ecopages/core';
-import { SITE_GITHUB } from '@/docs.config';
+import { docs, SITE_GITHUB } from '@/docs.config';
 import { trustPage } from '@/components/trust-page/trust-page';
 
 export default eco.page(
@@ -18,13 +18,14 @@ export default eco.page(
 				</p>
 				<p>
 					It is open source, created and maintained by Andrea Zanenghi, and developed in public in the{' '}
-					<a href={SITE_GITHUB}>Schema Engine organization</a> on GitHub. The packages (forms, forms-react,
+					<a href={SITE_GITHUB}>Schema Engine repository</a> on GitHub. The packages (forms, forms-react,
 					actions and registry) are published to npm.
 				</p>
 				<p>
 					This site is the Schema Engine documentation. It is built with Ecopages and its docs kit, and each
-					page is also available as Markdown through <a href="/llms.txt">/llms.txt</a>. Schema Engine is a
-					software project: nothing on this site is for sale.
+					page is also available as Markdown through{' '}
+					<a href={docs.urls.href(docs.urls.llmsTxt())}>/llms.txt</a>. Schema Engine is a software project:
+					nothing on this site is for sale.
 				</p>
 			</>
 		),
