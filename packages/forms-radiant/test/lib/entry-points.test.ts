@@ -64,6 +64,8 @@ describe('the renderer entry layout', () => {
 				'FieldGroup',
 				'FieldGroupConfig',
 				'FieldGroupProps',
+				'RequiredMarker',
+				'fieldRequired',
 				'FormField',
 				'FormFieldElement',
 				'FormMeta',
