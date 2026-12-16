@@ -1,7 +1,6 @@
 import { defineDocs } from '@ecopages/docs-kit/config';
 import { docsExtraFrontmatterSchema } from './content/docs';
 import { SKILL_FOLDER } from './lib/docs/agent-skill';
-import { CONTACT_EMAIL } from './lib/docs/site-meta';
 import {
 	actionsIcon,
 	examplesIcon,
@@ -17,7 +16,7 @@ import {
 /** The repository, linked from the header and the homepage JSON-LD. */
 export const SITE_GITHUB = 'https://github.com/schema-engine/schema-engine';
 
-/** Where bugs, documentation errors and feature requests go. */
+/** Where bugs, documentation errors, feature requests and questions go. */
 export const SITE_ISSUES = `${SITE_GITHUB}/issues`;
 
 const APPLE_TOUCH_ICON = '/favicon/apple-touch-icon.png';
@@ -44,7 +43,6 @@ export const docs = defineDocs({
 			name: 'Schema Engine',
 			url: '/',
 			logo: APPLE_TOUCH_ICON,
-			email: CONTACT_EMAIL,
 			sameAs: [SITE_GITHUB],
 		},
 		trust: { about: '/about', contact: '/contact', privacy: '/privacy' },

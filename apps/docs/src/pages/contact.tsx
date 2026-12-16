@@ -1,6 +1,5 @@
 import { eco } from '@ecopages/core';
 import { SITE_ISSUES } from '@/docs.config';
-import { CONTACT_EMAIL } from '@/lib/docs/site-meta';
 import { trustPage } from '@/components/trust-page/trust-page';
 
 export default eco.page(
@@ -8,7 +7,7 @@ export default eco.page(
 		name: 'contact',
 		title: 'Contact',
 		description:
-			'How to reach the Schema Engine maintainer: GitHub issues for bugs and documentation errors, email for the rest.',
+			'How to reach the Schema Engine maintainer: GitHub issues for bugs, documentation errors and questions.',
 		body: () => (
 			<>
 				<h1>Contact</h1>
@@ -24,13 +23,12 @@ export default eco.page(
 						are reading.
 					</li>
 					<li>
-						<strong>Security reports:</strong> do not open a public issue. Email{' '}
-						<a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a> with the affected package and version
-						and the steps to reproduce.
+						<strong>Security reports:</strong> do not put the details in a public issue. Open one that only
+						asks for a private channel, and the maintainer will arrange how to send them.
 					</li>
 					<li>
-						<strong>Anything else:</strong> email <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
-						This is a small open-source project, so replies can take a few days.
+						<strong>Anything else:</strong> open an issue too. This is a small open-source project, so
+						replies can take a few days.
 					</li>
 				</ul>
 			</>

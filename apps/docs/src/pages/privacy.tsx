@@ -1,5 +1,5 @@
 import { eco } from '@ecopages/core';
-import { CONTACT_EMAIL } from '@/lib/docs/site-meta';
+import { SITE_ISSUES } from '@/docs.config';
 import { trustPage } from '@/components/trust-page/trust-page';
 
 export default eco.page(
@@ -32,8 +32,9 @@ export default eco.page(
 					protect the site under its own privacy policy.
 				</p>
 				<p>
-					To ask about or request removal of data, email{' '}
-					<a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
+					To ask about or request removal of data, open an issue at{' '}
+					<a href={SITE_ISSUES}>github.com/schema-engine/schema-engine/issues</a>. Issues are public, so leave
+					personal details out of it.
 				</p>
 			</>
 		),

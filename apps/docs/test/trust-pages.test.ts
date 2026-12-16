@@ -3,7 +3,6 @@ import { renderToString } from '@ecopages/jsx/server';
 import type { JsxRenderable } from '@ecopages/jsx';
 import { describe, expect, test } from 'vitest';
 import { docs, SITE_GITHUB, SITE_ISSUES } from '../src/docs.config';
-import { CONTACT_EMAIL } from '../src/lib/docs/site-meta';
 import about from '../src/pages/about';
 import contact from '../src/pages/contact';
 import privacy from '../src/pages/privacy';
@@ -27,16 +26,13 @@ function textOf(page: RenderedPage): string {
 }
 
 describe('site identity', () => {
-	test('names the organization with its contact address and repository', () => {
+	test('names the organization with its repository and no email, address or telephone', () => {
 		expect(docs.site.organization).toEqual({
 			name: 'Schema Engine',
 			url: '/',
 			logo: '/favicon/apple-touch-icon.png',
-			email: CONTACT_EMAIL,
 			sameAs: [SITE_GITHUB],
 		});
-		expect(docs.site.organization).not.toHaveProperty('address');
-		expect(docs.site.organization).not.toHaveProperty('telephone');
 	});
 
 	test('links the three trust pages, spelled as the Page URLs the build writes', () => {
@@ -56,10 +52,15 @@ describe.each(Object.entries(pages))('/%s', (name, page) => {
 	});
 });
 
-test('the privacy page tells the truth about analytics and the contact page gives the address', () => {
+test('the privacy page names the analytics, and both pages send the reader to the issues', () => {
 	expect(textOf(pages.privacy)).toContain('Umami');
-	expect(textOf(pages.privacy)).toContain(CONTACT_EMAIL);
-	expect(textOf(pages.contact)).toContain(CONTACT_EMAIL);
-	expect(textOf(pages.contact)).toContain('github.com/schema-engine/schema-engine/issues');
-	expect(renderToString(pages.contact({}))).toContain(`href="${SITE_ISSUES}"`);
+	for (const page of [pages.contact, pages.privacy]) {
+		expect(renderToString(page({}))).toContain(`href="${SITE_ISSUES}"`);
+	}
+});
+
+test('no trust page publishes an email address', () => {
+	for (const page of Object.values(pages)) {
+		expect(renderToString(page({}))).not.toMatch(/mailto:|[\w.+-]+@[\w-]+\.\w+/);
+	}
 });

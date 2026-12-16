@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { SITE_GITHUB } from '../../src/docs.config';
-import { CONTACT_EMAIL, DEFAULT_SITE_ORIGIN } from '../../src/lib/docs/site-meta';
+import { DEFAULT_SITE_ORIGIN } from '../../src/lib/docs/site-meta';
 
 const client = join(import.meta.dirname, '../..', 'dist', 'client');
 
@@ -48,7 +48,7 @@ describe('built site', () => {
 		});
 	});
 
-	test('the homepage describes the Organization, with its email and repository, and no address or telephone', () => {
+	test('the homepage describes the Organization, with its repository, and no email, address or telephone', () => {
 		const organization = jsonLdBlocks(read('index.html')).find((block) => block['@type'] === 'Organization');
 		expect(organization).toEqual({
 			'@context': 'https://schema.org',
@@ -56,7 +56,6 @@ describe('built site', () => {
 			name: 'Schema Engine',
 			url: `${DEFAULT_SITE_ORIGIN}/`,
 			logo: `${DEFAULT_SITE_ORIGIN}/favicon/apple-touch-icon.png`,
-			email: CONTACT_EMAIL,
 			sameAs: [SITE_GITHUB],
 		});
 	});
