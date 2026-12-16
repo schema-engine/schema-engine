@@ -522,6 +522,8 @@ export async function readContact(request: Request) {
 
 Each field's entries become the value its element's `value` declares, read from that schema's JSON Schema. A dotted name nests and an indexed name is a row of a list of records. A repeated name is a list of values. `on` is a boolean's `true`, and its missing name is `false`. The text of a number becomes a number, and the text of an option becomes that option's value, so a number option stays a number. An empty text stays `''`. A value schema with no such JSON Schema (a drop zone's files, a `Date`) gets its entries as they were sent. A text that cannot be its field's value (`age=abc`, `newsletter=yes`, a text that is no option, two entries for a field of one value) is an issue at that field's path, `{ type: 'valueMismatch', params: { expected } }`, in the shape `setServerErrors` takes. That field has no key in `values`. Names no field declares are dropped, and the `payload` keys take the config's values, not the posted ones.
 
+An indexed list that would require filling more than 1,000 missing rows across the post produces a `row index` issue at the list’s path. Names that match no declared field never create rows.
+
 A native post cannot carry what `formDataEntries` cannot write. A cleared list or group arrives as a missing name and has no key, as an untouched one does. An unchecked or untouched checkbox is `false`. Whether the values pass the field rules is for `validateFormValues` and `submissionSchema`, which take the decoded values as they take those of `onSubmit`.
 
 ## The catalog

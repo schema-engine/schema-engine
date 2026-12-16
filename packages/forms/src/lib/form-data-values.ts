@@ -11,7 +11,7 @@ export interface FormDataValuesSource {
 }
 
 /** What a text sent for a field should have been, when it is not one. */
-export type FormDataExpected = 'text' | 'number' | 'on' | 'option' | 'one value';
+export type FormDataExpected = 'text' | 'number' | 'on' | 'option' | 'one value' | 'row index';
 
 /**
  * An entry of a native post that is not the value its field declares, in the shape `setServerErrors` takes.
@@ -49,6 +49,10 @@ type Wire =
 	| { readonly kind: 'entry' };
 
 const ENTRY: Wire = { kind: 'entry' };
+
+/** Bounds the number of unposted rows the decoder may allocate across one post. */
+const MAX_MISSING_ROWS = 1_000;
+const ROW_INDEX = /^(0|[1-9]\d*)$/;
 
 /** The decimal text `String(number)` writes, and nothing else `Number` would also read (`0x10`, `' '`). */
 const NUMBER_TEXT = /^[+-]?(\d+(\.\d*)?|\.\d+)(e[+-]?\d+)?$/i;
@@ -117,7 +121,8 @@ function decodeOne(wire: Wire, entry: Entry): Decoded {
 			return entry === 'on' ? { value: true } : { expected: 'on' };
 		case 'number':
 			if (entry === '') return { value: '' };
-			return NUMBER_TEXT.test(entry) ? { value: Number(entry) } : { expected: 'number' };
+			const number = Number(entry);
+			return NUMBER_TEXT.test(entry) && Number.isFinite(number) ? { value: number } : { expected: 'number' };
 		case 'options': {
 			if (entry === '') return { value: '' };
 			const option = wire.values.find((value) => String(value) === entry);
@@ -148,7 +153,8 @@ function decodeOne(wire: Wire, entry: Entry): Decoded {
  * `null`, an empty list or object and `false`, leaves its key out, except that a boolean reads it as `false`. A row
  * of records whose fields all sent nothing is an empty record if a later row sent something, and absent otherwise.
  * Names no field of `config` declares are ignored, as the submission schema drops them, and the config's `payload`
- * keys take the config's values, not the posted ones.
+ * keys take the config's values, not the posted ones. A post may leave up to 1,000 gaps across its indexed lists.
+ * A list that exceeds the remaining gap budget has a `row index` issue at its path.
  *
  * @example
  * ```ts
@@ -170,12 +176,19 @@ export function formDataValues(
 	};
 	if (formData instanceof FormData) formData.forEach(add);
 	else for (const [name, entry] of formData) add(entry, name);
-	const names = [...entries.keys()];
-	const issues: Record<string, FormDataIssue[]> = {};
+	const shape = buildSubmissionShape(config.steps);
+	const wires = new WeakMap<object, Wire | undefined>();
+	const wireFor = (element: object): Wire | undefined => {
+		if (!wires.has(element)) wires.set(element, wireOfElement(element, engine));
+		return wires.get(element);
+	};
+	const issues = new Map<string, FormDataIssue[]>();
 	const report = (name: string, expected: FormDataExpected): undefined => {
-		(issues[name] ??= []).push({ type: 'valueMismatch', params: { expected } });
+		issues.set(name, [{ type: 'valueMismatch', params: { expected } }]);
 		return undefined;
 	};
+	const rows = postedRows(shape, entries.keys(), wireFor);
+	let missingRows = MAX_MISSING_ROWS;
 
 	const leaf = (wire: Wire, name: string): unknown => {
 		const sent = entries.get(name) ?? [];
@@ -193,32 +206,31 @@ export function formDataValues(
 		return 'value' in decoded ? decoded.value : report(name, decoded.expected);
 	};
 
-	const rowIndexes = (name: string): number[] => {
-		const pattern = new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\.(\\d+)(\\.|$)`);
-		const found = new Set<number>();
-		for (const entryName of names) {
-			const index = pattern.exec(entryName)?.[1];
-			if (index !== undefined) found.add(Number(index));
-		}
-		return [...found];
-	};
-
 	const node = (shape: SubmissionShape, name: string): unknown => {
 		if (shape.kind === 'object') return object(shape, `${name}.`);
 		if (shape.kind === 'field') {
-			const wire = wireOfElement(shape.element, engine);
+			const wire = wireFor(shape.element);
 			return wire === undefined ? undefined : leaf(wire, name);
 		}
 		const { row } = shape;
 		if (row.kind === 'field') {
-			const wire = wireOfElement(row.element, engine);
+			const wire = wireFor(row.element);
 			if (wire === undefined) return undefined;
 			if (wire.kind !== 'list') return leaf({ kind: 'list', item: wire }, name);
 		}
-		const indexes = rowIndexes(name);
-		if (indexes.length === 0) return undefined;
-		const rows = Array.from({ length: Math.max(...indexes) + 1 }, (_, index) => node(row, `${name}.${index}`));
-		return row.kind === 'object' ? rows.map((value) => value ?? {}) : rows;
+		const indexes = rows.get(name);
+		if (!indexes) return undefined;
+		let last = 0;
+		for (const index of indexes) last = Math.max(last, index);
+		const gaps = last + 1 - indexes.size;
+		if (!Number.isSafeInteger(last + 1) || gaps > missingRows) return report(name, 'row index');
+		missingRows -= gaps;
+		const values: unknown[] = Array.from({ length: last + 1 }, () => (row.kind === 'object' ? {} : undefined));
+		for (const index of indexes) {
+			const value = node(row, `${name}.${index}`);
+			if (value !== undefined) values[index] = value;
+		}
+		return values;
 	};
 
 	const object = (shape: ObjectShape, prefix: string): Record<string, unknown> | undefined => {
@@ -231,8 +243,51 @@ export function formDataValues(
 	};
 
 	const values: Record<string, unknown> = {
-		...object(buildSubmissionShape(config.steps), ''),
+		...object(shape, ''),
 		...config.payload,
 	};
-	return Object.keys(issues).length > 0 ? { success: false, values, issues } : { success: true, values };
+	return issues.size > 0 ? { success: false, values, issues: Object.fromEntries(issues) } : { success: true, values };
+}
+
+/** Records a row only when the posted name ends at a field its shape declares. */
+function postedRows(
+	root: ObjectShape,
+	names: Iterable<string>,
+	wireFor: (element: object) => Wire | undefined,
+): Map<string, Set<number>> {
+	const rows = new Map<string, Set<number>>();
+	for (const name of names) {
+		const parts = name.split('.');
+		const indexes: Array<readonly [string, number]> = [];
+		let shape: SubmissionShape | undefined = root;
+		let offset = 0;
+		while (shape !== undefined) {
+			if (shape.kind === 'field') break;
+			if (shape.kind === 'object') {
+				const part = parts[offset++];
+				shape = part === undefined ? undefined : shape.fields[part];
+				continue;
+			}
+			const { row } = shape;
+			if (row.kind === 'field' && wireFor(row.element)?.kind !== 'list') {
+				shape = row;
+				break;
+			}
+			const part = parts[offset];
+			if (part === undefined || !ROW_INDEX.test(part)) {
+				shape = undefined;
+				break;
+			}
+			indexes.push([parts.slice(0, offset).join('.'), Number(part)]);
+			offset++;
+			shape = row;
+		}
+		if (offset !== parts.length || shape?.kind !== 'field' || wireFor(shape.element) === undefined) continue;
+		for (const [path, index] of indexes) {
+			const found = rows.get(path);
+			if (found) found.add(index);
+			else rows.set(path, new Set([index]));
+		}
+	}
+	return rows;
 }

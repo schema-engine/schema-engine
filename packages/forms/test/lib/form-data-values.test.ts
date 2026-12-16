@@ -164,6 +164,33 @@ describe('the values formDataEntries writes come back', () => {
 		});
 	});
 
+	test('an undeclared name never adds a row or fills a gap', () => {
+		const result = formDataValues(engine, config, [
+			['contacts.0.email', 'ada@example.com'],
+			['contacts.2.email', 'grace@example.com'],
+			['contacts.4.nickname', 'Lin'],
+		]);
+		expect(result.success).toBe(true);
+		expect(result.values.contacts).toEqual([
+			{ email: 'ada@example.com', primary: false },
+			{},
+			{ email: 'grace@example.com', primary: false },
+		]);
+	});
+
+	test('reports an indexed list with too many gaps and keeps other fields', () => {
+		const result = formDataValues(engine, config, [
+			['name', 'Ada'],
+			['contacts.1001.email', 'ada@example.com'],
+		]);
+		expect(result).toMatchObject({
+			success: false,
+			issues: { contacts: [{ type: 'valueMismatch', params: { expected: 'row index' } }] },
+			values: { name: 'Ada' },
+		});
+		expect(result.values).not.toHaveProperty('contacts');
+	});
+
 	test('reads a FormData', () => {
 		const formData = new FormData();
 		formData.append('age', '12');
@@ -176,6 +203,7 @@ describe('a text that is not its field value', () => {
 	test.each([
 		['age', 'abc', 'number'],
 		['age', '0x10', 'number'],
+		['age', '1e309', 'number'],
 		['age', ' ', 'number'],
 		['newsletter', 'yes', 'on'],
 		['topic', 'sports', 'option'],
