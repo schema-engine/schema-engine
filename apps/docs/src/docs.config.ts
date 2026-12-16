@@ -16,6 +16,11 @@ import {
 /** The repository, linked from the header and the homepage JSON-LD. */
 export const SITE_GITHUB = 'https://github.com/schema-engine/schema-engine';
 
+/** Where bugs, documentation errors, feature requests and questions go. */
+export const SITE_ISSUES = `${SITE_GITHUB}/issues`;
+
+const APPLE_TOUCH_ICON = '/favicon/apple-touch-icon.png';
+
 /**
  * The docs site: its identity, sections and features.
  *
@@ -31,9 +36,16 @@ export const docs = defineDocs({
 		nav: [{ label: 'Docs', href: '/docs/schema-engine/introduction' }],
 		social: [{ label: 'GitHub repository', href: SITE_GITHUB, icon: 'github' }],
 		favicon: '/favicon/favicon.svg',
-		appleTouchIcon: '/favicon/apple-touch-icon.png',
+		appleTouchIcon: APPLE_TOUCH_ICON,
 		manifest: '/favicon/site.webmanifest',
 		image: '/assets/images/default-og.png',
+		organization: {
+			name: 'Schema Engine',
+			url: '/',
+			logo: APPLE_TOUCH_ICON,
+			sameAs: [SITE_GITHUB],
+		},
+		trust: { about: '/about', contact: '/contact', privacy: '/privacy' },
 	},
 	collection: {
 		schema: docsExtraFrontmatterSchema,
