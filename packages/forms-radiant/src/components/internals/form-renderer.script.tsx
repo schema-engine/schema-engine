@@ -1,7 +1,11 @@
 import { customElement, onUpdated, prop, RadiantElement, registerSsrPreparationCallback } from '@ecopages/radiant';
 import { provideContext, type ContextProvider } from '@ecopages/radiant/context';
 import type { JSX_PROPS, JsxRenderable } from '@ecopages/jsx';
-import type { FormIssueFormatter, FormStateHydration } from '@schema-engine/forms/state-container';
+import type {
+	FormIssueFormatter,
+	FormStateErrorsInput,
+	FormStateHydration,
+} from '@schema-engine/forms/state-container';
 import type {
 	FormEngineRuntime as FormEngine,
 	DefaultValuesOf,
@@ -37,6 +41,17 @@ export interface FormRendererProps<TValues extends FormValues = FormValues> {
 	 * @remarks Pass the same snapshot and `defaultValues` to every render of the form: `defaultValues` stay what the form started from and what `reset` restores, so the fields that differ from them are dirty. `toHydration(container.getServerSnapshot())` is one. Only the first form starts from it: a new config or engine starts from the form it replaces, keeping what the user changed wherever the new config still has the field.
 	 */
 	snapshot?: FormStateHydration;
+	/**
+	 * The errors of a refused submission of the values the form renders, by field path, as `setServerErrors` takes them
+	 * (`fromProblemDetails` gives them): for a form rendered again after the server refused its native post.
+	 *
+	 * @remarks
+	 * A server render prints each field's message in its error region and marks its control invalid, so a visitor with
+	 * JavaScript off reads it. The client's container starts with them as its server errors, so they clear when the
+	 * field is edited, as server errors do. Pass the values they are about as `snapshot`. Like `snapshot`, only the
+	 * first form takes them.
+	 */
+	serverErrors?: FormStateErrorsInput;
 	/** Native destination of the form: with no `onSubmit` the form posts to `action` with `method` once its actions succeed. */
 	action?: string;
 	method?: string;

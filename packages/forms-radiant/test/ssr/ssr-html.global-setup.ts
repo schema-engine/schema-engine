@@ -13,6 +13,7 @@ import { renderSsrNestedContainerHtml, renderSsrNestedWidthsAcceptanceHtml } fro
 import { renderSsrSubgridHtml } from './render-subgrid-ssr-html';
 import { SSR_SUBGRID_VARIANTS } from '../../../../test-utils/ssr-grid-fixtures';
 import { renderArrayObjectDefaultsHtml, renderArraySsrAcceptanceHtml } from './render-form-array-ssr-html';
+import { refusedErrors, renderServerErrorsHtml } from './render-server-errors-ssr-html';
 
 declare module 'vitest' {
 	interface ProvidedContext {
@@ -39,6 +40,7 @@ declare module 'vitest' {
 		ssrArrayHtml: string;
 		ssrMinItemsHtml: string;
 		ssrObjectArrayDefaultsHtml: string;
+		ssrServerErrorsHtml: string;
 	}
 }
 
@@ -96,4 +98,5 @@ export default function setup(project: TestProject): void {
 		'ssrObjectArrayDefaultsHtml',
 		renderArrayObjectDefaultsHtml().replaceAll('</script>', '<\\/script>'),
 	);
+	project.provide('ssrServerErrorsHtml', renderServerErrorsHtml(refusedErrors));
 }

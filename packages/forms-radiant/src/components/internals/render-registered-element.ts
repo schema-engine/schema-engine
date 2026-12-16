@@ -17,6 +17,8 @@ import {
 	peekOwningRowIds,
 	peekOwningParticipation,
 	renderWithParticipation,
+	peekOwningFieldErrors,
+	renderWithFieldError,
 } from '../../contexts/form-engine-owner.js';
 import {
 	constraintsFromParticipation,
@@ -137,7 +139,12 @@ export function renderRegisteredElement(
 		renderWithInitialValues(constraintContext?.initialValues, () =>
 			renderWithRowIds(constraintContext?.rowIds, () =>
 				renderWithParticipation(participation, () =>
-					renderWithOwningFormEngine(engine, () => elementRegistration.render(renderConfig) as JsxRenderable),
+					renderWithOwningFormEngine(engine, () =>
+						renderWithFieldError(
+							fieldPath === undefined ? undefined : peekOwningFieldErrors()?.[fieldPath],
+							() => elementRegistration.render(renderConfig) as JsxRenderable,
+						),
+					),
 				),
 			),
 		),

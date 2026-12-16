@@ -19,4 +19,5 @@ export const RENDERER_DATA_ATTRIBUTES = [
 	'row-id',
 	'required-marker',
 	'control',
+	'server-error',
 ] as const;
