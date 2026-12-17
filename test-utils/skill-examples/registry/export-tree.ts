@@ -1,4 +1,5 @@
 import * as z from 'zod/mini';
+import { $ZodType } from 'zod/v4/core';
 import { createRegistry, exportTreeSchema } from '@schema-engine/registry';
 
 const nodes = createRegistry('Node', [
@@ -18,5 +19,5 @@ const nodes = createRegistry('Node', [
 export const documentSchema = exportTreeSchema(nodes, {
 	accepts: ['page'],
 	resolve: (schema, { io, target }) =>
-		schema instanceof z.core.$ZodType ? z.toJSONSchema(schema, { io, target }) : undefined,
+		schema instanceof $ZodType ? z.toJSONSchema(schema, { io, target }) : undefined,
 });

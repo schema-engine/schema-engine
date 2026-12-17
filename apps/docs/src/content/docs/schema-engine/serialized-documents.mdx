@@ -27,9 +27,10 @@ A node is checked against the schema of the registration its `$type` names. A re
 ```tsx title="components.react.tsx"
 import type { ReactNode } from 'react';
 import * as z from 'zod/mini';
+import { en } from 'zod/v4/locales';
 import { createRegistry, type ComponentRegistration } from '@schema-engine/registry';
 
-z.config(z.locales.en());
+z.config(en());
 
 interface Component extends ComponentRegistration {
 	render(config: unknown): ReactNode;

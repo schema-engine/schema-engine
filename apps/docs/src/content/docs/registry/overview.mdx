@@ -24,9 +24,10 @@ Extend `BaseRegistration` with what your kind of registration needs. Here a badg
 
 ```ts title="registry.ts"
 import * as z from 'zod/mini';
+import { en } from 'zod/v4/locales';
 import { createRegistry, type BaseRegistration } from '@schema-engine/registry';
 
-z.config(z.locales.en());
+z.config(en());
 
 interface Badge extends BaseRegistration {
 	render(config: unknown): string;
@@ -49,7 +50,7 @@ const badge: Badge = {
 export const badges = createRegistry('Badge', [badge]);
 ```
 
-Zod Mini ships no error messages, so the first lines load the English ones.
+Zod Mini ships no error messages, so `registry.ts` loads the English ones to make the issues below read as sentences. A locale is your app's choice: the registry does not need one, and `import { en } from 'zod/v4/locales'` loads only English.
 
 ### 2. Resolve a node from JSON
 

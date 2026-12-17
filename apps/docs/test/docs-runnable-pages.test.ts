@@ -10,6 +10,8 @@ import * as reactServer from 'react-dom/server';
 import * as v from 'valibot';
 import * as z from 'zod/mini';
 import * as zod from 'zod';
+import * as zodCore from 'zod/v4/core';
+import * as zodLocales from 'zod/v4/locales';
 import * as jsxRuntime from '@ecopages/jsx/jsx-runtime';
 import * as jsxServer from '@ecopages/jsx/server';
 import { readFileSync } from 'node:fs';
@@ -33,6 +35,8 @@ const packages = {
 	'@schema-engine/forms-radiant': radiantPackage,
 	'@schema-engine/layout': layoutPackage,
 	'zod/mini': z,
+	'zod/v4/core': zodCore,
+	'zod/v4/locales': zodLocales,
 	zod,
 	valibot: v,
 	'@ecopages/jsx/jsx-runtime': jsxRuntime,

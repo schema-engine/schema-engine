@@ -68,7 +68,7 @@ function describeBound(details: SchemaIssueDetails, side: 'min' | 'max'): string
  * @remarks
  * `zod/mini` loads no locale, so its own issues all read `Invalid input`; the `code` and its details
  * carry what a reader needs. These are author diagnostics, not copy rendered to a form's users. A
- * host that loads a locale (`z.config(z.locales.en())`) gets that locale's messages untouched. A
+ * host that loads a locale (`z.config(en())`, with `en` from `zod/v4/locales`) gets that locale's messages untouched. A
  * schema that reports offending `keys` without a known code keeps them listed after its message.
  */
 function describeSchemaIssue(issue: StandardSchemaIssue, details: SchemaIssueDetails): string {
