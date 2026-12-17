@@ -1,8 +1,12 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { createFormRuntime, type FormRuntime } from '@schema-engine/forms';
+import { userEvent } from 'vitest/browser';
+import { createFormRuntime } from '@schema-engine/forms';
 import { actions, engineWithNavigation } from './own-navigation';
 
+const stops: Array<() => void> = [];
+
 afterEach(() => {
+	for (const stop of stops.splice(0)) stop();
 	document.body.replaceChildren();
 });
 
@@ -15,7 +19,7 @@ const checkout = {
 };
 
 const press = (label: string) =>
-	[...document.querySelectorAll('button')].find((button) => button.textContent === label)!.click();
+	userEvent.click([...document.querySelectorAll('button')].find((button) => button.textContent === label)!);
 
 test('the bound recipe is the default wizard recipe, so a multi-step form gets its view and no warning', () => {
 	const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -29,7 +33,7 @@ test('the bound recipe is the default wizard recipe, so a multi-step form gets i
 	}
 });
 
-test('Previous, Next and Submit call the commands of the runtime, and Submit acts as Next before the last step', async () => {
+test('Previous, Next and Submit call the commands of the runtime, and only Submit on the last step submits', async () => {
 	const onSubmit = vi.fn();
 	const runtime = createFormRuntime({
 		engine: engineWithNavigation,
@@ -37,29 +41,24 @@ test('Previous, Next and Submit call the commands of the runtime, and Submit act
 		host: { focus: () => {} },
 		onSubmit,
 	});
-	runtime.mount();
+	stops.push(runtime.mount());
 	document.body.append(actions(runtime));
 	const step = () => runtime.getSnapshot().current;
 
 	expect(step()).toBe('contact');
-	press('Next');
-	await vi.waitFor(() => expect(step()).toBe('payment'));
-	press('Previous');
-	await vi.waitFor(() => expect(step()).toBe('contact'));
-	press('Submit');
-	await vi.waitFor(() => expect(step()).toBe('payment'));
+	await press('Next');
+	await expect.poll(step).toBe('payment');
+	await press('Previous');
+	await expect.poll(step).toBe('contact');
+	await press('Submit');
+	await expect.poll(step).toBe('payment');
 	expect(onSubmit).not.toHaveBeenCalled();
-	press('Submit');
-	await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
-});
 
-test('each control calls its own command and no other', () => {
-	const runtime = { back: vi.fn(), next: vi.fn(), submit: vi.fn() } as unknown as FormRuntime;
-	document.body.append(actions(runtime));
-	press('Previous');
-	press('Next');
-	press('Submit');
-	expect([runtime.back, runtime.next, runtime.submit].map((command) => vi.mocked(command).mock.calls.length)).toEqual(
-		[1, 1, 1],
-	);
+	await press('Next');
+	await expect.poll(() => runtime.getSnapshot().navigating).toBe(false);
+	expect(step()).toBe('payment');
+	expect(onSubmit).not.toHaveBeenCalled();
+
+	await press('Submit');
+	await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
 });
