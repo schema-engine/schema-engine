@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { build, type Plugin } from 'esbuild';
+import type { Plugin } from 'esbuild';
+import { localeControl, measureBundle, vacuousBundle } from '@schema-engine/scripts/bundle-weight';
 import { describe, expect, test } from 'vitest';
 
 const packagesDirectory = resolve(import.meta.dirname, '../../..');
@@ -25,32 +26,6 @@ function formsSourcePlugin(): Plugin {
 			});
 		},
 	};
-}
-
-/**
- * The bytes zod's locale modules contribute to a minified browser bundle of the entry.
- *
- * @remarks
- * Sums `bytesInOutput` over the output's inputs. The metafile's top-level `inputs` lists a module that
- * was reached and then shaken out, so it cannot tell a locale that ships from one that does not.
- */
-async function localeBytes(entry: string, contents: string): Promise<number> {
-	const result = await build({
-		stdin: { contents, resolveDir: join(packagesDirectory, entry), sourcefile: 'app.ts' },
-		bundle: true,
-		write: false,
-		metafile: true,
-		minify: true,
-		format: 'esm',
-		platform: 'browser',
-		logLevel: 'silent',
-		loader: { '.css': 'empty' },
-		plugins: [formsSourcePlugin()],
-	});
-	return Object.values(result.metafile.outputs)
-		.flatMap((output) => Object.entries(output.inputs))
-		.filter(([input]) => input.includes('zod/v4/locales/'))
-		.reduce((total, [, { bytesInOutput }]) => total + bytesInOutput, 0);
 }
 
 const source = (...segments: string[]): string => JSON.stringify(join(packagesDirectory, ...segments));
@@ -88,7 +63,19 @@ const roots = [
  * re-exports every locale. The engine reads `core` members only through named imports from `zod/v4/core`.
  */
 describe('a browser bundle of a forms entry holds no zod locale', () => {
-	test.each(roots)('$name', async ({ entry, contents }) => {
-		expect(await localeBytes(entry, contents)).toBe(0);
+	test('a bundle that reads z.core as a value holds the locales, so the measurement can see them', async () => {
+		const control = await measureBundle(localeControl(formsDirectory));
+		expect(control.localeBytes).toBeGreaterThan(0);
+	});
+
+	test.each(roots)('$name', async ({ name, entry, contents }) => {
+		const report = await measureBundle({
+			label: name,
+			contents,
+			resolveDir: join(packagesDirectory, entry),
+			plugins: [formsSourcePlugin()],
+		});
+		expect(vacuousBundle(report, true)).toBeUndefined();
+		expect(report.localeBytes).toBe(0);
 	});
 });
