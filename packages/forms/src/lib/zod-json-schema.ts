@@ -1,4 +1,5 @@
 import * as z from 'zod/mini';
+import { $ZodRegistry } from 'zod/v4/core';
 import type { JSONSchemaTarget } from '@schema-engine/registry';
 import { idKeyword } from '@schema-engine/registry/json-schema';
 import type { JSONSchemaObject } from './standard-json-schema.js';
@@ -76,7 +77,7 @@ function withEntryIdentifiers(collection: JSONSchemaObject, target: JSONSchemaTa
  * Entries of the primary registry win key by key, except that an undefined value (a catalog entry
  * without a description) does not hide the one the schema declares.
  */
-class LayeredMetadataRegistry extends z.core.$ZodRegistry<Record<string, unknown>> {
+class LayeredMetadataRegistry extends $ZodRegistry<Record<string, unknown>> {
 	constructor(private readonly primary: ZodJSONSchemaRegistry) {
 		super();
 	}
