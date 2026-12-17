@@ -77,21 +77,6 @@ describe('buildFormActionContext', () => {
 		expect(context.dirty).toBe(dirty);
 	});
 
-	test('gives the context an empty, frozen dirty map when the form state has none', () => {
-		const context = buildFormActionContext({
-			config: { id: 'contact' },
-			values: {},
-			formState: { isValid: true, errors: {}, touched: {}, submitCount: 0 },
-			step: { id: 'main', position: 0, total: 1, startedAt: 1_900 },
-			mountedAt: 1_900,
-			form,
-			fetch,
-		});
-
-		expect(context.dirty).toEqual({});
-		expect(Object.isFrozen(context.dirty)).toBe(true);
-	});
-
 	test('reports the isValid of the form state it is given, never one recomputed from the errors', () => {
 		const input = {
 			config: { id: 'contact' },

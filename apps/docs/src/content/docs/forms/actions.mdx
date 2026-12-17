@@ -248,7 +248,7 @@ The handler receives the forms base context enriched with `config` and `trigger`
 
 `context.form`, `context.isValid`, `context.formData` and `context.errors` exist only on the forms context. A handler of a different domain does not have them. Form action handlers receive `formData`, `errors`, form state and controller methods in addition to the action `config` and `trigger`. `errors` is keyed by dotted field path in both renderers, so a handler reads `context.errors['address.street']`.
 
-`context.dirty` is keyed the same way: `true` at each field whose value differs from the form's defaults, so a `form_change` handler reads `context.dirty['address.street']` to tell a field that holds something other than its default from one that still holds it. It says what differs now, not who wrote it. A value an action wrote with `context.form.setValue` is dirty like one the user typed, a field put back to its default is not dirty again, and `context.form.reset()` clears every mark. The map is the one current when the trigger was dispatched, so a write an action makes itself shows from the next trigger on. On `form_submit_start` and `form_submit`, `context.formData` holds the values being submitted while `context.dirty` is the live form state, so a `setValue` of an earlier action shows in `dirty` and not in `formData`. An array's own mark means its row count changed, and its rows are compared by index, so appending a row does not make the existing rows dirty.
+`context.dirty` is keyed the same way: `true` at each field whose value differs from the form's defaults, so a `form_change` handler reads `context.dirty?.['address.street']` (the runtime always sets it; only a hand-built context may leave it out) to tell a field that holds something other than its default from one that still holds it. It says what differs now, not who wrote it. A value an action wrote with `context.form.setValue` is dirty like one the user typed, a field put back to its default is not dirty again, and `context.form.reset()` clears every mark. The map is the one current when the trigger was dispatched, so a write an action makes itself shows from the next trigger on. On `form_submit_start` and `form_submit`, `context.formData` holds the values being submitted while `context.dirty` is the live form state, so a `setValue` of an earlier action shows in `dirty` and not in `formData`. An array's own mark means its row count changed, and its rows are compared by index, so appending a row does not make the existing rows dirty.
 
 ## Stop on failure
 
@@ -478,6 +478,49 @@ export const reportAbandoned = {
 
 The results of a `form_unmount` entry never reach `onActionResults`, since the form is gone. React's StrictMode and a DOM move of a Radiant form also unmount, so the receiving end must read the report as "may have been left", and not as the form being gone for good. A closed or reloaded page is no unmount of the form: listen to `pagehide` for that.
 
+### Send only the fields that changed
+
+`context.dirty` lists the fields whose value differs from the form's defaults, so a `form_change` entry can send those and nothing else. A field put back to its default drops out of the list, and a reset empties it:
+
+```ts title="save-changes.ts"
+import * as z from 'zod/mini';
+import { defineAction, type ActionConfigBase } from '@schema-engine/actions';
+import type { BuilderActionBaseContext, FormActionTrigger } from '@schema-engine/forms';
+
+const defineFormAction = defineAction<BuilderActionBaseContext, FormActionTrigger>();
+
+interface SaveChangesConfig extends ActionConfigBase<'save_changes'> {
+	endpoint: string;
+}
+
+export const saveChangesAction = defineFormAction<SaveChangesConfig>({
+	$type: 'save_changes',
+	schema: z.object({ endpoint: z.string() }),
+	metadata: { name: 'Save what changed', defaultTriggers: ['form_change'] },
+	execute: async ({ config, dirty, form, fetch, signal }) => {
+		const paths = Object.keys(dirty ?? {});
+		if (paths.length === 0) return { success: true };
+		const changes = Object.fromEntries(paths.map((path) => [path, form.getValue(path)]));
+		const response = await fetch(config.endpoint, {
+			method: 'PATCH',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify(changes),
+			signal,
+		});
+		return response.ok ? { success: true } : { success: false, error: `The save returned ${response.status}.` };
+	},
+});
+
+export const saveChanges = {
+	id: 'save-changes',
+	$type: 'save_changes',
+	endpoint: '/api/profile/changes',
+	triggers: [{ trigger: 'form_change', debounce: 300 }],
+} as const;
+```
+
+`dirty` says what differs from the defaults now, not who wrote it, so a value another action wrote with `setValue` is sent too.
+
 ### Put them in a form
 
 The engine registers the actions and the form lists the entries. The summary view is an argument, so the app passes the one that writes into its own markup:
@@ -487,12 +530,20 @@ import { engine as base } from './actions-engine';
 import { clearDraft, clearDraftAction } from './clear-draft';
 import { errorSummaryAction, summaryEntries, type ErrorSummaryView } from './error-summary';
 import { reportAbandoned, reportAbandonedAction } from './report-abandoned';
+import { saveChanges, saveChangesAction } from './save-changes';
 import { saveEmail, saveFieldAction } from './save-field';
 import { trackFieldAction, trackFields } from './track-field';
 
 export function createSignup(view: ErrorSummaryView) {
 	const engine = base.extend({
-		actions: [saveFieldAction, trackFieldAction, errorSummaryAction(view), clearDraftAction, reportAbandonedAction],
+		actions: [
+			saveFieldAction,
+			saveChangesAction,
+			trackFieldAction,
+			errorSummaryAction(view),
+			clearDraftAction,
+			reportAbandonedAction,
+		],
 	});
 	const signup = engine.defineForm({
 		id: 'signup',
@@ -510,7 +561,7 @@ export function createSignup(view: ErrorSummaryView) {
 				elements: [{ $type: 'input', id: 'name', name: 'name', label: 'Name', rules: [{ $type: 'required' }] }],
 			},
 		],
-		actions: [saveEmail, trackFields, ...summaryEntries, clearDraft, reportAbandoned],
+		actions: [saveEmail, saveChanges, trackFields, ...summaryEntries, clearDraft, reportAbandoned],
 	});
 	return { engine, signup };
 }

@@ -1,0 +1,82 @@
+import { useEffect, useState } from 'react';
+import {
+	type ActionExecutionResult,
+	type BuilderActionConfig,
+	type BuilderActionRegistration,
+	type BuilderActionRuntimeContext,
+} from '@schema-engine/forms';
+import * as z from 'zod/mini';
+import { FormEngineProvider } from '@/components/form-engine-provider.js';
+import { FormRenderer } from '@/components/internals/form-renderer.js';
+import { getEngine } from '@/stories/shared/form-builder.ui.js';
+
+const DirtyPathsSchema = z.object({});
+
+type DirtyPathsAction = BuilderActionConfig<'dirty_paths', typeof DirtyPathsSchema>;
+
+const dirtyListeners = new Set<(paths: string[]) => void>();
+
+const dirtyPathsAction: BuilderActionRegistration<'dirty_paths', typeof DirtyPathsSchema> = {
+	$type: 'dirty_paths',
+	schema: DirtyPathsSchema,
+	metadata: {
+		name: 'Dirty paths',
+		description: 'Shows the fields whose value differs from the defaults',
+		defaultTriggers: ['form_change', 'form_reset'],
+	},
+	execute: async (context: BuilderActionRuntimeContext<DirtyPathsAction>): Promise<ActionExecutionResult> => {
+		const paths = Object.keys(context.dirty ?? {});
+		for (const listener of dirtyListeners) listener(paths);
+		return { success: true };
+	},
+};
+
+const dirtyEngine = getEngine().extend({ actions: [dirtyPathsAction] });
+
+const dirtyFormConfig = dirtyEngine.defineForm({
+	id: 'action-dirty-form',
+	title: 'Dirty paths',
+	steps: [
+		{
+			id: 'demo',
+			title: 'Demo',
+			elements: [
+				{ $type: 'input', id: 'name', name: 'name', label: 'Name', inputType: 'text' },
+				{ $type: 'input', id: 'nickname', name: 'nickname', label: 'Nickname', inputType: 'text' },
+			],
+		},
+	],
+	actions: [{ $type: 'dirty_paths', id: 'dirty-paths', enabled: true, triggers: ['form_change', 'form_reset'] }],
+});
+
+export const DirtyPathsDemo = () => {
+	const [paths, setPaths] = useState<string[]>([]);
+
+	useEffect(() => {
+		dirtyListeners.add(setPaths);
+		return () => {
+			dirtyListeners.delete(setPaths);
+		};
+	}, []);
+
+	return (
+		<FormEngineProvider engine={dirtyEngine}>
+			<div className="space-y-4">
+				<h2 className="text-2xl font-bold">Dirty paths</h2>
+				<p className="text-muted-foreground">
+					A form_change action reads context.dirty: the fields whose value differs from the defaults.
+				</p>
+				<FormRenderer
+					config={dirtyFormConfig}
+					engine={dirtyEngine}
+					defaultValues={{ name: 'Ada', nickname: '' }}
+				>
+					<button type="reset">Reset form</button>
+				</FormRenderer>
+				<p>
+					Dirty paths: <output data-testid="dirty-paths">{paths.length ? paths.join(', ') : 'none'}</output>
+				</p>
+			</div>
+		</FormEngineProvider>
+	);
+};

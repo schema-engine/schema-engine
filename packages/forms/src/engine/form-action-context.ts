@@ -25,7 +25,7 @@ export interface FormActionContextFormState {
 	/**
 	 * Dirty fields by dotted path, `true` at each field whose value differs from the default, as `snapshot.dirty` says.
 	 *
-	 * @remarks Defaults to an empty map, so a renderer that does not track it hands actions a context with no dirty field.
+	 * @remarks `dirty` is optional: absent means no field is dirty.
 	 */
 	dirty?: Readonly<Record<string, true>>;
 	submitCount: number;
@@ -47,8 +47,6 @@ interface BuildFormActionContextOptions<TForm extends BuilderActionBaseContext['
 	/** The engine's `fetch`, which the context hands to actions. */
 	fetch: FormFetch;
 }
-
-const NO_DIRTY: Readonly<Record<string, true>> = Object.freeze({});
 
 const countTouched = (touched: Readonly<Partial<Record<string, boolean>>>): number =>
 	Object.values(touched).filter((isTouched) => isTouched === true).length;
@@ -79,7 +77,7 @@ export function buildFormActionContext<TForm extends BuilderActionBaseContext['f
 		totalSteps: step.total,
 		isValid: formState.isValid,
 		errors: formState.errors,
-		dirty: formState.dirty ?? NO_DIRTY,
+		dirty: formState.dirty,
 		metadata: {
 			stepStartTime: step.startedAt,
 			stepTime: now - step.startedAt,

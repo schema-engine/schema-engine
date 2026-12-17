@@ -164,6 +164,24 @@ describe('forms/actions recipes', () => {
 		});
 	});
 
+	describe('save-changes.ts', () => {
+		test('sends the dirty fields with their current value, and nothing for a field put back to its default', async () => {
+			const { to } = recordFetch();
+			const { runtime } = mountSignup();
+
+			runtime.container.setValue('email', 'ada@example.com');
+			await vi.waitFor(() => expect(to('/api/profile/changes')).toHaveLength(1), { timeout: 2000 });
+			expect(to('/api/profile/changes')[0]).toMatchObject({
+				method: 'PATCH',
+				body: { email: 'ada@example.com' },
+			});
+
+			runtime.container.setValue('email', undefined);
+			await new Promise((resolve) => setTimeout(resolve, 600));
+			expect(to('/api/profile/changes')).toHaveLength(1);
+		});
+	});
+
 	describe('error-summary.ts', () => {
 		test('shows the failing paths when Next is refused, and hides the summary when the step changes', async () => {
 			recordFetch();
