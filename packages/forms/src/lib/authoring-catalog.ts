@@ -27,7 +27,7 @@ export function describeViewCatalogFromRecipes(
 		recipes: recipes.map((recipe) => describeRecipeFromRegistration(recipe, generateViewSchema)),
 		rules: {
 			noViewSingleStep: 'Omit view for a single-step form to render fields only.',
-			noViewMultiStep: `Omit view for a multi-step form and validateForm writes the engine's default wizard recipe as its view (${DEFAULT_WIZARD_RECIPE} unless createFormEngine({ defaultWizardRecipe }) names another). If that recipe is not registered, validateForm still succeeds and warns, then the form shows one step at a time without chrome and submit acts as Next before the last step.`,
+			noViewMultiStep: `Omit view for a multi-step form and validateForm writes the engine's default wizard recipe as its view (${DEFAULT_WIZARD_RECIPE} unless createFormEngine({ defaultWizardRecipe }) names another). If that recipe is not registered, validateForm still succeeds and warns, then the form shows one step at a time without chrome and submit acts as Next before the last step. To silence the warning, register the ${DEFAULT_WIZARD_RECIPE} recipe, which a renderer that owns navigation binds with its own render, or set an explicit view.$type.`,
 			oneViewPerForm:
 				'Each form has at most one view. Recipes are code-defined; forms select view.$type and pass slot config.',
 		},
