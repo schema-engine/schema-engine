@@ -92,7 +92,7 @@ export const contactForm = engine.defineForm({
 });
 ```
 
-Form-level keys: `view` (a registered recipe, optional for a one-step form), `validationMode`, `reValidateMode`, `navigation` (`linear` or `free`), `payload`, `actions`, `grid` and `appearance`. A multi-step form with no `view` gets the engine's default wizard recipe, `defaultWizardRecipe`. Set, it must name a registered `wizard` recipe or the engine build throws; unset, it is `bare-controls` (`DEFAULT_WIZARD_RECIPE`) when that recipe is registered, and otherwise the form keeps no `view` and `validateForm` warns: the form then shows one step at a time without chrome, and submit acts as Next before the last step.
+Form-level keys: `view` (a registered recipe, optional for a one-step form), `validationMode`, `reValidateMode`, `navigation` (`linear` or `free`), `payload`, `actions`, `grid` and `appearance`. A multi-step form with no `view` gets the engine's default wizard recipe, `defaultWizardRecipe`. Set, it must name a registered `wizard` recipe or the engine build throws; unset, it is `bare-controls` (`DEFAULT_WIZARD_RECIPE`) when that recipe is registered, and otherwise the form keeps no `view` and `validateForm` warns: the form then shows one step at a time without chrome, and submit acts as Next before the last step. Silence the warning by registering `bare-controls`; a renderer that owns navigation binds `bareControlsSpec` (from `@schema-engine/forms/recipes/built-in`) with its own render through `defineFormRecipe`.
 
 ## Validation timing
 

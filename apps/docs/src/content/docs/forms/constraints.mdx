@@ -122,9 +122,9 @@ A field with several constraints combines them: its `show` constraints are alter
 
 ## Combining constraints
 
-Only `show` is a permission: a field with `show` constraints stays hidden until one holds, so each further `show` is another way to be shown, and they are alternatives. Every other effect is a veto, and a veto that holds applies on its own: `hide` hides, `disable` disables, and `enable` is a veto that fires when its comparison fails, so several `enable` constraints all have to hold. A `hide` that holds beats every `show`. `require` only ever adds: one that holds is enough.
+Only `show` is a permission: a field with `show` constraints stays hidden until one holds, so each further `show` is another way to be shown, and they are alternatives. `hide`, `disable` and a failing `enable` are vetoes, and a veto that holds applies on its own: `hide` hides, `disable` disables, and `enable` fires when its comparison fails, so several `enable` constraints all have to hold. A `hide` that holds beats every `show`. `require` is neither: it only adds, and one that holds is enough.
 
-A constraint holds one comparison and there is no group form, so how constraints on different fields combine is set by the effect: `show`, `hide`, `disable` and `require` combine with "or", `enable` with "and". The opposite effect with the opposite operator turns "or" into "and", which is how most rows below are written. Where no opposite effect reaches the wish, it cannot be written:
+A constraint holds one comparison and there is no group form, so how constraints on different fields combine is set by the effect: `show`, `hide`, `disable` and `require` combine with "or", `enable` with "and". The opposite effect with the opposite operator turns "or" into "and", which is how the two "and" rows for visibility are written. Where no opposite effect reaches the wish, it cannot be written:
 
 | You want                                          | Write                                                                                     |
 | ------------------------------------------------- | ----------------------------------------------------------------------------------------- |
@@ -134,7 +134,7 @@ A constraint holds one comparison and there is no group form, so how constraints
 | Hidden when A and B                               | Two `show` constraints with the complementary operators                                   |
 | Disabled when A or B, or enabled only when both   | Two `disable` constraints, or two `enable` constraints                                    |
 | Required when A or B                              | Two `require` constraints                                                                 |
-| A or B, or A and B, as values of one source field | One constraint with `in`, `not_in`, `contains_any` or `contains_all`                      |
+| A or B, or A and B, as values of one source field | One constraint with `in`, `contains_any` or `contains_all`                                |
 | Enabled when A or B, on independent fields        | Not expressible                                                                           |
 | Disabled when A and B, on independent fields      | Not expressible                                                                           |
 | Required when A and B, on independent fields      | Not expressible                                                                           |
@@ -214,7 +214,7 @@ With this form:
 - `seats` is enabled only for the plan `team` and the region `eu`.
 - `discount` is enabled for the plan `team` or `business`: alternatives on one source field are one `in`.
 
-Nothing writes "enabled for the plan `team` or the region `eu`": two `enable` constraints are both required, and a `disable` holds on one comparison. A group form, `any` and `all` around a list of conditions, is not part of the language. Adding one would be additive: a config that uses only the constraints above would keep its meaning.
+Nothing writes "enabled for the plan `team` or the region `eu`": two `enable` constraints are both required, and a `disable` holds on one comparison. There is no group form (`any` or `all` around a list of conditions).
 
 ## Hidden and disabled fields do not submit
 
