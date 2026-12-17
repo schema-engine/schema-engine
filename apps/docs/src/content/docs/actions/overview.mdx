@@ -37,8 +37,6 @@ import * as z from 'zod/mini';
 import { createRegistry } from '@schema-engine/registry';
 import { type ActionConfigBase, type ActionRegistration } from '@schema-engine/actions';
 
-z.config(z.locales.en());
-
 export interface TicketApi {
 	assign(ticketId: string, assignee: string): Promise<void>;
 	notify(channel: string, text: string): void;

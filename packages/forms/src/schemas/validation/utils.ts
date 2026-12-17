@@ -1,4 +1,5 @@
 import * as z from 'zod/mini';
+import { $ZodAsyncError } from 'zod/v4/core';
 import type { ValidationScope, ValidationRule, BaseValidationRule } from './types.js';
 import type { BaseField } from '../base-field.js';
 import type { ValidationRegistry } from './validation-registry.js';
@@ -258,7 +259,7 @@ function skippingEmpty(schema: z.ZodMiniType, required: boolean, falseIsUnanswer
 			try {
 				report(z.safeParse(schema, value));
 			} catch (error) {
-				if (!(error instanceof z.core.$ZodAsyncError)) throw error;
+				if (!(error instanceof $ZodAsyncError)) throw error;
 				return z.safeParseAsync(schema, value).then(report);
 			}
 		}),

@@ -3,7 +3,8 @@
 	"private": true,
 	"type": "module",
 	"exports": {
-		"./esbuild-lib": "./esbuild-lib.ts"
+		"./esbuild-lib": "./esbuild-lib.ts",
+		"./bundle-weight": "./bundle-weight.ts"
 	},
 	"scripts": {
 		"build:lib": "tsc --noEmit -p tsconfig.build.json",

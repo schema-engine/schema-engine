@@ -68,7 +68,8 @@ export interface ExportTreeSchemaOptions {
 	 * Classic Zod provides `~standard.jsonSchema`, `zod/mini` does not, and a classic schema that embeds a `zod/mini`
 	 * one (every schema of `@schema-engine/layout`) throws in that converter, which Zod keeps partial so an app bundles
 	 * only the flavour it uses. `z.toJSONSchema`, Zod's complete converter, reads all three:
-	 * `(schema, { io, target }) => (schema instanceof z.core.$ZodType ? z.toJSONSchema(schema, { io, target }) : undefined)`.
+	 * `(schema, { io, target }) => (schema instanceof $ZodType ? z.toJSONSchema(schema, { io, target }) : undefined)`,
+	 * with `$ZodType` imported from `zod/v4/core`.
 	 *
 	 * A schema that resolves to `undefined` is listed by an open object, as {@link exportTreeSchema} explains:
 	 * `resolve: () => undefined` lists every node open, on purpose. The result is not changed.

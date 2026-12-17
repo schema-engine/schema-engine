@@ -1,9 +1,10 @@
 /** @jsxImportSource react */
 import type { ReactNode } from 'react';
 import * as z from 'zod/mini';
+import { en } from 'zod/v4/locales';
 import { createRegistry, type ComponentRegistration } from '@schema-engine/registry';
 
-z.config(z.locales.en());
+z.config(en());
 
 /** A registration of the design system: a `ComponentRegistration` whose `render` draws the component in React. */
 export interface Component extends ComponentRegistration {

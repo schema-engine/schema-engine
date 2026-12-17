@@ -43,7 +43,7 @@ export function withActionEnvelope(schema: z.ZodMiniType, type: string): z.ZodMi
 	const envelope = actionEnvelopeShape(type);
 	if (schema._zod.def.type === 'object') {
 		const object = schema as z.ZodMiniObject;
-		return z.core.clone(
+		return z.clone(
 			object,
 			{ ...object._zod.def, shape: { ...envelope, ...object._zod.def.shape } },
 			{ parent: true },

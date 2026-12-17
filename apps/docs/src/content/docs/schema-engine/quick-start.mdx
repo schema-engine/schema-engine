@@ -14,7 +14,7 @@ This page builds the core of Schema Engine in three files: a registry that resol
 pnpm add @schema-engine/registry @schema-engine/actions zod
 ```
 
-Run the files with any TypeScript runner, for example `pnpm dlx tsx main.ts`. Zod is the validator these examples use. Any [Standard Schema](https://standardschema.dev/) validator works in its place. Zod Mini ships no error messages, so `components.ts` loads the English ones once.
+Run the files with any TypeScript runner, for example `pnpm dlx tsx main.ts`. Zod is the validator these examples use. Any [Standard Schema](https://standardschema.dev/) validator works in its place.
 
 ## 1. Register two components
 
@@ -23,8 +23,6 @@ A registration is a `$type`, a schema for its configuration and metadata, plus w
 ```ts title="components.ts"
 import * as z from 'zod/mini';
 import { createRegistry, type BaseRegistration } from '@schema-engine/registry';
-
-z.config(z.locales.en());
 
 interface Component extends BaseRegistration {
 	render(config: unknown): string;
