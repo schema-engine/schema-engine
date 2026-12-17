@@ -92,7 +92,7 @@ const FieldPattern = z
 	.check(
 		z.regex(/^[^.]+(\.[^.]+)*$/, 'A field is a dotted path with no empty segment.'),
 		z.describe(
-			'A dotted field path, keyed like errors and touched, with * for a row index: contacts.*.email. It matches the field, what is below it, and the paths above it that hold it.',
+			'A dotted field path, keyed like errors and dirty, with * for a row index: contacts.*.email. It matches the field, what is below it, and the paths above it that hold it.',
 		),
 	);
 

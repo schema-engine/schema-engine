@@ -165,20 +165,61 @@ describe('forms/actions recipes', () => {
 	});
 
 	describe('save-changes.ts', () => {
-		test('sends the dirty fields with their current value, and nothing for a field put back to its default', async () => {
+		test('replaces what the server holds with the dirty fields: a field put back to its default and a reset arrive as an empty set', async () => {
 			const { to } = recordFetch();
 			const { runtime } = mountSignup();
+			const bodies = () => to('/api/profile/changes').map((request) => request.body);
 
 			runtime.container.setValue('email', 'ada@example.com');
 			await vi.waitFor(() => expect(to('/api/profile/changes')).toHaveLength(1), { timeout: 2000 });
-			expect(to('/api/profile/changes')[0]).toMatchObject({
-				method: 'PATCH',
-				body: { email: 'ada@example.com' },
-			});
+			expect(to('/api/profile/changes')[0]).toMatchObject({ method: 'PUT', body: { email: 'ada@example.com' } });
 
 			runtime.container.setValue('email', undefined);
-			await new Promise((resolve) => setTimeout(resolve, 600));
-			expect(to('/api/profile/changes')).toHaveLength(1);
+			await vi.waitFor(() => expect(to('/api/profile/changes')).toHaveLength(2), { timeout: 2000 });
+			expect(bodies()[1]).toEqual({});
+
+			runtime.container.setValue('name', 'Ada');
+			await vi.waitFor(() => expect(to('/api/profile/changes')).toHaveLength(3), { timeout: 2000 });
+			expect(bodies()[2]).toEqual({ name: 'Ada' });
+
+			runtime.container.reset();
+			await vi.waitFor(() => expect(to('/api/profile/changes')).toHaveLength(4), { timeout: 2000 });
+			expect(bodies()[3]).toEqual({});
+		});
+
+		test('keeps the outermost mark of an array that changed, so no key overlaps another', async () => {
+			const { to } = recordFetch();
+			const runner = titledRunner(pages, packages, { navigator: {}, Blob });
+			const { saveChangesAction } = runner.load('save-changes.ts') as {
+				saveChangesAction: {
+					execute: (context: Record<string, unknown>) => Promise<unknown>;
+				};
+			};
+			const values: Record<string, unknown> = {
+				contacts: [{ email: 'a' }, { email: 'b' }, { email: 'c' }],
+				'address.city': 'Turin',
+				'people.0.email': 'p@example.com',
+			};
+
+			await saveChangesAction.execute({
+				config: { endpoint: '/api/profile/changes' },
+				dirty: {
+					contacts: true,
+					'contacts.2': true,
+					'contacts.2.email': true,
+					'address.city': true,
+					'people.0.email': true,
+				},
+				form: { getValue: (path: string) => values[path] },
+				fetch: globalThis.fetch,
+				signal: new AbortController().signal,
+			});
+
+			expect(to('/api/profile/changes')[0]?.body).toEqual({
+				contacts: values.contacts,
+				'address.city': 'Turin',
+				'people.0.email': 'p@example.com',
+			});
 		});
 	});
 

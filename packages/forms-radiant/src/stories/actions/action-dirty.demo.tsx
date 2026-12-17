@@ -1,5 +1,5 @@
-import { customElement, onEvent, RadiantElement, state } from '@ecopages/radiant';
-import { RuiButton } from '@ecopages/radiant-ui/button';
+import { customElement, RadiantElement, state } from '@ecopages/radiant';
+import { RuiHeading, RuiHeadingDescription, RuiHeadingTitle } from '@ecopages/radiant-ui/heading';
 import {
 	type ActionExecutionResult,
 	type BuilderActionConfig,
@@ -8,10 +8,10 @@ import {
 	type FormConfig,
 } from '@schema-engine/forms';
 import * as z from 'zod/mini';
-import { FormController } from '@/adapters/radiant/controller/index.js';
 import { FormRenderer } from '@/components/internals/form-renderer.js';
 import { schemaFormRegistrations } from '@/registrations/index.js';
 import { createRadiantFormEngine } from '@/registries/builder-registry.js';
+import { ActionDemoControls } from './action-triggers.demo.js';
 
 const DirtyPathsSchema = z.object({});
 
@@ -74,31 +74,30 @@ export class DirtyPathsElement extends RadiantElement {
 	}
 }
 
-@customElement('se-dirty-reset')
-export class DirtyResetElement extends RadiantElement {
-	@onEvent({ type: 'click', selector: '[data-action="reset"]' })
-	reset(): void {
-		const ruiForm = this.closest('.se-dirty-demo')?.querySelector('rui-form');
-		if (ruiForm instanceof HTMLElement) new FormController(ruiForm).container?.reset();
-	}
-
-	override render() {
-		return (
-			<RuiButton type="button" variant="outline" size="sm" data-action="reset">
-				Reset form
-			</RuiButton>
-		);
-	}
-}
-
 export function DirtyPathsDemo() {
 	return (
-		<div class="se-dirty-demo">
-			<h2>Dirty paths</h2>
-			<p>A form_change action reads context.dirty: the fields whose value differs from the defaults.</p>
-			<FormRenderer config={dirtyFormConfig} engine={dirtyEngine} defaultValues={{ name: 'Ada', nickname: '' }} />
-			<se-dirty-reset />
-			<se-dirty-paths />
+		<div class="se-action-demo">
+			<header class="se-action-demo__header">
+				<RuiHeading size="sm" class="se-action-demo__page-heading">
+					<RuiHeadingTitle as="h2">Dirty paths</RuiHeadingTitle>
+					<RuiHeadingDescription>
+						A form_change action reads context.dirty: the fields whose value differs from the defaults.
+					</RuiHeadingDescription>
+				</RuiHeading>
+				<div class="se-action-demo__controls">
+					<ActionDemoControls />
+				</div>
+			</header>
+			<section class="se-action-demo__card">
+				<div class="se-action-demo__form">
+					<FormRenderer
+						config={dirtyFormConfig}
+						engine={dirtyEngine}
+						defaultValues={{ name: 'Ada', nickname: '' }}
+					/>
+				</div>
+				<se-dirty-paths />
+			</section>
 		</div>
 	);
 }

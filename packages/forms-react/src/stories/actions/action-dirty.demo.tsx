@@ -8,6 +8,7 @@ import {
 import * as z from 'zod/mini';
 import { FormEngineProvider } from '@/components/form-engine-provider.js';
 import { FormRenderer } from '@/components/internals/form-renderer.js';
+import { Button } from '@/components/ui/button.js';
 import { getEngine } from '@/stories/shared/form-builder.ui.js';
 
 const DirtyPathsSchema = z.object({});
@@ -71,7 +72,9 @@ export const DirtyPathsDemo = () => {
 					engine={dirtyEngine}
 					defaultValues={{ name: 'Ada', nickname: '' }}
 				>
-					<button type="reset">Reset form</button>
+					<Button type="reset" variant="outline" size="sm">
+						Reset form
+					</Button>
 				</FormRenderer>
 				<p>
 					Dirty paths: <output data-testid="dirty-paths">{paths.length ? paths.join(', ') : 'none'}</output>

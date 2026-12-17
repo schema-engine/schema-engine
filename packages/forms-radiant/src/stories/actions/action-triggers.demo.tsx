@@ -290,7 +290,7 @@ export class ActionDemoControlsElement extends RadiantElement {
 	}
 }
 
-function ActionDemoControls() {
+export function ActionDemoControls() {
 	return <se-action-demo-controls />;
 }
 
