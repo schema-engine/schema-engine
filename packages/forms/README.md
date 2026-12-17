@@ -59,6 +59,8 @@ The `masked-input` contract requires a fixed-width pattern with at least one slo
 
 The `drop-zone` value is `File[]`, for a native multipart post: `formDataEntries` sends each file as a `Blob` entry. It does not survive a JSON body (a `File` serializes to `{}`) or a hydration from `toHydration`, and the JSON Schema of `submissionSchema` describes each file as `{}`, so a server cannot validate the files from it. To upload each file first and submit references instead, see [Upload files before submitting](https://schema-engine.com/docs/forms/engine#upload-files-before-submitting).
 
+A server that receives a native post decodes it with `formDataValues(engine, config, formData)`, the inverse of `formDataEntries`: each field's entries become the value its element declares, and a text that cannot be that value is an issue at its path. The decoder limits the gaps it fills in indexed lists to 1,000 rows per post. See [Read a native post](https://schema-engine.com/docs/forms/engine#read-a-native-post).
+
 ## Documentation
 
 - For direct value validation, import `ValidationStep` and `ValidationElement` from the root entry.
