@@ -58,7 +58,20 @@ export class SeCombobox extends ChoiceHost<string[]> {
 		return this.chosen(held, this.multiple);
 	}
 
-	override render(): JsxRenderable {
+	/**
+	 * The text the input shows for a single choice: the chosen option's label.
+	 *
+	 * @remarks
+	 * `rui-combobox` writes that label into its input only once it upgrades, so the host prints it too, and a server
+	 * render shows the chosen option before the scripts load. A list of choices shows chips, not text.
+	 */
+	private chosenText(): string | undefined {
+		if (this.multiple) return undefined;
+		const [key] = this.toControl(this.value);
+		return key === undefined ? undefined : this.options.find((option) => String(option.value) === key)?.label;
+	}
+
+	protected override renderControl(): JsxRenderable {
 		const selectionMode = this.multiple ? 'multiple' : 'single';
 		return (
 			<RuiCombobox
@@ -73,7 +86,11 @@ export class SeCombobox extends ChoiceHost<string[]> {
 							<RuiTagGroup embedded />
 						</RuiComboboxValue>
 					) : null}
-					<RuiComboboxInput placeholder={this.placeholder} disabled={this.disabled} />
+					<RuiComboboxInput
+						placeholder={this.placeholder}
+						disabled={this.disabled}
+						value={this.chosenText()}
+					/>
 					<RuiComboboxClear disabled={this.disabled} />
 					<RuiComboboxTrigger disabled={this.disabled} />
 				</RuiComboboxControl>

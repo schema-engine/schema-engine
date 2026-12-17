@@ -49,7 +49,7 @@ export class SeCheckboxGroup extends ChoiceHost<string[]> {
 		return this.chosen(held, true);
 	}
 
-	override render(): JsxRenderable {
+	protected override renderControl(): JsxRenderable {
 		return (
 			<RuiCheckboxGroup
 				name={this.name}

@@ -71,7 +71,7 @@ export function ContactForm({ onSubmit }: { onSubmit: (values: FormValues) => vo
 
 `@schema-engine/forms-react` has the same `.`, `/primitives`, `/debugger` and `/debugger.css`, with the same meaning.
 
-On a server, import `@ecopages/radiant/server/install-ssr-runtime` before any forms-radiant entry: the entries define custom elements, which need the DOM that module installs. See [Server rendering](https://schema-engine.com/docs/forms-radiant/server-rendering).
+On a server, import `@ecopages/radiant/server/install-ssr-runtime` before any forms-radiant entry: the entries define custom elements, which need the DOM that module installs. Outside Ecopages, call `renderToString` inside `withRadiantServerCustomElementRenderBridge` (`@ecopages/radiant/server/radiant-element-ssr`) in `hydrate` mode, or the controls print empty hosts. See [Server rendering](https://schema-engine.com/docs/forms-radiant/server-rendering).
 
 ## Documentation
 
