@@ -115,8 +115,30 @@ describe('the action context', () => {
 
 		await runtime.submit();
 
+		const start = seen.find(({ trigger }) => trigger === 'form_submit_start');
 		const submit = seen.find(({ trigger }) => trigger === 'form_submit');
+		expect(start?.dirty).toEqual({});
 		expect(submit?.dirty).toEqual({ status: true });
+		expect(submit?.formData.status).toBe('draft');
+	});
+
+	test('keeps the dirty map of one dispatch for every action of the chain, a write of an earlier action included', async () => {
+		const { runtime, seen } = setup([record('first', ['form_change']), record('second', ['form_change'])], {
+			fields: [
+				{ $type: 'input', name: 'name' },
+				{ $type: 'input', name: 'other' },
+			],
+			defaults: { name: 'a', other: 'o' },
+			answer: ({ config, form }) => {
+				if (config.id === 'first') form.setValue('other', 'x');
+			},
+		});
+
+		runtime.container.setValue('name', 'b');
+		await vi.waitFor(() => expect(seen.map(({ config }) => config.id)).toContain('second'));
+
+		expect(seen.find(({ config }) => config.id === 'first')?.dirty).toEqual({ name: true });
+		expect(seen.find(({ config }) => config.id === 'second')?.dirty).toEqual({ name: true });
 	});
 
 	test('hands actions the fetch of the engine', async () => {
