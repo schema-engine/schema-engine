@@ -1,5 +1,13 @@
 # @schema-engine/forms-react
 
+## 0.9.1
+
+### Patch Changes
+
+- Updated dependencies [[`8acbcad`](https://github.com/schema-engine/schema-engine/commit/8acbcad457ecda902733945e13bc2f94866669ea), [`27e596e`](https://github.com/schema-engine/schema-engine/commit/27e596e95fe348061586f80253de32511d0d6ee9)]:
+    - @schema-engine/forms@0.9.1
+    - @schema-engine/layout@0.9.1
+
 ## 0.9.0
 
 ### Patch Changes
