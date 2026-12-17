@@ -499,6 +499,33 @@ When a request is refused, the rule could not run, so the field gets no error an
 
 Wherever you validate values yourself, pass the engine's registry, `validateFormValues({ registry: engine.validations, ... })`: a registry you build with `createValidationRegistry` or `createDefaultValidationRegistry` uses the global `fetch` unless you pass it one.
 
+### Read a native post
+
+A form that posts natively, such as a Radiant form with `action` and JavaScript off, sends text entries in the form's wire format (`formDataEntries`): `age=36`, `newsletter=on`, `tags=a&tags=b`, `contacts.0.email=...`. `formDataValues(engine, config, formData)` turns them back into the values the form declares, so the server checks them as it checks the values of `onSubmit`:
+
+```ts title="read-native-post.ts"
+import { formDataValues } from '@schema-engine/forms';
+import { engine } from './engine';
+
+const contactForm = engine.validateForm({
+	id: 'contact',
+	steps: [{ id: 'main', title: 'Contact', elements: [{ $type: 'email', id: 'email', name: 'email' }] }],
+});
+
+export async function readContact(request: Request) {
+	const decoded = formDataValues(engine, contactForm, await request.formData());
+	if (!decoded.success) return { values: decoded.values, errors: decoded.issues };
+	const result = await engine.submissionSchema(contactForm)['~standard'].validate(decoded.values);
+	return 'issues' in result ? { values: decoded.values, errors: result.issues } : { saved: result.value };
+}
+```
+
+Each field's entries become the value its element's `value` declares, read from that schema's JSON Schema. A dotted name nests and an indexed name is a row of a list of records. A repeated name is a list of values. `on` is a boolean's `true`, and its missing name is `false`. The text of a number becomes a number, and the text of an option becomes that option's value, so a number option stays a number. An empty text stays `''`. A value schema with no such JSON Schema (a drop zone's files, a `Date`) gets its entries as they were sent. A text that cannot be its field's value (`age=abc`, `newsletter=yes`, a text that is no option, two entries for a field of one value) is an issue at that field's path, `{ type: 'valueMismatch', params: { expected } }`, in the shape `setServerErrors` takes. That field has no key in `values`. Names no field declares are dropped, and the `payload` keys take the config's values, not the posted ones.
+
+An indexed list that would require filling more than 1,000 missing rows across the post produces a `row index` issue at the list’s path. Names that match no declared field never create rows.
+
+A native post cannot carry what `formDataEntries` cannot write. A cleared list or group arrives as a missing name and has no key, as an untouched one does. An unchecked or untouched checkbox is `false`. Whether the values pass the field rules is for `validateFormValues` and `submissionSchema`, which take the decoded values as they take those of `onSubmit`.
+
 ## The catalog
 
 The engine records a metadata entry for every element, recipe, action and axis it builds. An entry is `{ id, title, description, componentType, category }`, and its `id` is `<componentType>:<$type>`. `engine.getSchemaCatalog()` returns these entries: they are the metadata the JSON Schema export and the authoring catalog read, so an editor completes a registration you added. They are not the registrations. To list what the engine has registered, use `engine.elements.all()`, `engine.recipes.all()` and `engine.actions.all()`, and `engine.validations` for the rules.

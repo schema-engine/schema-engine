@@ -17,6 +17,8 @@ import {
 	peekOwningRowIds,
 	peekOwningParticipation,
 	renderWithParticipation,
+	peekOwningFieldErrors,
+	renderWithFieldError,
 } from '../../contexts/form-engine-owner.js';
 import {
 	constraintsFromParticipation,
@@ -89,6 +91,7 @@ export function renderRegisteredElement(
 	snapshot?: RenderedConstraints,
 ): JsxRenderable {
 	const participation = constraintContext?.participation ?? peekOwningParticipation();
+	const fieldErrors = peekOwningFieldErrors();
 	const fieldPath = constraintContext?.fieldPath ?? ('name' in config ? config.name : undefined);
 	const baseRequired = isFieldRequired('rules' in config ? config.rules : undefined);
 	const { shouldShow, shouldDisable, isRequired } =
@@ -137,7 +140,14 @@ export function renderRegisteredElement(
 		renderWithInitialValues(constraintContext?.initialValues, () =>
 			renderWithRowIds(constraintContext?.rowIds, () =>
 				renderWithParticipation(participation, () =>
-					renderWithOwningFormEngine(engine, () => elementRegistration.render(renderConfig) as JsxRenderable),
+					renderWithOwningFormEngine(engine, () =>
+						renderWithFieldError(
+							fieldPath !== undefined && fieldErrors && Object.hasOwn(fieldErrors, fieldPath)
+								? fieldErrors[fieldPath]
+								: undefined,
+							() => elementRegistration.render(renderConfig) as JsxRenderable,
+						),
+					),
 				),
 			),
 		),

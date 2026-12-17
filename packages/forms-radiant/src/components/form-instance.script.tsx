@@ -23,7 +23,12 @@ import {
 	resolveParticipation,
 	type SubmissionActionResult,
 } from '@schema-engine/forms';
-import type { FormIssueFormatter, FormStateHydration, FormSubmissionIssue } from '@schema-engine/forms/state-container';
+import type {
+	FormIssueFormatter,
+	FormStateErrorsInput,
+	FormStateHydration,
+	FormSubmissionIssue,
+} from '@schema-engine/forms/state-container';
 import { formInstanceContext, type FormInstanceContextValue } from '../contexts/form-instance-context.js';
 import { resolveFormEngine } from '../contexts/resolve-form-engine.js';
 import { formEngineContext } from './provider.js';
@@ -46,6 +51,8 @@ export interface FormInstanceProps {
 	engine?: CoreFormEngine;
 	/** The snapshot the first form of the instance starts from: the server's (`toHydration(container.getServerSnapshot())`), or the application's on a client render. */
 	hydration?: FormStateHydration | null;
+	/** The server errors the first form of the instance starts with: those of the submission `hydration` holds the values of. */
+	serverErrors?: FormStateErrorsInput | null;
 }
 
 /**
@@ -142,6 +149,12 @@ export class FormInstanceElement extends RadiantElement {
 	 * @remarks Used once, for the first form of the instance, so the client keeps the rows the server rendered. A later form starts from the one it replaces, or fresh when the default values changed. Unset, it is `null`, as every unset `Object` prop of Radiant is.
 	 */
 	@prop({ type: Object }) hydration?: FormStateHydration | null;
+	/**
+	 * The errors of a refused submission of the values in `hydration`, which the first form's container starts with as its server errors.
+	 *
+	 * @remarks Used once, with `hydration`. Unset, it is `null`, as every unset `Object` prop of Radiant is.
+	 */
+	@prop({ type: Object }) serverErrors?: FormStateErrorsInput | null;
 	private rendererFormatIssue?: FormIssueFormatter;
 	/**
 	 * The last form built, which the next one replaces: none yet means the form to build is the one `hydration` describes, if there is one.
@@ -314,6 +327,7 @@ export class FormInstanceElement extends RadiantElement {
 			config: normalized.data,
 			defaults: defaultValues,
 			snapshot: last ? undefined : (this.hydration ?? undefined),
+			serverErrors: last ? undefined : (this.serverErrors ?? undefined),
 			previous: last && last.defaultValues === defaultValues ? last.runtime : undefined,
 			host: {
 				focus: (paths) => ruiForm.focusField(paths),

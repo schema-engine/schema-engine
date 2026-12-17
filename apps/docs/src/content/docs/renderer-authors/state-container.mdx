@@ -67,12 +67,13 @@ export async function fillIn() {
 }
 ```
 
-| Option     | Meaning                                                                                                                   |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `config`   | A form from `engine.defineForm` or `engine.validateForm`: its elements, `validationMode`, `reValidateMode` and `payload`. |
-| `registry` | The engine's validation registry, `engine.validations`.                                                                   |
-| `defaults` | The values the form starts from and `reset()` restores. They are copied, never shared with the live values.               |
-| `snapshot` | The `values` and `rowIds` of a container that rendered the form on a server. See [Server rendering](#server-rendering).   |
+| Option         | Meaning                                                                                                                                                                                                          |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `config`       | A form from `engine.defineForm` or `engine.validateForm`: its elements, `validationMode`, `reValidateMode` and `payload`.                                                                                        |
+| `registry`     | The engine's validation registry, `engine.validations`.                                                                                                                                                          |
+| `defaults`     | The values the form starts from and `reset()` restores. They are copied, never shared with the live values.                                                                                                      |
+| `snapshot`     | The `values` and `rowIds` of a container that rendered the form on a server. See [Server rendering](#server-rendering).                                                                                          |
+| `serverErrors` | The errors a server answered a submission of the values it starts from with, in the shape `setServerErrors` takes: its server errors from the start, in `getServerSnapshot()` too, cleared as server errors are. |
 
 `fillIn()` makes the three reads of [Validity](/docs/forms/form-state#validity) differ: after `setValue('password', 'short')` the recorded state is still valid, `checkValidity()` is `false` and leaves it so, and `validate()` resolves `{ outcome: 'invalid' }` and records the `minLength` error.
 

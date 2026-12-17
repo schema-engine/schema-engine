@@ -235,6 +235,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		snapshot: replaced
 			? carryHydration(carryValues(engine, config, defaults, replaced), replaced.snapshot.rowIds)
 			: options.snapshot,
+		serverErrors: replaced ? undefined : options.serverErrors,
 	});
 	async function reportResults(
 		results: readonly SubmissionActionResult[],

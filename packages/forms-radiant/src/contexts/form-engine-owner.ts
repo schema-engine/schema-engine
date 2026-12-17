@@ -104,3 +104,45 @@ export function renderWithParticipation<T>(
 		owningParticipation = previous;
 	}
 }
+
+/**
+ * The text of each field's server error, by field path, for a server render of a refused submission.
+ *
+ * @remarks Set by `FormInstance` on the server only; a client render leaves it unset, as its container paints the errors.
+ */
+let owningFieldErrors: Readonly<Record<string, string>> | undefined;
+
+export function peekOwningFieldErrors(): Readonly<Record<string, string>> | undefined {
+	return owningFieldErrors;
+}
+
+export function renderWithFieldErrors<T>(errors: Readonly<Record<string, string>> | undefined, render: () => T): T {
+	const previous = owningFieldErrors;
+	owningFieldErrors = errors ?? previous;
+	try {
+		return render();
+	} finally {
+		owningFieldErrors = previous;
+	}
+}
+
+/**
+ * The server error of the element being rendered, which its field host prints.
+ *
+ * @remarks Set for each element, `undefined` included, so a field inside a group never shows the group's error.
+ */
+let owningFieldError: string | undefined;
+
+export function peekOwningFieldError(): string | undefined {
+	return owningFieldError;
+}
+
+export function renderWithFieldError<T>(error: string | undefined, render: () => T): T {
+	const previous = owningFieldError;
+	owningFieldError = error;
+	try {
+		return render();
+	} finally {
+		owningFieldError = previous;
+	}
+}

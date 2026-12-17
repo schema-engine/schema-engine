@@ -1,4 +1,6 @@
 import { renderHydrationHtml } from './render-hydration-html';
+import { refusedErrors, renderServerErrorsHtml } from './render-server-errors-ssr-html';
+import { AUTHORED_ERROR } from './server-errors-engine';
 import type { TestProject } from 'vitest/node';
 import {
 	getSsrAcceptanceEngine,
@@ -13,6 +15,7 @@ import { renderSsrNestedContainerHtml, renderSsrNestedWidthsAcceptanceHtml } fro
 import { renderSsrSubgridHtml } from './render-subgrid-ssr-html';
 import { SSR_SUBGRID_VARIANTS } from '../../../../test-utils/ssr-grid-fixtures';
 import { renderArrayObjectDefaultsHtml, renderArraySsrAcceptanceHtml } from './render-form-array-ssr-html';
+import { renderChoiceSsrHtml } from './render-choice-ssr-html';
 
 declare module 'vitest' {
 	interface ProvidedContext {
@@ -29,6 +32,8 @@ declare module 'vitest' {
 		/** Server markup of each subgrid acceptance variant, by name. */
 		ssrSubgridHtml: Record<string, string>;
 		ssrHydrationHtml: string;
+		ssrServerErrorsHtml: string;
+		ssrAuthoredErrorHtml: string;
 		ssrLayoutTheme: { id: string; css: string };
 		ssrNestedThemeHtml: string;
 		ssrNestedThemeAuthorHtml: string;
@@ -39,6 +44,7 @@ declare module 'vitest' {
 		ssrArrayHtml: string;
 		ssrMinItemsHtml: string;
 		ssrObjectArrayDefaultsHtml: string;
+		ssrChoiceHtml: string;
 	}
 }
 
@@ -53,6 +59,8 @@ declare module 'vitest' {
 export default function setup(project: TestProject): void {
 	const { id, css } = getSsrAcceptanceEngine().getLayout();
 	project.provide('ssrHydrationHtml', Buffer.from(renderHydrationHtml()).toString('base64'));
+	project.provide('ssrServerErrorsHtml', renderServerErrorsHtml(refusedErrors));
+	project.provide('ssrAuthoredErrorHtml', renderServerErrorsHtml(refusedErrors, AUTHORED_ERROR));
 	project.provide('ssrLayoutHtml', renderSsrLayoutAcceptanceHtml());
 	project.provide('ssrWidthsHtml', renderSsrWidthsAcceptanceHtml());
 	project.provide('ssrAreasHtml', renderSsrAreasAcceptanceHtml());
@@ -96,4 +104,5 @@ export default function setup(project: TestProject): void {
 		'ssrObjectArrayDefaultsHtml',
 		renderArrayObjectDefaultsHtml().replaceAll('</script>', '<\\/script>'),
 	);
+	project.provide('ssrChoiceHtml', renderChoiceSsrHtml());
 }

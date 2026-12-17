@@ -56,7 +56,7 @@ export class SeSelect extends ChoiceHost<string[]> {
 		return this.chosen(held, this.multiple);
 	}
 
-	override render(): JsxRenderable {
+	protected override renderControl(): JsxRenderable {
 		const selectionMode = this.multiple ? 'multiple' : 'single';
 		return (
 			<RuiSelect

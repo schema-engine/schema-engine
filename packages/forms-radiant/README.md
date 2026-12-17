@@ -60,18 +60,18 @@ export function ContactForm({ onSubmit }: { onSubmit: (values: FormValues) => vo
 
 ## Entry points
 
-| Import                                       | Holds                                                                                                                                                                                                 |
-| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@schema-engine/forms-radiant`               | `createRadiantFormEngine`, `FormRenderer`, `schemaFormRegistrations`, the recipes and the controllers                                                                                                 |
-| `@schema-engine/forms-radiant/primitives`    | What you build elements and recipes from: `FormElement`, `FormElements`, `FormField`, `FormFieldElement`, `ChildGrid`, `defineRecipe`, the shell and recipe types, the contexts and the field helpers |
-| `@schema-engine/forms-radiant/registrations` | Each element registration by name, each loadable alone                                                                                                                                                |
-| `@schema-engine/forms-radiant/index.css`     | The renderer's stylesheet                                                                                                                                                                             |
-| `@schema-engine/forms-radiant/debugger`      | `FormDebugger` and `FormDebuggerElement`, a development panel                                                                                                                                         |
-| `@schema-engine/forms-radiant/debugger.css`  | The debugger's styles, loaded only where you render it                                                                                                                                                |
+| Import                                       | Holds                                                                                                                                                                                                                                                  |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `@schema-engine/forms-radiant`               | `createRadiantFormEngine`, `FormRenderer`, `schemaFormRegistrations`, the recipes and the controllers                                                                                                                                                  |
+| `@schema-engine/forms-radiant/primitives`    | What you build elements and recipes from: `FormElement`, `FormElements`, `FormField`, `FormFieldElement`, `FieldGroup`, `RequiredMarker`, `fieldRequired`, `ChildGrid`, `defineRecipe`, the shell and recipe types, the contexts and the field helpers |
+| `@schema-engine/forms-radiant/registrations` | Each element registration by name, each loadable alone                                                                                                                                                                                                 |
+| `@schema-engine/forms-radiant/index.css`     | The renderer's stylesheet                                                                                                                                                                                                                              |
+| `@schema-engine/forms-radiant/debugger`      | `FormDebugger` and `FormDebuggerElement`, a development panel                                                                                                                                                                                          |
+| `@schema-engine/forms-radiant/debugger.css`  | The debugger's styles, loaded only where you render it                                                                                                                                                                                                 |
 
 `@schema-engine/forms-react` has the same `.`, `/primitives`, `/debugger` and `/debugger.css`, with the same meaning.
 
-On a server, import `@ecopages/radiant/server/install-ssr-runtime` before any forms-radiant entry: the entries define custom elements, which need the DOM that module installs. See [Server rendering](https://schema-engine.com/docs/forms-radiant/server-rendering).
+On a server, import `@ecopages/radiant/server/install-ssr-runtime` before any forms-radiant entry: the entries define custom elements, which need the DOM that module installs. Outside Ecopages, call `renderToString` inside `withRadiantServerCustomElementRenderBridge` (`@ecopages/radiant/server/radiant-element-ssr`) in `hydrate` mode, or the controls print empty hosts. See [Server rendering](https://schema-engine.com/docs/forms-radiant/server-rendering).
 
 ## Documentation
 
@@ -80,7 +80,7 @@ On a server, import `@ecopages/radiant/server/install-ssr-runtime` before any fo
 - [Layouts](https://schema-engine.com/docs/forms-radiant/layouts): shells, wizard and appearance.
 - [Masked input pattern](https://schema-engine.com/docs/forms/api-reference#masked-input-pattern): fixed-width codes and separator editing. Changes from an IME reach form state when composition ends. Text typed into a server-rendered masked input before its script loads is read through the mask and published to the form.
 - [Form controls](https://schema-engine.com/docs/forms-radiant/form-controls): native events and custom controls.
-- [Server rendering and engine binding](https://schema-engine.com/docs/forms-radiant/server-rendering): assign the engine to server-rendered forms.
+- [Server rendering and engine binding](https://schema-engine.com/docs/forms-radiant/server-rendering): assign the engine to server-rendered forms. To return HTML after refusing a native post, opt in by passing `snapshot` and `serverErrors` to `FormRenderer`.
 - [API reference](https://schema-engine.com/docs/forms-radiant/api-reference).
 - [For AI agents](https://schema-engine.com/docs/schema-engine/agent-skill): the package ships its part of the agent skill.
 - [Changelog](https://github.com/schema-engine/schema-engine/blob/main/packages/forms-radiant/CHANGELOG.md): what changed in each version.

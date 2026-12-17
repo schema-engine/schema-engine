@@ -8,6 +8,7 @@ import { MapItems } from '@ecopages/jsx/client';
 import { computed, peek, state as createState, type State } from '@ecopages/signals';
 import { FormElements } from '../../components/internals/form-elements.js';
 import { resolveFormEngine } from '../../contexts/resolve-form-engine.js';
+import { peekOwningFieldErrors, renderWithFieldErrors } from '../../contexts/form-engine-owner.js';
 import { formEngineContext } from '../../components/provider.js';
 import type { ArrayElementsProps } from './form-array-elements.types.js';
 import {
@@ -120,6 +121,12 @@ interface ArrayContentProps {
 	 */
 	initialValues: () => Record<string, unknown>;
 	renderValues: Record<string, unknown>;
+	/**
+	 * The text of each server error by field path, for the rows a server renders.
+	 *
+	 * @remarks Captured while the form renders, since the rows render after its scope has closed.
+	 */
+	fieldErrors?: Readonly<Record<string, string>>;
 	fieldError?: string;
 }
 
@@ -152,7 +159,7 @@ function arrayDescribedBy(config: ArrayElementsProps, fieldError: string | undef
 	return ids.length ? ids.join(' ') : undefined;
 }
 
-function renderArrayContent({ config, rows, initialValues, renderValues, fieldError }: ArrayContentProps) {
+function renderArrayContent({ config, rows, initialValues, renderValues, fieldError, fieldErrors }: ArrayContentProps) {
 	const count = computed(() => rows.get().length);
 	const maxItems = config.maxItems;
 	const disabled = config.disabled === true;
@@ -175,7 +182,7 @@ function renderArrayContent({ config, rows, initialValues, renderValues, fieldEr
 						scalar: isSingleField,
 						parentInstanceId: config.instanceId,
 					});
-					return (
+					return renderWithFieldErrors(fieldErrors, () => (
 						<div class="se-form-array__item" key={id} data-se-row-id={id}>
 							<ChildGrid elements={config.elements} engine={engine} class="se-form-array__fields">
 								<FormElements
@@ -204,7 +211,7 @@ function renderArrayContent({ config, rows, initialValues, renderValues, fieldEr
 								) : null,
 							)}
 						</div>
-					);
+					));
 				}}
 			</MapItems>
 			{computed(() =>
@@ -476,6 +483,7 @@ export function FormArrayElements(config: ArrayElementsProps) {
 				),
 				initialValues: () => initialValues,
 				renderValues: initialValues,
+				fieldErrors: peekOwningFieldErrors(),
 			})
 		: null;
 
