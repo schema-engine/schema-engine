@@ -139,7 +139,7 @@ result. `ValuesOf` types a list as an array of any length. Its `~standard.jsonSc
 ## Action context form state
 
 `FormActionContextFormState` no longer accepts `touchedFields` or `isSubmitted`. Pass
-`fetch` (the engine's), `isValid`, `touched`, `dirty` and `submitCount`, all required, key `errors`, `touched` and `dirty` by dotted path
+`fetch` (the engine's), `isValid`, `touched` and `submitCount`, all required, and `dirty`, which defaults to an empty map, key `errors`, `touched` and `dirty` by dotted path
 (`{ 'address.street': … }`). The container's snapshot already has them flat. `touched` feeds only `metadata.userInteractions` and is not on the context an action receives; `dirty` is, as `context.dirty`: the paths whose value
 differs from the defaults, whoever wrote it.
 

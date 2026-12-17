@@ -21,7 +21,7 @@ describe('buildFormActionContext', () => {
 		const input = {
 			config: { id: 'contact' },
 			values: { email: 'person@example.com' },
-			formState: { isValid: true, errors: {}, touched: { email: true }, dirty: {}, submitCount: 2 },
+			formState: { isValid: true, errors: {}, touched: { email: true }, submitCount: 2 },
 			step: { id: 'second', position: 1, total: 2, startedAt: 950 },
 			mountedAt: 900,
 			form,
@@ -51,7 +51,6 @@ describe('buildFormActionContext', () => {
 					'address.zip': false,
 					'contacts.0.email': true,
 				},
-				dirty: {},
 				submitCount: 1,
 			},
 			step: { id: 'main', position: 0, total: 1, startedAt: 1_900 },
@@ -78,6 +77,21 @@ describe('buildFormActionContext', () => {
 		expect(context.dirty).toBe(dirty);
 	});
 
+	test('gives the context an empty, frozen dirty map when the form state has none', () => {
+		const context = buildFormActionContext({
+			config: { id: 'contact' },
+			values: {},
+			formState: { isValid: true, errors: {}, touched: {}, submitCount: 0 },
+			step: { id: 'main', position: 0, total: 1, startedAt: 1_900 },
+			mountedAt: 1_900,
+			form,
+			fetch,
+		});
+
+		expect(context.dirty).toEqual({});
+		expect(Object.isFrozen(context.dirty)).toBe(true);
+	});
+
 	test('reports the isValid of the form state it is given, never one recomputed from the errors', () => {
 		const input = {
 			config: { id: 'contact' },
@@ -90,7 +104,7 @@ describe('buildFormActionContext', () => {
 
 		const pristine = buildFormActionContext({
 			...input,
-			formState: { isValid: true, errors: {}, touched: {}, dirty: {}, submitCount: 0 },
+			formState: { isValid: true, errors: {}, touched: {}, submitCount: 0 },
 		});
 		const failed = buildFormActionContext({
 			...input,
@@ -105,7 +119,6 @@ describe('buildFormActionContext', () => {
 					},
 				},
 				touched: {},
-				dirty: {},
 				submitCount: 0,
 			},
 		});
@@ -123,7 +136,6 @@ describe('buildFormActionContext', () => {
 					},
 				},
 				touched: {},
-				dirty: {},
 				submitCount: 0,
 			},
 		});
@@ -140,7 +152,6 @@ describe('buildFormActionContext', () => {
 					},
 				},
 				touched: {},
-				dirty: {},
 				submitCount: 0,
 			},
 		});
@@ -170,7 +181,7 @@ describe('buildFormActionContext', () => {
 			mountedAt: 1_900,
 			form,
 			fetch,
-			formState: { isValid: true, errors: { email: error }, touched: {}, dirty: {}, submitCount: 0 },
+			formState: { isValid: true, errors: { email: error }, touched: {}, submitCount: 0 },
 		});
 
 		expect(context.isValid).toBe(true);
