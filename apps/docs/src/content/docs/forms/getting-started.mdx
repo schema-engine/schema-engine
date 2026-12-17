@@ -14,7 +14,7 @@ This page builds a contact form: an engine with the elements of a renderer, a fo
 pnpm add @schema-engine/forms @schema-engine/forms-radiant @schema-engine/layout @schema-engine/registry @schema-engine/actions @ecopages/radiant-ui @ecopages/radiant @ecopages/jsx @ecopages/signals zod
 ```
 
-Zod provides the `zod/mini` entry point the first-party schemas use. The engine reads zod only through `zod/mini` and `zod/v4/core`, and never loads a locale, so a bundle holds none unless your app imports one. Registrations may use any [Standard Schema](https://standardschema.dev/) validator. Radiant renders with its own JSX runtime and three stylesheets: [Forms Radiant](/docs/forms-radiant/getting-started) sets them up. The [React quick start](/docs/forms-react/getting-started) has the equivalent setup for React.
+Zod provides the `zod/mini` entry point the first-party schemas use. The engine reads zod only through `zod/mini` and `zod/v4/core` and never loads a locale, so its code adds none to your bundle. A locale reaches the bundle only through your own imports: an app that imports classic `zod` carries English by that import alone. Registrations may use any [Standard Schema](https://standardschema.dev/) validator. Radiant renders with its own JSX runtime and three stylesheets: [Forms Radiant](/docs/forms-radiant/getting-started) sets them up. The [React quick start](/docs/forms-react/getting-started) has the equivalent setup for React.
 
 ## 1. Create the engine
 

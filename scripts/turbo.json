@@ -9,7 +9,13 @@
 				"$TURBO_DEFAULT$",
 				"$TURBO_ROOT$/.github/workflows/release.yml",
 				"$TURBO_ROOT$/.changeset/config.json",
-				"$TURBO_ROOT$/package.json"
+				"$TURBO_ROOT$/package.json",
+				"$TURBO_ROOT$/packages/*/src/**",
+				"$TURBO_ROOT$/packages/*/README.md",
+				"$TURBO_ROOT$/packages/*/skill/**",
+				"$TURBO_ROOT$/apps/docs/src/**",
+				"$TURBO_ROOT$/apps/docs/test/**",
+				"$TURBO_ROOT$/test-utils/skill-examples/**"
 			]
 		}
 	}

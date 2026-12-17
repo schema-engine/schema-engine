@@ -50,7 +50,7 @@ const badge: Badge = {
 export const badges = createRegistry('Badge', [badge]);
 ```
 
-Zod Mini ships no error messages, so `registry.ts` loads the English ones to make the issues below read as sentences. A locale is your app's choice: the registry does not need one, and `import { en } from 'zod/v4/locales'` loads only English.
+Zod Mini ships no error messages, so `registry.ts` loads the English ones to make the issues below read as sentences. A locale is your app's choice: the registry does not need one, and in a bundler that drops unused exports, such as esbuild building an ES module, `import { en } from 'zod/v4/locales'` keeps only English, where `z.locales.en()` keeps every locale.
 
 ### 2. Resolve a node from JSON
 

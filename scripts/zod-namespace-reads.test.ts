@@ -1,56 +1,71 @@
 import { globSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test } from 'vitest';
+import { codeFences, SCRIPT_LANGUAGES } from './code-fences.ts';
 import { findZodNamespaceReads } from './zod-namespace-reads.ts';
 
 const root = path.resolve(import.meta.dirname, '..');
 
-const reads = (source: string): string[] =>
-	findZodNamespaceReads(`import * as z from 'zod/mini';\n${source}`, 'fixture.ts').map((read) => read.text);
+const reads = (source: string): string[] => findZodNamespaceReads(source).map((read) => read.text);
 
-test('a value read of core, locales, regexes or util is found', () => {
-	expect(
-		reads(`
-			z.clone(schema);
-			z.core.clone(schema);
-			z.config(z.locales.en());
-			class Registry extends z.core.$ZodRegistry {}
-			const caught = error instanceof z.core.$ZodAsyncError;
-			z.regexes.email.test(value);
-			z.util.cloneDef(schema);
-		`),
-	).toEqual([
-		'z.core.clone',
-		'z.locales.en',
-		'z.core.$ZodRegistry',
-		'z.core.$ZodAsyncError',
-		'z.regexes.email',
-		'z.util.cloneDef',
+test.each([
+	['a namespace read of core', `import * as z from 'zod/mini';\nz.core.clone(schema);`, ['z.core']],
+	['a namespace read of locales', `import * as z from 'zod/mini';\nz.config(z.locales.en());`, ['z.locales']],
+	['an element access', `import * as z from 'zod/mini';\nconst core = z['core'];`, ["z['core']"]],
+	['a destructuring', `import * as z from 'zod/mini';\nconst { core } = z;`, ['core']],
+	['a renamed destructuring', `import * as z from 'zod/mini';\nconst { locales: all } = z;`, ['locales: all']],
+	['a default import', `import z from 'zod';\nz.core.clone(schema);`, ['z.core']],
+	['the named z of classic zod', `import { z } from 'zod';\nz.core.clone(schema);`, ['z.core']],
+	['a renamed z', `import { z as zod } from 'zod';\nzod.locales.en();`, ['zod.locales']],
+	['a named import of core', `import { core } from 'zod/mini';\ncore.clone(schema);`, ['core']],
+	['a named import of locales', `import { locales } from 'zod';\nlocales.en();`, ['locales']],
+	['a renamed named import', `import { core as inner } from 'zod/v4/mini';\ninner.clone(schema);`, ['inner']],
+	['a locales namespace of core', `import * as c from 'zod/v4/core';\nc.locales.en();`, ['c.locales']],
+	['a named re-export', `export { core } from 'zod/mini';`, ['core']],
+	['a renamed re-export', `export { locales as all } from 'zod';`, ['locales as all']],
+	[
+		'a class that extends a member',
+		`import * as z from 'zod/mini';\nclass R extends z.core.$ZodRegistry {}`,
+		['z.core'],
+	],
+	['an instanceof', `import * as z from 'zod/mini';\nerror instanceof z.core.$ZodAsyncError;`, ['z.core']],
+	['a call in a default parameter', `import * as z from 'zod/mini';\nfunction f(x = z.core.clone) {}`, ['z.core']],
+])('%s is a value read', (_name, source, expected) => {
+	expect(reads(source)).toEqual(expected);
+});
+
+test.each([
+	['an annotation', `import * as z from 'zod/mini';\nfunction f(schema: z.core.$ZodType): void {}`],
+	[
+		'a type alias and a typeof',
+		`import * as z from 'zod/mini';\ntype A = z.core.output<typeof schema>;\ntype B = typeof z.core;`,
+	],
+	['a generic constraint', `import * as z from 'zod/mini';\nfunction f<T extends z.core.$ZodType>(schema: T) {}`],
+	['an as expression', `import * as z from 'zod/mini';\nconst x = schema as z.core.$ZodType;`],
+	['an interface that extends', `import * as z from 'zod/mini';\ninterface S extends z.core.$ZodType {}`],
+	['a class that implements', `import * as z from 'zod/mini';\nclass S implements z.core.$ZodType {}`],
+	['a named type of core', `import { core } from 'zod/mini';\nfunction f(schema: core.$ZodType): void {}`],
+	['a type-only import', `import type { core } from 'zod/mini';\nfunction f(schema: core.$ZodType): void {}`],
+	['a type-only namespace import', `import type * as z from 'zod/mini';\ntype A = z.core.$ZodType;`],
+	['a type-only re-export', `export type { core } from 'zod/mini';`],
+	['the small namespaces', `import * as z from 'zod/mini';\nz.iso.date(); z.regexes.email; z.util.cloneDef(schema);`],
+	[
+		'named imports by name',
+		`import { en } from 'zod/v4/locales';\nimport { $ZodType, clone } from 'zod/v4/core';\nz.config(en());`,
+	],
+	['an import never used', `import { core } from 'zod/mini';`],
+	['another package', `import * as z from 'not-zod';\nz.core.clone(schema);`],
+	['a local that shadows z', `import * as z from 'zod/mini';\nfunction f(z: { core: number }) { return z.core; }`],
+	['a local that is not the import', `const z = { core: 1, locales: 2 };\nz.core; z.locales;`],
+	['a shadowed named import', `import { core } from 'zod/mini';\nfunction f(core: number) { return core; }`],
+])('%s is not a value read', (_name, source) => {
+	expect(reads(source)).toEqual([]);
+});
+
+test('a read names its line and member', () => {
+	expect(findZodNamespaceReads(`import * as z from 'zod/mini';\n\nz.core.clone(schema);`)).toEqual([
+		{ line: 3, member: 'core', text: 'z.core' },
 	]);
-});
-
-test('a type position, a small namespace and a named import are not reads', () => {
-	expect(
-		reads(`
-			import { en } from 'zod/v4/locales';
-			import { $ZodType } from 'zod/v4/core';
-			function isMini(schema: z.core.$ZodType): schema is z.ZodMiniType { return true; }
-			type Output = z.core.output<typeof schema>;
-			type Registry = typeof z.core.$ZodType;
-			z.config(en());
-			const date = z.iso.date();
-			const known = schema instanceof $ZodType;
-		`),
-	).toEqual([]);
-});
-
-test('a name other than z is read through the import that binds it', () => {
-	expect(
-		findZodNamespaceReads(
-			"import * as zm from 'zod/mini';\nconst z = { core: 1 };\nzm.core.clone(schema);\nz.core;\n",
-			'fixture.ts',
-		).map((read) => read.text),
-	).toEqual(['zm.core.clone']);
 });
 
 /** The code a reader copies: the sources of the packages, the snippets of the docs and the READMEs and skills that ship. */
@@ -67,20 +82,31 @@ function sources(): { file: string; code: string; offset: number }[] {
 	const pages = globSync(['apps/docs/src/content/**/*.mdx', 'packages/*/README.md', 'packages/*/skill/**/*.md'], {
 		cwd: root,
 		exclude: (name) => name === 'node_modules',
-	}).flatMap((file) => {
-		const page = readFileSync(path.join(root, file), 'utf8');
-		return [...page.matchAll(/```(?:ts|tsx)[^\n]*\n([\s\S]*?)```/g)].map((match) => ({
-			file,
-			code: match[1] ?? '',
-			offset: page.slice(0, match.index).split('\n').length,
-		}));
-	});
+	}).flatMap((file) =>
+		codeFences(readFileSync(path.join(root, file), 'utf8'))
+			.filter((fence) => SCRIPT_LANGUAGES.has(fence.lang))
+			.map((fence) => ({ file, code: fence.code, offset: fence.line - 1 })),
+	);
 	return [...scripts, ...pages];
 }
 
+test('the scan reads every kind of source it promises', () => {
+	const files = sources().map(({ file }) => file);
+	for (const pattern of [
+		/^packages\/forms\/src\/.+\.ts$/,
+		/^packages\/forms-react\/src\/.+\.tsx$/,
+		/^apps\/docs\/src\/content\/.+\.mdx$/,
+		/^packages\/registry\/README\.md$/,
+		/^packages\/registry\/skill\/.+\.md$/,
+		/^test-utils\/skill-examples\/.+\.ts$/,
+	]) {
+		expect(files.some((file) => pattern.test(file))).toBe(true);
+	}
+});
+
 test('no source, snippet, README or skill reads a zod namespace as a value', () => {
 	const found = sources().flatMap(({ file, code, offset }) =>
-		findZodNamespaceReads(code, file).map((read) => `${file}:${read.line + offset}  ${read.text}`),
+		findZodNamespaceReads(code).map((read) => `${file}:${read.line + offset}  ${read.text}`),
 	);
 	expect(found).toEqual([]);
 });

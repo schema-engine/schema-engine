@@ -1,49 +1,171 @@
 import ts from 'typescript';
 
-/** The members of zod's namespaces that a bundler keeps whole, with every locale, once one member is read as a value. */
-const NAMESPACE_MEMBERS = new Set(['core', 'locales', 'regexes', 'util']);
+/**
+ * The members of zod's namespaces that a bundler keeps whole, with every locale, once one is read as a value.
+ *
+ * @remarks
+ * Measured with esbuild: `z.core` and `z.locales` hold all 64 locales (263,831 bytes), while `z.regexes`, `z.util`
+ * and `z.iso` hold none, so they are free to read. Zod has no named path for `regexes` or `util` either.
+ */
+const NAMESPACE_MEMBERS = new Set(['core', 'locales']);
 
-const ZOD_MODULES = new Set(['zod', 'zod/mini']);
+/** The specifiers that give a namespace object holding the members above. */
+const ZOD_MODULES = new Set([
+	'zod',
+	'zod/mini',
+	'zod/v4',
+	'zod/v4/mini',
+	'zod/v4-mini',
+	'zod/v4/classic',
+	'zod/v4/core',
+]);
 
 export interface ZodNamespaceRead {
 	/** The line the read is on, from 1. */
 	readonly line: number;
-	/** The expression as written, such as `z.core.clone`. */
+	/** The member that is read: `core` or `locales`. */
+	readonly member: string;
+	/** The code of the read as written, such as `z.core`. */
 	readonly text: string;
 }
 
+const SNIPPET_FILE = 'snippet.tsx';
+
+function parse(source: string): { file: ts.SourceFile; checker: ts.TypeChecker } {
+	const file = ts.createSourceFile(SNIPPET_FILE, source, ts.ScriptTarget.ESNext, true, ts.ScriptKind.TSX);
+	const host: ts.CompilerHost = {
+		getSourceFile: (name) => (name === SNIPPET_FILE ? file : undefined),
+		getDefaultLibFileName: () => 'lib.d.ts',
+		writeFile: () => undefined,
+		getCurrentDirectory: () => '',
+		getCanonicalFileName: (name) => name,
+		useCaseSensitiveFileNames: () => true,
+		getNewLine: () => '\n',
+		fileExists: (name) => name === SNIPPET_FILE,
+		readFile: () => undefined,
+	};
+	const program = ts.createProgram(
+		[SNIPPET_FILE],
+		{ noResolve: true, noLib: true, types: [], jsx: ts.JsxEmit.Preserve },
+		host,
+	);
+	return { file, checker: program.getTypeChecker() };
+}
+
+/** Whether a node is erased by the compiler: a type annotation, a `typeof` query, or the heritage of an interface or an `implements` clause. */
+function isTypePosition(node: ts.Node): boolean {
+	for (let current = node.parent; current !== undefined; current = current.parent) {
+		if (ts.isExpressionWithTypeArguments(current)) {
+			const clause = current.parent;
+			return (
+				ts.isHeritageClause(clause) &&
+				(clause.token === ts.SyntaxKind.ImplementsKeyword || ts.isInterfaceDeclaration(clause.parent))
+			);
+		}
+		if (ts.isTypeNode(current)) return true;
+		if (ts.isStatement(current)) return false;
+	}
+	return false;
+}
+
+const memberName = (name: ts.PropertyName | undefined): string | undefined =>
+	name !== undefined && (ts.isIdentifier(name) || ts.isStringLiteral(name)) ? name.text : undefined;
+
 /**
- * The reads of `core`, `locales`, `regexes` and `util` through a namespace import of zod, as a value.
+ * The reads of zod's `core` and `locales` as values, found by what a name is bound to and not by how it is spelled.
  *
  * @remarks
- * A bundler keeps the whole namespace object once a member is read as a value, and zod's `core` re-exports
- * `locales`, so one `z.core.clone(...)` ships every locale, while a named import from `zod/v4/core` or
- * `zod/v4/locales` ships only what it names. A type position (`z.core.$ZodType` in an annotation or a
- * `typeof`) is erased by the compiler and is not a read, and `z.iso.*` stays: it is small. The namespace is
- * whichever name a file imports from `zod` or `zod/mini` with `import * as`.
+ * A bundler keeps the whole namespace object once a member is read as a value, and zod's `core` re-exports every
+ * locale, so one `z.core.clone(...)` ships all of them, while a named import from `zod/v4/core` or `zod/v4/locales`
+ * ships only what it names. The check follows names to their import with the compiler's symbols, so a local that
+ * shadows `z` is not a read. It sees: a namespace, default or `z` import from any zod specifier read as `z.core`,
+ * `z['core']` or `const { core } = z`; a named import of `core` or `locales` used as a value; and a named re-export of
+ * either. A class `extends` is a read, since it runs, while a type annotation, a `typeof`, an `implements` clause and
+ * the heritage of an interface are erased and are not.
+ *
+ * A source whose text never says `zod` has no zod import to follow, so it is skipped before the compiler builds a program for
+ * it, which is what keeps a scan of every source and snippet of the repository fast.
+ *
+ * It does not see a namespace that is passed along as a value (`f(z)`, `const alias = z`), a re-export through another
+ * module of the project (`export * as z from 'zod/mini'`), `require` or a dynamic `import()`. The bundle check of
+ * `check-dist-bundle.ts` is the net for those, since it measures what the built packages ship.
  */
-export function findZodNamespaceReads(source: string, fileName: string): ZodNamespaceRead[] {
-	const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.ESNext, true, ts.ScriptKind.TSX);
-	const namespaces = new Set<string>();
+export function findZodNamespaceReads(source: string): ZodNamespaceRead[] {
+	if (!source.includes('zod')) return [];
+	const { file, checker } = parse(source);
+	const namespaces = new Set<ts.Symbol>();
+	const members = new Set<ts.Symbol>();
+	const reads: ZodNamespaceRead[] = [];
+	const report = (node: ts.Node, member: string, text = node.getText(file)): void => {
+		reads.push({ line: file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1, member, text });
+	};
+	const bind = (name: ts.Identifier, into: Set<ts.Symbol>): void => {
+		const symbol = checker.getSymbolAtLocation(name);
+		if (symbol) into.add(symbol);
+	};
+
 	for (const statement of file.statements) {
 		if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
-		const bindings = statement.importClause?.namedBindings;
-		if (ZOD_MODULES.has(statement.moduleSpecifier.text) && bindings && ts.isNamespaceImport(bindings)) {
-			namespaces.add(bindings.name.text);
+		const clause = statement.importClause;
+		if (!ZOD_MODULES.has(statement.moduleSpecifier.text) || clause === undefined || clause.isTypeOnly) continue;
+		if (clause.name) bind(clause.name, namespaces);
+		const bindings = clause.namedBindings;
+		if (bindings && ts.isNamespaceImport(bindings)) bind(bindings.name, namespaces);
+		if (bindings && ts.isNamedImports(bindings)) {
+			for (const element of bindings.elements) {
+				const imported = (element.propertyName ?? element.name).text;
+				if (element.isTypeOnly) continue;
+				if (imported === 'z' || imported === 'default') bind(element.name, namespaces);
+				else if (NAMESPACE_MEMBERS.has(imported)) bind(element.name, members);
+			}
 		}
 	}
-	const reads: ZodNamespaceRead[] = [];
+
+	const isNamespace = (node: ts.Node): boolean => {
+		if (!ts.isIdentifier(node)) return false;
+		const symbol = checker.getSymbolAtLocation(node);
+		return symbol !== undefined && namespaces.has(symbol);
+	};
+
 	const visit = (node: ts.Node): void => {
 		if (
 			ts.isPropertyAccessExpression(node) &&
-			ts.isIdentifier(node.expression) &&
-			namespaces.has(node.expression.text) &&
+			isNamespace(node.expression) &&
 			NAMESPACE_MEMBERS.has(node.name.text)
 		) {
-			reads.push({
-				line: file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1,
-				text: node.parent.getText(file),
-			});
+			if (!isTypePosition(node)) report(node, node.name.text);
+		} else if (ts.isElementAccessExpression(node) && isNamespace(node.expression)) {
+			const argument = node.argumentExpression;
+			if (ts.isStringLiteralLike(argument) && NAMESPACE_MEMBERS.has(argument.text) && !isTypePosition(node)) {
+				report(node, argument.text);
+			}
+		} else if (
+			ts.isVariableDeclaration(node) &&
+			node.initializer !== undefined &&
+			isNamespace(node.initializer) &&
+			ts.isObjectBindingPattern(node.name)
+		) {
+			for (const element of node.name.elements) {
+				const member =
+					memberName(element.propertyName) ?? (ts.isIdentifier(element.name) ? element.name.text : undefined);
+				if (member !== undefined && NAMESPACE_MEMBERS.has(member)) report(element, member);
+			}
+		} else if (ts.isIdentifier(node) && !ts.isImportSpecifier(node.parent)) {
+			const symbol = checker.getSymbolAtLocation(node);
+			if (symbol !== undefined && members.has(symbol) && !isTypePosition(node)) report(node, node.text);
+		} else if (
+			ts.isExportDeclaration(node) &&
+			!node.isTypeOnly &&
+			node.moduleSpecifier !== undefined &&
+			ts.isStringLiteral(node.moduleSpecifier) &&
+			ZOD_MODULES.has(node.moduleSpecifier.text) &&
+			node.exportClause !== undefined &&
+			ts.isNamedExports(node.exportClause)
+		) {
+			for (const element of node.exportClause.elements) {
+				const exported = (element.propertyName ?? element.name).text;
+				if (!element.isTypeOnly && NAMESPACE_MEMBERS.has(exported)) report(element, exported);
+			}
 		}
 		ts.forEachChild(node, visit);
 	};

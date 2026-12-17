@@ -1,30 +1,11 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { brotliCompressSync, gzipSync } from 'node:zlib';
-import { build, type Plugin } from 'esbuild';
+import type { Plugin } from 'esbuild';
+import type { BundleFixture } from './bundle-weight.ts';
+import { codeFences } from './code-fences.ts';
 
 const root = path.resolve(import.meta.dirname, '..');
 const packagesDirectory = path.join(root, 'packages');
-
-/** One thing an app writes against a built package, and the bundle it makes. */
-export interface BundleFixture {
-	/** What the fixture imports, as the report names it. */
-	readonly label: string;
-	/** The module source esbuild bundles. */
-	readonly contents: string;
-	/** The directory the fixture's bare imports resolve from. */
-	readonly resolveDir: string;
-	readonly plugins?: Plugin[];
-}
-
-export interface BundleReport {
-	readonly label: string;
-	readonly minified: number;
-	readonly gzip: number;
-	readonly brotli: number;
-	/** The bytes the modules of zod's locales contribute to the output. */
-	readonly localeBytes: number;
-}
 
 /**
  * The names an app imports from an entry instead of the whole of it, by entry.
@@ -38,8 +19,27 @@ const NAMED_IMPORTS: Readonly<Record<string, readonly string[]>> = {
 	'@schema-engine/forms': ['createFormEngine', 'createFormRuntime'],
 };
 
-/** The page whose imports the quick-start fixture bundles. */
+/**
+ * The entries whose bundle must hold zod, which they read through `zod/mini` or `zod/v4/core`.
+ *
+ * @remarks
+ * A bundle that holds no zod cannot show a locale, so an entry listed here fails when zod stops reaching its
+ * output, as it does when the build leaves zod external. The other entries bundle without zod today and are not
+ * required to.
+ */
+const REACHES_ZOD = new Set([
+	'@schema-engine/forms',
+	'@schema-engine/forms-react',
+	'@schema-engine/forms-radiant',
+	'@schema-engine/layout',
+]);
+
+/** The page whose snippets the quick-start fixture bundles. */
 const QUICK_START = path.join(root, 'apps/docs/src/content/docs/schema-engine/quick-start.mdx');
+
+export interface EntryFixture extends BundleFixture {
+	readonly reachesZod: boolean;
+}
 
 function builtEntries(packageDirectory: string): { name: string; specifier: string; file: string }[] {
 	const manifest = JSON.parse(readFileSync(path.join(packageDirectory, 'package.json'), 'utf8')) as {
@@ -63,39 +63,53 @@ function builtEntries(packageDirectory: string): { name: string; specifier: stri
  * The fixtures of every public entry of every built package: a re-export of the whole entry and, where an app imports
  * names from it, those names.
  */
-export function entryFixtures(): BundleFixture[] {
+export function entryFixtures(): EntryFixture[] {
 	return readdirSync(packagesDirectory)
 		.toSorted()
 		.flatMap((directory) => builtEntries(path.join(packagesDirectory, directory)))
 		.flatMap(({ name, specifier, file }) => {
 			const resolveDir = path.dirname(file);
 			const quoted = JSON.stringify(file);
-			const names = specifier === name ? NAMED_IMPORTS[name] : undefined;
+			const isRoot = specifier === name;
+			const reachesZod = isRoot && REACHES_ZOD.has(name);
+			const names = isRoot ? NAMED_IMPORTS[name] : undefined;
 			const named = names
 				? [
 						{
 							label: `${specifier} { ${names.join(', ')} }`,
 							contents: `import { ${names.join(', ')} } from ${quoted}; console.log(${names.join(', ')});`,
 							resolveDir,
+							reachesZod,
 						},
 					]
 				: [];
-			return [...named, { label: `${specifier} (all)`, contents: `export * from ${quoted};`, resolveDir }];
+			return [
+				...named,
+				{ label: `${specifier} (all)`, contents: `export * from ${quoted};`, resolveDir, reachesZod },
+			];
 		});
 }
+
+const SNIPPET_SCHEME = 'quick-start:';
 
 /**
  * Serves the titled snippets of the quick start as the files an app would have, so `main.ts` bundles with the
  * `./actions` and `./components` it imports.
+ *
+ * @remarks
+ * Only an import written in a snippet resolves to a snippet. A relative import of a package that the snippets
+ * import keeps its own files.
  */
-function quickStartFiles(page: string): Plugin {
-	const files = new Map(
-		[...page.matchAll(/```ts title="([^"]+)"\n([\s\S]*?)```/g)].map((match) => [match[1] ?? '', match[2] ?? '']),
-	);
+function quickStartFiles(files: ReadonlyMap<string, string>): Plugin {
 	return {
 		name: 'quick-start-files',
 		setup(api) {
+			api.onResolve({ filter: /^quick-start:/ }, (args) => ({
+				path: args.path.slice(SNIPPET_SCHEME.length),
+				namespace: 'quick-start',
+			}));
 			api.onResolve({ filter: /^\.\// }, (args) => {
+				if (args.namespace !== 'quick-start') return undefined;
 				const name = [args.path.slice(2), `${args.path.slice(2)}.ts`].find((candidate) => files.has(candidate));
 				return name === undefined ? undefined : { path: name, namespace: 'quick-start' };
 			});
@@ -112,42 +126,24 @@ function quickStartFiles(page: string): Plugin {
  * The fixture of the quick start: its `main.ts`, bundled with the other files the page shows.
  *
  * @remarks
- * Read from the page, so the check follows what the page teaches and an import it adds is bundled.
+ * Read from the page, so an import it adds is bundled. The page no longer calls `z.config`, so this fixture reports
+ * what the quick start weighs and does not decide anything on its own: the locale assertion is the control of
+ * `localeControl`, which proves a locale would show in a bundle like this one. It throws when the page has no
+ * `main.ts` snippet, so a renamed title cannot leave the fixture empty.
  */
-export function quickStartFixture(): BundleFixture {
+export function quickStartFixture(): EntryFixture {
+	const files = new Map(
+		codeFences(readFileSync(QUICK_START, 'utf8')).flatMap((fence) => {
+			const title = /title="([^"]+)"/.exec(fence.meta)?.[1];
+			return title === undefined ? [] : [[title, fence.code] as const];
+		}),
+	);
+	if (!files.has('main.ts')) throw new Error(`${QUICK_START} has no snippet titled main.ts.`);
 	return {
 		label: 'quick start (main.ts)',
-		contents: "export * from './main.ts';",
+		contents: `export * from '${SNIPPET_SCHEME}main.ts';`,
 		resolveDir: path.join(root, 'apps/docs'),
-		plugins: [quickStartFiles(readFileSync(QUICK_START, 'utf8'))],
-	};
-}
-
-/** Bundles a fixture for the browser, minified, with every workspace peer and zod included, as an app's bundler does. */
-export async function bundle(fixture: BundleFixture): Promise<BundleReport> {
-	const result = await build({
-		stdin: { contents: fixture.contents, resolveDir: fixture.resolveDir, sourcefile: 'fixture.ts' },
-		bundle: true,
-		write: false,
-		metafile: true,
-		minify: true,
-		format: 'esm',
-		platform: 'browser',
-		logLevel: 'silent',
-		loader: { '.css': 'empty' },
-		plugins: fixture.plugins,
-	});
-	const script = result.outputFiles.find((file) => !file.path.endsWith('.css'));
-	if (script === undefined) throw new Error(`The bundle of ${fixture.label} has no script.`);
-	const localeBytes = Object.values(result.metafile.outputs)
-		.flatMap((output) => Object.entries(output.inputs))
-		.filter(([input]) => input.includes('zod/v4/locales/'))
-		.reduce((total, [, { bytesInOutput }]) => total + bytesInOutput, 0);
-	return {
-		label: fixture.label,
-		minified: script.contents.length,
-		gzip: gzipSync(script.contents).length,
-		brotli: brotliCompressSync(script.contents).length,
-		localeBytes,
+		plugins: [quickStartFiles(files)],
+		reachesZod: true,
 	};
 }
