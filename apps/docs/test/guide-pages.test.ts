@@ -17,7 +17,7 @@ describe('the pages show the guide sources they run', () => {
 		'forms/server-errors': ['server-errors.ts'],
 		'forms/csrf': ['csrf.ts'],
 		'forms/wizard': ['checkout.ts', 'react-stepper.react.tsx', 'radiant-stepper.tsx'],
-		'renderer-authors/write-a-renderer': ['engine.ts', 'plain-renderer.ts'],
+		'renderer-authors/write-a-renderer': ['engine.ts', 'own-navigation.ts', 'plain-renderer.ts'],
 		'renderer-authors/runtime': ['checkout-wizard.ts'],
 		'renderer-authors/state-container': ['container.ts', 'hydration.ts'],
 		'renderer-authors/native-validity': ['native-facts.ts'],

@@ -57,14 +57,14 @@ A recipe written by hand states its `schema` and `slots` and may leave out `slot
 
 A renderer that draws Previous, Next and submit itself needs no wizard recipe of the app and no `view`: a multi-step form without a `view` falls back to the `bare-controls` recipe, and that recipe is the renderer's navigation. Register it with your own render and `validateForm` has nothing to warn about. The `bare-controls` recipe of the engine above is the minimal stand-in that draws nothing; this is the real binding, which replaces it. Bind the spec with `defineFormRecipe`, as Forms React's `defineRecipe` does with a typed payload:
 
-```ts
+```ts title="own-navigation.ts"
 import { createFormEngine, type FormRuntime } from '@schema-engine/forms';
 import { defineFormRecipe } from '@schema-engine/forms/recipes';
 import { bareControlsSpec } from '@schema-engine/forms/recipes/built-in';
 import { textInput } from './engine';
 
 /** The navigation of this renderer: the one slot of `bare-controls`, drawn with the commands of the runtime. */
-function actions(runtime: FormRuntime): HTMLElement {
+export function actions(runtime: FormRuntime): HTMLElement {
 	const bar = document.createElement('div');
 	const commands = {
 		Previous: () => runtime.back(),

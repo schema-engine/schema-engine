@@ -346,7 +346,7 @@ describe('validateFormConfig', () => {
 				`Register the 'bare-controls' recipe with createFormEngine({ recipes: [...] }), or set an explicit view.$type.`,
 			);
 			expect(message).toContain(
-				`A renderer that owns navigation binds it with its own render: defineFormRecipe(builtInRecipeSpecs['bare-controls'], render), from @schema-engine/forms/recipes and @schema-engine/forms/recipes/built-in.`,
+				`A renderer that owns navigation binds it with its own render: defineFormRecipe(bareControlsSpec, render), from @schema-engine/forms/recipes and @schema-engine/forms/recipes/built-in.`,
 			);
 		} finally {
 			warn.mockRestore();
