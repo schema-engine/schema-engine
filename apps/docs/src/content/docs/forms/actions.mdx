@@ -500,7 +500,7 @@ export const saveChangesAction = defineFormAction<SaveChangesConfig>({
 	execute: async ({ config, dirty, form, fetch, signal }) => {
 		const marked = Object.keys(dirty ?? {});
 		const paths = marked.filter((path) => !marked.some((other) => path.startsWith(`${other}.`)));
-		const changes = Object.fromEntries(paths.map((path) => [path, form.getValue(path)]));
+		const changes = Object.fromEntries(paths.map((path) => [path, form.getValue(path) ?? null]));
 		const response = await fetch(config.endpoint, {
 			method: 'PUT',
 			headers: { 'content-type': 'application/json' },
@@ -519,7 +519,7 @@ export const saveChanges = {
 } as const;
 ```
 
-An array marks itself when its row count changes, next to the rows and the fields it holds (`contacts`, `contacts.2`, `contacts.2.email`), so the action keeps only the outermost mark of each branch: it sends the whole `contacts` list once, and a leaf such as `contacts.0.email` alone when only that value changed. `dirty` says what differs from the defaults now, not who wrote it, so a value another action wrote with `setValue` is sent too.
+An array marks itself when its row count changes, next to the fields that differ in its rows (`contacts` and `contacts.2.email` after a row was added), so the action keeps only the outermost mark of each branch: it sends the whole `contacts` list once, and a leaf such as `contacts.0.email` alone when only that value changed. A cleared value arrives as `null`, because JSON drops a key whose value is `undefined` and the endpoint could not tell a cleared field from one that is not in the set. `dirty` says what differs from the defaults now, not who wrote it, so a value another action wrote with `setValue` is sent too.
 
 ### Put them in a form
 

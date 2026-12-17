@@ -4,6 +4,7 @@ import * as registryPackage from '@schema-engine/registry';
 import * as formsPackage from '@schema-engine/forms';
 import * as browserPackage from '@schema-engine/forms/browser';
 import * as radiantPackage from '@schema-engine/forms-radiant';
+import { ArrayElementContract, InputElementContract } from '@schema-engine/forms/default-elements';
 import * as z from 'zod/mini';
 import { titledRunner } from './snippet-harness';
 
@@ -187,39 +188,90 @@ describe('forms/actions recipes', () => {
 			expect(bodies()[3]).toEqual({});
 		});
 
-		test('keeps the outermost mark of an array that changed, so no key overlaps another', async () => {
+		test('sends a cleared value as null and the whole list of an array whose rows changed, so no key overlaps another', async () => {
 			const { to } = recordFetch();
 			const runner = titledRunner(pages, packages, { navigator: {}, Blob });
-			const { saveChangesAction } = runner.load('save-changes.ts') as {
-				saveChangesAction: {
-					execute: (context: Record<string, unknown>) => Promise<unknown>;
-				};
+			const { saveChangesAction, saveChanges } = runner.load('save-changes.ts') as {
+				saveChangesAction: formsPackage.BuilderActionRegistration;
+				saveChanges: Record<string, unknown>;
 			};
-			const values: Record<string, unknown> = {
-				contacts: [{ email: 'a' }, { email: 'b' }, { email: 'c' }],
-				'address.city': 'Turin',
-				'people.0.email': 'p@example.com',
-			};
-
-			await saveChangesAction.execute({
-				config: { endpoint: '/api/profile/changes' },
-				dirty: {
-					contacts: true,
-					'contacts.2': true,
-					'contacts.2.email': true,
-					'address.city': true,
-					'people.0.email': true,
+			const engine = formsPackage
+				.createFormEngine({
+					elements: [InputElementContract, ArrayElementContract].map((contract) => ({
+						...contract,
+						render: () => null,
+					})),
+				})
+				.extend({ actions: [saveChangesAction] });
+			const config = engine.validateForm({
+				id: 'contacts-form',
+				steps: [
+					{
+						id: 'main',
+						title: 'Main',
+						elements: [
+							{ $type: 'input', id: 'city', name: 'city' },
+							{
+								$type: 'arrayElements',
+								id: 'contacts',
+								name: 'contacts',
+								elements: [
+									{ $type: 'input', id: 'email', name: 'email' },
+									{ $type: 'input', id: 'note', name: 'note' },
+								],
+							},
+						],
+					},
+				],
+				actions: [saveChanges],
+			});
+			const runtime = formsPackage.createFormRuntime({
+				engine,
+				config,
+				defaults: {
+					city: 'Turin',
+					contacts: [
+						{ email: 'a', note: 'x' },
+						{ email: 'b', note: 'y' },
+					],
 				},
-				form: { getValue: (path: string) => values[path] },
-				fetch: globalThis.fetch,
-				signal: new AbortController().signal,
+				host: { focus: () => {} },
+			});
+			mounted.push(runtime.mount());
+			const marked = () => Object.keys(runtime.container.getSnapshot().dirty).toSorted();
+			const sent = async (count: number) => {
+				await vi.waitFor(() => expect(to('/api/profile/changes')).toHaveLength(count), { timeout: 2000 });
+				return to('/api/profile/changes')[count - 1]?.body;
+			};
+
+			runtime.container.setValue('city', undefined);
+			expect(marked()).toEqual(['city']);
+			expect(await sent(1)).toEqual({ city: null });
+
+			runtime.container.reset();
+			expect(await sent(2)).toEqual({});
+
+			runtime.container.fieldArray('contacts').append({ email: 'c', note: 'z' });
+			expect(marked()).toEqual(['contacts', 'contacts.2.email', 'contacts.2.note']);
+			expect(await sent(3)).toEqual({
+				contacts: [
+					{ email: 'a', note: 'x' },
+					{ email: 'b', note: 'y' },
+					{ email: 'c', note: 'z' },
+				],
 			});
 
-			expect(to('/api/profile/changes')[0]?.body).toEqual({
-				contacts: values.contacts,
-				'address.city': 'Turin',
-				'people.0.email': 'p@example.com',
-			});
+			runtime.container.reset();
+			expect(await sent(4)).toEqual({});
+
+			runtime.container.fieldArray('contacts').remove(0);
+			expect(marked()).toEqual(['contacts', 'contacts.0.email', 'contacts.0.note']);
+			expect(await sent(5)).toEqual({ contacts: [{ email: 'b', note: 'y' }] });
+
+			runtime.container.reset();
+			runtime.container.setValue('contacts.1.note', 'z');
+			expect(marked()).toEqual(['contacts.1.note']);
+			expect(await sent(7)).toEqual({ 'contacts.1.note': 'z' });
 		});
 	});
 

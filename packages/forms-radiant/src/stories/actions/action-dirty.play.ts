@@ -2,7 +2,7 @@ import { expect, waitFor } from 'storybook/test';
 import type { StoryContext } from 'storybook/internal/types';
 import { whenInteractive } from '@/stories/shared/storybook-ssr.js';
 import { queryDeep } from '@/stories/shared/dom-utils.js';
-import { clickNamedButton, playFieldFocusAndType } from '@/stories/shared/play.js';
+import { clickNamedButton, getFieldControl, playFieldFocusAndType } from '@/stories/shared/play.js';
 
 async function expectDirtyPaths(root: ParentNode, paths: string): Promise<void> {
 	await waitFor(async () => {
@@ -13,6 +13,7 @@ async function expectDirtyPaths(root: ParentNode, paths: string): Promise<void> 
 export const dirtyPathsPlay = whenInteractive(async ({ canvasElement, step }: StoryContext) => {
 	await step('A changed field is listed', async () => {
 		await waitFor(() => expect(queryDeep(canvasElement, 'rui-form')).toBeTruthy());
+		await waitFor(() => getFieldControl(canvasElement, /^name/i));
 		await playFieldFocusAndType(canvasElement, /^name/i, 'Ada Lovelace');
 		await expectDirtyPaths(canvasElement, 'name');
 	});
