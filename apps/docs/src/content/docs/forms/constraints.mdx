@@ -124,7 +124,7 @@ A field with several constraints combines them: its `show` constraints are alter
 
 Only `show` is a permission: a field with `show` constraints stays hidden until one holds, so each further `show` is another way to be shown, and they are alternatives. `hide`, `disable` and a failing `enable` are vetoes, and a veto that holds applies on its own: `hide` hides, `disable` disables, and `enable` fires when its comparison fails, so several `enable` constraints all have to hold. A `hide` that holds beats every `show`. `require` is neither: it only adds, and one that holds is enough.
 
-A constraint holds one comparison and there is no group form, so how constraints on different fields combine is set by the effect: `show`, `hide`, `disable` and `require` combine with "or", `enable` with "and". The opposite effect with the opposite operator turns "or" into "and", which is how the two "and" rows for visibility are written. Where no opposite effect reaches the wish, it cannot be written:
+A constraint carries one comparison and there is no group form, so how constraints on different fields combine is set by the effect: `show`, `hide`, `disable` and `require` combine with "or", `enable` with "and". The opposite effect with the opposite operator turns "or" into "and", which is how the two "and" rows for visibility are written. Where no opposite effect reaches the wish, it cannot be written:
 
 | You want                                          | Write                                                                                     |
 | ------------------------------------------------- | ----------------------------------------------------------------------------------------- |
@@ -132,7 +132,8 @@ A constraint holds one comparison and there is no group form, so how constraints
 | Shown when A and B                                | Two `hide` constraints with the complementary operators: hide when not A, hide when not B |
 | Hidden when A or B                                | Two `hide` constraints                                                                    |
 | Hidden when A and B                               | Two `show` constraints with the complementary operators                                   |
-| Disabled when A or B, or enabled only when both   | Two `disable` constraints, or two `enable` constraints                                    |
+| Disabled when A or B                              | Two `disable` constraints                                                                 |
+| Enabled only when A and B                         | Two `enable` constraints                                                                  |
 | Required when A or B                              | Two `require` constraints                                                                 |
 | A or B, or A and B, as values of one source field | One constraint with `in`, `contains_any` or `contains_all`                                |
 | Enabled when A or B, on independent fields        | Not expressible                                                                           |
@@ -214,7 +215,7 @@ With this form:
 - `seats` is enabled only for the plan `team` and the region `eu`.
 - `discount` is enabled for the plan `team` or `business`: alternatives on one source field are one `in`.
 
-Nothing writes "enabled for the plan `team` or the region `eu`": two `enable` constraints are both required, and a `disable` holds on one comparison. There is no group form (`any` or `all` around a list of conditions).
+Nothing writes "enabled for the plan `team` or the region `eu`": two `enable` constraints must both hold, and `disable` with the complementary operators disables when either fails, not only when both do. There is no group form (`any` or `all` around a list of conditions).
 
 ## Hidden and disabled fields do not submit
 
