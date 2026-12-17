@@ -11,6 +11,7 @@ const runtime = createFormRuntime({
 	config, // the normalized form config
 	defaults, // optional: over the defaults of the fields
 	snapshot, // optional: the server's container snapshot, to hydrate from
+	serverErrors, // optional: field errors for a refused native post
 	previous, // optional: the runtime this one replaces after a config change, whose values it keeps
 	host: { focus: (paths) => …, sync: () => ruiForm.sync(), submitNatively: () => … },
 	onSubmit, onChange, onAction, onActionResults, // onAction is typed by the engine's actions
@@ -73,7 +74,7 @@ A form whose config (or engine) changes while it is in use, as in a live editor 
 - A kept value the new field's value schema refuses (a select option that is gone) starts from its default: the control could not show it, and it could only be the field's `valueMismatch` error. A value only the new rules refuse is kept, and validation reports it.
 - Dirty is measured against the new defaults, which `reset()` restores. Touched marks and every issue start empty, since they were the old rules' verdicts, and the submission starts idle.
 - The current step is kept when the new config has a step with its id, with the visited and complete steps that survive (a kept step that is now skipped is left on mount, as always); otherwise the form starts on its first step.
-- When the values differ from the previous runtime's, `onChange` reports them on mount and one `form_change` names the changed paths once `form_mount` settled; a change that touched no value reports nothing. `form_mount` runs as for any new runtime, and `snapshot` is ignored.
+- When the values differ from the previous runtime's, `onChange` reports them on mount and one `form_change` names the changed paths once `form_mount` settled; a change that touched no value reports nothing. `form_mount` runs as for any new runtime, and `snapshot` and `serverErrors` are ignored.
 
 `createFormRuntime<TAction,
 TValues>` types the callbacks by `TValues`, the values type of the config, which a renderer passes.

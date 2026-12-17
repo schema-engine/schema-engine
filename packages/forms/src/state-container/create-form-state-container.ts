@@ -597,7 +597,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 	}
 
 	let snapshot = toSnapshot(state);
-	const serverSnapshot = snapshot;
+	let serverSnapshot = snapshot;
 
 	let batchDepth = 0;
 	let notifyAfterBatch = false;
@@ -1507,6 +1507,13 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 			};
 		}
 		return refused ? { outcome: 'invalid', refused } : { outcome: 'invalid' };
+	}
+
+	if (options.serverErrors !== undefined) {
+		const record = captureSubmission();
+		latestSubmission = record;
+		setServerErrors(record, options.serverErrors);
+		serverSnapshot = snapshot;
 	}
 
 	return {

@@ -14,6 +14,7 @@ import { bindTo, customElement, onEvent, onUpdated, prop, state } from '@ecopage
 import { onContextUpdate } from '@ecopages/radiant/context';
 import { selectFieldState, selectValue, type FormStateContainer } from '@schema-engine/forms/state-container';
 import { formInstanceContext, type FormInstanceContextValue } from '../contexts/form-instance-context.js';
+import { peekOwningFieldError } from '../contexts/form-engine-owner.js';
 
 /** The roles `aria-readonly` applies to, of the parts a read-only field marks. */
 const READ_ONLY_ROLES = new Set(['checkbox', 'combobox', 'listbox', 'radiogroup', 'slider', 'spinbutton', 'switch']);
@@ -149,8 +150,27 @@ export class FormFieldElement extends RuiFieldElement {
 		this.stopObserving?.();
 		this.stopObserving = undefined;
 		this.container = container;
-		if (container) this.stopObserving = container.subscribe(() => this.applyConstraint());
+		if (container) {
+			this.releaseServerError();
+			this.stopObserving = container.subscribe(() => this.applyConstraint());
+		}
 		this.applyConstraint();
+	}
+
+	/**
+	 * Hands a server-printed error over to the form, once the field has a container.
+	 *
+	 * @remarks
+	 * A server render of a refused submission prints the error with RuiField's own `error` and `invalid`, which win over
+	 * the form's state, so the field would stay invalid after an edit. The container holds the same error as a server
+	 * error, which the form paints from now on and an edit clears. Only an error the server render printed
+	 * (`data-se-server-error`) is released: an `error` an author set stays.
+	 */
+	private releaseServerError(): void {
+		if (!this.hasAttribute('data-se-server-error')) return;
+		this.removeAttribute('data-se-server-error');
+		this.error = '';
+		this.invalid = false;
 	}
 
 	/** Follows a rename: the form publishes when RuiField moves the registration to the control's new name. */
@@ -247,6 +267,11 @@ export class FormFieldElement extends RuiFieldElement {
  * `required` is the config's own requirement, as a field label shows it. It reaches the field as an
  * attribute and as the field's presentational `required`, so a server-rendered field has `aria-required` and a hydrated one restores it.
  * Validation is not here: the form's state container runs the engine rules.
+ *
+ * A server render of a refused submission (`FormRenderer`'s `serverErrors`) gives the field its error as `rui-field`'s
+ * own `error` and `invalid`, which print the message in the error region and mark the control invalid before any script
+ * runs, and marks it `data-se-server-error` so the field hands it to the form's container once it has one. A field
+ * that supplies its own `error` or `invalid` keeps its own presentation.
  */
 export function FormField({
 	children,
@@ -267,9 +292,11 @@ export function FormField({
 	style?: Record<string, string | number | undefined>;
 }) {
 	const fieldHost = mergeFieldGridHost(grid, style);
+	const serverError = props.error === undefined && props.invalid === undefined ? peekOwningFieldError() : undefined;
 
 	return (
 		<FormFieldElement
+			{...(serverError === undefined ? {} : { error: serverError, invalid: true, 'data-se-server-error': '' })}
 			{...props}
 			classes={['se-form-field', fieldHost.className, className]}
 			data-se-theme={fieldHost.themeId}

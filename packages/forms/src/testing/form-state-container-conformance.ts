@@ -95,11 +95,12 @@ export interface ContainerSetup {
 	readonly payload?: Readonly<Record<string, unknown>>;
 	readonly defaults?: Record<string, unknown>;
 	readonly snapshot?: FormStateHydration;
+	readonly serverErrors?: FormStateErrorsInput;
 }
 
 /** The options of a container over `elements`, with the config a normalized form would give it. */
 export function containerOptions(setup: ContainerSetup): FormStateContainerOptions {
-	const { registry, elements, defaults, snapshot, payload } = setup;
+	const { registry, elements, defaults, snapshot, serverErrors, payload } = setup;
 	return {
 		config: {
 			steps: [{ elements }],
@@ -110,6 +111,7 @@ export function containerOptions(setup: ContainerSetup): FormStateContainerOptio
 		registry,
 		...(defaults === undefined ? {} : { defaults }),
 		...(snapshot === undefined ? {} : { snapshot }),
+		...(serverErrors === undefined ? {} : { serverErrors }),
 	};
 }
 
@@ -1896,6 +1898,28 @@ const cases: FormStateContainerCase[] = [
 			} finally {
 				restoreFetch();
 			}
+		},
+	},
+	{
+		rule: 'server errors tied to a submission',
+		name: 'errors given at creation are server errors on the values it starts from, kept in its server snapshot and cleared by an edit',
+		async run(createStore) {
+			const store = createStore(
+				fixture({
+					snapshot: { values: { name: 'Ada', nickname: 'ada' }, rowIds: {} },
+					serverErrors: { name: { type: 'taken', message: 'Taken' }, nowhere: { type: 'lost' } },
+				}).options,
+			);
+			assertSame(errorsOf(store).name?.type, 'taken');
+			assertSame(errorsOf(store).name?.message, 'Taken');
+			assertSame(errorsOf(store)[FORM_ROOT]?.type, 'lost');
+			assertSame(store.getServerSnapshot().errors.name?.type, 'taken');
+			store.setValue('nickname', 'other');
+			assertSame(errorsOf(store).name?.type, 'taken');
+			store.setValue('name', 'Grace');
+			assertSame(errorsOf(store).name, undefined);
+			const plain = createStore(fixture({ snapshot: { values: { name: 'Ada' }, rowIds: {} } }).options);
+			assertEqual(plain.getServerSnapshot().errors, {});
 		},
 	},
 	{

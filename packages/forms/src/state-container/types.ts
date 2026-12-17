@@ -554,6 +554,18 @@ export interface FormStateContainerOptions {
 	 * `reset` restores, so pass the same ones the server used: the fields that differ from them are dirty.
 	 */
 	readonly snapshot?: FormStateHydration;
+	/**
+	 * The errors a server answered a submission of the values the container starts from with, in the shape
+	 * `setServerErrors` takes (`fromProblemDetails` produces it): for a form rendered again after
+	 * the server refused its post.
+	 *
+	 * @remarks
+	 * They are the container's server errors from the start, in the snapshot and in `getServerSnapshot()`, as if
+	 * `setServerErrors` had answered a submission of those values: an error clears when its field's value, or a value its
+	 * rules read, changes, and the next `submit` or `reset` drops them all. A path no field declares is an error on the
+	 * form, and a path that is not a field path throws, as `setServerErrors` does.
+	 */
+	readonly serverErrors?: FormStateErrorsInput;
 }
 
 /** What `formStateContainerConformance` builds the container under test with. */

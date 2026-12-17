@@ -20,4 +20,5 @@ export const RENDERER_DATA_ATTRIBUTES = [
 	'required-marker',
 	'control-root',
 	'control',
+	'server-error',
 ] as const;

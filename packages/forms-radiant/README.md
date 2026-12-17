@@ -80,7 +80,7 @@ On a server, import `@ecopages/radiant/server/install-ssr-runtime` before any fo
 - [Layouts](https://schema-engine.com/docs/forms-radiant/layouts): shells, wizard and appearance.
 - [Masked input pattern](https://schema-engine.com/docs/forms/api-reference#masked-input-pattern): fixed-width codes and separator editing. Changes from an IME reach form state when composition ends. Text typed into a server-rendered masked input before its script loads is read through the mask and published to the form.
 - [Form controls](https://schema-engine.com/docs/forms-radiant/form-controls): native events and custom controls.
-- [Server rendering and engine binding](https://schema-engine.com/docs/forms-radiant/server-rendering): assign the engine to server-rendered forms.
+- [Server rendering and engine binding](https://schema-engine.com/docs/forms-radiant/server-rendering): assign the engine to server-rendered forms. To return HTML after refusing a native post, opt in by passing `snapshot` and `serverErrors` to `FormRenderer`.
 - [API reference](https://schema-engine.com/docs/forms-radiant/api-reference).
 - [For AI agents](https://schema-engine.com/docs/schema-engine/agent-skill): the package ships its part of the agent skill.
 - [Changelog](https://github.com/schema-engine/schema-engine/blob/main/packages/forms-radiant/CHANGELOG.md): what changed in each version.

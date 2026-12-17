@@ -167,6 +167,11 @@ export interface CreateFormRuntimeOptions<TAction extends FormActionConfig = For
 	/** The snapshot of a container that rendered the form on the server, to start from. */
 	snapshot?: FormStateHydration;
 	/**
+	 * The errors of a refused submission of the values the form starts from, by field path, which the container holds as
+	 * server errors from the start (see `FormStateContainerOptions.serverErrors`). Ignored with `previous`, as `snapshot` is.
+	 */
+	serverErrors?: FormStateErrorsInput;
+	/**
 	 * The runtime this one replaces because the form's config (or engine) changed while the form was in use, so the user keeps what they entered.
 	 *
 	 * @remarks
@@ -179,7 +184,7 @@ export interface CreateFormRuntimeOptions<TAction extends FormActionConfig = For
 	 * has a step with its id (on mount the runtime moves back off it if it is skipped), with the visited and complete
 	 * steps that still exist; otherwise the form starts on its first step. When the values differ from the previous
 	 * runtime's, `onChange` reports them on mount and one `form_change`, once `form_mount` settled, names the paths that
-	 * changed. `form_mount` runs as for any new runtime. `snapshot` is ignored.
+	 * changed. `form_mount` runs as for any new runtime. `snapshot` and `serverErrors` are ignored.
 	 */
 	previous?: FormRuntime;
 	host: FormRuntimeHost;

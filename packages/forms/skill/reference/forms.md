@@ -150,6 +150,7 @@ export async function submitContact(name: string, email: string) {
 - `reset(values?)` restores the defaults, or replaces them first, and clears every error, mark and fact.
 - `getSnapshot()` is stable until something changes. Read it with `selectValue` and `selectFieldState` (its `error` is the one of exactly that path), which return the same object while what they read is unchanged, so they are safe for `useSyncExternalStore`.
 - `toHydration(container.getServerSnapshot())` is the serializable part a server hands to a client, which passes it as `snapshot` so row ids survive.
+- `serverErrors` (container and runtime option, beside `snapshot`) are the errors a server answered a submission of the starting values with, in the shape `setServerErrors` takes: the container holds them as server errors from the start (in `getServerSnapshot()` too), an edit of the field or a value its rules read clears one, and `submit` or `reset` drops them. A path no field declares is a form error.
 
 ## Runtime (for renderer authors)
 
