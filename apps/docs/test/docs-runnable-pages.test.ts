@@ -24,6 +24,7 @@ import * as formsPackage from '@schema-engine/forms';
 import * as radiantPackage from '@schema-engine/forms-radiant';
 import * as browserPackage from '@schema-engine/forms/browser';
 import * as nodeTimers from 'node:timers/promises';
+import { createFormStateContainer, selectFieldState } from '@schema-engine/forms/state-container';
 
 const packages = {
 	'@schema-engine/actions': actionsPackage,
@@ -352,6 +353,40 @@ describe('forms/constraints', () => {
 		runtime.container.setValue('orderNumber', '1042');
 		expect(await runtime.submit()).toBe('submitted');
 		expect(submitted).toEqual([{ topic: 'billing' }, { topic: 'order', orderNumber: '1042' }]);
+	});
+});
+
+describe('forms/constraints combinations', () => {
+	const page = 'forms/constraints';
+	const files = titledRunner(['forms/getting-started', page], packages);
+	const { engine } = files.load('engine.ts') as { engine: formsPackage.FormEngine };
+	const { subscription } = files.load('combine-constraints.ts') as {
+		subscription: formsPackage.NormalizedFormConfig;
+	};
+
+	/** The fields of the page's form that are shown and enabled for a plan and a region. */
+	function resolve(plan: string, region: string) {
+		const container = createFormStateContainer({ config: subscription, registry: engine.validations });
+		container.setValue('plan', plan);
+		container.setValue('region', region);
+		const snapshot = container.getSnapshot();
+		const read = (name: string) => selectFieldState(snapshot, name);
+		return {
+			shown: ['promoCode', 'vatNumber', 'legacyNote'].filter((name) => !read(name).hidden),
+			enabled: ['seats', 'discount'].filter((name) => !read(name).disabled),
+		};
+	}
+
+	test.each([
+		['pro', 'eu', ['promoCode', 'vatNumber', 'legacyNote'], []],
+		['pro', 'us', ['promoCode', 'legacyNote'], []],
+		['free', 'eu', ['promoCode'], []],
+		['free', 'us', ['legacyNote'], []],
+		['team', 'eu', ['promoCode', 'legacyNote'], ['seats', 'discount']],
+		['team', 'us', ['legacyNote'], ['discount']],
+		['business', 'eu', ['promoCode', 'legacyNote'], ['discount']],
+	])('the plan %s in the region %s shows %j and enables %j', (plan, region, shown, enabled) => {
+		expect(resolve(plan, region)).toEqual({ shown, enabled });
 	});
 });
 

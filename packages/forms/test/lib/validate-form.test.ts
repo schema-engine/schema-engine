@@ -340,7 +340,14 @@ describe('validateFormConfig', () => {
 			expect(warn).toHaveBeenCalledTimes(1);
 			engine.validateForm({ ...twoStepForm, id: 'another' });
 			expect(warn).toHaveBeenCalledTimes(2);
-			expect(warn.mock.calls[0]?.map(String).join(' ')).toMatch(/no 'bare-controls' recipe is registered/i);
+			const message = warn.mock.calls[0]?.map(String).join(' ') ?? '';
+			expect(message).toMatch(/no 'bare-controls' recipe is registered/i);
+			expect(message).toContain(
+				`Register the 'bare-controls' recipe with createFormEngine({ recipes: [...] }), or set an explicit view.$type.`,
+			);
+			expect(message).toContain(
+				`A renderer that owns navigation binds it with its own render: defineFormRecipe(bareControlsSpec, render).`,
+			);
 		} finally {
 			warn.mockRestore();
 		}

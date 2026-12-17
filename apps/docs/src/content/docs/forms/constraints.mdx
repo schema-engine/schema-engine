@@ -118,7 +118,103 @@ Last, it refuses a `value` the source field could never hold, checked against th
 | `disable` | The field is disabled                                                    |
 | `require` | The field is required, as with a `required` rule                         |
 
-A field with several constraints combines them: its `show` constraints are alternatives (one is enough), any `hide` that holds hides the field, and a field is disabled when any `disable` holds or any `enable` does not. `require` adds to a `required` rule the field already has.
+A field with several constraints combines them: its `show` constraints are alternatives (one is enough), any `hide` that holds hides the field, and a field is disabled when any `disable` holds or any `enable` does not. `require` adds to a `required` rule the field already has. [Combining constraints](#combining-constraints) says why, and what that lets you write.
+
+## Combining constraints
+
+Only `show` is a permission: a field with `show` constraints stays hidden until one holds, so each further `show` is another way to be shown, and they are alternatives. Every other effect is a veto, and a veto that holds applies on its own: `hide` hides, `disable` disables, and `enable` is a veto that fires when its comparison fails, so several `enable` constraints all have to hold. A `hide` that holds beats every `show`. `require` only ever adds: one that holds is enough.
+
+A constraint holds one comparison and there is no group form, so how constraints on different fields combine is set by the effect: `show`, `hide`, `disable` and `require` combine with "or", `enable` with "and". The opposite effect with the opposite operator turns "or" into "and", which is how most rows below are written. Where no opposite effect reaches the wish, it cannot be written:
+
+| You want                                          | Write                                                                                     |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Shown when A or B                                 | Two `show` constraints                                                                    |
+| Shown when A and B                                | Two `hide` constraints with the complementary operators: hide when not A, hide when not B |
+| Hidden when A or B                                | Two `hide` constraints                                                                    |
+| Hidden when A and B                               | Two `show` constraints with the complementary operators                                   |
+| Disabled when A or B, or enabled only when both   | Two `disable` constraints, or two `enable` constraints                                    |
+| Required when A or B                              | Two `require` constraints                                                                 |
+| A or B, or A and B, as values of one source field | One constraint with `in`, `not_in`, `contains_any` or `contains_all`                      |
+| Enabled when A or B, on independent fields        | Not expressible                                                                           |
+| Disabled when A and B, on independent fields      | Not expressible                                                                           |
+| Required when A and B, on independent fields      | Not expressible                                                                           |
+
+Complementary operators come in pairs, `equals` with `not_equals`, `in` with `not_in`, `contains` with `not_contains`, and `is_empty` with `is_not_empty`: each is the exact opposite of the other for every value. The numeric comparisons are not opposites, since an empty field satisfies neither `greater_than_or_equal: 4` nor `less_than: 4`; see [the edges](#operators).
+
+```ts title="combine-constraints.ts"
+import { engine } from './engine';
+
+export const subscription = engine.defineForm({
+	id: 'subscription',
+	steps: [
+		{
+			id: 'plan',
+			title: 'Your plan',
+			elements: [
+				{ $type: 'input', id: 'plan', name: 'plan', label: 'Plan' },
+				{ $type: 'input', id: 'region', name: 'region', label: 'Region' },
+				{
+					$type: 'input',
+					id: 'promo-code',
+					name: 'promoCode',
+					label: 'Promo code',
+					constraints: [
+						{ field: 'plan', operator: 'equals', value: 'pro', $type: 'show' },
+						{ field: 'region', operator: 'equals', value: 'eu', $type: 'show' },
+					],
+				},
+				{
+					$type: 'input',
+					id: 'vat-number',
+					name: 'vatNumber',
+					label: 'VAT number',
+					constraints: [
+						{ field: 'plan', operator: 'not_equals', value: 'pro', $type: 'hide' },
+						{ field: 'region', operator: 'not_equals', value: 'eu', $type: 'hide' },
+					],
+				},
+				{
+					$type: 'input',
+					id: 'legacy-note',
+					name: 'legacyNote',
+					label: 'Legacy note',
+					constraints: [
+						{ field: 'plan', operator: 'not_equals', value: 'free', $type: 'show' },
+						{ field: 'region', operator: 'not_equals', value: 'eu', $type: 'show' },
+					],
+				},
+				{
+					$type: 'input',
+					id: 'seats',
+					name: 'seats',
+					label: 'Seats',
+					constraints: [
+						{ field: 'plan', operator: 'equals', value: 'team', $type: 'enable' },
+						{ field: 'region', operator: 'equals', value: 'eu', $type: 'enable' },
+					],
+				},
+				{
+					$type: 'input',
+					id: 'discount',
+					name: 'discount',
+					label: 'Discount',
+					constraints: [{ field: 'plan', operator: 'in', value: ['team', 'business'], $type: 'enable' }],
+				},
+			],
+		},
+	],
+});
+```
+
+With this form:
+
+- `promoCode` is shown for the plan `pro` or the region `eu`.
+- `vatNumber` is shown only for the plan `pro` and the region `eu`: it is hidden when either differs.
+- `legacyNote` is hidden only for the plan `free` and the region `eu`.
+- `seats` is enabled only for the plan `team` and the region `eu`.
+- `discount` is enabled for the plan `team` or `business`: alternatives on one source field are one `in`.
+
+Nothing writes "enabled for the plan `team` or the region `eu`": two `enable` constraints are both required, and a `disable` holds on one comparison. A group form, `any` and `all` around a list of conditions, is not part of the language. Adding one would be additive: a config that uses only the constraints above would keep its meaning.
 
 ## Hidden and disabled fields do not submit
 

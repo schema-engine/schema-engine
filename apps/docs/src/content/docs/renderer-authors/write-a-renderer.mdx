@@ -53,6 +53,44 @@ export const engine = createFormEngine({ elements: [textInput], recipes: [bareCo
 
 A recipe written by hand states its `schema` and `slots` and may leave out `slotSchemas`, the schema of each slot, which `defineFormRecipe` fills in from a spec. When it sets them, they must list exactly its `slots`. Without them, the JSON Schema export lists the recipe by its own `schema` when that is Zod or sets `~standard.jsonSchema`, and by its `$type` alone otherwise.
 
+## Own the navigation
+
+A renderer that draws Previous, Next and submit itself needs no wizard recipe of the app and no `view`: a multi-step form without a `view` falls back to the `bare-controls` recipe, and that recipe is the renderer's navigation. Register it with your own render and `validateForm` has nothing to warn about. Bind the spec with `defineFormRecipe`, as Forms React's `defineRecipe` does with a typed payload:
+
+```ts
+import { createFormEngine, type FormRuntime } from '@schema-engine/forms';
+import { defineFormRecipe } from '@schema-engine/forms/recipes';
+import { bareControlsSpec } from '@schema-engine/forms/recipes/built-in';
+import { textInput } from './engine';
+
+/** The navigation of this renderer: the one slot of `bare-controls`, drawn with the commands of the runtime. */
+function actions(runtime: FormRuntime): HTMLElement {
+	const bar = document.createElement('div');
+	const commands = {
+		Previous: () => runtime.back(),
+		Next: () => runtime.next(),
+		Submit: () => runtime.submit(),
+	};
+	for (const [label, command] of Object.entries(commands)) {
+		const button = document.createElement('button');
+		button.type = 'button';
+		button.textContent = label;
+		button.addEventListener('click', () => void command());
+		bar.append(button);
+	}
+	return bar;
+}
+
+export const bareControls = defineFormRecipe(bareControlsSpec, { actions });
+
+export const engineWithNavigation = createFormEngine({ elements: [textInput], recipes: [bareControls] });
+```
+
+The second argument is whatever your renderer needs: the engine stores it on the recipe and never reads it. What the render must keep:
+
+- **The `actions` slot.** A wizard recipe must declare it, and the spec of `bare-controls` does, so the registration cannot drop it. It is where Previous, Next and submit live, and they call the runtime: `back()`, `next()` and `submit()`. `submit()` acts as `next()` before the last active step.
+- **The slot's config, if you honour it.** An author may set `view.actions` with the `labels`, `showStepCounter` and `variant` of the spec, and `validateForm` accepts them whether or not your render reads them.
+
 ## A renderer in one file
 
 This renderer draws a text field for each named element of the first step, the issue of each field and a submit button, in the DOM. It does five things, and every renderer does the same five:
