@@ -1,5 +1,16 @@
 # @schema-engine/forms
 
+## 0.9.1
+
+### Patch Changes
+
+- Adds `formDataValues(engine, config, formData)`, the inverse of `formDataEntries`. A server that receives a native form post uses it to decode the text entries into the values the form declares, with an issue at each field whose text cannot be its value. ([#678](https://github.com/schema-engine/schema-engine/pull/678))
+- A form rendered again after the server refused its post can now show the server's errors. Pass them by field path as `serverErrors` beside `snapshot`. A Radiant server render prints each one in its field and marks the control invalid, so a visitor with JavaScript off reads it, and the container then holds them as server errors that clear when the field is edited. `createFormStateContainer` and `createFormRuntime` take the same option. ([#681](https://github.com/schema-engine/schema-engine/pull/681))
+- Updated dependencies []:
+    - @schema-engine/actions@0.9.1
+    - @schema-engine/layout@0.9.1
+    - @schema-engine/registry@0.9.1
+
 ## 0.9.0
 
 ### Minor Changes

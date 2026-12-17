@@ -1,5 +1,17 @@
 # @schema-engine/forms-radiant
 
+## 0.9.1
+
+### Patch Changes
+
+- `@schema-engine/forms-radiant/primitives` now exports `RequiredMarker` and `fieldRequired`, so a custom control that renders its own label, such as a checkbox, shows and hides the required marker as the built-in checkbox does. ([#676](https://github.com/schema-engine/schema-engine/pull/676))
+- A server-rendered select, combobox, radio group, checkbox group and slider now hydrate on the markup the server printed instead of rendering their control again, and a combobox prints its chosen label in its input on the server. The Server rendering page shows how to render a form to a string outside Ecopages, through Radiant's render bridge. ([#677](https://github.com/schema-engine/schema-engine/pull/677))
+- A form rendered again after the server refused its post can now show the server's errors. Pass them by field path as `serverErrors` beside `snapshot`. A Radiant server render prints each one in its field and marks the control invalid, so a visitor with JavaScript off reads it, and the container then holds them as server errors that clear when the field is edited. `createFormStateContainer` and `createFormRuntime` take the same option. ([#681](https://github.com/schema-engine/schema-engine/pull/681))
+- Updated dependencies [[`8acbcad`](https://github.com/schema-engine/schema-engine/commit/8acbcad457ecda902733945e13bc2f94866669ea), [`27e596e`](https://github.com/schema-engine/schema-engine/commit/27e596e95fe348061586f80253de32511d0d6ee9)]:
+    - @schema-engine/forms@0.9.1
+    - @schema-engine/layout@0.9.1
+    - @schema-engine/registry@0.9.1
+
 ## 0.9.0
 
 ### Patch Changes
