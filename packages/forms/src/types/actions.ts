@@ -56,6 +56,16 @@ export interface BuilderActionBaseContext {
 	isValid: boolean;
 	/** Validation errors by dotted field path; `'__root__'` is the form itself. Warnings are not included. */
 	errors: Readonly<Record<string, FormStateError>>;
+	/**
+	 * The fields whose value differs from the form's defaults, by dotted path, `true` at each.
+	 *
+	 * @remarks
+	 * It says what differs now, not who wrote the value or when: a value an action wrote with `form.setValue` is dirty like one the user typed,
+	 * a field put back to its default is no longer dirty, and `form.reset` clears every mark. A `form_change` action therefore cannot tell a user's edit
+	 * from an action's by this map alone. An array's own mark means its row count changed, and its rows are compared by index, so appending a row
+	 * does not make the existing rows dirty. The map is the one current at the dispatch: a write the action makes itself shows from the next trigger on.
+	 */
+	dirty: Readonly<Record<string, true>>;
 	/** Form metadata and timing information */
 	metadata: {
 		/**

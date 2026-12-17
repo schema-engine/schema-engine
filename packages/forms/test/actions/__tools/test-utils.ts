@@ -17,6 +17,7 @@ export function createMockBuilderContext<TConfig = unknown>(
 		totalSteps: 1,
 		isValid: true,
 		errors: {},
+		dirty: {},
 		trigger: 'form_submit',
 		signal: new AbortController().signal,
 		fetch: globalFetch,

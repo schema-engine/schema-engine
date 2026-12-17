@@ -8,7 +8,7 @@ import type { FormStateError } from '../state-container/types.js';
  * @remarks
  * `errors` is flat, one entry per dotted field path, so `address.street` is read as
  * `errors['address.street']` in every renderer and a container and a row inside it
- * can both fail, and `touched` is flat the same way. A renderer that keeps them in another shape
+ * can both fail, and `touched` and `dirty` are flat the same way. A renderer that keeps them in another shape
  * converts them before building the context.
  *
  * `isValid` is the snapshot's: true when no error is recorded, in every renderer. It says
@@ -22,6 +22,8 @@ export interface FormActionContextFormState {
 	errors: Readonly<Record<string, FormStateError>>;
 	/** Touched fields by dotted path, `true` at each field the user has touched. */
 	touched: Readonly<Partial<Record<string, boolean>>>;
+	/** Dirty fields by dotted path, `true` at each field whose value differs from the default, as `snapshot.dirty` says. */
+	dirty: Readonly<Record<string, true>>;
 	submitCount: number;
 }
 
@@ -71,6 +73,7 @@ export function buildFormActionContext<TForm extends BuilderActionBaseContext['f
 		totalSteps: step.total,
 		isValid: formState.isValid,
 		errors: formState.errors,
+		dirty: formState.dirty,
 		metadata: {
 			stepStartTime: step.startedAt,
 			stepTime: now - step.startedAt,

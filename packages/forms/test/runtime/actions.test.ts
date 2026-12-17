@@ -78,6 +78,47 @@ describe('the action context', () => {
 		expect(context.metadata.userInteractions).toBe(1);
 	});
 
+	test('carries dirty by path: the fields that differ from the defaults, cleared by putting the value back and by a reset', async () => {
+		const { runtime, seen } = setup([record('audit', ['form_change', 'form_reset'])], {
+			fields: [
+				{ $type: 'input', name: 'name' },
+				{ $type: 'input', name: 'status' },
+			],
+			defaults: { name: 'a', status: 'draft' },
+		});
+
+		runtime.container.setValue('name', 'b');
+		await vi.waitFor(() => expect(seen).toHaveLength(1));
+		expect(seen[0]?.dirty).toEqual({ name: true });
+
+		runtime.container.setValue('name', 'a');
+		await vi.waitFor(() => expect(seen).toHaveLength(2));
+		expect(seen[1]?.dirty).toEqual({});
+
+		runtime.container.setValue('status', 'sent');
+		await vi.waitFor(() => expect(seen).toHaveLength(3));
+		expect(seen[2]?.dirty).toEqual({ status: true });
+
+		runtime.container.reset();
+		await vi.waitFor(() => expect(seen).toHaveLength(4));
+		expect([seen[3]?.trigger, seen[3]?.dirty]).toEqual(['form_reset', {}]);
+	});
+
+	test('counts a value an action wrote with setValue as dirty from the next trigger on', async () => {
+		const { runtime, seen } = setup([record('prepare', ['form_submit_start', 'form_submit'])], {
+			fields: [{ $type: 'input', name: 'status' }],
+			defaults: { status: 'draft' },
+			answer: ({ trigger, form }) => {
+				if (trigger === 'form_submit_start') form.setValue('status', 'prepared');
+			},
+		});
+
+		await runtime.submit();
+
+		const submit = seen.find(({ trigger }) => trigger === 'form_submit');
+		expect(submit?.dirty).toEqual({ status: true });
+	});
+
 	test('hands actions the fetch of the engine', async () => {
 		const { engine, seen } = setup([record('mount', ['form_mount'])]);
 		await vi.waitFor(() => expect(seen).toHaveLength(1));
