@@ -91,6 +91,7 @@ export function renderRegisteredElement(
 	snapshot?: RenderedConstraints,
 ): JsxRenderable {
 	const participation = constraintContext?.participation ?? peekOwningParticipation();
+	const fieldErrors = peekOwningFieldErrors();
 	const fieldPath = constraintContext?.fieldPath ?? ('name' in config ? config.name : undefined);
 	const baseRequired = isFieldRequired('rules' in config ? config.rules : undefined);
 	const { shouldShow, shouldDisable, isRequired } =
@@ -141,7 +142,9 @@ export function renderRegisteredElement(
 				renderWithParticipation(participation, () =>
 					renderWithOwningFormEngine(engine, () =>
 						renderWithFieldError(
-							fieldPath === undefined ? undefined : peekOwningFieldErrors()?.[fieldPath],
+							fieldPath !== undefined && fieldErrors && Object.hasOwn(fieldErrors, fieldPath)
+								? fieldErrors[fieldPath]
+								: undefined,
 							() => elementRegistration.render(renderConfig) as JsxRenderable,
 						),
 					),

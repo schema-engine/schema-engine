@@ -270,8 +270,8 @@ export class FormFieldElement extends RuiFieldElement {
  *
  * A server render of a refused submission (`FormRenderer`'s `serverErrors`) gives the field its error as `rui-field`'s
  * own `error` and `invalid`, which print the message in the error region and mark the control invalid before any script
- * runs, and marks it `data-se-server-error` so the field hands it to the form's container once it has one. An `error`
- * passed here wins.
+ * runs, and marks it `data-se-server-error` so the field hands it to the form's container once it has one. A field
+ * that supplies its own `error` or `invalid` keeps its own presentation.
  */
 export function FormField({
 	children,
@@ -292,7 +292,7 @@ export function FormField({
 	style?: Record<string, string | number | undefined>;
 }) {
 	const fieldHost = mergeFieldGridHost(grid, style);
-	const serverError = peekOwningFieldError();
+	const serverError = props.error === undefined && props.invalid === undefined ? peekOwningFieldError() : undefined;
 
 	return (
 		<FormFieldElement

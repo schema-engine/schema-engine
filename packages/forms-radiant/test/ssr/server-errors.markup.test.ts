@@ -38,3 +38,10 @@ test('a field without an error, and a render without errors, print no error', ()
 	expect(without).not.toMatch(/<se-field[^>]*\serror=/);
 	expect(without).not.toMatch(/<se-form-instance[^>]*\sserver-errors=/);
 });
+
+test('an authored field error is not marked for removal during hydration', () => {
+	const email = fieldMarkup(renderServerErrorsHtml(refusedErrors, 'Authored error'), 'email');
+	expect(errorRegionOf(email)?.[1]).toBe('Authored error');
+	expect(controlOf(email)).toContain('aria-invalid="true"');
+	expect(email).not.toContain('data-se-server-error');
+});

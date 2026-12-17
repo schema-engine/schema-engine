@@ -8,6 +8,8 @@ the contract is public through the package entries `@schema-engine/forms/state-c
 It is called a container, not a store, because `FormStore` is a class of Radiant UI; the engine's interface
 is `FormStateContainer`, its factory `createFormStateContainer` and its snapshot `FormStateSnapshot`.
 
+For a refused native post, pass `serverErrors` with `snapshot` to show field errors from the first render. The container ties each error to the restored values. An edit clears the affected error, and submit or reset clears them all.
+
 ## Ownership
 
 | Owns                                                                | Does not own                                                                                                                           |

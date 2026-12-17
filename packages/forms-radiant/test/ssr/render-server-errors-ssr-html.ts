@@ -2,8 +2,7 @@ import { renderToString } from '@ecopages/jsx/server';
 import { withRadiantServerCustomElementRenderBridge } from '@ecopages/radiant/server/radiant-element-ssr';
 import type { FormStateErrorsInput } from '@schema-engine/forms/state-container';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
-import { schemaFormRegistrations } from '@/registrations';
+import { createServerErrorsTestEngine } from './server-errors-engine';
 
 await import('@/components/form-instance.script');
 
@@ -39,8 +38,8 @@ export const refusedErrors: FormStateErrorsInput = {
 };
 
 /** The refused form rendered again on the server, with the errors or without them. */
-export function renderServerErrorsHtml(serverErrors?: FormStateErrorsInput): string {
-	const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+export function renderServerErrorsHtml(serverErrors?: FormStateErrorsInput, authoredError?: string): string {
+	const engine = createServerErrorsTestEngine(authoredError);
 	const config = engine.validateForm(refusedConfig);
 	return withRadiantServerCustomElementRenderBridge(() =>
 		renderToString(
