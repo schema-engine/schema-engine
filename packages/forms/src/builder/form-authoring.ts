@@ -1,5 +1,6 @@
 import type { AppearanceInput, GridLayoutConfig } from '@schema-engine/layout';
 import type { ActionConfigInput } from '@schema-engine/actions';
+import type { FormDerivationInput } from '../derivations/reference.js';
 import type { StepConstraint } from '../schemas/base-field.js';
 import type { ActionArguments } from '../types/registration.js';
 
@@ -223,4 +224,12 @@ export interface FormAuthoringInput<
 	style?: Record<string, string | number>;
 	appearance?: AppearanceInput<TAppearance>;
 	actions?: Array<FormAuthoringAction<TActions> | FormAuthoringAction<TActions>[]>;
+	/**
+	 * Functions of fields that the form computes, each an entry of a registered derivation kind.
+	 *
+	 * @remarks
+	 * An entry is checked when the form is normalized, not by its type: `$type` names a registered derivation and the
+	 * keys it takes come from that registration's `schema`.
+	 */
+	derivations?: FormDerivationInput[];
 }

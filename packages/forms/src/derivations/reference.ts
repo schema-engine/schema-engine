@@ -1,0 +1,71 @@
+import * as z from 'zod/mini';
+import type { Debounce } from '@schema-engine/actions';
+
+/**
+ * A reference to the result of a derivation, written where a document needs one: `{ "$from": "years-left" }`, with
+ * `path` picking a member of an object result (`"peak.capital"`, `"series.0"`).
+ */
+export interface DerivedReference {
+	readonly $from: string;
+	readonly path?: string;
+}
+
+/** What names an input: a field, written as a constraint writes its `field`, or the result of another derivation. */
+export type DerivationSource = string | DerivedReference;
+
+/**
+ * The shape of the `inputs` of a derivation entry: each name the derivation's `input` declares, to its source.
+ *
+ * @remarks Strict, so a misspelled `$from` key is an issue at that key, and a reference is never mistaken for a field path.
+ */
+export const DerivationInputsSchema = z.record(
+	z.string().check(z.minLength(1)),
+	z.union([
+		z.string().check(z.minLength(1)),
+		z.strictObject({
+			$from: z.string().check(z.minLength(1)),
+			path: z.optional(z.string().check(z.minLength(1))),
+		}),
+	]),
+);
+
+/**
+ * A derivation entry of a form document: the keys the engine owns, then the keys of the derivation's own schema.
+ *
+ * @remarks `debounce` is the delay of the engine's `Debounce`; it takes effect once a derivation runs over time.
+ */
+export interface FormDerivationInput {
+	readonly $type: string;
+	readonly id: string;
+	readonly inputs: Readonly<Record<string, DerivationSource>>;
+	readonly debounce?: Debounce;
+	readonly [key: string]: unknown;
+}
+
+/** Whether `value` is a well-formed {@link DerivedReference}, which no field path can be. */
+export function isDerivedReference(value: unknown): value is DerivedReference {
+	if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+	const keys = Object.keys(value);
+	const { $from, path } = value as { $from?: unknown; path?: unknown };
+	return (
+		typeof $from === 'string' &&
+		$from !== '' &&
+		keys.every((key) => key === '$from' || key === 'path') &&
+		(path === undefined || (typeof path === 'string' && path !== ''))
+	);
+}
+
+/**
+ * The member of `value` at the dotted `path`, or `{ found: false }` when `value` has none.
+ *
+ * @remarks Reads own members of objects and indexes of arrays only, so a path never reaches a prototype.
+ */
+export function readReferencePath(value: unknown, path: string): { found: true; value: unknown } | { found: false } {
+	let current = value;
+	for (const segment of path.split('.')) {
+		if (typeof current !== 'object' || current === null || !Object.hasOwn(current, segment))
+			return { found: false };
+		current = (current as Record<string, unknown>)[segment];
+	}
+	return { found: true, value: current };
+}

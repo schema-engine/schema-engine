@@ -33,6 +33,9 @@ import {
 import { ELEMENT_CHILDREN_KEY, getElementChildren, withElementChildren } from './element-children.js';
 import { constraintSourceIssues } from './validate-form/constraint-checks.js';
 import { parseOwnerActions } from './validate-form/parse-owner-actions.js';
+import type { FormDerivationInput } from '../derivations/reference.js';
+import { parseDerivations } from './validate-form/parse-derivations.js';
+import { derivationIssues, derivationSourceIssues } from './validate-form/derivation-checks.js';
 import { parseView } from './validate-form/parse-view.js';
 import { elementIdIssues, stepStructureIssues } from './validate-form/step-checks.js';
 import { fromSchemaIssues } from './validate-form/schema-issues.js';
@@ -122,6 +125,8 @@ export function safeValidateFormConfig(
 	const envelope = parsedEnvelope.data;
 
 	const issues: FormValidationIssue[] = [];
+	const derivations = parseDerivations(envelope.derivations, options);
+	issues.push(...derivations.issues);
 	const axes = options.axes ?? getDefaultLayoutTheme().axes;
 	const formScope: AppearanceScope = { axes, inherited: {} };
 	const formAppearance = resolveAppearance(envelope.appearance, formScope, { subject: 'The form', path: [] });
@@ -169,6 +174,11 @@ export function safeValidateFormConfig(
 		...elementIdIssues(retainedSteps.flatMap((step) => step.elements)),
 	);
 	issues.push(...constraintSourceIssues({ id: envelope.id, steps: retainedSteps }, options));
+	const derivationChecks = derivationIssues(
+		{ id: envelope.id, entries: derivations.entries, ids: derivations.ids, steps: retainedSteps },
+		options,
+	);
+	issues.push(...derivationChecks.issues);
 	issues.push(
 		...payloadIssues(
 			envelope.payload,
@@ -215,9 +225,13 @@ export function safeValidateFormConfig(
 				})),
 				view: view.view ?? envelope.view,
 				actions: formActions.items ?? envelope.actions,
+				...(envelope.derivations === undefined
+					? {}
+					: { derivations: derivations.entries.map(({ item }) => item) }),
 			} as unknown as FormConfig,
 			options.owner,
 			options.values,
+			derivationChecks.unchecked,
 		),
 	};
 }
@@ -255,7 +269,18 @@ function strictIssuesOfNormalized(config: FormConfig, options: ValidateFormOptio
 			retained(element as FormTaggedConfig, ['steps', index, 'elements', at]),
 		),
 	}));
-	return constraintSourceIssues({ id: config.id, steps }, options);
+	const entries = (config.derivations ?? []).flatMap((authored, index) => {
+		const item = authored as unknown as FormDerivationInput;
+		const registration = options.derivations?.get(item.$type);
+		return registration ? [{ index, item, registration }] : [];
+	});
+	return [
+		...constraintSourceIssues({ id: config.id, steps }, options),
+		...derivationSourceIssues(
+			{ id: config.id, entries, ids: new Set(entries.map(({ item }) => item.id)), steps },
+			options,
+		),
+	];
 }
 
 /**

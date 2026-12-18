@@ -1,6 +1,6 @@
 # Registries
 
-The engine stores its element, recipe and action registrations in three read-only
+The engine stores its element, recipe, action and derivation registrations in four read-only
 registries built with `createRegistry` from `@schema-engine/registry` (its validation
 rules are in a `ValidationRegistry`, see [validation](../schemas/validation/README.md)):
 
@@ -9,10 +9,13 @@ rules are in a `ValidationRegistry`, see [validation](../schemas/validation/READ
   action slots of a form view.
 - `ActionRegistry`: form action registrations. Execution uses the
   actions package's `ActionDispatcher`, which takes `engine.actions` as it is.
+- `DerivationRegistry`: derivation registrations, the functions a form document names to compute a value from its fields
+  (see [derivations](../derivations/README.md)). A registration has no forms type.
 
 These are type aliases of `ReadOnlyRegistry<AnyElementRegistration>`,
 `ReadOnlyRegistry<AnyRecipeRegistration>` and
-`ReadOnlyRegistry<AnyActionRegistration>`; they are not classes to instantiate.
+`ReadOnlyRegistry<AnyActionRegistration>` and
+`ReadOnlyRegistry<AnyDerivationRegistration>`; they are not classes to instantiate.
 `buildFormEngine` builds them: later duplicates win without a warning (or throw `'duplicate-type'` for `duplicates: 'error'`, which applies to that build only), each
 winning schema is checked as a Standard Schema, and the stored registrations are
 frozen shallow copies of the ones you passed, which stay untouched. Recipes are
@@ -20,7 +23,7 @@ also checked against the forms recipe protocol (`createFormRecipeRegistry`) and
 axis-checked, for winners only. There is no `register` or
 `clear`.
 
-Register components through `createFormEngine({ elements, recipes, actions })`.
+Register components through `createFormEngine({ elements, recipes, actions, derivations })`.
 Per-engine typing comes from the registration tuples you pass, not from these
 runtime registries.
 

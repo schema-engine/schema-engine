@@ -9,6 +9,7 @@ import type {
 	ElementRegistrationConstraint,
 	RecipeRegistrationConstraint,
 	ActionRegistrationConstraint,
+	DerivationRegistrationConstraint,
 	ValidationRegistrationConstraint,
 } from '../builder/types.utils.js';
 import type { FormEngine } from './form-engine.js';
@@ -35,6 +36,15 @@ export interface CreateFormEngineOptions<
 	 * a field's `rules` keep their `$type` string.
 	 */
 	validations?: readonly ValidationRegistrationConstraint[];
+	/**
+	 * The derivation kinds a form document may name in its `derivations`, each made with `defineDerivation`.
+	 *
+	 * @remarks
+	 * Stored in a read-only registry of their own, with the `duplicates` rule of the elements, recipes and actions.
+	 * {@link FormEngine.extend} inherits them. An engine with none costs nothing at run time: a form that lists
+	 * `derivations` is refused by `validateForm`.
+	 */
+	derivations?: readonly DerivationRegistrationConstraint[];
 	/**
 	 * Extra schema metadata entries. The engine copies the catalog and writes every
 	 * registration's entry over it, so an entry with a registration's id is replaced.
@@ -93,7 +103,7 @@ export interface CreateFormEngineOptions<
 	 */
 	csrf?: CsrfPolicy;
 	/**
-	 * What a repeated `$type` in the element, recipe or action list does: `'override'` (the default) lets a later
+	 * What a repeated `$type` in the element, recipe, action or derivation list does: `'override'` (the default) lets a later
 	 * registration replace an earlier one, and `'error'` throws a `RegistryError` with code `'duplicate-type'` that
 	 * names it.
 	 *
@@ -166,6 +176,7 @@ export function createFormEngine<
 		elements: options?.elements,
 		recipes: options?.recipes,
 		actions: options?.actions,
+		derivations: options?.derivations,
 		validations: options?.validations,
 		catalog: options?.catalog,
 		layout: options?.layout,

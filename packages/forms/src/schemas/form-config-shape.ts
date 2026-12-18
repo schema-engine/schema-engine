@@ -51,8 +51,9 @@ export function createFormConfigShape<
 	TElements extends z.ZodMiniType,
 	TView extends z.ZodMiniType,
 	TActions extends z.ZodMiniType,
+	TDerivations extends z.ZodMiniType,
 	TAppearance extends z.ZodMiniType = typeof AppearanceConfigSchema,
->(parts: { elements: TElements; view: TView; actions: TActions; appearance?: TAppearance }) {
+>(parts: { elements: TElements; view: TView; actions: TActions; derivations: TDerivations; appearance?: TAppearance }) {
 	return z.object({
 		id: z.string().check(z.describe('Unique identifier for the form')),
 		title: z.optional(z.string()).check(z.describe('Display title of the form')),
@@ -84,5 +85,12 @@ export function createFormConfigShape<
 		style: z.optional(RendererStyleSchema),
 		appearance: z.optional((parts.appearance ?? AppearanceConfigSchema) as TAppearance),
 		actions: z.optional(z.array(z.union([parts.actions, z.array(parts.actions)]))),
+		derivations: z
+			.optional(z.array(parts.derivations))
+			.check(
+				z.describe(
+					'Computed content: each entry names a registered derivation, the fields (or other derivations) that feed it, and its own keys. Its result is read with getDerived.',
+				),
+			),
 	});
 }

@@ -164,6 +164,16 @@ export type ActionRegistrationConstraint = {
 	readonly execute: (...args: never[]) => unknown;
 };
 
+/** What `createFormEngine` accepts as a derivation registration: any `defineDerivation` result. */
+export type DerivationRegistrationConstraint = {
+	readonly $type: string;
+	readonly schema: StandardSchemaConstraint;
+	readonly input: StandardSchemaConstraint;
+	readonly output: StandardSchemaConstraint;
+	readonly metadata: { readonly name: string };
+	readonly derive: (context: never) => unknown;
+};
+
 export type { ValidationRegistrationConstraint };
 
 /** Parsed config maps retain defaults and transforms independently of authoring input. */

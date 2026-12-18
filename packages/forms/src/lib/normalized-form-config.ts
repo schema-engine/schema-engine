@@ -25,11 +25,12 @@ export type { DeepReadonly };
 /**
  * What a normalized form remembers of where it came from, and of the values it submits.
  *
- * @remarks `values` is the application's schema, bound by `validateForm(json, { values })`; the runtime parses a submission with it after the schema derived from the form.
+ * @remarks `values` is the application's schema, bound by `validateForm(json, { values })`; the runtime parses a submission with it after the schema derived from the form. `unverifiedDerivations` lists the derivations whose inputs `validateForm` could not compare with the fields they read (see `getUnverifiedDerivations`).
  */
 type NormalizedFormProvenance = {
 	readonly owner: object;
 	readonly values?: StandardSchemaV1;
+	readonly unverifiedDerivations?: ReadonlySet<string>;
 };
 
 declare const VALUES: unique symbol;
@@ -171,9 +172,18 @@ function freezeOwnedTree(value: unknown, seen: WeakSet<object>): void {
 	Object.freeze(value);
 }
 
-function attachFormBrand(config: object, owner: object, values?: StandardSchemaV1): void {
+function attachFormBrand(
+	config: object,
+	owner: object,
+	values?: StandardSchemaV1,
+	unverifiedDerivations?: ReadonlySet<string>,
+): void {
 	Object.defineProperty(config, NORMALIZED_FORM_CONFIG, {
-		value: values ? { owner, values } : { owner },
+		value: {
+			owner,
+			...(values ? { values } : {}),
+			...(unverifiedDerivations?.size ? { unverifiedDerivations } : {}),
+		},
 		enumerable: false,
 		configurable: false,
 		writable: false,
@@ -219,6 +229,21 @@ export function getNormalizedFormValues(value: unknown): StandardSchemaV1 | unde
 }
 
 /**
+ * The ids of the derivations of a normalized form whose inputs `validateForm` could not compare with the fields they read.
+ *
+ * @remarks
+ * Recorded when the engine normalizes the form, not in its JSON: the parse-time check of a field's kind of value against
+ * what an input takes is skipped when a schema has no JSON Schema, so the runtime warns once for such a derivation that
+ * finds its inputs invalid. Empty for a form that is not normalized.
+ */
+export function getUnverifiedDerivations(value: unknown): ReadonlySet<string> {
+	if (typeof value !== 'object' || value === null || !Object.isFrozen(value)) return NONE;
+	return getFormProvenance(value)?.unverifiedDerivations ?? NONE;
+}
+
+const NONE: ReadonlySet<string> = new Set();
+
+/**
  * Freezes a form into a normalized one owned by `owner`.
  *
  * @remarks
@@ -229,13 +254,14 @@ export function markNormalizedFormConfig(
 	config: FormConfig,
 	owner: object,
 	values?: StandardSchemaV1,
+	unverifiedDerivations?: ReadonlySet<string>,
 ): NormalizedFormConfig {
 	if (isNormalizedFormConfig(config, owner) && (values === undefined || getNormalizedFormValues(config) === values)) {
 		return config;
 	}
 
 	const snapshot = cloneFormValue(config, new WeakMap()) as FormConfig;
-	attachFormBrand(snapshot, owner, values);
+	attachFormBrand(snapshot, owner, values, unverifiedDerivations ?? getUnverifiedDerivations(config));
 	freezeOwnedTree(snapshot, new WeakSet());
 	return snapshot as unknown as NormalizedFormConfig;
 }
