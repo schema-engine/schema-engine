@@ -1,10 +1,11 @@
-import { describe, expect, test, vi } from 'vitest';
+import { describe, expect, expectTypeOf, test, vi } from 'vitest';
 import * as z from 'zod/mini';
 import { defineDerivation } from '@/derivations/define-derivation';
 import { createFormRuntime } from '@/runtime';
 import { runDerivation } from '@/testing';
 import { engine as documentEngine } from '../derivations/document-engine';
-import { insuredSum, yearsToRetirement } from '../derivations/fixtures';
+import { insuredSum, pensionProjection, yearsToRetirement } from '../derivations/fixtures';
+import type { DerivedResult } from '@/derivations/types';
 
 describe('runDerivation', () => {
 	test('runs a registration over inputs and gives the ready value', () => {
@@ -50,18 +51,17 @@ describe('runDerivation', () => {
 		});
 	});
 
-	test('hands the registration the config the schema parsed, and the fetch it was given', () => {
+	test('hands the registration the config the schema parsed', () => {
 		const seen: unknown[] = [];
-		const fetch = vi.fn();
 		const reading = defineDerivation({
 			...insuredSum,
-			derive: ({ config, fetch: given }) => {
-				seen.push(config, given);
+			derive: ({ config }) => {
+				seen.push(config);
 				return 1;
 			},
 		});
-		runDerivation(reading, { config: {}, inputs: { salary: 1, years: 2 }, fetch });
-		expect(seen).toEqual([{}, fetch]);
+		runDerivation(reading, { config: {}, inputs: { salary: 1, years: 2 } });
+		expect(seen).toEqual([{}]);
 	});
 
 	test('refuses a request when it was given no fetch, and so reaches no network', async () => {
@@ -73,8 +73,8 @@ describe('runDerivation', () => {
 				return 1;
 			},
 		});
-		runDerivation(reading, { config: {}, inputs: { salary: 1, years: 2 } });
-		await expect(request).rejects.toThrow('runDerivation was given no fetch');
+		runDerivation(reading, { config: {}, inputs: { salary: 1, years: 2 }, origins: ['https://example.test'] });
+		await expect(request).rejects.toMatchObject({ failure: 'network' });
 	});
 
 	test('names the id it was given in the issues, as the form runtime names the id of the entry', () => {
@@ -114,5 +114,62 @@ describe('runDerivation', () => {
 				runDerivation(yearsToRetirement, { config: { retirementAge: 65 }, inputs: { age } }),
 			);
 		}
+	});
+
+	test('gives a result at once for a derivation that answers at once, and a promise of it for one that does not', async () => {
+		const sync = runDerivation(yearsToRetirement, { config: { retirementAge: 65 }, inputs: { age: 40 } });
+		expectTypeOf(sync).toEqualTypeOf<DerivedResult>();
+		expect(sync).toEqual({ status: 'ready', value: 25 });
+		const answer = runDerivation(pensionProjection, {
+			config: { url: 'https://api.example.com/p' },
+			inputs: { age: 40, salary: 52000 },
+			origins: ['https://api.example.com'],
+			fetch: async () => new Response(JSON.stringify({ monthlyPension: 1200 })),
+		});
+		expectTypeOf(answer).toEqualTypeOf<Promise<DerivedResult>>();
+		await expect(answer).resolves.toEqual({ status: 'ready', value: { monthlyPension: 1200 } });
+	});
+
+	test('runs the request of an asynchronous derive through the origin policy the engine applies', async () => {
+		const fetch = vi.fn(async () => new Response(JSON.stringify({ monthlyPension: 1 })));
+		const options = { config: { url: 'https://evil.example.com/p' }, inputs: { age: 40, salary: 1 }, fetch };
+		await expect(runDerivation(pensionProjection, options)).resolves.toMatchObject({
+			status: 'error',
+			issues: [{ type: 'originRefused', params: { reason: 'origin', origin: 'https://evil.example.com' } }],
+		});
+		expect(fetch).not.toHaveBeenCalled();
+		await expect(
+			runDerivation(pensionProjection, { ...options, origins: ['https://evil.example.com'] }),
+		).resolves.toMatchObject({ status: 'ready' });
+	});
+
+	test('gives derivationFailed with the status for a response that is not 2xx, and outputMismatch for a body output refuses', async () => {
+		const base = {
+			config: { url: 'https://api.example.com/p' },
+			inputs: { age: 40, salary: 1 },
+			origins: ['https://api.example.com'],
+		};
+		await expect(
+			runDerivation(pensionProjection, { ...base, fetch: async () => new Response('', { status: 404 }) }),
+		).resolves.toMatchObject({
+			status: 'error',
+			issues: [{ type: 'derivationFailed', params: { reason: 'status', status: 404 } }],
+		});
+		await expect(
+			runDerivation(pensionProjection, {
+				...base,
+				fetch: async () => new Response('{"monthlyPension":"a lot"}'),
+			}),
+		).resolves.toMatchObject({ status: 'error', issues: [{ type: 'outputMismatch' }] });
+	});
+
+	test('refuses an origin that is written as more than an origin, as the engine does', () => {
+		expect(() =>
+			runDerivation(pensionProjection, {
+				config: { url: 'https://api.example.com/p' },
+				inputs: { age: 40, salary: 1 },
+				origins: ['https://api.example.com/v1'],
+			}),
+		).toThrow(/derivationOrigins/);
 	});
 });

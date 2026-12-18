@@ -5,9 +5,10 @@ import { resolveFieldRef } from '../lib/field-ref.js';
 import { logger, loggableError } from '../lib/logger.js';
 import { getValueAtPath } from '../lib/path-values.js';
 import type { DerivationRegistry } from '../registries/index.js';
-import { ABSENT, derivationIssue, evaluateDerivation } from './evaluate.js';
+import { ABSENT, answerDerivation, derivationIssue, prepareInputs } from './evaluate.js';
+import { derivationFetch } from './origin-fetch.js';
 import { isDerivedReference, ownKeysOf, readReferencePath, type FormDerivationInput } from './reference.js';
-import type { DerivationIssue, DerivedResult } from './types.js';
+import type { AnyDerivationRegistration, DerivationIssue, DerivedResult } from './types.js';
 
 /** What the store reads of a form each time it is asked: the values and what takes part. */
 export interface DerivedStoreSource {
@@ -22,7 +23,11 @@ export interface DerivedStoreOptions {
 	readonly derivations: readonly FormDerivationInput[] | undefined;
 	readonly registry: Pick<DerivationRegistry, 'get'>;
 	readonly fetch: FormFetch;
+	/** The origins, beside the page's own, that the `fetch` a derivation receives may reach. */
+	readonly origins: readonly string[];
 	readonly read: () => DerivedStoreSource;
+	/** Called when a derivation that runs over time settles with an answer that is still wanted, so a subscriber can read it. */
+	readonly onChange: () => void;
 	/** The ids whose inputs `validateForm` could not compare with the fields they read, which the store warns about when one is invalid. */
 	readonly unverified: ReadonlySet<string>;
 }
@@ -36,6 +41,17 @@ export interface DerivedStoreOptions {
 export interface DerivedStore {
 	/** The result of the derivation `id`, or `undefined` when the form lists none. */
 	get(id: string): DerivedResult | undefined;
+	/** Forgets what was held and aborts what runs when the form was reset since the store last looked, so a reset needs no reader to take effect. */
+	sync(): void;
+	/**
+	 * Lets derivations that run over time run, and gives the function that stops them.
+	 *
+	 * @remarks
+	 * Until it is called, such a derivation is `idle`, so server markup and the first client render agree and nothing
+	 * is requested before the form is on the page. The function it returns aborts every run, and a derivation that was running
+	 * is read as new inputs next time, while an answer it already holds is kept.
+	 */
+	mount(): () => void;
 }
 
 /**
@@ -60,6 +76,29 @@ interface Held {
 
 type Computation = Held;
 
+/** The inputs a derivation was asked to answer, with what is needed to run it. */
+interface Wanted {
+	readonly entry: FormDerivationInput;
+	readonly registration: AnyDerivationRegistration;
+	/** The inputs as read, by name. */
+	readonly inputs: Record<string, unknown>;
+	/** The inputs as the `input` schema parsed them, which `derive` receives. */
+	readonly parsed: unknown;
+}
+
+/** A call of `derive` in flight: aborted when its answer is no longer wanted, and from the epoch it began in. */
+interface Run {
+	readonly controller: AbortController;
+	readonly epoch: number;
+	readonly inputs: Record<string, unknown>;
+}
+
+/** What one derivation that runs over time has: the call in flight, and the newest inputs waiting for it to end. */
+interface Lane {
+	running?: Run;
+	wanted?: Wanted;
+}
+
 interface Pass {
 	readonly values: unknown;
 	readonly fields: DerivedStoreSource['participation']['fields'];
@@ -69,18 +108,23 @@ interface Pass {
 
 /** What the log says of an issue: the kind of failure and where, never a value. */
 const describe = (issue: DerivationIssue): string => {
-	const { path, reason, input, upstream } = issue.params ?? {};
+	const { path, reason, input, upstream, status, origin } = issue.params ?? {};
 	const at = typeof path === 'string' && path !== '' ? ` at '${path}'` : '';
 	switch (issue.type) {
 		case 'inputMismatch':
 			return `found an input the input schema refuses${at}. The form could not compare the kind of its inputs with the fields they read ahead of time.`;
 		case 'pathMissing':
 			return `reads '${String(path)}' of the result of '${String(upstream)}' for input '${String(input)}', and that answer has no such member.`;
+		case 'originRefused':
+			return reason === 'redirect'
+				? 'was redirected somewhere that cannot be checked against derivationOrigins.'
+				: `asked for ${typeof origin === 'string' ? `'${origin}'` : 'a URL it cannot resolve'}, which is neither the page's origin nor one of derivationOrigins.`;
 		case 'derivationFailed':
 			if (reason === 'unregistered') return 'names a $type no derivation is registered for.';
 			if (reason === 'selfReference') return 'reads its own result.';
-			if (reason === 'promise') return 'returned a promise, and a derivation answers synchronously for now.';
-			return 'failed with derivationFailed: derive threw.';
+			if (reason === 'status') return `got a response that is not 2xx (status ${String(status)}).`;
+			if (reason === 'network') return 'failed before its request got a response.';
+			return 'failed with derivationFailed: derive threw or rejected.';
 		default:
 			return `failed with ${issue.type}${at}.`;
 	}
@@ -134,7 +178,9 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 				entry,
 				issue.type,
 				describe(issue),
-				...(issue.type === 'derivationFailed' ? thrown.map(loggableError) : []),
+				...(issue.type === 'derivationFailed' || issue.type === 'originRefused'
+					? thrown.map(loggableError)
+					: []),
 			);
 		}
 	};
@@ -142,7 +188,114 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 	const withLastValue = (id: string, result: DerivedResult): DerivedResult =>
 		result.status === 'error' || result.status === 'pending' ? { ...result, value: lastValues.get(id) } : result;
 
-	const compute = (entry: FormDerivationInput, current: Pass): Computation => {
+	const lanes = new Map<string, Lane>();
+	const kinds = new Map<string, 'sync' | 'async'>();
+	let mounted = false;
+	let epoch = 0;
+
+	const laneOf = (id: string): Lane => {
+		let lane = lanes.get(id);
+		if (!lane) {
+			lane = {};
+			lanes.set(id, lane);
+		}
+		return lane;
+	};
+
+	/** Aborts the run in flight and forgets the inputs that waited, as nothing wants an answer any more. */
+	const release = (id: string): void => {
+		const lane = lanes.get(id);
+		if (!lane) return;
+		lane.wanted = undefined;
+		lane.running?.controller.abort();
+	};
+
+	const releaseAll = (): void => {
+		for (const id of lanes.keys()) release(id);
+	};
+
+	/** Drops what is held for a derivation that runs over time, except an answer, which stays good for the inputs it was given. */
+	const forgetUnfinished = (): void => {
+		for (const [id, kind] of kinds) {
+			if (kind === 'async' && held.get(id)?.result.status !== 'ready') held.delete(id);
+		}
+		pass = undefined;
+	};
+
+	const reset = (): void => {
+		epoch += 1;
+		held = new Map();
+		lastValues = new Map();
+		pass = undefined;
+		releaseAll();
+	};
+
+	const callDerive = (
+		entry: FormDerivationInput,
+		registration: AnyDerivationRegistration,
+		wanted: { readonly inputs: Record<string, unknown>; readonly parsed: unknown },
+		controller: AbortController,
+		thrown: unknown[],
+		requests: AbortSignal = controller.signal,
+	): DerivedResult | Promise<DerivedResult> =>
+		answerDerivation(registration, { id: entry.id, $type: entry.$type }, wanted.parsed, {
+			config: ownKeysOf(entry),
+			inputs: wanted.inputs,
+			signal: controller.signal,
+			fetch: derivationFetch(options.fetch, { origins: options.origins, signal: requests }),
+			onThrow: (error) => thrown.push(error),
+		});
+
+	/** Holds `run` as the one in flight of its lane, and applies its answer when it settles if it is still wanted. */
+	const track = (
+		entry: FormDerivationInput,
+		lane: Lane,
+		run: Run,
+		outcome: Promise<DerivedResult>,
+		thrown: readonly unknown[],
+	): void => {
+		lane.running = run;
+		void outcome.then((answer) => {
+			if (lane.running === run) lane.running = undefined;
+			if (!run.controller.signal.aborted && run.epoch === epoch) {
+				const settled = withLastValue(entry.id, answer);
+				held.set(entry.id, { inputs: run.inputs, result: settled });
+				if (settled.status === 'ready') lastValues.set(entry.id, settled.value);
+				logFailure(entry, settled, thrown);
+				pass = undefined;
+				options.onChange();
+			}
+			pump(lane);
+		});
+	};
+
+	/** Starts the newest wanted inputs of a lane once nothing runs in it, which keeps the runs of one derivation from overlapping. */
+	function pump(lane: Lane): void {
+		const { wanted } = lane;
+		if (lane.running || !wanted || !mounted) return;
+		lane.wanted = undefined;
+		const controller = new AbortController();
+		const thrown: unknown[] = [];
+		const outcome = callDerive(wanted.entry, wanted.registration, wanted, controller, thrown);
+		track(wanted.entry, lane, { controller, epoch, inputs: wanted.inputs }, Promise.resolve(outcome), thrown);
+	}
+
+	/** Asks for an answer for `wanted`, which is `pending` until it arrives, and idle where nothing may run yet. */
+	const schedule = (lane: Lane, wanted: Wanted): Held => {
+		lane.running?.controller.abort();
+		if (!mounted) {
+			lane.wanted = undefined;
+			return { inputs: wanted.inputs, result: ABSENT };
+		}
+		lane.wanted = wanted;
+		pump(lane);
+		return {
+			inputs: wanted.inputs,
+			result: withLastValue(wanted.entry.id, { status: 'pending', value: undefined }),
+		};
+	};
+
+	const plan = (entry: FormDerivationInput, current: Pass): Computation => {
 		const registration = options.registry.get(entry.$type);
 		const derivation = { id: entry.id, $type: entry.$type };
 		if (!registration) {
@@ -223,20 +376,50 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 
 		const before = held.get(entry.id);
 		if (before?.inputs && reconcile(before.inputs, inputs) === before.inputs) return before;
+		const prepared = prepareInputs(registration, derivation, inputs);
+		if (!prepared.ready) {
+			release(entry.id);
+			logFailure(entry, prepared.result, []);
+			return { inputs, result: prepared.result };
+		}
+		const lane = laneOf(entry.id);
+		const wanted: Wanted = { entry, registration, inputs, parsed: prepared.inputs };
+		if (kinds.get(entry.id) === 'async') return schedule(lane, wanted);
+
+		const probing = kinds.get(entry.id) === undefined && (!mounted || entry.debounce !== undefined);
+		const controller = new AbortController();
 		const thrown: unknown[] = [];
-		const result = withLastValue(
-			entry.id,
-			evaluateDerivation(registration, derivation, {
-				config: ownKeysOf(entry),
-				inputs,
-				signal: neverAborted,
-				fetch: options.fetch,
-				onThrow: (error) => thrown.push(error),
-			}),
+		const outcome = callDerive(
+			entry,
+			registration,
+			wanted,
+			controller,
+			thrown,
+			probing ? AbortSignal.abort() : undefined,
 		);
-		if (result.status === 'ready') lastValues.set(entry.id, result.value);
-		logFailure(entry, result, thrown);
-		return { inputs, result };
+		if (!(outcome instanceof Promise)) {
+			kinds.set(entry.id, 'sync');
+			release(entry.id);
+			const result = withLastValue(entry.id, outcome);
+			if (result.status === 'ready') lastValues.set(entry.id, result.value);
+			logFailure(entry, result, thrown);
+			return { inputs, result };
+		}
+		kinds.set(entry.id, 'async');
+		if (probing) {
+			controller.abort();
+			return schedule(lane, wanted);
+		}
+		lane.running?.controller.abort();
+		track(entry, lane, { controller, epoch, inputs }, outcome, thrown);
+		return { inputs, result: withLastValue(entry.id, { status: 'pending', value: undefined }) };
+	};
+
+	/** What `plan` decides, and a lane released when nothing can run: something it reads is not ready, or it is not wanted. */
+	const compute = (entry: FormDerivationInput, current: Pass): Computation => {
+		const computed = plan(entry, current);
+		if (computed.inputs === undefined) release(entry.id);
+		return computed;
 	};
 
 	function resolve(id: string, current: Pass): DerivedResult | undefined {
@@ -262,22 +445,31 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		return result;
 	}
 
+	const sync = (): void => {
+		const { generation } = options.read();
+		if (seen !== undefined && seen !== generation) reset();
+		seen = generation;
+	};
+
 	return {
 		get(id) {
+			sync();
 			const source = options.read();
-			if (seen !== undefined && seen !== source.generation) {
-				held = new Map();
-				lastValues = new Map();
-				pass = undefined;
-			}
-			seen = source.generation;
 			const { fields } = source.participation;
 			if (!pass || pass.values !== source.values || pass.fields !== fields) {
 				pass = { values: source.values, fields, results: new Map(), visiting: new Set() };
 			}
 			return resolve(id, pass);
 		},
+		sync,
+		mount() {
+			mounted = true;
+			forgetUnfinished();
+			return () => {
+				mounted = false;
+				releaseAll();
+				forgetUnfinished();
+			};
+		},
 	};
 }
-
-const neverAborted: AbortSignal = new AbortController().signal;

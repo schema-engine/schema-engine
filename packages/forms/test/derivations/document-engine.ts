@@ -9,16 +9,19 @@ import {
 } from '@/default-elements';
 import { insuredSum, projection, yearsToRetirement } from './fixtures';
 
+/** The default fields a document of the derivation tests uses, with no rendering. */
+export const documentElements = [
+	InputElementContract,
+	CheckboxElementContract,
+	NumberElementContract,
+	SelectElementContract,
+	ArrayElementContract,
+	FieldSetContract,
+].map((contract) => ({ ...contract, render: () => null }));
+
 /** An engine with the default fields and the three fixture derivations, for documents that declare `derivations`. */
 export const engine = createFormEngine({
-	elements: [
-		InputElementContract,
-		CheckboxElementContract,
-		NumberElementContract,
-		SelectElementContract,
-		ArrayElementContract,
-		FieldSetContract,
-	].map((contract) => ({ ...contract, render: () => null })),
+	elements: documentElements,
 	derivations: [yearsToRetirement, insuredSum, projection],
 });
 

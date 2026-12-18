@@ -5,12 +5,23 @@ import type { FormStateIssue } from '../state-container/types.js';
 import type { SupportedDerivation } from './support.js';
 
 /**
- * What `derive` receives: the inputs the derivation's `input` schema accepted, the entry's own keys, and the engine's
- * request function.
+ * What `derive` receives: the inputs the derivation's `input` schema accepted, the entry's own keys, a signal that ends
+ * the run, and the request function it may use.
  *
  * @remarks
- * `signal` is never aborted while derivations are synchronous. It is part of the contract so that a `derive` written
- * today needs no change when a derivation may run over time. `fetch` is the engine's `fetch`.
+ * `fetch` is the engine's `fetch` inside the form's origin policy: it reaches the page's own origin and the engine's
+ * `derivationOrigins`, follows a redirect only inside that set, and rejects for a response that is not 2xx, so `derive` need
+ * not check `ok`. It rejects as soon as `signal` aborts.
+ *
+ * `signal` aborts when the inputs change, when they stop being usable (a field is hidden or cleared), when the form
+ * resets and when the runtime unmounts. A `derive` that awaits its `fetch` needs to do nothing with it; one that waits on
+ * something else should pass it on, because the answer of an aborted run is dropped but a `derive` that ignores `signal`
+ * keeps running, and holds its derivation's lane until it settles: the next run waits for it.
+ *
+ * The engine calls `derive` once with a `fetch` that refuses every request to learn whether it answers asynchronously,
+ * before the form is mounted (server markup and the first render, which must not request anything) and, where the entry
+ * sets `debounce`, before the wait. What an asynchronous `derive` does before its first `await` must therefore be free of
+ * effects, and it must send its requests through `fetch`. The answer of that call is discarded.
  */
 export interface DeriveContext<TConfig = unknown, TInput = unknown> {
 	readonly inputs: TInput;
@@ -18,6 +29,10 @@ export interface DeriveContext<TConfig = unknown, TInput = unknown> {
 	readonly signal: AbortSignal;
 	readonly fetch: FormFetch;
 }
+
+/** What `derive` answers: the answer, or a promise of it for a derivation that runs over time. */
+export type DerivationAnswer<TOutput extends StandardSchemaV1> =
+	StandardSchemaV1.InferInput<TOutput> | Promise<StandardSchemaV1.InferInput<TOutput>>;
 
 /**
  * A function of named inputs that a form document can name: the registration of a derivation kind.
@@ -27,20 +42,23 @@ export interface DeriveContext<TConfig = unknown, TInput = unknown> {
  * the inputs, `output` checks what `derive` returned, and `derive` computes. The engine runs them in that order and holds
  * the answer as a {@link DerivedResult}; a bad answer is an `error` result and never a throw into a renderer.
  *
- * `derive` must be pure: the same inputs and config always give the same answer, because the engine reuses a result for
- * inputs that did not change. It cannot read the clock, a random number or a module variable. The engine cannot check
- * that.
+ * `derive` returns the answer, or a promise of it. A synchronous one must be pure: the same inputs and config always give
+ * the same answer, because the engine reuses a result for inputs that did not change. It cannot read the clock, a random
+ * number or a module variable. The engine cannot check that. An asynchronous one is held while it runs (`pending`) and
+ * its answer is kept for the inputs it was asked, so it should give the same answer for them within a session.
  *
  * @template TType - The `$type` the document names it by
  * @template TSchema - Standard Schema of the entry's own keys
  * @template TInput - Standard Schema of the resolved inputs
  * @template TOutput - Standard Schema of the answer
+ * @template TAnswer - What `derive` returns, which tells a derivation that answers at once from one that answers with a promise
  */
 export interface DerivationRegistration<
 	TType extends string = string,
 	TSchema extends StandardSchemaV1 = StandardSchemaV1,
 	TInput extends StandardSchemaV1 = StandardSchemaV1,
 	TOutput extends StandardSchemaV1 = StandardSchemaV1,
+	TAnswer extends DerivationAnswer<TOutput> = DerivationAnswer<TOutput>,
 > {
 	readonly $type: TType;
 	readonly metadata: RegistrationMetadata;
@@ -49,24 +67,27 @@ export interface DerivationRegistration<
 	readonly output: TOutput;
 	readonly derive: (
 		context: DeriveContext<StandardSchemaV1.InferOutput<TSchema>, StandardSchemaV1.InferOutput<TInput>>,
-	) => StandardSchemaV1.InferInput<TOutput>;
+	) => TAnswer;
 }
 
 /** @remarks Runtime registry storage erases each registration's schemas; `defineDerivation` enforces how they relate. */
-export type AnyDerivationRegistration = DerivationRegistration<string, any, any, any> & SupportedDerivation;
+export type AnyDerivationRegistration = DerivationRegistration<string, any, any, any, any> & SupportedDerivation;
 
 /** Why a derivation result holds no value or a failed one, as an issue the app's `formatIssue` can word. */
 export type DerivationIssueType =
-	'inputMismatch' | 'outputMismatch' | 'derivationFailed' | 'pathMissing' | 'upstreamFailed';
+	'inputMismatch' | 'outputMismatch' | 'derivationFailed' | 'originRefused' | 'pathMissing' | 'upstreamFailed';
 
 /**
  * An issue of a derivation result.
  *
  * @remarks
  * `type` is a {@link DerivationIssueType}. `params` name the derivation (`derivation`), its `$type` (`derivationType`)
- * and, for a mismatch, the `path` inside the data that failed. A `derivationFailed` that is not a throw names why in `reason`:
- * `'promise'` (`derive` answered with a promise), `'unregistered'` or `'selfReference'`. `params` never hold a value.
- * `message` is the text a thrown `Error` carried, for a host with no translation; the engine writes no text of its own.
+ * and, for a mismatch, the `path` inside the data that failed. A `derivationFailed` that is not a throw of `derive` names
+ * why in `reason`: `'unregistered'`, `'selfReference'`, `'status'` (the response was not 2xx, with its `status`) or
+ * `'network'` (the request failed). An `originRefused` has `reason` `'origin'` (with the `origin` that was refused, when
+ * the URL resolved) or `'redirect'` (a redirect that could not be checked). `params` never hold a value.
+ * `message` is the text a thrown `Error` of the application's carried, for a host with no translation; the engine writes no
+ * text of its own, so an issue of the engine has none.
  */
 export interface DerivationIssue extends FormStateIssue {
 	readonly source: 'derivation';

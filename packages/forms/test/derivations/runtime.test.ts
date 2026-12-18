@@ -295,26 +295,6 @@ describe('a derivation that fails', () => {
 		expect(details[0]).toBeInstanceOf(Error);
 	});
 
-	test('a promise from derive is derivationFailed, and its rejection is not left unhandled', async () => {
-		const later = defineDerivation({
-			...yearsToRetirement,
-			$type: 'later-years',
-			derive: (() => Promise.reject(new Error('later'))) as unknown as typeof yearsToRetirement.derive,
-		});
-		const { runtime } = start([{ ...yearsLeft, $type: 'later-years' }], {
-			defaults: { age: 30 },
-			extra: { derivations: [later] },
-		});
-		const result = runtime.getDerived('years-left');
-		expect(result).toMatchObject({
-			status: 'error',
-			issues: [{ type: 'derivationFailed', params: { reason: 'promise' } }],
-		});
-		expect(result).not.toHaveProperty('issues.0.message');
-		expect(failures()).toHaveLength(1);
-		await Promise.resolve();
-	});
-
 	test('warns once, naming it, when its input is invalid and the parse-time kind check could not run', () => {
 		const opaque = defineDerivation({
 			...yearsToRetirement,

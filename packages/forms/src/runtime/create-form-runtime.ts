@@ -267,7 +267,9 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		derivations: (config.derivations ?? []) as readonly FormDerivationInput[],
 		registry: engine.derivations,
 		fetch: engine.fetch,
+		origins: engine.getDerivationOrigins(),
 		read: () => container.getSnapshot(),
+		onChange: () => publish(),
 		unverified: getUnverifiedDerivations(config),
 	});
 	const mountedAt = Date.now();
@@ -1037,6 +1039,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		const { generation: current } = container.getSnapshot();
 		if (current === generation) return;
 		generation = current;
+		derivedResults?.sync();
 		revoke();
 		dispatcher.cancel();
 		triggerAbort.abort();
@@ -1110,6 +1113,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			if (triggerAbort.signal.aborted) triggerAbort = new AbortController();
 			syncGeneration();
 			mounted = true;
+			const stopDerivations = derivedResults?.mount();
 			const stopObserving = container.subscribe(onContainerChange);
 			const stopFieldEvents = container.subscribeFieldEvents(onFieldEvent);
 			reportValues();
@@ -1121,6 +1125,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 				if (stopped) return;
 				stopped = true;
 				mounted = false;
+				stopDerivations?.();
 				stopObserving();
 				stopFieldEvents();
 				void dispatcher.flush();
