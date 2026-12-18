@@ -1110,6 +1110,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 
 	function onContainerChange(): void {
 		syncGeneration();
+		derivedResults?.invalidate();
 		publish();
 		reconcile();
 		reportValues();

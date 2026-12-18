@@ -27,8 +27,11 @@ A registration says whether `derive` returns the answer or a promise of it (`asy
 asynchronous one before it calls `derive`. A synchronous derivation is
 `ready` in the pass that made its inputs valid and is never `pending`. An asynchronous one has a lane of its own: one run
 in flight, the newest inputs waiting behind it (never overlapping), the run aborted and its answer dropped when the inputs
-change, stop being usable, the form resets (a session epoch) or the runtime unmounts. A `derive` that ignores its signal
-holds its lane until it settles. The store reads lazily, so a derivation nobody reads does not run, and tells
+change, stop being usable, the form resets or the runtime unmounts. A `derive` that ignores its signal
+holds its lane until it settles. `invalidate()` (called by the runtime for each change of the container) compares each run in flight or waiting with the
+inputs it would be asked now, in a pass that holds, releases and starts nothing, and aborts the ones the change overtook;
+an answer that settles is applied only when its inputs are still the current ones, and a wait that ends over inputs nothing
+read again starts nothing. The store reads lazily, so a derivation nobody reads does not run, and tells
 `runtime.subscribe` listeners when an answer settles, since no snapshot of the runtime changes with it. Before mount
 asynchronous derivations are `idle` (reason `unmounted`) and `derive` is not called: not before mount, not before a
 debounce wait ends, and once per run.
