@@ -82,8 +82,9 @@ export const insuredSum = defineDerivation({
  *
  * @remarks
  * `fetch` is the engine's, inside its origin policy: it rejects for an origin `derivationOrigins` does not list, and
- * for a response that is not 2xx, so `derive` never checks the status. `signal` ends the request when the age or the
- * salary changes, so an answer nobody wants any more never arrives. Pass both on, or the request is not cancelled.
+ * for a response that is not 2xx, so `derive` never checks the status. It also ends the request when the age or the
+ * salary changes, so an answer nobody wants any more never arrives, whether or not `derive` passes `signal` on. Pass
+ * `signal` to anything else `derive` awaits, so that it stops too.
  */
 export const pensionProjection = defineDerivation({
 	$type: 'pension-projection',

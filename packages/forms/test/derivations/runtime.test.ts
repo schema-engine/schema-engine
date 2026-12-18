@@ -365,6 +365,23 @@ describe('a derivation that reads another', () => {
 		expect(failures()).toHaveLength(1);
 	});
 
+	test('is idle with reason absent while its own field input is empty, though what it reads is an error, and upstreamFailed once the field is filled', () => {
+		const broken = defineDerivation({
+			...yearsToRetirement,
+			derive: () => {
+				throw new Error('broken');
+			},
+		});
+		const { runtime } = start([yearsLeft, insured], {
+			defaults: { age: 45 },
+			extra: { derivations: [broken] },
+		});
+		expect(runtime.getDerived('years-left')).toMatchObject({ status: 'error' });
+		expect(runtime.getDerived('insured')).toEqual({ status: 'idle', reason: 'absent' });
+		runtime.container.setValue('salary', 100);
+		expect(runtime.getDerived('insured')).toMatchObject({ status: 'error', issues: [{ type: 'upstreamFailed' }] });
+	});
+
 	test('reads a member of an object answer by path, and is error with pathMissing when the answer has none', () => {
 		const loose = defineDerivation({
 			...projection,

@@ -2,10 +2,10 @@ import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { safeParseStandardSchema } from '@schema-engine/registry';
 import { evaluateDerivation, pathText } from '../derivations/evaluate.js';
 import type { AnyDerivationRegistration, DerivationRun } from '../derivations/types.js';
-
-export type { DerivationRun };
 import { derivationFetch, normalizeOrigins } from '../derivations/origin-fetch.js';
 import type { FormFetch } from '../lib/form-fetch.js';
+
+export type { DerivationRun };
 
 /** What {@link runDerivation} runs a registration over. */
 export interface RunDerivationOptions<TRegistration extends AnyDerivationRegistration> {
@@ -25,7 +25,12 @@ export interface RunDerivationOptions<TRegistration extends AnyDerivationRegistr
 	readonly origins?: readonly string[];
 }
 
-const noFetch: FormFetch = () => Promise.reject(new Error('runDerivation was given no fetch'));
+/**
+ * The request function of a run that was given none.
+ *
+ * @remarks The origin policy turns any rejection into a `network` failure and drops its text, so it carries no message.
+ */
+const noFetch: FormFetch = () => Promise.reject(new Error());
 
 /**
  * Runs a derivation registration the way the engine does and returns the result it would hold.

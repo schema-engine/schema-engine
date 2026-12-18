@@ -49,8 +49,9 @@ export interface CreateFormEngineOptions<
 	 * The origins, beside the page's own, that the `fetch` a derivation receives may reach.
 	 *
 	 * @remarks
-	 * Each is an origin such as `'https://api.example.com'`, with no path; one that is not throws. A derivation's request
-	 * to any other origin is refused (`originRefused`), and so is a redirect to one. The document cannot name an
+	 * Each is an origin such as `'https://api.example.com'`, with no path; one that is not throws, when the engine has a
+	 * derivation registered (an engine with none holds no derivation code and does not read the list). A derivation's
+	 * request to any other origin is refused (`originRefused`), and so is a redirect to one. The document cannot name an
 	 * origin. Where there is no page, on a server, only these are reachable. It does not govern the `async` validation
 	 * rule. {@link FormEngine.extend} adds to it.
 	 */

@@ -123,7 +123,8 @@ export interface DerivationIssue extends Omit<FormStateIssue, 'source'> {
  *   `upstream` instead of a path.
  * - `pending` and `error` keep the last answer in `value`, so a display can stay stale while it revalidates.
  * - A synchronous derivation is `ready` in the same pass that made its inputs valid and is never `pending`.
- * - A dependent of a `pending` derivation is `pending`, and of an `error` one is `error` with the issue `upstreamFailed`.
+ * - A dependent of a `pending` derivation is `pending`, and of an `error` one is `error` with the issue `upstreamFailed`,
+ *   when its own field inputs are present: with one of them empty it is `idle` with reason `absent`.
  *
  * The same object comes back while nothing it depends on changes.
  */

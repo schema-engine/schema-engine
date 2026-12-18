@@ -88,6 +88,11 @@ describe('the origins a derivation may reach', () => {
 		).toThrow(/derivationOrigins/);
 	});
 
+	test('are not read by an engine without derivations, which holds no derivation code, and are checked once an extend registers one', () => {
+		const base = createFormEngine({ derivationOrigins: ['https://api.example.com/v1'] });
+		expect(() => base.extend({ derivations: [yearsToRetirement] })).toThrow(/derivationOrigins/);
+	});
+
 	test('are added to by extend, which inherits the parent list and does not change it', () => {
 		const base = createFormEngine({
 			derivations: [yearsToRetirement],
