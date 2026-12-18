@@ -104,3 +104,36 @@ export async function derivedCachedPlay({ canvasElement }: StoryContext): Promis
 	await expect(await derivedSection()).not.toHaveTextContent('projectionpending');
 	await expectRequests(/Requests: 2, aborted: 0/);
 }
+
+const chart = (canvas: ReturnType<typeof within>) => canvas.getByRole('figure', { name: 'Capital by year' });
+
+export async function boundPropsPlay({ canvasElement }: StoryContext): Promise<void> {
+	const canvas = within(canvasElement);
+	await waitFor(() => expect(chart(canvas)).toHaveAttribute('data-status', 'idle'));
+	await expect(chart(canvas)).toHaveTextContent('The projection appears');
+
+	await typeInto(canvas.getByLabelText(/your age/i), '45');
+	await typeInto(canvas.getByLabelText(/yearly salary/i), '40000');
+	await waitFor(() => expect(canvas.getByText(/Insured sum/)).toHaveTextContent('400000'));
+	await waitFor(() => expect(chart(canvas)).toHaveAttribute('data-status', 'pending'));
+	await expect(chart(canvas)).toHaveAttribute('aria-busy', 'true');
+	await expectDerived('projectionpending');
+
+	await waitFor(() => expect(chart(canvas)).toHaveAttribute('data-status', 'ready'), { timeout: 5000 });
+	await expect(chart(canvas)).not.toHaveAttribute('aria-busy');
+	await expect(chart(canvas).querySelectorAll('li')).toHaveLength(5);
+	await expect(canvas.getByText(/Monthly pension/)).toHaveTextContent('1667');
+	await expectDerived('projectionready');
+	await expect(await derivedSection()).not.toHaveTextContent('1667');
+
+	await userEvent.clear(canvas.getByLabelText(/yearly salary/i));
+	await waitFor(() => expect(chart(canvas)).toHaveAttribute('data-status', 'idle'));
+}
+
+export async function boundFailedPlay({ canvasElement }: StoryContext): Promise<void> {
+	const canvas = within(canvasElement);
+	await fillIn(canvas, '45', '40000');
+	await waitFor(() => expect(chart(canvas)).toHaveAttribute('data-status', 'error'), { timeout: 5000 });
+	await expect(canvas.getByText(/Monthly pension/)).toHaveAttribute('data-status', 'error');
+	await expectDerived('projectionerror, derivationFailed');
+}

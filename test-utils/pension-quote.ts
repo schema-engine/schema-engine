@@ -1,5 +1,5 @@
 import * as z from 'zod/mini';
-import { defineDerivation, type FormConfig, type FormFetch } from '@schema-engine/forms';
+import { BaseStaticSchema, defineDerivation, type FormConfig, type FormFetch } from '@schema-engine/forms';
 
 /** What a text field holds when it is a whole number: the input schema checks the text and hands `derive` the number. */
 const wholeNumber = z.pipe(
@@ -45,7 +45,10 @@ export const pensionProjection = defineDerivation({
 	metadata: { name: 'Pension projection', description: 'The monthly pension a server works out' },
 	schema: z.strictObject({ url: z.string() }),
 	input: z.strictObject({ age: wholeNumber, salary: wholeNumber }),
-	output: z.strictObject({ monthlyPension: z.number() }),
+	output: z.strictObject({
+		monthlyPension: z.number(),
+		series: z.array(z.strictObject({ year: z.number(), capital: z.number() })),
+	}),
 	async: true,
 	derive: async ({ inputs, config, fetch, signal }) => {
 		const response = await fetch(config.url, {
@@ -57,6 +60,44 @@ export const pensionProjection = defineDerivation({
 		return response.json();
 	},
 });
+
+/** One point of the projection: the capital expected in a year. */
+export const PointSchema = z.strictObject({ year: z.number(), capital: z.number() });
+
+/** A chart of the capital by year: `data` is what the projection answers, `emptyText` is shown until it does. */
+export const CapitalChartSchema = z.extend(BaseStaticSchema, {
+	$type: z.literal('capital-chart'),
+	data: z.optional(z.array(PointSchema)),
+	emptyText: z.optional(z.string()),
+});
+
+/** One number with a label; `value` is absent until the derivation it is bound to has an answer. */
+export const FigureSchema = z.extend(BaseStaticSchema, {
+	$type: z.literal('figure'),
+	label: z.string(),
+	value: z.optional(z.number()),
+});
+
+/** The width of a bar, as a percentage of the largest capital of the series. */
+export const barWidth = (capital: number, series: readonly { capital: number }[]): number =>
+	Math.round((capital / Math.max(1, ...series.map((point) => point.capital))) * 100);
+
+/**
+ * What the fake projection server answers: the monthly pension, and the capital at five points between the age and 65.
+ *
+ * @remarks The pension is the salary over the years left, spread over 480 months, and the capital grows by a tenth of the
+ * salary each year, so each answer follows its inputs.
+ */
+export function projectionAnswer({ age, salary }: { age: number; salary: number }) {
+	const left = Math.max(0, 65 - age);
+	return {
+		monthlyPension: Math.round((salary * left) / 480),
+		series: [1, 2, 3, 4, 5].map((step) => {
+			const years = Math.round((left * step) / 5);
+			return { year: age + years, capital: Math.round(salary * 0.1 * years) };
+		}),
+	};
+}
 
 /** What the fake projection server answers with. */
 export type ProjectionOutcome = 'ok' | 'server-error' | 'not-found' | 'offline';
@@ -118,7 +159,7 @@ export function createProjectionApi(initial: Partial<ProjectionControls> = {}): 
 		if (controls.outcome === 'offline') throw new TypeError('Failed to fetch');
 		if (controls.outcome === 'server-error') return new Response('', { status: 500 });
 		if (controls.outcome === 'not-found') return new Response('', { status: 404 });
-		return new Response(JSON.stringify({ monthlyPension: Math.round((salary * Math.max(0, 65 - age)) / 480) }));
+		return new Response(JSON.stringify(projectionAnswer({ age, salary })));
 	};
 	return { fetch, controls, requests, events };
 }
@@ -129,6 +170,8 @@ export interface PensionQuoteOptions {
 	debounce?: number;
 	/** The origin the projection asks. */
 	origin?: string;
+	/** Whether three elements below the fields show the results: the insured sum, the monthly pension and a chart of the capital. */
+	bound?: boolean;
 }
 
 /**
@@ -136,12 +179,14 @@ export interface PensionQuoteOptions {
  * and one that asks a server for a projection.
  *
  * @remarks
- * Authored once for the Storybook stories of both renderers, so theirs cannot drift apart. Binding a result to a field
- * is not available yet, so the stories show the results in the debugger.
+ * Authored once for the Storybook stories of both renderers, so theirs cannot drift apart. The stories show the
+ * results in the debugger, and with `bound` in three elements the renderer registers: a `figure` bound to the insured sum,
+ * a `figure` bound to the `monthlyPension` of the projection and a `capital-chart` bound to its `series`.
  */
 export function pensionQuoteConfig({
 	debounce = 300,
 	origin = PROJECTION_ORIGIN,
+	bound = false,
 }: PensionQuoteOptions = {}): FormConfig {
 	return {
 		id: 'pension-quote',
@@ -153,6 +198,28 @@ export function pensionQuoteConfig({
 				elements: [
 					{ $type: 'input', id: 'age', name: 'age', label: 'Your age', inputMode: 'numeric' },
 					{ $type: 'input', id: 'salary', name: 'salary', label: 'Yearly salary', inputMode: 'numeric' },
+					...(bound
+						? [
+								{
+									$type: 'figure',
+									id: 'insured',
+									label: 'Insured sum',
+									value: { $from: 'insured-sum' },
+								},
+								{
+									$type: 'figure',
+									id: 'monthly',
+									label: 'Monthly pension',
+									value: { $from: 'projection', path: 'monthlyPension' },
+								},
+								{
+									$type: 'capital-chart',
+									id: 'capital',
+									data: { $from: 'projection', path: 'series' },
+									emptyText: 'The projection appears once you have filled in your age and salary.',
+								},
+							]
+						: []),
 				],
 			},
 		],
