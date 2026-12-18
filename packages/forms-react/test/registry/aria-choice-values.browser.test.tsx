@@ -234,3 +234,43 @@ describe('the description of an aria choice option', () => {
 		expect(screen.getByRole('combobox', { name: 'Plan' })).toHaveValue('Basic');
 	});
 });
+
+describe('the React Aria combobox', () => {
+	const combobox = { $type: 'combobox', id: 'extras', name: 'extras', label: 'Extras', options: stars };
+
+	test.each([
+		['single', false],
+		['multiple', true],
+	])('opens its %s list from a button React Aria names', async (_, multiple) => {
+		render(
+			<FormRenderer
+				engine={engine}
+				config={engine.validateForm({
+					id: 'names',
+					steps: [{ id: 'main', title: 'Main', elements: [{ ...combobox, multiple }] }],
+				})}
+			/>,
+		);
+
+		await userEvent.click(screen.getByRole('button', { name: /Show suggestions/ }));
+
+		await expect.element(screen.getByRole('option', { name: 'Two stars' })).toBeVisible();
+	});
+
+	test('removes a chosen option from its chip', async () => {
+		render(
+			<FormRenderer
+				engine={engine}
+				config={engine.validateForm({
+					id: 'chips',
+					steps: [{ id: 'main', title: 'Main', elements: [{ ...combobox, multiple: true }] }],
+				})}
+				defaultValues={{ extras: [2] }}
+			/>,
+		);
+
+		await userEvent.click(screen.getByRole('button', { name: /Remove/ }));
+
+		await expect.poll(() => screen.queryByRole('row', { name: /Two stars/ })).toBeNull();
+	});
+});

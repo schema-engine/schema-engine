@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import {
+	Button as ButtonPrimitive,
 	ComboBox as ComboBoxPrimitive,
 	ComboBoxStateContext,
 	ComboBoxValue as ComboBoxValuePrimitive,
@@ -14,6 +15,7 @@ import {
 	TagGroup as TagGroupPrimitive,
 	TagList as TagListPrimitive,
 	composeRenderProps,
+	type ButtonProps,
 	type ComboBoxValueProps,
 	type GroupProps,
 	type InputProps,
@@ -31,20 +33,20 @@ function ComboboxValue({ ...props }: ComboBoxValueProps<object>) {
 	return <ComboBoxValuePrimitive {...props} />;
 }
 
+/** A React Aria `Button`, which the combobox around it wires to its list and names. */
 function ComboboxTrigger({
 	className,
 	children,
 	...props
-}: React.ComponentProps<'button'> & { children?: React.ReactNode }) {
+}: Omit<ButtonProps, 'className' | 'children'> & { className?: string; children?: React.ReactNode }) {
 	return (
-		<button
-			type="button"
+		<ButtonPrimitive
 			className={cn('text-muted-foreground inline-flex size-7 items-center justify-center rounded', className)}
 			{...props}
 		>
 			{children}
 			<ChevronDown className="size-4" />
-		</button>
+		</ButtonPrimitive>
 	);
 }
 
@@ -57,6 +59,7 @@ function ComboboxClear({ className, ...props }: React.ComponentProps<'button'>) 
 	return (
 		<button
 			type="button"
+			aria-label="Clear"
 			className={cn('text-muted-foreground inline-flex size-7 items-center justify-center', className)}
 			onClick={() => state?.setValue(null)}
 			{...props}
@@ -206,14 +209,9 @@ function ComboboxChip({
 		>
 			{children}
 			{showRemove ? (
-				<button
-					type="button"
-					slot="remove"
-					aria-label="Remove"
-					className="text-muted-foreground hover:text-foreground"
-				>
+				<ButtonPrimitive slot="remove" className="text-muted-foreground hover:text-foreground">
 					<X className="size-3" />
-				</button>
+				</ButtonPrimitive>
 			) : null}
 		</TagPrimitive>
 	);
