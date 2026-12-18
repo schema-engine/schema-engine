@@ -16,6 +16,7 @@ import { renderSsrSubgridHtml } from './render-subgrid-ssr-html';
 import { SSR_SUBGRID_VARIANTS } from '../../../../test-utils/ssr-grid-fixtures';
 import { renderArrayObjectDefaultsHtml, renderArraySsrAcceptanceHtml } from './render-form-array-ssr-html';
 import { renderChoiceSsrHtml } from './render-choice-ssr-html';
+import { renderStartValuesSsrHtml, renderTextareaBreaksHtml, typedStartValues } from './render-start-values-ssr-html';
 
 declare module 'vitest' {
 	interface ProvidedContext {
@@ -45,6 +46,9 @@ declare module 'vitest' {
 		ssrMinItemsHtml: string;
 		ssrObjectArrayDefaultsHtml: string;
 		ssrChoiceHtml: string;
+		ssrStartValuesHtml: string;
+		ssrTypedStartValuesHtml: string;
+		ssrTextareaBreaksHtml: string;
 	}
 }
 
@@ -105,4 +109,7 @@ export default function setup(project: TestProject): void {
 		renderArrayObjectDefaultsHtml().replaceAll('</script>', '<\\/script>'),
 	);
 	project.provide('ssrChoiceHtml', renderChoiceSsrHtml());
+	project.provide('ssrStartValuesHtml', renderStartValuesSsrHtml());
+	project.provide('ssrTypedStartValuesHtml', renderStartValuesSsrHtml({ values: typedStartValues, rowIds: {} }));
+	project.provide('ssrTextareaBreaksHtml', renderTextareaBreaksHtml());
 }

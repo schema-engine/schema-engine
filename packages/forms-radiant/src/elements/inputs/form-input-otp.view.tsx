@@ -14,6 +14,7 @@ export function FormInputOTP(config: InputOTPFieldProps) {
 				length={config.length ?? 6}
 				allowedCharacters={config.allowedCharacters ?? 'numeric'}
 				disabled={config.disabled}
+				defaultValue={typeof config.defaultValue === 'string' ? config.defaultValue : undefined}
 				readOnly={Boolean(config.readOnly)}
 			/>
 		</FieldGroup>
