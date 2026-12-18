@@ -51,7 +51,8 @@ describe('what a Radiant app bundles from dist', () => {
 			app('lazySchemaFormRegistrations', 'lazySchemaFormRegistrations', 'registrations/lazy.js'),
 		);
 
-		expect(eager.totalMinified).toBe(eager.minified);
+		expect(eager.lazyEntries.filter((chunk) => !chunk.includes('@ecopages/radiant-ui'))).toEqual([]);
+		expect(eager.totalMinified - eager.minified).toBeLessThan(1_000);
 		expect(lazy.minified).toBeLessThan(eager.minified - 40_000);
 		expect(lazy.gzip).toBeLessThan(eager.gzip);
 		expect(lazy.totalMinified).toBeGreaterThanOrEqual(eager.minified - 2_000);

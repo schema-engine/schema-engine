@@ -94,10 +94,10 @@ export const Multiple: Story = {
 		if (isStaticSsrPreview(canvasElement)) return;
 		await step('Selected values render as removable chips', async () => {
 			const canvas = within(canvasElement);
-			await expect(canvas.getByRole('listitem', { name: /javascript/i })).toBeInTheDocument();
-			await expect(canvas.getByRole('listitem', { name: /typescript/i })).toBeInTheDocument();
+			await expect(await canvas.findByRole('listitem', { name: /javascript/i })).toBeInTheDocument();
+			await expect(await canvas.findByRole('listitem', { name: /typescript/i })).toBeInTheDocument();
 			await playSelectOption(canvasElement, /languages/i, /python/i);
-			await expect(canvas.getByRole('listitem', { name: /python/i })).toBeInTheDocument();
+			await expect(await canvas.findByRole('listitem', { name: /python/i })).toBeInTheDocument();
 		});
 	},
 };
