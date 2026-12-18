@@ -110,6 +110,8 @@ type CountrySelectProps = {
 	/** Keeps the country list closed, as the phone input's `readOnly` asks. */
 	readOnly?: boolean;
 	value: BasePhoneInput.Country;
+	/** The library's own name for this control, from its `labels`: `labels.country`. */
+	'aria-label': string;
 	options: CountryEntry[];
 	onChange: (country: BasePhoneInput.Country) => void;
 };
@@ -118,6 +120,7 @@ function CountrySelect({
 	disabled,
 	readOnly,
 	value: selectedCountry,
+	'aria-label': label,
 	options: countryList,
 	onChange,
 }: CountrySelectProps) {
@@ -125,6 +128,8 @@ function CountrySelect({
 	const [searchValue, setSearchValue] = useState('');
 	const [isOpen, setIsOpen] = useState(false);
 	const registerCountrySelector = api?.registerCountrySelector;
+
+	const selectedName = countryList.find(({ value }) => value === selectedCountry)?.label;
 
 	useEffect(() => registerCountrySelector?.(onChange), [onChange, registerCountrySelector]);
 
@@ -150,13 +155,14 @@ function CountrySelect({
 						className="flex gap-1 rounded-s-md rounded-e-none border-r-0 px-3 focus:z-10"
 						disabled={disabled}
 						data-country={selectedCountry || undefined}
+						aria-label={[label, selectedName].filter(Boolean).join(': ')}
 					>
 						<FlagComponent country={selectedCountry} countryName={selectedCountry} />
 						<ChevronsUpDown className={cn('-mr-1', disabled && 'hidden')} />
 					</Button>
 				)}
 			/>
-			<PopoverContent aria-label="Choose country" className="w-[300px] p-0">
+			<PopoverContent aria-label={label} className="w-[300px] p-0">
 				<Command>
 					<CommandInput
 						autoFocus

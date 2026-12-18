@@ -3,7 +3,7 @@
 import { format, subMonths } from 'date-fns';
 import { CalendarIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon } from 'lucide-react';
 import type { DateRange } from 'react-day-picker';
-import { useRef, useState, useSyncExternalStore, type ComponentProps } from 'react';
+import { useRef, useState, useSyncExternalStore, type ComponentProps, useId } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
@@ -116,6 +116,8 @@ function DateRangePicker({
 	...props
 }: DateRangePickerProps) {
 	const [open, setOpen] = useState(false);
+	const generatedId = useId();
+	const triggerId = id ?? generatedId;
 	const [draft, setDraft] = useState<DraftRange | undefined>(() => toDraftRange(value));
 	const [syncedValue, setSyncedValue] = useState(() => rangeKey(value, false));
 	const openedDraftRef = useRef<DraftRange | undefined>(undefined);
@@ -177,7 +179,7 @@ function DateRangePicker({
 						data-se-control
 						{...triggerProps}
 						{...props}
-						id={id}
+						id={triggerId}
 						type="button"
 						variant="outline"
 						disabled={disabled}
@@ -197,7 +199,7 @@ function DateRangePicker({
 					</Button>
 				)}
 			/>
-			<PopoverContent aria-label="Choose date range" className="w-auto p-0" align="start">
+			<PopoverContent aria-labelledby={triggerId} className="w-auto p-0" align="start">
 				<div className="flex flex-col gap-3 p-3">
 					<div className="flex flex-wrap items-center gap-2">
 						<DateInput

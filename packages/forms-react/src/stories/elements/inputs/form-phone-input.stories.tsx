@@ -335,5 +335,5 @@ export const MixedStates: Story = {
 
 export const OpenCountryList: Story = {
 	args: Default.args,
-	play: openPopupPlay(/^US/),
+	play: openPopupPlay(/^Phone number country/),
 };

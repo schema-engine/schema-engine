@@ -2,7 +2,7 @@
 
 import { format } from 'date-fns';
 import { CalendarIcon } from 'lucide-react';
-import { useState, type ComponentProps } from 'react';
+import { useId, useState, type ComponentProps } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
@@ -25,6 +25,11 @@ type DatePickerProps = Omit<ComponentProps<'button'>, 'onChange' | 'value'> & {
 	readOnly?: boolean;
 };
 
+/**
+ * A button that opens a calendar in a popover.
+ *
+ * @remarks The popover is named by the button, so by the field's label, which the config already holds in the app's language.
+ */
 function DatePicker({
 	className,
 	value,
@@ -40,6 +45,8 @@ function DatePicker({
 	...props
 }: DatePickerProps) {
 	const [open, setOpen] = useState(false);
+	const generatedId = useId();
+	const triggerId = id ?? generatedId;
 	const selected = parseISODate(value);
 	const minDate = parseISODate(min);
 	const maxDate = parseISODate(max);
@@ -52,7 +59,7 @@ function DatePicker({
 						data-se-control
 						{...triggerProps}
 						{...props}
-						id={id}
+						id={triggerId}
 						type="button"
 						variant="outline"
 						disabled={disabled}
@@ -67,7 +74,7 @@ function DatePicker({
 					</Button>
 				)}
 			/>
-			<PopoverContent aria-label="Choose date" className="w-auto p-0" align="start">
+			<PopoverContent aria-labelledby={triggerId} className="w-auto p-0" align="start">
 				<Calendar
 					mode="single"
 					selected={selected}
