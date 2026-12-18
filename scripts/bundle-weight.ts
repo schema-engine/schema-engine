@@ -1,5 +1,9 @@
+import path from 'node:path';
 import { brotliCompressSync, gzipSync } from 'node:zlib';
-import { build, type Plugin } from 'esbuild';
+import { build, type Metafile, type Plugin } from 'esbuild';
+
+/** Where a splitting build writes, which it never does: `write` is off and the files are read from memory. */
+const OUTPUT_DIRECTORY = path.join(process.cwd(), '.bundle-weight');
 
 /** One thing an app writes against a package, and the bundle it makes. */
 export interface BundleFixture {
@@ -10,13 +14,33 @@ export interface BundleFixture {
 	/** The directory the fixture's bare imports resolve from. */
 	readonly resolveDir: string;
 	readonly plugins?: Plugin[];
+	/** Modules left out of the bundle, as an app leaves its framework to the page. */
+	readonly external?: readonly string[];
+	/**
+	 * Splits the bundle at its dynamic `import()` calls, as an app's bundler does, so the report separates the first
+	 * load from the whole.
+	 */
+	readonly splitting?: boolean;
 }
 
 export interface BundleReport {
 	readonly label: string;
+	/**
+	 * The bytes a page loads before any dynamic `import()` runs: the whole bundle unless the fixture splits.
+	 *
+	 * @remarks Every compressed size is the sum of each chunk compressed on its own, as a server sends them, so the figures of a split and an unsplit bundle compare.
+	 */
 	readonly minified: number;
 	readonly gzip: number;
+	/** Computed when first read: Brotli at its default quality takes seconds on a bundle of this size, and a test that asserts on `minified` has no use for it. */
 	readonly brotli: number;
+	/** The bytes of every chunk, the ones a dynamic `import()` loads included: `minified` unless the fixture splits. */
+	readonly totalMinified: number;
+	readonly totalGzip: number;
+	/** Computed when first read, as {@link BundleReport.brotli} is. */
+	readonly totalBrotli: number;
+	/** The bytes each module contributes to the output, by the path the bundler read it at; a module it shook out is absent. */
+	readonly modules: Readonly<Record<string, number>>;
 	/** The bytes the modules of zod, locales included, contribute to the output. */
 	readonly zodBytes: number;
 	/** The bytes the modules of zod's locales contribute to the output. */
@@ -43,22 +67,65 @@ export async function measureBundle(fixture: BundleFixture): Promise<BundleRepor
 		logLevel: 'silent',
 		loader: { '.css': 'empty' },
 		plugins: fixture.plugins,
+		external: fixture.external ? [...fixture.external] : undefined,
+		splitting: fixture.splitting,
+		outdir: fixture.splitting ? OUTPUT_DIRECTORY : undefined,
 	});
-	const script = result.outputFiles.find((file) => !file.path.endsWith('.css'));
-	const inputs = Object.values(result.metafile.outputs).flatMap((output) => Object.entries(output.inputs));
+	const scripts = result.outputFiles.filter((file) => !file.path.endsWith('.css'));
+	const outputs = Object.entries(result.metafile.outputs).filter(([name]) => !name.endsWith('.css'));
+	const inputs = outputs.flatMap(([, output]) => Object.entries(output.inputs));
 	const bytesOf = (pattern: string): number =>
 		inputs
 			.filter(([input]) => input.includes(pattern))
 			.reduce((total, [, { bytesInOutput }]) => total + bytesInOutput, 0);
-	const contents = script?.contents ?? new Uint8Array();
+	const loaded = firstLoad(result.metafile.outputs);
+	const first = fixture.splitting
+		? scripts.filter((file) => loaded.has(path.relative(process.cwd(), file.path)))
+		: scripts;
+	const sizeOf = (files: readonly { contents: Uint8Array }[], compress?: (bytes: Uint8Array) => Uint8Array): number =>
+		files.reduce((total, file) => total + (compress ? compress(file.contents) : file.contents).length, 0);
+	let brotli: number | undefined;
+	let totalBrotli: number | undefined;
 	return {
 		label: fixture.label,
-		minified: contents.length,
-		gzip: gzipSync(contents).length,
-		brotli: brotliCompressSync(contents).length,
+		minified: sizeOf(first),
+		gzip: sizeOf(first, gzipSync),
+		get brotli() {
+			brotli ??= sizeOf(first, brotliCompressSync);
+			return brotli;
+		},
+		totalMinified: sizeOf(scripts),
+		totalGzip: sizeOf(scripts, gzipSync),
+		get totalBrotli() {
+			totalBrotli ??= sizeOf(scripts, brotliCompressSync);
+			return totalBrotli;
+		},
+		modules: Object.fromEntries(
+			inputs
+				.filter(([, { bytesInOutput }]) => bytesInOutput > 0)
+				.map(([input, { bytesInOutput }]) => [input, bytesInOutput]),
+		),
 		zodBytes: bytesOf('/zod/v4/'),
 		localeBytes: bytesOf('/zod/v4/locales/'),
 	};
+}
+
+/**
+ * The chunks a page loads before any dynamic `import()` runs: the entry and everything it imports with a static
+ * `import`, followed through the chunks.
+ */
+function firstLoad(outputs: Metafile['outputs']): Set<string> {
+	const entry = Object.entries(outputs).find(([, output]) => output.entryPoint?.endsWith('fixture.ts'))?.[0];
+	const loaded = new Set<string>();
+	const pending = entry === undefined ? [] : [entry];
+	for (let name = pending.pop(); name !== undefined; name = pending.pop()) {
+		if (loaded.has(name)) continue;
+		loaded.add(name);
+		for (const edge of outputs[name]?.imports ?? []) {
+			if (edge.kind === 'import-statement' && !edge.external) pending.push(edge.path);
+		}
+	}
+	return loaded;
 }
 
 /**

@@ -8,6 +8,16 @@ interface BuildLibOptions {
 	exclude?: string[];
 	outdir?: string;
 	outbase?: string;
+	/**
+	 * Moves what the output files share into chunks.
+	 *
+	 * @remarks
+	 * With `preserveModules` nothing but the compiler's own helpers is left to share, so this puts them in one
+	 * chunk that the modules import, where the default gives every module that needs them its own copy. A package
+	 * whose modules are decorated (each lowered decorator brings about 1.5 KB of helpers) turns it on, since an app
+	 * that loads a dozen of its modules would otherwise carry a dozen copies. The chunk has no load-time effect, so it
+	 * stays out of `sideEffects` and a bundler drops it when nothing imports it.
+	 */
 	splitting?: boolean;
 	/**
 	 * Writes one output file per source module and keeps every import between them as a relative `.js` import.
