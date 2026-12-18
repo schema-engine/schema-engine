@@ -67,6 +67,8 @@ export interface EngineRegistries {
 	/** The `fetch` given to `createFormEngine`, without the policy, so {@link FormEngine.extend} can rebuild. */
 	baseFetch?: FormFetch;
 	csrf?: CsrfPolicy;
+	/** The origins a derivation may reach beside the page's, as `createFormEngine` was given them. */
+	derivationOrigins: readonly string[];
 }
 
 /** What `validateForm` takes beside the config. */
@@ -159,6 +161,7 @@ export class FormEngine<
 			fetch: registries.fetch,
 			baseFetch: registries.baseFetch,
 			csrf: registries.csrf,
+			derivationOrigins: registries.derivationOrigins,
 		};
 		this.fetch = registries.fetch;
 		this.schemaArtifacts = registries.schemaArtifacts;
@@ -192,6 +195,11 @@ export class FormEngine<
 	/** The CSRF policy given to `createFormEngine`, for a binding that adds a hidden input to a native post; `undefined` when there is none. */
 	getCsrf(): CsrfPolicy | undefined {
 		return this.registries.csrf;
+	}
+
+	/** The origins, beside the page's own, that the `fetch` a derivation receives may reach, from `createFormEngine({ derivationOrigins })`. */
+	getDerivationOrigins(): readonly string[] {
+		return this.registries.derivationOrigins;
 	}
 
 	getSummary() {
@@ -524,6 +532,7 @@ export class FormEngine<
 			formatIssue: this.registries.formatIssue,
 			fetch: this.registries.baseFetch,
 			csrf: this.registries.csrf,
+			derivationOrigins: [...this.registries.derivationOrigins, ...(options?.derivationOrigins ?? [])],
 			duplicates: options?.duplicates,
 		}) as unknown as FormEngine<
 			LastWinsMerge<TElements, MergedRegistrationMap<TNewElements>>,
@@ -547,6 +556,9 @@ export class FormEngine<
  * Registration extension belongs to engine construction. Omitting it allows a
  * renderer to hold engines with different parsed output maps without widening
  * their authoring or normalized return types on the constructed engine.
+ *
+ * The members derivations added (`derivations`, `getDerivationOrigins` and the `derivations` of `getSummary()`) are
+ * optional here, so an adapter written before them still fits; a `FormEngine` always has them.
  */
 export type FormEngineRuntime<
 	TElements extends Record<string, unknown> = Record<string, unknown>,
@@ -554,6 +566,16 @@ export type FormEngineRuntime<
 	TActions extends Record<string, unknown> = Record<string, unknown>,
 	TOutputs extends EngineOutputMaps = EngineOutputMaps,
 	TAppearance extends Record<string, string> = ResolvedAppearanceAxes,
-> = Omit<FormEngine<TElements, TRecipes, TActions, TOutputs, TAppearance>, 'extend'>;
+> = Omit<
+	FormEngine<TElements, TRecipes, TActions, TOutputs, TAppearance>,
+	'extend' | 'derivations' | 'getDerivationOrigins' | 'getSummary'
+> & {
+	/** The registered derivations: absent from an adapter written before derivations existed, which then has none. */
+	readonly derivations?: DerivationRegistry;
+	/** The origins a derivation's `fetch` may reach beside the page's: absent from such an adapter, which then allows none. */
+	getDerivationOrigins?(): readonly string[];
+	getSummary(): Omit<ReturnType<FormEngine['getSummary']>, 'derivations'> &
+		Partial<Pick<ReturnType<FormEngine['getSummary']>, 'derivations'>>;
+};
 
 export type { EngineOutputMaps } from '../builder/types.utils.js';

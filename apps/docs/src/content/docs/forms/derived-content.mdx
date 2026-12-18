@@ -1,6 +1,6 @@
 ---
 title: 'Derived content'
-description: 'Compute a value from the fields of a form with a derivation: a registered function a form document names, held by the engine as idle, ready or error. Define one, wire its inputs, read its result and test it.'
+description: 'Compute a value from the fields of a form with a derivation: a registered function a form document names, synchronous or asynchronous, held by the engine as idle, pending, ready or error. Define one, wire its inputs, fetch from a listed origin, read its result and test it.'
 order: 18
 ---
 
@@ -19,7 +19,7 @@ For a form that uses one end to end, see the [Derived content example](/docs/exa
 - `schema` checks the keys an entry of the form writes beside its `id` and `inputs`. Those two, `$type` and `debounce` are checked by the engine, so `schema` never lists them.
 - `input` checks the resolved values of the inputs, which the engine reads from the fields and from other derivations.
 - `output` checks what `derive` returned.
-- `derive({ inputs, config, signal, fetch })` computes the answer. It is synchronous and must be pure: the same inputs and config always give the same answer, because the engine reuses a result for inputs that did not change.
+- `derive({ inputs, config, signal, fetch })` computes the answer. A derivation that answers over time says `async: true` and `derive` returns a promise of the answer; the types check the two against each other. A synchronous one must be pure: the same inputs and config always give the same answer, because the engine reuses a result for inputs that did not change. An asynchronous one is [held while it runs](#derive-asynchronously) and should give the same answer for the same inputs within a session, since the engine keeps it.
 
 ```ts title="derivations.ts"
 import * as z from 'zod/mini';
@@ -84,6 +84,61 @@ export const pension = engine.validateForm({
 
 `createFormEngine({ derivations })` takes what `defineDerivation` returns and no other object, and an application that never imports `defineDerivation` bundles none of the derivation code. A repeated `$type` replaces the earlier one, as for elements; `createFormEngine({ duplicates: 'error' })` throws instead, and `extend` inherits the registered derivations. A repeated `id` in one form is an issue.
 
+## Derive asynchronously
+
+Declare an asynchronous derivation with `async: true`, and `derive` returns a promise of the answer: the engine holds it as `pending` while the request is on its way, and `ready` or `error` once it settles. A `derive` that returns a promise without the declaration is an `error` (`derivationFailed`, `params.reason: 'promise'`), and `async: true` with a `derive` that returns the answer at once does not compile. Nothing else changes in the registration or the document. `fetch` is the request function of the derivation, and `signal` ends the request when its answer is not wanted any more.
+
+```ts title="projection.ts"
+import * as z from 'zod/mini';
+import { defineDerivation } from '@schema-engine/forms';
+
+export const pensionProjection = defineDerivation({
+	$type: 'pension-projection',
+	metadata: { name: 'Pension projection' },
+	schema: z.strictObject({ url: z.string() }),
+	input: z.strictObject({ age: z.number(), salary: z.number() }),
+	output: z.strictObject({ monthlyPension: z.number() }),
+	async: true,
+	derive: async ({ inputs, config, fetch, signal }) => {
+		const response = await fetch(config.url, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify(inputs),
+			signal,
+		});
+		return response.json();
+	},
+});
+```
+
+The engine reads each derivation lazily, so a request starts when something reads the result, not when a field changes. The rules:
+
+- **One run at a time, the newest wins.** Each derivation has one lane. When the inputs change while a run is in flight, that run is aborted and its answer dropped, and the run for the new inputs starts. An answer never overwrites a newer one, and a late answer for inputs that were overtaken never shows.
+- **`pending` keeps the last answer.** While a new run is on its way, `value` is the last answer (`undefined` before the first). A derivation that reads a `pending` one is `pending` too.
+- **Inputs that stop being usable end the run.** When a field is hidden, disabled or cleared, or the form resets, or the runtime unmounts, the run is aborted. `reset` also clears what the engine kept, and starts a new session.
+- **A change ends the run it overtook at once.** The run is aborted when the inputs change, not at the next read, and an answer is kept only if its inputs are still the current ones. Nothing new starts until something reads the result. A derivation that is read only by another one is not asked while that one cannot run (an input of its own is empty): the engine does not know the readers of a result beyond derivations, so a run in flight whose last reader went away is aborted only when its own inputs change.
+- **`debounce` waits for quiet.** `debounce: 300` on the entry, or `{ wait, maxWait }` as for [actions](/docs/forms/actions), restarts a wait at each change of the inputs and asks only when it ends. It delays an asynchronous derivation only; a synchronous one answers at once.
+- **A `derive` that ignores `signal` holds its lane.** The engine drops its answer when it is aborted, but cannot stop it, so the next run waits for it to settle. Pass `signal` on, as above, unless `derive` only awaits `fetch`, which rejects as soon as `signal` aborts.
+- **Answers are cached for the session.** The answer for the inputs a derivation was asked is kept, up to 32 per derivation. Going back to inputs it already answered is `ready` at once with no request. `reset` clears the cache, and a change of the form's config makes a new runtime, which starts with an empty one. Only `ready` answers are kept: an `error` is asked again. Inputs that have no exact written form (a `File`, a `Map`, a `Date`, a class instance, `NaN`) are never cached, since two different ones could share a key. A synchronous derivation is not cached, since its result is kept while its inputs stay the same.
+- **`derive` is not called before the form is mounted.** Before it is (server markup, the first render) an asynchronous derivation is `idle` with `reason: 'unmounted'`, and `derive` is not called, so nothing is requested on a server. Mounting runs it, and `debounce` delays its call until the wait ends. The engine calls `derive` once per run.
+
+### The origins a derivation may reach
+
+The `fetch` a derivation receives reaches the page's own origin and the origins the engine lists in `derivationOrigins`. It sends only http and https URLs without a username or password, resolves each URL once and sends the one it checked, follows a redirect only inside that set (a response that says it was redirected, from a request function that followed one on its own, is refused), and rejects for a response that is not 2xx, so `derive` need not check `ok`. When `derive` passes its own `signal` (`AbortSignal.timeout(5000)`), its end is an `error` with `params.reason: 'timeout'` or `'aborted'`. Each entry of `derivationOrigins` is an http or https origin exactly (`https://api.example.com`, with no path, query or credentials; a trailing slash is accepted and dropped), and `createFormEngine` throws an error that names `derivationOrigins` and the entry for any other, such as a `blob:` or `wss:` one. It checks the list when the engine has a derivation registered: an engine with none holds no derivation code and does not read it. `extend` adds its origins to the parent's. The requests go through the engine's `fetch`, so a test replaces it.
+
+```ts title="engine.ts"
+import { createFormEngine } from '@schema-engine/forms';
+import { pensionProjection } from './projection';
+
+export const engine = createFormEngine({
+	elements: [],
+	derivations: [pensionProjection],
+	derivationOrigins: ['https://api.example.com'],
+});
+```
+
+A browser hides where a redirect leads, so there any redirect is refused, as `originRefused` with the reason `'redirect'`: ask the final URL. A server runtime inspects each hop and follows one that stays inside the set.
+
 ## What the form checks
 
 `validateForm` checks each entry as a node of the derivation registry and then the whole of them together. Every issue is at the path of the key that is wrong, and all of them are reported at once.
@@ -96,6 +151,7 @@ export const pension = engine.validateForm({
 | `forms/derivation-input-kind`     | The field an input reads holds a kind of value the input cannot take, such as text for a number                          |
 | `forms/derivation-path`           | The `path` of a `$from` names no member of the answer of that derivation                                                 |
 | `forms/derivation-row`            | An input reads a field inside an array row, which has no single value                                                    |
+| `forms/derivation-empty-source`   | An input is written as `$.`, which names no field: an empty path would read the whole form                               |
 | `registry/duplicate-identity`     | Two derivations of the form have the same `id`                                                                           |
 | `forms/unknown-derivation-source` | With `strict: true`, an input reads a field the form does not declare. Without it, a warning logged once                 |
 
@@ -105,15 +161,16 @@ A check that needs the keys of `input` reads its JSON Schema, and is skipped for
 
 `runtime.getDerived(id)` answers with a result, or `undefined` for an id the form does not list. It never throws, and it computes only when it is asked: a derivation nobody reads is never called. The same object comes back while nothing it depends on changes, so it is as cheap to call on every render as once.
 
-A derivation that runs synchronously changes only when the values of the form or what takes part in it change, so the runtime snapshot holds no derived results of its own: `runtime.subscribe` notifies on those changes, and a subscriber reads `getDerived` again. A derivation that runs over time will notify when its answer settles, which comes with it.
+The runtime snapshot holds no derived results of its own: `runtime.subscribe` notifies when the values of the form or what takes part in it change, and when an asynchronous answer settles, and a subscriber reads `getDerived` again. The same object comes back until the result changes, so `useSyncExternalStore(runtime.subscribe, () => runtime.getDerived(id))` is a correct read. The debugger follows a result that settles.
 
-| `status` | Meaning                                                                                                                                                                                                                                                                                                                                                                                           |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `idle`   | `reason: 'absent'`: an input is `undefined`, `''` or `null`, or sits in a field that takes no part (hidden, disabled or in a skipped step). Nothing is wrong, and nothing is logged. `reason: 'invalid'`: every input is present and `input` refused one; `issues` are `inputMismatch`, with the path and the code of the schema, never a value                                                   |
-| `ready`  | `value` is the answer `output` accepted. A synchronous derivation is `ready` in the same pass that made its inputs valid                                                                                                                                                                                                                                                                          |
-| `error`  | `issues` say why: `derivationFailed` when `derive` throws or returns a promise (`params.reason: 'promise'`; a throw has the text of its `Error` as `message`, and the engine writes no text of its own), `outputMismatch` when `output` refused the answer, `pathMissing` for a `path` the answer lacks, `upstreamFailed` when a derivation it reads is an `error`. `value` keeps the last answer |
+| `status`  | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `idle`    | `reason: 'unmounted'`: an asynchronous derivation read before the form is mounted. `reason: 'absent'`: an input is `undefined`, `''` or `null`, or sits in a field that takes no part (hidden, disabled or in a skipped step). Nothing is wrong, and nothing is logged. `reason: 'invalid'`: every input is present and `input` refused one; `issues` are `inputMismatch`, with the path and the code of the schema, never a value                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `pending` | An asynchronous derivation is waiting for quiet (`debounce`) or for its request. `value` is the last answer, or `undefined` before the first                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `ready`   | `value` is the answer `output` accepted. A synchronous derivation is `ready` in the same pass that made its inputs valid                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `error`   | `issues` say why: `derivationFailed` when `derive` throws or rejects (`params.reason: 'threw'`, and the text of its `Error` as `message`), or a schema throws instead of answering (`'inputSchema'`, `'outputSchema'`), or `derive` returns a promise without `async: true` (`'promise'`), or its request got a response that is not 2xx (`params.reason: 'status'`, with `params.status`) or failed (`'network'`), or `derive` ended it with a signal of its own (`'timeout'`, `'aborted'`), and `originRefused` when the request is to an origin the engine does not list, or a redirect that cannot be checked (`params.reason: 'origin'` with the `origin`, or `'redirect'`); the engine writes no text of its own for these, `outputMismatch` when `output` refused the answer, `pathMissing` for a `path` the answer lacks, `upstreamFailed` when a derivation it reads is an `error` and its own field inputs are present (with one of them empty it is `idle` with `reason: 'absent'`; once it is filled, `upstreamFailed`). `value` keeps the last answer |
 
-A derivation that reads one that is `idle` is `idle` too, and `invalid` with an `inputMismatch` issue naming the input and `upstream` when the one it reads is. Each failure is logged once per derivation and kind, with the id, the `$type` and the paths, and never a value; a thrown `Error` goes to the log as it is.
+A run that is aborted because newer inputs came is not a failure and leaves no trace. A derivation that reads one that is `idle` is `idle` too, and `invalid` with an `inputMismatch` issue naming the input and `upstream` when the one it reads is. Each failure is logged once per derivation and kind, with the id, the `$type` and the paths, and never a value; a thrown `Error` goes to the log as it is.
 
 ```ts title="read.ts"
 import { createFormRuntime } from '@schema-engine/forms';
@@ -151,7 +208,7 @@ export const readQuote = defineFormAction<ActionConfigBase<'read_quote'>>({
 
 ## Test a derivation
 
-`runDerivation(registration, { config, inputs, fetch })` from `@schema-engine/forms/testing` runs a registration through its `input` and `output` schemas exactly as the engine does and returns the result, so a test fails where a form would show `error`. `config` is checked by the registration's `schema` and throws when it is wrong, since that is a mistake of the test. It needs no test runner and reaches no network of its own: `fetch` is the one you pass, and a request `derive` makes without one rejects with `runDerivation was given no fetch`. `id` names the entry in the issues of the result, and is the `$type` by default.
+`runDerivation(registration, { config, inputs, fetch, origins })` from `@schema-engine/forms/testing` runs a registration through its `input` and `output` schemas exactly as the engine does and returns the result, so a test fails where a form would show `error`. `config` is checked by the registration's `schema` and throws when it is wrong, since that is a mistake of the test. It needs no test runner and reaches no network of its own: `fetch` is the one you pass, and a request `derive` makes without one fails as a network failure (`derivationFailed` with `params.reason: 'network'`, and no text). `id` names the entry in the issues of the result, and is the `$type` by default. For an asynchronous derivation `runDerivation` returns a promise of the result; a synchronous one returns the result. The `fetch` you pass is given the same origin policy as the engine's: `origins` lists the origins beyond the page's that it may reach, and a request to any other is an `originRefused` result, so a fake `fetch` tests that too.
 
 ```ts title="years-left-result.ts"
 import { runDerivation } from '@schema-engine/forms/testing';
@@ -164,6 +221,23 @@ export const ready = runDerivation(yearsLeft, { config: { retirementAge: 65 }, i
 export const empty = runDerivation(yearsLeft, { config: { retirementAge: 65 }, inputs: { age: '' } });
 ```
 
+```ts title="projection-result.ts"
+import { runDerivation } from '@schema-engine/forms/testing';
+import { pensionProjection } from './projection';
+
+const fetch = async () => new Response(JSON.stringify({ monthlyPension: 1667 }));
+
+/** `{ status: 'ready', value: { monthlyPension: 1667 } }` */
+export const ready = await runDerivation(pensionProjection, {
+	config: { url: 'https://api.example.com/pension/projection' },
+	inputs: { age: 45, salary: 40000 },
+	fetch,
+	origins: ['https://api.example.com'],
+});
+```
+
+To test a form, give the engine a fake `fetch` and use fake timers: a `debounce` and a request that takes a delay then run without a real clock. The [Derived content example](/docs/examples/derived-content) tests a pending result, a late answer overtaken by a newer one, a failed answer, a refused origin and a cache hit this way.
+
 ## What is not here yet
 
-A result is read with `getDerived`, in an action, or in the debugger, whose **Derived** section lists each derivation with its status and reason and the type and path of its issues, never a value. Binding a result to the props of an element, a `$from` in an element's config, is not available yet, and a derivation that runs over time (a request, a pending state) comes later: a `derive` that returns a promise is an `error` result for now. `debounce` on an entry is accepted and has no effect until then.
+A result is read with `getDerived`, in an action, or in the debugger, whose **Derived** section lists each derivation with its status and reason and the type and path of its issues, never a value, and follows a result that settles. The debugger reads every derivation, so in development a derivation nothing else reads is run (an asynchronous one makes its request) because the debugger lists it, and a form in production without the debugger does not. Binding a result to the props of an element, a `$from` in an element's config, is not available yet.

@@ -61,4 +61,18 @@ describe('findCycles', () => {
 	test('a cycle of fields alone, which no derivation is in, is not reported', () => {
 		expect(findCycles(graph({ 'f:a': ['f:b'], 'f:b': ['f:a'], 'd:x': [['f:a', 'a']] }), ['d:x'])).toEqual([]);
 	});
+
+	test('a derivation in a group of fields that read each other is found whichever way the search enters it', () => {
+		const cycles = findCycles(
+			graph({
+				'd:reader': [['f:a', 'x']],
+				'f:a': ['f:b', 'f:c'],
+				'f:b': ['f:a'],
+				'f:c': ['d:loop'],
+				'd:loop': [['f:b', 'y']],
+			}),
+			['d:reader', 'd:loop'],
+		);
+		expect(cycles).toEqual([{ nodes: ['d:loop', 'f:b', 'f:a', 'f:c'], at: { from: 'd:loop', input: 'y' } }]);
+	});
 });

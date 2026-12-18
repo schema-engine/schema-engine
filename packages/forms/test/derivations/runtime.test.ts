@@ -251,7 +251,7 @@ describe('a derivation that fails', () => {
 				{
 					type: 'derivationFailed',
 					source: 'derivation',
-					params: { derivation: 'years-left', derivationType: 'flaky-years' },
+					params: { derivation: 'years-left', derivationType: 'flaky-years', reason: 'threw' },
 					message: 'too old',
 				},
 			],
@@ -293,26 +293,6 @@ describe('a derivation that fails', () => {
 		expect(message).toContain('derivationFailed');
 		expect(message).not.toMatch(/10[123]/);
 		expect(details[0]).toBeInstanceOf(Error);
-	});
-
-	test('a promise from derive is derivationFailed, and its rejection is not left unhandled', async () => {
-		const later = defineDerivation({
-			...yearsToRetirement,
-			$type: 'later-years',
-			derive: (() => Promise.reject(new Error('later'))) as unknown as typeof yearsToRetirement.derive,
-		});
-		const { runtime } = start([{ ...yearsLeft, $type: 'later-years' }], {
-			defaults: { age: 30 },
-			extra: { derivations: [later] },
-		});
-		const result = runtime.getDerived('years-left');
-		expect(result).toMatchObject({
-			status: 'error',
-			issues: [{ type: 'derivationFailed', params: { reason: 'promise' } }],
-		});
-		expect(result).not.toHaveProperty('issues.0.message');
-		expect(failures()).toHaveLength(1);
-		await Promise.resolve();
 	});
 
 	test('warns once, naming it, when its input is invalid and the parse-time kind check could not run', () => {
@@ -383,6 +363,23 @@ describe('a derivation that reads another', () => {
 			],
 		});
 		expect(failures()).toHaveLength(1);
+	});
+
+	test('is idle with reason absent while its own field input is empty, though what it reads is an error, and upstreamFailed once the field is filled', () => {
+		const broken = defineDerivation({
+			...yearsToRetirement,
+			derive: () => {
+				throw new Error('broken');
+			},
+		});
+		const { runtime } = start([yearsLeft, insured], {
+			defaults: { age: 45 },
+			extra: { derivations: [broken] },
+		});
+		expect(runtime.getDerived('years-left')).toMatchObject({ status: 'error' });
+		expect(runtime.getDerived('insured')).toEqual({ status: 'idle', reason: 'absent' });
+		runtime.container.setValue('salary', 100);
+		expect(runtime.getDerived('insured')).toMatchObject({ status: 'error', issues: [{ type: 'upstreamFailed' }] });
 	});
 
 	test('reads a member of an object answer by path, and is error with pathMissing when the answer has none', () => {

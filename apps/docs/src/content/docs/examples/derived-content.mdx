@@ -1,6 +1,6 @@
 ---
 title: 'Derived content'
-description: 'A pension quote whose years left and insured sum are worked out by two derivations, one reading the result of the other, and read by an action, in React and in Radiant.'
+description: 'A pension quote whose years left and insured sum are worked out by two derivations, one reading the result of the other, and whose monthly pension is asked of a server by an asynchronous derivation, in React and in Radiant.'
 order: 11
 ---
 
@@ -10,7 +10,7 @@ import { RendererTabs } from '@/components/renderer-tabs';
 
 A quote should follow what the visitor typed, and the sum should not be worked out in three places. This example is a pension quote with two fields, an age and a salary. Two derivations compute what the visitor would be insured for: `years-left` works out the years until the retirement age, and `insured-sum` reads the result of `years-left` and the salary. A derivation is a registration of the engine, so the form document only names it and says where its inputs come from.
 
-The engine computes a result only when something reads it, keeps it while the inputs stay the same, and holds it as `idle`, `ready` or `error`. The `report_quote` action reads the result with `context.form.getDerived`. Binding a result to the props of an element is not available yet: until it is, read results with `getDerived` or the debugger.
+The engine computes a result only when something reads it, keeps it while the inputs stay the same, and holds it as `idle`, `pending`, `ready` or `error`. A third derivation, `projection`, asks a server for the monthly pension: it answers with a promise, so it is `pending` while the request is on its way, and it asks the engine's `fetch`, which refuses any origin the engine does not list in `derivationOrigins`. The example's server is a fake one that answers after a delay and reaches no network. The `report_quote` action reads a result with `context.form.getDerived`. Binding a result to the props of an element is not available yet: until it is, read results with `getDerived`, `runtime.subscribe` or the debugger.
 
 ## Install
 
@@ -32,7 +32,7 @@ Copy the files below into one folder. Radiant also needs its JSX setup and style
 
 ## The derivations
 
-A derivation says what it declares and what it computes, and nothing about forms. `schema` checks the keys an entry of the form writes beside its `id` and `inputs`, `input` checks the values the engine reads from the fields, `output` checks the answer, and `derive` computes it. The fields are text, so `input` checks that the text is a whole number and hands `derive` the number: text such as `4a` leaves the derivation `idle` and says why, and the form still renders. `derive` is synchronous and pure.
+A derivation says what it declares and what it computes, and nothing about forms. `schema` checks the keys an entry of the form writes beside its `id` and `inputs`, `input` checks the values the engine reads from the fields, `output` checks the answer, and `derive` computes it. The fields are text, so `input` checks that the text is a whole number and hands `derive` the number: text such as `4a` leaves the derivation `idle` and says why, and the form still renders. `derive` of the first two is synchronous and pure; the projection below answers with a promise.
 
 ```ts title="derivations.ts"
 import * as z from 'zod/mini';
@@ -75,7 +75,37 @@ export const insuredSum = defineDerivation({
 	output: z.number(),
 	derive: ({ inputs, config }) => Math.round(inputs.salary * inputs.years * config.share),
 });
+
+/**
+ * The monthly pension a server works out for an age and a salary. It answers with a promise, so the engine holds it as
+ * `pending` while the request is on its way and keeps the answer for the inputs it was asked.
+ *
+ * @remarks
+ * `fetch` is the engine's, inside its origin policy: it rejects for an origin `derivationOrigins` does not list, and
+ * for a response that is not 2xx, so `derive` never checks the status. It also ends the request when the age or the
+ * salary changes, so an answer nobody wants any more never arrives, whether or not `derive` passes `signal` on. Pass
+ * `signal` to anything else `derive` awaits, so that it stops too.
+ */
+export const pensionProjection = defineDerivation({
+	$type: 'pension-projection',
+	metadata: { name: 'Pension projection', description: 'The monthly pension a server works out' },
+	schema: z.strictObject({ url: z.string() }),
+	input: z.strictObject({ age: wholeNumber, salary: wholeNumber }),
+	output: z.strictObject({ monthlyPension: z.number() }),
+	async: true,
+	derive: async ({ inputs, config, fetch, signal }) => {
+		const response = await fetch(config.url, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify(inputs),
+			signal,
+		});
+		return response.json();
+	},
+});
 ```
+
+The projection is the asynchronous one: it says `async: true`, its `derive` returns a promise, and it reaches the server only through the `fetch` and the `signal` it is given. `fetch` is the engine's, inside its origin policy: it rejects for an origin `derivationOrigins` does not list and for a response that is not 2xx, so `derive` never checks the status. `signal` ends the request when the age or the salary changes, so an answer nobody wants any more never arrives.
 
 ## The config
 
@@ -93,6 +123,7 @@ import type { FormConfig } from '@schema-engine/forms';
  * name the derivation declares to a field (`'age'`) or to the result of another derivation (`{ $from: 'years-left' }`),
  * so `insured-sum` reads the result of `years-left`. The `report_quote` action reads the result with
  * `context.form.getDerived`. Nothing runs until a result is read, and a result is empty until its inputs are filled in.
+ * `projection` asks a server, so it waits 300 ms for the visitor to stop typing before it sends a request.
  */
 export const quote: FormConfig = {
 	id: 'pension-quote',
@@ -114,6 +145,13 @@ export const quote: FormConfig = {
 			id: 'insured-sum',
 			share: 0.5,
 			inputs: { salary: 'salary', years: { $from: 'years-left' } },
+		},
+		{
+			$type: 'pension-projection',
+			id: 'projection',
+			url: 'https://api.example.com/pension/projection',
+			inputs: { age: 'age', salary: 'salary' },
+			debounce: 300,
 		},
 	],
 	actions: [{ $type: 'report_quote', id: 'report-quote', triggers: ['form_change'] }],
@@ -159,9 +197,15 @@ export const reportQuote = defineFormAction<ActionConfigBase<'report_quote'>>({
 });
 ```
 
+`debounce: 300` on the `projection` entry makes the engine wait for 300 ms of quiet before it asks the server, so typing a salary does not send a request per digit.
+
+## The fake server
+
+The server is a helper that the page does not show, `projection-server.helper.ts`: a `fetch` that answers after `latency` milliseconds, or fails as `outcome` says, and gives up a request whose signal aborts. Both engines register it with `fetch` and list its origin in `derivationOrigins`, which is the only origin the projection may reach. Replace it with the engine's default `fetch` and the real URL of your own API.
+
 ## The renderer
 
-Both files register the derivations and the action with the engine, and render the form. The line under the form shows what the action read.
+Both files register the derivations and the action with the engine, give it the fake server's `fetch` and list the server's origin, and render the form. The line under the form shows what the action read: the React file listens in an effect, and the Radiant file has a `quote-line` element that listens while it is on the page and stops when it leaves.
 
 <RendererTabs name="derived-content">
 <div data-renderer="react">
@@ -171,14 +215,17 @@ import { useEffect, useState } from 'react';
 import { createFormEngine } from '@schema-engine/forms';
 import { FormRenderer } from '@schema-engine/forms-react';
 import { quote } from './config';
-import { insuredSum, yearsLeft } from './derivations';
+import { insuredSum, pensionProjection, yearsLeft } from './derivations';
+import { PROJECTION_ORIGIN, projectionServer } from './projection-server.helper';
 import { quotes, reportQuote, type Quote } from './quote';
 import { schemaFormRegistrations } from '@/components/schema-engine/forms/registrations';
 
 export const engine = createFormEngine({
 	elements: schemaFormRegistrations,
-	derivations: [yearsLeft, insuredSum],
+	derivations: [yearsLeft, insuredSum, pensionProjection],
 	actions: [reportQuote],
+	fetch: projectionServer.fetch,
+	derivationOrigins: [PROJECTION_ORIGIN],
 });
 
 /** The form, and a line that shows the insured sum the `report_quote` action reads. */
@@ -205,38 +252,55 @@ export function PensionQuote() {
 <div data-renderer="radiant">
 
 ```tsx title="derived-content.radiant.tsx"
+import { customElement, RadiantElement } from '@ecopages/radiant';
 import { createRadiantFormEngine, FormRenderer, schemaFormRegistrations } from '@schema-engine/forms-radiant';
 import { quote } from './config';
-import { insuredSum, yearsLeft } from './derivations';
+import { insuredSum, pensionProjection, yearsLeft } from './derivations';
+import { PROJECTION_ORIGIN, projectionServer } from './projection-server.helper';
 import { quotes, reportQuote, type Quote } from './quote';
 
 export const engine = createRadiantFormEngine({
 	elements: schemaFormRegistrations,
-	derivations: [yearsLeft, insuredSum],
+	derivations: [yearsLeft, insuredSum, pensionProjection],
 	actions: [reportQuote],
+	fetch: projectionServer.fetch,
+	derivationOrigins: [PROJECTION_ORIGIN],
 });
 
-/** The form, and a line that {@link showQuotes} fills. */
+/**
+ * The line under the form: it shows the insured sum the `report_quote` action reads, from the moment it is on the page
+ * until it leaves.
+ */
+@customElement('quote-line')
+export class QuoteLine extends RadiantElement {
+	private stop?: () => void;
+
+	protected override onConnected(): void {
+		const show = (event: Event) => {
+			const { insured } = (event as CustomEvent<Quote>).detail;
+			this.textContent =
+				insured === undefined ? 'Fill in your age and salary.' : `You could be insured for ${insured}.`;
+		};
+		quotes.addEventListener('quote', show);
+		this.stop = () => quotes.removeEventListener('quote', show);
+	}
+
+	override disconnectedCallback(): void {
+		this.stop?.();
+		super.disconnectedCallback();
+	}
+}
+
+/** The form, and the line that shows what the action read. */
 export function PensionQuote() {
 	return (
 		<>
 			<FormRenderer engine={engine} config={quote} />
-			<output data-quote>Fill in your age and salary.</output>
+			<output>
+				<quote-line>Fill in your age and salary.</quote-line>
+			</output>
 		</>
 	);
-}
-
-/** Shows the insured sum the `report_quote` action reads in the line under `root`, until the returned function runs. */
-export function showQuotes(root: ParentNode): () => void {
-	const show = (event: Event) => {
-		const { insured } = (event as CustomEvent<Quote>).detail;
-		const line = root.querySelector('[data-quote]');
-		if (line)
-			line.textContent =
-				insured === undefined ? 'Fill in your age and salary.' : `You could be insured for ${insured}.`;
-	};
-	quotes.addEventListener('quote', show);
-	return () => quotes.removeEventListener('quote', show);
 }
 ```
 
@@ -245,7 +309,11 @@ export function showQuotes(root: ParentNode): () => void {
 
 ## What the tests check
 
-The example's unit test validates the config in both engines and reads the results from a runtime: nothing is computed until the inputs are filled in, the years left follow the age and never go below zero, and the insured sum follows both, through the result of `years-left`. It also runs the `report_quote` action and checks the sum it read, and runs each derivation on its own with `runDerivation` from `@schema-engine/forms/testing`, including text that is not a whole number.
+The example's unit test validates the config in both engines and reads the results from a runtime: nothing is computed until the inputs are filled in, the years left follow the age and never go below zero, and the insured sum follows both, through the result of `years-left`. It also runs the `report_quote` action and checks the sum it read, and runs each derivation on its own with `runDerivation` from `@schema-engine/forms/testing`, including text that is not a whole number and a projection whose URL is on an origin the test does not list.
+
+A browser test renders the form in both renderers, types an age and a salary and checks that the line under the form shows the insured sum, and that it stops listening once the form has left the page.
+
+The projection is tested against the fake server with fake timers, so no test waits for a real clock and none reaches a network. The tests check that the projection is `pending` through the wait for quiet and the request, then `ready`, with the runtime's `subscribe` listeners notified when the answer settles; that a new request keeps the last answer while it is `pending`; that a request the newer inputs overtook is aborted and its answer never shows; that a response that is not 2xx is an `error` with `derivationFailed` that the next inputs recover from; that going back to inputs already asked is `ready` from the cache with no request; and that a URL on an unlisted origin is an `error` with `originRefused` and sends nothing.
 
 ## Take it further
 

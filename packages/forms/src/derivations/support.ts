@@ -30,6 +30,7 @@ export interface DerivationSupport {
 		form: { readonly id: string; readonly derivations: readonly unknown[]; readonly source: SourceFields },
 		options: DerivationCheckOptions,
 	) => FormValidationIssue[];
+	readonly origins: (origins: readonly string[]) => readonly string[];
 	readonly createStore: (options: DerivedStoreOptions) => DerivedStore;
 	readonly extendCatalog: (catalog: ViewCatalog, registrations: readonly AnyDerivationRegistration[]) => ViewCatalog;
 	readonly instructions: (catalog: ViewCatalog) => { readonly rules: string[]; readonly sections: string[] };

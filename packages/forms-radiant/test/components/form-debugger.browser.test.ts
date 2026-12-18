@@ -85,6 +85,46 @@ test('the debugger lists each derivation with its status, follows the values and
 	expect(derivedText(host)).not.toContain('secret-detail');
 });
 
+test('the debugger follows an asynchronous derivation from pending to ready, with no value shown', async () => {
+	const calls: Array<{ text: string; resolve: (value: string) => void }> = [];
+	const slow = defineDerivation({
+		$type: 'slow-shout',
+		metadata: { name: 'Slow shout' },
+		schema: z.strictObject({}),
+		input: z.strictObject({ text: z.string() }),
+		output: z.string(),
+		async: true,
+		derive: ({ inputs }) =>
+			new Promise<string>((resolve) => {
+				calls.push({ text: inputs.text, resolve });
+			}),
+	});
+	const slowEngine = createRadiantFormEngine({
+		elements: schemaFormRegistrations,
+		recipes: [CardRecipe, WizardRecipe],
+		derivations: [slow],
+	});
+	const host = document.createElement('div');
+	document.body.append(host);
+	const config = slowEngine.validateForm({
+		id: 'debugged-async',
+		derivations: [{ $type: 'slow-shout', id: 'loud', inputs: { text: 'name' } }],
+		steps: [{ id: 'main', title: 'Main', elements: [{ $type: 'input', id: 'name', name: 'name', label: 'Name' }] }],
+	});
+	createRoot(host).render(
+		FormRenderer({ config, engine: slowEngine, children: FormDebugger({ defaultOpen: true }) }),
+	);
+	await expect.poll(() => derivedText(host)).toContain('idle (absent)');
+
+	const input = host.querySelector('input')!;
+	input.value = 'hi';
+	input.dispatchEvent(new Event('input', { bubbles: true }));
+	await expect.poll(() => derivedText(host)).toContain('pending');
+	calls.find(({ text }) => text === 'hi')?.resolve('HI');
+	await expect.poll(() => derivedText(host)).toContain('ready');
+	expect(derivedText(host)).not.toContain('HI');
+});
+
 test('the debugger has no derived section when showDerived is off', async () => {
 	const host = renderDerived(FormDebugger({ defaultOpen: true, showDerived: false }));
 	await expect.poll(() => host.querySelector('.se-form-debugger__title')).not.toBeNull();

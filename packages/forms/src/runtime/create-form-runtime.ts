@@ -20,7 +20,11 @@ import { issuePath } from '../engine/submission-schema.js';
 import { matchesFields } from '../lib/field-pattern.js';
 import { carryValues, collectStartValues } from './start-values.js';
 import { carryHydration } from '../state-container/hydration.js';
-import { getNormalizedFormValues, getUnverifiedDerivations } from '../lib/normalized-form-config.js';
+import {
+	getDerivationConfigs,
+	getNormalizedFormValues,
+	getUnverifiedDerivations,
+} from '../lib/normalized-form-config.js';
 import type { FormDerivationInput } from '../derivations/reference.js';
 import { supportOf } from '../derivations/support.js';
 import { isOnePage } from '../lib/form-view.js';
@@ -178,6 +182,9 @@ const sameSteps = (a: readonly FormStepState[], b: readonly FormStepState[]): bo
 			step.invalid === b[index].invalid,
 	);
 
+/** What `createFormRuntime` returns: a {@link FormRuntime} that always has `getDerived`, which a runtime written elsewhere may lack. */
+type CreatedFormRuntime = FormRuntime & Required<Pick<FormRuntime, 'getDerived'>>;
+
 /**
  * Creates the lifecycle of one rendered form: its container, its submission, its wizard steps and every action dispatch.
  *
@@ -214,13 +221,13 @@ const sameSteps = (a: readonly FormStepState[], b: readonly FormStepState[]): bo
 export function createFormRuntime<
 	TAction extends FormActionConfig = FormActionConfig,
 	TValues extends FormValues = FormValues,
->(options: CreateFormRuntimeOptions<TAction, TValues>): FormRuntime;
+>(options: CreateFormRuntimeOptions<TAction, TValues>): CreatedFormRuntime;
 export function createFormRuntime<TAction extends FormActionConfig = FormActionConfig>(
 	options: Omit<CreateFormRuntimeOptions<TAction>, 'config'> & { config: FormRuntimeConfig<TAction> },
-): FormRuntime;
+): CreatedFormRuntime;
 export function createFormRuntime<TAction extends FormActionConfig, TValues extends FormValues>(
 	options: Omit<CreateFormRuntimeOptions<TAction, TValues>, 'config'> & { config: FormRuntimeConfig<TAction> },
-): FormRuntime {
+): CreatedFormRuntime {
 	const { engine, config, host, onSubmit, onChange, onAction, onActionResults, navigate = defaultNavigate } = options;
 	const derivedSchema = engine.submissionSchema(config);
 	const appSchema = getNormalizedFormValues(config);
@@ -257,19 +264,26 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 				? { ...next, changed: Array.from(new Set([...pending.changed, ...next.changed])) }
 				: next,
 	});
-	const derivationSupport = config.derivations?.length ? supportOf(engine.derivations) : undefined;
+	const derivationRegistry = engine.derivations;
+	const derivationSupport = config.derivations?.length ? supportOf(derivationRegistry) : undefined;
 	if (config.derivations?.length && !derivationSupport) {
 		logger.warn(
 			`Form '${config.id}' lists derivations, but its engine registers none, so getDerived gives undefined.`,
 		);
 	}
-	const derivedResults = derivationSupport?.createStore({
-		derivations: (config.derivations ?? []) as readonly FormDerivationInput[],
-		registry: engine.derivations,
-		fetch: engine.fetch,
-		read: () => container.getSnapshot(),
-		unverified: getUnverifiedDerivations(config),
-	});
+	const derivedResults =
+		derivationSupport && derivationRegistry
+			? derivationSupport.createStore({
+					derivations: (config.derivations ?? []) as readonly FormDerivationInput[],
+					registry: derivationRegistry,
+					fetch: engine.fetch,
+					origins: engine.getDerivationOrigins?.() ?? [],
+					read: () => container.getSnapshot(),
+					onChange: () => publish(),
+					unverified: getUnverifiedDerivations(config),
+					configs: getDerivationConfigs(config),
+				})
+			: undefined;
 	const mountedAt = Date.now();
 	const mode = config.navigation ?? 'linear';
 	const firstStep = config.steps[0]?.id ?? '';
@@ -1037,6 +1051,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		const { generation: current } = container.getSnapshot();
 		if (current === generation) return;
 		generation = current;
+		derivedResults?.sync();
 		revoke();
 		dispatcher.cancel();
 		triggerAbort.abort();
@@ -1095,6 +1110,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 
 	function onContainerChange(): void {
 		syncGeneration();
+		derivedResults?.invalidate();
 		publish();
 		reconcile();
 		reportValues();
@@ -1110,6 +1126,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			if (triggerAbort.signal.aborted) triggerAbort = new AbortController();
 			syncGeneration();
 			mounted = true;
+			const stopDerivations = derivedResults?.mount();
 			const stopObserving = container.subscribe(onContainerChange);
 			const stopFieldEvents = container.subscribeFieldEvents(onFieldEvent);
 			reportValues();
@@ -1121,6 +1138,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 				if (stopped) return;
 				stopped = true;
 				mounted = false;
+				stopDerivations?.();
 				stopObserving();
 				stopFieldEvents();
 				void dispatcher.flush();

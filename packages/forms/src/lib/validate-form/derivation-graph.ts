@@ -11,52 +11,92 @@ export interface GraphCycle {
 }
 
 /**
- * The cycles of a graph that run through a derivation: at least one for each group of nodes that read each other.
+ * The cycles of a graph that run through a derivation: one for each group of nodes that read each other and include one.
  *
  * @param edges - For each node, the nodes it reads, in the order it declares them
- * @param roots - The derivation nodes in document order, which are where the search starts and which decide where a cycle is reported
+ * @param roots - The derivation nodes in document order, which decide where a cycle is reported
  *
  * @remarks
- * A depth-first search from each root in order finds a cycle where it meets a node of its own path. A cycle that no
- * derivation is part of (fields whose constraints read each other) is not a derivation cycle and is left to whoever owns
- * that check. It is reported at the input edge of the cycle whose derivation comes first in `roots`, so the place does
- * not depend on where the search happened to enter. A set of nodes that form one cycle is listed once, whichever way in.
- * A node that was left once the search finished with it is not entered again, so a group in which several cycles cross may
- * have some of them unlisted; each group gets at least one, which is what makes the form invalid.
+ * A group is a strongly connected component of the graph: every node of it reaches every other. A group that no derivation
+ * is part of (fields whose constraints read each other) is not a derivation cycle and is left to whoever owns that check.
+ * In a group with a derivation, the cycle is reported at the first derivation of `roots` that reads a node of the group by
+ * an input of its own, and lists the shortest way back to it, so the place does not depend on where a search happened to
+ * enter. A group is listed once, however many cycles cross in it.
  */
 export function findCycles(edges: ReadonlyMap<string, readonly GraphEdge[]>, roots: readonly string[]): GraphCycle[] {
-	const done = new Set<string>();
-	const path: string[] = [];
-	const onPath = new Set<string>();
-	const cycles: GraphCycle[] = [];
-	const seen = new Set<string>();
+	const nodes = new Set<string>(edges.keys());
+	for (const list of edges.values()) for (const { to } of list) nodes.add(to);
 
-	const visit = (node: string): void => {
-		if (done.has(node)) return;
-		path.push(node);
-		onPath.add(node);
-		for (const edge of edges.get(node) ?? []) {
-			if (onPath.has(edge.to)) record(path.slice(path.indexOf(edge.to)));
-			else visit(edge.to);
+	const index = new Map<string, number>();
+	const low = new Map<string, number>();
+	const stack: string[] = [];
+	const onStack = new Set<string>();
+	const groups: string[][] = [];
+	let counter = 0;
+
+	const connect = (node: string): void => {
+		index.set(node, counter);
+		low.set(node, counter);
+		counter += 1;
+		stack.push(node);
+		onStack.add(node);
+		for (const { to } of edges.get(node) ?? []) {
+			if (!index.has(to)) {
+				connect(to);
+				low.set(node, Math.min(low.get(node)!, low.get(to)!));
+			} else if (onStack.has(to)) low.set(node, Math.min(low.get(node)!, index.get(to)!));
 		}
-		onPath.delete(node);
-		path.pop();
-		done.add(node);
+		if (low.get(node) !== index.get(node)) return;
+		const group: string[] = [];
+		let member: string | undefined;
+		do {
+			member = stack.pop()!;
+			onStack.delete(member);
+			group.push(member);
+		} while (member !== node);
+		groups.push(group);
 	};
 
-	const record = (nodes: readonly string[]): void => {
-		const key = [...nodes].toSorted().join('\n');
-		if (seen.has(key)) return;
-		seen.add(key);
-		const owned = nodes.flatMap((from, position) => {
-			const to = nodes[(position + 1) % nodes.length];
-			const edge = edges.get(from)?.find((candidate) => candidate.to === to && candidate.input !== undefined);
-			return edge?.input === undefined ? [] : [{ from, input: edge.input }];
-		});
-		const first = owned.toSorted((a, b) => roots.indexOf(a.from) - roots.indexOf(b.from))[0];
-		if (first) cycles.push({ nodes, at: first });
-	};
+	for (const node of nodes) if (!index.has(node)) connect(node);
 
-	for (const root of roots) visit(root);
-	return cycles;
+	const cycles: GraphCycle[] = [];
+	for (const group of groups) {
+		const inGroup = new Set(group);
+		for (const from of roots.filter((root) => inGroup.has(root))) {
+			const edge = (edges.get(from) ?? []).find(
+				(candidate) => candidate.input !== undefined && inGroup.has(candidate.to),
+			);
+			if (!edge?.input) continue;
+			cycles.push({ nodes: [from, ...wayBack(edges, edge.to, from, inGroup)], at: { from, input: edge.input } });
+			break;
+		}
+	}
+	return cycles.toSorted((a, b) => roots.indexOf(a.at.from) - roots.indexOf(b.at.from));
+}
+
+/** The nodes of the shortest way from `start` to `target` inside `group`, `start` first and `target` left out. */
+function wayBack(
+	edges: ReadonlyMap<string, readonly GraphEdge[]>,
+	start: string,
+	target: string,
+	group: ReadonlySet<string>,
+): string[] {
+	if (start === target) return [];
+	const via = new Map<string, string>();
+	const queue = [start];
+	via.set(start, start);
+	for (let head = 0; head < queue.length; head += 1) {
+		const node = queue[head]!;
+		for (const { to } of edges.get(node) ?? []) {
+			if (!group.has(to) || via.has(to)) continue;
+			via.set(to, node);
+			if (to === target) {
+				const way: string[] = [];
+				for (let step = node; step !== start; step = via.get(step)!) way.unshift(step);
+				return [start, ...way];
+			}
+			queue.push(to);
+		}
+	}
+	return [start];
 }

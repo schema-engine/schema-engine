@@ -202,7 +202,7 @@ function DebuggerDerived({ runtime }: { runtime: FormRuntime }) {
 				{(runtime.config.derivations ?? []).map(({ id }) => (
 					<div class="se-form-debugger__row">
 						<span class="se-form-debugger__detail-label">{id}</span>
-						<code class="se-form-debugger__detail-value">{describeDerived(runtime.getDerived(id))}</code>
+						<code class="se-form-debugger__detail-value">{describeDerived(runtime.getDerived?.(id))}</code>
 					</div>
 				))}
 			</div>
@@ -284,6 +284,7 @@ export class FormDebuggerElement extends RadiantElement {
 	private readonly submission = this.form.submission;
 	private stopWatching: Array<() => void> = [];
 	private runtime: FormRuntime | undefined;
+	private stopRuntime: (() => void) | undefined;
 
 	@contextSelector({
 		context: formInstanceContext,
@@ -299,7 +300,9 @@ export class FormDebuggerElement extends RadiantElement {
 			this.wizard.subscribe(update),
 			this.submission.subscribe(update),
 			this.form.watchRuntime((runtime) => {
+				this.stopRuntime?.();
 				this.runtime = runtime;
+				this.stopRuntime = runtime?.subscribe(update);
 				update();
 			}),
 		];
@@ -308,6 +311,8 @@ export class FormDebuggerElement extends RadiantElement {
 	override disconnectedCallback(): void {
 		for (const stop of this.stopWatching) stop();
 		this.stopWatching = [];
+		this.stopRuntime?.();
+		this.stopRuntime = undefined;
 		super.disconnectedCallback();
 	}
 

@@ -1,9 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test, vi, type MockInstance } from 'vitest';
+import * as z from 'zod/mini';
 import { standardSchema } from '@schema-engine/registry';
+import { BaseFieldSchema } from '@/schemas/base-field';
+import { defineInput } from '@/types';
 import { createFormEngine } from '@/engine/create-form-engine';
 import { engineSupport } from '@/derivations/engine-support';
 import { logger } from '@/lib/logger';
-import { age, engine, form, issuesOf, salary, useFreshFormId, yearsLeft } from './document-engine';
+import { age, documentElements, engine, form, issuesOf, salary, useFreshFormId, yearsLeft } from './document-engine';
+import { yearsToRetirement } from './fixtures';
 
 const insured = {
 	$type: 'insured-sum',
@@ -427,5 +431,42 @@ describe('a cycle of derivations', () => {
 
 	test('a chain that ends in a field is no cycle', () => {
 		expect(issuesOf(form([yearsLeft, insured]))).toEqual([]);
+	});
+});
+
+describe('an input that reads the root of the form', () => {
+	test.each([false, true])('is forms/derivation-empty-source at the input, with strict %s', (strict) => {
+		expect(issuesOf(form([{ ...yearsLeft, inputs: { age: '$.' } }]), { strict })).toEqual([
+			{
+				path: ['derivations', 0, 'inputs', 'age'],
+				message: expect.stringContaining('names no field'),
+				code: 'forms/derivation-empty-source',
+				params: { derivation: 'years-left', input: 'age', field: '$.' },
+			},
+		]);
+	});
+
+	test('is not a warning about an unknown field, which would let the form through', () => {
+		issuesOf(form([{ ...yearsLeft, inputs: { age: '$.' } }]));
+		expect(warned('declares no field')).toEqual([]);
+	});
+});
+
+describe('a field whose value schema allows any value', () => {
+	const anything = defineInput({
+		$type: 'anything',
+		schema: z.extend(BaseFieldSchema, { $type: z.literal('anything') }),
+		metadata: { name: 'Anything', category: 'input' },
+		value: () => z.unknown(),
+		render: () => null,
+	});
+	const open = createFormEngine({
+		elements: [...documentElements, anything],
+		derivations: [yearsToRetirement],
+	});
+
+	test('feeding a number input is not refused, since the kind of what it holds is not known until run time', () => {
+		const result = open.safeValidateForm(form([yearsLeft], [{ $type: 'anything', name: 'age' }]));
+		expect(result.success ? [] : result.issues).toEqual([]);
 	});
 });

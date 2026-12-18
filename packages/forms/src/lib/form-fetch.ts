@@ -25,15 +25,22 @@ export const globalFetch: FormFetch = (input, init) => globalThis.fetch(input, i
 const UNSAFE_METHODS: ReadonlySet<string> = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 /**
+ * The URL a relative request resolves against: the document's base URL (`<base href>` included), as the browser resolves
+ * it for the request, or the page's location without one. `undefined` where there is no page.
+ */
+export function pageBaseUrl(): string | undefined {
+	if (typeof location === 'undefined') return undefined;
+	return typeof document === 'undefined' || !document.baseURI ? location.href : document.baseURI;
+}
+
+/**
  * Whether `input` is a URL of the page's own origin. Without a page location nothing can be shown to be, so nothing is.
- *
- * @remarks A relative URL is resolved against the document's base URL (`<base href>` included), as the browser resolves it for the request.
  */
 export function isSameOrigin(input: string | URL): boolean {
-	if (typeof location === 'undefined') return false;
+	const base = pageBaseUrl();
+	if (base === undefined) return false;
 	try {
 		const own = new URL(location.href).origin;
-		const base = typeof document === 'undefined' || !document.baseURI ? location.href : document.baseURI;
 		return own !== 'null' && new URL(input, base).origin === own;
 	} catch {
 		return false;

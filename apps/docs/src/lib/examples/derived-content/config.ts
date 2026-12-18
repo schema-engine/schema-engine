@@ -9,6 +9,7 @@ import type { FormConfig } from '@schema-engine/forms';
  * name the derivation declares to a field (`'age'`) or to the result of another derivation (`{ $from: 'years-left' }`),
  * so `insured-sum` reads the result of `years-left`. The `report_quote` action reads the result with
  * `context.form.getDerived`. Nothing runs until a result is read, and a result is empty until its inputs are filled in.
+ * `projection` asks a server, so it waits 300 ms for the visitor to stop typing before it sends a request.
  */
 export const quote: FormConfig = {
 	id: 'pension-quote',
@@ -30,6 +31,13 @@ export const quote: FormConfig = {
 			id: 'insured-sum',
 			share: 0.5,
 			inputs: { salary: 'salary', years: { $from: 'years-left' } },
+		},
+		{
+			$type: 'pension-projection',
+			id: 'projection',
+			url: 'https://api.example.com/pension/projection',
+			inputs: { age: 'age', salary: 'salary' },
+			debounce: 300,
 		},
 	],
 	actions: [{ $type: 'report_quote', id: 'report-quote', triggers: ['form_change'] }],

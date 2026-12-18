@@ -239,6 +239,7 @@ export function safeValidateFormConfig(
 			options.owner,
 			options.values,
 			derivationChecks?.unchecked,
+			derivations.configs,
 		),
 	};
 }

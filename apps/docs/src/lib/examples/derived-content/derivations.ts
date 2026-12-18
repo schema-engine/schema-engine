@@ -38,3 +38,31 @@ export const insuredSum = defineDerivation({
 	output: z.number(),
 	derive: ({ inputs, config }) => Math.round(inputs.salary * inputs.years * config.share),
 });
+
+/**
+ * The monthly pension a server works out for an age and a salary. It answers with a promise, so the engine holds it as
+ * `pending` while the request is on its way and keeps the answer for the inputs it was asked.
+ *
+ * @remarks
+ * `fetch` is the engine's, inside its origin policy: it rejects for an origin `derivationOrigins` does not list, and
+ * for a response that is not 2xx, so `derive` never checks the status. It also ends the request when the age or the
+ * salary changes, so an answer nobody wants any more never arrives, whether or not `derive` passes `signal` on. Pass
+ * `signal` to anything else `derive` awaits, so that it stops too.
+ */
+export const pensionProjection = defineDerivation({
+	$type: 'pension-projection',
+	metadata: { name: 'Pension projection', description: 'The monthly pension a server works out' },
+	schema: z.strictObject({ url: z.string() }),
+	input: z.strictObject({ age: wholeNumber, salary: wholeNumber }),
+	output: z.strictObject({ monthlyPension: z.number() }),
+	async: true,
+	derive: async ({ inputs, config, fetch, signal }) => {
+		const response = await fetch(config.url, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify(inputs),
+			signal,
+		});
+		return response.json();
+	},
+});

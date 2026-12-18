@@ -1,4 +1,5 @@
 import { createDerivedStore } from './derived-store.js';
+import { normalizeOrigins } from './origin-fetch.js';
 import { derivationIssues, derivationSourceIssues } from '../lib/validate-form/derivation-checks.js';
 import { declaredInputs } from '../lib/validate-form/derivation-schema.js';
 import { parseDerivations } from '../lib/validate-form/parse-derivations.js';
@@ -24,6 +25,7 @@ export const engineSupport: DerivationSupport = {
 			options,
 		);
 	},
+	origins: normalizeOrigins,
 	createStore: createDerivedStore,
 	extendCatalog: (catalog, registrations) => ({
 		...catalog,

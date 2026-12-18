@@ -11,7 +11,7 @@ import type {
 	TriggerItem,
 } from './types.js';
 import { formatIssuePath, repeatedIdentityIssues, type NodeLookup } from '@schema-engine/registry';
-import { resolveDebounce } from './debounce.js';
+import { debounceDelay } from './debounce.js';
 import { loggableError, logger } from './logger.js';
 import { actionIdentities } from './parse-actions.js';
 
@@ -501,9 +501,7 @@ export class ActionDispatcher<TBaseContext = unknown, TTrigger = string> {
 			earlier && mergeContext ? { ...armed, context: mergeContext(earlier.run.context, armed.context) } : armed;
 		const firstAt = earlier?.firstAt ?? Date.now();
 		earlier?.drop();
-		const { wait, maxWait } = resolveDebounce(debounce);
-		const delay = maxWait === undefined ? wait : Math.max(0, Math.min(wait, firstAt + maxWait - Date.now()));
-		const timer = setTimeout(() => void pending.fire(false), delay);
+		const timer = setTimeout(() => void pending.fire(false), debounceDelay(debounce, firstAt, Date.now()));
 		const onAbort = () => pending.cancel();
 		outer?.addEventListener('abort', onAbort, { once: true });
 		const pending: PendingRun<TBaseContext, TTrigger> = {

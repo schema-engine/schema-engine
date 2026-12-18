@@ -32,14 +32,17 @@ export function jsonSchemaOf(
 	}
 }
 
-/** The JSON Schema `type`s a value schema allows (an `enum` by the types of its items), or `undefined` when it does not say. */
+/**
+ * The JSON Schema `type`s a value schema allows (an `enum` by the types of its items), or `undefined` when it does not
+ * say, as `z.unknown()` and a union with no common type do not: the value may be of any kind, so a check defers to run time.
+ */
 function jsonTypesOf(
 	schema: StandardSchemaV1 | undefined,
 ): { types: unknown[]; json: Record<string, unknown> } | undefined {
 	const json = jsonSchemaOf(schema, 'input');
 	if (!json) return undefined;
 	const types = Array.isArray(json.enum) ? json.enum.map((item) => typeof item) : [json.type].flat();
-	return types.length === 0 ? undefined : { types, json };
+	return types.length === 0 || types.some((type) => typeof type !== 'string') ? undefined : { types, json };
 }
 
 /**

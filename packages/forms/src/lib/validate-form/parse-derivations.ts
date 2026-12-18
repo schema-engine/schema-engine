@@ -9,7 +9,13 @@ import {
 	type StandardSchemaIssue,
 } from '@schema-engine/registry';
 import { FormDebounceSchema } from '../../actions/triggers.js';
-import { DerivationInputsSchema, ownKeysOf, type FormDerivationInput } from '../../derivations/reference.js';
+import {
+	DerivationInputsSchema,
+	configOf,
+	ownKeysOf,
+	parsedConfig,
+	type FormDerivationInput,
+} from '../../derivations/reference.js';
 import type { AnyDerivationRegistration } from '../../derivations/types.js';
 import type { FormValidationIssue } from './issues.js';
 import type { ValidateFormOptions } from './options.js';
@@ -28,6 +34,8 @@ export interface ParsedDerivations {
 	readonly issues: FormValidationIssue[];
 	/** The entries that passed, in document order. A malformed entry is left out, and its issues are in `issues`. */
 	readonly entries: readonly ParsedDerivationEntry[];
+	/** What each entry's schema parsed its own keys into, by id: the config `derive` receives. */
+	readonly configs: ReadonlyMap<string, unknown>;
 	/** The ids the document gives its derivations, malformed entries included, so a `$from` is not refused for naming one. */
 	readonly ids: ReadonlySet<string>;
 }
@@ -76,15 +84,15 @@ function entrySchema(registration: AnyDerivationRegistration) {
 			return { issues: [...issues, { message: 'The schema of a derivation must return an object.', path: [] }] };
 		}
 		if (issues.length > 0) return { issues };
-		return {
-			value: {
-				...own.data,
-				id: entry.id,
-				$type: entry.$type,
-				inputs,
-				...(debounce === undefined ? {} : { debounce }),
-			},
+		const normalized = {
+			...own.data,
+			id: entry.id,
+			$type: entry.$type,
+			inputs,
+			...(debounce === undefined ? {} : { debounce }),
 		};
+		Object.defineProperty(normalized, parsedConfig, { value: own.data });
+		return { value: normalized };
 	});
 }
 
@@ -100,7 +108,7 @@ function entrySchema(registration: AnyDerivationRegistration) {
  * make sense is checked by `derivationIssues`, once the elements are known.
  */
 export function parseDerivations(items: unknown, options: Pick<ValidateFormOptions, 'derivations'>): ParsedDerivations {
-	if (items === undefined) return { issues: [], entries: [], ids: new Set() };
+	if (items === undefined) return { issues: [], entries: [], configs: new Map(), ids: new Set() };
 	const registry = options.derivations;
 	const lookup: NodeLookup<Pick<AnyDerivationRegistration, 'schema'>> = {
 		get(type) {
@@ -127,5 +135,10 @@ export function parseDerivations(items: unknown, options: Pick<ValidateFormOptio
 	});
 	const repeated = repeatedIdentityIssues(identities, { label: 'Derivation id' });
 	if (repeated.length > 0) issues.push(...fromSchemaIssues(repeated, []));
-	return { issues, entries, ids: new Set(identities.map(({ key }) => key)) };
+	return {
+		issues,
+		entries,
+		configs: new Map(entries.map(({ item }) => [item.id, configOf(item)])),
+		ids: new Set(identities.map(({ key }) => key)),
+	};
 }

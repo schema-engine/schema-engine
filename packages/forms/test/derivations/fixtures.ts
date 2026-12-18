@@ -30,3 +30,22 @@ export const projection = defineDerivation({
 	output: z.strictObject({ monthly: z.number(), peak: z.strictObject({ capital: z.number() }) }),
 	derive: ({ inputs }) => ({ monthly: inputs.salary / 12, peak: { capital: inputs.salary * 10 } }),
 });
+
+/** Async: asks a server for the monthly pension over age and salary, and passes the signal on. */
+export const pensionProjection = defineDerivation({
+	$type: 'pension-projection',
+	metadata: { name: 'Pension projection', description: 'The monthly pension a server computes' },
+	schema: z.strictObject({ url: z.string() }),
+	input: z.strictObject({ age: z.number(), salary: z.number() }),
+	output: z.strictObject({ monthlyPension: z.number() }),
+	async: true,
+	derive: async ({ inputs, config, fetch, signal }) => {
+		const response = await fetch(config.url, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify(inputs),
+			signal,
+		});
+		return response.json();
+	},
+});

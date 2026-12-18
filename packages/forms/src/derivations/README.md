@@ -12,9 +12,26 @@ derivations) and holds the answer. See the [guide](https://schema-engine.com/doc
   that never imports `defineDerivation` does not bundle it, and an engine with none does not run its checks.
 - `reference.ts` is the document side: `inputs` maps each input name to a field path or to `{ $from, path? }`, a reference
   to the result of another derivation.
-- `evaluate.ts` runs one registration over resolved inputs through `input`, `derive` and `output`, and never throws: the
-  answer is a `DerivedResult` (`idle`, `ready` or `error`; `pending` comes with asynchronous derivations).
+- `evaluate.ts` runs one registration over resolved inputs through `input`, `derive` and `output`, and never throws or
+  rejects: the answer is a `DerivedResult`, at once for a `derive` that answers at once and as a promise of one that
+  answers with a promise. `idle`, `ready` and `error` come from it; `pending` is the store's.
+- `origin-fetch.ts` is the `fetch` a `derive` receives: the engine's `fetch` inside the origin policy (the page's origin,
+  `derivationOrigins`, redirects followed and checked hop by hop, a non-2xx response rejected), aborting with the run.
+- `derived-store.ts` holds the results of one form (see below).
 - The document checks (references, input names, sources, kinds, paths, cycles) live in
   [`lib/validate-form`](../engine/README.md#form-configuration-validation).
 
-`derive` is synchronous in this version: a returned promise is an `error` result.
+## The store
+
+A registration says whether `derive` returns the answer or a promise of it (`async: true`), and the store schedules an
+asynchronous one before it calls `derive`. A synchronous derivation is
+`ready` in the pass that made its inputs valid and is never `pending`. An asynchronous one has a lane of its own: one run
+in flight, the newest inputs waiting behind it (never overlapping), the run aborted and its answer dropped when the inputs
+change, stop being usable, the form resets or the runtime unmounts. A `derive` that ignores its signal
+holds its lane until it settles. `invalidate()` (called by the runtime for each change of the container) compares each run in flight or waiting with the
+inputs it would be asked now, in a pass that holds, releases and starts nothing, and aborts the ones the change overtook;
+an answer that settles is applied only when its inputs are still the current ones, and a wait that ends over inputs nothing
+read again starts nothing. The store reads lazily, so a derivation nobody reads does not run, and tells
+`runtime.subscribe` listeners when an answer settles, since no snapshot of the runtime changes with it. Before mount
+asynchronous derivations are `idle` (reason `unmounted`) and `derive` is not called: not before mount, not before a
+debounce wait ends, and once per run.

@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { brotliCompressSync, gzipSync } from 'node:zlib';
 import { build, type Metafile, type Plugin } from 'esbuild';
+import { attributeBytes } from './source-attribution.ts';
 
 /** Where a splitting build writes, which it never does: `write` is off and the files are read from memory. */
 const OUTPUT_DIRECTORY = path.join(process.cwd(), '.bundle-weight');
@@ -66,12 +67,25 @@ export interface BundleReport {
 	readonly lazyEntries: readonly string[];
 	/** Whether the output holds the code that parses, checks and runs derivations, which only `defineDerivation` brings along. */
 	readonly derivationCode: boolean;
+	/**
+	 * The modules of that code that contribute bytes to the output, by their path from `packages/forms`.
+	 *
+	 * @remarks Read from the source maps, so a module counts whether the bundle read it from `src` or from a built `dist`, and whatever text it holds.
+	 */
+	readonly derivationModules: readonly string[];
 }
 
 /**
- * Text that only the code a `defineDerivation` result carries holds, one string for each module of it: the authoring
- * catalog and instructions, the store, the parser, the checks and the export schema. A bundle that has any of them has
- * that module, whatever the modules are named once bundled.
+ * The modules that only the code a `defineDerivation` result carries holds: the authoring catalog and instructions, the
+ * store, the evaluator, the parser, the checks, the export schema and the `fetch` of a derivation with its origin policy.
+ * A bundle that has bytes from any of them has derivation code.
+ */
+const DERIVATION_MODULES =
+	/[\\/]packages[\\/]forms[\\/](src[\\/](?:derivations[\\/](?:define-derivation|derivation-cache|derived-store|engine-support|evaluate|origin-fetch|same-content)|lib[\\/](?:validate-form[\\/](?:derivation-checks|derivation-graph|derivation-schema|parse-derivations)|exported-derivation-envelope))\.ts)$/;
+
+/**
+ * Text that only the code a `defineDerivation` result carries holds, one string for each module of it, for a bundle that
+ * has no source map to read. A bundle that has any of them has that module, whatever the modules are named once bundled.
  */
 export const DERIVATION_CODE_MARKERS = [
 	'A form lists derivations in',
@@ -79,6 +93,7 @@ export const DERIVATION_CODE_MARKERS = [
 	'Derivation id must be a non-empty string',
 	'forms/derivation-cycle',
 	'Unique identifier for this derivation',
+	'A derivation request failed before it got a response.',
 ];
 
 /**
@@ -105,10 +120,11 @@ export async function measureBundle(fixture: BundleFixture): Promise<BundleRepor
 		splitting: fixture.splitting,
 		tsconfigRaw: fixture.tsconfigRaw,
 		define: fixture.define ? { ...fixture.define } : undefined,
-		outdir: fixture.splitting ? OUTPUT_DIRECTORY : undefined,
+		sourcemap: 'external',
+		outdir: OUTPUT_DIRECTORY,
 	});
-	const scripts = result.outputFiles.filter((file) => !file.path.endsWith('.css'));
-	const outputs = Object.entries(result.metafile.outputs).filter(([name]) => !name.endsWith('.css'));
+	const scripts = result.outputFiles.filter((file) => file.path.endsWith('.js'));
+	const outputs = Object.entries(result.metafile.outputs).filter(([name]) => name.endsWith('.js'));
 	const inputs = outputs.flatMap(([, output]) => Object.entries(output.inputs));
 	const bytesOf = (pattern: string): number =>
 		inputs
@@ -120,6 +136,19 @@ export async function measureBundle(fixture: BundleFixture): Promise<BundleRepor
 		: scripts;
 	const sizeOf = (files: readonly { contents: Uint8Array }[], compress?: (bytes: Uint8Array) => Uint8Array): number =>
 		files.reduce((total, file) => total + (compress ? compress(file.contents) : file.contents).length, 0);
+	const derivationModules = [
+		...new Set(
+			scripts.flatMap((file) => {
+				const map = result.outputFiles.find((output) => output.path === `${file.path}.map`);
+				if (!map) return [];
+				const bytes = attributeBytes(file.text, JSON.parse(map.text), path.dirname(file.path));
+				return Object.entries(bytes).flatMap(([source, size]) => {
+					const found = size > 0 ? DERIVATION_MODULES.exec(source) : null;
+					return found?.[1] ? [found[1]] : [];
+				});
+			}),
+		),
+	].toSorted();
 	let brotli: number | undefined;
 	let totalBrotli: number | undefined;
 	return {
@@ -151,10 +180,13 @@ export async function measureBundle(fixture: BundleFixture): Promise<BundleRepor
 						: [path.resolve(process.cwd(), output.entryPoint)],
 				)
 			: [],
-		derivationCode: scripts.some((file) => {
-			const text = new TextDecoder().decode(file.contents);
-			return DERIVATION_CODE_MARKERS.some((marker) => text.includes(marker));
-		}),
+		derivationCode:
+			derivationModules.length > 0 ||
+			scripts.some((file) => {
+				const text = new TextDecoder().decode(file.contents);
+				return DERIVATION_CODE_MARKERS.some((marker) => text.includes(marker));
+			}),
+		derivationModules,
 	};
 }
 
