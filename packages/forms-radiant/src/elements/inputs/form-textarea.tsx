@@ -16,7 +16,9 @@ export function FormTextarea(config: TextareaFieldProps) {
 				style={{ fontFamily: 'inherit', resize: config.resize }}
 				disabled={config.disabled}
 				readonly={config.readOnly}
-			/>
+			>
+				{typeof config.defaultValue === 'string' ? config.defaultValue : undefined}
+			</RuiTextarea>
 		</FieldGroup>
 	);
 }

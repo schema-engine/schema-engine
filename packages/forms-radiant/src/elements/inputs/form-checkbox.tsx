@@ -9,6 +9,7 @@ export function FormCheckbox(config: CheckboxFieldProps) {
 			<RuiCheckbox
 				id={config.id}
 				name={config.name}
+				checked={config.defaultValue === true}
 				indeterminate={config.indeterminate}
 				disabled={config.disabled}
 			>

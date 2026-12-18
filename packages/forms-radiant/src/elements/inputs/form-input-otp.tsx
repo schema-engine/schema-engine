@@ -1,6 +1,6 @@
 import { announceControlConnect } from '@ecopages/radiant-ui/form';
 import './form-input-otp.css';
-import { customElement, prop, state, refAll } from '@ecopages/radiant';
+import { customElement, onUpdated, prop, state, refAll } from '@ecopages/radiant';
 import { FormAssociatedElement, type FormValue } from '@ecopages/radiant/form-associated-element';
 import type { JSX_PROPS, JsxRenderable } from '@ecopages/jsx';
 import { emitControlChange, emitControlCommit } from '../../lib/field-control.js';
@@ -35,12 +35,15 @@ function sanitizeChar(value: string, allowedCharacters: 'numeric' | 'alphanumeri
 })
 export class SeInputOtp extends FormAssociatedElement {
 	declare readonly [JSX_PROPS]?: Partial<
-		Pick<SeInputOtp, 'name' | 'disabled' | 'readOnly' | 'length' | 'allowedCharacters'>
+		Pick<SeInputOtp, 'name' | 'disabled' | 'readOnly' | 'length' | 'allowedCharacters' | 'defaultValue'>
 	>;
 
 	@prop({ type: Number, defaultValue: 6 }) length = 6;
 	@prop({ type: String, defaultValue: 'numeric' }) allowedCharacters: 'numeric' | 'alphanumeric' = 'numeric';
 	@prop({ type: Boolean, defaultValue: false, attribute: 'readonly' }) readOnly = false;
+
+	/** The code the host starts with, printed as the `value` attribute of the host. */
+	@prop({ type: String, attribute: 'value' }) defaultValue = '';
 
 	@state protected slots: string[] = [];
 	@contextSelector({ context: fieldContext })
@@ -74,6 +77,18 @@ export class SeInputOtp extends FormAssociatedElement {
 
 	protected override restoreFormState(state: FormValue): void {
 		this.value = typeof state === 'string' ? state : '';
+	}
+
+	/**
+	 * Starts the slots from {@link defaultValue}, before the first render, on the server and in the browser.
+	 *
+	 * @remarks
+	 * Only while no slot was ever written, so a code the visitor or the form wrote is never replaced by a later
+	 * change of the attribute.
+	 */
+	@onUpdated(['defaultValue'])
+	protected startFromDefaultValue(): void {
+		if (this.slots.length === 0) this.fill(this.defaultValue);
 	}
 
 	private padSlots(chars: readonly string[]) {
@@ -160,6 +175,7 @@ export class SeInputOtp extends FormAssociatedElement {
 						on:input={this.onSlotInput}
 						on:keydown={this.onSlotKeydown}
 						on:paste={this.onSlotPaste}
+						value={this.slots[index] ?? ''}
 						prop:value={this.slots[index] ?? ''}
 					/>,
 				])}
