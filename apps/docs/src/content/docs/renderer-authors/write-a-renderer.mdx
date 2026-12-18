@@ -71,11 +71,12 @@ import { textInput } from './engine';
 /** The navigation of this renderer: the one slot of `bare-controls`, drawn with the commands of the runtime. */
 export function actions(runtime: FormRuntime): { element: HTMLElement; stop: () => void } {
 	const element = document.createElement('div');
+	const handlers = new AbortController();
 	const draw = (label: string, command: () => unknown) => {
 		const button = document.createElement('button');
 		button.type = 'button';
 		button.textContent = label;
-		button.addEventListener('click', () => void command());
+		button.addEventListener('click', () => void command(), { signal: handlers.signal });
 		element.append(button);
 		return button;
 	};
@@ -90,7 +91,14 @@ export function actions(runtime: FormRuntime): { element: HTMLElement; stop: () 
 		next.disabled = !navigation.canGoNext;
 	};
 	update();
-	return { element, stop: runtime.subscribe(update) };
+	const unsubscribe = runtime.subscribe(update);
+	return {
+		element,
+		stop: () => {
+			handlers.abort();
+			unsubscribe();
+		},
+	};
 }
 
 export const bareControls = defineFormRecipe(bareControlsSpec, { actions });
@@ -101,6 +109,7 @@ export const engineWithNavigation = createFormEngine({ elements: [textInput], re
  * Mounts the navigation of the recipe that the form's `view` selects, and returns the function that removes it.
  *
  * @remarks
+ * Each call draws its own bar, independent of the others, so stop the first before mounting again into the same root.
  * `validateForm` has put the normalized `view` on a multi-step form, so `getViewRecipe` finds the recipe registered
  * under its `$type`. The engine keeps a recipe's `render` as `unknown`, since each renderer binds its own shape, so
  * the renderer that bound `{ actions }` reads it back as that.
@@ -122,7 +131,7 @@ export function mountNavigation(
 }
 ```
 
-The second argument is whatever your renderer needs: the engine stores it on the recipe and never reads it, so registering the recipe alone clears the warning and draws nothing. The renderer mounts the render itself, as `mountNavigation` does: it takes the normalized `view.$type` of the form (a multi-step form without a `view` has `bare-controls` there), finds the recipe registered under it with `getViewRecipe`, which throws when the engine has none, and calls the `actions` of its render. The buttons follow the runtime: `createViewNavigation` says whether a step that is not skipped lies before or after the current one, `subscribe` says when that changes, and the `stop` it returns ends the subscription together with the buttons. What the render must keep:
+The second argument is whatever your renderer needs: the engine stores it on the recipe and never reads it, so registering the recipe alone clears the warning and draws nothing. The renderer mounts the render itself, as `mountNavigation` does: it takes the normalized `view.$type` of the form (a multi-step form without a `view` has `bare-controls` there), finds the recipe registered under it with `getViewRecipe`, which throws when the engine has none, and calls the `actions` of its render. The buttons follow the runtime: `createViewNavigation` says whether a step that is not skipped lies before or after the current one, `subscribe` says when that changes, and the `stop` it returns ends the subscription and the click handlers together with the buttons. Each mount draws its own bar, so stop the first before mounting into the same root again. What the render must keep:
 
 - **The `actions` slot.** A wizard recipe must declare it, and the spec of `bare-controls` does, so the registration cannot drop it. It is where Previous, Next and submit live, and they call the runtime: `back()`, `next()` and `submit()`. `submit()` acts as `next()` before the last active step. `back()` on the first step and `next()` on the last are refused, so Previous and Next are disabled there; Submit stays enabled.
 - **The slot's config, if you honour it.** An author may set `view.actions` with the `labels`, `showStepCounter` and `variant` of the spec, and `validateForm` accepts them whether or not your render reads them.

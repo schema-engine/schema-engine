@@ -139,13 +139,33 @@ test('Previous, Next and Submit call the commands of the runtime, and only Submi
 	expect(runtime.getSnapshot().navigating).toBe(false);
 });
 
-test('stopping the navigation removes the buttons and its subscription to the runtime', async () => {
+test('stopping the navigation removes the buttons, their click handlers and its subscription to the runtime', async () => {
 	const { runtime } = mountCheckout();
 	const buttons = [...document.querySelectorAll('button')];
 
 	for (const stop of stops.splice(0)) stop();
 
 	expect(document.querySelectorAll('button')).toHaveLength(0);
+	buttons[1]!.click();
+	await new Promise((resolve) => setTimeout(resolve, 50));
+	expect(runtime.getSnapshot().current).toBe('contact');
 	expect(await runtime.next()).toBe('moved');
 	expect(buttons[1]).toBeEnabled();
+});
+
+test('a second mount draws an independent bar, so stopping the first leaves the second working', async () => {
+	const { runtime, step } = mountCheckout();
+	const config = engineWithNavigation.validateForm(checkout);
+	const second = document.createElement('section');
+	document.body.append(second);
+	const stopSecond = mountNavigation(engineWithNavigation, config, runtime, second);
+	const firstBar = document.querySelector('body > div')!;
+	expect(document.querySelectorAll('button')).toHaveLength(6);
+
+	stops.shift()?.();
+	stops.shift()?.();
+	expect(firstBar.isConnected).toBe(false);
+	await userEvent.click(second.querySelectorAll('button')[1]!);
+	await expect.poll(step).toBe('payment');
+	stopSecond();
 });
