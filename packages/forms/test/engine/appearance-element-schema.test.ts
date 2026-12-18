@@ -3,7 +3,7 @@ import * as z from 'zod/mini';
 import { builtInAxes, defineAxis } from '@schema-engine/layout';
 import { createFormEngine } from '@/engine/create-form-engine';
 import { BaseFieldSchema } from '@/schemas/base-field';
-import { elementChildrenSchema } from '@/lib/element-children';
+import { elementChildrenSchema } from '@/schemas/element-children';
 import { defineInput } from '@/types';
 import { defineFormRecipe } from '@/recipes';
 import { cardSpec, cardWizardSpec } from '@/recipes/built-in-specs';

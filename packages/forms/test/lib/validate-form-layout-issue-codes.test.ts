@@ -6,7 +6,7 @@ import { createFormEngine } from '@/engine/create-form-engine';
 import { defineFormRecipe } from '@/recipes/define-form-recipe';
 import { defineRecipeSpec } from '@/recipes/define-recipe-spec';
 import { ArrayElementContract, InputElementContract, MaskedInputElementContract } from '@/default-elements';
-import { elementChildrenSchema } from '@/lib/element-children';
+import { elementChildrenSchema } from '@/schemas/element-children';
 import { defineInput, defineStatic } from '@/types';
 
 const group = defineInput({

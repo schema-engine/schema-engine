@@ -2,7 +2,9 @@
 
 A constraint `{ field, operator, value, $type }` makes one element depend on the value of another. This folder evaluates
 constraints. The schema is `ConstraintLogicSchema` in `schemas/base-field.ts`, and `validateForm` checks constraints in
-`lib/validate-form/constraint-checks.ts`. The operators and their edge rules are on the
+`lib/validate-form/constraint-checks.ts`. `comparison.ts` holds the comparison operators and the number check that the
+evaluator and the schema share. It stays apart from `schemas/base-field.ts`, so a bundle of the runtime or the state
+container does not hold the schema of an authored form. The operators and their edge rules are on the
 [Constraints](https://schema-engine.com/docs/forms/constraints) docs page.
 
 ## Which field `field` names

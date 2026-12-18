@@ -2,7 +2,7 @@ import type { ConstraintCondition, ReadonlyConstraint } from '../schemas/base-fi
 import { getValueAtPath } from '../lib/path-values.js';
 import { resolveFieldRef } from '../lib/field-ref.js';
 import { isEmpty } from '../schemas/validation/empty.js';
-import { readsAsNumber } from '../schemas/base-field.js';
+import { readsAsNumber } from './comparison.js';
 
 /**
  * Result from evaluating constraint logic

@@ -1,7 +1,7 @@
 import { expectTypeOf } from 'vitest';
 import * as z from 'zod/mini';
 import { createFormEngine } from '@/engine/create-form-engine';
-import { elementChildrenSchema } from '@/lib/element-children';
+import { elementChildrenSchema } from '@/schemas/element-children';
 import { defineInputContract } from '@/default-elements/define-contract';
 import { defineInput, defineStatic } from '@/types';
 import { anyValue } from '../lib/any-value';

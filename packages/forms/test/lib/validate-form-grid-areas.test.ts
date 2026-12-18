@@ -4,7 +4,7 @@ import { createFormEngine } from '@/engine/create-form-engine';
 import { FormValidationError } from '@/lib/validate-form';
 import { defineInput } from '@/types';
 import { ElementGridConfigSchema } from '@schema-engine/layout';
-import { elementChildrenSchema } from '@/lib/element-children';
+import { elementChildrenSchema } from '@/schemas/element-children';
 import { anyValue } from '../lib/any-value';
 
 const formWith = (elements: unknown[], grid?: unknown) => ({

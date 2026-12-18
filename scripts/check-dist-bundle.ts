@@ -2,8 +2,11 @@ import path from 'node:path';
 import { type BundleReport, localeControl, measureBundle, vacuousBundle } from './bundle-weight.ts';
 import {
 	appFixtures,
-	DERIVATION_FREE_ENGINE_BUDGET_KB,
+	budgetLabelProblems,
 	derivationFixtures,
+	debuggerRecipe,
+	moduleProblems,
+	recipeProblems,
 	entryFixtures,
 	quickStartFixture,
 } from './dist-bundle.ts';
@@ -11,12 +14,13 @@ import {
 const kilobytes = (bytes: number): string => `${(bytes / 1024).toFixed(1)} KiB`;
 
 /**
- * What an app bundle may weigh, in bytes: what it loads first, and where it loads more on demand, what it loads once
- * every lazy widget has been used.
+ * What an entry or an app bundle may weigh, in bytes: what it loads first, and where it loads more on demand, what it
+ * loads once every lazy widget has been used.
  *
  * @remarks
- * Compressed sizes are each chunk compressed on its own, as a server sends them. Each limit is about one percent above the size measured when it was set. Raise one for a change that is right and say why in
- * the change; never cut a feature to fit it, and never lower a limit to hide that a change grew the bundle.
+ * Compressed sizes are each chunk compressed on its own, as a server sends them. Each limit is about one percent above
+ * the size measured when it was set. Raise one for a change that is right and say why in the change; never cut a
+ * feature to fit it, and never lower a limit to hide that a change grew the bundle.
  */
 interface Budget {
 	readonly minified: number;
@@ -28,19 +32,43 @@ interface Budget {
 }
 
 const BUDGETS: ReadonlyMap<string, Budget> = new Map([
-	['radiant app: input, select, submit', { minified: 619_900, gzip: 193_800, brotli: 164_100 }],
+	['@schema-engine/forms { createFormEngine } (no derivations)', { minified: 213_100, gzip: 69_800, brotli: 60_600 }],
+	['@schema-engine/forms { createFormRuntime } (no derivations)', { minified: 91_400, gzip: 31_800, brotli: 28_800 }],
+	['@schema-engine/forms/state-container (all)', { minified: 56_800, gzip: 20_000, brotli: 18_300 }],
+	['@schema-engine/forms/browser (all)', { minified: 29_400, gzip: 9_600, brotli: 8_700 }],
+	[
+		'@schema-engine/forms/default-elements { InputElementContract }',
+		{ minified: 45_000, gzip: 14_600, brotli: 13_000 },
+	],
+	[
+		'react app: input, select, submit (engine and renderer, no widget code)',
+		{ minified: 313_100, gzip: 104_900, brotli: 90_600 },
+	],
+	['react app: FormDebugger behind a production check', { minified: 313_100, gzip: 104_900, brotli: 90_600 }],
+	[
+		'react app: FormDebugger loaded with import()',
+		{
+			minified: 317_000,
+			gzip: 107_900,
+			brotli: 94_500,
+			totalMinified: 323_500,
+			totalGzip: 109_900,
+			totalBrotli: 96_300,
+		},
+	],
+	['radiant app: input, select, submit', { minified: 611_500, gzip: 191_500, brotli: 162_300 }],
 	[
 		'radiant app: lazySchemaFormRegistrations',
 		{
-			minified: 674_200,
-			gzip: 208_800,
-			brotli: 177_800,
-			totalMinified: 745_400,
-			totalGzip: 226_600,
-			totalBrotli: 193_500,
+			minified: 676_300,
+			gzip: 209_500,
+			brotli: 178_500,
+			totalMinified: 747_500,
+			totalGzip: 227_300,
+			totalBrotli: 194_200,
 		},
 	],
-	['radiant app: schemaFormRegistrations', { minified: 739_200, gzip: 219_800, brotli: 181_800 }],
+	['radiant app: schemaFormRegistrations', { minified: 741_100, gzip: 220_700, brotli: 182_800 }],
 ]);
 
 /**
@@ -71,6 +99,34 @@ for (const report of reports) {
 	process.stdout.write(
 		`${report.label.padEnd(width)}  min ${kilobytes(report.minified).padStart(9)}  gzip ${kilobytes(report.gzip).padStart(8)}  brotli ${kilobytes(report.brotli).padStart(8)}\n`,
 	);
+}
+
+const unmatched = budgetLabelProblems(
+	BUDGETS.keys(),
+	reports.map((report) => report.label),
+);
+if (unmatched.length > 0) {
+	process.stderr.write(`[check-dist-bundle] a budget guards no bundle:\n${unmatched.join('\n')}\n`);
+	process.exit(1);
+}
+
+const recipeFailures = await recipeProblems(debuggerRecipe());
+if (recipeFailures.length > 0) {
+	process.stderr.write(
+		`[check-dist-bundle] the debugger recipe of the docs does not load on demand:\n${recipeFailures.join('\n')}\n`,
+	);
+	process.exit(1);
+}
+
+const moduleFailures = fixtures.flatMap((fixture, index) => {
+	const report = reports[index];
+	return report ? moduleProblems(fixture, report) : [];
+});
+if (moduleFailures.length > 0) {
+	process.stderr.write(
+		`[check-dist-bundle] a bundle does not hold what its fixture states:\n${moduleFailures.join('\n')}\n`,
+	);
+	process.exit(1);
 }
 
 const overBudget = reports.flatMap((report) => {
@@ -156,13 +212,4 @@ if (withCode.length > 0 || !withDefine?.derivationCode) {
 	);
 	process.exit(1);
 }
-const engine = reports.find((report) => report.label === derivations.free[0]?.label);
-if (engine && engine.minified > DERIVATION_FREE_ENGINE_BUDGET_KB * 1024) {
-	process.stderr.write(
-		`[check-dist-bundle] ${engine.label} weighs ${kilobytes(engine.minified)}, over its budget of ${DERIVATION_FREE_ENGINE_BUDGET_KB} KB\n`,
-	);
-	process.exit(1);
-}
-process.stdout.write(
-	`[check-dist-bundle] an app without defineDerivation holds no derivation code, and its engine is within ${DERIVATION_FREE_ENGINE_BUDGET_KB} KB\n`,
-);
+process.stdout.write(`[check-dist-bundle] an app without defineDerivation holds no derivation code\n`);

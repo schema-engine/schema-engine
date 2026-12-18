@@ -106,6 +106,8 @@ interface VirtualFolder {
  * only for the files of the folder that lists them: `paths` is global to a program, so the specifier is resolved per
  * folder by the host instead. A file outside every folder, such as the docs app file that stands for an installed
  * module, resolves `@/generated/*` as the docs app does.
+ *
+ * A stylesheet import resolves, as it does in an app whose bundler supplies its client types (`vite/client`, Next).
  */
 function typecheckFolders(folders: Record<string, VirtualFolder>): Record<string, Record<string, string[]>> {
 	const virtual = new Map<string, string>();
@@ -114,6 +116,7 @@ function typecheckFolders(folders: Record<string, VirtualFolder>): Record<string
 		for (const [name, text] of Object.entries(value.files)) virtual.set(join(snippetDir, folder, name), text);
 		roots.set(join(snippetDir, folder), value);
 	}
+	virtual.set(join(snippetDir, 'bundler-types.d.ts'), "declare module '*.css';");
 	const options: ts.CompilerOptions = {
 		module: ts.ModuleKind.ESNext,
 		moduleResolution: ts.ModuleResolutionKind.Bundler,

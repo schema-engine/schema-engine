@@ -74,8 +74,9 @@ export type {
 export { createDebounceScope } from './lib/debounce.js';
 export type { DebounceScope } from './lib/debounce.js';
 export type { DeepReadonly } from './lib/deep-readonly.js';
-export { elementChildrenSchema, getElementChildren } from './lib/element-children.js';
-export type { ElementChildrenInput, ElementChildrenOutput } from './lib/element-children.js';
+export { getElementChildren } from './lib/element-children.js';
+export { elementChildrenSchema } from './schemas/element-children.js';
+export type { ElementChildrenInput, ElementChildrenOutput } from './schemas/element-children.js';
 export {
 	applyFieldOverlay,
 	arrayItemScope,

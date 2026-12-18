@@ -6,7 +6,7 @@ import { describe, expect, test } from 'vitest';
 import * as z from 'zod/mini';
 import * as api from '@/index';
 import { createFormEngine } from '@/engine/create-form-engine';
-import { elementChildrenSchema } from '@/lib/element-children';
+import { elementChildrenSchema } from '@/schemas/element-children';
 import type { ElementRegistrationConstraint } from '@/builder/types.utils';
 import { ElementCategory } from '@/types/categories';
 import { defineInput } from '@/types/define-element';
