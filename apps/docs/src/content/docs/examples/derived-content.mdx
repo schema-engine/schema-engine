@@ -204,7 +204,7 @@ The server is a helper that the page does not show, `projection-server.helper.ts
 
 ## The renderer
 
-Both files register the derivations and the action with the engine, give it the fake server's `fetch` and list the server's origin, and render the form. The line under the form shows what the action read.
+Both files register the derivations and the action with the engine, give it the fake server's `fetch` and list the server's origin, and render the form. The line under the form shows what the action read: the React file listens in an effect, and the Radiant file has a `quote-line` element that listens while it is on the page and stops when it leaves.
 
 <RendererTabs name="derived-content">
 <div data-renderer="react">
@@ -251,6 +251,7 @@ export function PensionQuote() {
 <div data-renderer="radiant">
 
 ```tsx title="derived-content.radiant.tsx"
+import { customElement, RadiantElement } from '@ecopages/radiant';
 import { createRadiantFormEngine, FormRenderer, schemaFormRegistrations } from '@schema-engine/forms-radiant';
 import { quote } from './config';
 import { insuredSum, pensionProjection, yearsLeft } from './derivations';
@@ -265,27 +266,40 @@ export const engine = createRadiantFormEngine({
 	derivationOrigins: [PROJECTION_ORIGIN],
 });
 
-/** The form, and a line that {@link showQuotes} fills. */
+/**
+ * The line under the form: it shows the insured sum the `report_quote` action reads, from the moment it is on the page
+ * until it leaves.
+ */
+@customElement('quote-line')
+export class QuoteLine extends RadiantElement {
+	private stop?: () => void;
+
+	protected override onConnected(): void {
+		const show = (event: Event) => {
+			const { insured } = (event as CustomEvent<Quote>).detail;
+			this.textContent =
+				insured === undefined ? 'Fill in your age and salary.' : `You could be insured for ${insured}.`;
+		};
+		quotes.addEventListener('quote', show);
+		this.stop = () => quotes.removeEventListener('quote', show);
+	}
+
+	override disconnectedCallback(): void {
+		this.stop?.();
+		super.disconnectedCallback();
+	}
+}
+
+/** The form, and the line that shows what the action read. */
 export function PensionQuote() {
 	return (
 		<>
 			<FormRenderer engine={engine} config={quote} />
-			<output data-quote>Fill in your age and salary.</output>
+			<output>
+				<quote-line>Fill in your age and salary.</quote-line>
+			</output>
 		</>
 	);
-}
-
-/** Shows the insured sum the `report_quote` action reads in the line under `root`, until the returned function runs. */
-export function showQuotes(root: ParentNode): () => void {
-	const show = (event: Event) => {
-		const { insured } = (event as CustomEvent<Quote>).detail;
-		const line = root.querySelector('[data-quote]');
-		if (line)
-			line.textContent =
-				insured === undefined ? 'Fill in your age and salary.' : `You could be insured for ${insured}.`;
-	};
-	quotes.addEventListener('quote', show);
-	return () => quotes.removeEventListener('quote', show);
 }
 ```
 
@@ -295,6 +309,8 @@ export function showQuotes(root: ParentNode): () => void {
 ## What the tests check
 
 The example's unit test validates the config in both engines and reads the results from a runtime: nothing is computed until the inputs are filled in, the years left follow the age and never go below zero, and the insured sum follows both, through the result of `years-left`. It also runs the `report_quote` action and checks the sum it read, and runs each derivation on its own with `runDerivation` from `@schema-engine/forms/testing`, including text that is not a whole number and a projection whose URL is on an origin the test does not list.
+
+A browser test renders the form in both renderers, types an age and a salary and checks that the line under the form shows the insured sum, and that it stops listening once the form has left the page.
 
 The projection is tested against the fake server with fake timers, so no test waits for a real clock and none reaches a network. The tests check that the projection is `pending` through the wait for quiet and the request, then `ready`, with the runtime's `subscribe` listeners notified when the answer settles; that a new request keeps the last answer while it is `pending`; that a request the newer inputs overtook is aborted and its answer never shows; that a response that is not 2xx is an `error` with `derivationFailed` that the next inputs recover from; that going back to inputs already asked is `ready` from the cache with no request; and that a URL on an unlisted origin is an `error` with `originRefused` and sends nothing.
 

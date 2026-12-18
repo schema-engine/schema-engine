@@ -21,7 +21,7 @@ const unmount = runtime.mount(); // form_mount once per runtime, and the change 
 runtime.container; // the form state
 runtime.getSnapshot(); // { submission: { status, failures, submitCount }, current, navigating, steps }; `FormWizard` is its `current`, `steps`, `navigating` and `next`/`back`/`goTo`
 runtime.getServerSnapshot();
-runtime.getDerived('years-left'); // the held result of a derivation (idle, pending, ready or error), computed when read; `context.form.getDerived` in an action answers the same; an asynchronous one tells `subscribe` listeners when it settles
+runtime.getDerived('years-left'); // the held result of a derivation (idle, pending, ready or error), computed when read; `context.form.getDerived` in an action answers the same; an asynchronous one (`async: true`) is `idle` with reason `unmounted` until `mount()` and tells `subscribe` listeners when it settles
 runtime.subscribe(listener);
 
 await runtime.next(); // NavigationOutcome

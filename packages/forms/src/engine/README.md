@@ -48,9 +48,10 @@ actions, which receive it as `context.fetch`. `engine.fetch` is that function wi
 
 `createFormEngine({ derivationOrigins? })` lists the origins, beside the page's own, that the `fetch` a derivation receives
 may reach (`derivations/origin-fetch.ts` wraps `engine.fetch`; the document cannot name an origin). It governs derivations
-only, not the `async` rule or actions. Each entry is an origin with no path, checked when the engine is built by the
-derivation support (so an engine without derivations never loads the check), `engine.getDerivationOrigins()` returns the
-list, and `extend({ derivationOrigins })` adds to the parent's.
+only, not the `async` rule or actions. Each entry is an http or https origin with no path, query or credentials (a trailing
+slash is dropped), checked when the engine is built by the derivation support (so an engine without derivations never loads
+the check), and the wrapper sends only the http(s) URL, without credentials, that it checked. `engine.getDerivationOrigins()`
+returns the list, and `extend({ derivationOrigins })` adds to the parent's.
 
 ## Server use
 
