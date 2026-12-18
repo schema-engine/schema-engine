@@ -88,6 +88,36 @@ async function failToLoad(container: ReturnType<typeof createContainer>): Promis
 	await expect.poll(() => host.hasAttribute('data-load-failed')).toBe(true);
 }
 
+test('a widget that is not defined when the form binds is reported as loadPending, and a failure replaces the fact with loadFailed', async () => {
+	const container = createContainer();
+
+	await failToLoad(container);
+
+	expect(container.reportNative).toHaveBeenNthCalledWith(1, { probe: { type: 'loadPending', params: { tag: TAG } } });
+	expect(container.reportNative).toHaveBeenLastCalledWith({ probe: { type: 'loadFailed', params: { tag: TAG } } });
+});
+
+test.each(['pointerdown', 'focusin', 'submit'])(
+	'a field a render adds after the form bound is held pending at the first %s in the form',
+	(type) => {
+		const container = createContainer();
+		bind(container);
+		const late = document.createElement(TAG);
+		late.setAttribute('name', 'late');
+		const field = document.createElement('se-field');
+		field.append(late);
+		instance.append(field);
+		expect(container.reportNative).not.toHaveBeenCalledWith(expect.objectContaining({ late: expect.anything() }));
+
+		late.dispatchEvent(new Event(type, { bubbles: true, cancelable: true }));
+
+		expect(container.reportNative).toHaveBeenLastCalledWith({
+			probe: { type: 'loadPending', params: { tag: TAG } },
+			late: { type: 'loadPending', params: { tag: TAG } },
+		});
+	},
+);
+
 test('a widget that fails to load is reported to the form as a loadFailed fact for its field', async () => {
 	const container = createContainer();
 
@@ -168,7 +198,7 @@ test('a failed host with no field around it is left as printed, with no fact', a
 	for (const name of ['data-load-failed', 'data-rui-control', 'aria-disabled', 'tabindex', 'role']) {
 		expect(bare.hasAttribute(name), name).toBe(false);
 	}
-	expect(container.reportNative).toHaveBeenCalledTimes(1);
+	for (const [facts] of container.reportNative.mock.calls) expect(Object.keys(facts)).toEqual(['probe']);
 });
 
 test('registrations that share an importer start it once and log its failure once, and again when a later failure follows a success', async () => {

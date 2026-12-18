@@ -11,24 +11,23 @@ import type { FormFieldElement } from '../elements/form-field.js';
 export const LOAD_FAILED_ATTRIBUTE = 'data-load-failed';
 
 /**
- * Puts the host of a widget that did not load into a state a visitor can find, and returns the function that takes it
- * back.
+ * Puts the host of a widget that is not defined yet into a state a visitor can find, and returns the function that takes
+ * it back.
  *
  * @remarks
- * The host is drawn dashed (`hosts.css`) and its field is made read-only, so the control a server printed inside it
- * stays focusable and readable but takes no input that the form would never read. That control is what assistive
- * technology meets, read-only, invalid and described by the field's error, so the host carries no `aria-disabled`:
- * on a host with no role it is ignored.
+ * The host's field is made read-only, so the control a server printed inside it stays focusable and readable but takes
+ * no input that the form would never read. That control is what assistive technology meets, read-only, invalid and
+ * described by the field's error, so the host carries no `aria-disabled`: on a host with no role it is ignored.
  *
  * A host that is still empty, as one the client rendered, has nothing to focus, so it becomes the field's control:
  * focusable (`tabindex`, `role="group"`), announced as unavailable (`aria-disabled`, which a group supports) and
  * named and described by the field as any control is, so the focus the form moves to the field after a refused
  * submit lands on it. `aria-invalid` is not set on it, as a group does not support it. The `data-rui-control` marker it
  * is given is left to the widget once the host is defined, which sets that marker itself. The package carries no text
- * of its own: what is said about the failure is the `loadFailed` issue the form holds for the field, worded by the
- * app's `formatIssue`.
+ * of its own: what is said about it is the `loadPending` or `loadFailed` issue the form holds for the field, worded by
+ * the app's `formatIssue`.
  */
-export function markLoadFailed(host: HTMLElement): () => void {
+export function holdUnavailable(host: HTMLElement): () => void {
 	const undo: (() => void)[] = [];
 	const set = (name: string, value: string, keepOnceDefined = false): void => {
 		const before = host.getAttribute(name);
@@ -39,7 +38,6 @@ export function markLoadFailed(host: HTMLElement): () => void {
 			else host.setAttribute(name, before);
 		});
 	};
-	set(LOAD_FAILED_ATTRIBUTE, '');
 	const field = host.closest<FormFieldElement>('se-field');
 	if (host.firstElementChild === null) {
 		set('data-rui-control', '', true);
@@ -54,4 +52,10 @@ export function markLoadFailed(host: HTMLElement): () => void {
 		});
 	}
 	return () => undo.reverse().forEach((restore) => restore());
+}
+
+/** Draws the host of a widget whose module failed to load as unavailable (`hosts.css`), and returns the function that takes it back. */
+export function markLoadFailed(host: HTMLElement): () => void {
+	host.setAttribute(LOAD_FAILED_ATTRIBUTE, '');
+	return () => host.removeAttribute(LOAD_FAILED_ATTRIBUTE);
 }
