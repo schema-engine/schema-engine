@@ -70,7 +70,8 @@ export interface BundleReport {
 
 /**
  * Text that only the code a `defineDerivation` result carries holds, one string for each module of it: the authoring
- * catalog and instructions, the store, the parser, the checks and the export schema. A bundle that has any of them has
+ * catalog and instructions, the store, the parser, the checks, the export schema and the `fetch` of a derivation with its
+ * origin policy. A bundle that has any of them has
  * that module, whatever the modules are named once bundled.
  */
 export const DERIVATION_CODE_MARKERS = [
@@ -79,6 +80,7 @@ export const DERIVATION_CODE_MARKERS = [
 	'Derivation id must be a non-empty string',
 	'forms/derivation-cycle',
 	'Unique identifier for this derivation',
+	'A derivation request failed before it got a response.',
 ];
 
 /**

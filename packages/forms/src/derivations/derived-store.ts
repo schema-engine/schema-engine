@@ -1,3 +1,4 @@
+import type { Debounce } from '@schema-engine/actions';
 import { reconcile } from '../state-container/value-tree.js';
 import { foldFieldParticipation, type Participation } from '../engine/value-validation.js';
 import type { FormFetch } from '../lib/form-fetch.js';
@@ -6,6 +7,7 @@ import { logger, loggableError } from '../lib/logger.js';
 import { getValueAtPath } from '../lib/path-values.js';
 import type { DerivationRegistry } from '../registries/index.js';
 import { ABSENT, answerDerivation, derivationIssue, prepareInputs } from './evaluate.js';
+import { createDerivationCache, inputsKey } from './derivation-cache.js';
 import { derivationFetch } from './origin-fetch.js';
 import { isDerivedReference, ownKeysOf, readReferencePath, type FormDerivationInput } from './reference.js';
 import type { AnyDerivationRegistration, DerivationIssue, DerivedResult } from './types.js';
@@ -84,6 +86,8 @@ interface Wanted {
 	readonly inputs: Record<string, unknown>;
 	/** The inputs as the `input` schema parsed them, which `derive` receives. */
 	readonly parsed: unknown;
+	/** The key its answer is kept under, or `undefined` when the inputs cannot be written down. */
+	readonly key: string | undefined;
 }
 
 /** A call of `derive` in flight: aborted when its answer is no longer wanted, and from the epoch it began in. */
@@ -91,12 +95,16 @@ interface Run {
 	readonly controller: AbortController;
 	readonly epoch: number;
 	readonly inputs: Record<string, unknown>;
+	readonly key: string | undefined;
 }
 
 /** What one derivation that runs over time has: the call in flight, and the newest inputs waiting for it to end. */
 interface Lane {
 	running?: Run;
 	wanted?: Wanted;
+	/** The wait of a derivation with `debounce` for quiet, and when the first change of the burst it ends was made. */
+	timer?: ReturnType<typeof setTimeout>;
+	burstStart?: number;
 }
 
 interface Pass {
@@ -190,6 +198,7 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 
 	const lanes = new Map<string, Lane>();
 	const kinds = new Map<string, 'sync' | 'async'>();
+	const cache = createDerivationCache();
 	let mounted = false;
 	let epoch = 0;
 
@@ -207,6 +216,9 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		const lane = lanes.get(id);
 		if (!lane) return;
 		lane.wanted = undefined;
+		clearTimeout(lane.timer);
+		lane.timer = undefined;
+		lane.burstStart = undefined;
 		lane.running?.controller.abort();
 	};
 
@@ -227,6 +239,7 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		held = new Map();
 		lastValues = new Map();
 		pass = undefined;
+		cache.clear();
 		releaseAll();
 	};
 
@@ -260,7 +273,10 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 			if (!run.controller.signal.aborted && run.epoch === epoch) {
 				const settled = withLastValue(entry.id, answer);
 				held.set(entry.id, { inputs: run.inputs, result: settled });
-				if (settled.status === 'ready') lastValues.set(entry.id, settled.value);
+				if (settled.status === 'ready') {
+					lastValues.set(entry.id, settled.value);
+					if (run.key !== undefined) cache.write(entry.id, run.key, settled.value);
+				}
 				logFailure(entry, settled, thrown);
 				pass = undefined;
 				options.onChange();
@@ -272,13 +288,33 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 	/** Starts the newest wanted inputs of a lane once nothing runs in it, which keeps the runs of one derivation from overlapping. */
 	function pump(lane: Lane): void {
 		const { wanted } = lane;
-		if (lane.running || !wanted || !mounted) return;
+		if (lane.running || lane.timer !== undefined || !wanted || !mounted) return;
 		lane.wanted = undefined;
 		const controller = new AbortController();
 		const thrown: unknown[] = [];
 		const outcome = callDerive(wanted.entry, wanted.registration, wanted, controller, thrown);
-		track(wanted.entry, lane, { controller, epoch, inputs: wanted.inputs }, Promise.resolve(outcome), thrown);
+		track(
+			wanted.entry,
+			lane,
+			{ controller, epoch, inputs: wanted.inputs, key: wanted.key },
+			Promise.resolve(outcome),
+			thrown,
+		);
 	}
+
+	/** Starts the wait for quiet, which each change of the inputs restarts and `maxWait` caps from the first change. */
+	const wait = (lane: Lane, debounce: Debounce): void => {
+		const { wait: quiet, maxWait } = typeof debounce === 'number' ? { wait: debounce } : debounce;
+		const now = Date.now();
+		lane.burstStart ??= now;
+		const delay = maxWait === undefined ? quiet : Math.max(0, Math.min(quiet, lane.burstStart + maxWait - now));
+		clearTimeout(lane.timer);
+		lane.timer = setTimeout(() => {
+			lane.timer = undefined;
+			lane.burstStart = undefined;
+			pump(lane);
+		}, delay);
+	};
 
 	/** Asks for an answer for `wanted`, which is `pending` until it arrives, and idle where nothing may run yet. */
 	const schedule = (lane: Lane, wanted: Wanted): Held => {
@@ -288,7 +324,8 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 			return { inputs: wanted.inputs, result: ABSENT };
 		}
 		lane.wanted = wanted;
-		pump(lane);
+		if (wanted.entry.debounce === undefined) pump(lane);
+		else wait(lane, wanted.entry.debounce);
 		return {
 			inputs: wanted.inputs,
 			result: withLastValue(wanted.entry.id, { status: 'pending', value: undefined }),
@@ -383,7 +420,14 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 			return { inputs, result: prepared.result };
 		}
 		const lane = laneOf(entry.id);
-		const wanted: Wanted = { entry, registration, inputs, parsed: prepared.inputs };
+		const key = kinds.get(entry.id) === 'sync' ? undefined : inputsKey(inputs);
+		const kept = key === undefined ? undefined : cache.read(entry.id, key);
+		if (kept) {
+			release(entry.id);
+			lastValues.set(entry.id, kept.value);
+			return { inputs, result: { status: 'ready', value: kept.value } };
+		}
+		const wanted: Wanted = { entry, registration, inputs, parsed: prepared.inputs, key };
 		if (kinds.get(entry.id) === 'async') return schedule(lane, wanted);
 
 		const probing = kinds.get(entry.id) === undefined && (!mounted || entry.debounce !== undefined);
@@ -411,7 +455,7 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 			return schedule(lane, wanted);
 		}
 		lane.running?.controller.abort();
-		track(entry, lane, { controller, epoch, inputs }, outcome, thrown);
+		track(entry, lane, { controller, epoch, inputs, key }, outcome, thrown);
 		return { inputs, result: withLastValue(entry.id, { status: 'pending', value: undefined }) };
 	};
 
