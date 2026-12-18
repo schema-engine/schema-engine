@@ -3,6 +3,7 @@ import { isServer } from '@ecopages/radiant/is-server';
 import { readControlName } from '@ecopages/radiant-ui/form';
 import type { FormStateContainer } from '@schema-engine/forms/state-container';
 import { FORM_BOUND_EVENT } from './form-bound-event.js';
+import { FORM_SYNC_EVENT } from './form-sync-event.js';
 import { holdUnavailable, LOAD_FAILED_ATTRIBUTE, markLoadFailed } from './lazy-failure.js';
 import { loggableError, logger } from './logger.js';
 
@@ -124,10 +125,11 @@ function report(known: FormHolds): void {
  *
  * @remarks
  * A host withdraws its fact when it goes, as the state container's contract says of a control that disconnects, and a
- * host goes with the form instance around it. The
- * path is read from the host when the fact is withdrawn, not when it failed, because the facts of a container follow
- * their row and a row that moved renames the control. A form instance that left the page, as a whole page of a
- * single-page app does, is settled the same way, so nothing here keeps it.
+ * host goes with the form instance around it. The path is read from the host when the fact is withdrawn, not when it
+ * failed, because the facts of a container follow their row and a row that moved renames the control. For the same
+ * reason a path that a host still held claims is never withdrawn: when the first of two rows is removed the engine
+ * has moved the second row's fact to the path the removed host was named for. A form instance that left the page, as
+ * a whole page of a single-page app does, is settled the same way, so nothing here keeps it.
  */
 function settle(instance: Element, known: FormHolds): void {
 	const withdrawn: Record<string, null> = {};
@@ -138,6 +140,7 @@ function settle(instance: Element, known: FormHolds): void {
 		held.release();
 		withdrawn[readControlName(host)] = null;
 	}
+	for (const host of known.hosts.keys()) delete withdrawn[readControlName(host)];
 	if (Object.keys(withdrawn).length > 0) known.container?.reportNative(withdrawn, { held: true });
 	if (known.hosts.size === 0) {
 		known.stop?.();
@@ -222,6 +225,12 @@ function onBound(event: Event): void {
 	const known = holdsOf(instance);
 	known.stop?.();
 	known.stop = undefined;
+	const previous = known.container;
+	if (previous && previous !== event.detail) {
+		const withdrawn: Record<string, null> = {};
+		for (const host of known.hosts.keys()) withdrawn[readControlName(host)] = null;
+		if (Object.keys(withdrawn).length > 0) previous.reportNative(withdrawn, { held: true });
+	}
 	known.container = event.detail as FormStateContainer;
 	settle(instance, known);
 	if (known.hosts.size > 0) watch(known);
@@ -241,12 +250,17 @@ function onBound(event: Event): void {
  * The click is what activates a submit button from the keyboard or with `click()`: Radiant UI turns it into the
  * submission itself and cancels the native `submit` event, so it is the last event the form hears before it
  * validates. All four run in the capture phase, before the form's own handlers, so the holds are reported before the
- * form syncs its controls and checks them.
+ * form syncs its controls and checks them. A sync that no event of the page precedes, such as a submit or a Next made
+ * in code, is reached by the instance's own sync event.
  */
 function retry(event: Event): void {
 	if (!(event.target instanceof Element)) return;
 	const instance = event.target.closest('se-form-instance');
-	if (!instance) return;
+	if (instance) discover(instance);
+}
+
+/** Tries the load of the widgets of `instance` again, settles the hosts that loaded and holds the ones that have not. */
+function discover(instance: Element): void {
 	const known = holding.get(instance);
 	if (known) settle(instance, known);
 	loadAndHold(instance);
@@ -267,6 +281,9 @@ function followForms(): void {
 	document.addEventListener('focusin', retry, true);
 	document.addEventListener('click', retry, true);
 	document.addEventListener('submit', retry, true);
+	document.addEventListener(FORM_SYNC_EVENT, (event) => {
+		if (event.target instanceof Element) discover(event.target);
+	});
 }
 
 followForms();
@@ -282,10 +299,13 @@ followForms();
  * request happened to start the load, so a server that wants the widget's markup awaits `loadLazyElements` first,
  * and a render that finds the widget not loaded warns once that it should.
  *
+ * The client's render holds its host in a microtask, once per tag, because the host is not on the page while `render`
+ * runs: the rows a form renders from default values come after the form bound, and no event of the page precedes them.
+ *
  * A load that fails is forgotten, so the next render, the next bind of a form and a press, focus or submit inside the
  * form try again, and the first failure of an episode is logged once for the importer, not at each retry or for each
  * registration that shares it. Until the widget is defined the form holds the host unavailable, from the moment it
- * binds or the visitor first presses, focuses or submits in it: see {@link holdUnavailable}, and marked failed once
+ * binds, or the client renders the field, or the visitor first presses, focuses or submits in it: see {@link holdUnavailable}, and marked failed once
  * the load has failed: see {@link markLoadFailed}.
  */
 export function lazyRender<TConfig>(
@@ -316,9 +336,19 @@ export function lazyRender<TConfig>(
 		);
 		return pending;
 	};
+	let scheduled = false;
+	const holdRendered = (): void => {
+		if (scheduled) return;
+		scheduled = true;
+		queueMicrotask(() => {
+			scheduled = false;
+			hold(document, tag, false);
+		});
+	};
 	const render = (config: TConfig): JsxRenderable => {
 		if (!isServer) {
 			load().catch(() => undefined);
+			holdRendered();
 		} else if (!warned && customElements.get(tag) === undefined) {
 			warned = true;
 			logger.warn(

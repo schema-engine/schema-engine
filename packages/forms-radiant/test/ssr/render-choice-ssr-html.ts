@@ -55,6 +55,7 @@ export const sliderSsrConfig = {
 					step: 1,
 					defaultValue: 4,
 				},
+				{ $type: 'submit', label: 'Send' },
 			],
 		},
 	],

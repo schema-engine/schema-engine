@@ -232,6 +232,76 @@ test('a form that clears its facts is told again, and a form bound anew is told 
 	expect(second.listeners.size).toBe(1);
 });
 
+test('a form bound anew is no longer held by the container it replaces, whose facts are withdrawn', async () => {
+	const first = createContainer();
+	await failToLoad(first);
+
+	bind(createContainer());
+
+	expect(first.reportNative).toHaveBeenLastCalledWith({ probe: null }, { held: true });
+});
+
+/**
+ * A container that keeps the held facts by path and renames them with the rows, as the state container does, and
+ * records what it held after each report.
+ */
+function createRowContainer() {
+	const held = new Map<string, unknown>();
+	const listeners = new Set<() => void>();
+	const history: string[][] = [];
+	const record = () => history.push([...held.keys()].toSorted());
+	return {
+		held,
+		history,
+		listeners,
+		reportNative: vi.fn((facts: Record<string, unknown>) => {
+			const before = JSON.stringify([...held]);
+			for (const [path, fact] of Object.entries(facts)) {
+				if (fact === null) held.delete(path);
+				else held.set(path, fact);
+			}
+			if (JSON.stringify([...held]) === before) return;
+			record();
+			listeners.forEach((listener) => listener());
+		}),
+		subscribe: (listener: () => void) => {
+			listeners.add(listener);
+			return () => listeners.delete(listener);
+		},
+		removeRow0: () => {
+			const survivor = held.get('rows.1');
+			held.clear();
+			if (survivor) held.set('rows.0', survivor);
+			record();
+		},
+	};
+}
+
+test('removing the first row of two held fields leaves the second row held, with its fact never withdrawn', async () => {
+	const container = createRowContainer();
+	const rows = ['rows.0', 'rows.1'].map((name) => {
+		const row = document.createElement(TAG);
+		row.setAttribute('name', name);
+		const field = document.createElement('se-field');
+		field.append(row);
+		instance.append(field);
+		return row;
+	});
+	host.closest('se-field')!.remove();
+	bind(container as unknown as ReturnType<typeof createContainer>);
+	await expect.poll(() => [...container.held.keys()].toSorted()).toEqual(['rows.0', 'rows.1']);
+
+	container.removeRow0();
+	const marker = container.history.length;
+	rows[1]!.setAttribute('name', 'rows.0');
+	rows[0]!.closest('se-field')!.remove();
+
+	await expect.poll(() => rows.map((row) => row.isConnected)).toEqual([false, true]);
+	await new Promise((resolve) => setTimeout(resolve, 20));
+	expect([...container.held.keys()]).toEqual(['rows.0']);
+	expect(container.history.slice(marker).every((keys) => keys.includes('rows.0'))).toBe(true);
+});
+
 test('a failed host that leaves the page withdraws its fact, and the form is no longer followed', async () => {
 	const container = createContainer();
 	await failToLoad(container);

@@ -5,6 +5,7 @@ import { expect, inject, onTestFinished, test } from 'vitest';
 import { SliderElementContract } from '@schema-engine/forms/default-elements';
 import { FormController } from '@/adapters/radiant/controller';
 import type { FormRendererElement } from '@/components/internals/form-renderer.script';
+import { SubmitButtonElementRegistration } from '@/elements/actions/submit-button.registration';
 import { FormSlider, SLIDER_TAG } from '@/elements/inputs/form-slider.view';
 import { lazyRender } from '@/lib/lazy-element';
 import { createRadiantFormEngine } from '@/registries/builder-registry';
@@ -22,7 +23,7 @@ const slider = {
 const gateOpened = new Promise<void>((resolve) => {
 	gate.release = resolve;
 });
-const engine = createRadiantFormEngine({ elements: [slider] });
+const engine = createRadiantFormEngine({ elements: [slider, SubmitButtonElementRegistration] });
 
 test('a server-rendered slider takes no arrow key while its host is pending, shows the value it had, and submits it once the host is defined', async () => {
 	expect(hosts.every((host) => customElements.getName(host) !== null)).toBe(true);

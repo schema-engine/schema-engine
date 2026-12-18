@@ -16,9 +16,9 @@ export const LOAD_FAILED_ATTRIBUTE = 'data-load-failed';
  *
  * @remarks
  * The host's field is made read-only, so the control a server printed inside it stays focusable and readable but takes
- * no input that the form would never read. A Radiant UI element inside it that the page has already defined and that
- * has a `readOnly` of its own, as the slider has, is made read-only too, because it takes a drag or an arrow key the
- * field's guard does not cancel. The choice, text and file controls need no such step: the field's guard cancels their
+ * no input that the form would never read. A Radiant UI element inside it that has a `readOnly` of its own, as the slider has, is
+ * made read-only too, when the page defines it if it has not yet, because it takes a drag or an arrow key the field's
+ * guard does not cancel, and is given back its own value only if the widget left the hold's. The choice, text and file controls need no such step: the field's guard cancels their
  * clicks, keys and edits, and what a Radiant UI combobox, select, radio or checkbox group shows when picked never
  * reaches the form, which hears only the host. That control is what assistive technology meets, read-only, invalid and
  * described by the field's error, so the host carries no `aria-disabled`: on a host with no role it is ignored.
@@ -56,14 +56,26 @@ export function holdUnavailable(host: HTMLElement): () => void {
 			field.readOnly = false;
 		});
 	}
-	for (const inner of host.querySelectorAll<HTMLElement & { readOnly?: unknown }>('*')) {
-		if (!inner.localName.includes('-') || inner.readOnly !== false) continue;
+	let active = true;
+	const lock = (inner: HTMLElement & { readOnly?: unknown }): void => {
+		if (inner.readOnly !== false) return;
 		inner.readOnly = true;
 		undo.push(() => {
-			inner.readOnly = false;
+			if (inner.readOnly === true) inner.readOnly = false;
 		});
+	};
+	for (const inner of host.querySelectorAll<HTMLElement>('*')) {
+		if (!inner.localName.includes('-')) continue;
+		if (customElements.get(inner.localName) === undefined) {
+			void customElements.whenDefined(inner.localName).then(() => {
+				if (active) lock(inner);
+			});
+		} else lock(inner);
 	}
-	return () => undo.toReversed().forEach((restore) => restore());
+	return () => {
+		active = false;
+		undo.toReversed().forEach((restore) => restore());
+	};
 }
 
 /** Draws the host of a widget whose module failed to load as unavailable (`hosts.css`), and returns the function that takes it back. */

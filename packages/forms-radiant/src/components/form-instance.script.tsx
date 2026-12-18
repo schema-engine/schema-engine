@@ -35,6 +35,7 @@ import { formEngineContext } from './provider.js';
 import '@ecopages/radiant-ui/form';
 import type { RuiFormElement, RuiFormSubmitContext } from '@ecopages/radiant-ui/form';
 import { FORM_BOUND_EVENT } from '../lib/form-bound-event.js';
+import { FORM_SYNC_EVENT } from '../lib/form-sync-event.js';
 import { createFormMeta, initialSteps, type FormMeta } from '../lib/instance-view.js';
 import { logger } from '../lib/logger.js';
 import { replaceFormData } from '../lib/native-form-data.js';
@@ -333,7 +334,10 @@ export class FormInstanceElement extends RadiantElement {
 			previous: last && last.defaultValues === defaultValues ? last.runtime : undefined,
 			host: {
 				focus: (paths) => ruiForm.focusField(paths),
-				sync: () => ruiForm.sync(),
+				sync: () => {
+					this.announce(this, FORM_SYNC_EVENT);
+					ruiForm.sync();
+				},
 				submitNatively: (values) => this.submitNatively(engine, ruiForm, inFlight, values),
 			},
 			onSubmit: (data, helpers) => instanceCallbacks(this).onSubmit?.(data, helpers),
