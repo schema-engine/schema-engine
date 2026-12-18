@@ -5,7 +5,6 @@ import { getEngine, ValidationPresets } from '@/stories/shared/form-builder.ui.j
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card.js';
 import { Badge } from '@/components/ui/badge.js';
 import { Button } from '@/components/ui/button.js';
-import { ScrollArea } from '@/components/ui/scroll-area.js';
 import { SUBMIT_FORM_MOCK_URL } from '../msw/submit-form.js';
 import {
 	type BuilderActionConfig,
@@ -228,10 +227,10 @@ export const demoFormConfig = demoEngine.defineForm({
 });
 
 const getTriggerColor = (trigger: string) => {
-	if (trigger.includes('submit')) return 'bg-blue-500';
-	if (trigger === 'form_mount') return 'bg-green-500';
-	if (trigger === 'form_change') return 'bg-yellow-500';
-	return 'bg-gray-500';
+	if (trigger.includes('submit')) return 'bg-blue-700 text-white';
+	if (trigger === 'form_mount') return 'bg-green-700 text-white';
+	if (trigger === 'form_change') return 'bg-yellow-700 text-white';
+	return 'bg-gray-700 text-white';
 };
 
 const ActionDashboard = ({ logs }: { logs: ActionLogEntry[] }) => {
@@ -254,38 +253,36 @@ const ActionDashboard = ({ logs }: { logs: ActionLogEntry[] }) => {
 					<CardDescription>All actions executed in chronological order ({logs.length} total)</CardDescription>
 				</CardHeader>
 				<CardContent>
-					<ScrollArea className="h-[400px] w-full">
-						<div className="space-y-2">
-							{logs.length === 0 ? (
-								<p className="text-sm text-muted-foreground">
-									No actions executed yet. Type in the form or submit to see actions trigger.
-								</p>
-							) : (
-								logs.map((log) => (
-									<div
-										key={log.id}
-										className="flex items-start gap-2 p-2 rounded-lg border bg-card text-card-foreground"
-									>
-										<Badge className={getTriggerColor(log.trigger)} variant="default">
-											{log.trigger}
-										</Badge>
-										<div className="flex-1 min-w-0">
-											<p className="text-sm font-medium">{log.message}</p>
-											{log.changedField && (
-												<p className="text-xs text-muted-foreground mt-1">
-													<span className="font-semibold">{log.changedField}:</span>{' '}
-													{JSON.stringify(log.changedValue)}
-												</p>
-											)}
-											<p className="text-xs text-muted-foreground">
-												{log.timestamp.toLocaleTimeString()}
+					<div className="space-y-2">
+						{logs.length === 0 ? (
+							<p className="text-sm text-muted-foreground">
+								No actions executed yet. Type in the form or submit to see actions trigger.
+							</p>
+						) : (
+							logs.map((log) => (
+								<div
+									key={log.id}
+									className="flex items-start gap-2 p-2 rounded-lg border bg-card text-card-foreground"
+								>
+									<Badge className={getTriggerColor(log.trigger)} variant="default">
+										{log.trigger}
+									</Badge>
+									<div className="flex-1 min-w-0">
+										<p className="text-sm font-medium">{log.message}</p>
+										{log.changedField && (
+											<p className="text-xs text-muted-foreground mt-1">
+												<span className="font-semibold">{log.changedField}:</span>{' '}
+												{JSON.stringify(log.changedValue)}
 											</p>
-										</div>
+										)}
+										<p className="text-xs text-muted-foreground">
+											{log.timestamp.toLocaleTimeString()}
+										</p>
 									</div>
-								))
-							)}
-						</div>
-					</ScrollArea>
+								</div>
+							))
+						)}
+					</div>
 				</CardContent>
 			</Card>
 
@@ -295,37 +292,35 @@ const ActionDashboard = ({ logs }: { logs: ActionLogEntry[] }) => {
 					<CardDescription>Grouped view of all trigger types</CardDescription>
 				</CardHeader>
 				<CardContent>
-					<ScrollArea className="h-[400px] w-full">
-						<div className="space-y-4">
-							{Object.keys(groupedLogs).length === 0 ? (
-								<p className="text-sm text-muted-foreground">No triggers fired yet</p>
-							) : (
-								Object.entries(groupedLogs).map(([trigger, triggerLogs]) => (
-									<div key={trigger} className="space-y-2">
-										<div className="flex items-center gap-2">
-											<Badge
-												className={getTriggerColor(trigger)}
-												variant="default"
-												data-testid={trigger}
-											>
-												{trigger}
-											</Badge>
-											<span className="text-sm text-muted-foreground">
-												({triggerLogs.length} times)
-											</span>
-										</div>
-										<div className="pl-4 space-y-1">
-											{triggerLogs.map((log) => (
-												<p key={log.id} className="text-xs text-muted-foreground">
-													{log.message} at {log.timestamp.toLocaleTimeString()}
-												</p>
-											))}
-										</div>
+					<div className="space-y-4">
+						{Object.keys(groupedLogs).length === 0 ? (
+							<p className="text-sm text-muted-foreground">No triggers fired yet</p>
+						) : (
+							Object.entries(groupedLogs).map(([trigger, triggerLogs]) => (
+								<div key={trigger} className="space-y-2">
+									<div className="flex items-center gap-2">
+										<Badge
+											className={getTriggerColor(trigger)}
+											variant="default"
+											data-testid={trigger}
+										>
+											{trigger}
+										</Badge>
+										<span className="text-sm text-muted-foreground">
+											({triggerLogs.length} times)
+										</span>
 									</div>
-								))
-							)}
-						</div>
-					</ScrollArea>
+									<div className="pl-4 space-y-1">
+										{triggerLogs.map((log) => (
+											<p key={log.id} className="text-xs text-muted-foreground">
+												{log.message} at {log.timestamp.toLocaleTimeString()}
+											</p>
+										))}
+									</div>
+								</div>
+							))
+						)}
+					</div>
 				</CardContent>
 			</Card>
 		</div>
@@ -399,31 +394,39 @@ export const InteractiveActionDemo = () => {
 							<CardContent>
 								<ul className="space-y-2 text-sm">
 									<li className="flex items-center gap-2">
-										<Badge className="bg-green-500">form_mount</Badge>
+										<Badge className={getTriggerColor('form_mount')}>form_mount</Badge>
 										<span>Fires when form initializes</span>
 									</li>
 									<li className="flex items-center gap-2">
-										<Badge className="bg-yellow-500">form_change</Badge>
+										<Badge className={getTriggerColor('form_change')}>form_change</Badge>
 										<span>Fires when any field value changes</span>
 									</li>
 									<li className="flex items-center gap-2">
-										<Badge className="bg-blue-500">form_submit</Badge>
+										<Badge className={getTriggerColor('form_submit')}>form_submit</Badge>
 										<span>Fires when form submission is initiated</span>
 									</li>
 									<li className="flex items-center gap-2">
-										<Badge className="bg-blue-500">form_submit_start</Badge>
+										<Badge className={getTriggerColor('form_submit_start')}>
+											form_submit_start
+										</Badge>
 										<span>Fires when submit process begins</span>
 									</li>
 									<li className="flex items-center gap-2">
-										<Badge className="bg-blue-500">form_submit_success</Badge>
+										<Badge className={getTriggerColor('form_submit_success')}>
+											form_submit_success
+										</Badge>
 										<span>Fires when submission succeeds</span>
 									</li>
 									<li className="flex items-center gap-2">
-										<Badge className="bg-blue-500">form_submit_error</Badge>
+										<Badge className={getTriggerColor('form_submit_error')}>
+											form_submit_error
+										</Badge>
 										<span>Fires when submission fails</span>
 									</li>
 									<li className="flex items-center gap-2">
-										<Badge className="bg-blue-500">form_submit_complete</Badge>
+										<Badge className={getTriggerColor('form_submit_complete')}>
+											form_submit_complete
+										</Badge>
 										<span>Fires when submission completes (success or error)</span>
 									</li>
 								</ul>
