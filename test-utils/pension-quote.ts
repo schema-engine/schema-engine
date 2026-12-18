@@ -1,5 +1,5 @@
 import * as z from 'zod/mini';
-import { defineDerivation, type FormConfig } from '@schema-engine/forms';
+import { defineDerivation, type FormConfig, type FormFetch } from '@schema-engine/forms';
 
 /** What a text field holds when it is a whole number: the input schema checks the text and hands `derive` the number. */
 const wholeNumber = z.pipe(
@@ -27,33 +27,149 @@ export const insuredSum = defineDerivation({
 	derive: ({ inputs, config }) => Math.round(inputs.salary * inputs.years * config.share),
 });
 
+/** The origin the fake projection server answers for, which the engine of a story lists in `derivationOrigins`. */
+export const PROJECTION_ORIGIN = 'https://api.example.com';
+
+/** An origin the engine does not list, for the story that shows a refused origin. */
+export const UNLISTED_ORIGIN = 'https://unlisted.example.org';
+
 /**
- * A pension quote: an age and a salary, and two derivations, the second reading the result of the first.
+ * Asks the projection server for the monthly pension of an age and a salary.
+ *
+ * @remarks
+ * `fetch` is the engine's, inside its origin policy, and rejects for a response that is not 2xx. `signal` ends the call when
+ * the age or the salary changes, so an answer that is no longer wanted never shows.
+ */
+export const pensionProjection = defineDerivation({
+	$type: 'pension-projection',
+	metadata: { name: 'Pension projection', description: 'The monthly pension a server works out' },
+	schema: z.strictObject({ url: z.string() }),
+	input: z.strictObject({ age: wholeNumber, salary: wholeNumber }),
+	output: z.strictObject({ monthlyPension: z.number() }),
+	derive: async ({ inputs, config, fetch, signal }) => {
+		const response = await fetch(config.url, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify(inputs),
+			signal,
+		});
+		return response.json();
+	},
+});
+
+/** What the fake projection server answers with. */
+export type ProjectionOutcome = 'ok' | 'server-error' | 'not-found' | 'offline';
+
+/** What a story changes about the fake projection server, read at each request. */
+export interface ProjectionControls {
+	/** Milliseconds a request takes. */
+	latency: number;
+	outcome: ProjectionOutcome;
+}
+
+/** A fake projection server: a `fetch` that reaches no network, the controls of its answers and a count of its requests. */
+export interface ProjectionApi {
+	readonly fetch: FormFetch;
+	readonly controls: ProjectionControls;
+	/** How many requests it has received, aborted ones included, and how many of those were aborted before they were answered. */
+	readonly requests: { count: number; aborted: number };
+	/** Dispatches `request` each time it receives one and `aborted` each time one is given up, for a page that shows the counts. */
+	readonly events: EventTarget;
+}
+
+const pause = (milliseconds: number, signal: AbortSignal | null | undefined): Promise<void> =>
+	new Promise((resolve, reject) => {
+		const timer = setTimeout(resolve, milliseconds);
+		signal?.addEventListener(
+			'abort',
+			() => {
+				clearTimeout(timer);
+				reject(signal.reason);
+			},
+			{ once: true },
+		);
+	});
+
+/**
+ * A server that answers the projection request after `latency` milliseconds, or fails as `outcome` says, and gives up a request
+ * whose signal aborts.
+ *
+ * @remarks The monthly pension is the salary over the years left, spread over 480 months, so the answer follows the inputs.
+ */
+export function createProjectionApi(initial: Partial<ProjectionControls> = {}): ProjectionApi {
+	const controls: ProjectionControls = { latency: 200, outcome: 'ok', ...initial };
+	const requests = { count: 0, aborted: 0 };
+	const events = new EventTarget();
+	const fetch: FormFetch = async (_input, init) => {
+		requests.count += 1;
+		events.dispatchEvent(new Event('request'));
+		const { age, salary } = JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as {
+			age: number;
+			salary: number;
+		};
+		try {
+			await pause(controls.latency, init?.signal);
+		} catch (reason) {
+			requests.aborted += 1;
+			events.dispatchEvent(new Event('aborted'));
+			throw reason;
+		}
+		if (controls.outcome === 'offline') throw new TypeError('Failed to fetch');
+		if (controls.outcome === 'server-error') return new Response('', { status: 500 });
+		if (controls.outcome === 'not-found') return new Response('', { status: 404 });
+		return new Response(JSON.stringify({ monthlyPension: Math.round((salary * Math.max(0, 65 - age)) / 480) }));
+	};
+	return { fetch, controls, requests, events };
+}
+
+/** What the form of {@link pensionQuoteConfig} lets a story change. */
+export interface PensionQuoteOptions {
+	/** The wait of the projection for quiet, in milliseconds. */
+	debounce?: number;
+	/** The origin the projection asks. */
+	origin?: string;
+}
+
+/**
+ * A pension quote: an age and a salary, two derivations that answer at once (the second reading the result of the first)
+ * and one that asks a server for a projection.
  *
  * @remarks
  * Authored once for the Storybook stories of both renderers, so theirs cannot drift apart. Binding a result to a field
  * is not available yet, so the stories show the results in the debugger.
  */
-export const pensionQuote: FormConfig = {
-	id: 'pension-quote',
-	title: 'Pension quote',
-	steps: [
-		{
-			id: 'you',
-			title: 'About you',
-			elements: [
-				{ $type: 'input', id: 'age', name: 'age', label: 'Your age', inputMode: 'numeric' },
-				{ $type: 'input', id: 'salary', name: 'salary', label: 'Yearly salary', inputMode: 'numeric' },
-			],
-		},
-	],
-	derivations: [
-		{ $type: 'years-left', id: 'years-left', retirementAge: 65, inputs: { age: 'age' } },
-		{
-			$type: 'insured-sum',
-			id: 'insured-sum',
-			share: 0.5,
-			inputs: { salary: 'salary', years: { $from: 'years-left' } },
-		},
-	],
-};
+export function pensionQuoteConfig({
+	debounce = 300,
+	origin = PROJECTION_ORIGIN,
+}: PensionQuoteOptions = {}): FormConfig {
+	return {
+		id: 'pension-quote',
+		title: 'Pension quote',
+		steps: [
+			{
+				id: 'you',
+				title: 'About you',
+				elements: [
+					{ $type: 'input', id: 'age', name: 'age', label: 'Your age', inputMode: 'numeric' },
+					{ $type: 'input', id: 'salary', name: 'salary', label: 'Yearly salary', inputMode: 'numeric' },
+				],
+			},
+		],
+		derivations: [
+			{ $type: 'years-left', id: 'years-left', retirementAge: 65, inputs: { age: 'age' } },
+			{
+				$type: 'insured-sum',
+				id: 'insured-sum',
+				share: 0.5,
+				inputs: { salary: 'salary', years: { $from: 'years-left' } },
+			},
+			{
+				$type: 'pension-projection',
+				id: 'projection',
+				url: `${origin}/pension/projection`,
+				inputs: { age: 'age', salary: 'salary' },
+				debounce,
+			},
+		],
+	};
+}

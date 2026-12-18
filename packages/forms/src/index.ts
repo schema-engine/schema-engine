@@ -37,6 +37,7 @@ export type {
 export { defineDerivation } from './derivations/define-derivation.js';
 export type { DerivedReference, FormDerivationInput } from './derivations/reference.js';
 export type {
+	DerivationAnswer,
 	DerivationIssue,
 	DerivationIssueType,
 	DerivationRegistration,
