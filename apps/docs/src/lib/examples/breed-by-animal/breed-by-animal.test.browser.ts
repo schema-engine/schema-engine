@@ -1,0 +1,200 @@
+import '@ecopages/radiant-ui/radiant-ui-core.css';
+import '@ecopages/radiant-ui/themes/default';
+import '@ecopages/radiant-ui/styles.css';
+import '@schema-engine/forms-radiant/index.css';
+import { createElement } from 'react';
+import { createRoot as createReactRoot, type Root } from 'react-dom/client';
+import { createRoot as createRadiantRoot } from '@ecopages/jsx/client';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
+import {
+	BreedPicker as ReactBreedPicker,
+	FetchedBreedPicker as ReactFetchedBreedPicker,
+} from './breed-by-animal.react';
+import {
+	BreedPicker as RadiantBreedPicker,
+	FetchedBreedPicker as RadiantFetchedBreedPicker,
+} from './breed-by-animal.radiant';
+import { breedsServer } from './breeds-server.helper';
+
+let root: Root | undefined;
+
+afterEach(() => {
+	root?.unmount();
+	root = undefined;
+	document.body.replaceChildren();
+	breedsServer.latency = 200;
+	breedsServer.outcome = 'ok';
+	breedsServer.requests.length = 0;
+});
+
+const found = <T>(read: () => T | null | undefined | false) =>
+	vi.waitFor(() => {
+		const value = read();
+		if (!value) throw new Error('not there yet');
+		return value;
+	});
+
+/** How a test drives the form in one renderer: the select with an id, its options as the visitor reads them, and its choice. */
+interface Driver {
+	mount(fetched: boolean): Promise<HTMLElement>;
+	options(host: HTMLElement, id: string): Promise<string[]>;
+	choose(host: HTMLElement, id: string, label: string): Promise<void>;
+	chosen(host: HTMLElement, id: string): string;
+	submit(host: HTMLElement): Promise<void>;
+}
+
+const react: Driver = {
+	async mount(fetched) {
+		const host = document.createElement('div');
+		document.body.append(host);
+		root = createReactRoot(host);
+		root.render(createElement(fetched ? ReactFetchedBreedPicker : ReactBreedPicker));
+		await found(() => host.querySelector('form'));
+		return host;
+	},
+	async options(host, id) {
+		const trigger = await found(() => host.querySelector<HTMLElement>(`[role="combobox"]#${id}`));
+		await userEvent.click(trigger);
+		await new Promise((resolve) => setTimeout(resolve, 150));
+		const list = document.getElementById(trigger.getAttribute('aria-controls') ?? '');
+		const labels = [...(list?.querySelectorAll('[role="option"]') ?? [])].map(
+			(option) => option.textContent?.trim() ?? '',
+		);
+		await userEvent.keyboard('{Escape}');
+		await vi.waitFor(() => expect(trigger.getAttribute('aria-expanded')).toBe('false'));
+		return labels;
+	},
+	async choose(host, id, label) {
+		const trigger = await found(() => host.querySelector<HTMLElement>(`[role="combobox"]#${id}`));
+		await userEvent.click(trigger);
+		const list = await found(() => document.getElementById(trigger.getAttribute('aria-controls') ?? ''));
+		await userEvent.click(
+			await found(() =>
+				[...list.querySelectorAll<HTMLElement>('[role="option"]')].find(
+					(option) => option.textContent?.trim() === label,
+				),
+			),
+		);
+	},
+	chosen: (host, id) =>
+		host.querySelector(`[role="combobox"]#${id} [data-slot="select-value"]`)?.textContent?.trim() ?? '',
+	submit: (host) => userEvent.click(host.querySelector<HTMLElement>('button[type="submit"]')!),
+};
+
+/** The field of a Radiant select: the `se-field` whose label is the one the visitor reads. */
+const fieldLabelled = (host: HTMLElement, id: string) =>
+	[...host.querySelectorAll('se-field')].find((field) =>
+		field.querySelector('.rui-label')?.textContent?.trim().toLowerCase().startsWith(id),
+	);
+
+const radiant: Driver = {
+	async mount(fetched) {
+		const host = document.createElement('div');
+		document.body.append(host);
+		createRadiantRoot(host).render(fetched ? RadiantFetchedBreedPicker() : RadiantBreedPicker());
+		await found(() => fieldLabelled(host, 'breed')?.querySelector('[data-select-trigger]'));
+		return host;
+	},
+	options: async (host, id) =>
+		[...(fieldLabelled(host, id)?.querySelectorAll('[role="option"]') ?? [])].map(
+			(option) => option.textContent?.trim() ?? '',
+		),
+	async choose(host, id, label) {
+		const field = fieldLabelled(host, id)!;
+		await userEvent.click(field.querySelector<HTMLElement>('[data-select-trigger]')!);
+		await userEvent.click(
+			await found(() =>
+				[...field.querySelectorAll<HTMLElement>('[role="option"]')].find(
+					(option) => option.textContent?.trim() === label,
+				),
+			),
+		);
+	},
+	chosen: (host, id) => fieldLabelled(host, id)?.querySelector('[data-select-value]')?.textContent?.trim() ?? '',
+	submit: (host) => userEvent.click(host.querySelector<HTMLElement>('button[type="submit"], [type="submit"]')!),
+};
+
+describe.each([
+	['React', react],
+	['Radiant', radiant],
+])('the breeds looked up in a table in the %s example', (_renderer, driver) => {
+	test('has no breed to choose from until the animal is chosen, then the breeds of the animal, then of the next', async () => {
+		const host = await driver.mount(false);
+		expect(await driver.options(host, 'breed')).toEqual([]);
+
+		await driver.choose(host, 'animal', 'Dog');
+		await vi.waitFor(async () => expect(await driver.options(host, 'breed')).toEqual(['Labrador', 'Pug']));
+
+		await driver.choose(host, 'animal', 'Cat');
+		await vi.waitFor(async () => expect(await driver.options(host, 'breed')).toEqual(['Siamese', 'Persian']));
+	});
+
+	test('keeps a breed the next animal does not have, shows nothing for it, and refuses to save it', async () => {
+		const host = await driver.mount(false);
+		await driver.choose(host, 'animal', 'Dog');
+		await vi.waitFor(async () => expect(await driver.options(host, 'breed')).toEqual(['Labrador', 'Pug']));
+		await driver.choose(host, 'breed', 'Pug');
+		expect(driver.chosen(host, 'breed')).toBe('Pug');
+
+		await driver.choose(host, 'animal', 'Cat');
+		await vi.waitFor(async () => expect(await driver.options(host, 'breed')).toEqual(['Siamese', 'Persian']));
+		expect(driver.chosen(host, 'breed')).not.toContain('Pug');
+		await driver.submit(host);
+		await vi.waitFor(() =>
+			expect(host.querySelector('[role="alert"], [data-field-error], [aria-invalid="true"]')).not.toBeNull(),
+		);
+
+		await driver.choose(host, 'breed', 'Persian');
+		expect(driver.chosen(host, 'breed')).toBe('Persian');
+	});
+});
+
+describe.each([
+	['React', react],
+	['Radiant', radiant],
+])('the breeds asked of a server in the %s example', (_renderer, driver) => {
+	test('shows the breeds the server answered, and the old ones until the new answer lands', async () => {
+		breedsServer.latency = 1500;
+		const host = await driver.mount(true);
+		await driver.choose(host, 'animal', 'Dog');
+		expect(await driver.options(host, 'breed')).toEqual([]);
+		await vi.waitFor(async () => expect(await driver.options(host, 'breed')).toEqual(['Labrador', 'Pug']), {
+			timeout: 5000,
+		});
+
+		await driver.choose(host, 'animal', 'Cat');
+		expect(await driver.options(host, 'breed')).toEqual(['Labrador', 'Pug']);
+		await vi.waitFor(async () => expect(await driver.options(host, 'breed')).toEqual(['Siamese', 'Persian']), {
+			timeout: 5000,
+		});
+		expect(breedsServer.requests.map(({ animal }) => animal)).toEqual(['dog', 'cat']);
+	});
+
+	test('drops the answer of an animal the visitor has already left', async () => {
+		breedsServer.latency = 500;
+		const host = await driver.mount(true);
+		await driver.choose(host, 'animal', 'Dog');
+		await vi.waitFor(() => expect(breedsServer.requests).toHaveLength(1));
+		await driver.choose(host, 'animal', 'Cat');
+		await vi.waitFor(() => expect(breedsServer.requests.map(({ aborted }) => aborted)).toEqual([true, false]));
+		await vi.waitFor(async () => expect(await driver.options(host, 'breed')).toEqual(['Siamese', 'Persian']), {
+			timeout: 5000,
+		});
+	});
+
+	test('shows no breed and no engine text when the server fails, and recovers with the next animal', async () => {
+		breedsServer.outcome = 'server-error';
+		const host = await driver.mount(true);
+		await driver.choose(host, 'animal', 'Dog');
+		await vi.waitFor(() => expect(breedsServer.requests).toHaveLength(1));
+		await new Promise((resolve) => setTimeout(resolve, 500));
+		expect(await driver.options(host, 'breed')).toEqual([]);
+
+		breedsServer.outcome = 'ok';
+		await driver.choose(host, 'animal', 'Cat');
+		await vi.waitFor(async () => expect(await driver.options(host, 'breed')).toEqual(['Siamese', 'Persian']), {
+			timeout: 5000,
+		});
+	});
+});

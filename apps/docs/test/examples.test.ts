@@ -55,7 +55,7 @@ describe('the Examples', () => {
 		const reactFiles = examples.flatMap((example) =>
 			example.files.filter((file) => file.name === `${example.id}.react.tsx`),
 		);
-		expect(reactFiles.map((file) => file.name)).toHaveLength(7);
+		expect(reactFiles.map((file) => file.name)).toHaveLength(9);
 		for (const file of reactFiles) {
 			expect(importsOf(file.source), file.name).toContain(INSTALLED_BARREL);
 			expect(file.source, file.name).not.toMatch(/\b(defineInput|defineStatic|useFormField)\b/);

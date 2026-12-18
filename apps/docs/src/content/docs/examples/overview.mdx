@@ -48,15 +48,17 @@ A server-driven form also writes issue paths with `formatIssuePath`, so its line
 - React: `pnpm add @schema-engine/forms @schema-engine/forms-react @schema-engine/layout @schema-engine/registry @schema-engine/actions react react-dom zod`
 - Radiant: `pnpm add @schema-engine/forms @schema-engine/forms-radiant @schema-engine/layout @schema-engine/registry @schema-engine/actions @ecopages/radiant-ui @ecopages/radiant @ecopages/jsx @ecopages/signals zod`
 
-| Example                                                        | Shows                                                                                                            |
-| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| [Contact form](/docs/examples/contact-form)                    | Rules with messages, a field shown only for a support request, a JSON submit and a 422 on its field              |
-| [Registration wizard](/docs/examples/registration-wizard)      | Two steps, Next that validates the step it leaves, and a taken email that sends the visitor back                 |
-| [Branching survey](/docs/examples/branching-survey)            | A step skipped unless the answer was poor, validated on Next and left out of what is sent                        |
-| [Submit, notify and reset](/docs/examples/submit-notify-reset) | Actions in the config: send, tell the visitor, clear the form, and report a failure                              |
-| [Derived content](/docs/examples/derived-content)              | A pension quote whose insured sum is worked out by two derivations, one reading the other, and read by an action |
-| [A server-driven form](/docs/examples/server-driven-form)      | A form config fetched from an endpoint and checked, the engine fetch with a CSRF header, and a 422 on its field  |
-| [Save a form as it is filled](/docs/examples/live-save)        | Radiant only: a draft while typing, each field on commit and progress on Next, each with a live log              |
+| Example                                                                    | Shows                                                                                                                                                        |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [Contact form](/docs/examples/contact-form)                                | Rules with messages, a field shown only for a support request, a JSON submit and a 422 on its field                                                          |
+| [Registration wizard](/docs/examples/registration-wizard)                  | Two steps, Next that validates the step it leaves, and a taken email that sends the visitor back                                                             |
+| [Branching survey](/docs/examples/branching-survey)                        | A step skipped unless the answer was poor, validated on Next and left out of what is sent                                                                    |
+| [Submit, notify and reset](/docs/examples/submit-notify-reset)             | Actions in the config: send, tell the visitor, clear the form, and report a failure                                                                          |
+| [Derived content](/docs/examples/derived-content)                          | A pension quote whose insured sum is worked out by two derivations, one reading the other, and read by an action                                             |
+| [A choice that depends on another field](/docs/examples/breed-by-animal)   | A breed select whose options are the breeds of the animal chosen above it, looked up in a table and then asked of a server                                   |
+| [A profile with lists from a server](/docs/examples/profession-by-country) | A profession select and a multiple language select with options from a server, a list that refreshes and a saved value restored while its list is on its way |
+| [A server-driven form](/docs/examples/server-driven-form)                  | A form config fetched from an endpoint and checked, the engine fetch with a CSRF header, and a 422 on its field                                              |
+| [Save a form as it is filled](/docs/examples/live-save)                    | Radiant only: a draft while typing, each field on commit and progress on Next, each with a live log                                                          |
 
 ### Layout
 
