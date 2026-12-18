@@ -447,6 +447,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 				isValid: snapshot.isValid,
 				errors: snapshot.errors,
 				touched: snapshot.touched,
+				dirty: snapshot.dirty,
 				submitCount: submission.submitCount,
 			},
 			step: {

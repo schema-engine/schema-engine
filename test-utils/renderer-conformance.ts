@@ -1750,6 +1750,7 @@ export function rendererConformance(
 				await expect.poll(() => lastActionContext()?.formData.note).toBe('hi');
 				expect(lastActionContext()?.isValid).toBe(false);
 				expect(lastActionContext()?.metadata.userInteractions).toBeGreaterThan(0);
+				expect(lastActionContext()?.dirty).toEqual({ note: true });
 			});
 			test('a field hidden by a constraint does not make checkValidity fail', async () => {
 				const { host } = await setup({

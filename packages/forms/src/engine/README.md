@@ -138,9 +138,12 @@ result. `ValuesOf` types a list as an array of any length. Its `~standard.jsonSc
 
 ## Action context form state
 
-`FormActionContextFormState` no longer accepts `touchedFields` or `isSubmitted`. Pass
-`fetch` (the engine's), `isValid`, `touched` and `submitCount`, all required, key `errors` and `touched` by dotted path
-(`{ 'address.street': … }`). The container's snapshot already has them flat.
+`FormActionContextFormState` no longer accepts `touchedFields` or `isSubmitted`. It has `isValid`, `errors`,
+`touched` and `submitCount`, all required, and `dirty`, which is optional: absent means no field is dirty. `errors`,
+`touched` and `dirty` are keyed by dotted path (`{ 'address.street': … }`), and the container's snapshot already has
+them flat. `buildFormActionContext` takes the engine's `fetch` as an option beside the form state, not inside it.
+`touched` feeds only `metadata.userInteractions` and is not on the context an action receives; `dirty` is, as
+`context.dirty`: the paths whose value differs from the defaults, whoever wrote it.
 
 The form state carries `isValid`, the container's `snapshot.isValid`: true when no error is recorded for a
 path that takes part, in every renderer, and the context passes it on as it is. A renderer without a container

@@ -174,7 +174,7 @@ export const draft = {
 
 A trigger item is a trigger name, or an object `{ "trigger": "form_change", ...options }` for a trigger that takes options. A name is shorthand for the object without options, and the parsed form holds objects only. The `draft` entry above saves the rows of `contacts` 500 ms after they stop changing, and at least every 5 s while they keep changing. A trigger listed twice in one entry is a validation issue: give each trigger one item. `form_change`, `field_focus` and `field_commit` take `debounce`: a delay in milliseconds, or `{ wait, maxWait }`, as in `{ "trigger": "form_change", "debounce": 300 }`. The run waits for quiet in its own trigger, with only the newest run surviving, and runs with the context of the last event: `form_change` waits until the values stop changing, and `field_focus` and `field_commit` wait until that field's focuses or commits stop, so each field has its own wait and a commit of another field never restarts it. The runtime starts a pending debounced run when the user moves on, before `step_leave`, before `form_submit_start` and when the form unmounts, and drops it on a reset. It does not wait for the run, so a slow save never blocks Next or the submit; the entry's lane keeps the order of the saves. Its result reaches `onActionResults` under the trigger that armed it (`form_change`, `field_focus` or `field_commit`), and a debounced item cannot be in a group. A form trigger takes only the options its schema lists: an option it does not take, such as `debounce` on `form_submit`, is a validation issue at that option (`actions[0] (draft).triggers[1].debounce`). The JSON Schema export lists each item as a trigger name or an object with the options of that trigger.
 
-`fields` limits `form_change`, `field_focus` and `field_commit` to some fields: dotted paths, keyed as errors and touched are, with `*` for a row index (`contacts.*.email`). A path matches when it and the pattern agree, segment by segment, over the shorter of the two: `contacts` covers every field of every row, and `contacts.*.email` matches `contacts.2.email` and also `contacts` and `contacts.2`, which hold that field, so a row added or removed, or a composite committed whole, reaches the entry (`address.city` likewise matches a commit of `address`). `form_change` matches by its `changed` paths: it answers when any of them matches. `validity` takes `'any'` (the default), `'valid'` or `'invalid'` on `field_commit`: with `'valid'` the entry runs only when the committed value passes the field's rules, with `'invalid'` only when it fails them, after a rule still pending at the commit has settled. `fields` is applied before any timer starts, so an edit outside `fields` neither resets a `debounce` nor replaces the run of a matching edit. `validity` is applied after a newer commit superseded the entry's armed run, so with `debounce` a commit that is not valid still ends the wait armed by the earlier value instead of letting it save a value the field no longer holds. An entry that has several items checks each against its own options.
+`fields` limits `form_change`, `field_focus` and `field_commit` to some fields: dotted paths, keyed as errors and dirty are, with `*` for a row index (`contacts.*.email`). A path matches when it and the pattern agree, segment by segment, over the shorter of the two: `contacts` covers every field of every row, and `contacts.*.email` matches `contacts.2.email` and also `contacts` and `contacts.2`, which hold that field, so a row added or removed, or a composite committed whole, reaches the entry (`address.city` likewise matches a commit of `address`). `form_change` matches by its `changed` paths: it answers when any of them matches. `validity` takes `'any'` (the default), `'valid'` or `'invalid'` on `field_commit`: with `'valid'` the entry runs only when the committed value passes the field's rules, with `'invalid'` only when it fails them, after a rule still pending at the commit has settled. `fields` is applied before any timer starts, so an edit outside `fields` neither resets a `debounce` nor replaces the run of a matching edit. `validity` is applied after a newer commit superseded the entry's armed run, so with `debounce` a commit that is not valid still ends the wait armed by the earlier value instead of letting it save a value the field no longer holds. An entry that has several items checks each against its own options.
 
 ## Step Actions
 
@@ -247,6 +247,8 @@ The handler receives the forms base context enriched with `config` and `trigger`
 ## The forms context
 
 `context.form`, `context.isValid`, `context.formData` and `context.errors` exist only on the forms context. A handler of a different domain does not have them. Form action handlers receive `formData`, `errors`, form state and controller methods in addition to the action `config` and `trigger`. `errors` is keyed by dotted field path in both renderers, so a handler reads `context.errors['address.street']`.
+
+`context.dirty` is keyed the same way: `true` at each field whose value differs from the form's defaults, so a `form_change` handler reads `context.dirty?.['address.street']` (the runtime always sets it; only a hand-built context may leave it out) to tell a field that holds something other than its default from one that still holds it. It says what differs now, not who wrote it. A value an action wrote with `context.form.setValue` is dirty like one the user typed, a field put back to its default is not dirty again, and `context.form.reset()` clears every mark. The map is the one current when the trigger was dispatched, so a write an action makes itself shows from the next trigger on. On `form_submit_start` and `form_submit`, `context.formData` holds the values being submitted while `context.dirty` is the live form state, so a `setValue` of an earlier action shows in `dirty` and not in `formData`. An array's own mark means its row count changed, and its rows are compared by index, so appending a row does not make the existing rows dirty.
 
 ## Stop on failure
 
@@ -476,6 +478,49 @@ export const reportAbandoned = {
 
 The results of a `form_unmount` entry never reach `onActionResults`, since the form is gone. React's StrictMode and a DOM move of a Radiant form also unmount, so the receiving end must read the report as "may have been left", and not as the form being gone for good. A closed or reloaded page is no unmount of the form: listen to `pagehide` for that.
 
+### Send only the fields that changed
+
+`context.dirty` lists the fields whose value differs from the form's defaults. This entry sends that set on `form_change` and on `form_reset`, as a replacement: the endpoint stores exactly what it receives as the form's difference from the defaults, and drops what an earlier request stored. A field put back to its default leaves the set, and a reset empties it, so both arrive as a smaller set, an empty one included. An endpoint that merged the request into what it holds would keep the value the user took back:
+
+```ts title="save-changes.ts"
+import * as z from 'zod/mini';
+import { defineAction, type ActionConfigBase } from '@schema-engine/actions';
+import type { BuilderActionBaseContext, FormActionTrigger } from '@schema-engine/forms';
+
+const defineFormAction = defineAction<BuilderActionBaseContext, FormActionTrigger>();
+
+interface SaveChangesConfig extends ActionConfigBase<'save_changes'> {
+	endpoint: string;
+}
+
+export const saveChangesAction = defineFormAction<SaveChangesConfig>({
+	$type: 'save_changes',
+	schema: z.object({ endpoint: z.string() }),
+	metadata: { name: 'Save what changed', defaultTriggers: ['form_change', 'form_reset'] },
+	execute: async ({ config, dirty, form, fetch, signal }) => {
+		const marked = Object.keys(dirty ?? {});
+		const paths = marked.filter((path) => !marked.some((other) => path.startsWith(`${other}.`)));
+		const changes = Object.fromEntries(paths.map((path) => [path, form.getValue(path) ?? null]));
+		const response = await fetch(config.endpoint, {
+			method: 'PUT',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify(changes),
+			signal,
+		});
+		return response.ok ? { success: true } : { success: false, error: `The save returned ${response.status}.` };
+	},
+});
+
+export const saveChanges = {
+	id: 'save-changes',
+	$type: 'save_changes',
+	endpoint: '/api/profile/changes',
+	triggers: [{ trigger: 'form_change', debounce: 300 }, 'form_reset'],
+} as const;
+```
+
+An array marks itself when its row count changes, next to the fields that differ in its rows (`contacts` and `contacts.2.email` after a row was added), so the action keeps only the outermost mark of each branch: it sends the whole `contacts` list once, and a leaf such as `contacts.0.email` alone when only that value changed. A cleared value arrives as `null`, because JSON drops a key whose value is `undefined` and the endpoint could not tell a cleared field from one that is not in the set. `dirty` says what differs from the defaults now, not who wrote it, so a value another action wrote with `setValue` is sent too.
+
 ### Put them in a form
 
 The engine registers the actions and the form lists the entries. The summary view is an argument, so the app passes the one that writes into its own markup:
@@ -485,12 +530,20 @@ import { engine as base } from './actions-engine';
 import { clearDraft, clearDraftAction } from './clear-draft';
 import { errorSummaryAction, summaryEntries, type ErrorSummaryView } from './error-summary';
 import { reportAbandoned, reportAbandonedAction } from './report-abandoned';
+import { saveChanges, saveChangesAction } from './save-changes';
 import { saveEmail, saveFieldAction } from './save-field';
 import { trackFieldAction, trackFields } from './track-field';
 
 export function createSignup(view: ErrorSummaryView) {
 	const engine = base.extend({
-		actions: [saveFieldAction, trackFieldAction, errorSummaryAction(view), clearDraftAction, reportAbandonedAction],
+		actions: [
+			saveFieldAction,
+			saveChangesAction,
+			trackFieldAction,
+			errorSummaryAction(view),
+			clearDraftAction,
+			reportAbandonedAction,
+		],
 	});
 	const signup = engine.defineForm({
 		id: 'signup',
@@ -508,7 +561,7 @@ export function createSignup(view: ErrorSummaryView) {
 				elements: [{ $type: 'input', id: 'name', name: 'name', label: 'Name', rules: [{ $type: 'required' }] }],
 			},
 		],
-		actions: [saveEmail, trackFields, ...summaryEntries, clearDraft, reportAbandoned],
+		actions: [saveEmail, saveChanges, trackFields, ...summaryEntries, clearDraft, reportAbandoned],
 	});
 	return { engine, signup };
 }

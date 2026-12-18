@@ -62,6 +62,21 @@ describe('buildFormActionContext', () => {
 		expect(context.metadata.userInteractions).toBe(4);
 	});
 
+	test('hands the dirty map of the form state it is given to the context as it is', () => {
+		const dirty = { 'address.street': true, 'contacts.0.email': true } as const;
+		const context = buildFormActionContext({
+			config: { id: 'contact' },
+			values: {},
+			formState: { isValid: true, errors: {}, touched: {}, dirty, submitCount: 0 },
+			step: { id: 'main', position: 0, total: 1, startedAt: 1_900 },
+			mountedAt: 1_900,
+			form,
+			fetch,
+		});
+
+		expect(context.dirty).toBe(dirty);
+	});
+
 	test('reports the isValid of the form state it is given, never one recomputed from the errors', () => {
 		const input = {
 			config: { id: 'contact' },

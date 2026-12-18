@@ -1,6 +1,8 @@
 import type { Meta, StoryObj } from '@ecopages/storybook-radiant-vite';
 import { ActionTriggersDemo } from './action-triggers.demo.js';
 import { realtimeDashboardPlay } from './action-triggers.play.js';
+import { DirtyPathsDemo } from './action-dirty.demo.js';
+import { dirtyPathsPlay } from './action-dirty.play.js';
 
 const meta = {
 	title: 'Capabilities/Actions',
@@ -16,4 +18,9 @@ type Story = StoryObj<typeof meta>;
 
 export const RealtimeDashboard: Story = {
 	play: realtimeDashboardPlay,
+};
+
+export const DirtyPaths: Story = {
+	render: DirtyPathsDemo,
+	play: dirtyPathsPlay,
 };

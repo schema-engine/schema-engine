@@ -1,0 +1,35 @@
+import { expect, waitFor } from 'storybook/test';
+import type { StoryContext } from 'storybook/internal/types';
+import { whenInteractive } from '@/stories/shared/storybook-ssr.js';
+import { queryDeep } from '@/stories/shared/dom-utils.js';
+import { clickNamedButton, getFieldControl, playFieldFocusAndType } from '@/stories/shared/play.js';
+
+async function expectDirtyPaths(root: ParentNode, paths: string): Promise<void> {
+	await waitFor(async () => {
+		await expect(queryDeep(root, '[data-testid="dirty-paths"]')?.textContent).toBe(paths);
+	});
+}
+
+export const dirtyPathsPlay = whenInteractive(async ({ canvasElement, step }: StoryContext) => {
+	await step('A changed field is listed', async () => {
+		await waitFor(() => expect(queryDeep(canvasElement, 'rui-form')).toBeTruthy());
+		await waitFor(() => getFieldControl(canvasElement, /^name/i));
+		await playFieldFocusAndType(canvasElement, /^name/i, 'Ada Lovelace');
+		await expectDirtyPaths(canvasElement, 'name');
+	});
+
+	await step('Another changed field is listed beside it', async () => {
+		await playFieldFocusAndType(canvasElement, /^nickname/i, 'Countess');
+		await expectDirtyPaths(canvasElement, 'name, nickname');
+	});
+
+	await step('Putting a value back to its default drops it from the list', async () => {
+		await playFieldFocusAndType(canvasElement, /^name/i, 'Ada');
+		await expectDirtyPaths(canvasElement, 'nickname');
+	});
+
+	await step('A reset empties the list', async () => {
+		await clickNamedButton(canvasElement, /Reset form/i);
+		await expectDirtyPaths(canvasElement, 'none');
+	});
+});
