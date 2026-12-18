@@ -7,7 +7,7 @@ import { RuiBadge } from '@ecopages/radiant-ui/badge';
 import { RuiButton } from '@ecopages/radiant-ui/button';
 import { formInstanceContext, type FormInstanceContextValue } from '../../contexts/form-instance-context.js';
 import { deriveFormSteps, deriveNavigation, type FormMeta } from '../../lib/instance-view.js';
-import { isSubmissionBusy } from '@schema-engine/forms';
+import { isSubmissionBusy, type DerivedResult, type FormRuntime } from '@schema-engine/forms';
 import type { ViewNavigation, ViewStep } from '@schema-engine/forms/recipes';
 import type { FormStateSnapshot } from '@schema-engine/forms/state-container';
 
@@ -180,6 +180,36 @@ function DebuggerFormState({
 	);
 }
 
+/** What the debugger says of a derived result: its status and reason, and each issue's type and path, never a value. */
+function describeDerived(result: DerivedResult | undefined): string {
+	if (!result) return 'unknown';
+	const status = result.status === 'idle' ? `idle (${result.reason})` : result.status;
+	const issues = 'issues' in result ? result.issues : [];
+	return [
+		status,
+		...issues.map(({ type, params }) => {
+			const path = params?.path;
+			return typeof path === 'string' && path !== '' ? `${type} at ${path}` : type;
+		}),
+	].join(', ');
+}
+
+function DebuggerDerived({ runtime }: { runtime: FormRuntime }) {
+	return (
+		<section>
+			<p class="se-form-debugger__section-title">Derived</p>
+			<div class="se-form-debugger__details" data-testid="form-debugger-derived">
+				{(runtime.config.derivations ?? []).map(({ id }) => (
+					<div class="se-form-debugger__row">
+						<span class="se-form-debugger__detail-label">{id}</span>
+						<code class="se-form-debugger__detail-value">{describeDerived(runtime.getDerived(id))}</code>
+					</div>
+				))}
+			</div>
+		</section>
+	);
+}
+
 function DebuggerNav({
 	steps,
 	currentStep,
@@ -232,6 +262,7 @@ export interface FormDebuggerProps {
 	defaultOpen?: boolean;
 	showStepDetails?: boolean;
 	showFormState?: boolean;
+	showDerived?: boolean;
 }
 
 /** Opt-in floating inspector for values, errors, and multi-step progress. */
@@ -242,6 +273,8 @@ export class FormDebuggerElement extends RadiantElement {
 	@prop({ type: Boolean, defaultValue: false }) defaultOpen = false;
 	@prop({ type: Boolean, defaultValue: true }) showStepDetails = true;
 	@prop({ type: Boolean, defaultValue: true }) showFormState = true;
+	/** Shows the derived results section, for a form that lists `derivations`. */
+	@prop({ type: Boolean, defaultValue: true }) showDerived = true;
 
 	@state protected open = false;
 
@@ -250,6 +283,7 @@ export class FormDebuggerElement extends RadiantElement {
 	private readonly wizard = this.form.wizard;
 	private readonly submission = this.form.submission;
 	private stopWatching: Array<() => void> = [];
+	private runtime: FormRuntime | undefined;
 
 	@contextSelector({
 		context: formInstanceContext,
@@ -264,6 +298,10 @@ export class FormDebuggerElement extends RadiantElement {
 			this.formState.subscribe(update),
 			this.wizard.subscribe(update),
 			this.submission.subscribe(update),
+			this.form.watchRuntime((runtime) => {
+				this.runtime = runtime;
+				update();
+			}),
 		];
 	}
 
@@ -324,6 +362,9 @@ export class FormDebuggerElement extends RadiantElement {
 						{isMultiStep ? (
 							<DebuggerSteps steps={steps} currentStep={currentStep} showDetails={this.showStepDetails} />
 						) : null}
+						{this.showDerived && this.runtime?.config.derivations?.length ? (
+							<DebuggerDerived runtime={this.runtime} />
+						) : null}
 						{this.showFormState ? (
 							<DebuggerFormState
 								formState={formState}
@@ -354,6 +395,7 @@ export function FormDebugger(props: FormDebuggerProps = {}) {
 			defaultOpen={props.defaultOpen}
 			showStepDetails={props.showStepDetails}
 			showFormState={props.showFormState}
+			showDerived={props.showDerived}
 		/>
 	);
 }

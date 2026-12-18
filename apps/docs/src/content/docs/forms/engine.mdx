@@ -61,15 +61,16 @@ To make a repeated `$type` an error instead, pass `duplicates: 'error'`: `create
 
 ### What the engine registers
 
-`createFormEngine` builds one read-only registry per kind, from the lists you pass, and the engine exposes them as `engine.elements`, `engine.recipes`, `engine.actions` and `engine.validations`. Each has `get($type)`, `has($type)`, `all()`, `keys()`, `size` and `kind`, and `all()` and `keys()` return frozen arrays. `engine.actions` goes straight to `new ActionDispatcher(engine.actions)`.
+`createFormEngine` builds one read-only registry per kind, from the lists you pass, and the engine exposes them as `engine.elements`, `engine.recipes`, `engine.actions`, `engine.derivations` and `engine.validations`. Each has `get($type)`, `has($type)`, `all()`, `keys()`, `size` and `kind`, and `all()` and `keys()` return frozen arrays. `engine.actions` goes straight to `new ActionDispatcher(engine.actions)`.
 
-| You pass                        | Registry label | Registration                               | Metadata entry id |
-| ------------------------------- | -------------- | ------------------------------------------ | ----------------- |
-| `elements`                      | `Element`      | `defineInput`, `defineStatic`              | `element:<$type>` |
-| `recipes`                       | `Recipe`       | `defineRecipe` bound to a spec             | `recipe:<$type>`  |
-| `actions`                       | `Action`       | An action registration with an `execute`   | `action:<$type>`  |
-| `layout: { appearance: [...] }` | `Axis`         | `defineAxis`                               | `axis:<$type>`    |
-| `validations`                   | `Validation`   | A validation registration with a `handler` | none              |
+| You pass                        | Registry label | Registration                               | Metadata entry id    |
+| ------------------------------- | -------------- | ------------------------------------------ | -------------------- |
+| `elements`                      | `Element`      | `defineInput`, `defineStatic`              | `element:<$type>`    |
+| `recipes`                       | `Recipe`       | `defineRecipe` bound to a spec             | `recipe:<$type>`     |
+| `actions`                       | `Action`       | An action registration with an `execute`   | `action:<$type>`     |
+| `derivations`                   | `Derivation`   | `defineDerivation`                         | `derivation:<$type>` |
+| `layout: { appearance: [...] }` | `Axis`         | `defineAxis`                               | `axis:<$type>`       |
+| `validations`                   | `Validation`   | A validation registration with a `handler` | none                 |
 
 Parse the actions of a form with `engine.validateForm` (or `defineForm`), which checks each trigger item against the options its form trigger takes. `parseActions` over `engine.actions` alone does not know the form triggers, so it takes any trigger name and no option: it refuses an `auto_save` entry, whose default `form_change` item carries a `debounce`.
 
