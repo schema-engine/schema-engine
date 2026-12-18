@@ -2,7 +2,7 @@ import * as React from 'react';
 import { Check, X } from 'lucide-react';
 import { Text } from 'react-aria-components';
 import { FieldGroup } from '@/components/ui/schema-engine/components/field';
-import { combineHandlers, fieldText, useFormField } from '@schema-engine/forms-react/hooks';
+import { combineHandlers, useFormField } from '@schema-engine/forms-react/hooks';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { SelectFieldProps, SelectOption } from '@/components/schema-engine/forms/inputs/form-select.types';
 
@@ -31,19 +31,20 @@ export function FormSelect({
 	const [open, setOpen] = React.useState(false);
 	const selectingRef = React.useRef(false);
 
-	const selectedValues = isMultiple ? (Array.isArray(value) ? value : []).map(String) : [];
-	const selectedOptions = config.options.filter((option) => selectedValues.includes(optionKey(option)));
-	const selectValue = fieldText(value);
+	const isOption = (item: unknown) => config.options.some((option) => option.value === item);
+	const held: Array<string | number> = isMultiple && Array.isArray(value) ? value.filter(isOption) : [];
+	const selectedOptions = config.options.filter((option) => held.includes(option.value));
+	const selectValue = isOption(value) ? String(value) : '';
 	const labelId = `${config.id}-label`;
-	const selectedLabel = config.options.find((option) => optionKey(option) === selectValue)?.label;
+	const selectedLabel = config.options.find((option) => option.value === value)?.label;
 
-	const commitMultiple = (next: string[]) => {
-		combineHandlers(onChange, propsOnChange)(next.map((key) => optionValueOf(config.options, key)));
+	const commitMultiple = (next: Array<string | number>) => {
+		combineHandlers(onChange, propsOnChange)(next);
 	};
 
-	const toggleValue = (nextValue: string) => {
-		const exists = selectedValues.includes(nextValue);
-		commitMultiple(exists ? selectedValues.filter((item) => item !== nextValue) : [...selectedValues, nextValue]);
+	const toggleValue = (key: string) => {
+		const nextValue = optionValueOf(config.options, key);
+		commitMultiple(held.includes(nextValue) ? held.filter((item) => item !== nextValue) : [...held, nextValue]);
 	};
 
 	return (
@@ -113,9 +114,7 @@ export function FormSelect({
 											onClick={(event) => {
 												event.preventDefault();
 												event.stopPropagation();
-												commitMultiple(
-													selectedValues.filter((item) => item !== optionKey(option)),
-												);
+												commitMultiple(held.filter((item) => item !== option.value));
 											}}
 										>
 											<X className="size-3" />
@@ -135,7 +134,7 @@ export function FormSelect({
 				<SelectContent>
 					{config.options.map((option) => {
 						const key = optionKey(option);
-						const isSelected = selectedValues.includes(key);
+						const isSelected = held.includes(option.value);
 						const text = (
 							<span className="grid">
 								<Text slot="label">{option.label}</Text>

@@ -31,8 +31,11 @@ export function FormCheckboxGroup({
 	/** Spread, not named: Base UI's checkbox takes `readOnly`, Radix's has none and relies on the field ignoring the write. */
 	const readOnlyProps = { readOnly: fieldProps.readOnly, 'aria-readonly': fieldProps['aria-readonly'] };
 
+	/** Writes only what the list holds: a value a new list dropped has no checkbox to clear it with. */
+	/** Writes only what the list holds: a value a new list dropped has no checkbox to clear it with. */
 	const handleChange = (itemValue: string | number, checked: boolean) => {
-		const newValues = checked ? [...selectedValues, itemValue] : selectedValues.filter((v) => v !== itemValue);
+		const held = selectedValues.filter((v) => config.options.some((option) => option.value === v));
+		const newValues = checked ? [...held, itemValue] : held.filter((v) => v !== itemValue);
 		combineHandlers(onChange, propsOnChange)(newValues);
 	};
 

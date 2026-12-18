@@ -34,7 +34,7 @@ export function FormCombobox({
 	const isMultiple = Boolean(config.multiple);
 	const values = isMultiple ? (Array.isArray(value) ? value : []) : value == null || value === '' ? [] : [value];
 	const selected = values
-		.map((item) => config.options.find((option) => String(option.value) === String(item)))
+		.map((item) => config.options.find((option) => option.value === item))
 		.filter((item): item is ComboboxOption => item !== undefined);
 	const anchor = useComboboxAnchor();
 	const fieldLabelId = `${config.id}-label`;

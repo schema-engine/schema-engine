@@ -36,7 +36,7 @@ export function FormCombobox({
 		});
 	const isMultiple = Boolean(config.multiple);
 	const values = isMultiple ? (Array.isArray(value) ? value : []) : value == null || value === '' ? [] : [value];
-	const selectedKeys = values.map(String);
+	const selectedKeys = values.filter((item) => config.options.some((option) => option.value === item)).map(String);
 	const anchor = useComboboxAnchor();
 
 	const handleChange = (next: React.Key | null | React.Key[]) => {
