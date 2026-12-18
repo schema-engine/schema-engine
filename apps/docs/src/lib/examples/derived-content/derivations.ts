@@ -40,8 +40,9 @@ export const insuredSum = defineDerivation({
 });
 
 /**
- * The monthly pension a server works out for an age and a salary. It answers with a promise, so the engine holds it as
- * `pending` while the request is on its way and keeps the answer for the inputs it was asked.
+ * The monthly pension a server works out for an age and a salary, and the capital it expects to have built up at five
+ * points on the way. It answers with a promise, so the engine holds it as `pending` while the request is on its way and
+ * keeps the answer for the inputs it was asked.
  *
  * @remarks
  * `fetch` is the engine's, inside its origin policy: it rejects for an origin `derivationOrigins` does not list, and
@@ -54,7 +55,10 @@ export const pensionProjection = defineDerivation({
 	metadata: { name: 'Pension projection', description: 'The monthly pension a server works out' },
 	schema: z.strictObject({ url: z.string() }),
 	input: z.strictObject({ age: wholeNumber, salary: wholeNumber }),
-	output: z.strictObject({ monthlyPension: z.number() }),
+	output: z.strictObject({
+		monthlyPension: z.number(),
+		series: z.array(z.strictObject({ year: z.number(), capital: z.number() })),
+	}),
 	async: true,
 	derive: async ({ inputs, config, fetch, signal }) => {
 		const response = await fetch(config.url, {

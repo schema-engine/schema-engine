@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { createFormRuntime } from '@schema-engine/forms';
+import { createFormRuntime, resolveBoundProps } from '@schema-engine/forms';
 import { runDerivation } from '@schema-engine/forms/testing';
 import { quote } from './config';
 import { insuredSum, pensionProjection, yearsLeft } from './derivations';
 import { engine as reactEngine } from './derived-content.react';
 import { engine as radiantEngine } from './derived-content.radiant';
-import { PROJECTION_ORIGIN, projectionServer } from './projection-server.helper';
+import { PROJECTION_ORIGIN, projectionAnswer, projectionServer } from './projection-server.helper';
 import { quotes, type Quote } from './quote';
 
 const host = { focus: vi.fn(), sync: vi.fn() };
@@ -16,7 +16,7 @@ describe.each([
 ])('the pension quote in the %s engine', (_renderer, engine) => {
 	const config = engine.validateForm(quote);
 
-	test('is a valid form that lists its three derivations', () => {
+	test('is a valid form whose three derivations are each read by an element or another derivation', () => {
 		expect(config.derivations?.map(({ id }) => id)).toEqual(['years-left', 'insured-sum', 'projection']);
 	});
 
@@ -47,6 +47,57 @@ describe.each([
 		runtime.container.setValue('salary', '30000');
 		await vi.waitFor(() => expect(seen.at(-1)).toEqual({ insured: 150_000 }));
 		quotes.removeEventListener('quote', record);
+	});
+});
+
+describe.each([
+	['React', reactEngine],
+	['Radiant', radiantEngine],
+])('the elements bound to a result in the %s engine', (_renderer, engine) => {
+	const config = engine.validateForm(quote);
+	const [, , insured, monthly, chart] = config.steps[0]!.elements as unknown as Array<Record<string, unknown>>;
+
+	test('show nothing wrong until the results have an answer', () => {
+		const runtime = createFormRuntime({ engine, config, host });
+		const props = (element: Record<string, unknown>) => resolveBoundProps(engine, element, runtime.getDerived);
+		expect(props(insured!)).toMatchObject({ value: undefined, derived: { value: { status: 'idle' } } });
+		expect(props(chart!)).toMatchObject({ data: undefined, derived: { data: { status: 'idle' } } });
+	});
+
+	test('take the insured sum as soon as it is worked out, and a member of the projection by its path', async () => {
+		vi.useFakeTimers();
+		projectionServer.latency = 200;
+		projectionServer.outcome = 'ok';
+		const runtime = createFormRuntime({ engine, config, host });
+		const stop = runtime.mount();
+		const props = (element: Record<string, unknown>) => resolveBoundProps(engine, element, runtime.getDerived);
+		fillIn(runtime, '45', '40000');
+		expect(props(insured!)).toMatchObject({ value: 400_000, derived: { value: { status: 'ready' } } });
+		expect(props(monthly!)).toMatchObject({ derived: { value: { status: 'pending' } } });
+		await vi.advanceTimersByTimeAsync(600);
+		const answer = projectionAnswer({ age: 45, salary: 40000 });
+		expect(props(monthly!)).toMatchObject({
+			value: answer.monthlyPension,
+			derived: { value: { status: 'ready' } },
+		});
+		expect(props(chart!)).toMatchObject({ data: answer.series, derived: { data: { status: 'ready' } } });
+		stop();
+		vi.useRealTimers();
+	});
+
+	test('are errors for the failed projection, and say so without a value', async () => {
+		vi.useFakeTimers();
+		projectionServer.outcome = 'server-error';
+		const runtime = createFormRuntime({ engine, config, host });
+		const stop = runtime.mount();
+		fillIn(runtime, '45', '40000');
+		await vi.advanceTimersByTimeAsync(600);
+		expect(resolveBoundProps(engine, chart!, runtime.getDerived)).toMatchObject({
+			derived: { data: { status: 'error', issues: [{ type: 'derivationFailed' }] } },
+		});
+		stop();
+		projectionServer.outcome = 'ok';
+		vi.useRealTimers();
 	});
 });
 
@@ -123,7 +174,10 @@ describe.each([
 		listener.mockClear();
 		await vi.advanceTimersByTimeAsync(200);
 		expect(listener).toHaveBeenCalled();
-		expect(runtime.getDerived('projection')).toEqual({ status: 'ready', value: { monthlyPension: 1667 } });
+		expect(runtime.getDerived('projection')).toEqual({
+			status: 'ready',
+			value: projectionAnswer({ age: 45, salary: 40000 }),
+		});
 		stop();
 	});
 
@@ -134,9 +188,15 @@ describe.each([
 		runtime.container.setValue('salary', '50000');
 		runtime.getDerived('projection');
 		await vi.advanceTimersByTimeAsync(300);
-		expect(runtime.getDerived('projection')).toEqual({ status: 'pending', value: { monthlyPension: 1667 } });
+		expect(runtime.getDerived('projection')).toEqual({
+			status: 'pending',
+			value: projectionAnswer({ age: 45, salary: 40000 }),
+		});
 		await vi.advanceTimersByTimeAsync(200);
-		expect(runtime.getDerived('projection')).toEqual({ status: 'ready', value: { monthlyPension: 2083 } });
+		expect(runtime.getDerived('projection')).toEqual({
+			status: 'ready',
+			value: projectionAnswer({ age: 45, salary: 50000 }),
+		});
 		stop();
 	});
 
@@ -150,9 +210,15 @@ describe.each([
 		runtime.getDerived('projection');
 		await vi.advanceTimersByTimeAsync(400);
 		expect(projectionServer.requests.map(({ aborted }) => aborted)).toEqual([true, false]);
-		expect(runtime.getDerived('projection')).toEqual({ status: 'ready', value: { monthlyPension: 2083 } });
+		expect(runtime.getDerived('projection')).toEqual({
+			status: 'ready',
+			value: projectionAnswer({ age: 45, salary: 50000 }),
+		});
 		await vi.advanceTimersByTimeAsync(2000);
-		expect(runtime.getDerived('projection')).toEqual({ status: 'ready', value: { monthlyPension: 2083 } });
+		expect(runtime.getDerived('projection')).toEqual({
+			status: 'ready',
+			value: projectionAnswer({ age: 45, salary: 50000 }),
+		});
 		stop();
 	});
 
@@ -182,7 +248,10 @@ describe.each([
 		await vi.advanceTimersByTimeAsync(500);
 		expect(projectionServer.requests).toHaveLength(2);
 		runtime.container.setValue('salary', '40000');
-		expect(runtime.getDerived('projection')).toEqual({ status: 'ready', value: { monthlyPension: 1667 } });
+		expect(runtime.getDerived('projection')).toEqual({
+			status: 'ready',
+			value: projectionAnswer({ age: 45, salary: 40000 }),
+		});
 		await vi.advanceTimersByTimeAsync(1000);
 		expect(projectionServer.requests).toHaveLength(2);
 		stop();
@@ -212,14 +281,14 @@ describe.each([
 
 describe('the projection derivation', () => {
 	test('asks the server through the fetch it is given, with the inputs as the body', async () => {
-		const fetch = vi.fn(async () => new Response(JSON.stringify({ monthlyPension: 1667 })));
+		const fetch = vi.fn(async () => new Response(JSON.stringify(projectionAnswer({ age: 45, salary: 40000 }))));
 		const result = await runDerivation(pensionProjection, {
 			config: { url: `${PROJECTION_ORIGIN}/pension/projection` },
 			inputs: { age: '45', salary: '40000' },
 			fetch,
 			origins: [PROJECTION_ORIGIN],
 		});
-		expect(result).toEqual({ status: 'ready', value: { monthlyPension: 1667 } });
+		expect(result).toEqual({ status: 'ready', value: projectionAnswer({ age: 45, salary: 40000 }) });
 		expect(fetch).toHaveBeenCalledOnce();
 	});
 

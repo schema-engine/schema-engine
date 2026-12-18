@@ -4,12 +4,13 @@ import { createFormEngine } from '@schema-engine/forms';
 import { FormRenderer } from '@schema-engine/forms-react';
 import { quote } from './config';
 import { insuredSum, pensionProjection, yearsLeft } from './derivations';
+import { capitalChart, figure } from './bound-elements.react';
 import { PROJECTION_ORIGIN, projectionServer } from './projection-server.helper';
 import { quotes, reportQuote, type Quote } from './quote';
 import { schemaFormRegistrations } from '@/components/schema-engine/forms/registrations';
 
 export const engine = createFormEngine({
-	elements: schemaFormRegistrations,
+	elements: [...schemaFormRegistrations, capitalChart, figure],
 	derivations: [yearsLeft, insuredSum, pensionProjection],
 	actions: [reportQuote],
 	fetch: projectionServer.fetch,

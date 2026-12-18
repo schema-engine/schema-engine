@@ -5,6 +5,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { PensionQuote as ReactPensionQuote } from './derived-content.react';
 import { PensionQuote as RadiantPensionQuote } from './derived-content.radiant';
+import { projectionServer } from './projection-server.helper';
 import { quotes, type Quote } from './quote';
 
 let root: Root | undefined;
@@ -48,7 +49,8 @@ const radiant: Driver = {
 	},
 };
 
-const line = (host: HTMLElement) => host.querySelector('output')?.textContent?.trim() ?? '';
+const quoteLine = (host: HTMLElement) => [...host.querySelectorAll('output')].at(-1);
+const line = (host: HTMLElement) => quoteLine(host)?.textContent?.trim() ?? '';
 const announce = (insured: number | undefined) =>
 	quotes.dispatchEvent(new CustomEvent<Quote>('quote', { detail: { insured } }));
 
@@ -70,10 +72,57 @@ describe.each([
 		const host = await driver.mount();
 		announce(1);
 		await expect.poll(() => line(host)).toBe('You could be insured for 1.');
-		const output = host.querySelector('output')!;
+		const output = quoteLine(host)!;
 		driver.unmount(host);
 		announce(2);
 		await Promise.resolve();
 		expect(output.textContent).not.toContain('2');
+	});
+});
+
+const chart = (host: HTMLElement) => host.querySelector<HTMLElement>('figure[aria-label="Capital by year"]');
+const figures = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>('p[data-status]')];
+
+describe.each([
+	['React', react],
+	['Radiant', radiant],
+])('the elements bound to a result in the %s example', (_renderer, driver) => {
+	afterEach(() => {
+		projectionServer.latency = 200;
+		projectionServer.outcome = 'ok';
+	});
+
+	test('are idle until the form is filled in, then pending while the server answers, then ready', async () => {
+		projectionServer.latency = 600;
+		const host = await driver.mount();
+		await expect.poll(() => chart(host)?.dataset.status).toBe('idle');
+		expect(chart(host)?.textContent).toContain('The projection appears');
+		expect(figures(host).map((figure) => figure.dataset.status)).toEqual(['idle', 'idle']);
+
+		await userEvent.type(host.querySelector('input[name="age"]')!, '45');
+		await userEvent.type(host.querySelector('input[name="salary"]')!, '40000');
+
+		await expect.poll(() => figures(host)[0]?.textContent).toContain('400000');
+		await expect.poll(() => chart(host)?.dataset.status).toBe('pending');
+		expect(chart(host)?.getAttribute('aria-busy')).toBe('true');
+		expect(figures(host)[1]?.querySelector('output')?.getAttribute('aria-busy')).toBe('true');
+
+		await expect.poll(() => chart(host)?.dataset.status, { timeout: 5000 }).toBe('ready');
+		expect(chart(host)?.hasAttribute('aria-busy')).toBe(false);
+		expect(chart(host)?.querySelectorAll('li')).toHaveLength(5);
+		expect(figures(host)[1]?.textContent).toContain('1667');
+	});
+
+	test('are error when the server fails, and recover when the inputs change', async () => {
+		projectionServer.outcome = 'server-error';
+		const host = await driver.mount();
+		await userEvent.type(host.querySelector('input[name="age"]')!, '45');
+		await userEvent.type(host.querySelector('input[name="salary"]')!, '40000');
+		await expect.poll(() => chart(host)?.dataset.status, { timeout: 5000 }).toBe('error');
+		expect(figures(host)[1]?.dataset.status).toBe('error');
+
+		projectionServer.outcome = 'ok';
+		await userEvent.type(host.querySelector('input[name="salary"]')!, '0');
+		await expect.poll(() => chart(host)?.dataset.status, { timeout: 5000 }).toBe('ready');
 	});
 });
