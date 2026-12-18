@@ -100,7 +100,7 @@ graph TD
 | **[@schema-engine/layout](https://schema-engine.com/docs/layout/overview)**               | A grid with named placement and drawn areas, named appearance axes, and one compiled theme and stylesheet. It does not depend on forms.                       |
 | **[@schema-engine/forms](https://schema-engine.com/docs/forms/overview)**                 | The forms domain: elements, validation rules, constraints, steps, the form state and the submit lifecycle, with no renderer.                                  |
 | **[@schema-engine/forms-react](https://schema-engine.com/docs/forms-react/overview)**     | Renders a form with React. The form state hooks and primitives are for widgets you write, and ready-made fields are an optional shadcn registry.              |
-| **[@schema-engine/forms-radiant](https://schema-engine.com/docs/forms-radiant/overview)** | Renders a form with Radiant. The elements and the view recipes ship in the package.                                                                           |
+| **[@schema-engine/forms-radiant](https://schema-engine.com/docs/forms-radiant/overview)** | Renders a form with Radiant. The elements and the view recipes ship in the package, and the widgets can load on demand.                                       |
 
 ---
 
