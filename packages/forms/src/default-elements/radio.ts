@@ -7,7 +7,7 @@ import { ChoiceOptionSchema, ChoiceOptionsSchema, optionValue } from './option-v
 export const RadioOptionSchema = ChoiceOptionSchema;
 
 export const RadioFieldExtensionSchema = z.object({
-	options: ChoiceOptionsSchema.check(z.describe('Available options for the radio field')),
+	options: z._default(ChoiceOptionsSchema.check(z.describe('Available options for the radio field')), []),
 	autoFocus: z.optional(z.boolean()),
 	orientation: z.optional(z._default(z.enum(['horizontal', 'vertical']), 'vertical')),
 });
@@ -22,14 +22,16 @@ export type RadioFieldExtension = z.infer<typeof RadioFieldExtensionSchema>;
 export type RadioFieldConfig = z.infer<typeof RadioFieldConfigSchema>;
 
 /** The value a radio group writes: the value of the chosen option, as the option declares it ({@link optionValue}). */
-export const radioFieldValue = (config: Pick<RadioFieldConfig, 'options'>): z.ZodMiniType<string | number> =>
-	optionValue(config.options);
+export const radioFieldValue = (config: {
+	readonly options: RadioFieldConfig['options'] | undefined;
+}): z.ZodMiniType<string | number> => optionValue(config.options);
 
 /** The contract of the `radio` element: what every renderer of it agrees on. */
 export const RadioElementContract = defineInputContract({
 	$type: 'radio',
 	appearanceAxes: ['size'],
 	schema: RadioFieldConfigSchema,
+	bindable: ['options'],
 	value: radioFieldValue,
 	metadata: {
 		name: 'Radio Field',
