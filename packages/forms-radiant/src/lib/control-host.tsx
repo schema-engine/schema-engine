@@ -39,8 +39,9 @@ const sameControlValue = (a: unknown, b: unknown): boolean =>
  * stops those inner events and dispatches its own on itself after `value` holds the new value, which is what
  * `rui-field` reads. A write to `value` from code (a default, a reset, `setValue`) reaches the control and
  * dispatches nothing. Radiant UI's own ARIA target (`data-rui-aria-target` on the host) is painted from the
- * field's context by each host with `@bindTo(fieldAriaBindings(selector))`, which also marks it as the field's, and the control's native
- * validity is the host's.
+ * field's context by each host with `@bindTo(fieldAriaBindings(selector, role))`, which also marks it as the field's.
+ * Pass the `role` of a `group` or `list` target: neither takes `aria-required` or `aria-invalid`, so the field writes
+ * neither. The control's native validity is the host's.
  *
  * Register the tag with {@link registerHostControl}, in `wraps` mode.
  */
