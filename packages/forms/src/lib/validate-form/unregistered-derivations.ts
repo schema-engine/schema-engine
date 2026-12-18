@@ -24,5 +24,5 @@ export function unregisteredDerivations(
 				return parsed.success ? [] : fromSchemaIssues(parsed.issues, []);
 			})
 		: [];
-	return { issues, entries: [], ids: new Set() };
+	return { issues, entries: [], configs: new Map(), ids: new Set() };
 }

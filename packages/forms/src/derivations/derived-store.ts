@@ -1,5 +1,4 @@
 import type { Debounce } from '@schema-engine/actions';
-import { reconcile } from '../state-container/value-tree.js';
 import { foldFieldParticipation, type Participation } from '../engine/value-validation.js';
 import type { FormFetch } from '../lib/form-fetch.js';
 import { resolveFieldRef } from '../lib/field-ref.js';
@@ -9,6 +8,7 @@ import type { DerivationRegistry } from '../registries/index.js';
 import { ABSENT, answerDerivation, derivationIssue, prepareInputs } from './evaluate.js';
 import { createDerivationCache, inputsKey } from './derivation-cache.js';
 import { derivationFetch } from './origin-fetch.js';
+import { sameContent } from './same-content.js';
 import { isDerivedReference, ownKeysOf, readReferencePath, type FormDerivationInput } from './reference.js';
 import type { AnyDerivationRegistration, DerivationIssue, DerivedResult } from './types.js';
 
@@ -25,6 +25,8 @@ export interface DerivedStoreOptions {
 	readonly derivations: readonly FormDerivationInput[] | undefined;
 	readonly registry: Pick<DerivationRegistry, 'get'>;
 	readonly fetch: FormFetch;
+	/** What each derivation's `schema` parsed its entry's own keys into, by id, where the form was normalized; an entry not in it gives its own keys. */
+	readonly configs?: ReadonlyMap<string, unknown>;
 	/** The origins, beside the page's own, that the `fetch` a derivation receives may reach. */
 	readonly origins: readonly string[];
 	readonly read: () => DerivedStoreSource;
@@ -138,7 +140,7 @@ const describe = (issue: DerivationIssue): string => {
 	}
 };
 
-const sameAs = (previous: DerivedResult, next: DerivedResult): boolean => reconcile(previous, next) === previous;
+const sameAs = (previous: DerivedResult, next: DerivedResult): boolean => sameContent(previous, next);
 
 /** A result with no inputs it was computed from, because something it reads decided it before it could run. */
 const blocked = (result: DerivedResult): Held => ({ inputs: undefined, result });
@@ -252,7 +254,7 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		requests: AbortSignal = controller.signal,
 	): DerivedResult | Promise<DerivedResult> =>
 		answerDerivation(registration, { id: entry.id, $type: entry.$type }, wanted.parsed, {
-			config: ownKeysOf(entry),
+			config: options.configs?.has(entry.id) ? options.configs.get(entry.id) : ownKeysOf(entry),
 			inputs: wanted.inputs,
 			signal: controller.signal,
 			fetch: derivationFetch(options.fetch, { origins: options.origins, signal: requests }),
@@ -413,7 +415,7 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		}
 
 		const before = held.get(entry.id);
-		if (before?.inputs && reconcile(before.inputs, inputs) === before.inputs) return before;
+		if (before?.inputs && sameContent(before.inputs, inputs)) return before;
 		const prepared = prepareInputs(registration, derivation, inputs);
 		if (!prepared.ready) {
 			release(entry.id);

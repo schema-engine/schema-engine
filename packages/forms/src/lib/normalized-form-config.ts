@@ -25,12 +25,13 @@ export type { DeepReadonly };
 /**
  * What a normalized form remembers of where it came from, and of the values it submits.
  *
- * @remarks `values` is the application's schema, bound by `validateForm(json, { values })`; the runtime parses a submission with it after the schema derived from the form. `unverifiedDerivations` lists the derivations whose inputs `validateForm` could not compare with the fields they read (see `getUnverifiedDerivations`).
+ * @remarks `values` is the application's schema, bound by `validateForm(json, { values })`; the runtime parses a submission with it after the schema derived from the form. `unverifiedDerivations` lists the derivations whose inputs `validateForm` could not compare with the fields they read (see `getUnverifiedDerivations`), and `derivationConfigs` holds what each derivation's `schema` parsed its entry's own keys into (see `getDerivationConfigs`).
  */
 type NormalizedFormProvenance = {
 	readonly owner: object;
 	readonly values?: StandardSchemaV1;
 	readonly unverifiedDerivations?: ReadonlySet<string>;
+	readonly derivationConfigs?: ReadonlyMap<string, unknown>;
 };
 
 declare const VALUES: unique symbol;
@@ -177,12 +178,14 @@ function attachFormBrand(
 	owner: object,
 	values?: StandardSchemaV1,
 	unverifiedDerivations?: ReadonlySet<string>,
+	derivationConfigs?: ReadonlyMap<string, unknown>,
 ): void {
 	Object.defineProperty(config, NORMALIZED_FORM_CONFIG, {
 		value: {
 			owner,
 			...(values ? { values } : {}),
 			...(unverifiedDerivations?.size ? { unverifiedDerivations } : {}),
+			...(derivationConfigs?.size ? { derivationConfigs } : {}),
 		},
 		enumerable: false,
 		configurable: false,
@@ -244,6 +247,20 @@ export function getUnverifiedDerivations(value: unknown): ReadonlySet<string> {
 const NONE: ReadonlySet<string> = new Set();
 
 /**
+ * What each derivation's `schema` parsed its entry's own keys into, by derivation id, for a form `validateForm` normalized.
+ *
+ * @remarks
+ * Kept beside the form, not in it, because the parsed value may be more than a record (a `transform` can make it a class
+ * instance) and a form is copied as plain data. Empty for a form that is not normalized, whose entries then give their own keys.
+ */
+export function getDerivationConfigs(value: unknown): ReadonlyMap<string, unknown> {
+	if (typeof value !== 'object' || value === null || !Object.isFrozen(value)) return NO_CONFIGS;
+	return getFormProvenance(value)?.derivationConfigs ?? NO_CONFIGS;
+}
+
+const NO_CONFIGS: ReadonlyMap<string, unknown> = new Map();
+
+/**
  * Freezes a form into a normalized one owned by `owner`.
  *
  * @remarks
@@ -255,13 +272,20 @@ export function markNormalizedFormConfig(
 	owner: object,
 	values?: StandardSchemaV1,
 	unverifiedDerivations?: ReadonlySet<string>,
+	derivationConfigs?: ReadonlyMap<string, unknown>,
 ): NormalizedFormConfig {
 	if (isNormalizedFormConfig(config, owner) && (values === undefined || getNormalizedFormValues(config) === values)) {
 		return config;
 	}
 
 	const snapshot = cloneFormValue(config, new WeakMap()) as FormConfig;
-	attachFormBrand(snapshot, owner, values, unverifiedDerivations ?? getUnverifiedDerivations(config));
+	attachFormBrand(
+		snapshot,
+		owner,
+		values,
+		unverifiedDerivations ?? getUnverifiedDerivations(config),
+		derivationConfigs ?? getDerivationConfigs(config),
+	);
 	freezeOwnedTree(snapshot, new WeakSet());
 	return snapshot as unknown as NormalizedFormConfig;
 }

@@ -20,7 +20,11 @@ import { issuePath } from '../engine/submission-schema.js';
 import { matchesFields } from '../lib/field-pattern.js';
 import { carryValues, collectStartValues } from './start-values.js';
 import { carryHydration } from '../state-container/hydration.js';
-import { getNormalizedFormValues, getUnverifiedDerivations } from '../lib/normalized-form-config.js';
+import {
+	getDerivationConfigs,
+	getNormalizedFormValues,
+	getUnverifiedDerivations,
+} from '../lib/normalized-form-config.js';
 import type { FormDerivationInput } from '../derivations/reference.js';
 import { supportOf } from '../derivations/support.js';
 import { isOnePage } from '../lib/form-view.js';
@@ -277,6 +281,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 					read: () => container.getSnapshot(),
 					onChange: () => publish(),
 					unverified: getUnverifiedDerivations(config),
+					configs: getDerivationConfigs(config),
 				})
 			: undefined;
 	const mountedAt = Date.now();

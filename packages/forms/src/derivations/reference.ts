@@ -50,6 +50,21 @@ export function ownKeysOf(entry: Readonly<Record<string, unknown>>): Record<stri
 	return Object.fromEntries(Object.entries(entry).filter(([key]) => !ENGINE_KEYS.includes(key)));
 }
 
+/**
+ * The channel by which the schema of an entry hands the value it parsed the entry's own keys into to `parseDerivations`.
+ *
+ * @remarks
+ * Not enumerable, so it is no key of the entry, and a copy of the entry does not carry it. `validateForm` moves the value
+ * into the provenance of the normalized form (`getDerivationConfigs`), since the parsed value may be more than a record (a
+ * `transform` can make it a class instance) and a form is copied as plain data.
+ */
+export const parsedConfig: unique symbol = Symbol.for('@schema-engine/forms.derivation-config');
+
+/** The config `derive` receives for an entry that has been parsed: what its `schema` parsed, else its own keys as they are. */
+export function configOf(entry: Readonly<Record<string, unknown>>): unknown {
+	return parsedConfig in entry ? (entry as { readonly [parsedConfig]: unknown })[parsedConfig] : ownKeysOf(entry);
+}
+
 /** The keys of a derivation entry that the engine owns and a registration's `schema` never sees. */
 export const ENGINE_KEYS: readonly string[] = ['id', '$type', 'inputs', 'debounce'];
 
