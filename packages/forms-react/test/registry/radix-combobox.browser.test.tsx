@@ -58,6 +58,23 @@ describe('the Radix combobox', () => {
 		expect(screen.getByRole('combobox', { name: 'Show options' })).toBeVisible();
 	});
 
+	test('a chip removes its own option, whose value differs from its label', async () => {
+		const onSubmit = renderCombobox(vi.fn(), { multiple: true }, { flavour: [1, 2] });
+
+		await userEvent.click(screen.getAllByRole('button', { name: 'Remove' })[1]!);
+		await userEvent.keyboard('{Escape}');
+		await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+		await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
+		expect(onSubmit.mock.calls[0]?.[0]).toEqual({ flavour: [1] });
+	});
+
+	test('the chips of a disabled combobox remove nothing', async () => {
+		renderCombobox(vi.fn(), { multiple: true, disabled: true }, { flavour: [1] });
+
+		expect(screen.getByRole('button', { name: 'Remove' })).toBeDisabled();
+	});
+
 	test('filters the options by the label typed in its search', async () => {
 		renderCombobox();
 

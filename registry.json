@@ -1880,10 +1880,10 @@
       "title": "Slider",
       "description": "Schema Engine slider form element.",
       "registryDependencies": [
-        "slider",
         "schema-engine/schema-engine/schema-engine-form-field-primitive-radix"
       ],
       "dependencies": [
+        "radix-ui",
         "@schema-engine/forms-react",
         "@schema-engine/forms",
         "@schema-engine/layout",
@@ -1891,7 +1891,7 @@
       ],
       "files": [
         {
-          "path": "registry/shared/forms/inputs/form-slider.tsx",
+          "path": "registry/radix/overlays/forms/inputs/form-slider.tsx",
           "type": "registry:component",
           "target": "@components/schema-engine/forms/inputs/form-slider.tsx"
         },

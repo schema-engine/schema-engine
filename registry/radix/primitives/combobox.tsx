@@ -283,6 +283,7 @@ function ComboboxChips({ className, children, ...props }: React.ComponentProps<'
 					className,
 				)}
 				onClick={() => setOpen(true)}
+				data-slot="combobox-chips"
 				{...props}
 			>
 				{children}
@@ -292,12 +293,28 @@ function ComboboxChips({ className, children, ...props }: React.ComponentProps<'
 	);
 }
 
+/**
+ * The chip of one chosen value, with its remove button.
+ *
+ * @remarks
+ * The chips render in the order of the combobox's value, so a chip removes the value at its own place among them,
+ * as Base UI's chips do. Its text is no part of that: a label differs from its value, and two options may share one.
+ */
 function ComboboxChip({ className, children, ...props }: React.ComponentProps<'span'> & { onRemove?: () => void }) {
-	const { onValueChange, value, multiple, itemToStringValue, readOnly } = useComboboxContext();
+	const { onValueChange, value, multiple, disabled, readOnly } = useComboboxContext();
+
+	const remove = (chip: Element | null) => {
+		if (!multiple || readOnly) return;
+		const chips = chip?.closest('[data-slot="combobox-chips"]')?.querySelectorAll('[data-slot="combobox-chip"]');
+		const index = Array.from(chips ?? []).indexOf(chip as Element);
+		if (index === -1) return;
+		onValueChange(((value as unknown[]) ?? []).filter((_, position) => position !== index));
+	};
 
 	return (
 		<span
 			className={cn('bg-muted inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs', className)}
+			data-slot="combobox-chip"
 			{...props}
 		>
 			{children}
@@ -305,18 +322,8 @@ function ComboboxChip({ className, children, ...props }: React.ComponentProps<'s
 				type="button"
 				aria-label="Remove"
 				className="text-muted-foreground hover:text-foreground"
-				onClick={() => {
-					if (!multiple || readOnly) return;
-					const label = typeof children === 'string' ? children : '';
-					const current = (value as unknown[]) ?? [];
-					const next = current.filter((entry) => {
-						if (itemToStringValue) {
-							return itemToStringValue(entry) !== label;
-						}
-						return String(entry) !== label;
-					});
-					onValueChange(next);
-				}}
+				disabled={disabled}
+				onClick={(event) => remove(event.currentTarget.closest('[data-slot="combobox-chip"]'))}
 			>
 				<X className="size-3" />
 			</button>

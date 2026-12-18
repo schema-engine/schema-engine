@@ -52,6 +52,8 @@ interface Base {
 	primitives?: Partial<Record<PrimitiveName, PrimitiveOverride>>;
 	/** npm deps an element's override in this base imports beyond the element's own, by element stem. */
 	elementDependencies?: Record<string, string[]>;
+	/** The registry deps of an element whose override in this base imports others than the element's own, by element stem. */
+	elementRegistryDependencies?: Record<string, string[]>;
 }
 
 /** Same-repo item stems. Resolved to `owner/repo/<stem><suffix>` per base. */
@@ -157,6 +159,12 @@ const BASES: Base[] = [
 				dependencies: ['react-aria-components', 'lucide-react'],
 				description: 'React Aria number field primitive with stepper buttons used by FormNumber.',
 			},
+		},
+		elementDependencies: {
+			'inputs/form-slider': ['radix-ui'],
+		},
+		elementRegistryDependencies: {
+			'inputs/form-slider': [PRIMITIVE_ITEM.field],
 		},
 	},
 	{
@@ -512,7 +520,9 @@ function buildElementItem(base: Base, spec: ElementSpec): CatalogItem {
 		type: 'registry:item',
 		title: spec.title,
 		description: spec.description ?? `Schema Engine ${slug} form element.`,
-		registryDependencies: (spec.registryDependencies ?? []).map((dep) => resolveDep(base, dep)),
+		registryDependencies: (base.elementRegistryDependencies?.[spec.stem] ?? spec.registryDependencies ?? []).map(
+			(dep) => resolveDep(base, dep),
+		),
 		dependencies: [
 			...new Set([
 				...(spec.dependencies ?? []),
@@ -642,6 +652,7 @@ const TRACKED_NPM_DEPENDENCIES = [
 	'lucide-react',
 	'@base-ui/react',
 	'cmdk',
+	'radix-ui',
 	'react-aria-components',
 	'react-phone-number-input',
 	'react-dropzone',

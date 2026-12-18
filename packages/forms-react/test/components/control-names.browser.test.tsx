@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import { userEvent } from 'vitest/browser';
 import { describe, expect, test, vi } from 'vitest';
 import { createFormEngine } from '@schema-engine/forms';
 import { ComboboxElementRegistration } from '@/components/schema-engine/forms/inputs/form-combobox.registration';
@@ -47,5 +48,16 @@ describe('control names', () => {
 		const label = document.getElementById(thumb?.getAttribute('aria-labelledby') ?? '');
 
 		expect(label).toHaveTextContent(name);
+	});
+
+	test('the remove button of a chip deselects its option, whose value differs from its label', async () => {
+		renderElement({ $type: 'combobox', id: 'pick', name: 'pick', label: 'Pick', options, multiple: true });
+		await userEvent.click(screen.getByRole('button', { name: 'Show options' }));
+		await userEvent.click(await screen.findByRole('option', { name: 'Beta' }));
+		await userEvent.keyboard('{Escape}');
+
+		await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
+
+		await expect.poll(() => screen.queryByRole('button', { name: 'Remove' })).toBeNull();
 	});
 });

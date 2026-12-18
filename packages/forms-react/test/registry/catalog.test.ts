@@ -167,7 +167,15 @@ describe('schema-engine GitHub registry catalog', () => {
 		}
 	});
 
-	test('form wrappers live in registry/shared/forms with aria overlays only', () => {
+	test('the Radix slider is the port override, over Radix itself and not the app slider', () => {
+		const slider = catalog.find((entry) => entry.name === 'schema-engine-form-slider-radix');
+
+		expect(slider?.files[0]?.path).toBe('registry/radix/overlays/forms/inputs/form-slider.tsx');
+		expect(slider?.dependencies).toContain('radix-ui');
+		expect(slider?.registryDependencies).not.toContain('slider');
+	});
+
+	test('form wrappers live in registry/shared/forms unless a port overrides them', () => {
 		const sharedWrapper = catalog.find((entry) => entry.name === 'schema-engine-form-input');
 		const radixWrapper = catalog.find((entry) => entry.name === 'schema-engine-form-input-radix');
 		const ariaWrapper = catalog.find((entry) => entry.name === 'schema-engine-form-input-aria');
