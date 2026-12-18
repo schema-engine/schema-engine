@@ -15,8 +15,12 @@ const isDelay = (value: unknown): value is number =>
  * by checking this schema in that trigger's options schema. It returns the value it received. A delay is a finite number
  * of at least zero and at most 2147483647 (what a timer takes: a longer delay would fire almost at once); `0` still
  * coalesces the runs of one tick into the newest.
+ *
+ * @remarks
+ * The call is marked pure, so an app that never imports the schema does not bundle it. The package is built without
+ * minifying, since minifying drops the mark from `dist`, where a bundler reads it.
  */
-export const debounceSchema = standardSchema<Debounce>((value) => {
+export const debounceSchema = /* @__PURE__ */ standardSchema<Debounce>((value) => {
 	if (isDelay(value)) return { value };
 	if (typeof value !== 'object' || value === null || Array.isArray(value)) {
 		return {

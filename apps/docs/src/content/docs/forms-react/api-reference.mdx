@@ -100,14 +100,19 @@ as omitting `FormRenderer`, which still lives in this package.
 
 `FormDebugger` from `@schema-engine/forms-react/debugger` renders a panel with the form's steps, values and errors, for development. Render it inside a `FormRenderer`, and load its styles from `@schema-engine/forms-react/debugger.css`; an app that does not debug loads neither. It takes `defaultOpen` (open on mount), `showStepDetails` (each step's description in the timeline) `showFormState` (the state, values and errors section) and `showDerived` (a section for a form that lists `derivations`: each one's id, status, reason and the type and path of its issues, never a value).
 
-To load the debugger only while you develop, import it behind a check that your bundler resolves at build time:
+To load the debugger and its styles only while you develop, import both behind a check that your bundler resolves at build time:
 
 ```tsx
 import { lazy, Suspense } from 'react';
 
 const FormDebugger =
 	process.env.NODE_ENV !== 'production'
-		? lazy(() => import('@schema-engine/forms-react/debugger').then((module) => ({ default: module.FormDebugger })))
+		? lazy(() =>
+				Promise.all([
+					import('@schema-engine/forms-react/debugger'),
+					import('@schema-engine/forms-react/debugger.css'),
+				]).then(([module]) => ({ default: module.FormDebugger })),
+			)
 		: () => null;
 
 export const Debug = () => (
@@ -117,4 +122,4 @@ export const Debug = () => (
 );
 ```
 
-A production build replaces `process.env.NODE_ENV` and removes the dead branch, so it holds no debugger and no extra chunk. The `import()` alone, without the flag, splits the debugger into a chunk of its own that loads on first use, about 6.3 KiB minified (1.9 KiB gzip, 1.7 KiB Brotli). It also adds about 3.8 KiB minified to the first load of an app that renders a form (3.0 KiB gzip, 4.0 KiB Brotli), because the shared code moves to a chunk of its own and each chunk compresses on its own. `pnpm check:dist-bundle` measures this app.
+A production build replaces `process.env.NODE_ENV` and removes the dead branch, so it holds no debugger, no stylesheet and no extra chunk. A bundler that turns a dynamic import of a stylesheet into one loaded with the chunk (Vite and webpack do) needs nothing more; a static `import '@schema-engine/forms-react/debugger.css'` would put the stylesheet in production. The `import()` alone, without the check, splits the debugger into a chunk of its own that loads on first use, about 6.3 KiB minified (1.9 KiB gzip, 1.7 KiB Brotli). It also adds about 4 KiB minified to the first load of an app that renders a form (3 KiB gzip, 4 KiB Brotli), because the shared code moves to a chunk of its own and each chunk compresses on its own. `pnpm check:dist-bundle` measures this app.

@@ -8,5 +8,4 @@ await buildLib({
 	cwd,
 	entryGlobs: ['src/index.ts'],
 	external: ['@schema-engine/registry'],
-	minify: !process.argv.includes('--watch'),
 });

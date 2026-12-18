@@ -13,10 +13,12 @@ const packagesDirectory = path.join(root, 'packages');
  * @remarks
  * A bundler keeps what a named import reaches and drops the rest, so a name an app imports can pull in a
  * namespace that a re-export of the whole entry would keep anyway. Both are bundled, since a regression can
- * show in one and not in the other.
+ * show in one and not in the other. The one contract of `default-elements` is the guard that an app which imports one
+ * contract does not bundle the schemas of the others.
  */
 const NAMED_IMPORTS: Readonly<Record<string, readonly string[]>> = {
 	'@schema-engine/forms': ['createFormEngine', 'createFormRuntime'],
+	'@schema-engine/forms/default-elements': ['InputElementContract'],
 };
 
 /**
@@ -81,7 +83,7 @@ export function entryFixtures(): EntryFixture[] {
 			const quoted = JSON.stringify(file);
 			const isRoot = specifier === name;
 			const reachesZod = isRoot && REACHES_ZOD.has(name);
-			const names = isRoot ? NAMED_IMPORTS[name] : undefined;
+			const names = NAMED_IMPORTS[specifier];
 			const named = names
 				? [
 						{
@@ -222,16 +224,6 @@ export function quickStartFixture(): EntryFixture {
 		reachesZod: true,
 	};
 }
-
-/**
- * The most a bundle of `createFormEngine` alone may weigh, minified, in kilobytes.
- *
- * @remarks
- * An application with no derivations bundles none of the code that parses, checks and runs them, so this is the weight
- * of the engine and its wiring for derivations, which is what an engine without any carries. Raise it for a change that
- * makes the engine more capable, not to fit derivation code that reached it.
- */
-export const DERIVATION_FREE_ENGINE_BUDGET_KB = 209;
 
 /**
  * What an application that imports `createFormEngine` writes with and without `defineDerivation`.

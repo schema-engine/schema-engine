@@ -1,12 +1,6 @@
 import path from 'node:path';
 import { type BundleReport, localeControl, measureBundle, vacuousBundle } from './bundle-weight.ts';
-import {
-	appFixtures,
-	DERIVATION_FREE_ENGINE_BUDGET_KB,
-	derivationFixtures,
-	entryFixtures,
-	quickStartFixture,
-} from './dist-bundle.ts';
+import { appFixtures, derivationFixtures, entryFixtures, quickStartFixture } from './dist-bundle.ts';
 
 const kilobytes = (bytes: number): string => `${(bytes / 1024).toFixed(1)} KiB`;
 
@@ -29,41 +23,42 @@ interface Budget {
 }
 
 const BUDGETS: ReadonlyMap<string, Budget> = new Map([
-	[
-		'@schema-engine/forms { createFormEngine } (no derivations)',
-		{ minified: DERIVATION_FREE_ENGINE_BUDGET_KB * 1024, gzip: 70_200, brotli: 60_800 },
-	],
-	['@schema-engine/forms { createFormRuntime } (no derivations)', { minified: 97_600, gzip: 33_700, brotli: 30_500 }],
+	['@schema-engine/forms { createFormEngine } (no derivations)', { minified: 213_100, gzip: 69_800, brotli: 60_600 }],
+	['@schema-engine/forms { createFormRuntime } (no derivations)', { minified: 96_700, gzip: 33_400, brotli: 30_300 }],
 	['@schema-engine/forms/state-container (all)', { minified: 62_000, gzip: 21_700, brotli: 19_800 }],
-	['@schema-engine/forms/browser (all)', { minified: 30_200, gzip: 9_900, brotli: 8_900 }],
+	['@schema-engine/forms/browser (all)', { minified: 29_400, gzip: 9_600, brotli: 8_700 }],
+	[
+		'@schema-engine/forms/default-elements { InputElementContract }',
+		{ minified: 45_000, gzip: 14_600, brotli: 13_000 },
+	],
 	[
 		'react app: input, select, submit (engine and renderer, no widget code)',
-		{ minified: 324_600, gzip: 108_600, brotli: 93_500 },
+		{ minified: 313_100, gzip: 104_900, brotli: 90_600 },
 	],
 	[
 		'react app: FormDebugger loaded with import()',
 		{
-			minified: 328_400,
-			gzip: 111_500,
-			brotli: 97_500,
-			totalMinified: 334_900,
-			totalGzip: 113_500,
-			totalBrotli: 99_200,
+			minified: 317_000,
+			gzip: 107_900,
+			brotli: 94_500,
+			totalMinified: 323_500,
+			totalGzip: 109_900,
+			totalBrotli: 96_300,
 		},
 	],
-	['radiant app: input, select, submit', { minified: 619_900, gzip: 193_800, brotli: 164_100 }],
+	['radiant app: input, select, submit', { minified: 611_500, gzip: 191_500, brotli: 162_300 }],
 	[
 		'radiant app: lazySchemaFormRegistrations',
 		{
-			minified: 674_200,
-			gzip: 208_800,
-			brotli: 177_800,
-			totalMinified: 745_400,
-			totalGzip: 226_600,
-			totalBrotli: 193_500,
+			minified: 676_300,
+			gzip: 209_500,
+			brotli: 178_500,
+			totalMinified: 747_500,
+			totalGzip: 227_300,
+			totalBrotli: 194_200,
 		},
 	],
-	['radiant app: schemaFormRegistrations', { minified: 739_200, gzip: 219_800, brotli: 181_800 }],
+	['radiant app: schemaFormRegistrations', { minified: 741_100, gzip: 220_700, brotli: 182_800 }],
 ]);
 
 /**
@@ -179,6 +174,4 @@ if (withCode.length > 0 || !withDefine?.derivationCode) {
 	);
 	process.exit(1);
 }
-process.stdout.write(
-	`[check-dist-bundle] an app without defineDerivation holds no derivation code, and its engine is within ${DERIVATION_FREE_ENGINE_BUDGET_KB} KB\n`,
-);
+process.stdout.write(`[check-dist-bundle] an app without defineDerivation holds no derivation code\n`);
