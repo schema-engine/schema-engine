@@ -21,7 +21,15 @@ Node `^24.22.0` or `>=26.0.0` and pnpm 10 are required (the `engines` field of `
 
 ## Canary builds
 
-A push to `next` that has a pending changeset and a passing CI run publishes all six packages under the `canary` dist-tag, built by CI with provenance. The version is the next version the pending changesets calculate, then `-canary-`, the UTC date and time, and the short commit, for example `0.7.1-canary-20261204221742-2e6bfd4`. `latest` is never touched. A push with no pending changeset publishes nothing; the push that merges the Version Packages PR is one, because that merge consumes the changesets.
+A canary is published on demand only. No merge or push publishes one. Dispatch the release workflow on `next`:
+
+```sh
+gh workflow run release.yml --ref next
+```
+
+When the head of `next` has a pending changeset and a passing CI run, this publishes all six packages under the `canary` dist-tag, built by CI with provenance. The version is the next version the pending changesets calculate, then `-canary-`, the UTC date and time, and the short commit, for example `0.7.1-canary-20261204221742-2e6bfd4`. `latest` is never touched. A commit with no pending changeset publishes nothing; the merge of the Version Packages PR is one, because that merge consumes the changesets.
+
+The same dispatch also runs the Version Packages job, as a push to `next` does: with pending changesets it refreshes the Version Packages PR and runs CI on it again.
 
 Install one, and pin the exact version for a reproducible result:
 
@@ -32,11 +40,11 @@ pnpm add @schema-engine/forms@0.7.1-canary-20261204221742-2e6bfd4
 
 Add every `@schema-engine/*` package you use at `@canary`, so they resolve to one build. The packages depend on each other with `workspace:^`, which pnpm turns into `^<version>` when it publishes, so a canary accepts later canaries of the same version too. `forms-radiant` peers `@ecopages/jsx`, `@ecopages/radiant` and `@ecopages/signals` at `>=0.15.2` and `@ecopages/radiant-ui` at `>=0.8.3`, ranges a canary of those packages does not satisfy; install one with an override or an exact version, and expect a peer warning.
 
-The canary of the last commit before the Version Packages merge is the release candidate: the merge itself has no changeset, so it gets none. Before merging the Version Packages PR into `next`, and then `next` into `main`, verify that canary, not a local build, in the docs app and in an app that installs it; name the commit in the release PR and merge nothing into `next` in between.
+The canary of the last commit before the Version Packages merge is the release candidate. Dispatch it while that commit is the head of `next`: the merge itself has no changeset, so it cannot get one. Before merging the Version Packages PR into `next`, and then `next` into `main`, verify that canary, not a local build, in the docs app and in an app that installs it; name the commit in the release PR and merge nothing into `next` in between.
 
 How it works, in [`release.yml`](./.github/workflows/release.yml) (the file each package's npm trusted publisher names):
 
-- `canary-gate` looks for changeset files at the pushed commit and, if there are some, waits for the `ci.yml` run of that commit on `next` and fails unless it succeeded. A newer push cancels it. After a CI rerun, rerun the failed jobs of the release run for that commit.
+- `canary-gate` looks for changeset files at the dispatched commit and, if there are some, waits for the `ci.yml` run of that commit's push to `next` and fails unless it succeeded. A newer dispatch cancels it. After a CI rerun, rerun the failed jobs of the release run for that commit.
 - `canary` runs `changeset version --snapshot canary` in the CI checkout only (never committed; a changeset with no packages versions nothing and is skipped), builds with `pnpm build:lib`, runs `pnpm canary:check`, and publishes with `changeset publish --tag canary --no-git-tag`. It is queued, not cancelled, so a started publish finishes; if one fails part way, rerun the failed jobs of the newest run, which versions again and publishes the whole set.
 - `canary:check` ([`scripts/check-canary-plan.ts`](./scripts/check-canary-plan.ts)) first refuses, from the manifests alone, a checkout where no package is at a canary version, then reads `changeset publish-plan` and fails unless every package in it is a canary version, the `fixed` group is whole and at one version, no package sets `publishConfig.tag`, every package that publishes from a directory was built at the planned version, and every package already has a published version on npm (it asks the registry with no credentials; an empty answer counts as unpublished, and it fails if it cannot read the registry or the plan). A skipped snapshot step cannot push a stable version under `canary`, and a package's first publish is always a release. `pnpm turbo test:all --filter=@schema-engine/scripts` covers it, a real Changesets snapshot in a temporary repository and the workflow's safety conditions.
 - The `canary` job holds `id-token: write`, and that credential can publish any version of the packages under any tag, `latest` included, because npm's trusted publisher filters on the workflow file only. That `latest` moves only through the release is enforced by the scripts and by review, not by the credential, so review a pull request into `next` as you would one into `main`.
