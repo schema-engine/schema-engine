@@ -200,12 +200,21 @@ const derivationFree = reports.filter(
 );
 const withCode = derivationFree.filter((report) => report.derivationCode);
 const withDefine = reports.find((report) => report.label === derivations.control.label);
-if (withCode.length > 0 || !withDefine?.derivationCode) {
+const blind = withDefine !== undefined && withDefine.derivationModules.length === 0;
+if (withCode.length > 0 || !withDefine?.derivationCode || blind) {
 	const problems = [
-		...withCode.map((report) => `${report.label} holds derivation code, though it never imports defineDerivation`),
+		...withCode.map(
+			(report) =>
+				`${report.label} holds derivation code (${report.derivationModules.join(', ') || 'by its text'}), though it never imports defineDerivation`,
+		),
 		...(withDefine?.derivationCode
 			? []
 			: [`${derivations.control.label} holds no derivation code, so the check cannot see it`]),
+		...(blind
+			? [
+					`${derivations.control.label} has bytes from no module of it in the source maps, so the check could not attribute a module`,
+				]
+			: []),
 	];
 	process.stderr.write(
 		`[check-dist-bundle] derivation code must reach only an app that imports defineDerivation:\n${problems.join('\n')}\n`,
