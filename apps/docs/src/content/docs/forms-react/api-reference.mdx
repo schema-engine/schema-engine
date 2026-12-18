@@ -19,6 +19,10 @@ export const engine = createFormEngine({ elements, recipes: [brandRecipe] });
 `createFormEngine()` is headless. Register your widgets in `elements` and your view recipes in the `recipes` array. Use `engine.extend({ recipes: [brandRecipe] })`
 to add registrations later.
 
+## Bound props
+
+An element whose registration lists `bindable` keys is rendered by `FormElement` with each bound key resolved from the held result of its derivation, and a `derived` map of those results. It subscribes to the form's values and to the runtime, so it renders again when a result changes, and it reads nothing while the element is hidden or its row is gone. An element without a bound key is rendered as before. See [Bind a prop to a result](/docs/forms/derived-content#bind-a-prop-to-a-result).
+
 ## FormElements
 
 ```tsx

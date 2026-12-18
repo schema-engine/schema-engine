@@ -10,7 +10,7 @@ import { RendererTabs } from '@/components/renderer-tabs';
 
 A quote should follow what the visitor typed, and the sum should not be worked out in three places. This example is a pension quote with two fields, an age and a salary. Two derivations compute what the visitor would be insured for: `years-left` works out the years until the retirement age, and `insured-sum` reads the result of `years-left` and the salary. A derivation is a registration of the engine, so the form document only names it and says where its inputs come from.
 
-The engine computes a result only when something reads it, keeps it while the inputs stay the same, and holds it as `idle`, `pending`, `ready` or `error`. A third derivation, `projection`, asks a server for the monthly pension: it answers with a promise, so it is `pending` while the request is on its way, and it asks the engine's `fetch`, which refuses any origin the engine does not list in `derivationOrigins`. The example's server is a fake one that answers after a delay and reaches no network. The `report_quote` action reads a result with `context.form.getDerived`. Binding a result to the props of an element is not available yet: until it is, read results with `getDerived`, `runtime.subscribe` or the debugger.
+The engine computes a result only when something reads it, keeps it while the inputs stay the same, and holds it as `idle`, `pending`, `ready` or `error`. A third derivation, `projection`, asks a server for the monthly pension: it answers with a promise, so it is `pending` while the request is on its way, and it asks the engine's `fetch`, which refuses any origin the engine does not list in `derivationOrigins`. The example's server is a fake one that answers after a delay and reaches no network. The `report_quote` action reads a result with `context.form.getDerived`. Three elements below the fields show the results, each bound to one: the insured sum, the monthly pension and a chart of the capital by year, so the page changes as the age and the salary do.
 
 ## Install
 
@@ -77,8 +77,9 @@ export const insuredSum = defineDerivation({
 });
 
 /**
- * The monthly pension a server works out for an age and a salary. It answers with a promise, so the engine holds it as
- * `pending` while the request is on its way and keeps the answer for the inputs it was asked.
+ * The monthly pension a server works out for an age and a salary, and the capital it expects to have built up at five
+ * points on the way. It answers with a promise, so the engine holds it as `pending` while the request is on its way and
+ * keeps the answer for the inputs it was asked.
  *
  * @remarks
  * `fetch` is the engine's, inside its origin policy: it rejects for an origin `derivationOrigins` does not list, and
@@ -91,7 +92,10 @@ export const pensionProjection = defineDerivation({
 	metadata: { name: 'Pension projection', description: 'The monthly pension a server works out' },
 	schema: z.strictObject({ url: z.string() }),
 	input: z.strictObject({ age: wholeNumber, salary: wholeNumber }),
-	output: z.strictObject({ monthlyPension: z.number() }),
+	output: z.strictObject({
+		monthlyPension: z.number(),
+		series: z.array(z.strictObject({ year: z.number(), capital: z.number() })),
+	}),
 	async: true,
 	derive: async ({ inputs, config, fetch, signal }) => {
 		const response = await fetch(config.url, {
@@ -109,14 +113,14 @@ The projection is the asynchronous one: it says `async: true`, its `derive` retu
 
 ## The config
 
-Each entry of `derivations` names a registered derivation by `$type` and gives it an `id`. `inputs` maps each input name to a field (`'age'`) or to the result of another derivation (`{ $from: 'years-left' }`). `validateForm` refuses a name the derivation does not declare, an unknown `$from`, a source of the wrong kind of value and a cycle, each at the path of the key, and warns about a source that names no field.
+Each entry of `derivations` names a registered derivation by `$type` and gives it an `id`. `inputs` maps each input name to a field (`'age'`) or to the result of another derivation (`{ $from: 'years-left' }`). `validateForm` refuses a name the derivation does not declare, an unknown `$from`, a source of the wrong kind of value and a cycle, each at the path of the key, and warns about a source that names no field. The three elements below the fields bind a prop with the same `{ $from, path? }`: the first `figure` shows the insured sum, the second the `monthlyPension` of the projection, and the chart its `series`. A derivation that no other derivation and no element reads is warned of once, so each of the three is read by one of them.
 
 ```ts title="config.ts"
 import type { FormConfig } from '@schema-engine/forms';
 
 /**
  * A pension quote. The form asks for an age and a salary, and two derivations work out what the visitor would be
- * insured for.
+ * insured for. Three elements below the fields show the results.
  *
  * @remarks
  * Each `derivations` entry names a registered derivation by `$type` and gives it an `id`. Its `inputs` map each input
@@ -124,6 +128,10 @@ import type { FormConfig } from '@schema-engine/forms';
  * so `insured-sum` reads the result of `years-left`. The `report_quote` action reads the result with
  * `context.form.getDerived`. Nothing runs until a result is read, and a result is empty until its inputs are filled in.
  * `projection` asks a server, so it waits 300 ms for the visitor to stop typing before it sends a request.
+ *
+ * A bindable key of an element takes `{ $from, path? }` where it takes a literal: `figure` shows the insured sum, and
+ * `capital-chart` and the second `figure` show the `series` and the `monthlyPension` of the projection, whose answer
+ * is an object, by `path`. A bound element renders again each time its result changes.
  */
 export const quote: FormConfig = {
 	id: 'pension-quote',
@@ -135,6 +143,19 @@ export const quote: FormConfig = {
 			elements: [
 				{ $type: 'input', id: 'age', name: 'age', label: 'Your age', inputMode: 'numeric' },
 				{ $type: 'input', id: 'salary', name: 'salary', label: 'Yearly salary', inputMode: 'numeric' },
+				{ $type: 'figure', id: 'insured', label: 'Insured sum', value: { $from: 'insured-sum' } },
+				{
+					$type: 'figure',
+					id: 'monthly',
+					label: 'Monthly pension',
+					value: { $from: 'projection', path: 'monthlyPension' },
+				},
+				{
+					$type: 'capital-chart',
+					id: 'capital',
+					data: { $from: 'projection', path: 'series' },
+					emptyText: 'The projection appears once you have filled in your age and salary.',
+				},
 			],
 		},
 	],
@@ -201,14 +222,102 @@ export const reportQuote = defineFormAction<ActionConfigBase<'report_quote'>>({
 
 ## The fake server
 
-The server is a helper that the page does not show, `projection-server.helper.ts`: a `fetch` that answers after `latency` milliseconds, or fails as `outcome` says, and gives up a request whose signal aborts. Both engines register it with `fetch` and list its origin in `derivationOrigins`, which is the only origin the projection may reach. Replace it with the engine's default `fetch` and the real URL of your own API.
+The server is a helper that the page does not show, `projection-server.helper.ts`: a `fetch` that answers after `latency` milliseconds with the monthly pension and the capital at five points on the way, or fails as `outcome` says, and gives up a request whose signal aborts. Both engines register it with `fetch` and list its origin in `derivationOrigins`, which is the only origin the projection may reach. Replace it with the engine's default `fetch` and the real URL of your own API.
+
+## The elements
+
+An element shows a result by binding a prop to it. This chart and this figure are registrations like any other, and `bindable` lists the keys a document may bind: a bindable key is optional, since until the derivation has an answer the prop is what the schema makes of an absent value. The schemas are shared by both renderers, and each renderer writes the `render` in a file of its own, which the next section shows.
+
+```ts title="elements.ts"
+import * as z from 'zod/mini';
+import { BaseStaticSchema } from '@schema-engine/forms';
+
+/** One point of the projection: the capital expected in a year. */
+export const PointSchema = z.strictObject({ year: z.number(), capital: z.number() });
+
+/**
+ * A chart of the capital by year. `data` is what the projection answers, and `emptyText` is shown until it does.
+ *
+ * @remarks A key a document may bind is optional: until the derivation has an answer it is absent.
+ */
+export const CapitalChartSchema = z.extend(BaseStaticSchema, {
+	$type: z.literal('capital-chart'),
+	data: z.optional(z.array(PointSchema)),
+	emptyText: z.optional(z.string()),
+});
+
+/** One number with a label. `value` is absent until the derivation it is bound to has an answer. */
+export const FigureSchema = z.extend(BaseStaticSchema, {
+	$type: z.literal('figure'),
+	label: z.string(),
+	value: z.optional(z.number()),
+});
+
+/** The width of a bar, as a percentage of the largest capital of the series. */
+export const barWidth = (capital: number, series: readonly { capital: number }[]): number =>
+	Math.round((capital / Math.max(1, ...series.map((point) => point.capital))) * 100);
+```
 
 ## The renderer
 
-Both files register the derivations and the action with the engine, give it the fake server's `fetch` and list the server's origin, and render the form. The line under the form shows what the action read: the React file listens in an effect, and the Radiant file has a `quote-line` element that listens while it is on the page and stops when it leaves.
+The chart and the figure are written once for each renderer, and both files register them with the derivations and the action with the engine, give it the fake server's `fetch` and list the server's origin, and render the form. The chart and the figure are plain markup, with no chart library: each tells a screen reader that its answer is on its way with `aria-busy` while its result is `pending`, and the figure is a polite live region. The line under the form shows what the action read: the React file listens in an effect, and the Radiant file has a `quote-line` element that listens while it is on the page and stops when it leaves.
 
 <RendererTabs name="derived-content">
 <div data-renderer="react">
+
+```tsx title="bound-elements.react.tsx"
+import { defineStatic } from '@schema-engine/forms';
+import { barWidth, CapitalChartSchema, FigureSchema } from './elements';
+
+/**
+ * A chart of the capital by year. `derived.data` is the result `data` is bound to, so the chart tells a visitor that
+ * the answer is on its way (`aria-busy`) and says nothing wrong while it is not there.
+ */
+export const capitalChart = defineStatic({
+	$type: 'capital-chart',
+	metadata: { name: 'Capital chart', category: 'content' },
+	schema: CapitalChartSchema,
+	bindable: ['data'],
+	render: ({ data, emptyText, derived }) => (
+		<figure
+			aria-label="Capital by year"
+			aria-busy={derived.data?.status === 'pending' || undefined}
+			data-status={derived.data?.status ?? 'literal'}
+		>
+			{data?.length ? (
+				<ul>
+					{data.map((point) => (
+						<li key={point.year}>
+							{point.year}:{' '}
+							<meter min={0} max={100} value={barWidth(point.capital, data)}>
+								{point.capital}
+							</meter>
+						</li>
+					))}
+				</ul>
+			) : (
+				<p>{emptyText}</p>
+			)}
+		</figure>
+	),
+});
+
+/** One number with a label, in a polite live region so a screen reader hears it change. */
+export const figure = defineStatic({
+	$type: 'figure',
+	metadata: { name: 'Figure', category: 'content' },
+	schema: FigureSchema,
+	bindable: ['value'],
+	render: ({ label, value, derived }) => (
+		<p data-status={derived.value?.status ?? 'literal'}>
+			{label}:{' '}
+			<output aria-live="polite" aria-busy={derived.value?.status === 'pending' || undefined}>
+				{value ?? '-'}
+			</output>
+		</p>
+	),
+});
+```
 
 ```tsx title="derived-content.react.tsx"
 import { useEffect, useState } from 'react';
@@ -216,12 +325,13 @@ import { createFormEngine } from '@schema-engine/forms';
 import { FormRenderer } from '@schema-engine/forms-react';
 import { quote } from './config';
 import { insuredSum, pensionProjection, yearsLeft } from './derivations';
+import { capitalChart, figure } from './bound-elements.react';
 import { PROJECTION_ORIGIN, projectionServer } from './projection-server.helper';
 import { quotes, reportQuote, type Quote } from './quote';
 import { schemaFormRegistrations } from '@/components/schema-engine/forms/registrations';
 
 export const engine = createFormEngine({
-	elements: schemaFormRegistrations,
+	elements: [...schemaFormRegistrations, capitalChart, figure],
 	derivations: [yearsLeft, insuredSum, pensionProjection],
 	actions: [reportQuote],
 	fetch: projectionServer.fetch,
@@ -251,16 +361,71 @@ export function PensionQuote() {
 </div>
 <div data-renderer="radiant">
 
+```tsx title="bound-elements.radiant.tsx"
+import { defineStatic } from '@schema-engine/forms';
+import { barWidth, CapitalChartSchema, FigureSchema } from './elements';
+
+/**
+ * A chart of the capital by year. `derived.data` is the result `data` is bound to, so the chart tells a visitor that
+ * the answer is on its way (`aria-busy`) and says nothing wrong while it is not there.
+ */
+export const capitalChart = defineStatic({
+	$type: 'capital-chart',
+	metadata: { name: 'Capital chart', category: 'content' },
+	schema: CapitalChartSchema,
+	bindable: ['data'],
+	render: ({ data, emptyText, derived }) => (
+		<figure
+			aria-label="Capital by year"
+			aria-busy={derived.data?.status === 'pending' ? 'true' : undefined}
+			data-status={derived.data?.status ?? 'literal'}
+		>
+			{data?.length ? (
+				<ul>
+					{data.map((point) => (
+						<li>
+							{point.year}:{' '}
+							<meter min={0} max={100} value={barWidth(point.capital, data)}>
+								{point.capital}
+							</meter>
+						</li>
+					))}
+				</ul>
+			) : (
+				<p>{emptyText}</p>
+			)}
+		</figure>
+	),
+});
+
+/** One number with a label, in a polite live region so a screen reader hears it change. */
+export const figure = defineStatic({
+	$type: 'figure',
+	metadata: { name: 'Figure', category: 'content' },
+	schema: FigureSchema,
+	bindable: ['value'],
+	render: ({ label, value, derived }) => (
+		<p data-status={derived.value?.status ?? 'literal'}>
+			{label}:{' '}
+			<output aria-live="polite" aria-busy={derived.value?.status === 'pending' ? 'true' : undefined}>
+				{value ?? '-'}
+			</output>
+		</p>
+	),
+});
+```
+
 ```tsx title="derived-content.radiant.tsx"
 import { customElement, RadiantElement } from '@ecopages/radiant';
 import { createRadiantFormEngine, FormRenderer, schemaFormRegistrations } from '@schema-engine/forms-radiant';
 import { quote } from './config';
 import { insuredSum, pensionProjection, yearsLeft } from './derivations';
+import { capitalChart, figure } from './bound-elements.radiant';
 import { PROJECTION_ORIGIN, projectionServer } from './projection-server.helper';
 import { quotes, reportQuote, type Quote } from './quote';
 
 export const engine = createRadiantFormEngine({
-	elements: schemaFormRegistrations,
+	elements: [...schemaFormRegistrations, capitalChart, figure],
 	derivations: [yearsLeft, insuredSum, pensionProjection],
 	actions: [reportQuote],
 	fetch: projectionServer.fetch,
@@ -311,7 +476,7 @@ export function PensionQuote() {
 
 The example's unit test validates the config in both engines and reads the results from a runtime: nothing is computed until the inputs are filled in, the years left follow the age and never go below zero, and the insured sum follows both, through the result of `years-left`. It also runs the `report_quote` action and checks the sum it read, and runs each derivation on its own with `runDerivation` from `@schema-engine/forms/testing`, including text that is not a whole number and a projection whose URL is on an origin the test does not list.
 
-A browser test renders the form in both renderers, types an age and a salary and checks that the line under the form shows the insured sum, and that it stops listening once the form has left the page.
+A unit test also resolves the props of each bound element from a runtime: idle until the inputs are filled in, the insured sum at once, the members of the projection once its answer arrives, and `error` when the server fails. A browser test renders the form in both renderers, types an age and a salary and checks that the line under the form shows the insured sum, that it stops listening once the form has left the page, and that the chart and the figures are `idle`, then `pending` and busy while the server answers, then `ready`, and `error` when the server fails, recovering with the next inputs.
 
 The projection is tested against the fake server with fake timers, so no test waits for a real clock and none reaches a network. The tests check that the projection is `pending` through the wait for quiet and the request, then `ready`, with the runtime's `subscribe` listeners notified when the answer settles; that a new request keeps the last answer while it is `pending`; that a request the newer inputs overtook is aborted and its answer never shows; that a response that is not 2xx is an `error` with `derivationFailed` that the next inputs recover from; that going back to inputs already asked is `ready` from the cache with no request; and that a URL on an unlisted origin is an `error` with `originRefused` and sends nothing.
 
