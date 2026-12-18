@@ -10,6 +10,42 @@ import type { FormFieldElement } from '../elements/form-field.js';
  */
 export const LOAD_FAILED_ATTRIBUTE = 'data-load-failed';
 
+/** The callbacks waiting for each tag to be defined, so a tag that never is retains only what still waits. */
+const upgradeWaiters = new Map<string, Set<() => void>>();
+
+/**
+ * Runs `callback` once `tag` is defined, and returns the function that cancels the wait.
+ *
+ * @remarks One `whenDefined` per tag serves every waiter, and cancelling drops the callback, so a hold that is released
+ * while its tag never defines leaves nothing of its nodes behind.
+ */
+function whenUpgraded(tag: string, callback: () => void): () => void {
+	let waiters = upgradeWaiters.get(tag);
+	if (!waiters) {
+		const created = new Set<() => void>();
+		waiters = created;
+		upgradeWaiters.set(tag, created);
+		void customElements.whenDefined(tag).then(() => {
+			upgradeWaiters.delete(tag);
+			for (const waiting of created) waiting();
+		});
+	}
+	const set = waiters;
+	set.add(callback);
+	return () => {
+		set.delete(callback);
+	};
+}
+
+/**
+ * How many callbacks wait for `tag` to be defined.
+ *
+ * @remarks Exists for the test that holds a released hold to leaving none behind.
+ */
+export function waitersForUpgrade(tag: string): number {
+	return upgradeWaiters.get(tag)?.size ?? 0;
+}
+
 /**
  * Puts the host of a widget that is not defined yet into a state a visitor can find, and returns the function that takes
  * it back.
@@ -56,7 +92,6 @@ export function holdUnavailable(host: HTMLElement): () => void {
 			field.readOnly = false;
 		});
 	}
-	let active = true;
 	const lock = (inner: HTMLElement & { readOnly?: unknown }): void => {
 		if (inner.readOnly !== false) return;
 		inner.readOnly = true;
@@ -67,15 +102,10 @@ export function holdUnavailable(host: HTMLElement): () => void {
 	for (const inner of host.querySelectorAll<HTMLElement>('*')) {
 		if (!inner.localName.includes('-')) continue;
 		if (customElements.get(inner.localName) === undefined) {
-			void customElements.whenDefined(inner.localName).then(() => {
-				if (active) lock(inner);
-			});
+			undo.push(whenUpgraded(inner.localName, () => lock(inner)));
 		} else lock(inner);
 	}
-	return () => {
-		active = false;
-		undo.toReversed().forEach((restore) => restore());
-	};
+	return () => undo.toReversed().forEach((restore) => restore());
 }
 
 /** Draws the host of a widget whose module failed to load as unavailable (`hosts.css`), and returns the function that takes it back. */

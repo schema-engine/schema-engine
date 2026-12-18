@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { FORM_BOUND_EVENT } from '@/lib/form-bound-event';
+import { holdUnavailable, waitersForUpgrade } from '@/lib/lazy-failure';
+import { formHooks } from '@/lib/form-hooks';
+import type { FormStateContainer } from '@schema-engine/forms/state-container';
 import { lazyRender, loadLazyElements } from '@/lib/lazy-element';
 
 /**
@@ -47,6 +49,10 @@ function watchPageObservers(): Set<MutationObserver> {
 	return live;
 }
 
+/** The facts of the last report a container heard, from its stand-in's recorded calls. */
+const lastFacts = (container: { reportNative: ReturnType<typeof vi.fn> }): unknown =>
+	container.reportNative.mock.calls.at(-1)?.[0];
+
 function createContainer() {
 	const listeners = new Set<() => void>();
 	return {
@@ -82,7 +88,7 @@ afterEach(() => {
 });
 
 function bind(container: ReturnType<typeof createContainer>): void {
-	instance.dispatchEvent(new CustomEvent(FORM_BOUND_EVENT, { bubbles: true, composed: true, detail: container }));
+	formHooks.bind?.(instance, container as unknown as FormStateContainer);
 }
 
 async function failToLoad(container: ReturnType<typeof createContainer>): Promise<void> {
@@ -159,7 +165,7 @@ test('a widget defined by some other import releases its hold, with no load of o
 
 	customElements.define(tag, class extends HTMLElement {});
 
-	await expect.poll(() => container.reportNative).toHaveBeenLastCalledWith({ elsewhere: null }, { held: true });
+	await expect.poll(() => lastFacts(container)).toMatchObject({ elsewhere: null });
 });
 
 test('a widget that sets its own role, tabindex and aria-disabled when it is defined keeps them when the hold is released', async () => {
@@ -191,7 +197,7 @@ test('a widget that sets its own role, tabindex and aria-disabled when it is def
 		},
 	);
 
-	await expect.poll(() => container.reportNative).toHaveBeenLastCalledWith({ owner: null }, { held: true });
+	await expect.poll(() => lastFacts(container)).toMatchObject({ owner: null });
 	expect(owner.getAttribute('role')).toBe('spinbutton');
 	expect(owner.getAttribute('tabindex')).toBe('5');
 	expect(owner.getAttribute('aria-disabled')).toBe('false');
@@ -230,6 +236,46 @@ test('a form that clears its facts is told again, and a form bound anew is told 
 	);
 	expect(first.listeners.size).toBe(0);
 	expect(second.listeners.size).toBe(1);
+});
+
+test('a host renamed before the form binds anew leaves nothing at its old path in the container it replaces', async () => {
+	const first = createContainer();
+	await failToLoad(first);
+
+	host.setAttribute('name', 'renamed');
+	bind(createContainer());
+
+	expect(first.reportNative).toHaveBeenLastCalledWith({ probe: null }, { held: true });
+});
+
+test('two hosts that claim one path keep its fact until the last of them goes', async () => {
+	const container = createContainer();
+	const twin = document.createElement(TAG);
+	twin.setAttribute('name', 'probe');
+	const field = document.createElement('se-field');
+	field.append(twin);
+	instance.append(field);
+	await failToLoad(container);
+
+	host.closest('se-field')!.remove();
+	await new Promise((resolve) => setTimeout(resolve, 20));
+	expect(container.reportNative).not.toHaveBeenLastCalledWith({ probe: null }, { held: true });
+
+	twin.closest('se-field')!.remove();
+
+	await expect.poll(() => container.reportNative).toHaveBeenLastCalledWith({ probe: null }, { held: true });
+});
+
+test('a hold released while a Radiant UI element inside it never defines leaves no callback waiting for it', () => {
+	const inner = 'x-never-defined';
+	const outer = document.createElement('div');
+	outer.append(document.createElement(inner));
+	const release = holdUnavailable(outer);
+	expect(waitersForUpgrade(inner)).toBe(1);
+
+	release();
+
+	expect(waitersForUpgrade(inner)).toBe(0);
 });
 
 test('a form bound anew is no longer held by the container it replaces, whose facts are withdrawn', async () => {
@@ -332,7 +378,7 @@ test('the fact is withdrawn at the path the control has then, as the facts of a 
 	host.setAttribute('name', 'rows.0.probe');
 	host.remove();
 
-	await expect.poll(() => container.reportNative).toHaveBeenLastCalledWith({ 'rows.0.probe': null }, { held: true });
+	await expect.poll(() => lastFacts(container)).toMatchObject({ probe: null, 'rows.0.probe': null });
 });
 
 test('a failed load is logged once, however many times it is tried again', async () => {

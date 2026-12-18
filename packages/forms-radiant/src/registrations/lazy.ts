@@ -37,7 +37,7 @@ export { loadLazyElements } from '../lib/lazy-element.js';
  * it gains is JavaScript not parsed on the first load (62.6 KiB minified) and 4.1 KiB of Brotli on the wire.
  *
  * A field whose widget is not defined yet is read-only and reported as a `loadPending` fact, which blocks the submit,
- * until the widget arrives. A widget whose module fails to load replaces it with `loadFailed` until a press, focus or
+ * until the widget arrives. A widget whose module fails to load replaces it with `loadFailed` until a press, focus, click or
  * submit in the form loads it again.
  */
 export const lazySchemaFormRegistrations: readonly [

@@ -2,8 +2,7 @@ import type { JsxRenderable } from '@ecopages/jsx';
 import { isServer } from '@ecopages/radiant/is-server';
 import { readControlName } from '@ecopages/radiant-ui/form';
 import type { FormStateContainer } from '@schema-engine/forms/state-container';
-import { FORM_BOUND_EVENT } from './form-bound-event.js';
-import { FORM_SYNC_EVENT } from './form-sync-event.js';
+import { formHooks } from './form-hooks.js';
 import { holdUnavailable, LOAD_FAILED_ATTRIBUTE, markLoadFailed } from './lazy-failure.js';
 import { loggableError, logger } from './logger.js';
 
@@ -32,6 +31,8 @@ interface HeldHost {
 interface FormHolds {
 	container?: FormStateContainer;
 	readonly hosts: Map<HTMLElement, HeldHost>;
+	/** The paths this instance has reported a fact for to `container`, which a later report withdraws once no host claims them. */
+	reported: Set<string>;
 	stop?: () => void;
 }
 
@@ -91,14 +92,15 @@ const instances = new WeakMap<Element, FormHolds>();
 function holdsOf(instance: Element): FormHolds {
 	let known = instances.get(instance);
 	if (!known) {
-		known = { hosts: new Map() };
+		known = { hosts: new Map(), reported: new Set() };
 		instances.set(instance, known);
 	}
 	return known;
 }
 
 /**
- * Reports each held host's field to the form, which holds the fact until it is withdrawn.
+ * Makes the form's held facts say what the held hosts say now: a fact for the path of each host, and none for a path
+ * this instance reported before and no host claims any more.
  *
  * @remarks
  * The fact is the one a platform control reports about its own value (`reportNative`), reported as held: the field
@@ -107,41 +109,40 @@ function holdsOf(instance: Element): FormHolds {
  * because `rui-field` reports `null` for every control it finds valid, which the undefined host is, at registration
  * and at every sync, and that would withdraw a fact of the same channel. A fact that is already held is a no-op, so
  * this runs whenever the form may have dropped one, as a reset does.
+ *
+ * The state container's contract has a host withdraw its fact when its control goes. The paths come from the hosts as
+ * they are named when this runs, not as they were when they reported, because the facts of a container follow their
+ * row and a row that moved renames the control: a path a surviving host claims is written, never withdrawn, so the
+ * second of two rows keeps its fact when the first is removed, and a host that goes withdraws both the path it reported
+ * and the one it is named for then, so a host that was renamed leaves nothing behind at either. A form instance that left the page, as a whole page of a single-page app does, is settled the same
+ * way, so nothing here keeps it.
  */
-function report(known: FormHolds): void {
+function report(known: FormHolds, leaving: readonly string[] = []): void {
 	const { container } = known;
 	if (!container) return;
-	const facts: Record<string, { type: string; params: { tag: string } } | null> = {};
+	const wanted = new Map<string, { type: string; params: { tag: string } }>();
 	for (const [host, held] of known.hosts) {
 		const type = held.unmarkFailed ? 'loadFailed' : 'loadPending';
-		facts[readControlName(host)] = { type, params: { tag: host.localName } };
+		wanted.set(readControlName(host), { type, params: { tag: host.localName } });
 	}
+	const facts: Record<string, { type: string; params: { tag: string } } | null> = {};
+	for (const path of [...known.reported, ...leaving]) if (!wanted.has(path)) facts[path] = null;
+	for (const [path, fact] of wanted) facts[path] = fact;
+	known.reported = new Set(wanted.keys());
 	if (Object.keys(facts).length > 0) container.reportNative(facts, { held: true });
 }
 
-/**
- * Takes back the unavailable state of the hosts that loaded since, or left the page with their form, and withdraws their
- * facts.
- *
- * @remarks
- * A host withdraws its fact when it goes, as the state container's contract says of a control that disconnects, and a
- * host goes with the form instance around it. The path is read from the host when the fact is withdrawn, not when it
- * failed, because the facts of a container follow their row and a row that moved renames the control. For the same
- * reason a path that a host still held claims is never withdrawn: when the first of two rows is removed the engine
- * has moved the second row's fact to the path the removed host was named for. A form instance that left the page, as
- * a whole page of a single-page app does, is settled the same way, so nothing here keeps it.
- */
+/** Takes back the unavailable state of the hosts that loaded since, or left the page with their form, and withdraws their facts. */
 function settle(instance: Element, known: FormHolds): void {
-	const withdrawn: Record<string, null> = {};
+	const leaving: string[] = [];
 	for (const [host, held] of known.hosts) {
 		if (host.isConnected && customElements.get(host.localName) === undefined) continue;
 		known.hosts.delete(host);
 		held.unmarkFailed?.();
 		held.release();
-		withdrawn[readControlName(host)] = null;
+		leaving.push(readControlName(host));
 	}
-	for (const host of known.hosts.keys()) delete withdrawn[readControlName(host)];
-	if (Object.keys(withdrawn).length > 0) known.container?.reportNative(withdrawn, { held: true });
+	if (leaving.length > 0) report(known, leaving);
 	if (known.hosts.size === 0) {
 		known.stop?.();
 		known.stop = undefined;
@@ -219,23 +220,39 @@ function loadAndHold(instance: Element): void {
 	}
 }
 
-function onBound(event: Event): void {
-	const instance = event.target;
-	if (!(instance instanceof Element) || !(event instanceof CustomEvent)) return;
+/** The form instances that have a container and are on the page, which a render of the client holds its fields in. */
+const bound = new Set<Element>();
+
+/**
+ * A form instance has a container: holds the fields of its hosts that are not defined yet, in this container, and
+ * loads their widgets.
+ *
+ * @remarks
+ * A container that replaces the instance's earlier one is told to withdraw everything this instance reported to the
+ * earlier one first, as a caller may still hold it.
+ */
+function onBound(instance: Element, container: FormStateContainer): void {
 	const known = holdsOf(instance);
 	known.stop?.();
 	known.stop = undefined;
-	const previous = known.container;
-	if (previous && previous !== event.detail) {
+	if (known.container && known.container !== container) {
 		const withdrawn: Record<string, null> = {};
-		for (const host of known.hosts.keys()) withdrawn[readControlName(host)] = null;
-		if (Object.keys(withdrawn).length > 0) previous.reportNative(withdrawn, { held: true });
+		for (const path of known.reported) withdrawn[path] = null;
+		if (known.reported.size > 0) known.container.reportNative(withdrawn, { held: true });
+		known.reported = new Set();
 	}
-	known.container = event.detail as FormStateContainer;
+	known.container = container;
+	bound.add(instance);
 	settle(instance, known);
 	if (known.hosts.size > 0) watch(known);
 	report(known);
 	loadAndHold(instance);
+}
+
+/** The instances of the page that have a container, those that left the page dropped. */
+function boundInstances(): Element[] {
+	for (const instance of bound) if (!instance.isConnected) bound.delete(instance);
+	return [...bound];
 }
 
 /**
@@ -251,11 +268,13 @@ function onBound(event: Event): void {
  * submission itself and cancels the native `submit` event, so it is the last event the form hears before it
  * validates. All four run in the capture phase, before the form's own handlers, so the holds are reported before the
  * form syncs its controls and checks them. A sync that no event of the page precedes, such as a submit or a Next made
- * in code, is reached by the instance's own sync event.
+ * in code, is reached by the instance's own sync hook. The events are read through `composedPath`, so a form inside an open
+ * shadow root is found as a light DOM one is.
  */
 function retry(event: Event): void {
-	if (!(event.target instanceof Element)) return;
-	const instance = event.target.closest('se-form-instance');
+	const target = event.composedPath()[0];
+	if (!(target instanceof Element)) return;
+	const instance = target.closest('se-form-instance');
 	if (instance) discover(instance);
 }
 
@@ -276,14 +295,12 @@ function discover(instance: Element): void {
  */
 function followForms(): void {
 	if (isServer || typeof document === 'undefined') return;
-	document.addEventListener(FORM_BOUND_EVENT, onBound);
+	formHooks.bind = onBound;
+	formHooks.sync = discover;
 	document.addEventListener('pointerdown', retry, true);
 	document.addEventListener('focusin', retry, true);
 	document.addEventListener('click', retry, true);
 	document.addEventListener('submit', retry, true);
-	document.addEventListener(FORM_SYNC_EVENT, (event) => {
-		if (event.target instanceof Element) discover(event.target);
-	});
 }
 
 followForms();
@@ -330,7 +347,7 @@ export function lazyRender<TConfig>(
 						loggableError(error),
 					);
 				}
-				if (!isServer) hold(document, tag, true);
+				if (!isServer) for (const instance of boundInstances()) hold(instance, tag, true);
 				throw error;
 			},
 		);
@@ -342,7 +359,7 @@ export function lazyRender<TConfig>(
 		scheduled = true;
 		queueMicrotask(() => {
 			scheduled = false;
-			hold(document, tag, false);
+			for (const instance of boundInstances()) hold(instance, tag, false);
 		});
 	};
 	const render = (config: TConfig): JsxRenderable => {
