@@ -52,6 +52,12 @@ function renderCombobox(onSubmit = vi.fn(), extra: Record<string, unknown> = {},
 }
 
 describe('the Radix combobox', () => {
+	test('names the button of the multiple combobox by what it does', () => {
+		renderCombobox(vi.fn(), { multiple: true });
+
+		expect(screen.getByRole('combobox', { name: 'Show options' })).toBeVisible();
+	});
+
 	test('filters the options by the label typed in its search', async () => {
 		renderCombobox();
 

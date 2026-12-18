@@ -139,6 +139,7 @@ function ComboboxTrigger({ className, onClick, ...props }: React.ComponentProps<
 		<button
 			type="button"
 			role="combobox"
+			aria-label="Show options"
 			aria-expanded={open}
 			disabled={disabled}
 			className={cn('text-muted-foreground inline-flex size-7 items-center justify-center rounded', className)}
@@ -158,6 +159,7 @@ function ComboboxClear({ className, ...props }: React.ComponentProps<'button'>) 
 	return (
 		<button
 			type="button"
+			aria-label="Clear"
 			className={cn('text-muted-foreground inline-flex size-7 items-center justify-center', className)}
 			onClick={() => {
 				if (!readOnly) onValueChange(multiple ? [] : null);

@@ -26,6 +26,7 @@ function ComboboxInput({ className, ...props }: ComboboxPrimitive.Input.Props) {
 function ComboboxTrigger({ className, ...props }: ComboboxPrimitive.Trigger.Props) {
 	return (
 		<ComboboxPrimitive.Trigger
+			aria-label="Show options"
 			className={cn('text-muted-foreground inline-flex size-7 items-center justify-center rounded', className)}
 			{...props}
 		>
@@ -37,6 +38,7 @@ function ComboboxTrigger({ className, ...props }: ComboboxPrimitive.Trigger.Prop
 function ComboboxClear({ className, ...props }: ComboboxPrimitive.Clear.Props) {
 	return (
 		<ComboboxPrimitive.Clear
+			aria-label="Clear"
 			className={cn('text-muted-foreground inline-flex size-7 items-center justify-center', className)}
 			{...props}
 		>

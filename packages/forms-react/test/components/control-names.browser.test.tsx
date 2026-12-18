@@ -1,0 +1,51 @@
+import { render, screen } from '@testing-library/react';
+import { describe, expect, test, vi } from 'vitest';
+import { createFormEngine } from '@schema-engine/forms';
+import { ComboboxElementRegistration } from '@/components/schema-engine/forms/inputs/form-combobox.registration';
+import { SliderElementRegistration } from '@/components/schema-engine/forms/inputs/form-slider.registration';
+import { FormRenderer } from '@/components/internals/form-renderer';
+
+/** A slider's thumb comes from the app's `ui` slider, so the real Base UI slider the Storybook project uses stands in for the stub. */
+vi.mock('@/components/ui/slider', () => import('../../.storybook/ui/slider'));
+
+const engine = createFormEngine({ elements: [ComboboxElementRegistration, SliderElementRegistration] });
+
+const options = [
+	{ value: 'a', label: 'Alpha' },
+	{ value: 'b', label: 'Beta' },
+];
+
+function renderElement(element: Record<string, unknown>) {
+	render(
+		<FormRenderer
+			engine={engine}
+			config={engine.validateForm({
+				id: 'names',
+				steps: [{ id: 'main', title: 'Main', elements: [element] }],
+			})}
+		/>,
+	);
+}
+
+describe('control names', () => {
+	test.each([
+		['single', false],
+		['multiple', true],
+	])('the button of a %s combobox says what it does', (_, multiple) => {
+		renderElement({ $type: 'combobox', id: 'pick', name: 'pick', label: 'Pick', options, multiple });
+
+		expect(screen.getByRole('button', { name: 'Show options' })).toHaveAttribute('aria-haspopup', 'listbox');
+	});
+
+	test.each([
+		['its field label', { label: 'Volume' }, 'Volume'],
+		['its field name, without a label', {}, 'volume'],
+	])('the thumb of a slider is labelled by %s', (_, props, name) => {
+		renderElement({ $type: 'slider', id: 'volume', name: 'volume', ...props });
+
+		const thumb = document.querySelector('input[type="range"]');
+		const label = document.getElementById(thumb?.getAttribute('aria-labelledby') ?? '');
+
+		expect(label).toHaveTextContent(name);
+	});
+});
