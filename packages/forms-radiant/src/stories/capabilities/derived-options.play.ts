@@ -54,6 +54,18 @@ export const breedOptionsFollowAnimalPlay = whenInteractive(async ({ canvasEleme
 	await expectOptions(canvasElement, 'breed', ['Siamese', 'Persian']);
 });
 
+export const breedWrittenPlay = whenInteractive(async ({ canvasElement }) => {
+	await expectDerived(canvasElement, 'breeds-by-animalidle (absent)');
+	await expect(optionsOf(canvasElement, 'breed')).toEqual([]);
+
+	await choose(canvasElement, 'animal', 'Dog');
+	await expectDerived(canvasElement, 'breeds-by-animalready');
+	await expectOptions(canvasElement, 'breed', ['Labrador', 'Pug']);
+
+	await choose(canvasElement, 'animal', 'Cat');
+	await expectOptions(canvasElement, 'breed', ['Siamese', 'Persian']);
+});
+
 export const breedKeptSelectionPlay = whenInteractive(async ({ canvasElement }) => {
 	await choose(canvasElement, 'animal', 'Dog');
 	await choose(canvasElement, 'breed', 'Pug');

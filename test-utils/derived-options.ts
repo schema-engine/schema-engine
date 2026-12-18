@@ -79,6 +79,28 @@ export const fetchedBreeds = defineDerivation({
 	},
 });
 
+/** The options the form writes for each value of a field, which a form declares dependent options with in plain JSON. */
+export const optionsBy = defineDerivation({
+	$type: 'options-by',
+	metadata: { name: 'Options by a value', description: 'The options the form writes for the value of a field' },
+	schema: z.strictObject({ lists: z.record(z.string(), z.array(OptionSchema)) }),
+	input: z.strictObject({ key: z.union([z.string(), z.number()]) }),
+	output: z.array(OptionSchema),
+	derive: ({ inputs, config }) => config.lists[inputs.key] ?? [],
+});
+
+/** The derivation of each source of breeds, as the form lists it. */
+const breedSources = {
+	table: { $type: 'breeds-of', id: 'breeds-of', inputs: { animal: 'animal' } },
+	server: {
+		$type: 'fetched-breeds',
+		id: 'fetched-breeds',
+		url: `${OPTIONS_ORIGIN}/breeds`,
+		inputs: { animal: 'animal' },
+	},
+	written: { $type: 'options-by', id: 'breeds-by-animal', lists: BREEDS, inputs: { key: 'animal' } },
+} as const;
+
 /** The professions of a country in an edition of the catalogue, asked of a server. */
 export const professionsOf = defineDerivation({
 	$type: 'professions-of',
@@ -185,14 +207,15 @@ const animalSelect = {
 } as const;
 
 /**
- * An animal and its breed, whose options are a derivation of the animal: looked up in a table, or asked of a server.
+ * An animal and its breed, whose options are a derivation of the animal: looked up in a table, asked of a server, or
+ * picked from the lists the form writes.
  *
  * @remarks
- * Authored once for the stories of both renderers, so theirs cannot drift apart. The same select is the same element in both
- * versions, and only the derivation it reads differs.
+ * Authored once for the stories of both renderers, so theirs cannot drift apart. The select is the same element in each
+ * version, and only the derivation it reads differs.
  */
-export function animalBreedConfig(source: 'table' | 'server'): FormConfig {
-	const table = source === 'table';
+export function animalBreedConfig(source: keyof typeof breedSources): FormConfig {
+	const derivation = breedSources[source];
 	return {
 		id: `breeds-${source}`,
 		title: 'Your pet',
@@ -202,27 +225,12 @@ export function animalBreedConfig(source: 'table' | 'server'): FormConfig {
 				title: 'Your pet',
 				elements: [
 					animalSelect,
-					{
-						$type: 'select',
-						id: 'breed',
-						name: 'breed',
-						label: 'Breed',
-						options: { $from: table ? 'breeds-of' : 'fetched-breeds' },
-					},
+					{ $type: 'select', id: 'breed', name: 'breed', label: 'Breed', options: { $from: derivation.id } },
 					{ $type: 'submit', id: 'save', name: 'save', label: 'Save' },
 				],
 			},
 		],
-		derivations: [
-			table
-				? { $type: 'breeds-of', id: 'breeds-of', inputs: { animal: 'animal' } }
-				: {
-						$type: 'fetched-breeds',
-						id: 'fetched-breeds',
-						url: `${OPTIONS_ORIGIN}/breeds`,
-						inputs: { animal: 'animal' },
-					},
-		],
+		derivations: [derivation],
 	};
 }
 

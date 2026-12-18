@@ -11,6 +11,7 @@ import {
 	createOptionsApi,
 	fetchedBreeds,
 	languagesOf,
+	optionsBy,
 	OPTIONS_ORIGIN,
 	professionProfileConfig,
 	professionsOf,
@@ -23,14 +24,18 @@ import {
 	breedOvertakenPlay,
 	breedPendingKeepsListPlay,
 	breedServerFailedPlay,
+	breedWrittenPlay,
 	professionMultiplePlay,
 	professionRefreshPlay,
 	professionRestoredPlay,
 } from './derived-options.play.js';
 
+/** The source of the breeds of each breed form. */
+const breedSource = { 'breeds-table': 'table', 'breeds-server': 'server', 'breeds-written': 'written' } as const;
+
 interface DerivedOptionsStoryProps {
-	/** Which form: the breeds looked up in a table, the breeds asked of a server, or the profile with lists from a server. */
-	form: 'breeds-table' | 'breeds-server' | 'profile';
+	/** Which form: the breeds looked up in a table, asked of a server or written in the form, or the profile with lists from a server. */
+	form: 'breeds-table' | 'breeds-server' | 'breeds-written' | 'profile';
 	/** Milliseconds the fake options server takes to answer. */
 	latency: number;
 	/** What the fake options server does with a request. */
@@ -53,14 +58,11 @@ function renderDerivedOptions({ form, latency, outcome, restored }: DerivedOptio
 	const api = createOptionsApi({ latency, outcome });
 	const engine = createRadiantFormEngine({
 		elements: schemaFormRegistrations,
-		derivations: [breedsOf, fetchedBreeds, professionsOf, languagesOf],
+		derivations: [breedsOf, fetchedBreeds, optionsBy, professionsOf, languagesOf],
 		fetch: api.fetch,
 		derivationOrigins: [OPTIONS_ORIGIN],
 	});
-	const config =
-		form === 'profile'
-			? professionProfileConfig()
-			: animalBreedConfig(form === 'breeds-table' ? 'table' : 'server');
+	const config = form === 'profile' ? professionProfileConfig() : animalBreedConfig(breedSource[form]);
 	const show = () => {
 		const line = queryDeep(document, '[data-testid="options-requests"]');
 		if (line) line.textContent = countText(api.requests);
@@ -86,7 +88,7 @@ const meta = {
 	component: renderDerivedOptions,
 	args: { form: 'breeds-table', latency: 600, outcome: 'ok', restored: false },
 	argTypes: {
-		form: { control: 'inline-radio', options: ['breeds-table', 'breeds-server', 'profile'] },
+		form: { control: 'inline-radio', options: ['breeds-table', 'breeds-server', 'breeds-written', 'profile'] },
 		latency: { control: { type: 'number', min: 0, step: 100 } },
 		outcome: { control: 'select', options: ['ok', 'server-error', 'offline'] },
 		restored: { control: 'boolean' },
@@ -97,7 +99,7 @@ const meta = {
 		docs: {
 			description: {
 				component:
-					'Forms whose select options are the result of a derivation: an animal and the breeds it can be, looked up in a table or asked of a fake server, and a profile whose profession list refreshes with the country and the catalogue edition and whose languages select takes several values. The debugger shows each result with its status, never its value, and the line under the form counts the requests the fake server received.',
+					'Forms whose select options are the result of a derivation: an animal and the breeds it can be, looked up in a table, asked of a fake server or written in the form, and a profile whose profession list refreshes with the country and the catalogue edition and whose languages select takes several values. The debugger shows each result with its status, never its value, and the line under the form counts the requests the fake server received.',
 			},
 		},
 	},
@@ -114,6 +116,12 @@ export const BreedOptionsFollowAnimal: Story = {
 /** A breed the new animal does not have stays what the form holds, shows as chosen by nothing and is refused when the form is saved, like a disabled option. */
 export const BreedKeptSelectionRefused: Story = {
 	play: breedKeptSelectionPlay,
+};
+
+/** The breeds are written in the form, and `options-by`, a derivation the app declares, picks the list of the animal. */
+export const BreedOptionsWrittenInTheForm: Story = {
+	args: { form: 'breeds-written' },
+	play: breedWrittenPlay,
 };
 
 /** Asked of a server, the breeds are pending while the request is on its way and the select keeps the last list until the new one lands. */

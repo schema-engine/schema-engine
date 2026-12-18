@@ -49,6 +49,19 @@ export async function breedOptionsFollowAnimalPlay({ canvasElement }: StoryConte
 	await expect(await optionsOf(canvas, /breed/i)).toEqual(['Siamese', 'Persian']);
 }
 
+export async function breedWrittenPlay({ canvasElement }: StoryContext): Promise<void> {
+	const canvas = within(canvasElement);
+	await expectDerived('breeds-by-animal idle');
+	await expect(await optionsOf(canvas, /breed/i)).toEqual([]);
+
+	await choose(canvas, /animal/i, 'Dog');
+	await expectDerived('breeds-by-animal ready');
+	await expect(await optionsOf(canvas, /breed/i)).toEqual(['Labrador', 'Pug']);
+
+	await choose(canvas, /animal/i, 'Cat');
+	await expectOptions(canvas, /breed/i, ['Siamese', 'Persian']);
+}
+
 export async function breedKeptSelectionPlay({ canvasElement }: StoryContext): Promise<void> {
 	const canvas = within(canvasElement);
 	await choose(canvas, /animal/i, 'Dog');
