@@ -52,7 +52,7 @@ type Scalar = string | number | boolean | null;
 /** How the entries of one field become its declared value, read from the JSON Schema of that value. */
 type Wire =
 	| { readonly kind: 'boolean' }
-	| { readonly kind: 'number' }
+	| { readonly kind: 'number'; readonly texts?: readonly string[] }
 	| { readonly kind: 'text' }
 	| { readonly kind: 'options'; readonly values: readonly Scalar[] }
 	| { readonly kind: 'list'; readonly item: Wire }
@@ -107,13 +107,34 @@ function wireOf(json: unknown): Wire {
 	return wires.find((wire) => wire.kind === 'list') ?? ENTRY;
 }
 
+/** The schemas a JSON Schema stands for: the members of its `anyOf` or `oneOf`, however deep, else itself. */
+function branches(json: unknown): JSONSchemaObject[] {
+	if (typeof json !== 'object' || json === null) return [];
+	const schema = json as JSONSchemaObject;
+	const members: unknown = schema.anyOf ?? schema.oneOf;
+	return Array.isArray(members) ? members.flatMap(branches) : [schema];
+}
+
+/** The schemas of an array's items: those of a tuple and of the rest. */
+const itemsOf = (schema: JSONSchemaObject): unknown[] => [schema.prefixItems, schema.items].flat();
+
+/** The schemas of the member `segment` names: an own property, or an item at an index. */
+function memberOf(schema: JSONSchemaObject, segment: string): unknown[] {
+	const properties = schema.properties as Record<string, unknown> | undefined;
+	if (properties && Object.hasOwn(properties, segment)) return [properties[segment]];
+	if (!ROW_INDEX.test(segment)) return [];
+	return [(schema.prefixItems as unknown[] | undefined)?.[Number(segment)] ?? schema.items];
+}
+
 /**
- * The wire of the option values a derivation answers for a bound `options`, from the JSON Schema of its `output`.
+ * The wire of the option values a derivation answers for a bound `options`, from the JSON Schema of its `output`, or
+ * `undefined` where that says nothing that changes how a text is read.
  *
  * @remarks
  * The value schema of a bound field cannot name the list, so it says text or a number, and a number option posts as text.
- * A derivation whose `output` says what the `value` of its options is (at the `path` of the reference, through the items of
- * the list) says what the post carries.
+ * A derivation whose `output` says what kind the `value` of its options is (at the `path` of the reference, through the
+ * items of the list) says what the post carries. Only the kind is read: whether a value is one of the options is for the
+ * check against the list. A text the `output` names beside numbers stays text, and any text does.
  */
 function boundOptionWire(
 	element: object,
@@ -125,13 +146,25 @@ function boundOptionWire(
 	const entry = config.derivations?.find((derivation) => derivation.id === options.$from);
 	const output = entry && source.derivations.get(entry.$type)?.output;
 	if (!output) return undefined;
-	let json: unknown = valueJsonSchema(output, 'output', { target: 'draft-2020-12' });
-	for (const segment of options.path ? options.path.split('.') : []) {
-		const step = json as { properties?: Record<string, unknown>; items?: unknown } | undefined;
-		json = step?.properties?.[segment] ?? step?.items;
+	let found: JSONSchemaObject[];
+	try {
+		found = branches(valueJsonSchema(output, 'output', { target: 'draft-2020-12' }));
+	} catch {
+		return undefined;
 	}
-	const items = (json as { items?: { properties?: { value?: unknown } } } | undefined)?.items;
-	return items?.properties?.value === undefined ? undefined : wireOf(items.properties.value);
+	for (const segment of options.path ? options.path.split('.') : []) {
+		found = found.flatMap((schema) => memberOf(schema, segment).flatMap(branches));
+	}
+	const values = found
+		.flatMap((list) => itemsOf(list).flatMap(branches))
+		.flatMap((option) => memberOf(option, 'value').flatMap(branches));
+	const named = values.flatMap((schema) => ('const' in schema ? [schema.const] : ((schema.enum as unknown[]) ?? [])));
+	const types = values.flatMap((schema) => ('const' in schema || schema.enum ? [] : [schema.type].flat()));
+	const numbers =
+		types.includes('number') || types.includes('integer') || named.some((value) => typeof value === 'number');
+	if (!numbers || types.includes('string')) return undefined;
+	const texts = named.filter((value) => typeof value === 'string');
+	return { kind: 'number', ...(texts.length > 0 && { texts }) };
 }
 
 /** The wire of a field, from its registration's value schema; an entry as it was sent when that has no JSON Schema. */
@@ -163,7 +196,9 @@ function decodeOne(wire: Wire, entry: Entry): Decoded {
 		case 'number':
 			if (entry === '') return { value: '' };
 			const number = Number(entry);
-			return NUMBER_TEXT.test(entry) && Number.isFinite(number) ? { value: number } : { expected: 'number' };
+			const numeric = NUMBER_TEXT.test(entry) && Number.isFinite(number);
+			if (wire.texts && (!numeric || wire.texts.includes(entry))) return { value: entry };
+			return numeric ? { value: number } : { expected: 'number' };
 		case 'options': {
 			if (entry === '') return { value: '' };
 			const option = wire.values.find((value) => String(value) === entry);

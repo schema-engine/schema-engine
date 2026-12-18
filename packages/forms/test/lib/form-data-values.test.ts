@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from 'vitest';
 import * as z from 'zod/mini';
 import { createFormEngine } from '@/engine/create-form-engine';
+import { defineDerivation } from '@/derivations/define-derivation';
 import { validateFormValues } from '@/engine/value-validation';
 import { defaultElementContracts } from '@/default-elements';
 import { createDebounceScope } from '@/lib/debounce';
@@ -9,7 +10,7 @@ import { formDataValues } from '@/lib/form-data-values';
 import { createFormRuntime } from '@/runtime';
 import { BaseFieldSchema } from '@/schemas/base-field';
 import { defineInput } from '@/types';
-import { choiceEngine, choiceForm } from '../bindable/options';
+import { animal, choiceElements, choiceEngine, choiceForm } from '../bindable/options';
 
 const when = defineInput({
 	$type: 'when',
@@ -333,5 +334,78 @@ describe('formDataValues for a field whose options are bound to a derivation', (
 			success: false,
 			issues: { size: [{ type: 'valueMismatch', params: { expected: 'number' } }] },
 		});
+	});
+});
+
+describe('formDataValues reads what a derivation declares for its option values, without judging membership', () => {
+	const option = <TValue extends z.ZodMiniType>(value: TValue) => z.strictObject({ value, label: z.string() });
+
+	/** A post for one bound select whose derivation declares `output`, read at `path`. */
+	const post = (output: z.ZodMiniType, sent: string[], path?: string) => {
+		const listing = defineDerivation({
+			$type: 'listing',
+			metadata: { name: 'Listing' },
+			schema: z.strictObject({}),
+			input: z.strictObject({ animal: z.string() }),
+			output,
+			derive: () => undefined as never,
+		});
+		const own = createFormEngine({ elements: choiceElements, derivations: [listing] });
+		const posted = own.validateForm({
+			id: 'posted',
+			derivations: [{ $type: 'listing', id: 'listing', inputs: { animal: 'animal' } }],
+			steps: [
+				{
+					id: 'one',
+					title: 'One',
+					elements: [
+						animal,
+						{
+							$type: 'select',
+							id: 'size',
+							name: 'size',
+							label: 'Size',
+							multiple: sent.length > 1,
+							options: { $from: 'listing', ...(path === undefined ? {} : { path }) },
+						},
+					],
+				},
+			],
+		});
+		return formDataValues(
+			own,
+			posted,
+			sent.map((entry): [string, string] => ['size', entry]),
+		);
+	};
+	const read = (value: unknown) => ({ success: true, values: { size: value } });
+
+	test('a number that is none of an enum is read as a number, for the check against the list to refuse', () => {
+		expect(post(z.array(option(z.literal([1, 2]))), ['3'])).toMatchObject(read(3));
+	});
+
+	test('a text beside numbers is read as the text, and a number as the number', () => {
+		const output = z.array(option(z.union([z.literal('later'), z.number()])));
+		expect(post(output, ['later'])).toMatchObject(read('later'));
+		expect(post(output, ['5'])).toMatchObject(read(5));
+		expect(post(output, ['soon'])).toMatchObject(read('soon'));
+		expect(post(z.array(option(z.union([z.literal('1'), z.number()]))), ['1'])).toMatchObject(read('1'));
+		expect(post(z.array(option(z.union([z.string(), z.number()]))), ['5'])).toMatchObject(read('5'));
+	});
+
+	test('follows a path through a tuple and through the branches of a union', () => {
+		const numbers = z.array(option(z.number()));
+		expect(post(z.tuple([numbers, z.string()]), ['3'], '0')).toMatchObject(read(3));
+		const branches = z.union([
+			z.strictObject({ list: numbers }),
+			z.strictObject({ list: numbers, more: z.string() }),
+		]);
+		expect(post(branches, ['3'], 'list')).toMatchObject(read(3));
+		expect(post(z.array(z.union([option(z.number()), option(z.number())])), ['3'])).toMatchObject(read(3));
+	});
+
+	test('keeps the wire of the field when the output says nothing usable', () => {
+		const dated = z.array(z.strictObject({ value: z.string(), label: z.string(), at: z.date() }));
+		expect(post(dated, ['a', 'b'])).toMatchObject(read(['a', 'b']));
 	});
 });
