@@ -72,3 +72,49 @@ export const fetchedBreedsForm: FormConfig = {
 		},
 	],
 };
+
+/**
+ * The same form with the breeds written in the document. The derivation is `options-by`, which the app declares once;
+ * each form writes its own lists, so no code changes when a breed is added.
+ */
+export const writtenBreedsForm: FormConfig = {
+	id: 'written-breeds',
+	title: 'Your pet',
+	steps: [
+		{
+			id: 'pet',
+			title: 'Your pet',
+			elements: [
+				{
+					$type: 'select',
+					id: 'animal',
+					name: 'animal',
+					label: 'Animal',
+					options: [
+						{ value: 'dog', label: 'Dog' },
+						{ value: 'cat', label: 'Cat' },
+					],
+				},
+				{ $type: 'select', id: 'breed', name: 'breed', label: 'Breed', options: { $from: 'breeds-by-animal' } },
+				{ $type: 'submit', id: 'save', name: 'save', label: 'Save' },
+			],
+		},
+	],
+	derivations: [
+		{
+			$type: 'options-by',
+			id: 'breeds-by-animal',
+			lists: {
+				dog: [
+					{ value: 'labrador', label: 'Labrador' },
+					{ value: 'pug', label: 'Pug' },
+				],
+				cat: [
+					{ value: 'siamese', label: 'Siamese' },
+					{ value: 'persian', label: 'Persian' },
+				],
+			},
+			inputs: { key: 'animal' },
+		},
+	],
+};

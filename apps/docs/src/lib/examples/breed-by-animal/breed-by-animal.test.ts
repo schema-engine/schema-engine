@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createFormRuntime } from '@schema-engine/forms';
 import { runDerivation } from '@schema-engine/forms/testing';
-import { breeds, fetchedBreedsForm } from './config';
-import { BREEDS, breedsOf, fetchedBreeds } from './derivations';
+import { breeds, fetchedBreedsForm, writtenBreedsForm } from './config';
+import { BREEDS, breedsOf, fetchedBreeds, optionsBy } from './derivations';
 import { BREEDS_ORIGIN, breedsServer } from './breeds-server.helper';
 import { engine as reactEngine } from './breed-by-animal.react';
 import { engine as radiantEngine } from './breed-by-animal.radiant';
@@ -60,7 +60,32 @@ describe.each([
 	});
 });
 
+describe.each([
+	['React', reactEngine],
+	['Radiant', radiantEngine],
+])('the breeds written in the form in the %s engine', (_renderer, engine) => {
+	const config = engine.validateForm(writtenBreedsForm);
+
+	test('offers the list the document writes for the animal, and refuses a breed of another', async () => {
+		const runtime = createFormRuntime({ engine, config, defaults: { animal: 'dog', breed: 'pug' }, host });
+		runtime.mount();
+		expect(runtime.getDerived('breeds-by-animal')).toEqual({ status: 'ready', value: BREEDS.dog });
+		expect((await runtime.container.validate(['breed'])).outcome).toBe('passed');
+		runtime.container.setValue('animal', 'cat');
+		expect(runtime.getDerived('breeds-by-animal')).toEqual({ status: 'ready', value: BREEDS.cat });
+		expect((await runtime.container.validate(['breed'])).outcome).toBe('invalid');
+	});
+});
+
 describe('the derivations', () => {
+	test('options-by reads the list of a text or a number, and none for a value it has no list of', () => {
+		const lists = { dog: [{ value: 'pug', label: 'Pug' }], '2': [{ value: 'two', label: 'Two' }] };
+		const listOf = (key: string | number) => runDerivation(optionsBy, { config: { lists }, inputs: { key } });
+		expect(listOf('dog')).toEqual({ status: 'ready', value: lists.dog });
+		expect(listOf(2)).toEqual({ status: 'ready', value: lists['2'] });
+		expect(listOf('hamster')).toEqual({ status: 'ready', value: [] });
+	});
+
 	test('breeds-of looks the breeds of an animal up, and is idle for an animal it has none of', () => {
 		expect(runDerivation(breedsOf, { config: {}, inputs: { animal: 'cat' } })).toEqual({
 			status: 'ready',

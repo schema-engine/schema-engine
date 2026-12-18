@@ -55,3 +55,21 @@ export const fetchedBreeds = defineDerivation({
 		return response.json();
 	},
 });
+
+/**
+ * The options the form itself writes for each value of a field: `lists` holds them in the entry of the derivation,
+ * and `key` is the field they follow. It is how a form declares dependent options in plain JSON.
+ *
+ * @remarks
+ * The engine ships no such derivation: it is a few lines of the app, which registers it once for every form. `key`
+ * takes a number as well as a text, since the value of an option may be either, and a value with no list of its own
+ * gives no option.
+ */
+export const optionsBy = defineDerivation({
+	$type: 'options-by',
+	metadata: { name: 'Options by a value', description: 'The options the form writes for the value of a field' },
+	schema: z.strictObject({ lists: z.record(z.string(), z.array(OptionSchema)) }),
+	input: z.strictObject({ key: z.union([z.string(), z.number()]) }),
+	output: z.array(OptionSchema),
+	derive: ({ inputs, config }) => config.lists[inputs.key] ?? [],
+});

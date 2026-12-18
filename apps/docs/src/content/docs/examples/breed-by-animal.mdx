@@ -1,6 +1,6 @@
 ---
 title: 'A choice that depends on another field'
-description: 'A breed select whose options are the breeds of the animal chosen above it, looked up in a table and then asked of a server by an asynchronous derivation, in React and in Radiant.'
+description: 'A breed select whose options are the breeds of the animal chosen above it, looked up in a table, asked of a server by an asynchronous derivation, or written in the form, in React and in Radiant.'
 order: 12
 ---
 
@@ -10,7 +10,7 @@ import { RendererTabs } from '@/components/renderer-tabs';
 
 A form often offers an option only when another answer allows it: the breeds of the animal chosen above, the professions of a country, the sizes a product comes in. Write the options of the second select as a derivation of the first and bind them: `options: { $from: 'breeds-of' }` is the result of the derivation of that id where a literal list would be. The select renders the list the derivation answered and renders again when it changes, so no option that does not fit is ever shown, and the document stays plain data.
 
-This example is a form with two selects, an animal and its breed, in two versions that differ only in the derivation. In the first, `breeds-of` looks the breeds up in a table, so its result is ready in the render that read the animal. In the second, `fetched-breeds` asks a server, so its result is `pending` while the request is on its way, the select keeps the last list until the new one arrives, a request the next animal overtook is dropped, and a failed one is an `error` result with no text of the engine. The server is a fake one that answers after a delay and reaches no network.
+This example is a form with two selects, an animal and its breed, in three versions that differ only in the derivation. In the first, `breeds-of` looks the breeds up in a table, so its result is ready in the render that read the animal. In the second, `fetched-breeds` asks a server, so its result is `pending` while the request is on its way, the select keeps the last list until the new one arrives, a request the next animal overtook is dropped, and a failed one is an `error` result with no text of the engine. The server is a fake one that answers after a delay and reaches no network. In the third, the form writes the lists itself and `options-by` picks one by the animal.
 
 ## Install
 
@@ -32,7 +32,7 @@ Copy the files below into one folder. Radiant also needs its JSX setup and style
 
 ## The derivations
 
-A derivation says what it declares and what it computes, and nothing about forms. `input` checks the value the engine reads from the animal field, `output` checks the answer, and `derive` computes it. `output` is a list of options, the same shape a select takes for `options`, so an answer that is not one is an `error` result of the derivation and never a select that fails to render. The first `derive` is synchronous and pure; the second answers with a promise, through the `fetch` and the `signal` the engine gives it.
+A derivation says what it declares and what it computes, and nothing about forms. `input` checks the value the engine reads from the animal field, `output` checks the answer, and `derive` computes it. `output` is a list of options, the same shape a select takes for `options`, so an answer that is not one is an `error` result of the derivation and never a select that fails to render. The first `derive` is synchronous and pure; the second answers with a promise, through the `fetch` and the `signal` the engine gives it; the third reads the lists of its own entry.
 
 ```ts title="derivations.ts"
 import * as z from 'zod/mini';
@@ -92,11 +92,31 @@ export const fetchedBreeds = defineDerivation({
 		return response.json();
 	},
 });
+
+/**
+ * The options the form itself writes for each value of a field: `lists` holds them in the entry of the derivation,
+ * and `key` is the field they follow. It is how a form declares dependent options in plain JSON.
+ *
+ * @remarks
+ * The engine ships no such derivation: it is a few lines of the app, which registers it once for every form. `key`
+ * takes a number as well as a text, since the value of an option may be either, and a value with no list of its own
+ * gives no option.
+ */
+export const optionsBy = defineDerivation({
+	$type: 'options-by',
+	metadata: { name: 'Options by a value', description: 'The options the form writes for the value of a field' },
+	schema: z.strictObject({ lists: z.record(z.string(), z.array(OptionSchema)) }),
+	input: z.strictObject({ key: z.union([z.string(), z.number()]) }),
+	output: z.array(OptionSchema),
+	derive: ({ inputs, config }) => config.lists[inputs.key] ?? [],
+});
 ```
 
 ## The config
 
-The `options` of the breed select is `{ $from: 'breeds-of' }`. `validateForm` refuses a reference to an unknown derivation, a result of the wrong shape for the key and a cycle, each at the path of the key. The select is the same element in both configs, so the second differs only in the derivation it reads.
+The `options` of the breed select is `{ $from: 'breeds-of' }`. `validateForm` refuses a reference to an unknown derivation, a result of the wrong shape for the key and a cycle, each at the path of the key. The select is the same element in the three configs, which differ only in the derivation it reads.
+
+The third is the way to declare dependent options in plain JSON: register `options-by` once, and each form writes its lists in the entry and names the field they follow as `key`. The engine ships no such derivation, so its shape, and what an unlisted value gives, stay yours.
 
 ```ts title="config.ts"
 import type { FormConfig } from '@schema-engine/forms';
@@ -173,6 +193,52 @@ export const fetchedBreedsForm: FormConfig = {
 		},
 	],
 };
+
+/**
+ * The same form with the breeds written in the document. The derivation is `options-by`, which the app declares once;
+ * each form writes its own lists, so no code changes when a breed is added.
+ */
+export const writtenBreedsForm: FormConfig = {
+	id: 'written-breeds',
+	title: 'Your pet',
+	steps: [
+		{
+			id: 'pet',
+			title: 'Your pet',
+			elements: [
+				{
+					$type: 'select',
+					id: 'animal',
+					name: 'animal',
+					label: 'Animal',
+					options: [
+						{ value: 'dog', label: 'Dog' },
+						{ value: 'cat', label: 'Cat' },
+					],
+				},
+				{ $type: 'select', id: 'breed', name: 'breed', label: 'Breed', options: { $from: 'breeds-by-animal' } },
+				{ $type: 'submit', id: 'save', name: 'save', label: 'Save' },
+			],
+		},
+	],
+	derivations: [
+		{
+			$type: 'options-by',
+			id: 'breeds-by-animal',
+			lists: {
+				dog: [
+					{ value: 'labrador', label: 'Labrador' },
+					{ value: 'pug', label: 'Pug' },
+				],
+				cat: [
+					{ value: 'siamese', label: 'Siamese' },
+					{ value: 'persian', label: 'Persian' },
+				],
+			},
+			inputs: { key: 'animal' },
+		},
+	],
+};
 ```
 
 A selection the new list does not hold is kept, never replaced. Choose a Pug, then change the animal to a cat: the form still holds `pug`, the select shows nothing chosen, and the field is refused with `valueMismatch` when it is checked, whether by a submit or by leaving the field, exactly as a value with a disabled option is refused. The visitor chooses again; changing the animal back to a dog makes the same value valid again. The engine never writes a value the visitor did not.
@@ -191,14 +257,14 @@ Both files register the derivations with the engine, give it the fake server's `
 ```tsx title="breed-by-animal.react.tsx"
 import { createFormEngine } from '@schema-engine/forms';
 import { FormRenderer } from '@schema-engine/forms-react';
-import { breeds, fetchedBreedsForm } from './config';
-import { breedsOf, fetchedBreeds } from './derivations';
+import { breeds, fetchedBreedsForm, writtenBreedsForm } from './config';
+import { breedsOf, fetchedBreeds, optionsBy } from './derivations';
 import { BREEDS_ORIGIN, breedsServer } from './breeds-server.helper';
 import { schemaFormRegistrations } from '@/components/schema-engine/forms/registrations';
 
 export const engine = createFormEngine({
 	elements: schemaFormRegistrations,
-	derivations: [breedsOf, fetchedBreeds],
+	derivations: [breedsOf, fetchedBreeds, optionsBy],
 	fetch: breedsServer.fetch,
 	derivationOrigins: [BREEDS_ORIGIN],
 });
@@ -211,6 +277,11 @@ export function BreedPicker() {
 /** The form whose breeds are asked of a server. */
 export function FetchedBreedPicker() {
 	return <FormRenderer engine={engine} config={fetchedBreedsForm} />;
+}
+
+/** The form that writes its own lists of breeds. */
+export function WrittenBreedPicker() {
+	return <FormRenderer engine={engine} config={writtenBreedsForm} />;
 }
 ```
 
@@ -219,13 +290,13 @@ export function FetchedBreedPicker() {
 
 ```tsx title="breed-by-animal.radiant.tsx"
 import { createRadiantFormEngine, FormRenderer, schemaFormRegistrations } from '@schema-engine/forms-radiant';
-import { breeds, fetchedBreedsForm } from './config';
-import { breedsOf, fetchedBreeds } from './derivations';
+import { breeds, fetchedBreedsForm, writtenBreedsForm } from './config';
+import { breedsOf, fetchedBreeds, optionsBy } from './derivations';
 import { BREEDS_ORIGIN, breedsServer } from './breeds-server.helper';
 
 export const engine = createRadiantFormEngine({
 	elements: schemaFormRegistrations,
-	derivations: [breedsOf, fetchedBreeds],
+	derivations: [breedsOf, fetchedBreeds, optionsBy],
 	fetch: breedsServer.fetch,
 	derivationOrigins: [BREEDS_ORIGIN],
 });
@@ -238,6 +309,11 @@ export function BreedPicker() {
 /** The form whose breeds are asked of a server. */
 export function FetchedBreedPicker() {
 	return <FormRenderer engine={engine} config={fetchedBreedsForm} />;
+}
+
+/** The form that writes its own lists of breeds. */
+export function WrittenBreedPicker() {
+	return <FormRenderer engine={engine} config={writtenBreedsForm} />;
 }
 ```
 
@@ -252,9 +328,9 @@ A bound list has no per-option `constraints` key: a derivation already decides w
 
 ## What the tests check
 
-A unit test validates both configs in both engines, reads the results from a runtime and checks a breed against the list: accepted when the list holds it, refused as `valueMismatch` when it does not, kept when the animal changes and valid again when the list holds it again. It checks that a static submission schema judges only the type. The asynchronous version runs with fake timers against the fake server: pending then ready, the last list kept while the next is on its way, a check that waits for the list on its way, a request the next animal overtook that is aborted and never shows, and a failed request that is an `error` with `derivationFailed`, recovered by the next animal.
+A unit test validates the three configs in both engines, reads the results from a runtime and checks a breed against the list: accepted when the list holds it, refused as `valueMismatch` when it does not, kept when the animal changes and valid again when the list holds it again. It checks that a static submission schema judges only the type, and that `options-by` reads the list of a text or a number and none for a value it has no list of. The asynchronous version runs with fake timers against the fake server: pending then ready, the last list kept while the next is on its way, a check that waits for the list on its way, a request the next animal overtook that is aborted and never shows, and a failed request that is an `error` with `derivationFailed`, recovered by the next animal.
 
-A browser test renders the form in both renderers, opens the breed select as a visitor does, and checks that it shows no breed until an animal is chosen, the breeds of each animal, the old list until the new one lands, the answer of an animal the visitor left dropped, nothing on a failure with recovery, and a breed the new list does not hold kept, shown as chosen by nothing and refused when the form is saved.
+A browser test renders the form in both renderers, opens the breed select as a visitor does, and checks that it shows no breed until an animal is chosen, the breeds of each animal, the old list until the new one lands, the answer of an animal the visitor left dropped, nothing on a failure with recovery, a breed the new list does not hold kept, shown as chosen by nothing and refused when the form is saved, and the breeds of the lists the form writes.
 
 ## Take it further
 
