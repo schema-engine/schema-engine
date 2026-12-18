@@ -127,11 +127,11 @@ The widgets are one chunk, not eight, because that is what makes the first load 
 
 | Getting-started app               | Minified | gzip  | Brotli |
 | --------------------------------- | -------- | ----- | ------ |
-| Eager (`schemaFormRegistrations`) | 716.6    | 213.4 | 176.5  |
-| Lazy, first load                  | 653.9    | 202.6 | 172.6  |
-| Lazy, every widget used           | 722.8    | 219.8 | 187.8  |
+| Eager (`schemaFormRegistrations`) | 717.2    | 213.5 | 176.7  |
+| Lazy, first load                  | 654.1    | 202.7 | 172.5  |
+| Lazy, every widget used           | 723.4    | 220.0 | 187.7  |
 
-The gain is 62.6 KiB less JavaScript to parse on the first load, but only 3.9 KiB less Brotli (10.7 KiB gzip) on the wire. A form that renders one lazy widget downloads all eight, 6 to 11 KiB more than the eager app, so the lazy list fits an app whose pages mostly use none of them. It is not a way to lazy-load a single widget: an app that uses the combobox and little else registers `InputElementRegistration`, `SelectElementRegistration`, `ComboboxElementRegistration` and the others it needs by name instead.
+The gain is 63.1 KiB less JavaScript to parse on the first load, but only 4.2 KiB less Brotli (10.8 KiB gzip) on the wire. A form that renders one lazy widget downloads all eight, 6 to 11 KiB more than the eager app, so the lazy list fits an app whose pages mostly use none of them. It is not a way to lazy-load a single widget: an app that uses the combobox and little else registers `InputElementRegistration`, `SelectElementRegistration`, `ComboboxElementRegistration` and the others it needs by name instead.
 
 Until its chunk arrives, the field shows its label, description and error region around an empty control that holds its height, and the control appears in place when the chunk loads. A form a server rendered keeps the control the server printed, and the control becomes live when the chunk arrives: nothing re-renders it.
 

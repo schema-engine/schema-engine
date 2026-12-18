@@ -4,7 +4,9 @@ import {
 	appFixtures,
 	budgetLabelProblems,
 	derivationFixtures,
+	debuggerRecipe,
 	moduleProblems,
+	recipeProblems,
 	entryFixtures,
 	quickStartFixture,
 } from './dist-bundle.ts';
@@ -105,6 +107,14 @@ const unmatched = budgetLabelProblems(
 );
 if (unmatched.length > 0) {
 	process.stderr.write(`[check-dist-bundle] a budget guards no bundle:\n${unmatched.join('\n')}\n`);
+	process.exit(1);
+}
+
+const recipeFailures = await recipeProblems(debuggerRecipe());
+if (recipeFailures.length > 0) {
+	process.stderr.write(
+		`[check-dist-bundle] the debugger recipe of the docs does not load on demand:\n${recipeFailures.join('\n')}\n`,
+	);
 	process.exit(1);
 }
 

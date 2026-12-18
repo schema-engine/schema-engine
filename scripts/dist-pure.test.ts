@@ -1,4 +1,4 @@
-import { transformSync } from 'esbuild';
+import { buildSync, transformSync } from 'esbuild';
 import { describe, expect, test } from 'vitest';
 import { unannotatedCalls } from './dist-pure.ts';
 
@@ -107,5 +107,86 @@ describe('a branch that never runs', () => {
 			target: 'esnext',
 		});
 		expect(calls(code)).toEqual([]);
+	});
+});
+
+const heads = (text: string): (string | undefined)[] => calls(text).map((call) => /^[\w$]+/.exec(call)?.[0]);
+
+describe('what a condition decides', () => {
+	test('reads the operands that run and skips only the branch that cannot', () => {
+		expect(heads('class A { static { if (f() && false) g(); } }\n')).toEqual(['f']);
+		expect(heads('class A { static { if (f() || true) g(); else h(); } }\n')).toEqual(['f', 'g']);
+		expect(heads('var a = (f(), false) ? g() : h();\n')).toEqual(['f', 'h']);
+		expect(heads('var a = !true ? f() : g();\n')).toEqual(['g']);
+		expect(heads('var a = true ?? f();\n')).toEqual([]);
+		expect(heads('var a = (void f()) ?? g();\n')).toEqual(['f', 'g']);
+	});
+
+	test('keeps an operand that decides nothing', () => {
+		expect(heads('class A { static { if (f() && true) g(); } }\n')).toEqual(['f', 'g']);
+		expect(heads('var a = f() && g();\n')).toEqual(['f', 'g']);
+	});
+});
+
+describe('an optional call or chain on a nullish value', () => {
+	test('skips the call and its arguments, and reads the callee', () => {
+		expect(heads('var a = (void f())?.(g());\n')).toEqual(['f']);
+		expect(heads('var a = (void f())?.x(g());\n')).toEqual(['f']);
+		expect(heads('var a = null?.(g());\n')).toEqual([]);
+		expect(heads('var a = undefined?.x.y(g());\n')).toEqual([]);
+	});
+
+	test('reads an optional call whose callee may be defined', () => {
+		expect(heads('var a = f()?.(g());\n')).toEqual(['f', 'f', 'g']);
+		expect(heads('var a = (void f())(g());\n')).toEqual([undefined, 'f', 'g']);
+	});
+});
+
+const keeps = (character: string): boolean =>
+	buildSync({
+		stdin: { contents: `import { f } from 'x'; var a = /* @__PURE__${character} */ f();`, resolveDir: '.' },
+		bundle: true,
+		write: false,
+		format: 'esm',
+		external: ['x'],
+		logLevel: 'silent',
+	}).outputFiles[0]!.text.includes('f()');
+describe('the mark boundary against esbuild', () => {
+	const characters = [
+		'a',
+		'b',
+		'z',
+		'A',
+		'Z',
+		'0',
+		'9',
+		'_',
+		'$',
+		' ',
+		'-',
+		'*',
+		'.',
+		'\u00a0',
+		'\u00e9',
+		'\u4e2d',
+		'\u200c',
+		'\u200d',
+		'\u0301',
+		'\u0663',
+		'\u00b7',
+		'\u0387',
+		'\u1369',
+		'\u203f',
+		'\u2118',
+		'\u212e',
+		'\u309b',
+		'\u088f',
+		'\u{1d7ce}',
+		'\u{e0100}',
+		'\u{10ffff}',
+	];
+
+	test.each(characters)('treats a mark followed by %j as esbuild does', (character) => {
+		expect(calls(`var a = /* @__PURE__${character} */ f();\n`).length === 1).toBe(keeps(character));
 	});
 });

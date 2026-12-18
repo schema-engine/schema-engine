@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { buildSync } from 'esbuild';
 import ts from 'typescript';
 
 const packagesDirectory = path.resolve(import.meta.dirname, '../packages');
@@ -21,18 +22,108 @@ export interface AllowedCall {
 
 export const ALLOWED_CALLS: readonly AllowedCall[] = [];
 
-/**
- * `@__PURE__` or `#__PURE__` that no identifier character follows, as esbuild reads it: `@__PURE__NOT`, `@__PURE__é` and
- * `@__PURE` are not marks, and `@__PURE__ -x` is.
- */
-const PURE_MARK = /[@#]__PURE__(?![\p{ID_Continue}$\u200c\u200d])/u;
+const MARK = /[@#]__PURE__/g;
+const IDENTIFIER_PART = /[\w$]/;
+const markedByEsbuild = new Map<string, boolean>();
 
-/** The value of a literal `true` or `false`, parentheses aside, and `undefined` for any other expression. */
-function literalBoolean(node: ts.Expression): boolean | undefined {
+/** Whether esbuild drops `f()` after `/* @__PURE__<character> *\/`, which is whether that character ends the mark. */
+function esbuildEndsMarkAt(character: string): boolean {
+	let ends = markedByEsbuild.get(character);
+	if (ends === undefined) {
+		const { outputFiles } = buildSync({
+			stdin: { contents: `import { f } from 'x'; var a = /* @__PURE__${character} */ f();`, resolveDir: '.' },
+			bundle: true,
+			write: false,
+			format: 'esm',
+			external: ['x'],
+			logLevel: 'silent',
+		});
+		ends = !outputFiles[0]?.text.includes('f()');
+		markedByEsbuild.set(character, ends);
+	}
+	return ends;
+}
+
+/**
+ * Whether the comments before a call hold `@__PURE__` or `#__PURE__` that no identifier character follows, as esbuild
+ * reads it: `@__PURE__NOT` and `@__PURE__é` are not marks, and `@__PURE__ -x` is.
+ *
+ * @remarks
+ * Which non-ASCII characters continue an identifier depends on the Unicode version of the lexer, and esbuild's is not
+ * Node's, so a character outside ASCII is put to the pinned esbuild itself. The ASCII rule is checked against esbuild
+ * in `dist-pure.test.ts`.
+ */
+function hasPureMark(leading: string): boolean {
+	return [...leading.matchAll(MARK)].some((match) => {
+		const next = leading.codePointAt(match.index + match[0].length);
+		if (next === undefined) return true;
+		const character = String.fromCodePoint(next);
+		return next < 0x80 ? !IDENTIFIER_PART.test(character) : esbuildEndsMarkAt(character);
+	});
+}
+
+type Known = 'truthy' | 'falsy' | undefined;
+
+const unwrap = (node: ts.Expression): ts.Expression => {
 	let expression = node;
 	while (ts.isParenthesizedExpression(expression)) expression = expression.expression;
-	if (expression.kind === ts.SyntaxKind.TrueKeyword) return true;
-	return expression.kind === ts.SyntaxKind.FalseKeyword ? false : undefined;
+	return expression;
+};
+
+/** Whether an expression is always nullish (`null`, `undefined`, `void x`), always defined (a literal), or unknown. */
+function nullishness(node: ts.Expression): 'nullish' | 'defined' | undefined {
+	const expression = unwrap(node);
+	if (expression.kind === ts.SyntaxKind.NullKeyword || ts.isVoidExpression(expression)) return 'nullish';
+	if (ts.isIdentifier(expression) && expression.text === 'undefined') return 'nullish';
+	if (
+		expression.kind === ts.SyntaxKind.TrueKeyword ||
+		expression.kind === ts.SyntaxKind.FalseKeyword ||
+		ts.isNumericLiteral(expression) ||
+		ts.isStringLiteralLike(expression)
+	) {
+		return 'defined';
+	}
+	return undefined;
+}
+
+/**
+ * Whether the value of an expression is known to be truthy or falsy whatever its operands do.
+ *
+ * @remarks
+ * Only the answer is known: the operands of `f() && false` still run, so a caller reads them whatever this returns.
+ */
+function truthiness(node: ts.Expression): Known {
+	const expression = unwrap(node);
+	if (expression.kind === ts.SyntaxKind.TrueKeyword) return 'truthy';
+	if (expression.kind === ts.SyntaxKind.FalseKeyword || nullishness(expression) === 'nullish') return 'falsy';
+	if (ts.isPrefixUnaryExpression(expression) && expression.operator === ts.SyntaxKind.ExclamationToken) {
+		const operand = truthiness(expression.operand);
+		return operand === undefined ? undefined : operand === 'truthy' ? 'falsy' : 'truthy';
+	}
+	if (ts.isBinaryExpression(expression)) {
+		const operator = expression.operatorToken.kind;
+		const right = truthiness(expression.right);
+		if (operator === ts.SyntaxKind.AmpersandAmpersandToken && right === 'falsy') return 'falsy';
+		if (operator === ts.SyntaxKind.BarBarToken && right === 'truthy') return 'truthy';
+		if (operator === ts.SyntaxKind.CommaToken) return right;
+	}
+	return undefined;
+}
+
+/** The nullish expression an optional chain short-circuits on, if any: nothing after it in the chain runs. */
+function shortCircuitedOn(node: ts.Node): ts.Expression | undefined {
+	let current: ts.Node = node;
+	while (ts.isOptionalChain(current)) {
+		if (
+			'questionDotToken' in current &&
+			current.questionDotToken !== undefined &&
+			nullishness(current.expression) === 'nullish'
+		) {
+			return current.expression;
+		}
+		current = current.expression;
+	}
+	return undefined;
 }
 
 /**
@@ -46,8 +137,10 @@ function literalBoolean(node: ts.Expression): boolean | undefined {
  *
  * The code a function or a method holds runs later and is not listed, but its computed name runs when it is defined, so
  * that is read. A class runs its heritage, its decorators, its computed member keys, its static property initializers
- * and its static blocks when it is defined, so those are read. The branch of a literal `true` or `false` condition that
- * cannot run is not read. A tagged template is listed even when marked, because a bundler ignores the mark on it.
+ * and its static blocks when it is defined, so those are read. A branch that a condition known to be falsy or truthy
+ * rules out, the right operand of a short-circuit that cannot reach it, and what an optional chain on a nullish value
+ * skips are not read, while the operands that do run are, whatever they decide. A tagged template is listed even when
+ * marked, because a bundler ignores the mark on it.
  *
  * Only built entry files are scanned (see {@link unannotatedEntryCalls}). The chunks they import are guarded by the
  * bundle budgets of `check:dist-bundle` and by `runtime-bundle.test.ts` in the forms package.
@@ -75,35 +168,39 @@ export function unannotatedCalls(file: string, text: string): string[] {
 			}
 			return;
 		}
+		const skipped = shortCircuitedOn(node);
+		if (skipped !== undefined) {
+			visit(skipped);
+			return;
+		}
 		if (ts.isIfStatement(node)) {
 			visit(node.expression);
-			const taken = literalBoolean(node.expression);
-			if (taken !== false) visit(node.thenStatement);
-			if (taken !== true && node.elseStatement !== undefined) visit(node.elseStatement);
+			const known = truthiness(node.expression);
+			if (known !== 'falsy') visit(node.thenStatement);
+			if (known !== 'truthy' && node.elseStatement !== undefined) visit(node.elseStatement);
 			return;
 		}
 		if (ts.isConditionalExpression(node)) {
 			visit(node.condition);
-			const taken = literalBoolean(node.condition);
-			if (taken !== false) visit(node.whenTrue);
-			if (taken !== true) visit(node.whenFalse);
+			const known = truthiness(node.condition);
+			if (known !== 'falsy') visit(node.whenTrue);
+			if (known !== 'truthy') visit(node.whenFalse);
 			return;
 		}
 		if (ts.isBinaryExpression(node)) {
-			const left = literalBoolean(node.left);
 			const operator = node.operatorToken.kind;
+			const known = truthiness(node.left);
 			const skipsRight =
-				(operator === ts.SyntaxKind.AmpersandAmpersandToken && left === false) ||
-				(operator === ts.SyntaxKind.BarBarToken && left === true) ||
-				(operator === ts.SyntaxKind.QuestionQuestionToken && left !== undefined);
+				(operator === ts.SyntaxKind.AmpersandAmpersandToken && known === 'falsy') ||
+				(operator === ts.SyntaxKind.BarBarToken && known === 'truthy') ||
+				(operator === ts.SyntaxKind.QuestionQuestionToken && nullishness(node.left) === 'defined');
 			if (skipsRight) {
 				visit(node.left);
 				return;
 			}
 		}
 		if (ts.isCallExpression(node) || ts.isNewExpression(node) || ts.isTaggedTemplateExpression(node)) {
-			const marked =
-				!ts.isTaggedTemplateExpression(node) && PURE_MARK.test(text.slice(node.pos, node.getStart()));
+			const marked = !ts.isTaggedTemplateExpression(node) && hasPureMark(text.slice(node.pos, node.getStart()));
 			if (!marked) found.push(text.slice(node.getStart(), node.getStart() + 60).split('\n')[0] ?? '');
 		}
 		ts.forEachChild(node, visit);

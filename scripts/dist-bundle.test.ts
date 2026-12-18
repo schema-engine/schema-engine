@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { budgetLabelProblems, moduleProblems } from './dist-bundle.ts';
+import { budgetLabelProblems, debuggerRecipe, moduleProblems, recipeProblems } from './dist-bundle.ts';
 
 describe('budgetLabelProblems', () => {
 	test('accepts budgets that each name exactly one report', () => {
@@ -22,36 +22,86 @@ const report = (reached: string[], lazyEntries: string[]) => ({ reached, lazyEnt
 describe('moduleProblems', () => {
 	const expectation = {
 		label: 'app',
-		modules: { onDemand: ['a/debugger.js'], reached: ['a/debugger.css'] },
+		modules: { onDemand: ['/pkg/dist/debugger.js'], reached: ['/pkg/dist/debugger.css'] },
 	};
 
 	test('accepts a bundle that reaches the stylesheet and loads the debugger on demand', () => {
 		expect(
-			moduleProblems(expectation, report(['x/a/debugger.js', 'x/a/debugger.css'], ['x/a/debugger.js'])),
+			moduleProblems(
+				expectation,
+				report(['/pkg/dist/debugger.js', '/pkg/dist/debugger.css'], ['/pkg/dist/debugger.js']),
+			),
 		).toEqual([]);
 	});
 
 	test('names a module that no chunk loads on demand, as when the debugger is swapped for another module', () => {
-		expect(moduleProblems(expectation, report(['x/b/csrf.js', 'x/a/debugger.css'], ['x/b/csrf.js']))).toEqual([
-			"app: 'a/debugger.js' is not the entry of a chunk that loads on demand",
-		]);
+		expect(
+			moduleProblems(expectation, report(['/pkg/dist/csrf.js', '/pkg/dist/debugger.css'], ['/pkg/dist/csrf.js'])),
+		).toEqual(["app: '/pkg/dist/debugger.js' is not the entry of a chunk that loads on demand"]);
+	});
+
+	test('does not take a path that only ends like the module for the module', () => {
+		expect(
+			moduleProblems(
+				expectation,
+				report(['/other-pkg/dist/debugger.js', '/pkg/dist/debugger.css'], ['/other-pkg/dist/debugger.js']),
+			),
+		).toEqual(["app: '/pkg/dist/debugger.js' is not the entry of a chunk that loads on demand"]);
 	});
 
 	test('names a module that must be reached and is not', () => {
-		expect(moduleProblems(expectation, report(['x/a/debugger.js'], ['x/a/debugger.js']))).toEqual([
-			"app: 'a/debugger.css' is not reached",
+		expect(moduleProblems(expectation, report(['/pkg/dist/debugger.js'], ['/pkg/dist/debugger.js']))).toEqual([
+			"app: '/pkg/dist/debugger.css' is not reached",
 		]);
 	});
 
 	test('names a module that must be absent and is reached, as when a static stylesheet import returns', () => {
-		const production = { label: 'prod', modules: { absent: ['a/debugger.js', 'a/debugger.css'] } };
-		expect(moduleProblems(production, report(['x/a/debugger.css'], []))).toEqual([
-			"prod: 'a/debugger.css' is reached, so a production build still holds it",
+		const production = { label: 'prod', modules: { absent: ['/pkg/dist/debugger.js', '/pkg/src/debugger.css'] } };
+		expect(moduleProblems(production, report(['/pkg/src/debugger.css'], []))).toEqual([
+			"prod: '/pkg/src/debugger.css' is reached, so a production build still holds it",
 		]);
 		expect(moduleProblems(production, report([], []))).toEqual([]);
 	});
 
 	test('has no expectation of a fixture that states none', () => {
 		expect(moduleProblems({ label: 'app' }, report(['x'], ['x']))).toEqual([]);
+	});
+});
+
+describe('the recipe of the docs', () => {
+	const recipe = debuggerRecipe();
+
+	test('loads the debugger and its stylesheet only when the lazy callback runs, and resolves the debugger', async () => {
+		expect(await recipeProblems(recipe)).toEqual([]);
+	});
+
+	test('names a typo in the member it resolves', async () => {
+		const typo = recipe.replace('module.FormDebugger', 'module.FormDebuger');
+		expect(typo).not.toBe(recipe);
+		expect(await recipeProblems(typo)).toEqual(['the lazy callback resolves a default that is not FormDebugger']);
+	});
+
+	test('names both imports when they start with the module and not with the callback', async () => {
+		const eager = `import { lazy, Suspense } from 'react';
+const loading = Promise.all([import('@schema-engine/forms-react/debugger'), import('@schema-engine/forms-react/debugger.css')]);
+const FormDebugger = process.env.NODE_ENV !== 'production' ? lazy(() => loading.then(([module]) => ({ default: module.FormDebugger }))) : () => null;
+export const Debug = () => (<Suspense><FormDebugger /></Suspense>);`;
+		expect(await recipeProblems(eager)).toEqual([
+			"the module imports '@schema-engine/forms-react/debugger' when it loads, not when the lazy callback runs",
+			"the module imports '@schema-engine/forms-react/debugger.css' when it loads, not when the lazy callback runs",
+		]);
+	});
+
+	test('names an import the callback leaves out', async () => {
+		const noStyles = recipe.replace("import('@schema-engine/forms-react/debugger.css')", 'Promise.resolve({})');
+		expect(noStyles).not.toBe(recipe);
+		expect(await recipeProblems(noStyles)).toEqual([
+			"the lazy callback does not import '@schema-engine/forms-react/debugger.css'",
+		]);
+	});
+
+	test('names a recipe that does not render a lazy debugger in development', async () => {
+		const plain = `import { Suspense } from 'react';\nexport const Debug = () => (<Suspense />);`;
+		expect(await recipeProblems(plain)).toEqual(['the Debug component does not render a lazy component']);
 	});
 });

@@ -55,7 +55,7 @@ export interface BundleReport {
 	/** The bytes the modules of zod's locales contribute to the output. */
 	readonly localeBytes: number;
 	/**
-	 * The modules the bundle reached, by the path the bundler read them at, those it read with the `empty` loader (a
+	 * The modules the bundle reached, as absolute paths, those it read with the `empty` loader (a
 	 * stylesheet) and those it shook out included; a module that only a removed branch imports is absent.
 	 */
 	readonly reached: readonly string[];
@@ -143,10 +143,12 @@ export async function measureBundle(fixture: BundleFixture): Promise<BundleRepor
 		),
 		zodBytes: bytesOf('/zod/v4/'),
 		localeBytes: bytesOf('/zod/v4/locales/'),
-		reached: Object.keys(result.metafile.inputs),
+		reached: Object.keys(result.metafile.inputs).map((input) => path.resolve(process.cwd(), input)),
 		lazyEntries: fixture.splitting
 			? outputs.flatMap(([name, output]) =>
-					loaded.has(name) || output.entryPoint === undefined ? [] : [output.entryPoint],
+					loaded.has(name) || output.entryPoint === undefined
+						? []
+						: [path.resolve(process.cwd(), output.entryPoint)],
 				)
 			: [],
 		derivationCode: scripts.some((file) => {

@@ -1,8 +1,9 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import type { Plugin } from 'esbuild';
+import vm from 'node:vm';
+import { buildSync, type Plugin } from 'esbuild';
 import type { BundleFixture, BundleReport } from './bundle-weight.ts';
-import { codeFences } from './code-fences.ts';
+import { codeFences, SCRIPT_LANGUAGES } from './code-fences.ts';
 
 const root = path.resolve(import.meta.dirname, '..');
 const packagesDirectory = path.join(root, 'packages');
@@ -51,7 +52,7 @@ const QUICK_START = path.join(root, 'apps/docs/src/content/docs/schema-engine/qu
 export interface EntryFixture extends BundleFixture {
 	readonly reachesZod: boolean;
 	/**
-	 * Modules the bundle must hold or must not, by the end of their path, read from the bundler's output graph.
+	 * Modules the bundle must hold or must not, by absolute path, read from the bundler's output graph.
 	 *
 	 * @remarks
 	 * A budget on a bundle that no longer holds the module it measures passes, so a fixture that measures one states
@@ -67,8 +68,6 @@ export interface EntryFixture extends BundleFixture {
 	};
 }
 
-const holds = (paths: readonly string[], suffix: string): boolean => paths.some((entry) => entry.endsWith(suffix));
-
 /** What is wrong when the modules a bundle reached differ from the fixture's {@link EntryFixture.modules}. */
 export function moduleProblems(
 	fixture: Pick<EntryFixture, 'label' | 'modules'>,
@@ -77,15 +76,106 @@ export function moduleProblems(
 	const { label, modules } = fixture;
 	return [
 		...(modules?.onDemand ?? [])
-			.filter((suffix) => !holds(report.lazyEntries, suffix))
+			.filter((suffix) => !report.lazyEntries.includes(suffix))
 			.map((suffix) => `${label}: '${suffix}' is not the entry of a chunk that loads on demand`),
 		...(modules?.reached ?? [])
-			.filter((suffix) => !holds(report.reached, suffix))
+			.filter((suffix) => !report.reached.includes(suffix))
 			.map((suffix) => `${label}: '${suffix}' is not reached`),
 		...(modules?.absent ?? [])
-			.filter((suffix) => holds(report.reached, suffix))
+			.filter((suffix) => report.reached.includes(suffix))
 			.map((suffix) => `${label}: '${suffix}' is reached, so a production build still holds it`),
 	];
+}
+
+const DEBUGGER_PAGE = path.join(root, 'apps/docs/src/content/docs/forms-react/api-reference.mdx');
+const DEBUGGER_SPECIFIER = '@schema-engine/forms-react/debugger';
+const DEBUGGER_STYLES_SPECIFIER = `${DEBUGGER_SPECIFIER}.css`;
+
+/**
+ * The snippet of the forms-react page that loads the debugger on demand, as the page shows it.
+ *
+ * @remarks
+ * Read from the page whose snippets the docs tests compile, so the fixtures bundle what a reader copies and not a
+ * second copy. It throws unless exactly one snippet imports the debugger.
+ */
+export function debuggerRecipe(): string {
+	const recipes = codeFences(readFileSync(DEBUGGER_PAGE, 'utf8')).filter(
+		(fence) => SCRIPT_LANGUAGES.has(fence.lang) && fence.code.includes(`import('${DEBUGGER_SPECIFIER}')`),
+	);
+	if (recipes.length !== 1) {
+		throw new Error(`${DEBUGGER_PAGE} has ${recipes.length} snippets that import the debugger, expected one.`);
+	}
+	return recipes[0]?.code ?? '';
+}
+
+const FormDebugger = (): null => null;
+
+const microtasks = (): Promise<void> => new Promise((resolve) => setTimeout(resolve));
+
+/**
+ * What is wrong with a recipe that loads the debugger on demand, found by running its development build.
+ *
+ * @remarks
+ * The recipe is built for development with its imports left to the caller, and `react` is replaced by a `lazy` that
+ * keeps its callback. A bundle graph cannot tell an import that runs when the module loads from one that runs when the
+ * callback does, nor a component that resolves to the wrong member, so the build runs: it expects no import after the
+ * module loads, both imports once the callback runs, and the debugger as the resolved default.
+ */
+export async function recipeProblems(recipe: string): Promise<string[]> {
+	const { outputFiles } = buildSync({
+		stdin: { contents: recipe, loader: 'tsx', resolveDir: root, sourcefile: 'recipe.tsx' },
+		bundle: true,
+		write: false,
+		format: 'cjs',
+		platform: 'neutral',
+		jsx: 'automatic',
+		external: ['react', 'react/jsx-runtime', '@schema-engine/*'],
+		loader: { '.css': 'empty' },
+		supported: { 'dynamic-import': false },
+		define: { 'process.env.NODE_ENV': '"development"' },
+		tsconfigRaw: '{}',
+		logLevel: 'silent',
+	});
+	const requested: string[] = [];
+	const modules: Record<string, unknown> = {
+		react: { lazy: (load: unknown) => ({ load }), Suspense: 'Suspense' },
+		'react/jsx-runtime': {
+			jsx: (type: unknown, props: unknown) => ({ type, props }),
+			jsxs: (type: unknown, props: unknown) => ({ type, props }),
+		},
+		[DEBUGGER_SPECIFIER]: { __esModule: true, FormDebugger },
+		[DEBUGGER_STYLES_SPECIFIER]: { __esModule: true },
+	};
+	const require = (id: string): unknown => {
+		if (!(id in modules)) throw new Error(`The recipe requires '${id}', which the check does not provide.`);
+		if (id.startsWith('@schema-engine/')) requested.push(id);
+		return modules[id];
+	};
+	const mod: { exports: Record<string, unknown> } = { exports: {} };
+	const wrapper = vm.runInNewContext(`(function (require, module, exports) {${outputFiles[0]?.text ?? ''}\n})`) as (
+		...args: unknown[]
+	) => void;
+	wrapper(require, mod, mod.exports);
+	await microtasks();
+	const imports = [DEBUGGER_SPECIFIER, DEBUGGER_STYLES_SPECIFIER];
+	const problems = imports
+		.filter((specifier) => requested.includes(specifier))
+		.map((specifier) => `the module imports '${specifier}' when it loads, not when the lazy callback runs`);
+	requested.length = 0;
+	const tree = (
+		mod.exports['Debug'] as (() => { props?: { children?: { type?: { load?: unknown } } } }) | undefined
+	)?.();
+	const load = tree?.props?.children?.type?.load;
+	if (typeof load !== 'function') return [...problems, 'the Debug component does not render a lazy component'];
+	const resolved = (await (load as () => Promise<{ default?: unknown }>)()).default;
+	await microtasks();
+	for (const specifier of imports) {
+		if (!requested.includes(specifier) && !problems.some((problem) => problem.includes(`'${specifier}'`))) {
+			problems.push(`the lazy callback does not import '${specifier}'`);
+		}
+	}
+	if (resolved !== FormDebugger) problems.push('the lazy callback resolves a default that is not FormDebugger');
+	return problems;
 }
 
 function builtEntries(packageDirectory: string): { name: string; specifier: string; file: string }[] {
@@ -155,9 +245,11 @@ export function entryFixtures(): EntryFixture[] {
  * compressed on its own.
  *
  * Every figure is JavaScript: a stylesheet is not measured (an `import()` of one bundles as an empty module). The two
- * debugger fixtures bundle the recipe of the docs, one source, for development and for production. They state what the
- * output graph holds, so a budget cannot pass after the debugger is gone or swapped: in development the debugger entry
- * must be a chunk that loads on demand and its stylesheet must be reached, and in production neither may be reached.
+ * debugger fixtures bundle the snippet of the forms-react page ({@link debuggerRecipe}) for development and for
+ * production. They state what the output graph holds, by absolute path, so a budget cannot pass after the debugger is
+ * gone or swapped: in development the published debugger must be the entry of a chunk that loads on demand and its
+ * published stylesheet must be reached, and in production neither it, nor its stylesheet, nor their sources may be.
+ * What a graph cannot tell, when each import runs and what the component resolves to, {@link recipeProblems} runs.
  */
 export function appFixtures(): EntryFixture[] {
 	const radiant = path.join(packagesDirectory, 'forms-radiant/dist');
@@ -175,7 +267,9 @@ export function appFixtures(): EntryFixture[] {
 		{
 			before = '',
 			...options
-		}: Pick<EntryFixture, 'splitting' | 'define' | 'modules' | 'tsconfigRaw'> & { readonly before?: string } = {},
+		}: Pick<EntryFixture, 'splitting' | 'define' | 'modules' | 'tsconfigRaw' | 'plugins'> & {
+			readonly before?: string;
+		} = {},
 	): EntryFixture => ({
 		label,
 		contents: `import { createFormEngine } from '@schema-engine/forms';
@@ -190,17 +284,28 @@ console.log(${uses});`,
 		reachesZod: true,
 		...options,
 	});
-	const debuggerRecipe = `import { lazy } from 'react';
-const FormDebugger =
-	process.env.NODE_ENV !== 'production'
-		? lazy(() =>
-				Promise.all([
-					import('@schema-engine/forms-react/debugger'),
-					import('@schema-engine/forms-react/debugger.css'),
-				]).then(([module]) => ({ default: module.FormDebugger })),
-			)
-		: () => null;`;
-	const debuggerModules = ['forms-react/dist/debugger.js', 'forms-react/dist/debugger.css'] as const;
+	const debuggerFiles = {
+		js: path.join(react, 'dist/debugger.js'),
+		css: path.join(react, 'dist/debugger.css'),
+		sources: [
+			'src/debugger.ts',
+			'src/components/form-debugger/form-debugger.tsx',
+			'src/components/form-debugger/form-debugger.css',
+		].map((file) => path.join(react, file)),
+	};
+	for (const file of [debuggerFiles.js, debuggerFiles.css, ...debuggerFiles.sources]) {
+		if (!existsSync(file))
+			throw new Error(`${file} is a module the debugger fixtures name, and it does not exist.`);
+	}
+	const debuggerApp = (label: string, environment: 'development' | 'production', modules: EntryFixture['modules']) =>
+		reactApp(label, 'engine, FormRenderer, Debug', {
+			before: `import { Debug } from '${RECIPE_SCHEME}debug.tsx';`,
+			plugins: [recipeFile(debuggerRecipe(), react)],
+			splitting: true,
+			define: { 'process.env.NODE_ENV': JSON.stringify(environment) },
+			tsconfigRaw: '{"compilerOptions":{"jsx":"react-jsx"}}',
+			modules,
+		});
 	const registrations = JSON.stringify(`${radiant}/registrations/elements.js`);
 	return [
 		radiantApp(
@@ -219,21 +324,30 @@ const FormDebugger =
 			'schemaFormRegistrations',
 		),
 		reactApp('react app: input, select, submit (engine and renderer, no widget code)', 'engine, FormRenderer'),
-		reactApp('react app: FormDebugger loaded with import()', 'engine, FormRenderer, FormDebugger', {
-			before: debuggerRecipe,
-			splitting: true,
-			define: { 'process.env.NODE_ENV': '"development"' },
-			tsconfigRaw: '{}',
-			modules: { onDemand: [debuggerModules[0]], reached: [debuggerModules[1]] },
+		debuggerApp('react app: FormDebugger loaded with import()', 'development', {
+			onDemand: [debuggerFiles.js],
+			reached: [debuggerFiles.css],
 		}),
-		reactApp('react app: FormDebugger behind a production check', 'engine, FormRenderer, FormDebugger', {
-			before: debuggerRecipe,
-			splitting: true,
-			define: { 'process.env.NODE_ENV': '"production"' },
-			tsconfigRaw: '{}',
-			modules: { absent: debuggerModules },
+		debuggerApp('react app: FormDebugger behind a production check', 'production', {
+			absent: [debuggerFiles.js, debuggerFiles.css, ...debuggerFiles.sources],
 		}),
 	];
+}
+
+const RECIPE_SCHEME = 'recipe:';
+
+/** Serves a docs snippet as a TSX file named `recipe:<name>`, with the imports it writes resolved from `resolveDir`. */
+function recipeFile(code: string, resolveDir: string): Plugin {
+	return {
+		name: 'recipe-file',
+		setup(api) {
+			api.onResolve({ filter: /^recipe:/ }, (args) => ({
+				path: args.path.slice(RECIPE_SCHEME.length),
+				namespace: 'recipe',
+			}));
+			api.onLoad({ filter: /.*/, namespace: 'recipe' }, () => ({ contents: code, loader: 'tsx', resolveDir }));
+		},
+	};
 }
 
 const SNIPPET_SCHEME = 'quick-start:';

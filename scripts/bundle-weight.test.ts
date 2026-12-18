@@ -10,13 +10,13 @@ const measure = (define: Record<string, string> | undefined) =>
 describe('measureBundle reports the output graph', () => {
 	test('a module reached through a dynamic import is the entry of a chunk that loads later', async () => {
 		const report = await measure({ 'process.env.NODE_ENV': '"development"' });
-		expect(report.lazyEntries.map((entry) => path.basename(entry))).toEqual(['code-fences.ts']);
-		expect(report.reached.some((module) => module.endsWith('code-fences.ts'))).toBe(true);
+		expect(report.lazyEntries).toEqual([path.join(scripts, 'code-fences.ts')]);
+		expect(report.reached).toContain(path.join(scripts, 'code-fences.ts'));
 	});
 
 	test('a module behind a branch the define removes is not reached', async () => {
 		const report = await measure({ 'process.env.NODE_ENV': '"production"' });
 		expect(report.lazyEntries).toEqual([]);
-		expect(report.reached.some((module) => module.endsWith('code-fences.ts'))).toBe(false);
+		expect(report.reached).not.toContain(path.join(scripts, 'code-fences.ts'));
 	});
 });
