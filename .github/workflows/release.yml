@@ -6,6 +6,9 @@ name: Release
 # - A push to `next` with pending changesets opens or refreshes the Version Packages PR against `next` and runs CI on it.
 # - Merging `next` into `main` (after that PR is merged) publishes the versions not yet on npm, so the
 #   packages and the docs go live together.
+# - A canary is published from `next` only when this is dispatched by hand, never by a push:
+#     gh workflow run release.yml --ref next
+#   That dispatch also runs the Version Packages PR job, as a push to `next` does.
 on:
     push:
         branches: [next, main]
@@ -111,12 +114,13 @@ jobs:
               env:
                   NPM_CONFIG_PROVENANCE: true
 
-    # Skips when the commit has no changeset, then waits for the CI run of the pushed commit and fails unless it
-    # passes. A newer push cancels it, since only the newest commit needs a canary. It holds no publish rights, so
-    # cancelling it publishes nothing. After a CI rerun, rerun the failed jobs of this run to evaluate it again.
+    # Runs only when the workflow is dispatched by hand on `next`. Skips when the commit has no changeset, then waits
+    # for the CI run of that commit's push and fails unless it passes. A newer dispatch cancels it, since only the
+    # newest commit needs a canary. It holds no publish rights, so cancelling it publishes nothing. After a CI rerun,
+    # rerun the failed jobs of this run to evaluate it again.
     canary-gate:
         name: Canary gate
-        if: github.event_name == 'push' && github.ref == 'refs/heads/next'
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/next'
         concurrency:
             group: canary-gate
             cancel-in-progress: true
@@ -170,7 +174,7 @@ jobs:
     canary:
         name: Canary
         needs: canary-gate
-        if: github.event_name == 'push' && github.ref == 'refs/heads/next' && needs.canary-gate.outputs.pending == 'true'
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/next' && needs.canary-gate.outputs.pending == 'true'
         concurrency:
             group: canary-publish
             cancel-in-progress: false
