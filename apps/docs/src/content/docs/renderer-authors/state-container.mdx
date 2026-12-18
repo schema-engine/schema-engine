@@ -98,11 +98,12 @@ An error is never inherited: `errors['contacts']` is the array's own error and `
 
 Read one field with the selectors, which are pure functions of the snapshot and memoized per snapshot and path:
 
-| Selector                              | Returns                                                                                                                                               |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `selectFieldState(snapshot, path)`    | `error` (exactly that path's, never one inherited), `warning`, `invalid`, `isTouched`, `isDirty`, `isValidating`, `hidden`, `disabled` and `required` |
-| `selectValue(snapshot, path)`         | The value at the path                                                                                                                                 |
-| `toFieldArrayValue(rowIds, commands)` | `fields` with stable ids and the array operations, as a widget takes them                                                                             |
+| Selector                               | Returns                                                                                                                                                        |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `selectFieldState(snapshot, path)`     | `error` (exactly that path's, never one inherited), `warning`, `invalid`, `isTouched`, `isDirty`, `isValidating`, `hidden`, `disabled` and `required`          |
+| `selectFieldTakesPart(snapshot, path)` | Whether the field is not hidden and each array row its path runs through is still in the values; a renderer reads it before it asks for anything for the field |
+| `selectValue(snapshot, path)`          | The value at the path                                                                                                                                          |
+| `toFieldArrayValue(rowIds, commands)`  | `fields` with stable ids and the array operations, as a widget takes them                                                                                      |
 
 A field state is the same object in every snapshot while it is unchanged. A binding renders from these selectors: React's `useFormField`, `useWatch`, `useFieldArray` and `useFormContext().formState` read them through `useSyncExternalStore`, and Radiant's `FormController.select(selector)` makes a signal over one.
 

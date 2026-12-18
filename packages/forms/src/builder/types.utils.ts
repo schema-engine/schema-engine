@@ -4,6 +4,7 @@ import type { AppearanceAxisList, SlotAppearanceAxes } from '@schema-engine/layo
 import type { ContainerKind } from '../types/registration.js';
 import type { ChildPath } from '@schema-engine/registry';
 import type { derivationSupport } from '../derivations/support.js';
+import type { BindableKeysOf, WithBoundKeys } from '../types/bound-props.js';
 
 /** Coerce inferred registration maps into the engine generic constraint. */
 export type AsRegistrationMap<T> = T extends Record<string, unknown> ? T : Record<never, never>;
@@ -71,7 +72,13 @@ type ConfigMapFromRegistration<R, TMode extends RegistrationMapMode = 'input'> =
 			? Record<never, never>
 			: Record<K, ValueEntryOf<R>>
 		: S extends StandardSchemaV1
-			? Record<K, TMode extends 'output' ? Omit<StandardSchemaV1.InferOutput<S>, '$type'> : ExtractSchemaType<S>>
+			? Record<
+					K,
+					WithBoundKeys<
+						TMode extends 'output' ? Omit<StandardSchemaV1.InferOutput<S>, '$type'> : ExtractSchemaType<S>,
+						BindableKeysOf<R>
+					>
+				>
 			: Record<never, never>
 	: Record<never, never>;
 
@@ -144,6 +151,7 @@ export type ElementRegistrationConstraint = {
 	readonly containerKind?: ContainerKind;
 	readonly childPaths?: readonly ChildPath[];
 	readonly appearanceAxes?: AppearanceAxisList;
+	readonly bindable?: readonly string[];
 	readonly value?: (config: never) => StandardSchemaConstraint;
 };
 

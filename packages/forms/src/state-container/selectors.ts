@@ -1,5 +1,6 @@
 import { foldFieldParticipation } from '../engine/value-validation.js';
 import { getValueAtPath } from '../lib/path-values.js';
+import { isRowIndexSegment } from '../lib/reserved-path-keys.js';
 import type { FormStateError, FormStateSnapshot, FormStateWarning } from './types.js';
 
 /** What is known about one field, after `getFieldState` of React Hook Form. */
@@ -109,6 +110,26 @@ export function selectFieldState(snapshot: FormStateSnapshot, path: string): For
 /** The value at a dotted path of a snapshot; the same value, so the same reference, while that branch is unchanged. */
 export function selectValue(snapshot: FormStateSnapshot, path: string): unknown {
 	return getValueAtPath(snapshot.values, path);
+}
+
+/**
+ * Whether the field at `path` takes part in the form: it is not hidden, and each array row its path runs through is still
+ * in the values.
+ *
+ * @remarks
+ * Pure like {@link selectFieldState}. A row that was removed has no state of its own, so only the values say that a field
+ * inside it is gone. A renderer reads this before it asks for anything on behalf of a field, so a field that is leaving
+ * asks for nothing.
+ */
+export function selectFieldTakesPart(snapshot: FormStateSnapshot, path: string): boolean {
+	if (selectFieldState(snapshot, path).hidden) return false;
+	const segments = path.split('.');
+	return segments.every((segment, index) => {
+		if (!isRowIndexSegment(segment) || index === 0) return true;
+		const before = segments.slice(0, index).join('.');
+		if (!Array.isArray(getValueAtPath(snapshot.values, before))) return true;
+		return getValueAtPath(snapshot.values, `${before}.${segment}`) !== undefined;
+	});
 }
 
 /** The error reported for exactly `path`, never one inherited from a container around it. */

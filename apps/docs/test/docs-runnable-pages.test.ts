@@ -23,6 +23,7 @@ import * as layoutPackage from '@schema-engine/layout';
 import * as formsPackage from '@schema-engine/forms';
 import * as radiantPackage from '@schema-engine/forms-radiant';
 import * as browserPackage from '@schema-engine/forms/browser';
+import * as defaultElements from '@schema-engine/forms/default-elements';
 import * as nodeTimers from 'node:timers/promises';
 import { selectFieldState } from '@schema-engine/forms/state-container';
 
@@ -33,6 +34,7 @@ const packages = {
 	'@schema-engine/registry/yaml': registryYaml,
 	'@schema-engine/forms': formsPackage,
 	'@schema-engine/forms/browser': browserPackage,
+	'@schema-engine/forms/default-elements': defaultElements,
 	'@schema-engine/forms-radiant': radiantPackage,
 	'@schema-engine/layout': layoutPackage,
 	'zod/mini': z,
@@ -391,6 +393,30 @@ describe('forms/constraints combinations', () => {
 		['business', 'eu', ['promoCode', 'legacyNote'], ['onboarding', 'discount']],
 	])('the plan %s in the region %s shows %j and enables %j', (plan, region, shown, enabled) => {
 		expect(resolve(plan, region)).toEqual({ shown, enabled });
+	});
+});
+
+describe('forms/derived-content', () => {
+	const page = 'forms/derived-content';
+	const files = () => titledRunner(page, { ...packages, '@schema-engine/forms': formsPackage });
+
+	test('the chart document validates and its bound prop resolves from a held result', () => {
+		const { quote, engine } = files().load('chart-config.ts') as {
+			quote: formsPackage.NormalizedFormConfig;
+			engine: formsPackage.FormEngine;
+		};
+		const chart = quote.steps[0]!.elements.find((element) => element.$type === 'capital-chart')!;
+		expect(chart).toMatchObject({ data: { $from: 'projection', path: 'series' } });
+		const idle = formsPackage.resolveBoundProps(engine, chart as never, () => ({
+			status: 'idle',
+			reason: 'absent',
+		}));
+		expect(idle).toMatchObject({ derived: { data: { status: 'idle' } } });
+		const ready = formsPackage.resolveBoundProps(engine, chart as never, () => ({
+			status: 'ready',
+			value: { monthlyPension: 1, series: [{ year: 2030, capital: 10 }] },
+		}));
+		expect(ready).toMatchObject({ data: [{ year: 2030, capital: 10 }], derived: { data: { status: 'ready' } } });
 	});
 });
 

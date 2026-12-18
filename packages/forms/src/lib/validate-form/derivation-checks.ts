@@ -1,9 +1,9 @@
 import * as z from 'zod/mini';
 import { formatIssuePath } from '@schema-engine/registry';
 import { ConstraintLogicSchema } from '../../schemas/base-field.js';
-import { isDerivedReference } from '../../derivations/reference.js';
+import { isDerivedReference, type DerivedReference } from '../../derivations/reference.js';
 import { resolveFieldRef } from '../field-ref.js';
-import { walkNamedElements } from '../field-scope.js';
+import { getElementId, walkNamedElements } from '../field-scope.js';
 import { findCycles, type GraphEdge } from './derivation-graph.js';
 import { acceptsTypes, declaredInputs, outputMember } from './derivation-schema.js';
 import { codedIssue, type DerivationCycleNode, type FormValidationIssue, type Path } from './issues.js';
@@ -35,6 +35,26 @@ export interface DerivationChecks {
 }
 
 const inputPath = (entry: ParsedDerivationEntry, name: string): Path => ['derivations', entry.index, 'inputs', name];
+
+/** A bound prop of an element: where its key is in the document, and the derivation it reads. */
+export interface BoundReference {
+	readonly element: Readonly<Record<string, unknown>>;
+	readonly path: Path;
+	readonly key: string;
+	readonly reference: DerivedReference;
+}
+
+/** The bound props of every element of the form, in document order, read from the keys each registration lists as `bindable`. */
+export function boundReferences(source: SourceFields, registry: DerivationCheckOptions['elements']): BoundReference[] {
+	return [...source.documentPaths].flatMap(([element, path]) => {
+		const config = element as Readonly<Record<string, unknown>>;
+		const keys = typeof config.$type === 'string' ? (registry.get(config.$type)?.bindable ?? []) : [];
+		return keys.flatMap((key) => {
+			const reference = config[key];
+			return isDerivedReference(reference) ? [{ element: config, path: [...path, key], key, reference }] : [];
+		});
+	});
+}
 
 /** Where a field source resolves: its path as written from the root, without row indexes, and whether it is inside a row. */
 function resolveSource(source: string, fields: SourceFields) {
@@ -76,22 +96,25 @@ const fieldInputs = (entry: ParsedDerivationEntry): Array<[string, string]> =>
 	Object.entries(entry.item.inputs).flatMap(([name, source]) => (typeof source === 'string' ? [[name, source]] : []));
 
 /**
- * What `strict` adds for a form the engine already normalized: an input that reads a field the form does not declare.
+ * What `strict` adds for a form the engine already normalized: an input that reads a field the form does not declare, and a derivation nothing reads.
  *
- * @remarks The derivations passed every other check when the form was normalized, so only this one runs, over the normalized elements.
+ * @remarks The derivations passed every other check when the form was normalized, so only these run, over the normalized elements.
  */
 export function derivationSourceIssues(form: DerivationForm, options: DerivationCheckOptions): FormValidationIssue[] {
 	if (!options.strict) return [];
 	const fields = form.source;
-	return form.entries.flatMap((entry) =>
-		fieldInputs(entry).flatMap(([name, source]) => {
-			const { resolved, path } = resolveSource(source, fields);
-			const issue = fields.fields.has(path)
-				? undefined
-				: unknownSource(form, entry, name, source, resolved, options);
-			return issue ? [issue] : [];
-		}),
-	);
+	return [
+		...form.entries.flatMap((entry) =>
+			fieldInputs(entry).flatMap(([name, source]) => {
+				const { resolved, path } = resolveSource(source, fields);
+				const issue = fields.fields.has(path)
+					? undefined
+					: unknownSource(form, entry, name, source, resolved, options);
+				return issue ? [issue] : [];
+			}),
+		),
+		...unreadIssues(form, options),
+	];
 }
 
 const nodeLabel = (node: string): string => node.slice(2);
@@ -297,7 +320,87 @@ export function derivationIssues(form: DerivationForm, options: DerivationCheckO
 		}
 	}
 
-	issues.push(...cycleIssues(form, fields));
+	issues.push(...cycleIssues(form, fields), ...boundIssues(form, options));
 
 	return { issues, unchecked };
+}
+
+/**
+ * The derivations of a form that no other derivation and no bound element reads, as the issue `strict` makes of each and the
+ * warning it is otherwise, logged once per engine and form.
+ *
+ * @remarks
+ * `getDerived`, an action and the debugger read a result too, and the check cannot see them, which is why it is a warning
+ * unless the form is checked `strict`.
+ */
+function unreadIssues(form: DerivationForm, options: DerivationCheckOptions): FormValidationIssue[] {
+	const read = new Set([
+		...form.entries.flatMap(({ item }) =>
+			Object.values(item.inputs).flatMap((source) => (isDerivedReference(source) ? [source.$from] : [])),
+		),
+		...boundReferences(form.source, options.elements).map(({ reference }) => reference.$from),
+	]);
+	return form.entries.flatMap((entry) => {
+		if (read.has(entry.item.id)) return [];
+		const message = `Derivation '${entry.item.id}' is read by no other derivation and no bound element, so only getDerived, an action or the debugger can read its result.`;
+		if (options.strict) {
+			return [
+				codedIssue(['derivations', entry.index, 'id'], message, 'forms/unread-derivation', {
+					derivation: entry.item.id,
+				}),
+			];
+		}
+		warnOnce(options.owner, form.id, message);
+		return [];
+	});
+}
+
+/**
+ * The issues of the bound props of a form: an element that binds a key and has no `id` (a `name` does not stand in for it, and an empty `id` is none) is
+ * `forms/bound-without-key`, a reference that names no derivation of the form is `forms/unknown-derivation` at
+ * its `$from`, and a `path` the answer has no member for is `forms/derivation-path` at its `path`, as they are for an input.
+ */
+function boundIssues(form: DerivationForm, options: DerivationCheckOptions): FormValidationIssue[] {
+	const byId = new Map(form.entries.map((entry) => [entry.item.id, entry]));
+	const issues: FormValidationIssue[] = [];
+	const bound = boundReferences(form.source, options.elements);
+	for (const { element, path, key, reference } of bound) {
+		if (!getElementId(element)) {
+			issues.push(
+				codedIssue(
+					path,
+					`Element '${String(element.$type)}' binds '${key}' to a derivation but has no id, so a renderer could not find it again: give it an id.`,
+					'forms/bound-without-key',
+					{ type: String(element.$type), key },
+				),
+			);
+		}
+		const target = byId.get(reference.$from);
+		if (!form.ids.has(reference.$from)) {
+			issues.push(
+				codedIssue(
+					[...path, '$from'],
+					`A bound prop reads the result of '${reference.$from}', which is no derivation of the form.`,
+					'forms/unknown-derivation',
+					{ id: reference.$from },
+				),
+			);
+		} else if (
+			target &&
+			reference.path !== undefined &&
+			outputMember(target.registration.output, reference.path) === 'missing'
+		) {
+			issues.push(
+				codedIssue(
+					[...path, 'path'],
+					`A bound prop reads '${reference.path}' of '${reference.$from}', whose answer has no such member.`,
+					'forms/derivation-path',
+					{ key, from: reference.$from, path: reference.path },
+				),
+			);
+		}
+	}
+	issues.push(...unreadIssues(form, options));
+
+	return issues;
 }

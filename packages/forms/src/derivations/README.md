@@ -18,6 +18,14 @@ derivations) and holds the answer. See the [guide](https://schema-engine.com/doc
 - `origin-fetch.ts` is the `fetch` a `derive` receives: the engine's `fetch` inside the origin policy (the page's origin,
   `derivationOrigins`, redirects followed and checked hop by hop, a non-2xx response rejected), aborting with the run.
 - `derived-store.ts` holds the results of one form (see below).
+- `bound-props.ts` binds an element's props to results: the widening of the element's schema (a reference or a literal
+  at a bindable key, `anyOf` in the JSON Schema, for a Zod schema and for a Standard JSON Schema provider), and the
+  resolution of a bound key per destination (`pathMissing`, `outputMismatch`), memoized per config and reader. The
+  `bindable` declaration check, `lib/assert-bindable.ts`, is not here: it runs whether or not derivations are
+  registered. `bound-readers.ts` lists the concrete paths the bound elements of a form take part at (rows expanded over
+  the live values), which the store uses to abort a request nothing that takes part reads any more. `lib/bound-props.ts` is
+  `resolveBoundProps`, which both renderers call. Like the rest, this code is reached only through a registered
+  derivation, so an engine with none holds none of it.
 - The document checks (references, input names, sources, kinds, paths, cycles) live in
   [`lib/validate-form`](../engine/README.md#form-configuration-validation).
 
@@ -31,7 +39,7 @@ change, stop being usable, the form resets or the runtime unmounts. A `derive` t
 holds its lane until it settles. `invalidate()` (called by the runtime for each change of the container) compares each run in flight or waiting with the
 inputs it would be asked now, in a pass that holds, releases and starts nothing, and aborts the ones the change overtook;
 an answer that settles is applied only when its inputs are still the current ones, and a wait that ends over inputs nothing
-read again starts nothing. The store reads lazily, so a derivation nobody reads does not run, and tells
+read again starts nothing. A run whose derivation is read only by bound elements, directly or through another derivation, and none of them takes part (hidden or in a skipped step), is aborted and released the same way; a derivation no bound element and no derivation reads is never aborted for that reason. The store reads lazily, so a derivation nobody reads does not run, and tells
 `runtime.subscribe` listeners when an answer settles, since no snapshot of the runtime changes with it. Before mount
 asynchronous derivations are `idle` (reason `unmounted`) and `derive` is not called: not before mount, not before a
 debounce wait ends, and once per run.

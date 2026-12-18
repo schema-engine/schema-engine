@@ -211,7 +211,7 @@ function pathIsRequested(path: string, names?: readonly string[], exact = false)
  * @remarks A list with no rows, whose value is an empty array or not an array at all, gives nothing below it a path,
  * so its own path is the only one it reports at.
  */
-function fieldElementPathsFor(
+export function fieldElementPathsFor(
 	elements: ValidationElementTree,
 	values: Record<string, unknown>,
 	fallbackToId = false,

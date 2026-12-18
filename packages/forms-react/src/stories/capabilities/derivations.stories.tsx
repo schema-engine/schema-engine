@@ -4,6 +4,7 @@ import { createFormEngine } from '@schema-engine/forms';
 import { FormRenderer } from '@/components/internals/form-renderer.js';
 import { FormEngineProvider } from '@/components/form-engine-provider.js';
 import { FormDebugger } from '@/debugger.js';
+import { capitalChart, figure } from './derived-elements.js';
 import { InputElementRegistration } from '@/components/schema-engine/forms/registrations.js';
 import { schemaFormRecipeRegistrations } from '@/components/schema-engine/forms/recipes/registrations.js';
 import {
@@ -17,6 +18,8 @@ import {
 	type ProjectionOutcome,
 } from '../../../../../test-utils/pension-quote.js';
 import {
+	boundFailedPlay,
+	boundPropsPlay,
 	derivedCachedPlay,
 	derivedFailedPlay,
 	derivedInvalidInputPlay,
@@ -35,10 +38,12 @@ interface PensionQuoteStoryProps {
 	debounce: number;
 	/** Whether the projection asks an origin the engine lists or one it does not. */
 	origin: 'listed' | 'unlisted';
+	/** Whether three elements below the fields show the results, bound to the derivations. */
+	bound: boolean;
 }
 
 /** The pension quote with a fake projection server whose latency and failure the story's controls set, and the debugger. */
-function PensionQuoteStory({ latency, outcome, debounce, origin }: PensionQuoteStoryProps) {
+function PensionQuoteStory({ latency, outcome, debounce, origin, bound }: PensionQuoteStoryProps) {
 	const api = useMemo(() => createProjectionApi(), []);
 	useEffect(() => {
 		Object.assign(api.controls, { latency, outcome });
@@ -46,7 +51,7 @@ function PensionQuoteStory({ latency, outcome, debounce, origin }: PensionQuoteS
 	const engine = useMemo(
 		() =>
 			createFormEngine({
-				elements: [InputElementRegistration],
+				elements: [InputElementRegistration, capitalChart, figure],
 				recipes: schemaFormRecipeRegistrations,
 				derivations: [yearsLeft, insuredSum, pensionProjection],
 				fetch: api.fetch,
@@ -55,8 +60,9 @@ function PensionQuoteStory({ latency, outcome, debounce, origin }: PensionQuoteS
 		[api],
 	);
 	const config = useMemo(
-		() => pensionQuoteConfig({ debounce, origin: origin === 'listed' ? PROJECTION_ORIGIN : UNLISTED_ORIGIN }),
-		[debounce, origin],
+		() =>
+			pensionQuoteConfig({ debounce, bound, origin: origin === 'listed' ? PROJECTION_ORIGIN : UNLISTED_ORIGIN }),
+		[debounce, bound, origin],
 	);
 	const count = useSyncExternalStore(
 		(listener) => {
@@ -82,19 +88,20 @@ function PensionQuoteStory({ latency, outcome, debounce, origin }: PensionQuoteS
 
 const meta = {
 	component: PensionQuoteStory,
-	args: { latency: 400, outcome: 'ok', debounce: 100, origin: 'listed' },
+	args: { latency: 400, outcome: 'ok', debounce: 100, origin: 'listed', bound: false },
 	argTypes: {
 		latency: { control: { type: 'number', min: 0, step: 100 } },
 		outcome: { control: 'select', options: ['ok', 'server-error', 'not-found', 'offline'] },
 		debounce: { control: { type: 'number', min: 0, step: 100 } },
 		origin: { control: 'inline-radio', options: ['listed', 'unlisted'] },
+		bound: { control: 'boolean' },
 	},
 	parameters: {
 		layout: 'padded',
 		docs: {
 			description: {
 				component:
-					'A pension quote with two derivations that answer at once and one that asks a fake server, whose latency and failure the controls set. The debugger shows each result with its status, never its value, and the line under the form counts the requests the fake server received. Binding a result to a field is not available yet.',
+					'A pension quote with two derivations that answer at once and one that asks a fake server, whose latency and failure the controls set. The debugger shows each result with its status, never its value, and the line under the form counts the requests the fake server received.  With `bound` on, a chart and two figures below the fields are bound to the results, and show them as they change.',
 			},
 		},
 	},
@@ -141,4 +148,16 @@ export const RefusedOrigin: Story = {
 export const CachedAnswer: Story = {
 	args: { debounce: 300 },
 	play: derivedCachedPlay,
+};
+
+/** A chart and two figures bound to the results: each is idle until the fields are filled in, pending while the server answers, then ready, and the debugger lists the same results. */
+export const BoundProps: Story = {
+	args: { bound: true },
+	play: boundPropsPlay,
+};
+
+/** A failing server makes the bound chart and figure `error`, and the debugger says why, never with a value. */
+export const BoundPropsFailed: Story = {
+	args: { bound: true, outcome: 'server-error' },
+	play: boundFailedPlay,
 };

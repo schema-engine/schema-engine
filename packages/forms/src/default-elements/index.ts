@@ -1,6 +1,7 @@
 import { createRegistry, type BaseRegistration, type ReadOnlyRegistry } from '@schema-engine/registry';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { WithNormalizedChildren } from '../types/define-element.js';
+import type { BoundProps } from '../types/bound-props.js';
 import type { ValidationRegistrationConstraint } from '../schemas/validation/types.js';
 import { ArrayElementContract } from './array-elements.js';
 import { CheckboxElementContract } from './checkbox.js';
@@ -111,13 +112,18 @@ type ContractOutput<TContract extends BaseRegistration> = TContract['schema'] ex
 	? WithNormalizedChildren<StandardSchemaV1.InferOutput<TContract['schema']>>
 	: never;
 
+/** The `derived` prop a contract that lists `bindable` keys makes its `render` receive, and nothing for one that lists none. */
+type ContractBound<TContract extends BaseRegistration> = TContract extends { bindable?: readonly (infer TKey)[] }
+	? BoundProps<Extract<TKey, string>>
+	: unknown;
+
 /** What a renderer binds to one contract: its `render`, which takes the schema output, and for an input its `validations`. */
 export type ElementBinding<TContract extends BaseRegistration> = TContract extends { kind: 'input' }
 	? {
-			render: (props: ContractOutput<TContract>) => unknown;
+			render: (props: ContractOutput<TContract> & ContractBound<TContract>) => unknown;
 			validations?: readonly ValidationRegistrationConstraint[];
 		}
-	: { render: (props: ContractOutput<TContract>) => unknown };
+	: { render: (props: ContractOutput<TContract> & ContractBound<TContract>) => unknown };
 
 /**
  * The bindings of a renderer for a registry of element contracts, one per `$type`.

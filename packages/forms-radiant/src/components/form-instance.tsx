@@ -2,7 +2,9 @@ import type { JsxRenderable } from '@ecopages/jsx';
 import { isServer } from '@ecopages/radiant/is-server';
 import {
 	collectStartValues,
+	createFormRuntime,
 	type DefaultValuesOf,
+	type DerivedResult,
 	type FormValues,
 	type NormalizedFormConfig,
 	type FormEngineRuntime as CoreFormEngine,
@@ -21,7 +23,7 @@ import {
 	type FormStateHydration,
 	type FormStateSnapshot,
 } from '@schema-engine/forms/state-container';
-import { renderWithFieldErrors } from '../contexts/form-engine-owner.js';
+import { renderWithDerivedReader, renderWithFieldErrors } from '../contexts/form-engine-owner.js';
 
 /** Registers `<se-form-instance>` when this view is imported. */
 import { FormInstanceElement } from './form-instance.script.js';
@@ -52,6 +54,22 @@ function serverStateOf(
 		serverErrors,
 	}).getServerSnapshot();
 	return { hydration: toHydration(server), server };
+}
+
+/**
+ * The reader of the derivations' held results for a server render: a runtime built from the render's start values and never mounted.
+ *
+ * @remarks Only a form that lists derivations builds one. The runtime answers as the React renderer's first render reads: a synchronous derivation is ready over the start values, an asynchronous one is `idle` with reason `unmounted`, and nothing is requested.
+ */
+function serverDerivedReader(
+	config: NormalizedFormConfig,
+	engine: CoreFormEngine,
+	defaults: Record<string, unknown>,
+	snapshot: FormStateHydration | undefined,
+): ((id: string) => DerivedResult | undefined) | undefined {
+	if (!isServer || !config.derivations?.length) return undefined;
+	const runtime = createFormRuntime({ engine, config, defaults, snapshot, host: { focus: () => undefined } });
+	return runtime.getDerived;
 }
 
 /**
@@ -127,30 +145,38 @@ export function FormInstance<TValues extends FormValues = FormValues>({
 	const initialValues = collectStartValues(engine, config, defaultValues);
 	const { hydration, server } = serverStateOf(config, engine, initialValues, snapshot, serverErrors);
 	const fieldErrors = fieldErrorTexts(server, formatIssue ?? engine.getIssueFormatter());
-	return renderWithFieldErrors(fieldErrors, () => (
-		<FormInstanceElement
-			config={config}
-			defaultValues={defaultValues}
-			engine={engine}
-			hydration={hydration}
-			serverErrors={serverErrors}
-			ref={(instance) => {
-				if (instance)
-					feedInstanceCallbacks(instance, { onSubmit, onChange, onAction, onActionResults, navigate });
-			}}
-		>
-			<ConfiguredRuiForm config={config} layoutThemeId={engine.getLayout().id} action={action} method={method}>
-				<RecipeRenderer
+	const derived = serverDerivedReader(config, engine, initialValues, snapshot);
+	return renderWithDerivedReader(derived, () =>
+		renderWithFieldErrors(fieldErrors, () => (
+			<FormInstanceElement
+				config={config}
+				defaultValues={defaultValues}
+				engine={engine}
+				hydration={hydration}
+				serverErrors={serverErrors}
+				ref={(instance) => {
+					if (instance)
+						feedInstanceCallbacks(instance, { onSubmit, onChange, onAction, onActionResults, navigate });
+				}}
+			>
+				<ConfiguredRuiForm
 					config={config}
-					engine={engine}
-					recipe={getViewRecipe(engine, config)}
-					initialValues={snapshot?.values ?? initialValues}
-					rowIds={hydration?.rowIds}
-					themeStyle={themeStyle}
+					layoutThemeId={engine.getLayout().id}
+					action={action}
+					method={method}
 				>
-					{children}
-				</RecipeRenderer>
-			</ConfiguredRuiForm>
-		</FormInstanceElement>
-	));
+					<RecipeRenderer
+						config={config}
+						engine={engine}
+						recipe={getViewRecipe(engine, config)}
+						initialValues={snapshot?.values ?? initialValues}
+						rowIds={hydration?.rowIds}
+						themeStyle={themeStyle}
+					>
+						{children}
+					</RecipeRenderer>
+				</ConfiguredRuiForm>
+			</FormInstanceElement>
+		)),
+	);
 }

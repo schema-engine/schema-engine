@@ -97,7 +97,10 @@ export const pensionProjection = defineDerivation({
 	metadata: { name: 'Pension projection' },
 	schema: z.strictObject({ url: z.string() }),
 	input: z.strictObject({ age: z.number(), salary: z.number() }),
-	output: z.strictObject({ monthlyPension: z.number() }),
+	output: z.strictObject({
+		monthlyPension: z.number(),
+		series: z.array(z.strictObject({ year: z.number(), capital: z.number() })),
+	}),
 	async: true,
 	derive: async ({ inputs, config, fetch, signal }) => {
 		const response = await fetch(config.url, {
@@ -116,7 +119,7 @@ The engine reads each derivation lazily, so a request starts when something read
 - **One run at a time, the newest wins.** Each derivation has one lane. When the inputs change while a run is in flight, that run is aborted and its answer dropped, and the run for the new inputs starts. An answer never overwrites a newer one, and a late answer for inputs that were overtaken never shows.
 - **`pending` keeps the last answer.** While a new run is on its way, `value` is the last answer (`undefined` before the first). A derivation that reads a `pending` one is `pending` too.
 - **Inputs that stop being usable end the run.** When a field is hidden, disabled or cleared, or the form resets, or the runtime unmounts, the run is aborted. `reset` also clears what the engine kept, and starts a new session.
-- **A change ends the run it overtook at once.** The run is aborted when the inputs change, not at the next read, and an answer is kept only if its inputs are still the current ones. Nothing new starts until something reads the result. A derivation that is read only by another one is not asked while that one cannot run (an input of its own is empty): the engine does not know the readers of a result beyond derivations, so a run in flight whose last reader went away is aborted only when its own inputs change.
+- **A change ends the run it overtook at once.** The run is aborted when the inputs change, not at the next read, and an answer is kept only if its inputs are still the current ones. Nothing new starts until something reads the result. A derivation that is read only by another one is not asked while that one cannot run (an input of its own is empty). The readers of a result are the derivations and the bound elements of the form: a run whose readers are all hidden is aborted (see [Bind a prop to a result](#bind-a-prop-to-a-result)), and a run that nobody in the form reads, which `getDerived`, an action or the debugger may, is aborted only when its own inputs change.
 - **`debounce` waits for quiet.** `debounce: 300` on the entry, or `{ wait, maxWait }` as for [actions](/docs/forms/actions), restarts a wait at each change of the inputs and asks only when it ends. It delays an asynchronous derivation only; a synchronous one answers at once.
 - **A `derive` that ignores `signal` holds its lane.** The engine drops its answer when it is aborted, but cannot stop it, so the next run waits for it to settle. Pass `signal` on, as above, unless `derive` only awaits `fetch`, which rejects as soon as `signal` aborts.
 - **Answers are cached for the session.** The answer for the inputs a derivation was asked is kept, up to 32 per derivation. Going back to inputs it already answered is `ready` at once with no request. `reset` clears the cache, and a change of the form's config makes a new runtime, which starts with an empty one. Only `ready` answers are kept: an `error` is asked again. Inputs that have no exact written form (a `File`, a `Map`, a `Date`, a class instance, `NaN`) are never cached, since two different ones could share a key. A synchronous derivation is not cached, since its result is kept while its inputs stay the same.
@@ -146,16 +149,145 @@ A browser hides where a redirect leads, so there any redirect is refused, as `or
 | Code                              | When                                                                                                                     |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | `forms/derivation-cycle`          | Inputs lead back to a derivation, directly, through another one, through a field's `defaultValue` or through constraints |
-| `forms/unknown-derivation`        | A `$from` names no derivation of the form                                                                                |
+| `forms/unknown-derivation`        | A `$from` names no derivation of the form, in an input or in a bound prop of an element                                  |
 | `forms/derivation-inputs`         | `inputs` misses a name the derivation declares, or names one it does not. Read from the JSON Schema of `input`           |
 | `forms/derivation-input-kind`     | The field an input reads holds a kind of value the input cannot take, such as text for a number                          |
-| `forms/derivation-path`           | The `path` of a `$from` names no member of the answer of that derivation                                                 |
+| `forms/derivation-path`           | The `path` of a `$from` names no member of the answer of that derivation, in an input or in a bound prop                 |
+| `forms/bound-without-key`         | An element binds a prop and has no `id`, by which a renderer finds it again                                              |
+| `forms/unread-derivation`         | Under `strict` only: a derivation no other derivation and no bound element reads                                         |
 | `forms/derivation-row`            | An input reads a field inside an array row, which has no single value                                                    |
 | `forms/derivation-empty-source`   | An input is written as `$.`, which names no field: an empty path would read the whole form                               |
 | `registry/duplicate-identity`     | Two derivations of the form have the same `id`                                                                           |
 | `forms/unknown-derivation-source` | With `strict: true`, an input reads a field the form does not declare. Without it, a warning logged once                 |
 
-A check that needs the keys of `input` reads its JSON Schema, and is skipped for a schema that has none. A derivation that nothing else in the form reads is fine: `getDerived`, an action and the debugger read a result too.
+A check that needs the keys of `input` reads its JSON Schema, and is skipped for a schema that has none. A derivation that no other derivation and no bound element reads is not an issue, since `getDerived`, an action and the debugger read a result too, but it is logged once as a warning (`forms/unread-derivation`), which catches a derivation whose binding was misspelled. Under `strict` the same finding is an issue with that code, at the `id` of the derivation, with the derivation in its `params`.
+
+## Bind a prop to a result
+
+An element shows a result by binding one of its props to it. The element's registration lists the keys a document may bind in `bindable`, on `defineStatic`, `defineInput`, `defineStaticContract` and `defineInputContract`. A key is bindable only when it is optional or has a default, since until the derivation has an answer the prop is what its schema makes of an absent value. The compiler refuses a key the schema requires or does not declare in a registration made with those functions, and building an engine throws a `RegistryError` with code `invalid-bindable` for a key that is required, that the schema does not declare, or that the engine owns (`$type`, `appearance`, `elements`, `derived`), in any registration, written by hand or not. It reads which keys a Zod object schema (or one piped from it) declares; the keys of a schema from another library are checked at compile time only. An element that binds a prop needs a non-empty `id`, which both renderers use to find it again; a `name` does not stand in for it.
+
+```tsx title="capital-chart.tsx"
+import * as z from 'zod/mini';
+import { BaseStaticSchema, defineStatic } from '@schema-engine/forms';
+
+const PointSchema = z.strictObject({ year: z.number(), capital: z.number() });
+
+export const capitalChart = defineStatic({
+	$type: 'capital-chart',
+	metadata: { name: 'Capital chart', category: 'content' },
+	schema: z.extend(BaseStaticSchema, {
+		$type: z.literal('capital-chart'),
+		data: z.optional(z.array(PointSchema)),
+		emptyText: z.optional(z.string()),
+	}),
+	bindable: ['data'],
+	render: ({ data, emptyText, derived }) => (
+		<figure aria-label="Capital by year" aria-busy={derived.data?.status === 'pending' || undefined}>
+			{data?.length ? (
+				<ul>
+					{data.map((point) => (
+						<li key={point.year}>{`${point.year}: ${point.capital}`}</li>
+					))}
+				</ul>
+			) : (
+				<p>{emptyText}</p>
+			)}
+		</figure>
+	),
+});
+```
+
+The schema stays the shape `render` receives. In the document, a bindable key takes `{ $from, path? }` wherever it takes a literal: `$from` is the id of a derivation of the form, and `path` reads a member of an object answer, as in an input. The JSON Schema export lists the key as `anyOf` its own schema and that reference, so a document that binds is valid against the exported schema. A schema from another library that exports through Standard JSON Schema is widened the same way when it lists the key under `properties`; one that does not is exported as it writes it, and the engine logs a warning. A schema without JSON Schema, such as Valibot, is open and accepts the reference as it is. A reference at a key that is not listed in `bindable` fails the element's schema at that key.
+
+```ts title="chart-config.ts"
+import { createFormEngine } from '@schema-engine/forms';
+import { pensionProjection } from './projection';
+import { NumberElementContract } from '@schema-engine/forms/default-elements';
+import { capitalChart } from './capital-chart';
+
+export const engine = createFormEngine({
+	elements: [{ ...NumberElementContract, render: () => null }, capitalChart],
+	derivations: [pensionProjection],
+	derivationOrigins: ['https://api.example.com'],
+});
+
+export const quote = engine.validateForm({
+	id: 'quote',
+	steps: [
+		{
+			id: 'you',
+			title: 'About you',
+			elements: [
+				{ $type: 'number', id: 'age', name: 'age', label: 'Age' },
+				{ $type: 'number', id: 'salary', name: 'salary', label: 'Salary' },
+				{
+					$type: 'capital-chart',
+					id: 'capital',
+					data: { $from: 'projection', path: 'series' },
+					emptyText: 'Fill in your age and salary.',
+				},
+			],
+		},
+	],
+	derivations: [
+		{
+			$type: 'pension-projection',
+			id: 'projection',
+			url: 'https://api.example.com/pension/projection',
+			inputs: { age: 'age', salary: 'salary' },
+		},
+	],
+});
+```
+
+A renderer gives `render` the props with each bound key resolved, and a `derived` map of the held result of each bound key. A key the document wrote as a literal is left as it is and has no entry in `derived`, so an element written for literals needs no change. Both renderers render the element again each time a result it reads changes: the values of the form, or an answer that settles.
+
+| `derived.data.status` | What `data` is                                                                |
+| --------------------- | ----------------------------------------------------------------------------- |
+| `idle`                | What the key's schema makes of an absent value, here `undefined`              |
+| `pending`             | The last answer, or what the schema makes of an absent value before the first |
+| `ready`               | The member `path` names, or the whole answer, which the key's schema accepted |
+| `error`               | The same as `pending` with no answer; `issues` say why                        |
+
+The result an element is given is its own: the member `path` names is checked against the schema of the key it feeds, so one answer can fit one element and not another. A value the key's schema refuses is an `error` with an `outputMismatch` issue, at the paths inside the value, for that element only. A `path` that names no member of a `ready` answer, an own index of an array (`items.0`, never `items.length`) included, is an `error` with a `pathMissing` issue, never `ready`, even when the answer is `undefined`. The key's own schema is what checks a value. A schema that is not a Zod object has none to offer, so the whole schema checks the element with the value in place, as the other keys are rendered; a failure at another key, such as a sibling that a `transform` made no longer valid input, leaves the value unchecked, and it is an `error` with an `outputMismatch` issue and `reason: 'unchecked'`, never `ready`. An issue holds types and paths, never a value, and the engine writes no text for it.
+
+An element reads what it binds only while it takes part: not when it is hidden, inside a container that is, in a skipped step, or in an array row the form has dropped. The form works this out for each place the element renders, a row for each row of its array. When the only elements that bind a derivation, and the derivations that read it, are all out, a request of that derivation that is on its way is aborted and nothing new starts until one takes part again, and each renderer stops reading while its element is out, so that leaving the form does not ask again. A derivation that no bound element reads is not managed this way, since an action or the debugger may read it.
+
+On the server, Radiant prints each bound element with the results a runtime that is not mounted holds over the start values, as React does: a synchronous derivation is `ready`, and an asynchronous one is `idle` with reason `unmounted`. The props of an element reach the client from the form's config, so a document is plain data; a function or a class instance in an element's props is not part of that.
+
+### Recipes
+
+Show a figure that is worked out from the fields, such as a sum, and say when it is on its way. `output` with `aria-live="polite"` is a live region that a screen reader announces when its text changes, and `aria-busy` tells it the text is about to:
+
+```tsx title="figure.tsx"
+import * as z from 'zod/mini';
+import { BaseStaticSchema, defineStatic } from '@schema-engine/forms';
+
+export const figure = defineStatic({
+	$type: 'figure',
+	metadata: { name: 'Figure', category: 'content' },
+	schema: z.extend(BaseStaticSchema, {
+		$type: z.literal('figure'),
+		label: z.string(),
+		value: z.optional(z.number()),
+	}),
+	bindable: ['value'],
+	render: ({ label, value, derived }) => (
+		<p>
+			{label}:{' '}
+			<output aria-live="polite" aria-busy={derived.value?.status === 'pending' || undefined}>
+				{value ?? '-'}
+			</output>
+		</p>
+	),
+});
+```
+
+The document binds it to a sum, `{ $type: 'figure', id: 'sum', label: 'Insured sum', value: { $from: 'insured-sum' } }`, or to a member of an object answer, `{ $from: 'projection', path: 'monthlyPension' }`. The default elements of this package set no `aria-busy` of their own, since none of them binds a prop: an element that does, written as above, is where it belongs, and a React Aria control keeps the output it already has.
+
+A renderer author who writes a host for elements calls `resolveBoundProps(engine, config, read)` with the normalized element and a reader of results, such as `runtime.getDerived`, and renders the props it returns: the config itself for an element that lists no `bindable` key, else the config with `BoundProps`. The same object comes back while no result the element reads has changed for that config and that reader, so it can be a store snapshot, as long as the reader is the same function each time. `runtime.getDerived` is. A host reads only while its element takes part, which `selectFieldTakesPart(snapshot, path)` of `@schema-engine/forms/state-container` says.
+
+A bound key of an input feeds neither the field's `value` declaration nor its derived rules: they read the key as `undefined`, whatever default the schema gives it, since they run before any result is there.
 
 ## Read a result
 
@@ -225,9 +357,9 @@ export const empty = runDerivation(yearsLeft, { config: { retirementAge: 65 }, i
 import { runDerivation } from '@schema-engine/forms/testing';
 import { pensionProjection } from './projection';
 
-const fetch = async () => new Response(JSON.stringify({ monthlyPension: 1667 }));
+const fetch = async () => new Response(JSON.stringify({ monthlyPension: 1667, series: [{ year: 2030, capital: 10 }] }));
 
-/** `{ status: 'ready', value: { monthlyPension: 1667 } }` */
+/** `{ status: 'ready', value: { monthlyPension: 1667, series: [{ year: 2030, capital: 10 }] } }` */
 export const ready = await runDerivation(pensionProjection, {
 	config: { url: 'https://api.example.com/pension/projection' },
 	inputs: { age: 45, salary: 40000 },
@@ -238,6 +370,6 @@ export const ready = await runDerivation(pensionProjection, {
 
 To test a form, give the engine a fake `fetch` and use fake timers: a `debounce` and a request that takes a delay then run without a real clock. The [Derived content example](/docs/examples/derived-content) tests a pending result, a late answer overtaken by a newer one, a failed answer, a refused origin and a cache hit this way.
 
-## What is not here yet
+## Where a result is read
 
-A result is read with `getDerived`, in an action, or in the debugger, whose **Derived** section lists each derivation with its status and reason and the type and path of its issues, never a value, and follows a result that settles. The debugger reads every derivation, so in development a derivation nothing else reads is run (an asynchronous one makes its request) because the debugger lists it, and a form in production without the debugger does not. Binding a result to the props of an element, a `$from` in an element's config, is not available yet.
+A result is read with `getDerived`, in an action, in a bound prop of an element, or in the debugger, whose **Derived** section lists each derivation with its status and reason and the type and path of its issues, never a value, and follows a result that settles. The debugger reads every derivation, so in development a derivation nothing else reads is run (an asynchronous one makes its request) because the debugger lists it, and a form in production without the debugger does not.

@@ -121,10 +121,10 @@ export const flush = async (): Promise<void> => {
 	await vi.advanceTimersByTimeAsync(0);
 };
 
-/** Spies on the package's warnings, and gives the ones that name a derivation. */
+/** Spies on the package's warnings, and gives the ones the runtime logs for a derivation, which start with its id. */
 export function spyOnWarnings(): { warn: MockInstance<typeof logger.warn>; failures: () => unknown[][] } {
 	const warn = vi.spyOn(logger, 'warn').mockImplementation(() => logger);
-	return { warn, failures: () => warn.mock.calls.filter(([message]) => message.includes('Derivation')) };
+	return { warn, failures: () => warn.mock.calls.filter(([message]) => message.startsWith('Derivation')) };
 }
 
 /**

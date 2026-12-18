@@ -9,6 +9,7 @@ describe('the state container entry point', () => {
 			'createFormStateContainer',
 			'issueText',
 			'selectFieldState',
+			'selectFieldTakesPart',
 			'selectValue',
 			'toFieldArrayValue',
 			'toHydration',

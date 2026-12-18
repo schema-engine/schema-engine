@@ -27,6 +27,10 @@ afterEach(() => {
 	warn.mockRestore();
 });
 
+/** The issues of a strict check without the one for a derivation nothing in these documents reads, which they are not about. */
+const withoutUnread = <T extends { code?: string }>(issues: T[]): T[] =>
+	issues.filter((issue) => issue.code !== 'forms/unread-derivation');
+
 describe('the derivations of a form document', () => {
 	test('a document that wires two derivations in a chain is valid and normalized with them', () => {
 		const result = engine.safeValidateForm(form([yearsLeft, insured]));
@@ -66,12 +70,13 @@ describe('the derivations of a form document', () => {
 		expect(issue?.message).toContain('createFormEngine({ derivations: [...] })');
 	});
 
-	test('a form that lists none pays for none of the checks, and one that lists some runs them once', () => {
+	test('a form that lists none and binds none has nothing to check, and one that lists some is checked once', () => {
 		const check = vi.spyOn(engineSupport, 'check');
 		try {
-			issuesOf(form(undefined));
-			issuesOf(form([]));
-			expect(check).not.toHaveBeenCalled();
+			expect(issuesOf(form(undefined))).toEqual([]);
+			expect(issuesOf(form([]))).toEqual([]);
+			expect(check.mock.results.map(({ value }) => value.unchecked.size)).toEqual([0, 0]);
+			check.mockClear();
 			issuesOf(form([yearsLeft]));
 			expect(check).toHaveBeenCalledTimes(1);
 		} finally {
@@ -231,7 +236,7 @@ describe('the source of an input that names no field', () => {
 	});
 
 	test('is an issue under strict, at the input', () => {
-		const issues = issuesOf(form([ghost]), { strict: true });
+		const issues = withoutUnread(issuesOf(form([ghost]), { strict: true }));
 		expect(issues).toEqual([
 			{
 				path: ['derivations', 0, 'inputs', 'age'],
@@ -247,7 +252,7 @@ describe('the source of an input that names no field', () => {
 		const normalized = engine.validateForm(form([ghost]));
 		expect(engine.safeValidateForm(normalized).success).toBe(true);
 		const strict = engine.safeValidateForm(normalized, { strict: true });
-		expect(strict.success ? [] : strict.issues).toMatchObject([
+		expect(withoutUnread(strict.success ? [] : strict.issues)).toMatchObject([
 			{ path: ['derivations', 0, 'inputs', 'age'], code: 'forms/unknown-derivation-source' },
 		]);
 	});
@@ -258,7 +263,7 @@ describe('the source of an input that names no field', () => {
 			{ ...yearsLeft, inputs: { age: '$.age' } },
 			{ ...insured, inputs: { salary: 'income.salary', years: { $from: 'years-left' } } },
 		];
-		expect(issuesOf(form(derivations, nested), { strict: true })).toEqual([]);
+		expect(withoutUnread(issuesOf(form(derivations, nested), { strict: true }))).toEqual([]);
 	});
 });
 
@@ -361,10 +366,10 @@ describe('an input inside an array row', () => {
 });
 
 describe('a derivation nothing reads', () => {
-	test('is fine, since getDerived and the debugger read a result too, and warns of nothing', () => {
+	test('is a warning, never an issue, and one that another derivation reads is not warned of', () => {
 		expect(issuesOf(form([yearsLeft, insured]))).toEqual([]);
-		expect(warned("'insured'")).toEqual([]);
-		expect(warned("'years-left'")).toEqual([]);
+		expect(warned("Derivation 'insured'")).toHaveLength(1);
+		expect(warned("Derivation 'years-left'")).toEqual([]);
 	});
 });
 
@@ -436,7 +441,7 @@ describe('a cycle of derivations', () => {
 
 describe('an input that reads the root of the form', () => {
 	test.each([false, true])('is forms/derivation-empty-source at the input, with strict %s', (strict) => {
-		expect(issuesOf(form([{ ...yearsLeft, inputs: { age: '$.' } }]), { strict })).toEqual([
+		expect(withoutUnread(issuesOf(form([{ ...yearsLeft, inputs: { age: '$.' } }]), { strict }))).toEqual([
 			{
 				path: ['derivations', 0, 'inputs', 'age'],
 				message: expect.stringContaining('names no field'),

@@ -49,10 +49,10 @@ const BUDGETS: ReadonlyMap<string, Budget> = new Map([
 		'react app: FormDebugger loaded with import()',
 		{
 			minified: 317_000,
-			gzip: 107_900,
+			gzip: 108_500,
 			brotli: 94_500,
 			totalMinified: 323_500,
-			totalGzip: 109_900,
+			totalGzip: 110_600,
 			totalBrotli: 96_300,
 		},
 	],
@@ -61,11 +61,11 @@ const BUDGETS: ReadonlyMap<string, Budget> = new Map([
 		'radiant app: lazySchemaFormRegistrations',
 		{
 			minified: 676_300,
-			gzip: 209_500,
-			brotli: 178_500,
+			gzip: 210_300,
+			brotli: 179_200,
 			totalMinified: 747_500,
-			totalGzip: 227_300,
-			totalBrotli: 194_200,
+			totalGzip: 228_100,
+			totalBrotli: 195_000,
 		},
 	],
 	['radiant app: schemaFormRegistrations', { minified: 741_100, gzip: 220_700, brotli: 182_800 }],
@@ -196,6 +196,7 @@ process.stdout.write(
 const derivationFree = reports.filter(
 	(report) =>
 		derivations.free.some((fixture) => fixture.label === report.label) ||
+		report.label.startsWith('radiant app: ') ||
 		report.label.endsWith(' { createFormEngine, createFormRuntime }'),
 );
 const withCode = derivationFree.filter((report) => report.derivationCode);

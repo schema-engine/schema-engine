@@ -14,19 +14,23 @@ export interface DerivedReference {
 export type DerivationSource = string | DerivedReference;
 
 /**
+ * The shape of a {@link DerivedReference}, which an input of a derivation and a bound prop of an element write.
+ *
+ * @remarks Strict, so a misspelled key is an issue at that key.
+ */
+export const DerivedReferenceSchema = z.strictObject({
+	$from: z.string().check(z.minLength(1)),
+	path: z.optional(z.string().check(z.minLength(1))),
+});
+
+/**
  * The shape of the `inputs` of a derivation entry: each name the derivation's `input` declares, to its source.
  *
  * @remarks Strict, so a misspelled `$from` key is an issue at that key, and a reference is never mistaken for a field path.
  */
 export const DerivationInputsSchema = z.record(
 	z.string().check(z.minLength(1)),
-	z.union([
-		z.string().check(z.minLength(1)),
-		z.strictObject({
-			$from: z.string().check(z.minLength(1)),
-			path: z.optional(z.string().check(z.minLength(1))),
-		}),
-	]),
+	z.union([z.string().check(z.minLength(1)), DerivedReferenceSchema]),
 );
 
 /**
@@ -84,13 +88,16 @@ export function isDerivedReference(value: unknown): value is DerivedReference {
 /**
  * The member of `value` at the dotted `path`, or `{ found: false }` when `value` has none.
  *
- * @remarks Reads own members of objects and indexes of arrays only, so a path never reaches a prototype.
+ * @remarks
+ * Reads own members of objects and indexes of arrays only, so a path never reaches a prototype or the `length` of an
+ * array. It is checked at every result, an undefined one included.
  */
 export function readReferencePath(value: unknown, path: string): { found: true; value: unknown } | { found: false } {
 	let current = value;
 	for (const segment of path.split('.')) {
 		if (typeof current !== 'object' || current === null || !Object.hasOwn(current, segment))
 			return { found: false };
+		if (Array.isArray(current) && !/^(?:0|[1-9]\d*)$/.test(segment)) return { found: false };
 		current = (current as Record<string, unknown>)[segment];
 	}
 	return { found: true, value: current };

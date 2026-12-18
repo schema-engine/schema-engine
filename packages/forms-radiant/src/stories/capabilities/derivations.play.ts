@@ -85,3 +85,41 @@ export const derivedCachedPlay = whenInteractive(async ({ canvasElement }) => {
 	await expect(derivedText(canvasElement)).not.toContain('projectionpending');
 	await expectRequests(canvasElement, /Requests: 2, aborted: 0/);
 });
+
+const chartOf = (root: ParentNode) => queryDeep(root, 'figure[aria-label="Capital by year"]') as HTMLElement | null;
+
+/** The bound figure whose label starts with `label`. */
+const figureOf = (root: ParentNode, label: string): HTMLElement | undefined =>
+	[...(root.querySelectorAll?.('p[data-status]') ?? [])].find((node) => node.textContent?.startsWith(label)) as
+		HTMLElement | undefined;
+
+const expectChart = (root: ParentNode, status: string, timeout = 3000) =>
+	waitFor(() => expect(chartOf(root)?.dataset.status).toBe(status), { timeout });
+
+export const boundPropsPlay = whenInteractive(async ({ canvasElement }) => {
+	await expectChart(canvasElement, 'idle');
+	await expect(chartOf(canvasElement)?.textContent).toContain('The projection appears');
+
+	await fillIn(canvasElement, '45', '40000');
+	await waitFor(() => expect(figureOf(canvasElement, 'Insured sum')?.textContent).toContain('400000'));
+	await expectChart(canvasElement, 'pending');
+	await expect(chartOf(canvasElement)?.getAttribute('aria-busy')).toBe('true');
+	await expectDerived(canvasElement, 'projectionpending');
+
+	await expectChart(canvasElement, 'ready', 5000);
+	await expect(chartOf(canvasElement)?.hasAttribute('aria-busy')).toBe(false);
+	await expect(chartOf(canvasElement)?.querySelectorAll('li')).toHaveLength(5);
+	await expect(figureOf(canvasElement, 'Monthly pension')?.textContent).toContain('1667');
+	await expectDerived(canvasElement, 'projectionready');
+	await expect(derivedText(canvasElement)).not.toContain('1667');
+
+	await userEvent.clear(getFieldControl(canvasElement, /yearly salary/i));
+	await expectChart(canvasElement, 'idle');
+});
+
+export const boundFailedPlay = whenInteractive(async ({ canvasElement }) => {
+	await fillIn(canvasElement, '45', '40000');
+	await expectChart(canvasElement, 'error', 5000);
+	await expect(figureOf(canvasElement, 'Monthly pension')?.dataset.status).toBe('error');
+	await expectDerived(canvasElement, 'projectionerror, derivationFailed');
+});

@@ -21,7 +21,7 @@ import { SchemaMetadataCatalog } from './schema-metadata-catalog.js';
 import { ELEMENT_CHILDREN_KEY } from '../lib/element-children.js';
 import { withExportedRules } from '../lib/exported-rules.js';
 import { composeActionEnvelope, withActionEnvelope } from '../lib/exported-action-envelope.js';
-import { derivationSupport, supportOf } from '../derivations/support.js';
+import { derivationSupport, supportOf, type DerivationSupport } from '../derivations/support.js';
 import { DERIVATION_HINT } from '../lib/validate-form/unregistered-derivations.js';
 import {
 	assertAxesNotReserved,
@@ -38,6 +38,7 @@ import {
 	type LayoutInput,
 	type LayoutTheme,
 } from '@schema-engine/layout';
+import { assertBindable } from '../lib/assert-bindable.js';
 import { RENDERER_DATA_ATTRIBUTES } from '../lib/renderer-data-attributes.js';
 import { createFormConfigShape } from '../schemas/form-config-shape.js';
 import * as z from 'zod/mini';
@@ -48,13 +49,16 @@ import { assertDefaultWizardRecipe, createFormRecipeRegistry } from '../recipes/
 import { createDefaultValidationRegistry, type ValidationRegistry } from '../schemas/validation/index.js';
 
 /**
- * Rejects an element registration that states no `kind`, a container that breaks the child path rule, and an input that
- * declares neither `childPaths` nor `value`, which types forbid but a hand-written object does not.
+ * Rejects an element registration that states no `kind`, a container that breaks the child path rule, an input that
+ * declares neither `childPaths` nor `value`, and a `bindable` key that cannot be bound, which types forbid but a hand-written
+ * object does not.
  *
  * @throws {RegistryError} Code `'invalid-child-paths'` for `childPaths` forms does not read (on a static element, more
  * than one path, a key other than `elements`, no `list: true`) and for `containerKind` without `childPaths`, and code
  * `'invalid-declaration'` for a registration that states no `kind`, an input that declares neither `value` nor
- * `childPaths`, a container that declares a `value`, and a container or static element that sets `falseIsUnanswered`
+ * `childPaths`, a container that declares a `value`, and a container or static element that sets `falseIsUnanswered`, and
+ * code `'invalid-bindable'` for a `bindable` key that the engine owns, that an object Zod schema does not declare, or
+ * that it requires (see `assertBindable`)
  *
  * @remarks
  * `defineInput` and `defineStatic` set `kind`, which is what says whether an element holds a value: its metadata is for display and is never read here.
@@ -80,6 +84,7 @@ function assertElementDeclarations(registration: ElementRegistrationConstraint):
 			`Element '${$type}' states no kind. Build it with \`defineInput\` or \`defineStatic\`, or set \`kind: 'input'\` (it holds a value or children) or \`kind: 'static'\` (display only) on a registration written by hand.`,
 		);
 	}
+	assertBindable(registration);
 	if (
 		'falseIsUnanswered' in registration &&
 		registration.falseIsUnanswered !== undefined &&
@@ -219,18 +224,21 @@ function exportedRecipeView(recipe: AnyRecipeRegistration, layout: LayoutTheme):
  * declares, because a pick is checked whatever the schema, and its children key when it is a container. Its children
  * are typed with those of every other container, after conversion (see `composeDocumentChildSlots`).
  *
- * With `ruleSchema`, an element's `rules` are typed as that schema, so the export lists each registered rule.
+ * With `ruleSchema`, an element's `rules` are typed as that schema, so the export lists each registered rule. With the
+ * derivation `support` of an engine that registers derivations, each key an element lists as `bindable` is `anyOf` its own
+ * schema and a reference.
  */
 function toExportRegistrations(
 	registrations: Iterable<AnyElementRegistration | AnyRecipeRegistration | AnyActionRegistration>,
 	componentType: ComponentType,
 	layout: LayoutTheme,
 	ruleSchema?: z.ZodMiniType,
+	support?: DerivationSupport,
 ): ExportRegistration[] {
 	return Array.from(registrations, (registration) => ({
 		$type: registration.$type,
 		schema: registration.schema,
-		exportSchema: exportSchemaOf(registration, componentType, layout, ruleSchema),
+		exportSchema: exportSchemaOf(registration, componentType, layout, ruleSchema, support),
 		metadata: registration.metadata,
 	}));
 }
@@ -241,6 +249,7 @@ function exportSchemaOf(
 	componentType: ComponentType,
 	layout: LayoutTheme,
 	ruleSchema?: z.ZodMiniType,
+	support?: DerivationSupport,
 ): z.ZodMiniType {
 	if (componentType === ComponentType.Recipe)
 		return exportedRecipeView(registration as AnyRecipeRegistration, layout);
@@ -256,20 +265,25 @@ function exportSchemaOf(
 			element.childPaths !== undefined,
 		);
 	};
+	const bound =
+		componentType === ComponentType.Element ? (registration as AnyElementRegistration).bindable : undefined;
 	const source = resolveExportSchema(
 		registration.schema,
 		openEnvelope,
 		componentType === ComponentType.Action
 			? (own, options) => composeActionEnvelope(own, registration.$type, options)
-			: undefined,
+			: support && bound?.length
+				? support.widenJson(registration.$type, bound)
+				: undefined,
 	);
 	if (source.kind === 'standard') return source.schema;
 	if (source.kind === 'open') return openEnvelope();
 	if (componentType !== ComponentType.Element) return withActionEnvelope(registration.schema, registration.$type);
+	const { bindable, appearanceAxes } = registration as AnyElementRegistration;
 	const withAppearance = withAppearanceAxes(
-		registration.schema,
+		support && bindable?.length ? support.widenExport(bindable, registration.schema) : registration.schema,
 		layout.appearance,
-		(registration as AnyElementRegistration).appearanceAxes,
+		appearanceAxes,
 	);
 	return ruleSchema ? withExportedRules(withAppearance, ruleSchema) : withAppearance;
 }
@@ -433,10 +447,19 @@ function resolveLayout(layout: LayoutInput | undefined): LayoutTheme {
 export function buildFormEngine(lists: FormEngineRegistrationLists) {
 	const layout = resolveLayout(lists.layout);
 	const { duplicates } = lists;
-	const elementRegistry = createRegistry('Element', (lists.elements ?? []) as readonly AnyElementRegistration[], {
-		hint: 'Register it with createFormEngine({ elements: [...] }).',
-		duplicates,
-	});
+	const derivationRegistry = createRegistry(
+		'Derivation',
+		(lists.derivations ?? []) as readonly AnyDerivationRegistration[],
+		{ hint: DERIVATION_HINT, duplicates },
+	);
+	const support = supportOf(derivationRegistry);
+	const elementRegistry = createRegistry(
+		'Element',
+		((lists.elements ?? []) as readonly AnyElementRegistration[]).map((element) =>
+			support ? support.prepareElement(element) : element,
+		),
+		{ hint: 'Register it with createFormEngine({ elements: [...] }).', duplicates },
+	);
 	for (const registration of lists.elements ?? []) assertElementDeclarations(registration);
 	const recipeRegistry = createFormRecipeRegistry((lists.recipes ?? []) as readonly AnyRecipeRegistration[], {
 		hint: 'Register it with createFormEngine({ recipes: [...] }).',
@@ -446,12 +469,6 @@ export function buildFormEngine(lists: FormEngineRegistrationLists) {
 		hint: 'Register it with createFormEngine({ actions: [...] }).',
 		duplicates,
 	});
-
-	const derivationRegistry = createRegistry(
-		'Derivation',
-		(lists.derivations ?? []) as readonly AnyDerivationRegistration[],
-		{ hint: DERIVATION_HINT, duplicates },
-	);
 
 	for (const element of elementRegistry.all()) {
 		assertDeclaredAxes(`Element '${element.$type}'`, element.appearanceAxes, layout, {
@@ -481,10 +498,15 @@ export function buildFormEngine(lists: FormEngineRegistrationLists) {
 	assertDefaultWizardRecipe(recipeRegistry, lists.defaultWizardRecipe);
 
 	const ruleSchema = createRuleExportSchema(validationRegistry);
-	const exportedElements = toExportRegistrations(elementRegistry.all(), ComponentType.Element, layout, ruleSchema);
+	const exportedElements = toExportRegistrations(
+		elementRegistry.all(),
+		ComponentType.Element,
+		layout,
+		ruleSchema,
+		support,
+	);
 	const exportedRecipes = toExportRegistrations(recipeRegistry.all(), ComponentType.Recipe, layout);
 	const exportedActions = toExportRegistrations(actionRegistry.all(), ComponentType.Action, layout);
-	const support = supportOf(derivationRegistry);
 	const plain = derivationRegistry.all().find((registration) => !(derivationSupport in registration));
 	if (plain)
 		throw new Error(`Derivation '${(plain as { $type: string }).$type}' was not made with defineDerivation.`);

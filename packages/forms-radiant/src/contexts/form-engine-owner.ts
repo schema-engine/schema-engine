@@ -1,4 +1,4 @@
-import type { Participation, FormEngineRuntime as FormEngine } from '@schema-engine/forms';
+import type { DerivedResult, Participation, FormEngineRuntime as FormEngine } from '@schema-engine/forms';
 
 /**
  * Engine that owns the field currently being rendered.
@@ -144,5 +144,29 @@ export function renderWithFieldError<T>(error: string | undefined, render: () =>
 		return render();
 	} finally {
 		owningFieldError = previous;
+	}
+}
+
+/**
+ * The held result of a derivation by id, for a server render to print the elements bound to it with.
+ *
+ * @remarks Set by `FormInstance` on the server only, from a runtime that is never mounted, so a synchronous derivation answers and an asynchronous one is `idle` with reason `unmounted`, as the React renderer's first render reads it. A client render leaves it unset: the host of a bound element reads its runtime.
+ */
+let owningDerivedReader: ((id: string) => DerivedResult | undefined) | undefined;
+
+export function peekOwningDerivedReader(): ((id: string) => DerivedResult | undefined) | undefined {
+	return owningDerivedReader;
+}
+
+export function renderWithDerivedReader<T>(
+	read: ((id: string) => DerivedResult | undefined) | undefined,
+	render: () => T,
+): T {
+	const previous = owningDerivedReader;
+	owningDerivedReader = read ?? previous;
+	try {
+		return render();
+	} finally {
+		owningDerivedReader = previous;
 	}
 }
