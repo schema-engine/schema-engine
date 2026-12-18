@@ -11,17 +11,17 @@ import { SUBMISSION_ALERT_TAG } from './form-submission-alert.view.js';
 type AlertStatus = 'idle' | 'submitting' | 'success' | 'error';
 
 /**
- * The status the alert shows for a submission that is already under way or over, as the events that announced it would
- * have left it.
+ * The status the alert shows for a submission that is already under way or over when it connects.
  *
  * @remarks
- * A validation that refused the submission goes back to `idle` with one more `submitCount`, which is the event
- * `se-action-submit-invalid` raised as an error.
+ * `idle` stays `idle`. A validation that refused the submission, a submission that was cleared with `clearSubmission` and
+ * one that was overtaken all leave the runtime in the same state, `idle` with a positive `submitCount`, so the alert
+ * cannot tell them apart and shows none: a late alert misses a refused validation, which the errors of the fields
+ * and the focus the form moved to the first of them already tell the visitor.
  */
 function statusOf(submission: FormSubmissionState | undefined): AlertStatus {
-	if (!submission) return 'idle';
-	if (submission.status === 'idle') return submission.submitCount > 0 ? 'error' : 'idle';
-	return submission.status === 'validating' ? 'idle' : submission.status;
+	if (!submission || submission.status === 'idle' || submission.status === 'validating') return 'idle';
+	return submission.status;
 }
 
 /**
