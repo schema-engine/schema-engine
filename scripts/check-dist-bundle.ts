@@ -11,12 +11,13 @@ import {
 const kilobytes = (bytes: number): string => `${(bytes / 1024).toFixed(1)} KiB`;
 
 /**
- * What an app bundle may weigh, in bytes: what it loads first, and where it loads more on demand, what it loads once
- * every lazy widget has been used.
+ * What an entry or an app bundle may weigh, in bytes: what it loads first, and where it loads more on demand, what it
+ * loads once every lazy widget has been used.
  *
  * @remarks
- * Compressed sizes are each chunk compressed on its own, as a server sends them. Each limit is about one percent above the size measured when it was set. Raise one for a change that is right and say why in
- * the change; never cut a feature to fit it, and never lower a limit to hide that a change grew the bundle.
+ * Compressed sizes are each chunk compressed on its own, as a server sends them. Each limit is about one percent above
+ * the size measured when it was set. Raise one for a change that is right and say why in the change; never cut a
+ * feature to fit it, and never lower a limit to hide that a change grew the bundle.
  */
 interface Budget {
 	readonly minified: number;
@@ -28,6 +29,20 @@ interface Budget {
 }
 
 const BUDGETS: ReadonlyMap<string, Budget> = new Map([
+	[
+		'@schema-engine/forms { createFormEngine } (no derivations)',
+		{ minified: DERIVATION_FREE_ENGINE_BUDGET_KB * 1024, gzip: 70_200, brotli: 60_800 },
+	],
+	[
+		'@schema-engine/forms { createFormRuntime } (no derivations)',
+		{ minified: 127_900, gzip: 43_100, brotli: 38_500 },
+	],
+	['@schema-engine/forms/state-container (all)', { minified: 92_200, gzip: 30_900, brotli: 27_900 }],
+	['@schema-engine/forms/browser (all)', { minified: 30_200, gzip: 9_900, brotli: 8_900 }],
+	[
+		'react app: input, select, submit (engine and renderer, no widget code)',
+		{ minified: 324_600, gzip: 108_600, brotli: 93_500 },
+	],
 	['radiant app: input, select, submit', { minified: 619_900, gzip: 193_800, brotli: 164_100 }],
 	[
 		'radiant app: lazySchemaFormRegistrations',
@@ -153,13 +168,6 @@ if (withCode.length > 0 || !withDefine?.derivationCode) {
 	];
 	process.stderr.write(
 		`[check-dist-bundle] derivation code must reach only an app that imports defineDerivation:\n${problems.join('\n')}\n`,
-	);
-	process.exit(1);
-}
-const engine = reports.find((report) => report.label === derivations.free[0]?.label);
-if (engine && engine.minified > DERIVATION_FREE_ENGINE_BUDGET_KB * 1024) {
-	process.stderr.write(
-		`[check-dist-bundle] ${engine.label} weighs ${kilobytes(engine.minified)}, over its budget of ${DERIVATION_FREE_ENGINE_BUDGET_KB} KB\n`,
 	);
 	process.exit(1);
 }
