@@ -38,6 +38,14 @@ async function mount(online: boolean) {
 	return { root, form, host: root.querySelector<HTMLElement>(COMBOBOX_TAG)!, release };
 }
 
+test('a field whose chunk is on its way is invalid for the form once the bridge has settled, before any interaction', async () => {
+	const { form, release } = await mount(false);
+	await new Promise((resolve) => setTimeout(resolve, 0));
+
+	await expect(form.container!.checkValidity()).resolves.toBe(false);
+	release();
+});
+
 test('a field whose chunk is on its way is read-only and a focusable, unavailable placeholder where a blocked submit leaves focus', async () => {
 	const { root, host, release } = await mount(false);
 	await expect.poll(() => fieldOf(host).readOnly).toBe(true);

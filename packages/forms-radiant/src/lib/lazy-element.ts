@@ -62,6 +62,28 @@ function start(importer: () => Promise<unknown>): Promise<unknown> {
 	return attempt;
 }
 
+/** The tags whose definition the page is waiting for, so each is waited for once. */
+const awaiting = new Set<string>();
+
+/**
+ * Releases the holds of a tag when it is defined by any import, not only by the load of its registration.
+ *
+ * @remarks
+ * A host that upgrades in place, as a server-rendered one does, changes nothing a page observer would see, so the
+ * definition itself is what is waited for.
+ */
+function releaseWhenDefined(tag: string): void {
+	if (awaiting.has(tag)) return;
+	awaiting.add(tag);
+	customElements
+		.whenDefined(tag)
+		.then(() => {
+			awaiting.delete(tag);
+			settleAll();
+		})
+		.catch(() => awaiting.delete(tag));
+}
+
 /** The state of every form instance the page has bound, so a failure in a render the instance has not heard of yet is not lost. */
 const instances = new WeakMap<Element, FormHolds>();
 
@@ -78,9 +100,11 @@ function holdsOf(instance: Element): FormHolds {
  * Reports each held host's field to the form, which holds the fact until it is withdrawn.
  *
  * @remarks
- * The fact is the one a platform control reports about its own value (`reportNative`): the field shows it as any other
- * error, it blocks submitting, and a formatter words it by its type, `loadPending` while the widget's module is on its
- * way and `loadFailed` once it did not load, with the host's tag in `params`. A fact that is already held is a no-op, so
+ * The fact is the one a platform control reports about its own value (`reportNative`), reported as held: the field
+ * shows it as any other error, it blocks submitting, and a formatter words it by its type, `loadPending` while the
+ * widget's module is on its way and `loadFailed` once it did not load, with the host's tag in `params`. It is held
+ * because `rui-field` reports `null` for every control it finds valid, which the undefined host is, at registration
+ * and at every sync, and that would withdraw a fact of the same channel. A fact that is already held is a no-op, so
  * this runs whenever the form may have dropped one, as a reset does.
  */
 function report(known: FormHolds): void {
@@ -91,7 +115,7 @@ function report(known: FormHolds): void {
 		const type = held.unmarkFailed ? 'loadFailed' : 'loadPending';
 		facts[readControlName(host)] = { type, params: { tag: host.localName } };
 	}
-	if (Object.keys(facts).length > 0) container.reportNative(facts);
+	if (Object.keys(facts).length > 0) container.reportNative(facts, { held: true });
 }
 
 /**
@@ -114,7 +138,7 @@ function settle(instance: Element, known: FormHolds): void {
 		held.release();
 		withdrawn[readControlName(host)] = null;
 	}
-	if (Object.keys(withdrawn).length > 0) known.container?.reportNative(withdrawn);
+	if (Object.keys(withdrawn).length > 0) known.container?.reportNative(withdrawn, { held: true });
 	if (known.hosts.size === 0) {
 		known.stop?.();
 		known.stop = undefined;
@@ -152,6 +176,7 @@ function hold(scope: ParentNode, tag: string, failed: boolean): void {
 		}
 		if (failed) held.unmarkFailed ??= markLoadFailed(host);
 		holding.set(instance, known);
+		releaseWhenDefined(tag);
 		sweeper ??= observeRemovals();
 		watch(known);
 		report(known);
@@ -205,13 +230,18 @@ function onBound(event: Event): void {
 }
 
 /**
- * A press, a focus or a submit in a form tries again the load of every widget the form printed that is still not
- * defined, and holds the fields among them unavailable.
+ * A press, a focus, a click or a submit in a form tries again the load of every widget the form printed that is still
+ * not defined, and holds the fields among them unavailable.
  *
  * @remarks
  * That is the failed fields, which also settle, the fields a render added since the form bound, which this reaches
  * before the visitor can edit or submit them, and the widgets that are no field, such as the submission alert, which no
  * state holds but which the form needs by the time it reports a submission.
+ *
+ * The click is what activates a submit button from the keyboard or with `click()`: Radiant UI turns it into the
+ * submission itself and cancels the native `submit` event, so it is the last event the form hears before it
+ * validates. All four run in the capture phase, before the form's own handlers, so the holds are reported before the
+ * form syncs its controls and checks them.
  */
 function retry(event: Event): void {
 	if (!(event.target instanceof Element)) return;
@@ -235,6 +265,7 @@ function followForms(): void {
 	document.addEventListener(FORM_BOUND_EVENT, onBound);
 	document.addEventListener('pointerdown', retry, true);
 	document.addEventListener('focusin', retry, true);
+	document.addEventListener('click', retry, true);
 	document.addEventListener('submit', retry, true);
 }
 

@@ -9,6 +9,8 @@ import { lazyRender, loadLazyElements } from '@/lib/lazy-element';
  */
 const TAG = 'x-lazy-probe';
 
+const logged = () => vi.mocked(console.error).mock.calls.length;
+
 const network = { online: false };
 const probe = {
 	render: lazyRender(
@@ -93,11 +95,18 @@ test('a widget that is not defined when the form binds is reported as loadPendin
 
 	await failToLoad(container);
 
-	expect(container.reportNative).toHaveBeenNthCalledWith(1, { probe: { type: 'loadPending', params: { tag: TAG } } });
-	expect(container.reportNative).toHaveBeenLastCalledWith({ probe: { type: 'loadFailed', params: { tag: TAG } } });
+	expect(container.reportNative).toHaveBeenNthCalledWith(
+		1,
+		{ probe: { type: 'loadPending', params: { tag: TAG } } },
+		{ held: true },
+	);
+	expect(container.reportNative).toHaveBeenLastCalledWith(
+		{ probe: { type: 'loadFailed', params: { tag: TAG } } },
+		{ held: true },
+	);
 });
 
-test.each(['pointerdown', 'focusin', 'submit'])(
+test.each(['pointerdown', 'focusin', 'click', 'submit'])(
 	'a field a render adds after the form bound is held pending at the first %s in the form',
 	(type) => {
 		const container = createContainer();
@@ -107,23 +116,96 @@ test.each(['pointerdown', 'focusin', 'submit'])(
 		const field = document.createElement('se-field');
 		field.append(late);
 		instance.append(field);
-		expect(container.reportNative).not.toHaveBeenCalledWith(expect.objectContaining({ late: expect.anything() }));
+		expect(container.reportNative).not.toHaveBeenCalledWith(
+			expect.objectContaining({ late: expect.anything() }),
+			expect.anything(),
+		);
 
 		late.dispatchEvent(new Event(type, { bubbles: true, cancelable: true }));
 
-		expect(container.reportNative).toHaveBeenLastCalledWith({
-			probe: { type: 'loadPending', params: { tag: TAG } },
-			late: { type: 'loadPending', params: { tag: TAG } },
-		});
+		expect(container.reportNative).toHaveBeenLastCalledWith(
+			{
+				probe: { type: 'loadPending', params: { tag: TAG } },
+				late: { type: 'loadPending', params: { tag: TAG } },
+			},
+			{ held: true },
+		);
 	},
 );
+
+test('a widget defined by some other import releases its hold, with no load of ours and no change to the page', async () => {
+	const tag = 'x-lazy-elsewhere';
+	const elsewhere = {
+		render: lazyRender(
+			tag,
+			() => new Promise<void>(() => undefined),
+			() => null,
+		),
+	};
+	expect(elsewhere.render).toBeTypeOf('function');
+	const container = createContainer();
+	const other = document.createElement(tag);
+	other.setAttribute('name', 'elsewhere');
+	const field = document.createElement('se-field');
+	field.append(other);
+	instance.append(field);
+	bind(container);
+	await expect
+		.poll(() => container.reportNative)
+		.toHaveBeenCalledWith(
+			expect.objectContaining({ elsewhere: expect.objectContaining({ type: 'loadPending' }) }),
+			{ held: true },
+		);
+
+	customElements.define(tag, class extends HTMLElement {});
+
+	await expect.poll(() => container.reportNative).toHaveBeenLastCalledWith({ elsewhere: null }, { held: true });
+});
+
+test('a widget that sets its own role, tabindex and aria-disabled when it is defined keeps them when the hold is released', async () => {
+	const tag = 'x-lazy-owner';
+	expect(
+		lazyRender(
+			tag,
+			() => new Promise<void>(() => undefined),
+			() => null,
+		),
+	).toBeTypeOf('function');
+	const container = createContainer();
+	const owner = document.createElement(tag);
+	owner.setAttribute('name', 'owner');
+	const field = document.createElement('se-field');
+	field.append(owner);
+	instance.append(field);
+	bind(container);
+	await expect.poll(() => owner.getAttribute('role')).toBe('group');
+
+	customElements.define(
+		tag,
+		class extends HTMLElement {
+			connectedCallback(): void {
+				this.setAttribute('role', 'spinbutton');
+				this.setAttribute('tabindex', '5');
+				this.setAttribute('aria-disabled', 'false');
+			}
+		},
+	);
+
+	await expect.poll(() => container.reportNative).toHaveBeenLastCalledWith({ owner: null }, { held: true });
+	expect(owner.getAttribute('role')).toBe('spinbutton');
+	expect(owner.getAttribute('tabindex')).toBe('5');
+	expect(owner.getAttribute('aria-disabled')).toBe('false');
+});
 
 test('a widget that fails to load is reported to the form as a loadFailed fact for its field', async () => {
 	const container = createContainer();
 
 	await failToLoad(container);
 
-	expect(container.reportNative).toHaveBeenCalledWith({ probe: { type: 'loadFailed', params: { tag: TAG } } });
+	expect(container.reportNative).toHaveBeenCalledWith(
+		{ probe: { type: 'loadFailed', params: { tag: TAG } } },
+		{ held: true },
+	);
 	expect(host.getAttribute('aria-disabled')).toBe('true');
 });
 
@@ -134,12 +216,18 @@ test('a form that clears its facts is told again, and a form bound anew is told 
 
 	first.notify();
 
-	expect(first.reportNative).toHaveBeenCalledWith({ probe: { type: 'loadFailed', params: { tag: TAG } } });
+	expect(first.reportNative).toHaveBeenCalledWith(
+		{ probe: { type: 'loadFailed', params: { tag: TAG } } },
+		{ held: true },
+	);
 
 	const second = createContainer();
 	bind(second);
 
-	expect(second.reportNative).toHaveBeenCalledWith({ probe: { type: 'loadFailed', params: { tag: TAG } } });
+	expect(second.reportNative).toHaveBeenCalledWith(
+		{ probe: { type: 'loadFailed', params: { tag: TAG } } },
+		{ held: true },
+	);
 	expect(first.listeners.size).toBe(0);
 	expect(second.listeners.size).toBe(1);
 });
@@ -150,7 +238,7 @@ test('a failed host that leaves the page withdraws its fact, and the form is no 
 
 	host.remove();
 
-	await expect.poll(() => container.reportNative).toHaveBeenLastCalledWith({ probe: null });
+	await expect.poll(() => container.reportNative).toHaveBeenLastCalledWith({ probe: null }, { held: true });
 	expect(container.listeners.size).toBe(0);
 });
 
@@ -163,7 +251,7 @@ test('a whole form instance that leaves the page with its failed host is release
 	instance.remove();
 
 	await expect.poll(() => container.listeners.size).toBe(0);
-	expect(container.reportNative).toHaveBeenLastCalledWith({ probe: null });
+	expect(container.reportNative).toHaveBeenLastCalledWith({ probe: null }, { held: true });
 	expect(pageObservers.size).toBe(0);
 });
 
@@ -174,7 +262,7 @@ test('the fact is withdrawn at the path the control has then, as the facts of a 
 	host.setAttribute('name', 'rows.0.probe');
 	host.remove();
 
-	await expect.poll(() => container.reportNative).toHaveBeenLastCalledWith({ 'rows.0.probe': null });
+	await expect.poll(() => container.reportNative).toHaveBeenLastCalledWith({ 'rows.0.probe': null }, { held: true });
 });
 
 test('a failed load is logged once, however many times it is tried again', async () => {
@@ -198,7 +286,10 @@ test('a failed host with no field around it is left as printed, with no fact', a
 	for (const name of ['data-load-failed', 'data-rui-control', 'aria-disabled', 'tabindex', 'role']) {
 		expect(bare.hasAttribute(name), name).toBe(false);
 	}
-	for (const [facts] of container.reportNative.mock.calls) expect(Object.keys(facts)).toEqual(['probe']);
+	for (const [facts, options] of container.reportNative.mock.calls) {
+		expect(Object.keys(facts)).toEqual(['probe']);
+		expect(options).toEqual({ held: true });
+	}
 });
 
 test('registrations that share an importer start it once and log its failure once, and again when a later failure follows a success', async () => {
@@ -210,7 +301,6 @@ test('registrations that share an importer start it once and log its failure onc
 	};
 	const lazy = (tag: string) => ({ render: lazyRender(tag, shared, () => null) });
 	const [first, second, third] = ['x-lazy-one', 'x-lazy-two', 'x-lazy-three'].map(lazy);
-	const logged = () => vi.mocked(console.error).mock.calls.length;
 
 	await loadLazyElements([first!, second!]).catch(() => undefined);
 	expect(logged()).toBe(1);
@@ -234,7 +324,7 @@ test('a load that succeeds, whoever started it, withdraws the fact and gives the
 	await loadLazyElements([probe]);
 	expect(pageObservers.size).toBe(0);
 
-	expect(container.reportNative).toHaveBeenLastCalledWith({ probe: null });
+	expect(container.reportNative).toHaveBeenLastCalledWith({ probe: null }, { held: true });
 	expect(host.hasAttribute('data-load-failed')).toBe(false);
 	expect(host.hasAttribute('aria-disabled')).toBe(false);
 	expect(host.getAttribute('tabindex')).toBe('-1');

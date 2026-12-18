@@ -36,3 +36,35 @@ export function renderChoiceSsrHtml(): string {
 		renderToString(FormRenderer({ config, engine }), { mode: 'hydrate' }),
 	);
 }
+
+/** A form with one slider, which the server prints with a Radiant UI slider inside its host. */
+export const sliderSsrConfig = {
+	id: 'slider-ssr',
+	steps: [
+		{
+			id: 'main',
+			title: 'Main',
+			elements: [
+				{
+					$type: 'slider',
+					id: 'volume',
+					name: 'volume',
+					label: 'Volume',
+					min: 0,
+					max: 10,
+					step: 1,
+					defaultValue: 4,
+				},
+			],
+		},
+	],
+};
+
+/** The slider fixture as a server renders it, with the eager registrations. */
+export function renderSliderSsrHtml(): string {
+	const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+	const config = engine.validateForm(sliderSsrConfig);
+	return withRadiantServerCustomElementRenderBridge(() =>
+		renderToString(FormRenderer({ config, engine }), { mode: 'hydrate' }),
+	);
+}

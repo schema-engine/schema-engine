@@ -308,6 +308,7 @@ export class FormInstanceElement extends RadiantElement {
 			current.host === ruiForm &&
 			current.defaultValues === defaultValues
 		) {
+			this.announce(this, FORM_BOUND_EVENT, current.runtime.container);
 			return;
 		}
 		if (typeof ruiForm.connect !== 'function') {

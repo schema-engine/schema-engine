@@ -16,7 +16,11 @@ export const LOAD_FAILED_ATTRIBUTE = 'data-load-failed';
  *
  * @remarks
  * The host's field is made read-only, so the control a server printed inside it stays focusable and readable but takes
- * no input that the form would never read. That control is what assistive technology meets, read-only, invalid and
+ * no input that the form would never read. A Radiant UI element inside it that the page has already defined and that
+ * has a `readOnly` of its own, as the slider has, is made read-only too, because it takes a drag or an arrow key the
+ * field's guard does not cancel. The choice, text and file controls need no such step: the field's guard cancels their
+ * clicks, keys and edits, and what a Radiant UI combobox, select, radio or checkbox group shows when picked never
+ * reaches the form, which hears only the host. That control is what assistive technology meets, read-only, invalid and
  * described by the field's error, so the host carries no `aria-disabled`: on a host with no role it is ignored.
  *
  * A host that is still empty, as one the client rendered, has nothing to focus, so it becomes the field's control:
@@ -33,6 +37,7 @@ export function holdUnavailable(host: HTMLElement): () => void {
 		const before = host.getAttribute(name);
 		host.setAttribute(name, value);
 		undo.push(() => {
+			if (host.getAttribute(name) !== value) return;
 			if (keepOnceDefined && customElements.get(host.localName) !== undefined) return;
 			if (before === null) host.removeAttribute(name);
 			else host.setAttribute(name, before);
@@ -51,7 +56,14 @@ export function holdUnavailable(host: HTMLElement): () => void {
 			field.readOnly = false;
 		});
 	}
-	return () => undo.reverse().forEach((restore) => restore());
+	for (const inner of host.querySelectorAll<HTMLElement & { readOnly?: unknown }>('*')) {
+		if (!inner.localName.includes('-') || inner.readOnly !== false) continue;
+		inner.readOnly = true;
+		undo.push(() => {
+			inner.readOnly = false;
+		});
+	}
+	return () => undo.toReversed().forEach((restore) => restore());
 }
 
 /** Draws the host of a widget whose module failed to load as unavailable (`hosts.css`), and returns the function that takes it back. */

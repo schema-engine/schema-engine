@@ -1,6 +1,6 @@
 /**
- * The event a form instance dispatches on itself, bubbling, each time it binds a form: its `detail` is the form's
- * state container.
+ * The event a form instance dispatches on itself, bubbling, each time it binds a form and each time it connects again
+ * with the form it kept: its `detail` is the form's state container.
  *
  * @remarks
  * The event name and its detail are internal: they are not documented, not exported from a package entry and may
