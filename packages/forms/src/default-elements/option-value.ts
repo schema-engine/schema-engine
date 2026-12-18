@@ -80,9 +80,6 @@ interface ValueOption {
 	readonly disabled?: boolean;
 }
 
-/** The value of an option whose list is not known: its type only. */
-const anyOptionValue = z.union([z.string(), z.number()]);
-
 /**
  * The value of one chosen option: the value of an option that is not `disabled`, as the option declares it.
  *
@@ -99,9 +96,9 @@ const anyOptionValue = z.union([z.string(), z.number()]);
  * server: membership is unknown, so only the type is checked (text or a number) and the JSON Schema lists no `enum`.
  */
 export const optionValue = (options: readonly ValueOption[] | undefined) =>
-	options === undefined
-		? anyOptionValue
-		: z.literal(options.flatMap((option) => (option.disabled ? [] : [option.value])));
+	options
+		? z.literal(options.flatMap((option) => (option.disabled ? [] : [option.value])))
+		: z.union([z.string(), z.number()]);
 
 /**
  * The value of several chosen options: a list of {@link optionValue} in which no option repeats.

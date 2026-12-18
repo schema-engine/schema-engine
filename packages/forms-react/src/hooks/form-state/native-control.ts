@@ -77,10 +77,7 @@ export function controlMatches(control: NativeControl, value: unknown): boolean 
 		const selected = asList(value);
 		return Array.from(control.options).every((option) => option.selected === selected.includes(option.value));
 	}
-	return (
-		control.value === fieldText(value) ||
-		(control instanceof HTMLSelectElement && control.selectedIndex === -1 && lacksOption(control, value))
-	);
+	return control.value === fieldText(value) || (!control.value && lacksOption(control, value));
 }
 
 /**
@@ -96,7 +93,7 @@ export function lacksOption(control: NativeControl, value: unknown): boolean {
 		control instanceof HTMLSelectElement &&
 		!control.multiple &&
 		text !== '' &&
-		!Array.from(control.options).some((option) => option.value === text)
+		Array.from(control.options).every((option) => option.value !== text)
 	);
 }
 

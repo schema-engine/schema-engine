@@ -302,8 +302,7 @@ async function checkValueSchema(
 	required: boolean,
 	bound?: BoundValueSchemas,
 ): Promise<ValidationIssue | FormValidationFailure | undefined> {
-	const answer = bound?.(element, fieldPath);
-	const schema = (answer instanceof Promise ? await answer : answer) ?? elementValueSchema(element);
+	const schema = (await bound?.(element, fieldPath)) ?? elementValueSchema(element);
 	if (schema === undefined || (isUnset(value) && !required)) return undefined;
 	try {
 		const result = await schema['~standard'].validate(value);

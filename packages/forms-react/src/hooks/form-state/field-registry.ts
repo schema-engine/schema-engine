@@ -592,15 +592,13 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 	 * option, or the value comes back to an option that was added after it was dropped. The form holds the value either way:
 	 * the control shows it, or shows nothing where the list has no option for it, never another option.
 	 */
-	const followOptions = (path: string, select: HTMLSelectElement): (() => void) => {
+	const followOptions = (path: string, select: HTMLSelectElement): MutationObserver => {
 		const observer = new MutationObserver(() => {
-			const value = selectValue(container.getSnapshot(), path);
-			if (controlMatches(select, value)) return;
-			writeControl(select, value);
+			writeControl(select, selectValue(container.getSnapshot(), path));
 			reportNative(path);
 		});
 		observer.observe(select, { childList: true, subtree: true });
-		return () => observer.disconnect();
+		return observer;
 	};
 
 	return {
@@ -638,14 +636,14 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 			}
 			listenIn(element);
 			if (visit?.listener === listener) visit.left = undefined;
-			if (binding.mode === 'uncontrolled' && isNativeControl(element)) settle(path, element, binding.rendered);
-			const stopFollowing =
-				binding.mode === 'uncontrolled' && element instanceof HTMLSelectElement
-					? followOptions(path, element)
-					: undefined;
+			let options: MutationObserver | undefined;
+			if (binding.mode === 'uncontrolled' && isNativeControl(element)) {
+				settle(path, element, binding.rendered);
+				if (element instanceof HTMLSelectElement) options = followOptions(path, element);
+			}
 			reportNative(path);
 			return () => {
-				stopFollowing?.();
+				options?.disconnect();
 				followContainer();
 				const remaining = (controls.get(path) ?? []).filter((control) => control !== registration);
 				if (remaining.length > 0) controls.set(path, remaining);
