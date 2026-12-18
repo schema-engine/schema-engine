@@ -8,7 +8,7 @@ the contract is public through the package entries `@schema-engine/forms/state-c
 It is called a container, not a store, because `FormStore` is a class of Radiant UI; the engine's interface
 is `FormStateContainer`, its factory `createFormStateContainer` and its snapshot `FormStateSnapshot`.
 
-A field whose element binds a prop to a derivation, as a `select` binds its `options`, is checked against the value schema `bound` answers for it: the runtime passes it, a container built without it reads the prop as unknown.
+A field whose element binds a prop to a derivation, as a `select` binds its `options`, is checked against the value schema `bound` answers for it: the runtime passes it, a container built without it reads the prop as unknown. A check that judged such a field by a list that was replaced before it ended is overtaken.
 
 For a refused native post, pass `serverErrors` with `snapshot` to show field errors from the first render. The container ties each error to the restored values. An edit clears the affected error, and submit or reset clears them all.
 

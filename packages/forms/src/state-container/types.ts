@@ -567,9 +567,12 @@ export interface FormStateHydration {
  * @remarks
  * A choice element whose `options` are bound to a derivation is checked against the list the derivation answered, and
  * never against one that is still arriving, so a check waits for the answer or the failure. A key is the list the result
- * holds, the last good one while it failed, an empty list while there is none, and `undefined` where the result cannot be
- * known (the runtime was reset or unmounted while it waited), which makes the value declaration check the type only. The
- * same schema comes back while no result the element reads has changed.
+ * holds, the last good one while it failed, and an empty list while there is none.
+ *
+ * The same schema comes back while no result the element reads has changed: a check that finds another one when it ends
+ * was judged by a replaced list, and is overtaken. A promise that rejects with `ValidationSuperseded` gives the check up,
+ * as a reset or an unmount of the runtime does, and so does a runtime not mounted for a derivation that runs over time;
+ * any other rejection is a value declaration that could not run.
  */
 export type BoundValueSchemas = (
 	element: object,

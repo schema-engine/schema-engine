@@ -29,7 +29,7 @@ import type { FormDerivationInput } from '../derivations/reference.js';
 import { supportOf } from '../derivations/support.js';
 import { isOnePage } from '../lib/form-view.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
-import { createFormStateContainer } from '../state-container/create-form-state-container.js';
+import { createFormStateContainer, recheckFields } from '../state-container/create-form-state-container.js';
 import { changedPaths } from '../state-container/value-tree.js';
 import {
 	FORM_ROOT,
@@ -256,7 +256,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 					onChange: () => publish(),
 					unverified: getUnverifiedDerivations(config),
 					configs: getDerivationConfigs(config),
-					validate: (paths) => container.validate(paths),
+					validate: (paths) => recheckFields(container, paths),
 				})
 			: undefined;
 	const container = createFormStateContainer({

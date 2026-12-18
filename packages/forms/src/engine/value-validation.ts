@@ -301,10 +301,11 @@ async function checkValueSchema(
 	fieldPath: string,
 	required: boolean,
 	bound?: BoundValueSchemas,
-): Promise<ValidationIssue | FormValidationFailure | undefined> {
-	const schema = (await bound?.(element, fieldPath)) ?? elementValueSchema(element);
-	if (schema === undefined || (isUnset(value) && !required)) return undefined;
+): Promise<ValidationIssue | FormValidationFailure | typeof SUPERSEDED | undefined> {
+	if (isUnset(value) && !required) return undefined;
 	try {
+		const schema = (await bound?.(element, fieldPath)) ?? elementValueSchema(element);
+		if (schema === undefined) return undefined;
 		const result = await schema['~standard'].validate(value);
 		if (result.issues === undefined) return undefined;
 		const [first] = result.issues;
@@ -315,6 +316,7 @@ async function checkValueSchema(
 			severity: 'error' as const,
 		});
 	} catch (cause) {
+		if (cause instanceof ValidationSuperseded) return SUPERSEDED;
 		return new FormValidationFailure(fieldPath, { $type: VALUE_MISMATCH }, cause);
 	}
 }
@@ -392,8 +394,8 @@ export async function validateFieldValue({
 		? undefined
 		: await checkValueSchema(element, value, fieldPath, required, bound);
 	if (checked instanceof FormValidationFailure) failures.push(checked);
-	else if (checked) issues.push(checked);
-	return { issues, failures, superseded: results.includes(SUPERSEDED) };
+	else if (checked && checked !== SUPERSEDED) issues.push(checked);
+	return { issues, failures, superseded: checked === SUPERSEDED || results.includes(SUPERSEDED) };
 }
 
 /** Whether `path` is an excluded path or lies below one. */

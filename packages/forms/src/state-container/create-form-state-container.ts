@@ -56,6 +56,7 @@ import {
 } from './state-tree.js';
 import {
 	FORM_ROOT,
+	type BoundValueSchemas,
 	type FormFieldEvent,
 	type FormFieldSource,
 	type FormStateContainer,
@@ -388,6 +389,12 @@ function withFact(
 	return fact === known ? tree : setSelfAt(tree, path, fact, arrayIn(values));
 }
 
+const rechecks = new WeakMap<FormStateContainer, (paths: readonly string[]) => Promise<unknown>>();
+
+/** Checks `paths` of a container {@link createFormStateContainer} made again, which its runtime asks when their bound options change. */
+export const recheckFields = (container: FormStateContainer, paths: readonly string[]): Promise<unknown> =>
+	rechecks.get(container)!(paths);
+
 /**
  * Creates the engine's reference {@link FormStateContainer}: framework-free, with the engine's validation.
  *
@@ -409,6 +416,8 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 	const elements = config.steps.flatMap((step) => step.elements);
 	const tracker = createRunTracker();
 	const debounceScope = createDebounceScope();
+	/** The running checks a caller waits for, each with the paths it asked for where they were. */
+	const explicit = new Set<{ readonly ids: State['ids']; readonly planned: readonly string[] }>();
 	const listeners = new Set<() => void>();
 	const fieldListeners = new Set<(event: FormFieldEvent) => void>();
 	const participates = hasParticipationRules(config.steps);
@@ -760,6 +769,15 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 			exclusionVersion: state.exclusionVersion,
 		};
 		const startIndex = mode.record ? dependencyIndex() : undefined;
+		const used = new Map<string, { readonly element: object; readonly schema: unknown }>();
+		const { bound } = options;
+		const judged: BoundValueSchemas | undefined =
+			bound &&
+			(async (element, path) => {
+				const schema = await bound(element, path);
+				if (schema) used.set(path, { element, schema });
+				return schema;
+			});
 		const startValues = toPlain(start.values) as Record<string, unknown>;
 		const plan = planFormValidation({
 			steps: config.steps,
@@ -775,13 +793,16 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 					mode.exact === true,
 				)
 			: undefined;
+		const asked = run && mode.markFailed ? { ids: start.ids, planned } : undefined;
 		if (run) {
+			if (asked) explicit.add(asked);
 			commit({
 				validating: planned.reduce((tree, path) => setSelfAt(tree, path, true, isArrayNow), state.validating),
 			});
 		}
 		const finish = (extra: Partial<State> = {}): void => {
 			if (!run) return;
+			if (asked) explicit.delete(asked);
 			const resolveNow = (anchor: Parameters<typeof resolveAnchor>[0]) => resolveAnchor(anchor, state.ids);
 			let validating = state.validating;
 			for (const path of planned) {
@@ -798,7 +819,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 			outcome = await runValidationPlan(plan, {
 				registry,
 				debounceScope: mode.record ? debounceScope : createDebounceScope(),
-				bound: options.bound,
+				bound: judged,
 			});
 		} catch (error) {
 			finish();
@@ -871,7 +892,16 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 						(isStructural(readAt(start.values, above)) && !isStructural(readAt(state.values, current)))
 					);
 				});
+		const listMoved = (path: string, current: string): boolean => {
+			const before = used.get(path);
+			if (!before) return false;
+			const schema = bound!(before.element, current);
+			if (!(schema instanceof Promise)) return schema !== before.schema;
+			schema.catch(() => undefined);
+			return true;
+		};
 		const outrun = (path: string, current: string): boolean =>
+			listMoved(path, current) ||
 			lostContainer(path) ||
 			movedSince(path) ||
 			tracker.superseded(run, current, (anchor) => resolveAnchor(anchor, state.ids)) ||
@@ -944,6 +974,12 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 				: setSelfAt(failed, '', true, isArrayNow);
 		}
 		finish({ validation, validated, failed });
+		if (asked) {
+			const moved = decided.flatMap(({ path, current }) =>
+				current !== undefined && listMoved(path, current) ? [current] : [],
+			);
+			recheck(moved).catch(() => logger.error('Checking a field again after its options changed failed.'));
+		}
 		if (overtaken) return 'overtaken';
 		if (failure && mode.reject) throw failure;
 		const scopeNow = names?.flatMap((name) => now(name) ?? []);
@@ -956,6 +992,23 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 			mode.submission.excluded = start.excluded;
 		}
 		return passed ? 'passed' : 'invalid';
+	}
+
+	/**
+	 * Checks `paths` again, as the form does on its own for a field whose bound options changed.
+	 *
+	 * @remarks
+	 * A path an explicit check is running for is left to that check, which would otherwise be overtaken: it judges by the
+	 * list it waits for, or finds at its end that the list it used was replaced and has it checked then.
+	 */
+	function recheck(paths: readonly string[]): Promise<unknown> {
+		const free = paths.filter(
+			(path) =>
+				![...explicit].some(({ ids, planned }) =>
+					planned.some((name) => resolveAnchor(anchorOf(ids, name), state.ids) === path),
+				),
+		);
+		return runValidation(free, { record: true, markFailed: false, reject: true });
 	}
 
 	let cachedIndex: { ids: State['ids']; shape: string; index: DependencyIndex } | undefined;
@@ -1528,7 +1581,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		serverSnapshot = snapshot;
 	}
 
-	return {
+	const container: FormStateContainer = {
 		subscribe(listener) {
 			listeners.add(listener);
 			return () => {
@@ -1581,4 +1634,6 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		submit,
 		fieldArray,
 	};
+	rechecks.set(container, recheck);
+	return container;
 }

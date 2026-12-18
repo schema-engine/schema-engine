@@ -1,5 +1,4 @@
 import { debounceDelay, type Debounce } from '@schema-engine/actions';
-import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { foldFieldParticipation, type Participation } from '../engine/value-validation.js';
 import { boundValueSchema } from '../lib/normalized-form-config.js';
 import type { BoundValueSchemas } from '../state-container/types.js';
@@ -9,6 +8,8 @@ import { boundFields, boundValueProps } from './bound-values.js';
 import type { FormFetch } from '../lib/form-fetch.js';
 import { resolveFieldRef } from '../lib/field-ref.js';
 import { logger, loggableError } from '../lib/logger.js';
+import { ValidationSuperseded } from '../schemas/validation/errors.js';
+import { isMarked } from '../state-container/selectors.js';
 import { getValueAtPath } from '../lib/path-values.js';
 import { ABSENT, answerDerivation, derivationIssue, isAbsent, prepareInputs } from './evaluate.js';
 import { createDerivationCache, inputsKey } from './derivation-cache.js';
@@ -96,8 +97,11 @@ export interface DerivedStore {
 	 * @returns A promise while a derivation the field reads is `pending`, which settles when none is, so a check never judges a value by a list that is still arriving.
 	 *
 	 * @remarks
-	 * Only a field that holds a value, takes part and binds a key waits: a chart bound to a result never delays a check. It
-	 * also settles when the form is reset or unmounted, so a check never waits on a run that was given up.
+	 * Only a field that holds a value, takes part and binds a key waits: a chart bound to a result never delays a check. A
+	 * field that is hidden or disabled while it waits stops waiting. The promise rejects with `ValidationSuperseded` when
+	 * the form is reset or unmounted meanwhile, and so does a read before the store is mounted of a derivation that runs
+	 * over time, whose list is unknown: the check is overtaken rather than judged by an empty list. It rejects with the
+	 * error of a value declaration that throws.
 	 */
 	readonly valueSchema: BoundValueSchemas;
 }
@@ -324,10 +328,10 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		pass = undefined;
 	};
 
-	/** What waits in {@link DerivedStore.settle}: each is asked again whenever a result may have settled, and when the form is reset or unmounted. */
-	const waiting = new Set<() => void>();
-	const wake = (): void => {
-		for (const check of waiting) check();
+	/** The checks waiting in {@link DerivedStore.valueSchema}: each is asked again whenever a result may have settled, and told when it is given up. */
+	const waiting = new Set<(givenUp?: boolean) => void>();
+	const wake = (givenUp?: boolean): void => {
+		for (const check of waiting) check(givenUp);
 	};
 
 	const reset = (): void => {
@@ -336,7 +340,7 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		pass = undefined;
 		cache.clear();
 		releaseAll();
-		wake();
+		wake(true);
 	};
 
 	const callDerive = <TRegistration extends AnyDerivationRegistration>(
@@ -622,8 +626,9 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 
 	const sync = (): void => {
 		const { generation } = options.read();
-		if (seen !== undefined && seen !== generation) reset();
+		const last = seen;
 		seen = generation;
+		if (last !== undefined && last !== generation) reset();
 	};
 
 	const get = (id: string): DerivedResult | undefined => {
@@ -641,6 +646,18 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		return registration?.bindable?.length
 			? boundValueProps(registration, element as Readonly<Record<string, unknown>>, get)
 			: undefined;
+	};
+
+	/** Whether `id` is unanswered only because the store is not mounted, so its list is unknown rather than empty. */
+	const awaitsMount = (id: string): boolean => {
+		const result = mounted ? undefined : get(id);
+		if (result?.status !== 'idle') return false;
+		return (
+			result.reason === 'unmounted' ||
+			Object.values(entries.get(id)!.inputs).some(
+				(source) => isDerivedReference(source) && awaitsMount(source.$from),
+			)
+		);
 	};
 
 	/** The fields that hold a value, take part and bind a key, at the paths the form's values have now. */
@@ -672,35 +689,38 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 			const now = props(element);
 			const before = resolvedProps.get(path);
 			if (now) resolvedProps.set(path, now);
-			if (before && now !== before && (source.touched?.[path] || source.errors?.[path])) changed.push(path);
+			if (before && now !== before && (source.errors?.[path] || isMarked(source.touched ?? {}, path))) {
+				changed.push(path);
+			}
 		}
 		const { validate } = options;
 		if (validate && changed.length > 0) {
-			validate(changed).catch((error: unknown) =>
-				logger.error('Checking a field again after its options changed failed.', loggableError(error)),
-			);
+			validate(changed).catch(() => logger.error('Checking a field again after its options changed failed.'));
 		}
 	};
 
 	return {
 		get,
 		valueSchema(element, fieldPath) {
-			const resolved = props(element);
-			if (!resolved) return undefined;
+			if (!props(element)) return undefined;
 			sync();
-			const state = foldFieldParticipation(options.read().participation.fields, fieldPath);
-			const ids = state.hidden || state.disabled ? [] : boundIds(element, options.elements!.registry);
-			const pending = (): boolean => ids.some((id) => get(id)?.status === 'pending');
+			const reading = (): readonly string[] => {
+				const { hidden, disabled } = foldFieldParticipation(options.read().participation.fields, fieldPath);
+				return hidden || disabled ? [] : boundIds(element, options.elements!.registry);
+			};
+			if (reading().some(awaitsMount)) return Promise.reject(new ValidationSuperseded());
+			const pending = (): boolean => reading().some((id) => get(id)?.status === 'pending');
 			const schemaNow = () => boundValueSchema(element, props(element)!);
-			if (!pending()) return boundValueSchema(element, resolved);
-			return new Promise<StandardSchemaV1 | undefined>((resolveSettled) => {
-				const check = (): void => {
-					if (pending()) return;
+			if (!pending()) return schemaNow();
+			return new Promise<void>((settle, giveUp) => {
+				const check = (givenUp?: boolean): void => {
+					if (!givenUp && pending()) return;
 					waiting.delete(check);
-					resolveSettled(schemaNow());
+					if (givenUp) giveUp(new ValidationSuperseded());
+					else settle();
 				};
 				waiting.add(check);
-			});
+			}).then(schemaNow);
 		},
 		sync,
 		invalidate() {
@@ -731,6 +751,7 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 				pass = undefined;
 			}
 			recheck();
+			wake();
 		},
 		mount() {
 			mounted = true;
@@ -740,7 +761,7 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 				mounted = false;
 				releaseAll();
 				forgetUnfinished();
-				wake();
+				wake(true);
 			};
 		},
 	};
