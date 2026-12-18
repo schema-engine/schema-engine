@@ -274,3 +274,47 @@ describe('the React Aria combobox', () => {
 		await expect.poll(() => screen.queryByRole('row', { name: /Two stars/ })).toBeNull();
 	});
 });
+
+test('a keyboard user deselects a chosen option of an aria multiple select through its list', async () => {
+	const onSubmit = vi.fn();
+	render(
+		<FormRenderer
+			engine={engine}
+			config={engine.validateForm({
+				id: 'many',
+				steps: [
+					{
+						id: 'main',
+						title: 'Main',
+						elements: [
+							{
+								$type: 'select',
+								id: 'pick',
+								name: 'pick',
+								label: 'Pick',
+								options: stars,
+								multiple: true,
+							},
+							{ $type: 'submit', id: 'send', name: 'send', label: 'Send' },
+						],
+					},
+				],
+			})}
+			defaultValues={{ pick: [1, 2] }}
+			onSubmit={onSubmit}
+		/>,
+	);
+
+	await userEvent.tab();
+	await userEvent.keyboard('{Enter}');
+	await screen.findByRole('listbox');
+	await userEvent.keyboard('{Home}');
+	await expect.poll(() => document.activeElement).toBe(screen.getByRole('option', { name: 'One star' }));
+	await userEvent.keyboard('{Enter}');
+	await userEvent.keyboard('{Escape}');
+	await expect.poll(() => screen.queryByRole('listbox')).toBeNull();
+	await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+	await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
+	expect(onSubmit.mock.calls[0]?.[0]).toEqual({ pick: [2] });
+});
