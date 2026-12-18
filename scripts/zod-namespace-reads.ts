@@ -29,27 +29,35 @@ export interface ZodNamespaceRead {
 	readonly text: string;
 }
 
-const SNIPPET_FILE = 'snippet.tsx';
+const snippetName = (index: number): string => `snippet-${index}.tsx`;
 
-function parse(source: string): { file: ts.SourceFile; checker: ts.TypeChecker } {
-	const file = ts.createSourceFile(SNIPPET_FILE, source, ts.ScriptTarget.ESNext, true, ts.ScriptKind.TSX);
+/** One program over parsed snippets that never resolve a module or a library, so the compiler only binds them. */
+function parse(candidates: readonly { index: number; source: string }[]): {
+	files: { index: number; file: ts.SourceFile }[];
+	checker: ts.TypeChecker;
+} {
+	const files = candidates.map(({ index, source }) => ({
+		index,
+		file: ts.createSourceFile(snippetName(index), source, ts.ScriptTarget.ESNext, true, ts.ScriptKind.TSX),
+	}));
+	const byName = new Map(files.map(({ file }) => [file.fileName, file]));
 	const host: ts.CompilerHost = {
-		getSourceFile: (name) => (name === SNIPPET_FILE ? file : undefined),
+		getSourceFile: (name) => byName.get(name),
 		getDefaultLibFileName: () => 'lib.d.ts',
 		writeFile: () => undefined,
 		getCurrentDirectory: () => '',
 		getCanonicalFileName: (name) => name,
 		useCaseSensitiveFileNames: () => true,
 		getNewLine: () => '\n',
-		fileExists: (name) => name === SNIPPET_FILE,
+		fileExists: (name) => byName.has(name),
 		readFile: () => undefined,
 	};
 	const program = ts.createProgram(
-		[SNIPPET_FILE],
+		[...byName.keys()],
 		{ noResolve: true, noLib: true, types: [], jsx: ts.JsxEmit.Preserve },
 		host,
 	);
-	return { file, checker: program.getTypeChecker() };
+	return { files, checker: program.getTypeChecker() };
 }
 
 /** Whether a node is erased by the compiler: a type annotation, a `typeof` query, or the heritage of an interface or an `implements` clause. */
@@ -84,15 +92,36 @@ const memberName = (name: ts.PropertyName | undefined): string | undefined =>
  * the heritage of an interface are erased and are not.
  *
  * A source whose text never says `zod` has no zod import to follow, so it is skipped before the compiler builds a program for
- * it, which is what keeps a scan of every source and snippet of the repository fast.
+ * it. Within a source the walk asks the cheap syntactic questions first (a member named `core` or `locales`, a
+ * binding pattern, whether any named import of a member exists) and only then asks the checker for a symbol, since
+ * resolving the symbol of every identifier is what made a scan of every source and snippet of the repository take seconds.
  *
  * It does not see a namespace that is passed along as a value (`f(z)`, `const alias = z`), a re-export through another
  * module of the project (`export * as z from 'zod/mini'`), `require` or a dynamic `import()`. The bundle check of
  * `check-dist-bundle.ts` is the net for those, since it measures what the built packages ship.
  */
 export function findZodNamespaceReads(source: string): ZodNamespaceRead[] {
-	if (!source.includes('zod')) return [];
-	const { file, checker } = parse(source);
+	return findZodNamespaceReadsInAll([source])[0] ?? [];
+}
+
+/**
+ * The reads of each source, in the order of the sources, found with one compiler program and checker for all of them.
+ *
+ * @remarks
+ * For a scan of many sources, where a program per source costs more than the walk. A name resolves to the import of
+ * its own source whichever other sources are in the program, so the result for a source is the one that
+ * {@link findZodNamespaceReads} gives it alone.
+ */
+export function findZodNamespaceReadsInAll(sources: readonly string[]): ZodNamespaceRead[][] {
+	const candidates = sources.flatMap((source, index) => (source.includes('zod') ? [{ index, source }] : []));
+	if (candidates.length === 0) return sources.map(() => []);
+	const { files, checker } = parse(candidates);
+	const results: ZodNamespaceRead[][] = sources.map(() => []);
+	for (const { index, file } of files) results[index] = scan(file, checker);
+	return results;
+}
+
+function scan(file: ts.SourceFile, checker: ts.TypeChecker): ZodNamespaceRead[] {
 	const namespaces = new Set<ts.Symbol>();
 	const members = new Set<ts.Symbol>();
 	const reads: ZodNamespaceRead[] = [];
@@ -130,27 +159,32 @@ export function findZodNamespaceReads(source: string): ZodNamespaceRead[] {
 	const visit = (node: ts.Node): void => {
 		if (
 			ts.isPropertyAccessExpression(node) &&
-			isNamespace(node.expression) &&
-			NAMESPACE_MEMBERS.has(node.name.text)
+			NAMESPACE_MEMBERS.has(node.name.text) &&
+			isNamespace(node.expression)
 		) {
 			if (!isTypePosition(node)) report(node, node.name.text);
-		} else if (ts.isElementAccessExpression(node) && isNamespace(node.expression)) {
+		} else if (ts.isElementAccessExpression(node)) {
 			const argument = node.argumentExpression;
-			if (ts.isStringLiteralLike(argument) && NAMESPACE_MEMBERS.has(argument.text) && !isTypePosition(node)) {
+			if (
+				ts.isStringLiteralLike(argument) &&
+				NAMESPACE_MEMBERS.has(argument.text) &&
+				isNamespace(node.expression) &&
+				!isTypePosition(node)
+			) {
 				report(node, argument.text);
 			}
 		} else if (
 			ts.isVariableDeclaration(node) &&
+			ts.isObjectBindingPattern(node.name) &&
 			node.initializer !== undefined &&
-			isNamespace(node.initializer) &&
-			ts.isObjectBindingPattern(node.name)
+			isNamespace(node.initializer)
 		) {
 			for (const element of node.name.elements) {
 				const member =
 					memberName(element.propertyName) ?? (ts.isIdentifier(element.name) ? element.name.text : undefined);
 				if (member !== undefined && NAMESPACE_MEMBERS.has(member)) report(element, member);
 			}
-		} else if (ts.isIdentifier(node) && !ts.isImportSpecifier(node.parent)) {
+		} else if (members.size > 0 && ts.isIdentifier(node) && !ts.isImportSpecifier(node.parent)) {
 			const symbol = checker.getSymbolAtLocation(node);
 			if (symbol !== undefined && members.has(symbol) && !isTypePosition(node)) report(node, node.text);
 		} else if (

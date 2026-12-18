@@ -2,7 +2,7 @@ import { globSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test } from 'vitest';
 import { codeFences, SCRIPT_LANGUAGES } from './code-fences.ts';
-import { findZodNamespaceReads } from './zod-namespace-reads.ts';
+import { findZodNamespaceReads, findZodNamespaceReadsInAll } from './zod-namespace-reads.ts';
 
 const root = path.resolve(import.meta.dirname, '..');
 
@@ -62,14 +62,79 @@ test.each([
 	expect(reads(source)).toEqual([]);
 });
 
+/** Each source of a batch must give the reads it has alone, whatever else is in the program and wherever it sits. */
+const batchCases: [string, string[], number[]][] = [
+	[
+		'sources that share one program',
+		[
+			`import * as z from 'zod/mini';\nz.core.clone(schema);`,
+			`// zod\nvar z = { core: 1 };\nz.core;`,
+			`// zod\nconst nothing = 1;`,
+			`import { locales } from 'zod';\nlocales.en();`,
+		],
+		[1, 0, 0, 1],
+	],
+	[
+		'an ambient module beside a real import of the same specifier',
+		[
+			`declare module 'zod/mini' { export const core: unknown; }\nexport {};`,
+			`import { core } from 'zod/mini';\ncore.clone(schema);`,
+			`import * as z from 'zod/mini';\nz.locales.en();`,
+		],
+		[0, 1, 1],
+	],
+	[
+		'a source given twice',
+		[
+			`import * as z from 'zod/mini';\nz.core.clone(schema);`,
+			`import * as z from 'zod/mini';\nz.core.clone(schema);`,
+		],
+		[1, 1],
+	],
+	[
+		'scripts that declare the same global name',
+		[
+			`// zod\nvar z = { core: 1 };\nz.core;`,
+			`// zod\nvar z = { locales: 2 };\nz.locales;`,
+			`import z from 'zod';\nz.core.clone(schema);`,
+		],
+		[0, 0, 1],
+	],
+];
+
+test.each(batchCases)('a batch of %s gives each source its reads alone, in order', (_name, batch, counts) => {
+	const found = findZodNamespaceReadsInAll(batch);
+	expect(found).toEqual(batch.map((source) => findZodNamespaceReads(source)));
+	expect(found.map((inSource) => inSource.length)).toEqual(counts);
+});
+
 test('a read names its line and member', () => {
 	expect(findZodNamespaceReads(`import * as z from 'zod/mini';\n\nz.core.clone(schema);`)).toEqual([
 		{ line: 3, member: 'core', text: 'z.core' },
 	]);
 });
 
-/** The code a reader copies: the sources of the packages, the snippets of the docs and the READMEs and skills that ship. */
-function sources(): { file: string; code: string; offset: number }[] {
+interface Source {
+	readonly file: string;
+	readonly code: string;
+	readonly offset: number;
+}
+
+let cachedSources: readonly Source[] | undefined;
+
+/**
+ * The code a reader copies: the sources of the packages, the snippets of the docs and the READMEs and skills that ship.
+ *
+ * @remarks
+ * Found and read once for the whole file, since both scan tests use it and a second walk of the repository only
+ * repeats work that is slow under load.
+ */
+function sources(): readonly Source[] {
+	cachedSources ??= readSources();
+	return cachedSources;
+}
+
+function readSources(): Source[] {
 	const scripts = globSync(
 		[
 			'packages/*/src/**/*.{ts,tsx}',
@@ -105,8 +170,9 @@ test('the scan reads every kind of source it promises', () => {
 });
 
 test('no source, snippet, README or skill reads a zod namespace as a value', () => {
-	const found = sources().flatMap(({ file, code, offset }) =>
-		findZodNamespaceReads(code).map((read) => `${file}:${read.line + offset}  ${read.text}`),
+	const all = sources();
+	const found = findZodNamespaceReadsInAll(all.map(({ code }) => code)).flatMap((inSource, index) =>
+		inSource.map((read) => `${all[index]?.file}:${read.line + (all[index]?.offset ?? 0)}  ${read.text}`),
 	);
 	expect(found).toEqual([]);
 });
