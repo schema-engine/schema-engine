@@ -13,8 +13,8 @@ import {
 	RuiComboboxValue,
 	RuiListbox,
 } from '@ecopages/radiant-ui/combobox';
-import { RuiTagGroup } from '@ecopages/radiant-ui/tag-group';
 import { ChoiceHost, type ChoiceValue } from '../../lib/choice-host.js';
+import { ChipContainer } from './chip-container.js';
 import { choiceControlOptions, choiceKeys } from '../../lib/choice-value.js';
 import { registerHostControl } from '../../lib/control-host.js';
 import { COMBOBOX_TAG } from './form-combobox.view.js';
@@ -82,7 +82,7 @@ export class SeCombobox extends ChoiceHost<string[]> {
 				<RuiComboboxControl>
 					{this.multiple ? (
 						<RuiComboboxValue>
-							<RuiTagGroup embedded />
+							<ChipContainer />
 						</RuiComboboxValue>
 					) : null}
 					<RuiComboboxInput

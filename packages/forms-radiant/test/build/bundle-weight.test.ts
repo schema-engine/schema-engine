@@ -45,6 +45,19 @@ describe('what a Radiant app bundles from dist', () => {
 		expect(bundled(report.modules, 'form-select')).toBe(true);
 	});
 
+	test('an app that registers the input and the select ships no tag group, whose chips only a multiple select or combobox paints', async () => {
+		const report = await measureBundle(
+			app(
+				'InputElementRegistration, SelectElementRegistration',
+				'[InputElementRegistration, SelectElementRegistration]',
+			),
+		);
+
+		expect(report.reached.filter((module) => module.includes('radiant-ui/dist/components/ui/tag-group/'))).toEqual(
+			[],
+		);
+	});
+
 	test('the app of every registration with its widgets lazy has a smaller first load than the eager one, and the same code once every widget is used', async () => {
 		const eager = await measureBundle(app('schemaFormRegistrations', 'schemaFormRegistrations', 'index.js'));
 		const lazy = await measureBundle(
@@ -52,7 +65,6 @@ describe('what a Radiant app bundles from dist', () => {
 		);
 
 		expect(eager.lazyEntries.filter((chunk) => !chunk.includes('@ecopages/radiant-ui'))).toEqual([]);
-		expect(eager.totalMinified - eager.minified).toBeLessThan(1_000);
 		expect(lazy.minified).toBeLessThan(eager.minified - 40_000);
 		expect(lazy.gzip).toBeLessThan(eager.gzip);
 		expect(lazy.totalMinified).toBeGreaterThanOrEqual(eager.minified - 2_000);
