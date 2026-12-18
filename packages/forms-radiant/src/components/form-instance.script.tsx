@@ -235,6 +235,7 @@ export class FormInstanceElement extends RadiantElement {
 		this.unmountRuntime = undefined;
 		this.unsubscribeRuntime?.();
 		this.unsubscribeRuntime = undefined;
+		formHooks.release?.(this);
 		super.disconnectedCallback();
 	}
 

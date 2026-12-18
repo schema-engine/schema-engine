@@ -182,6 +182,8 @@ function hold(scope: ParentNode, tag: string, failed: boolean): void {
 		holding.set(instance, known);
 		releaseWhenDefined(tag);
 		sweeper ??= observeRemovals();
+		const root = instance.getRootNode();
+		if (root instanceof ShadowRoot) sweeper.observe(root, { childList: true, subtree: true });
 		watch(known);
 		report(known);
 	}
@@ -191,8 +193,9 @@ function hold(scope: ParentNode, tag: string, failed: boolean): void {
  * Watches the page for a held host, or the form around it, being removed, which no event of the form announces.
  *
  * @remarks
- * One observer for the page, held only while a host is: a form instance that leaves with its held host fires
- * nothing on itself, and the observer is what lets the page release it.
+ * One observer, held only while a host is: a form instance that leaves with its held host fires nothing on itself, and
+ * the observer is what lets the page release it. It watches the document, and the shadow root of each held host's form
+ * that has one, because a mutation inside a shadow root is not seen from the document.
  */
 function observeRemovals(): MutationObserver {
 	const observer = new MutationObserver(settleAll);
@@ -249,6 +252,15 @@ function onBound(instance: Element, container: FormStateContainer): void {
 	loadAndHold(instance);
 }
 
+/**
+ * How many form instances the lazy entry holds on to as bound.
+ *
+ * @remarks Exists for the test that holds a form that left the page to being let go of.
+ */
+export function boundInstanceCount(): number {
+	return bound.size;
+}
+
 /** The instances of the page that have a container, those that left the page dropped. */
 function boundInstances(): Element[] {
 	for (const instance of bound) if (!instance.isConnected) bound.delete(instance);
@@ -297,6 +309,9 @@ function followForms(): void {
 	if (isServer || typeof document === 'undefined') return;
 	formHooks.bind = onBound;
 	formHooks.sync = discover;
+	formHooks.release = (instance) => {
+		bound.delete(instance);
+	};
 	document.addEventListener('pointerdown', retry, true);
 	document.addEventListener('focusin', retry, true);
 	document.addEventListener('click', retry, true);

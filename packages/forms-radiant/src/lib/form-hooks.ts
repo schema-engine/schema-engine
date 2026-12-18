@@ -12,6 +12,8 @@ import type { FormStateContainer } from '@schema-engine/forms/state-container';
 export interface FormHooks {
 	/** The instance has a container: each time it binds a form and each time it connects again with the form it kept, before the context is published. */
 	bind?: (instance: Element, container: FormStateContainer) => void;
+	/** The instance left the page: it is held again by the next `bind`, which a reconnect makes. */
+	release?: (instance: Element) => void;
 	/** The instance's runtime is about to sync the controls into the container, as every validation, submit and step change that validates does first. */
 	sync?: (instance: Element) => void;
 }

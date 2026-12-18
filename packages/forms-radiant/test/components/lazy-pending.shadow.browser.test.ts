@@ -41,6 +41,18 @@ test('a lazy field in a form inside a shadow root is held, and a submit made in 
 	release();
 });
 
+test('a failed host removed inside an open shadow root leaves no fact behind', async () => {
+	const { root, form, release, field } = await mount(false);
+	release();
+	await expect.poll(() => field.hasAttribute('data-load-failed')).toBe(true);
+	await expect(form.container!.checkValidity()).resolves.toBe(false);
+
+	field.closest('se-field')!.remove();
+
+	await expect.poll(() => form.container!.checkValidity()).toBe(true);
+	expect(root.querySelector(COMBOBOX_TAG)).toBeNull();
+});
+
 test('a press inside a form in a shadow root tries a failed widget again, and the field comes back', async () => {
 	const { root, form, release, field } = await mount(false);
 	release();
