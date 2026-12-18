@@ -27,6 +27,7 @@ test('a chunk whose request the network drops is fetched again by the next press
 	const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 	onTestFinished(() => error.mockRestore());
 	await commands.failFirstRequest(CHUNK);
+	onTestFinished(() => commands.stopFailingRequests(CHUNK));
 	const root = document.createElement('div');
 	document.body.append(root);
 	onTestFinished(() => root.remove());
