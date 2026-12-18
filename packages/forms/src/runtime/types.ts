@@ -254,6 +254,8 @@ export interface FormRuntime {
 	 * call once, and a derivation no one asks for is never called. It answers for the start values before the runtime is
 	 * mounted, as server markup needs. The answer is read-only and the same object while its content is.
 	 *
+	 * Optional so a runtime written before derivations existed still fits; the one `createFormRuntime` returns always has it.
+	 *
 	 * A derivation that runs synchronously changes only when the form's values or what takes part change, so a `subscribe`
 	 * listener that reads `getDerived` again sees it. One that runs over time is `pending` until its answer arrives, keeping the
 	 * last answer in `value`, and the runtime notifies `subscribe` listeners when it settles, so a listener, or a selector over
@@ -262,7 +264,7 @@ export interface FormRuntime {
 	 * markup and the first client render agree and nothing is requested; mounting starts it. It is aborted when its inputs change
 	 * or stop being usable, when the form resets and when the runtime unmounts.
 	 */
-	getDerived: (id: string) => DerivedResult | undefined;
+	getDerived?: (id: string) => DerivedResult | undefined;
 	getSnapshot: () => FormRuntimeSnapshot;
 	getServerSnapshot: () => FormRuntimeSnapshot;
 	subscribe: (listener: () => void) => () => void;

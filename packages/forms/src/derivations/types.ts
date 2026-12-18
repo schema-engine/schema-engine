@@ -88,8 +88,11 @@ export type DerivationIssueType =
  * the URL resolved) or `'redirect'` (a redirect that could not be checked). `params` never hold a value.
  * `message` is the text a thrown `Error` of the application's carried, for a host with no translation; the engine writes no
  * text of its own, so an issue of the engine has none.
+ *
+ * It has a source of its own, not one of `FormStateSource`, so a derivation's result never reaches code that reads the
+ * sources of a form's issues.
  */
-export interface DerivationIssue extends FormStateIssue {
+export interface DerivationIssue extends Omit<FormStateIssue, 'source'> {
 	readonly source: 'derivation';
 	readonly type: DerivationIssueType;
 }

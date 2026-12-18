@@ -556,6 +556,9 @@ export class FormEngine<
  * Registration extension belongs to engine construction. Omitting it allows a
  * renderer to hold engines with different parsed output maps without widening
  * their authoring or normalized return types on the constructed engine.
+ *
+ * The members derivations added (`derivations`, `getDerivationOrigins` and the `derivations` of `getSummary()`) are
+ * optional here, so an adapter written before them still fits; a `FormEngine` always has them.
  */
 export type FormEngineRuntime<
 	TElements extends Record<string, unknown> = Record<string, unknown>,
@@ -563,6 +566,16 @@ export type FormEngineRuntime<
 	TActions extends Record<string, unknown> = Record<string, unknown>,
 	TOutputs extends EngineOutputMaps = EngineOutputMaps,
 	TAppearance extends Record<string, string> = ResolvedAppearanceAxes,
-> = Omit<FormEngine<TElements, TRecipes, TActions, TOutputs, TAppearance>, 'extend'>;
+> = Omit<
+	FormEngine<TElements, TRecipes, TActions, TOutputs, TAppearance>,
+	'extend' | 'derivations' | 'getDerivationOrigins' | 'getSummary'
+> & {
+	/** The registered derivations: absent from an adapter written before derivations existed, which then has none. */
+	readonly derivations?: DerivationRegistry;
+	/** The origins a derivation's `fetch` may reach beside the page's: absent from such an adapter, which then allows none. */
+	getDerivationOrigins?(): readonly string[];
+	getSummary(): Omit<ReturnType<FormEngine['getSummary']>, 'derivations'> &
+		Partial<Pick<ReturnType<FormEngine['getSummary']>, 'derivations'>>;
+};
 
 export type { EngineOutputMaps } from '../builder/types.utils.js';

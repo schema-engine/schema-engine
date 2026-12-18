@@ -186,8 +186,8 @@ function describeDerived(result: DerivedResult | undefined): { status: string; i
 function DebuggerDerivedRow({ id, runtime }: { id: string; runtime: FormRuntime }) {
 	const result = useSyncExternalStore(
 		runtime.subscribe,
-		() => runtime.getDerived(id),
-		() => runtime.getDerived(id),
+		() => runtime.getDerived?.(id),
+		() => runtime.getDerived?.(id),
 	);
 	const { status, issues } = describeDerived(result);
 	return (

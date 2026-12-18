@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { createFormRuntime, type FormRuntime } from '@schema-engine/forms';
+import { createFormRuntime } from '@schema-engine/forms';
 import { runDerivation } from '@schema-engine/forms/testing';
 import { quote } from './config';
 import { insuredSum, pensionProjection, yearsLeft } from './derivations';
@@ -75,7 +75,7 @@ describe('the derivations', () => {
 });
 
 /** Types an age and a salary and reads the projection, which starts its wait for quiet. */
-const fillIn = (runtime: FormRuntime, age: string, salary: string) => {
+const fillIn = (runtime: ReturnType<typeof createFormRuntime>, age: string, salary: string) => {
 	runtime.container.setValue('age', age);
 	runtime.container.setValue('salary', salary);
 	runtime.getDerived('projection');

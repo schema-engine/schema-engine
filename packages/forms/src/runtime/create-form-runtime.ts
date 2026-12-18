@@ -178,6 +178,9 @@ const sameSteps = (a: readonly FormStepState[], b: readonly FormStepState[]): bo
 			step.invalid === b[index].invalid,
 	);
 
+/** What `createFormRuntime` returns: a {@link FormRuntime} that always has `getDerived`, which a runtime written elsewhere may lack. */
+type CreatedFormRuntime = FormRuntime & Required<Pick<FormRuntime, 'getDerived'>>;
+
 /**
  * Creates the lifecycle of one rendered form: its container, its submission, its wizard steps and every action dispatch.
  *
@@ -214,13 +217,13 @@ const sameSteps = (a: readonly FormStepState[], b: readonly FormStepState[]): bo
 export function createFormRuntime<
 	TAction extends FormActionConfig = FormActionConfig,
 	TValues extends FormValues = FormValues,
->(options: CreateFormRuntimeOptions<TAction, TValues>): FormRuntime;
+>(options: CreateFormRuntimeOptions<TAction, TValues>): CreatedFormRuntime;
 export function createFormRuntime<TAction extends FormActionConfig = FormActionConfig>(
 	options: Omit<CreateFormRuntimeOptions<TAction>, 'config'> & { config: FormRuntimeConfig<TAction> },
-): FormRuntime;
+): CreatedFormRuntime;
 export function createFormRuntime<TAction extends FormActionConfig, TValues extends FormValues>(
 	options: Omit<CreateFormRuntimeOptions<TAction, TValues>, 'config'> & { config: FormRuntimeConfig<TAction> },
-): FormRuntime {
+): CreatedFormRuntime {
 	const { engine, config, host, onSubmit, onChange, onAction, onActionResults, navigate = defaultNavigate } = options;
 	const derivedSchema = engine.submissionSchema(config);
 	const appSchema = getNormalizedFormValues(config);
@@ -257,21 +260,25 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 				? { ...next, changed: Array.from(new Set([...pending.changed, ...next.changed])) }
 				: next,
 	});
-	const derivationSupport = config.derivations?.length ? supportOf(engine.derivations) : undefined;
+	const derivationRegistry = engine.derivations;
+	const derivationSupport = config.derivations?.length ? supportOf(derivationRegistry) : undefined;
 	if (config.derivations?.length && !derivationSupport) {
 		logger.warn(
 			`Form '${config.id}' lists derivations, but its engine registers none, so getDerived gives undefined.`,
 		);
 	}
-	const derivedResults = derivationSupport?.createStore({
-		derivations: (config.derivations ?? []) as readonly FormDerivationInput[],
-		registry: engine.derivations,
-		fetch: engine.fetch,
-		origins: engine.getDerivationOrigins(),
-		read: () => container.getSnapshot(),
-		onChange: () => publish(),
-		unverified: getUnverifiedDerivations(config),
-	});
+	const derivedResults =
+		derivationSupport && derivationRegistry
+			? derivationSupport.createStore({
+					derivations: (config.derivations ?? []) as readonly FormDerivationInput[],
+					registry: derivationRegistry,
+					fetch: engine.fetch,
+					origins: engine.getDerivationOrigins?.() ?? [],
+					read: () => container.getSnapshot(),
+					onChange: () => publish(),
+					unverified: getUnverifiedDerivations(config),
+				})
+			: undefined;
 	const mountedAt = Date.now();
 	const mode = config.navigation ?? 'linear';
 	const firstStep = config.steps[0]?.id ?? '';
