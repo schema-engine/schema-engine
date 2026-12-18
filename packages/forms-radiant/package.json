@@ -31,6 +31,7 @@
 		"./dist/components/form-debugger/form-debugger.js",
 		"./dist/components/form-instance.script.js",
 		"./dist/components/form-step.js",
+		"./dist/components/internals/bound-element.js",
 		"./dist/components/internals/constraint-element.js",
 		"./dist/components/internals/form-renderer.script.js",
 		"./dist/components/shells/shells.js",

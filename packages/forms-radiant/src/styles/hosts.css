@@ -34,7 +34,8 @@
 		display: block;
 	}
 
-	[data-se-control-root] {
+	[data-se-control-root],
+	se-bound {
 		display: contents;
 	}
 

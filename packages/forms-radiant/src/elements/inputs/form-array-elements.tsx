@@ -8,7 +8,12 @@ import { MapItems } from '@ecopages/jsx/client';
 import { computed, peek, state as createState, type State } from '@ecopages/signals';
 import { FormElements } from '../../components/internals/form-elements.js';
 import { resolveFormEngine } from '../../contexts/resolve-form-engine.js';
-import { peekOwningFieldErrors, renderWithFieldErrors } from '../../contexts/form-engine-owner.js';
+import {
+	peekOwningDerivedReader,
+	peekOwningFieldErrors,
+	renderWithDerivedReader,
+	renderWithFieldErrors,
+} from '../../contexts/form-engine-owner.js';
 import { formEngineContext } from '../../components/provider.js';
 import type { ArrayElementsProps } from './form-array-elements.types.js';
 import {
@@ -127,6 +132,12 @@ interface ArrayContentProps {
 	 * @remarks Captured while the form renders, since the rows render after its scope has closed.
 	 */
 	fieldErrors?: Readonly<Record<string, string>>;
+	/**
+	 * The server's reader of the derivations' results, for a bound element in a row to print them.
+	 *
+	 * @remarks Captured while the form renders, as `fieldErrors` is.
+	 */
+	derived?: ReturnType<typeof peekOwningDerivedReader>;
 	fieldError?: string;
 }
 
@@ -159,7 +170,15 @@ function arrayDescribedBy(config: ArrayElementsProps, fieldError: string | undef
 	return ids.length ? ids.join(' ') : undefined;
 }
 
-function renderArrayContent({ config, rows, initialValues, renderValues, fieldError, fieldErrors }: ArrayContentProps) {
+function renderArrayContent({
+	config,
+	rows,
+	initialValues,
+	renderValues,
+	fieldError,
+	fieldErrors,
+	derived,
+}: ArrayContentProps) {
 	const count = computed(() => rows.get().length);
 	const maxItems = config.maxItems;
 	const disabled = config.disabled === true;
@@ -182,36 +201,38 @@ function renderArrayContent({ config, rows, initialValues, renderValues, fieldEr
 						scalar: isSingleField,
 						parentInstanceId: config.instanceId,
 					});
-					return renderWithFieldErrors(fieldErrors, () => (
-						<div class="se-form-array__item" key={id} data-se-row-id={id}>
-							<ChildGrid elements={config.elements} engine={engine} class="se-form-array__fields">
-								<FormElements
-									elements={elements}
-									engine={engine}
-									initialValues={initialValues()}
-									values={renderValues}
-									namePrefix={scope.namePrefix}
-									nameStrategy={scope.nameStrategy}
-									instanceId={scope.instanceId}
-								/>
-							</ChildGrid>
-							{computed(() =>
-								count.get() > minItems ? (
-									<RuiButton
-										type="button"
-										class="se-form-array__remove"
-										variant="outline"
-										size="sm"
-										square
-										disabled={disabled}
-										aria-label={`${removeLabel} ${index + 1}`}
-									>
-										<TrashIcon />
-									</RuiButton>
-								) : null,
-							)}
-						</div>
-					));
+					return renderWithDerivedReader(derived, () =>
+						renderWithFieldErrors(fieldErrors, () => (
+							<div class="se-form-array__item" key={id} data-se-row-id={id}>
+								<ChildGrid elements={config.elements} engine={engine} class="se-form-array__fields">
+									<FormElements
+										elements={elements}
+										engine={engine}
+										initialValues={initialValues()}
+										values={renderValues}
+										namePrefix={scope.namePrefix}
+										nameStrategy={scope.nameStrategy}
+										instanceId={scope.instanceId}
+									/>
+								</ChildGrid>
+								{computed(() =>
+									count.get() > minItems ? (
+										<RuiButton
+											type="button"
+											class="se-form-array__remove"
+											variant="outline"
+											size="sm"
+											square
+											disabled={disabled}
+											aria-label={`${removeLabel} ${index + 1}`}
+										>
+											<TrashIcon />
+										</RuiButton>
+									) : null,
+								)}
+							</div>
+						)),
+					);
 				}}
 			</MapItems>
 			{computed(() =>
@@ -484,6 +505,7 @@ export function FormArrayElements(config: ArrayElementsProps) {
 				initialValues: () => initialValues,
 				renderValues: initialValues,
 				fieldErrors: peekOwningFieldErrors(),
+				derived: peekOwningDerivedReader(),
 			})
 		: null;
 

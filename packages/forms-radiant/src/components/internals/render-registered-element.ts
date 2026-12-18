@@ -2,12 +2,14 @@ import { jsx, type JsxRenderable } from '@ecopages/jsx/jsx-runtime';
 import {
 	type FormEngineRuntime as CoreFormEngine,
 	applyFieldOverlay,
+	composeParticipationPath,
 	getElementContainerKind,
 	type NormalizedElementConfig,
 	type FieldOverlay,
 	isFieldRequired,
 	type Participation,
 	getValueAtPath,
+	resolveBoundProps,
 } from '@schema-engine/forms';
 import {
 	renderWithOwningFormEngine,
@@ -17,6 +19,7 @@ import {
 	peekOwningRowIds,
 	peekOwningParticipation,
 	renderWithParticipation,
+	peekOwningDerivedReader,
 	peekOwningFieldErrors,
 	renderWithFieldError,
 } from '../../contexts/form-engine-owner.js';
@@ -25,6 +28,8 @@ import {
 	standaloneConstraints,
 	type RenderedConstraints,
 } from '../../lib/participation-snapshot.js';
+import { SeBoundElement } from './bound-element.js';
+import { applyBoundOverlay, noDerived, overlayOf } from './bound-props.js';
 import { ElementError } from './element-error.js';
 import { isRenderedRequired } from '../../lib/field-rules.js';
 
@@ -37,6 +42,8 @@ export interface ConstraintEvaluationContext {
 	/** The participation of the values the server rendered: what shows, is disabled and is required. */
 	participation?: Pick<Participation, 'fields'>;
 	fieldPath?: string;
+	/** The path of the container around the element, which an element with no name of its own is keyed under. */
+	scopePath?: string;
 }
 
 function addArrayInitialValues(
@@ -70,6 +77,44 @@ function addFieldInitialValue(
 	const value = getValueAtPath(initialValues, fieldPath);
 	if (value === ('defaultValue' in config ? config.defaultValue : undefined)) return config;
 	return { ...config, defaultValue: value } as NormalizedElementConfig;
+}
+
+/**
+ * An element that binds a prop to a derivation, for a renderer to print.
+ *
+ * @remarks
+ * An element none of whose bound keys holds a reference renders as it is, with no results (`derived` is empty), and has
+ * no host. One that holds a reference is the element as the results the render has give it, inside the host that
+ * renders it again with each result: the server's results are those of {@link peekOwningDerivedReader}, and a render
+ * without them prints the element before any result is there. The host is told only what it cannot read from the
+ * runtime: which element it is, where it is, and what this render added to its props. An element with no `id` is
+ * printed with its results and no host, since a host finds its element again by `id`; a validated form has none such.
+ * Which keys hold a reference is what the form engine says (`derived` has an entry for each), and a bindable key a
+ * document wrote as a literal keeps what the render added to it.
+ */
+function renderBound(
+	engine: CoreFormEngine,
+	registration: { readonly bindable?: readonly string[]; readonly render: (config: never) => unknown },
+	config: NormalizedElementConfig,
+	renderConfig: NormalizedElementConfig,
+	fieldPath: string,
+): JsxRenderable {
+	const resolved = resolveBoundProps(engine, config, peekOwningDerivedReader() ?? noDerived);
+	const bound = Object.keys((resolved as { derived?: object }).derived ?? {});
+	if (bound.length === 0) return registration.render({ ...renderConfig, derived: {} } as never) as JsxRenderable;
+	const overlay = overlayOf(
+		config as Readonly<Record<string, unknown>>,
+		renderConfig as Readonly<Record<string, unknown>>,
+		bound,
+	);
+	const rendered = registration.render(applyBoundOverlay(resolved, overlay) as never) as JsxRenderable;
+	if (!config.id) return rendered;
+	return jsx(SeBoundElement, {
+		'data-se-bound-id': config.id,
+		'data-se-constraint-field': fieldPath,
+		'data-se-bound-overlay': JSON.stringify(overlay),
+		children: rendered,
+	});
 }
 
 /**
@@ -145,7 +190,20 @@ export function renderRegisteredElement(
 							fieldPath !== undefined && fieldErrors && Object.hasOwn(fieldErrors, fieldPath)
 								? fieldErrors[fieldPath]
 								: undefined,
-							() => elementRegistration.render(renderConfig) as JsxRenderable,
+							() =>
+								elementRegistration.bindable?.length
+									? renderBound(
+											engine,
+											elementRegistration,
+											config,
+											renderConfig,
+											composeParticipationPath(
+												config,
+												overlays?.name,
+												constraintContext?.scopePath,
+											),
+										)
+									: (elementRegistration.render(renderConfig) as JsxRenderable),
 						),
 					),
 				),

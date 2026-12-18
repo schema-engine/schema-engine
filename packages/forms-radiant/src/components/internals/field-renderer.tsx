@@ -60,6 +60,7 @@ export function FormElement({
 		rowIds: constraintContext?.rowIds,
 		participation: constraintContext?.participation,
 		fieldPath: name ?? constraintContext?.fieldPath,
+		scopePath: scopePath ?? constraintContext?.scopePath,
 	};
 	if (!constraints?.length) {
 		return renderRegisteredElement(

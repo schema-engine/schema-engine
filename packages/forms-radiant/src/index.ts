@@ -6,7 +6,7 @@
 import './styles/hosts.css';
 
 /**
- * Registers the form hosts (`se-form-renderer`, `se-form-instance`, `se-form-step`, `se-constraint`, `se-field`) when the package root loads.
+ * Registers the form hosts (`se-form-renderer`, `se-form-instance`, `se-form-step`, `se-constraint`, `se-field`, `se-bound`) when the package root loads.
  *
  * @remarks
  * Only `FormRenderer` reaches these modules. A page rendered on the server binds its engine on the client with
@@ -19,6 +19,7 @@ import './components/form-instance.script.js';
 import './components/form-step.js';
 import './components/internals/constraint-element.js';
 import './elements/form-field.js';
+import './components/internals/bound-element.js';
 
 export * from './components/index.js';
 export * from './adapters/index.js';
