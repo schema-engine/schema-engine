@@ -7,31 +7,35 @@ import { createRadiantFormEngine } from '@/registries/builder-registry';
 import { schemaFormRegistrations } from '@/registrations';
 import { containerOf } from '../components/mount-field';
 
-/** One element of the fixture: how its control shows a value, and how a visitor changes it. */
+/** One element of the fixture: the nodes of its control, how they show a value, and how a visitor changes it. */
 interface Control {
 	readonly name: string;
-	readonly shown: (app: HTMLElement) => unknown;
+	/** The selector of the nodes the server renders for the control, which hydration keeps. */
+	readonly nodes: string;
+	readonly shown: (app: ParentNode) => unknown;
 	readonly start: { readonly value: unknown; readonly shown: unknown };
 	readonly change: (app: HTMLElement) => Promise<void>;
 	readonly changed: unknown;
 	readonly written: { readonly value: unknown; readonly shown: unknown };
 }
 
-const one = (app: HTMLElement, selector: string) => app.querySelector<HTMLElement>(selector)!;
+const one = (app: ParentNode, selector: string) => app.querySelector<HTMLElement>(selector)!;
 
-const input = (app: HTMLElement, selector: string) => app.querySelector<HTMLInputElement>(selector)!;
+const input = (app: ParentNode, selector: string) => app.querySelector<HTMLInputElement>(selector)!;
 
-const checkedValues = (app: HTMLElement, host: string) =>
+const checkedValues = (app: ParentNode, host: string) =>
 	[...app.querySelectorAll<HTMLInputElement>(`${host} input:checked`)].map((checked) => checked.value);
 
-const option = (app: HTMLElement, host: string) => one(app, `${host} [role="option"][data-value="b"]`);
+const option = (app: ParentNode, host: string) => one(app, `${host} [role="option"][data-value="b"]`);
 
 const text = (selector: string): Omit<Control, 'name' | 'start' | 'changed' | 'written'> => ({
+	nodes: selector,
 	shown: (app) => input(app, selector).value,
 	change: (app) => userEvent.fill(one(app, selector), 'Typed'),
 });
 
 const toggle = (selector: string): Omit<Control, 'name' | 'start' | 'changed' | 'written'> => ({
+	nodes: selector,
 	shown: (app) => input(app, selector).checked,
 	change: (app) => userEvent.click(one(app, selector)),
 });
@@ -53,6 +57,7 @@ const controls: readonly Control[] = [
 	},
 	{
 		name: 'number',
+		nodes: 'rui-number-field input[data-number-field-input]',
 		shown: (app) => input(app, 'rui-number-field input[data-number-field-input]').value,
 		start: { value: 3, shown: '3' },
 		change: async (app) => {
@@ -64,6 +69,7 @@ const controls: readonly Control[] = [
 	},
 	{
 		name: 'slider',
+		nodes: 'se-slider [role="slider"]',
 		shown: (app) => one(app, 'se-slider [role="slider"]').getAttribute('aria-valuenow'),
 		start: { value: 4, shown: '4' },
 		change: async (app) => {
@@ -89,6 +95,7 @@ const controls: readonly Control[] = [
 	},
 	{
 		name: 'group',
+		nodes: 'se-checkbox-group input',
 		shown: (app) => checkedValues(app, 'se-checkbox-group'),
 		start: { value: ['a'], shown: ['a'] },
 		change: (app) => userEvent.click(one(app, 'se-checkbox-group input[value="b"]')),
@@ -97,6 +104,7 @@ const controls: readonly Control[] = [
 	},
 	{
 		name: 'radio',
+		nodes: 'se-radio-group input',
 		shown: (app) => checkedValues(app, 'se-radio-group'),
 		start: { value: 'a', shown: ['a'] },
 		change: (app) => userEvent.click(one(app, 'se-radio-group input[value="b"]')),
@@ -105,6 +113,7 @@ const controls: readonly Control[] = [
 	},
 	{
 		name: 'select',
+		nodes: 'se-select [data-select-trigger], se-select [data-select-value], se-select [role="option"]',
 		shown: (app) => one(app, 'se-select [data-select-value]').textContent,
 		start: { value: 'a', shown: 'Apples' },
 		change: async (app) => {
@@ -116,6 +125,7 @@ const controls: readonly Control[] = [
 	},
 	{
 		name: 'combobox',
+		nodes: 'se-combobox [data-combobox-input], se-combobox [data-combobox-trigger], se-combobox [role="option"]',
 		shown: (app) => input(app, 'se-combobox [data-combobox-input]').value,
 		start: { value: 'a', shown: 'Apples' },
 		change: async (app) => {
@@ -128,10 +138,22 @@ const controls: readonly Control[] = [
 ];
 
 test.each(controls)(
-	'a server-rendered $name field shows its default, reads a change and takes a value from code',
+	'a server-rendered $name field hydrates the control it served, which reads a change and takes a value from code',
 	async (control) => {
+		const served = document.createElement('template');
+		served.innerHTML = inject('ssrControlValuesHtml');
+		const nodesOf = (root: ParentNode) => [...root.querySelectorAll(control.nodes)];
+		const nodes = nodesOf(served.content);
+		expect(nodes).not.toHaveLength(0);
+		expect(control.shown(served.content)).toEqual(control.start.shown);
+		const expectServedNodes = (app: ParentNode) => {
+			const current = nodesOf(app);
+			expect(current).toHaveLength(nodes.length);
+			expect(current.filter((node, index) => node !== nodes[index])).toEqual([]);
+		};
+
 		const app = document.createElement('div');
-		app.innerHTML = inject('ssrControlValuesHtml');
+		app.append(served.content);
 		const renderer = app.querySelector<FormRendererElement>('se-form-renderer')!;
 		renderer.engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
 		document.body.append(app);
@@ -143,11 +165,13 @@ test.each(controls)(
 
 		await expect.poll(value).toEqual(control.start.value);
 		await expect.poll(() => control.shown(app)).toEqual(control.start.shown);
+		expectServedNodes(app);
 
 		await control.change(app);
 		await expect.poll(value).toEqual(control.changed);
 
 		container.setValue(control.name, control.written.value);
 		await expect.poll(() => control.shown(app)).toEqual(control.written.shown);
+		expectServedNodes(app);
 	},
 );
