@@ -62,15 +62,50 @@ test.each([
 	expect(reads(source)).toEqual([]);
 });
 
-test('a batch gives each source the reads it has alone, in order', () => {
-	const batch = [
-		`import * as z from 'zod/mini';\nz.core.clone(schema);`,
-		`const z = { core: 1 };\nz.core;`,
-		`const nothing = 1;`,
-		`import { locales } from 'zod';\nlocales.en();`,
-	];
-	expect(findZodNamespaceReadsInAll(batch)).toEqual(batch.map((source) => findZodNamespaceReads(source)));
-	expect(findZodNamespaceReadsInAll(batch).map((found) => found.length)).toEqual([1, 0, 0, 1]);
+/** Each source of a batch must give the reads it has alone, whatever else is in the program and wherever it sits. */
+const batchCases: [string, string[], number[]][] = [
+	[
+		'sources that share one program',
+		[
+			`import * as z from 'zod/mini';\nz.core.clone(schema);`,
+			`// zod\nvar z = { core: 1 };\nz.core;`,
+			`// zod\nconst nothing = 1;`,
+			`import { locales } from 'zod';\nlocales.en();`,
+		],
+		[1, 0, 0, 1],
+	],
+	[
+		'an ambient module beside a real import of the same specifier',
+		[
+			`declare module 'zod/mini' { export const core: unknown; }\nexport {};`,
+			`import { core } from 'zod/mini';\ncore.clone(schema);`,
+			`import * as z from 'zod/mini';\nz.locales.en();`,
+		],
+		[0, 1, 1],
+	],
+	[
+		'a source given twice',
+		[
+			`import * as z from 'zod/mini';\nz.core.clone(schema);`,
+			`import * as z from 'zod/mini';\nz.core.clone(schema);`,
+		],
+		[1, 1],
+	],
+	[
+		'scripts that declare the same global name',
+		[
+			`// zod\nvar z = { core: 1 };\nz.core;`,
+			`// zod\nvar z = { locales: 2 };\nz.locales;`,
+			`import z from 'zod';\nz.core.clone(schema);`,
+		],
+		[0, 0, 1],
+	],
+];
+
+test.each(batchCases)('a batch of %s gives each source its reads alone, in order', (_name, batch, counts) => {
+	const found = findZodNamespaceReadsInAll(batch);
+	expect(found).toEqual(batch.map((source) => findZodNamespaceReads(source)));
+	expect(found.map((inSource) => inSource.length)).toEqual(counts);
 });
 
 test('a read names its line and member', () => {

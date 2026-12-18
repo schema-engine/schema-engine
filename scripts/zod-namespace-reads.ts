@@ -32,11 +32,15 @@ export interface ZodNamespaceRead {
 const snippetName = (index: number): string => `snippet-${index}.tsx`;
 
 /** One program over parsed snippets that never resolve a module or a library, so the compiler only binds them. */
-function parse(sources: readonly string[]): { files: ts.SourceFile[]; checker: ts.TypeChecker } {
-	const files = sources.map((source, index) =>
-		ts.createSourceFile(snippetName(index), source, ts.ScriptTarget.ESNext, true, ts.ScriptKind.TSX),
-	);
-	const byName = new Map(files.map((file) => [file.fileName, file]));
+function parse(candidates: readonly { index: number; source: string }[]): {
+	files: { index: number; file: ts.SourceFile }[];
+	checker: ts.TypeChecker;
+} {
+	const files = candidates.map(({ index, source }) => ({
+		index,
+		file: ts.createSourceFile(snippetName(index), source, ts.ScriptTarget.ESNext, true, ts.ScriptKind.TSX),
+	}));
+	const byName = new Map(files.map(({ file }) => [file.fileName, file]));
 	const host: ts.CompilerHost = {
 		getSourceFile: (name) => byName.get(name),
 		getDefaultLibFileName: () => 'lib.d.ts',
@@ -109,14 +113,11 @@ export function findZodNamespaceReads(source: string): ZodNamespaceRead[] {
  * {@link findZodNamespaceReads} gives it alone.
  */
 export function findZodNamespaceReadsInAll(sources: readonly string[]): ZodNamespaceRead[][] {
-	const candidates = sources.flatMap((source, index) => (source.includes('zod') ? [index] : []));
+	const candidates = sources.flatMap((source, index) => (source.includes('zod') ? [{ index, source }] : []));
 	if (candidates.length === 0) return sources.map(() => []);
-	const { files, checker } = parse(candidates.map((index) => sources[index] ?? ''));
+	const { files, checker } = parse(candidates);
 	const results: ZodNamespaceRead[][] = sources.map(() => []);
-	for (const [position, file] of files.entries()) {
-		const index = candidates[position];
-		if (index !== undefined) results[index] = scan(file, checker);
-	}
+	for (const { index, file } of files) results[index] = scan(file, checker);
 	return results;
 }
 
