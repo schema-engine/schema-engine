@@ -11,7 +11,7 @@ import type {
 } from '@schema-engine/actions';
 import type { ValidationRegistrationConstraint } from '../schemas/validation/types.js';
 import type { DerivedRule } from '../schemas/validation/utils.js';
-import type { BoundProps } from './bound-props.js';
+import type { BoundProps, WithUnknownBoundKeys } from './bound-props.js';
 import type { AppearanceAxisList, RecipeMetadata, SlotAppearanceAxes } from '@schema-engine/layout';
 
 /**
@@ -75,7 +75,10 @@ export type InputRegistration<
 	 * since the engine composes its value from its children. The engine checks each submission against it,
 	 * and `createFormEngine` rejects an input that has none. See {@link ValueDeclaration}.
 	 */
-	value?: ValueDeclaration<WithNormalizedChildren<StandardSchemaV1.InferOutput<TSchema>>, TValue>;
+	value?: ValueDeclaration<
+		WithUnknownBoundKeys<WithNormalizedChildren<StandardSchemaV1.InferOutput<TSchema>>, TBindable>,
+		TValue
+	>;
 	/**
 	 * Whether the control's `false` means it holds no answer, as an unticked checkbox does, so `required` refuses it.
 	 *

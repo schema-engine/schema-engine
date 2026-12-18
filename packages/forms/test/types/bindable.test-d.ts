@@ -99,3 +99,39 @@ describe('a key an element lists as bindable', () => {
 		}>();
 	});
 });
+
+describe('the value declaration of an input with bindable keys', () => {
+	const schema = z.extend(BaseStaticSchema, {
+		$type: z.literal('picker'),
+		name: z.string(),
+		choices: z._default(z.array(z.string()), []),
+	});
+
+	test('reads a bindable key as possibly undefined, since a result may not be known', () => {
+		defineInput({
+			$type: 'picker',
+			metadata: { name: 'Picker', category: 'input' },
+			schema,
+			bindable: ['choices'],
+			value: (config) => {
+				expectTypeOf(config.choices).toEqualTypeOf<string[] | undefined>();
+				expectTypeOf(config.name).toEqualTypeOf<string>();
+				return z.string();
+			},
+			render: () => null,
+		});
+	});
+
+	test('reads every key as it is when none is bindable', () => {
+		defineInput({
+			$type: 'picker',
+			metadata: { name: 'Picker', category: 'input' },
+			schema,
+			value: (config) => {
+				expectTypeOf(config.choices).toEqualTypeOf<string[]>();
+				return z.string();
+			},
+			render: () => null,
+		});
+	});
+});

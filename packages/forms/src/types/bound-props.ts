@@ -43,3 +43,15 @@ export type BindableKeysOf<TRegistration> = 'bindable' extends keyof TRegistrati
 export type WithBoundKeys<TConfig, TKey extends string> = [TKey] extends [never]
 	? TConfig
 	: Omit<TConfig, TKey> & { [K in TKey & keyof TConfig]?: TConfig[K] | DerivedReferenceInput };
+
+/**
+ * A config as a value declaration reads it: each bindable key may be `undefined`, since a declaration is also called where the
+ * result of a derivation cannot be known.
+ *
+ * @remarks Where no key is bindable, or the keys are only known as strings, the config as it is.
+ */
+export type WithUnknownBoundKeys<TConfig, TKey extends string> = [TKey] extends [never]
+	? TConfig
+	: string extends TKey
+		? TConfig
+		: Omit<TConfig, TKey> & { [K in TKey & keyof TConfig]: TConfig[K] | undefined };

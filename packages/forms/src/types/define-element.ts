@@ -12,7 +12,7 @@ import type {
 import type { NormalizedElementConfig } from '../lib/normalized-form-config.js';
 import type { ValidationRegistrationConstraint } from '../schemas/validation/types.js';
 import type { AppearanceAxisList } from '@schema-engine/layout';
-import type { BindableKey, BoundProps } from './bound-props.js';
+import type { BindableKey, BoundProps, WithUnknownBoundKeys } from './bound-props.js';
 
 type InferOutput<TSchema> = TSchema extends StandardSchemaV1 ? StandardSchemaV1.InferOutput<TSchema> : never;
 
@@ -62,7 +62,12 @@ type ContainerDeclaration<
  * `containerKind`. A schema that declares `elements` is the migration error instead: the required
  * `elementsWithoutChildPaths` names the `$type` to fix.
  */
-type ValueDeclarationOf<TType extends string, TSchema extends StandardSchemaV1, TValue extends StandardSchemaV1> =
+type ValueDeclarationOf<
+	TType extends string,
+	TSchema extends StandardSchemaV1,
+	TValue extends StandardSchemaV1,
+	TBindable extends string = never,
+> =
 	DeclaresChildren<InferOutput<TSchema>> extends true
 		? {
 				readonly elementsWithoutChildPaths: TType;
@@ -74,7 +79,10 @@ type ValueDeclarationOf<TType extends string, TSchema extends StandardSchemaV1, 
 		: {
 				childPaths?: undefined;
 				containerKind?: undefined;
-				value: ValueDeclaration<WithNormalizedChildren<InferOutput<TSchema>>, TValue>;
+				value: ValueDeclaration<
+					WithUnknownBoundKeys<WithNormalizedChildren<InferOutput<TSchema>>, NoInfer<TBindable>>,
+					TValue
+				>;
 				/** See {@link InputRegistration.falseIsUnanswered}. */
 				falseIsUnanswered?: boolean;
 			};
@@ -98,7 +106,8 @@ export type InputValueDeclaration<
 	TValue extends StandardSchemaV1,
 	TKind extends ContainerKind | undefined,
 	TChildPaths extends ElementChildPaths | undefined,
-> = ContainerDeclaration<TKind, TChildPaths> | ValueDeclarationOf<TType, TSchema, TValue>;
+	TBindable extends string = never,
+> = ContainerDeclaration<TKind, TChildPaths> | ValueDeclarationOf<TType, TSchema, TValue, TBindable>;
 
 /** {@link InputValueDeclaration} of an input whose `childPaths` is known: the one declaration it has. */
 export type ResolvedInputDeclaration<
@@ -107,9 +116,10 @@ export type ResolvedInputDeclaration<
 	TValue extends StandardSchemaV1,
 	TKind extends ContainerKind | undefined,
 	TChildPaths extends ElementChildPaths | undefined,
+	TBindable extends string = never,
 > = [TChildPaths] extends [ElementChildPaths]
 	? ContainerDeclaration<TKind, TChildPaths>
-	: ValueDeclarationOf<TType, TSchema, TValue>;
+	: ValueDeclarationOf<TType, TSchema, TValue, TBindable>;
 
 /** Whether a schema output declares `elements`: a key of its own, or an array typed beside an index signature. */
 type DeclaresChildren<TOutput> = 'elements' extends keyof TOutput
@@ -131,7 +141,7 @@ type DefineInputRegistration<
 > = DefineElementRegistration<TType, TSchema, TProps, TBindable> & {
 	validations?: readonly ValidationRegistrationConstraint[];
 	derivedRules?: DerivedRules<WithNormalizedChildren<InferOutput<TSchema>>>;
-} & InputValueDeclaration<TType, TSchema, TValue, TKind, TChildPaths>;
+} & InputValueDeclaration<TType, TSchema, TValue, TKind, TChildPaths, TBindable>;
 
 /**
  * The argument of `defineStatic`: a display-only element holds no children, so a schema that declares `elements` is the

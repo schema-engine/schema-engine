@@ -27,7 +27,7 @@ export type InputContract<
 	InputRegistration<TType, TSchema, never, TValue, TKind, TChildPaths, TBindable>,
 	'render' | 'validations' | 'value' | 'containerKind' | 'childPaths'
 > &
-	ResolvedInputDeclaration<TType, TSchema, TValue, TKind, TChildPaths>;
+	ResolvedInputDeclaration<TType, TSchema, TValue, TKind, TChildPaths, TBindable>;
 
 /** A display-only element without the `render` a renderer binds. */
 export type StaticContract<
@@ -52,7 +52,7 @@ export function defineInputContract<
 >(
 	contract: Omit<DefineElementRegistration<TType, TSchema, never, TBindable>, 'render'> &
 		Pick<InputRegistration<TType, TSchema, never>, 'derivedRules'> &
-		InputValueDeclaration<TType, TSchema, TValue, TKind, TChildPaths> &
+		InputValueDeclaration<TType, TSchema, TValue, TKind, TChildPaths, TBindable> &
 		CheckedChildPaths<TType, TSchema, TChildPaths>,
 ): InputContract<TType, TSchema, TValue, TKind, TChildPaths, TBindable> {
 	return { ...contract, kind: 'input' } as unknown as InputContract<
