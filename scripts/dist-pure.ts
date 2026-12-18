@@ -21,23 +21,46 @@ export interface AllowedCall {
 
 export const ALLOWED_CALLS: readonly AllowedCall[] = [];
 
+/** `@__PURE__` or `#__PURE__` as a whole word: `@__PURE__NOT` and `@__PURE` are not marks. */
+const PURE_MARK = /[@#]__PURE__(?![\w$])/;
+
 /**
- * The calls and `new` expressions of a module that run when it loads and carry no `@__PURE__` or `#__PURE__` mark.
+ * The calls, `new` expressions and tagged templates of a module that run when it loads and carry no `@__PURE__` or
+ * `#__PURE__` mark.
  *
  * @remarks
  * A bundler cannot tell that a call runs no code of its own, so it keeps an unmarked top-level call, and with it
  * everything the call reads, even when the bound value is never used. A built entry re-exports its members by name, so
  * the entry module counts as used and an unmarked call keeps all that it reaches in every app that imports any member.
- * Calls inside a function or a class body run later and are not listed.
+ *
+ * The code a function or a method holds runs later and is not listed. A class runs its heritage, its decorators, its
+ * computed member keys, its static property initializers and its static blocks when it is defined, so those are read.
+ *
+ * Only built entry files are scanned (see {@link unannotatedEntryCalls}). The chunks they import are guarded by the
+ * bundle budgets of `check:dist-bundle` and by `runtime-bundle.test.ts` in the forms package.
  */
 export function unannotatedCalls(file: string, text: string): string[] {
 	const source = ts.createSourceFile(file, text, ts.ScriptTarget.ESNext, true);
 	const found: string[] = [];
+	const visitMember = (member: ts.ClassElement): void => {
+		if (ts.isClassStaticBlockDeclaration(member)) visit(member.body);
+		if (ts.canHaveDecorators(member)) ts.getDecorators(member)?.forEach(visit);
+		if (member.name !== undefined && ts.isComputedPropertyName(member.name)) visit(member.name.expression);
+		const isStatic = ts
+			.getModifiers(member as ts.HasModifiers)
+			?.some((kind) => kind.kind === ts.SyntaxKind.StaticKeyword);
+		if (ts.isPropertyDeclaration(member) && isStatic && member.initializer !== undefined) visit(member.initializer);
+	};
 	const visit = (node: ts.Node): void => {
-		if (ts.isFunctionLike(node) || ts.isClassLike(node)) return;
-		if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
-			const marked = /[@#]__PURE__/.test(text.slice(node.pos, node.getStart()));
-			if (!marked) found.push(text.slice(node.getStart(), node.getStart() + 60).split('\n')[0] ?? '');
+		if (ts.isClassLike(node)) {
+			ts.forEachChild(node, (child) => (ts.isClassElement(child) ? visitMember(child) : visit(child)));
+			return;
+		}
+		if (ts.isFunctionLike(node)) return;
+		if (ts.isCallExpression(node) || ts.isNewExpression(node) || ts.isTaggedTemplateExpression(node)) {
+			if (!PURE_MARK.test(text.slice(node.pos, node.getStart()))) {
+				found.push(text.slice(node.getStart(), node.getStart() + 60).split('\n')[0] ?? '');
+			}
 		}
 		ts.forEachChild(node, visit);
 	};
@@ -60,7 +83,11 @@ export function builtEntryFiles(): string[] {
 	});
 }
 
-/** The unmarked top-level calls of every built entry file that {@link ALLOWED_CALLS} does not name, one line each. */
+/**
+ * The unmarked top-level calls of every built entry file that {@link ALLOWED_CALLS} does not name, one line each.
+ *
+ * @remarks Entry files only: a chunk is guarded by the bundle budgets and by `runtime-bundle.test.ts`.
+ */
 export function unannotatedEntryCalls(): string[] {
 	return builtEntryFiles().flatMap((file) =>
 		unannotatedCalls(file, readFileSync(path.join(packagesDirectory, file), 'utf8'))

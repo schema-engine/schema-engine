@@ -21,6 +21,8 @@ export interface BundleFixture {
 	 * load from the whole.
 	 */
 	readonly splitting?: boolean;
+	/** Identifiers the bundler replaces with a value, as an app's production build replaces `process.env.NODE_ENV`. */
+	readonly define?: Readonly<Record<string, string>>;
 }
 
 export interface BundleReport {
@@ -84,6 +86,7 @@ export async function measureBundle(fixture: BundleFixture): Promise<BundleRepor
 		plugins: fixture.plugins,
 		external: fixture.external ? [...fixture.external] : undefined,
 		splitting: fixture.splitting,
+		define: fixture.define ? { ...fixture.define } : undefined,
 		outdir: fixture.splitting ? OUTPUT_DIRECTORY : undefined,
 	});
 	const scripts = result.outputFiles.filter((file) => !file.path.endsWith('.css'));

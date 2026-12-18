@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Plugin } from 'esbuild';
-import type { BundleFixture } from './bundle-weight.ts';
+import type { BundleFixture, BundleReport } from './bundle-weight.ts';
 import { codeFences } from './code-fences.ts';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -50,6 +50,29 @@ const QUICK_START = path.join(root, 'apps/docs/src/content/docs/schema-engine/qu
 
 export interface EntryFixture extends BundleFixture {
 	readonly reachesZod: boolean;
+	/**
+	 * Whether the bundle must hold a chunk that loads on demand (`true`) or none (`false`); absent when it has no
+	 * expectation.
+	 *
+	 * @remarks A budget on a bundle that no longer holds the module it measures passes, so the fixture states what it holds.
+	 */
+	readonly lazyChunk?: boolean;
+}
+
+/** What is wrong when a bundle holds a chunk that loads on demand against the fixture's {@link EntryFixture.lazyChunk}, if anything. */
+export function lazyChunkProblem(
+	fixture: Pick<EntryFixture, 'label' | 'lazyChunk'>,
+	report: Pick<BundleReport, 'minified' | 'totalMinified'>,
+): string | undefined {
+	if (fixture.lazyChunk === undefined) return undefined;
+	const hasChunk = report.totalMinified > report.minified;
+	if (fixture.lazyChunk && !hasChunk) {
+		return `${fixture.label}: no chunk loads on demand, so the lazy import is gone or inlined`;
+	}
+	if (!fixture.lazyChunk && hasChunk) {
+		return `${fixture.label}: a chunk still loads on demand, so the production check no longer removes the import`;
+	}
+	return undefined;
 }
 
 function builtEntries(packageDirectory: string): { name: string; specifier: string; file: string }[] {
@@ -117,6 +140,10 @@ export function entryFixtures(): EntryFixture[] {
  * Radiant fixtures and the React fixture that loads `FormDebugger` with `import()` split there, so `minified` is what
  * loads first and `totalMinified` what loads once the lazy module has been used; compressed sizes are each chunk
  * compressed on its own.
+ *
+ * Every figure is JavaScript: a stylesheet is not measured (an `import()` of one bundles as an empty module). The
+ * debugger fixtures state whether they hold a chunk that loads on demand, so a budget cannot pass after the debugger is
+ * gone: the unguarded `import()` must emit one, and the same import behind a production check must emit none.
  */
 export function appFixtures(): EntryFixture[] {
 	const radiant = path.join(packagesDirectory, 'forms-radiant/dist');
@@ -128,7 +155,11 @@ export function appFixtures(): EntryFixture[] {
 		splitting,
 		reachesZod: true,
 	});
-	const reactApp = (label: string, uses: string, splitting = false): EntryFixture => ({
+	const reactApp = (
+		label: string,
+		uses: string,
+		options: Pick<EntryFixture, 'splitting' | 'define' | 'lazyChunk'> = {},
+	): EntryFixture => ({
 		label,
 		contents: `import { createFormEngine } from '@schema-engine/forms';
 import { InputElementContract, SelectElementContract, SubmitButtonElementContract } from '@schema-engine/forms/default-elements';
@@ -138,8 +169,8 @@ const engine = createFormEngine({ elements: [{ ...InputElementContract, render }
 console.log(${uses});`,
 		resolveDir: react,
 		external: ['react', 'react-dom', 'react/jsx-runtime', 'react-dom/*'],
-		splitting,
 		reachesZod: true,
+		...options,
 	});
 	const registrations = JSON.stringify(`${radiant}/registrations/elements.js`);
 	return [
@@ -162,7 +193,12 @@ console.log(${uses});`,
 		reactApp(
 			'react app: FormDebugger loaded with import()',
 			`engine, FormRenderer, () => import(${JSON.stringify(`${react}/dist/debugger.js`)})`,
-			true,
+			{ splitting: true, lazyChunk: true },
+		),
+		reactApp(
+			'react app: FormDebugger behind a production check',
+			`engine, FormRenderer, process.env.NODE_ENV !== 'production' ? () => Promise.all([import(${JSON.stringify(`${react}/dist/debugger.js`)}), import(${JSON.stringify(`${react}/dist/debugger.css`)})]) : null`,
+			{ splitting: true, define: { 'process.env.NODE_ENV': '"production"' }, lazyChunk: false },
 		),
 	];
 }
@@ -252,4 +288,19 @@ export function derivationFixtures(): { readonly free: EntryFixture[]; readonly 
 			'createFormEngine, defineDerivation',
 		),
 	};
+}
+
+/**
+ * What stops a budget from guarding anything: a label that no bundle has, or that more than one has.
+ *
+ * @remarks
+ * A budget is joined to its bundle by the label the fixture prints, so renaming a fixture would leave its budget
+ * unmatched and the bundle unchecked.
+ */
+export function budgetLabelProblems(budgetLabels: Iterable<string>, reportLabels: readonly string[]): string[] {
+	return [...budgetLabels].flatMap((label) => {
+		const matches = reportLabels.filter((reported) => reported === label).length;
+		if (matches === 0) return [`the budget '${label}' matches no bundle: a fixture was renamed or removed`];
+		return matches === 1 ? [] : [`the budget '${label}' matches ${matches} bundles`];
+	});
 }

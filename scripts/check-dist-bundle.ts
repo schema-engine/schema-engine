@@ -1,6 +1,13 @@
 import path from 'node:path';
 import { type BundleReport, localeControl, measureBundle, vacuousBundle } from './bundle-weight.ts';
-import { appFixtures, derivationFixtures, entryFixtures, quickStartFixture } from './dist-bundle.ts';
+import {
+	appFixtures,
+	budgetLabelProblems,
+	derivationFixtures,
+	lazyChunkProblem,
+	entryFixtures,
+	quickStartFixture,
+} from './dist-bundle.ts';
 
 const kilobytes = (bytes: number): string => `${(bytes / 1024).toFixed(1)} KiB`;
 
@@ -35,6 +42,7 @@ const BUDGETS: ReadonlyMap<string, Budget> = new Map([
 		'react app: input, select, submit (engine and renderer, no widget code)',
 		{ minified: 313_100, gzip: 104_900, brotli: 90_600 },
 	],
+	['react app: FormDebugger behind a production check', { minified: 313_100, gzip: 104_900, brotli: 90_600 }],
 	[
 		'react app: FormDebugger loaded with import()',
 		{
@@ -89,6 +97,27 @@ for (const report of reports) {
 	process.stdout.write(
 		`${report.label.padEnd(width)}  min ${kilobytes(report.minified).padStart(9)}  gzip ${kilobytes(report.gzip).padStart(8)}  brotli ${kilobytes(report.brotli).padStart(8)}\n`,
 	);
+}
+
+const unmatched = budgetLabelProblems(
+	BUDGETS.keys(),
+	reports.map((report) => report.label),
+);
+if (unmatched.length > 0) {
+	process.stderr.write(`[check-dist-bundle] a budget guards no bundle:\n${unmatched.join('\n')}\n`);
+	process.exit(1);
+}
+
+const chunkProblems = fixtures.flatMap((fixture, index) => {
+	const report = reports[index];
+	const problem = report && lazyChunkProblem(fixture, report);
+	return problem === undefined ? [] : [problem];
+});
+if (chunkProblems.length > 0) {
+	process.stderr.write(
+		`[check-dist-bundle] a bundle does not split as its fixture states:\n${chunkProblems.join('\n')}\n`,
+	);
+	process.exit(1);
 }
 
 const overBudget = reports.flatMap((report) => {
