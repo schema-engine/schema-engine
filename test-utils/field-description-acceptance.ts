@@ -14,8 +14,8 @@
  *
  * The control that is invalid is the element that takes the `aria-describedby` naming the error: a renderer that
  * describes a control describes it as invalid, wherever it puts both (the input, or the group that holds the
- * options, whose members then hold it when the group's role takes no `aria-invalid`). With no error, no element is
- * invalid. An array's group is described by its error and no element is invalid (`membersInvalid: false`): the
+ * options; a `group`'s role takes no `aria-invalid`, so the group carries none and its members hold it). With no
+ * error, no element is invalid. An array's group is described by its error and no element is invalid (`membersInvalid: false`): the
  * `group` role takes no `aria-invalid`, and its rows are fields of their own, valid while the array's count is not.
  *
  * Each element's control is named by its label: its accessible name contains the label's text, so a control library
@@ -68,6 +68,13 @@ export interface FieldDescriptionAdaptation {
 	 * @remarks Their name case is registered as skipped, named with the reason, so the exclusion shows in every run.
 	 */
 	readonly namedElsewhere?: Readonly<Record<string, string>>;
+	/**
+	 * The selector of the controls that hold `aria-invalid` for a group, by element name, for a group whose members
+	 * are not checkboxes.
+	 *
+	 * @remarks For instance the text slots of a code.
+	 */
+	readonly groupMembers?: Readonly<Record<string, string>>;
 }
 
 const errorText = 'This value is not allowed';
@@ -178,18 +185,26 @@ async function check(mount: MountFocusForm, behaviour: FieldCase, describing: De
 	}
 }
 
+/** The members of a group that hold its `aria-invalid`, unless {@link FieldDescriptionAdaptation.groupMembers} says. */
+const checkboxMembers = 'input[type="checkbox"], [role="checkbox"]';
+
 /**
- * Whether a control says it is invalid: it carries `aria-invalid="true"`, or it is a `group` (a `fieldset` is one),
- * whose role takes no `aria-invalid`, and every input or checkbox it holds does.
+ * Whether a control says it is invalid: it carries `aria-invalid="true"`. A `group` (a `fieldset` is one) says it
+ * through its members alone: its role takes no `aria-invalid`, so it must carry none, and every member must.
  */
-function saysInvalid(control: Element, invalid: ReadonlySet<Element>): boolean {
-	if (invalid.has(control)) return true;
-	if (control.getAttribute('role') !== 'group' && control.tagName !== 'FIELDSET') return false;
-	const members = [...control.querySelectorAll('input:not([type="hidden"]), [role="checkbox"]')];
-	return members.length > 0 && members.every((member) => invalid.has(member));
+function saysInvalid(control: Element, invalid: ReadonlySet<Element>, members: string): boolean {
+	if (control.getAttribute('role') !== 'group' && control.tagName !== 'FIELDSET') return invalid.has(control);
+	if (control.hasAttribute('aria-invalid')) return false;
+	const held = [...control.querySelectorAll(members)];
+	return held.length > 0 && held.every((member) => invalid.has(member));
 }
 
-async function checkInvalid(mount: MountFocusForm, behaviour: FieldCase, erroring: boolean): Promise<void> {
+async function checkInvalid(
+	mount: MountFocusForm,
+	behaviour: FieldCase,
+	erroring: boolean,
+	members: string,
+): Promise<void> {
 	const element = {
 		...behaviour.element,
 		description: descriptionText,
@@ -216,7 +231,7 @@ async function checkInvalid(mount: MountFocusForm, behaviour: FieldCase, errorin
 			return;
 		}
 		expect(
-			described.filter((carrier) => !saysInvalid(carrier, invalid)),
+			described.filter((carrier) => !saysInvalid(carrier, invalid, members)),
 			'the element that is described by the error is invalid',
 		).toEqual([]);
 	} finally {
@@ -331,10 +346,11 @@ export function describeFieldDescription(
 					] as const,
 			),
 		);
+		const membersOf = (behaviour: FieldCase) => adaptation.groupMembers?.[behaviour.name] ?? checkboxMembers;
 		const byLibrary = ([, behaviour, erroring]: (typeof invalidRuns)[number]) =>
 			erroring ? adaptation.invalidByLibrary?.[behaviour.name] : undefined;
 		test.each(invalidRuns.filter((run) => byLibrary(run) === undefined))('%s', (_name, behaviour, erroring) =>
-			checkInvalid(mount, behaviour, erroring),
+			checkInvalid(mount, behaviour, erroring, membersOf(behaviour)),
 		);
 		test.skip.each(
 			invalidRuns.flatMap((run) => {
@@ -343,7 +359,7 @@ export function describeFieldDescription(
 					? []
 					: [[`${run[0]}, by its library's model: ${reason}`, run[1], run[2]] as const];
 			}),
-		)('%s', (_name, behaviour, erroring) => checkInvalid(mount, behaviour, erroring));
+		)('%s', (_name, behaviour, erroring) => checkInvalid(mount, behaviour, erroring, membersOf(behaviour)));
 		const labelRuns = elements.map((behaviour) => [`${behaviour.name} with its label`, behaviour] as const);
 		test.each(labelRuns)('%s', (_name, behaviour) => checkLabel(mount, behaviour));
 		const nameRuns = elements.map((behaviour) => [`${behaviour.name} is named by its label`, behaviour] as const);
