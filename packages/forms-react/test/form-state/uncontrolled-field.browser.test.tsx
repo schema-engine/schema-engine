@@ -366,6 +366,66 @@ describe('an uncontrolled field', () => {
 			expect(valueOf(container, 'breed')).toBe('pug');
 		});
 
+		/** Options that keep their nodes when the list changes: keyed by their place, with a value or their text alone. */
+		function Placed({ options, plain }: { options: readonly string[]; plain?: boolean }) {
+			const { defaultValue, fieldProps } = useFormField(config('breed'));
+			return (
+				<select aria-label="breed" defaultValue={fieldText(defaultValue)} {...fieldProps}>
+					{options.map((option, index) => (
+						<option key={index} value={plain ? undefined : option}>
+							{option}
+						</option>
+					))}
+				</select>
+			);
+		}
+
+		test.each([
+			['the value', false],
+			['the text', true],
+		])('shows the value the form holds when %s of an option changes where it is', async (_, plain) => {
+			const { container, rerender } = mount(
+				<Placed options={['lab', 'pug']} plain={plain} />,
+				{ breed: 'pug' },
+				{ elements: declared('breed') },
+			);
+			const select = screen.getByLabelText<HTMLSelectElement>('breed');
+			const list = (options: string[]) =>
+				rerender(
+					<ContainerHarness container={container}>
+						<Placed options={options} plain={plain} />
+					</ContainerHarness>,
+				);
+
+			list(['lab', 'husky']);
+			await vi.waitFor(() => expect(select.selectedIndex).toBe(-1));
+			list(['pug', 'husky']);
+
+			await vi.waitFor(() => expect(select.value).toBe('pug'));
+			expect(valueOf(container, 'breed')).toBe('pug');
+		});
+
+		test('keeps an option picked before hydration where the value it holds has none', async () => {
+			const container = createTestContainer({ defaults: { breed: 'lab' }, elements: declared('breed') });
+			const tree = (
+				<ContainerHarness container={container}>
+					<Pick options={['pug', 'husky']} />
+				</ContainerHarness>
+			);
+			const host = document.createElement('div');
+			host.innerHTML = renderToString(tree);
+			document.body.append(host);
+			await userEvent.selectOptions(host.querySelector('select')!, 'husky');
+
+			await act(async () => {
+				render(tree, { container: host, hydrate: true });
+			});
+
+			expect(host.querySelector('select')?.value).toBe('husky');
+			expect(valueOf(container, 'breed')).toBe('husky');
+			host.remove();
+		});
+
 		test('hydrates a value with no option without writing the option the browser shows instead', async () => {
 			const container = createTestContainer({ defaults: { breed: 'lab' }, elements: declared('breed') });
 			const tree = (

@@ -573,10 +573,19 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 		}
 	};
 
+	/**
+	 * Brings a control that was just registered and the value the form holds together.
+	 *
+	 * @remarks
+	 * A control that still shows what the server rendered takes the value; one that shows something else was edited
+	 * before hydration, and the form takes that. A single select with no option for its rendered value shows its first
+	 * one instead, which is no edit; any other option is.
+	 */
 	const settle = (path: string, control: NativeControl, rendered: unknown): void => {
 		const value = selectValue(container.getSnapshot(), path);
 		if (controlMatches(control, value)) return;
-		if (controlMatches(control, rendered) || lacksOption(control, rendered)) {
+		const fallback = lacksOption(control, rendered) && (control as HTMLSelectElement).selectedIndex <= 0;
+		if (controlMatches(control, rendered) || fallback) {
 			writeControl(control, value);
 			return;
 		}
@@ -597,7 +606,13 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 			writeControl(select, selectValue(container.getSnapshot(), path));
 			reportNative(path);
 		});
-		observer.observe(select, { childList: true, subtree: true });
+		observer.observe(select, {
+			childList: true,
+			subtree: true,
+			attributes: true,
+			attributeFilter: ['value'],
+			characterData: true,
+		});
 		return observer;
 	};
 
