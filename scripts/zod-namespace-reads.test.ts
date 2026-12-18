@@ -2,7 +2,7 @@ import { globSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test } from 'vitest';
 import { codeFences, SCRIPT_LANGUAGES } from './code-fences.ts';
-import { findZodNamespaceReads } from './zod-namespace-reads.ts';
+import { findZodNamespaceReads, findZodNamespaceReadsInAll } from './zod-namespace-reads.ts';
 
 const root = path.resolve(import.meta.dirname, '..');
 
@@ -62,14 +62,44 @@ test.each([
 	expect(reads(source)).toEqual([]);
 });
 
+test('a batch gives each source the reads it has alone, in order', () => {
+	const batch = [
+		`import * as z from 'zod/mini';\nz.core.clone(schema);`,
+		`const z = { core: 1 };\nz.core;`,
+		`const nothing = 1;`,
+		`import { locales } from 'zod';\nlocales.en();`,
+	];
+	expect(findZodNamespaceReadsInAll(batch)).toEqual(batch.map((source) => findZodNamespaceReads(source)));
+	expect(findZodNamespaceReadsInAll(batch).map((found) => found.length)).toEqual([1, 0, 0, 1]);
+});
+
 test('a read names its line and member', () => {
 	expect(findZodNamespaceReads(`import * as z from 'zod/mini';\n\nz.core.clone(schema);`)).toEqual([
 		{ line: 3, member: 'core', text: 'z.core' },
 	]);
 });
 
-/** The code a reader copies: the sources of the packages, the snippets of the docs and the READMEs and skills that ship. */
-function sources(): { file: string; code: string; offset: number }[] {
+interface Source {
+	readonly file: string;
+	readonly code: string;
+	readonly offset: number;
+}
+
+let cachedSources: readonly Source[] | undefined;
+
+/**
+ * The code a reader copies: the sources of the packages, the snippets of the docs and the READMEs and skills that ship.
+ *
+ * @remarks
+ * Found and read once for the whole file, since both scan tests use it and a second walk of the repository only
+ * repeats work that is slow under load.
+ */
+function sources(): readonly Source[] {
+	cachedSources ??= readSources();
+	return cachedSources;
+}
+
+function readSources(): Source[] {
 	const scripts = globSync(
 		[
 			'packages/*/src/**/*.{ts,tsx}',
@@ -105,8 +135,9 @@ test('the scan reads every kind of source it promises', () => {
 });
 
 test('no source, snippet, README or skill reads a zod namespace as a value', () => {
-	const found = sources().flatMap(({ file, code, offset }) =>
-		findZodNamespaceReads(code).map((read) => `${file}:${read.line + offset}  ${read.text}`),
+	const all = sources();
+	const found = findZodNamespaceReadsInAll(all.map(({ code }) => code)).flatMap((inSource, index) =>
+		inSource.map((read) => `${all[index]?.file}:${read.line + (all[index]?.offset ?? 0)}  ${read.text}`),
 	);
 	expect(found).toEqual([]);
 });
