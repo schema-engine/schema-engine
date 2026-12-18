@@ -24,9 +24,9 @@ describe('the renderer entry layout', () => {
 		entryExportNames(packageDir, '.');
 	});
 
-	test('the exports map holds the shared entries, ./registrations and ./index.css, nothing else', () => {
+	test('the exports map holds the shared entries, ./registrations, ./registrations/lazy and ./index.css, nothing else', () => {
 		expect(exportsKeys(packageDir).toSorted()).toEqual(
-			[...SHARED_RENDERER_ENTRIES, './registrations', './index.css'].toSorted(),
+			[...SHARED_RENDERER_ENTRIES, './registrations', './registrations/lazy', './index.css'].toSorted(),
 		);
 	});
 

@@ -112,6 +112,37 @@ export const engine = createRadiantFormEngine({
 
 A form config that names a `$type` the engine does not register fails validation, so list every element the configs use. This engine leaves out the masked and drop-zone inputs. For a phone input, [copy it in](/docs/forms-radiant/phone-input) and add its registration to the list.
 
+## Load widgets on demand
+
+The way to ship less is to register only the elements your forms use, as above: a named registration is code the app bundles once, with no second request, and a form that never uses the combobox never has it. Use that whenever you know the set of elements. `@schema-engine/forms-radiant/registrations/lazy` is for an app that registers everything, such as one of several pages or one that builds forms from configs it does not know in advance. It exports `lazySchemaFormRegistrations`, the 17 registrations of `schemaFormRegistrations` in the same order, with the eight that have a host element of their own (the combobox, slider, checkbox group, radio group, drop zone, masked input, one-time code and submission alert) loading on first use. A lazy registration has the `$type`, schema and metadata of the eager one, so a form config validates the same. The eight widgets load with one dynamic `import()` the first time a form renders any of them, as one chunk your bundler puts in a file of its own:
+
+```tsx
+import { createRadiantFormEngine } from '@schema-engine/forms-radiant';
+import { lazySchemaFormRegistrations } from '@schema-engine/forms-radiant/registrations/lazy';
+
+export const engine = createRadiantFormEngine({ elements: lazySchemaFormRegistrations });
+```
+
+The widgets are one chunk, not eight, because that is what makes the first load smaller. A bundler that splits at each `import()` cuts the code the first load shares with each widget into pieces, and every piece compresses on its own: with eight chunks the first load of the getting-started app was 7 KiB larger than the eager app's on Brotli, and with one it is smaller on every measure. Each chunk compressed on its own, in KiB (1,024 bytes), as `check:dist-bundle` measures with esbuild:
+
+| Getting-started app               | Minified | gzip  | Brotli |
+| --------------------------------- | -------- | ----- | ------ |
+| Eager (`schemaFormRegistrations`) | 715.0    | 212.6 | 176.0  |
+| Lazy, first load                  | 652.4    | 202.1 | 171.9  |
+| Lazy, every widget used           | 721.3    | 219.3 | 187.1  |
+
+The gain is 62.6 KiB less JavaScript to parse on the first load, but only 4.1 KiB less Brotli (10.5 KiB gzip) on the wire. A form that renders one lazy widget downloads all eight, 6 to 11 KiB more than the eager app, so the lazy list fits an app whose pages mostly use none of them. It is not a way to lazy-load a single widget: an app that uses the combobox and little else registers `InputElementRegistration`, `SelectElementRegistration`, `ComboboxElementRegistration` and the others it needs by name instead.
+
+Until its chunk arrives, the field shows its label, description and error region around an empty control that holds its height, and the control appears in place when the chunk loads. A form a server rendered keeps the control the server printed, and the control becomes live when the chunk arrives: nothing re-renders it.
+
+A chunk that fails to load, as on a lost connection, leaves its field failed. The host is drawn dashed and its field is read-only, so a control the server printed takes no input the form would never read. A screen reader user meets that control read-only and invalid, described by the field's error. A host the client rendered is a focusable group named by the field's label and announced as unavailable (`aria-disabled`). The form holds a `loadFailed` error for the field, with the host's tag in `params.tag`, which blocks the submit and moves focus to the field. Your `formatIssue` words that error for the type `loadFailed`; the package adds no text of its own, so without one the field is dimmed and unavailable and says nothing. A press or a focus inside the form tries the load again, as does the next render, the field comes back when the chunk does, a reset keeps a failed field failed, and the failure is logged to the console once, not at each retry or for each widget of the chunk. The submission alert is no field, so a chunk that fails leaves it as printed and it loads on the next press, focus, bind or render.
+
+A lazy registration is a registration, so it overrides and is overridden by `$type` like any other.
+
+On a server, render with the eager registrations, or load the lazy ones first: a render on a server never starts a load, so the markup it prints does not depend on an earlier request, and one that finds a widget not loaded warns once in the console. `await loadLazyElements(lazySchemaFormRegistrations)` (from the same entry) once at boot, before the first render, and the server prints the widgets in full. See [Server rendering](/docs/forms-radiant/server-rendering#lazy-widgets).
+
+The other nine registrations stay eager. The input, textarea, select, fieldset and submit button are what most forms use. The number, checkbox and switch print Radiant UI's own elements, and each of its entries (`@ecopages/radiant-ui/number-field`, `/checkbox`, `/switch`) holds the markup functions and the element in one module, so a view that names them loads the element. A lazy variant would have to copy their markup and follow it as Radiant UI changes it. The array renders its rows itself, from the other registrations.
+
 ## Override a registration
 
 A later registration with the same `$type` replaces an earlier one, so a replacement goes after the barrel. `FormField` is the field host that connects the control to the form's state, so a replacement renders inside one (see [Form controls](/docs/forms-radiant/form-controls)):

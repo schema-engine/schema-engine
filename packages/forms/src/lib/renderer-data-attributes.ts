@@ -21,4 +21,5 @@ export const RENDERER_DATA_ATTRIBUTES = [
 	'control-root',
 	'control',
 	'server-error',
+	'load-failed',
 ] as const;

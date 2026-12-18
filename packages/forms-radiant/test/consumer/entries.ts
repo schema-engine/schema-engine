@@ -39,6 +39,7 @@ import type {
 	RadiantRecipeSlotFactory,
 } from '@schema-engine/forms-radiant/primitives';
 import { InputElementRegistration } from '@schema-engine/forms-radiant/registrations';
+import { lazySchemaFormRegistrations, loadLazyElements } from '@schema-engine/forms-radiant/registrations/lazy';
 import { FormDebugger, FormDebuggerElement } from '@schema-engine/forms-radiant/debugger';
 import type { FormDebuggerProps } from '@schema-engine/forms-radiant/debugger';
 
@@ -62,6 +63,8 @@ export const values = [
 	fieldRequired,
 	RequiredMarker,
 	InputElementRegistration,
+	lazySchemaFormRegistrations,
+	loadLazyElements,
 	FormDebugger,
 	FormDebuggerElement,
 ];

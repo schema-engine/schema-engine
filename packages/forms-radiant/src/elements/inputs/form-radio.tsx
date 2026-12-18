@@ -6,8 +6,7 @@ import { RuiRadioGroup } from '@ecopages/radiant-ui/radio-group';
 import { ChoiceHost, type ChoiceValue } from '../../lib/choice-host.js';
 import { choiceControlOptions, choiceKeys, choiceValueOf } from '../../lib/choice-value.js';
 import { registerHostControl } from '../../lib/control-host.js';
-import { FieldGroup } from '../field-group.js';
-import type { RadioFieldProps } from './form-radio.types.js';
+import { RADIO_GROUP_TAG } from './form-radio.view.js';
 
 /** The selector of the control's own ARIA target: where the field paints its label, description and state. */
 const ARIA_TARGET = '[data-radio-group-root]';
@@ -17,7 +16,7 @@ const ARIA_TARGET = '[data-radio-group-root]';
  * `value` is the chosen option's own value, while `rui-radio-group` holds its text. The group announces a
  * choice through its radio inputs.
  */
-@customElement('se-radio-group', {
+@customElement(RADIO_GROUP_TAG, {
 	hostAttributes: { 'data-rui-control': '', 'data-rui-aria-target': ARIA_TARGET },
 })
 export class SeRadioGroup extends ChoiceHost<string> {
@@ -60,17 +59,12 @@ export class SeRadioGroup extends ChoiceHost<string> {
 	}
 }
 
-registerHostControl('se-radio-group', { mode: 'wraps' });
+registerHostControl(RADIO_GROUP_TAG, { mode: 'wraps' });
 
-export function FormRadio(config: RadioFieldProps) {
-	return (
-		<FieldGroup config={config} labelFor={false}>
-			<SeRadioGroup
-				name={config.name}
-				disabled={config.disabled}
-				options={config.options}
-				value={config.defaultValue}
-			/>
-		</FieldGroup>
-	);
+export { FormRadio } from './form-radio.view.js';
+
+declare global {
+	interface HTMLElementTagNameMap {
+		[RADIO_GROUP_TAG]: SeRadioGroup;
+	}
 }

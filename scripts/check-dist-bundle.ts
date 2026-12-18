@@ -1,8 +1,41 @@
 import path from 'node:path';
 import { type BundleReport, localeControl, measureBundle, vacuousBundle } from './bundle-weight.ts';
-import { entryFixtures, quickStartFixture } from './dist-bundle.ts';
+import { appFixtures, entryFixtures, quickStartFixture } from './dist-bundle.ts';
 
-const kilobytes = (bytes: number): string => `${(bytes / 1024).toFixed(1)} KB`;
+const kilobytes = (bytes: number): string => `${(bytes / 1024).toFixed(1)} KiB`;
+
+/**
+ * What an app bundle may weigh, in bytes: what it loads first, and where it loads more on demand, what it loads once
+ * every lazy widget has been used.
+ *
+ * @remarks
+ * Compressed sizes are each chunk compressed on its own, as a server sends them. Each limit is about one percent above the size measured when it was set. Raise one for a change that is right and say why in
+ * the change; never cut a feature to fit it, and never lower a limit to hide that a change grew the bundle.
+ */
+interface Budget {
+	readonly minified: number;
+	readonly gzip: number;
+	readonly brotli: number;
+	readonly totalMinified?: number;
+	readonly totalGzip?: number;
+	readonly totalBrotli?: number;
+}
+
+const BUDGETS: ReadonlyMap<string, Budget> = new Map([
+	['radiant app: input, select, submit', { minified: 619_900, gzip: 193_800, brotli: 164_100 }],
+	[
+		'radiant app: lazySchemaFormRegistrations',
+		{
+			minified: 674_200,
+			gzip: 208_800,
+			brotli: 177_800,
+			totalMinified: 745_400,
+			totalGzip: 226_600,
+			totalBrotli: 193_500,
+		},
+	],
+	['radiant app: schemaFormRegistrations', { minified: 739_200, gzip: 219_800, brotli: 181_800 }],
+]);
 
 /**
  * Fails when a bundle of a built package holds a zod locale, and prints what each entry weighs.
@@ -23,7 +56,7 @@ if (control.localeBytes === 0) {
 	process.exit(1);
 }
 
-const fixtures = [...entryFixtures(), quickStartFixture()];
+const fixtures = [...entryFixtures(), quickStartFixture(), ...appFixtures()];
 const reports: BundleReport[] = await Promise.all(fixtures.map((fixture) => measureBundle(fixture)));
 
 const width = Math.max(...reports.map((report) => report.label.length));
@@ -31,6 +64,49 @@ for (const report of reports) {
 	process.stdout.write(
 		`${report.label.padEnd(width)}  min ${kilobytes(report.minified).padStart(9)}  gzip ${kilobytes(report.gzip).padStart(8)}  brotli ${kilobytes(report.brotli).padStart(8)}\n`,
 	);
+}
+
+const overBudget = reports.flatMap((report) => {
+	const budget = BUDGETS.get(report.label);
+	if (!budget) return [];
+	const measures: [string, number, number | undefined][] = [
+		['first load', report.minified, budget.minified],
+		['first load gzip', report.gzip, budget.gzip],
+		['first load brotli', report.brotli, budget.brotli],
+		['all lazy widgets used', report.totalMinified, budget.totalMinified],
+		['all lazy widgets used gzip', report.totalGzip, budget.totalGzip],
+		['all lazy widgets used brotli', report.totalBrotli, budget.totalBrotli],
+	];
+	return measures.flatMap(([name, measured, limit]) => {
+		if (limit === undefined) return [];
+		process.stdout.write(
+			`[check-dist-bundle] ${report.label}: ${name} ${kilobytes(measured)} of ${kilobytes(limit)}${measured > limit ? ' OVER' : ''}\n`,
+		);
+		return measured > limit ? [`${report.label}: ${name} ${measured} bytes, limit ${limit}`] : [];
+	});
+});
+if (overBudget.length > 0) {
+	process.stderr.write(`[check-dist-bundle] a bundle is over its budget:\n${overBudget.join('\n')}\n`);
+	process.exit(1);
+}
+
+const byLabel = (label: string): BundleReport | undefined => reports.find((report) => report.label === label);
+const eager = byLabel('radiant app: schemaFormRegistrations');
+const lazy = byLabel('radiant app: lazySchemaFormRegistrations');
+if (eager && lazy) {
+	const methods = ['minified', 'gzip', 'brotli'] as const;
+	const deltas = methods.map((method) => [method, lazy[method] - eager[method]] as const);
+	const signed = (bytes: number): string => `${bytes > 0 ? '+' : '-'}${kilobytes(Math.abs(bytes))}`;
+	process.stdout.write(
+		`[check-dist-bundle] lazy against eager first load: ${deltas.map(([method, delta]) => `${method} ${signed(delta)}`).join(', ')}; every lazy widget used: minified ${signed(lazy.totalMinified - eager.minified)}, gzip ${signed(lazy.totalGzip - eager.gzip)}, brotli ${signed(lazy.totalBrotli - eager.brotli)}\n`,
+	);
+	const larger = deltas.filter(([, delta]) => delta >= 0).map(([method]) => method);
+	if (larger.length > 0) {
+		process.stderr.write(
+			`[check-dist-bundle] the lazy first load is not smaller than the eager one on ${larger.join(', ')}\n`,
+		);
+		process.exit(1);
+	}
 }
 
 const vacuous = reports.flatMap((report, index) => {

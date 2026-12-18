@@ -21,6 +21,8 @@ import { RuiAlert, RuiAlertDescription, RuiAlertTitle } from '@ecopages/radiant-
 
 WebMCP lets a page register tools that a browser agent calls directly, through `document.modelContext`, instead of finding and clicking the DOM. `registerFormAgentTool` from `@schema-engine/forms/agent-tool` registers a form as one: the tool's input is the exact set of values the form submits, and calling it fills the form and, when you allow it, submits it the way a person would.
 
+`@schema-engine/forms/agent-tool` is an entry of its own, so an app that registers the tool only on some pages loads it there with `await import('@schema-engine/forms/agent-tool')`.
+
 It uses WebMCP's imperative API (`document.modelContext.registerTool(tool, { signal })`), not the declarative `toolname` attribute on a `<form>`. The declarative API derives a schema from native inputs, which fits a form of plain controls but not fields that depend on each other, custom controls that do not serialize themselves, or a wizard. The engine already knows all three.
 
 ## Register a form

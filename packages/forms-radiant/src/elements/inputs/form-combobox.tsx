@@ -15,10 +15,9 @@ import {
 } from '@ecopages/radiant-ui/combobox';
 import { RuiTagGroup } from '@ecopages/radiant-ui/tag-group';
 import { ChoiceHost, type ChoiceValue } from '../../lib/choice-host.js';
-import { choiceControlOptions, choiceKeys, serializeChoiceValue } from '../../lib/choice-value.js';
+import { choiceControlOptions, choiceKeys } from '../../lib/choice-value.js';
 import { registerHostControl } from '../../lib/control-host.js';
-import { FieldGroup } from '../field-group.js';
-import type { ComboboxFieldProps } from './form-combobox.types.js';
+import { COMBOBOX_TAG } from './form-combobox.view.js';
 
 /** The selector of the control's own ARIA target: where the field paints its label, description and state. */
 const ARIA_TARGET = '[data-combobox-input]';
@@ -29,7 +28,7 @@ const ARIA_TARGET = '[data-combobox-input]';
  * the chosen options' values as a list. The text typed to filter the options is not the value and leaves the
  * host untouched.
  */
-@customElement('se-combobox', {
+@customElement(COMBOBOX_TAG, {
 	hostAttributes: { 'data-rui-control': '', 'data-rui-aria-target': ARIA_TARGET },
 })
 export class SeCombobox extends ChoiceHost<string[]> {
@@ -111,19 +110,12 @@ export class SeCombobox extends ChoiceHost<string[]> {
 	}
 }
 
-registerHostControl('se-combobox', { mode: 'wraps' });
+registerHostControl(COMBOBOX_TAG, { mode: 'wraps' });
 
-export function FormCombobox(config: ComboboxFieldProps) {
-	return (
-		<FieldGroup config={config} defaultValue={serializeChoiceValue(config.defaultValue)}>
-			<SeCombobox
-				name={config.name}
-				disabled={config.disabled}
-				options={config.options}
-				multiple={Boolean(config.multiple)}
-				placeholder={config.placeholder}
-				value={config.defaultValue}
-			/>
-		</FieldGroup>
-	);
+export { FormCombobox } from './form-combobox.view.js';
+
+declare global {
+	interface HTMLElementTagNameMap {
+		[COMBOBOX_TAG]: SeCombobox;
+	}
 }

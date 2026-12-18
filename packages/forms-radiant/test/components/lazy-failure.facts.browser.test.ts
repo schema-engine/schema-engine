@@ -1,0 +1,212 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { FORM_BOUND_EVENT } from '@/lib/form-bound-event';
+import { lazyRender, loadLazyElements } from '@/lib/lazy-element';
+
+/**
+ * The facts the lazy registrations report to a form, held to what is reported and when: the form here is a stand-in
+ * that records `reportNative` and `subscribe`, and the widget is a probe, so nothing else in the page can report or
+ * withdraw a fact in its place.
+ */
+const TAG = 'x-lazy-probe';
+
+const network = { online: false };
+const probe = {
+	render: lazyRender(
+		TAG,
+		() => {
+			if (!network.online) return Promise.reject(new Error('offline'));
+			customElements.define(TAG, class extends HTMLElement {});
+			return Promise.resolve();
+		},
+		() => null,
+	),
+};
+
+/**
+ * The observers of the whole page that exist while a test runs, which is the one the lazy registrations keep while a
+ * failure is held. Every other observer is left alone.
+ */
+function watchPageObservers(): Set<MutationObserver> {
+	const live = new Set<MutationObserver>();
+	const Original = MutationObserver;
+	vi.stubGlobal(
+		'MutationObserver',
+		class extends Original {
+			observe(target: Node, options?: MutationObserverInit): void {
+				if (target === document.documentElement) live.add(this);
+				super.observe(target, options);
+			}
+			disconnect(): void {
+				live.delete(this);
+				super.disconnect();
+			}
+		},
+	);
+	return live;
+}
+
+function createContainer() {
+	const listeners = new Set<() => void>();
+	return {
+		reportNative: vi.fn(),
+		subscribe: vi.fn((listener: () => void) => {
+			listeners.add(listener);
+			return () => listeners.delete(listener);
+		}),
+		notify: () => listeners.forEach((listener) => listener()),
+		listeners,
+	};
+}
+
+let instance: HTMLElement;
+let host: HTMLElement;
+
+beforeEach(() => {
+	vi.spyOn(console, 'error').mockImplementation(() => undefined);
+	instance = document.createElement('se-form-instance');
+	host = document.createElement(TAG);
+	host.setAttribute('name', 'probe');
+	host.setAttribute('tabindex', '-1');
+	const field = document.createElement('se-field');
+	field.append(host);
+	instance.append(field);
+	document.body.append(instance);
+});
+
+afterEach(() => {
+	instance.remove();
+	vi.restoreAllMocks();
+	vi.unstubAllGlobals();
+});
+
+function bind(container: ReturnType<typeof createContainer>): void {
+	instance.dispatchEvent(new CustomEvent(FORM_BOUND_EVENT, { bubbles: true, composed: true, detail: container }));
+}
+
+async function failToLoad(container: ReturnType<typeof createContainer>): Promise<void> {
+	bind(container);
+	await expect.poll(() => host.hasAttribute('data-se-load-failed')).toBe(true);
+}
+
+test('a widget that fails to load is reported to the form as a loadFailed fact for its field', async () => {
+	const container = createContainer();
+
+	await failToLoad(container);
+
+	expect(container.reportNative).toHaveBeenCalledWith({ probe: { type: 'loadFailed', params: { tag: TAG } } });
+	expect(host.getAttribute('aria-disabled')).toBe('true');
+});
+
+test('a form that clears its facts is told again, and a form bound anew is told too', async () => {
+	const first = createContainer();
+	await failToLoad(first);
+	first.reportNative.mockClear();
+
+	first.notify();
+
+	expect(first.reportNative).toHaveBeenCalledWith({ probe: { type: 'loadFailed', params: { tag: TAG } } });
+
+	const second = createContainer();
+	bind(second);
+
+	expect(second.reportNative).toHaveBeenCalledWith({ probe: { type: 'loadFailed', params: { tag: TAG } } });
+	expect(first.listeners.size).toBe(0);
+	expect(second.listeners.size).toBe(1);
+});
+
+test('a failed host that leaves the page withdraws its fact, and the form is no longer followed', async () => {
+	const container = createContainer();
+	await failToLoad(container);
+
+	host.remove();
+
+	await expect.poll(() => container.reportNative).toHaveBeenLastCalledWith({ probe: null });
+	expect(container.listeners.size).toBe(0);
+});
+
+test('a whole form instance that leaves the page with its failed host is released, and its fact withdrawn', async () => {
+	const pageObservers = watchPageObservers();
+	const container = createContainer();
+	await failToLoad(container);
+	expect(pageObservers.size).toBe(1);
+
+	instance.remove();
+
+	await expect.poll(() => container.listeners.size).toBe(0);
+	expect(container.reportNative).toHaveBeenLastCalledWith({ probe: null });
+	expect(pageObservers.size).toBe(0);
+});
+
+test('the fact is withdrawn at the path the control has then, as the facts of a form follow their row', async () => {
+	const container = createContainer();
+	await failToLoad(container);
+
+	host.setAttribute('name', 'rows.0.probe');
+	host.remove();
+
+	await expect.poll(() => container.reportNative).toHaveBeenLastCalledWith({ 'rows.0.probe': null });
+});
+
+test('a failed load is logged once, however many times it is tried again', async () => {
+	const container = createContainer();
+	await failToLoad(container);
+	const attempts = vi.mocked(console.error).mock.calls.length;
+
+	for (let tries = 0; tries < 3; tries += 1) {
+		await loadLazyElements([probe]).catch(() => undefined);
+	}
+
+	expect(vi.mocked(console.error).mock.calls.length).toBe(attempts);
+});
+
+test('a failed host with no field around it is left as printed, with no fact', async () => {
+	const container = createContainer();
+	const bare = document.createElement(TAG);
+	instance.append(bare);
+	await failToLoad(container);
+
+	for (const name of ['data-se-load-failed', 'data-rui-control', 'aria-disabled', 'tabindex', 'role']) {
+		expect(bare.hasAttribute(name), name).toBe(false);
+	}
+	expect(container.reportNative).toHaveBeenCalledTimes(1);
+});
+
+test('registrations that share an importer start it once and log its failure once, and again when a later failure follows a success', async () => {
+	const load = { online: false };
+	const starts = vi.fn();
+	const shared = () => {
+		starts();
+		return load.online ? Promise.resolve() : Promise.reject(new Error('offline'));
+	};
+	const lazy = (tag: string) => ({ render: lazyRender(tag, shared, () => null) });
+	const [first, second, third] = ['x-lazy-one', 'x-lazy-two', 'x-lazy-three'].map(lazy);
+	const logged = () => vi.mocked(console.error).mock.calls.length;
+
+	await loadLazyElements([first!, second!]).catch(() => undefined);
+	expect(logged()).toBe(1);
+	expect(starts).toHaveBeenCalledTimes(1);
+
+	load.online = true;
+	await loadLazyElements([second!]);
+	load.online = false;
+	await loadLazyElements([third!]).catch(() => undefined);
+
+	expect(logged()).toBe(2);
+});
+
+test('a load that succeeds, whoever started it, withdraws the fact and gives the host back as it was', async () => {
+	const pageObservers = watchPageObservers();
+	const container = createContainer();
+	await failToLoad(container);
+	expect(pageObservers.size).toBe(1);
+	network.online = true;
+
+	await loadLazyElements([probe]);
+	expect(pageObservers.size).toBe(0);
+
+	expect(container.reportNative).toHaveBeenLastCalledWith({ probe: null });
+	expect(host.hasAttribute('data-se-load-failed')).toBe(false);
+	expect(host.hasAttribute('aria-disabled')).toBe(false);
+	expect(host.getAttribute('tabindex')).toBe('-1');
+	expect(container.listeners.size).toBe(0);
+});

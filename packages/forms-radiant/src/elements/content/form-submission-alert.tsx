@@ -3,9 +3,9 @@ import { contextSelector } from '@ecopages/radiant/context';
 import { RuiAlert, RuiAlertIcon } from '@ecopages/radiant-ui/alert';
 import { FORM_ROOT, issueText } from '@schema-engine/forms/state-container';
 import { formInstanceContext, type FormInstanceContextValue } from '../../contexts/form-instance-context.js';
-import { mergeFieldGridHost } from '../../hooks/grid-styles.js';
 import type { JSX_PROPS, JsxRenderable } from '@ecopages/jsx';
 import type { SubmissionAlertProps } from './form-submission-alert.types.js';
+import { SUBMISSION_ALERT_TAG } from './form-submission-alert.view.js';
 
 type AlertStatus = 'idle' | 'submitting' | 'success' | 'error';
 
@@ -15,7 +15,7 @@ type AlertStatus = 'idle' | 'submitting' | 'success' | 'error';
  * `FORM_ROOT`, else the failure's `message`, such as the server's answer about the form), and `errorMessage`, else
  * its default, where there is no such text: the texts the React registry alert shows, as a list only when there are several.
  */
-@customElement('se-submission-alert')
+@customElement(SUBMISSION_ALERT_TAG)
 export class SeSubmissionAlert extends RadiantElement {
 	declare readonly [JSX_PROPS]?: { config: SubmissionAlertProps };
 
@@ -125,15 +125,10 @@ export class SeSubmissionAlert extends RadiantElement {
 	}
 }
 
-export function FormSubmissionAlert(config: SubmissionAlertProps) {
-	const fieldHost = mergeFieldGridHost(config.grid, config.style);
+export { FormSubmissionAlert } from './form-submission-alert.view.js';
 
-	return (
-		<SeSubmissionAlert
-			classes={['se-form-field', fieldHost.className, config.className]}
-			data-se-theme={fieldHost.themeId}
-			style={fieldHost.style}
-			config={config}
-		/>
-	);
+declare global {
+	interface HTMLElementTagNameMap {
+		[SUBMISSION_ALERT_TAG]: SeSubmissionAlert;
+	}
 }

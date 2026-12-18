@@ -38,6 +38,33 @@
 		display: contents;
 	}
 
+	/*
+	 * A lazy widget's host is empty until its module loads: reserve the control's height and tint it, so the field
+	 * does not jump. A host a server rendered holds its markup and is left alone.
+	 */
+	se-combobox:not(:defined):empty,
+	se-slider:not(:defined):empty,
+	se-checkbox-group:not(:defined):empty,
+	se-radio-group:not(:defined):empty,
+	se-drop-zone:not(:defined):empty,
+	se-masked-input:not(:defined):empty,
+	se-input-otp:not(:defined):empty {
+		min-block-size: var(--size-control-md, 2.25rem);
+		border-radius: var(--radius-control, 0.5rem);
+		background: color-mix(in oklab, currentColor 6%, transparent);
+	}
+
+	/**
+	 * A lazy widget whose module failed to load: the lazy registration's code sets the attribute, and the field is made
+	 * read-only, so the host reads as unavailable and keeps no value that would not be submitted.
+	 */
+	[data-se-load-failed] {
+		opacity: 0.55;
+		cursor: not-allowed;
+		outline: 1px dashed currentColor;
+		outline-offset: 2px;
+	}
+
 	.se-form-constraint[hidden],
 	se-form-step[hidden],
 	se-constraint[hidden] {

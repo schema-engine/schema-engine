@@ -46,7 +46,9 @@
 		"./dist/elements/inputs/form-radio.js",
 		"./dist/elements/inputs/form-select.js",
 		"./dist/elements/inputs/form-slider.js",
-		"./dist/index.js"
+		"./dist/index.js",
+		"./dist/lib/lazy-element.js",
+		"./dist/registrations/lazy/widgets.js"
 	],
 	"main": "dist/index.js",
 	"module": "dist/index.js",
@@ -131,6 +133,10 @@
 		"./registrations": {
 			"types": "./dist/registrations/elements.d.ts",
 			"import": "./dist/registrations/elements.js"
+		},
+		"./registrations/lazy": {
+			"types": "./dist/registrations/lazy.d.ts",
+			"import": "./dist/registrations/lazy.js"
 		},
 		"./debugger": {
 			"types": "./dist/debugger.d.ts",

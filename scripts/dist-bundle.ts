@@ -34,6 +34,15 @@ const REACHES_ZOD = new Set([
 	'@schema-engine/layout',
 ]);
 
+/**
+ * The entries that load code with a dynamic `import()`, bundled with splitting so a lazy module stays a chunk of its own.
+ *
+ * @remarks
+ * Without splitting a bundler inlines every dynamic import behind a lazy wrapper that keeps the namespaces it reads
+ * whole, so such an entry would report a size and a zod locale that no app that splits holds.
+ */
+const LOADS_ON_DEMAND = new Set(['@schema-engine/forms-radiant/registrations/lazy']);
+
 /** The page whose snippets the quick-start fixture bundles. */
 const QUICK_START = path.join(root, 'apps/docs/src/content/docs/schema-engine/quick-start.mdx');
 
@@ -85,9 +94,66 @@ export function entryFixtures(): EntryFixture[] {
 				: [];
 			return [
 				...named,
-				{ label: `${specifier} (all)`, contents: `export * from ${quoted};`, resolveDir, reachesZod },
+				{
+					label: `${specifier} (all)`,
+					contents: `export * from ${quoted};`,
+					resolveDir,
+					splitting: LOADS_ON_DEMAND.has(specifier),
+					reachesZod,
+				},
 			];
 		});
+}
+
+/**
+ * The apps a user writes, bundled from `dist` as they bundle them: the first-load figure that a form with the
+ * elements it renders ships, and the figure of the same form in React.
+ *
+ * @remarks
+ * React is left external, as the page supplies it. The React fixture is a reference for the floor of the engine and
+ * the renderer: its elements render nothing, so it holds none of the widget code a real React form carries. The
+ * Radiant fixtures split at `import()`, so `minified` is what loads first and `totalMinified` what loads once every
+ * lazy widget has been used; compressed sizes are each chunk compressed on its own.
+ */
+export function appFixtures(): EntryFixture[] {
+	const radiant = path.join(packagesDirectory, 'forms-radiant/dist');
+	const react = path.join(packagesDirectory, 'forms-react');
+	const radiantApp = (label: string, imports: string, elements: string, splitting = true): EntryFixture => ({
+		label,
+		contents: `import { createRadiantFormEngine, FormRenderer } from ${JSON.stringify(`${radiant}/index.js`)};\n${imports}\nconsole.log(createRadiantFormEngine({ elements: ${elements} }), FormRenderer);`,
+		resolveDir: radiant,
+		splitting,
+		reachesZod: true,
+	});
+	const registrations = JSON.stringify(`${radiant}/registrations/elements.js`);
+	return [
+		radiantApp(
+			'radiant app: input, select, submit',
+			`import { InputElementRegistration, SelectElementRegistration, SubmitButtonElementRegistration } from ${registrations};`,
+			'[InputElementRegistration, SelectElementRegistration, SubmitButtonElementRegistration]',
+		),
+		radiantApp(
+			'radiant app: lazySchemaFormRegistrations',
+			`import { lazySchemaFormRegistrations } from ${JSON.stringify(`${radiant}/registrations/lazy.js`)};`,
+			'lazySchemaFormRegistrations',
+		),
+		radiantApp(
+			'radiant app: schemaFormRegistrations',
+			`import { schemaFormRegistrations } from ${JSON.stringify(`${radiant}/index.js`)};`,
+			'schemaFormRegistrations',
+		),
+		{
+			label: 'react app: input, select, submit (engine and renderer, no widget code)',
+			contents: `import { createFormEngine } from '@schema-engine/forms';
+import { InputElementContract, SelectElementContract, SubmitButtonElementContract } from '@schema-engine/forms/default-elements';
+import { FormRenderer } from ${JSON.stringify(`${react}/dist/index.js`)};
+const render = () => null;
+console.log(createFormEngine({ elements: [{ ...InputElementContract, render }, { ...SelectElementContract, render }, { ...SubmitButtonElementContract, render }] }), FormRenderer);`,
+			resolveDir: react,
+			external: ['react', 'react-dom', 'react/jsx-runtime', 'react-dom/*'],
+			reachesZod: true,
+		},
+	];
 }
 
 const SNIPPET_SCHEME = 'quick-start:';
