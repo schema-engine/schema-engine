@@ -171,15 +171,20 @@ test('a failed host with no field around it is left as printed, with no fact', a
 	expect(container.reportNative).toHaveBeenCalledTimes(1);
 });
 
-test('registrations that share an importer log its failure once, and again when a later failure follows a success', async () => {
+test('registrations that share an importer start it once and log its failure once, and again when a later failure follows a success', async () => {
 	const load = { online: false };
-	const shared = () => (load.online ? Promise.resolve() : Promise.reject(new Error('offline')));
+	const starts = vi.fn();
+	const shared = () => {
+		starts();
+		return load.online ? Promise.resolve() : Promise.reject(new Error('offline'));
+	};
 	const lazy = (tag: string) => ({ render: lazyRender(tag, shared, () => null) });
 	const [first, second, third] = ['x-lazy-one', 'x-lazy-two', 'x-lazy-three'].map(lazy);
 	const logged = () => vi.mocked(console.error).mock.calls.length;
 
 	await loadLazyElements([first!, second!]).catch(() => undefined);
 	expect(logged()).toBe(1);
+	expect(starts).toHaveBeenCalledTimes(1);
 
 	load.online = true;
 	await loadLazyElements([second!]);

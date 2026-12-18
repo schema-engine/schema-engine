@@ -37,6 +37,22 @@ let sweeper: MutationObserver | undefined;
  */
 const loggedFailures = new WeakSet<() => Promise<unknown>>();
 
+/** The loads in flight, by importer, so registrations that share an importer start it once. */
+const inflight = new WeakMap<() => Promise<unknown>, Promise<unknown>>();
+
+function start(importer: () => Promise<unknown>): Promise<unknown> {
+	let attempt = inflight.get(importer);
+	if (!attempt) {
+		attempt = importer();
+		inflight.set(importer, attempt);
+		const done = (): void => {
+			inflight.delete(importer);
+		};
+		attempt.then(done, done);
+	}
+	return attempt;
+}
+
 /** The state of every form instance the page has bound, so a failure in a render the instance has not heard of yet is not lost. */
 const instances = new WeakMap<Element, FormFailures>();
 
@@ -107,7 +123,7 @@ const settleAll = (): void => {
  *
  * @remarks
  * A host with no field around it, such as the submission alert, is no control a visitor fills in and reports no fact,
- * so it is left as printed and loads when the next bind or render tries again.
+ * so it is left as printed and loads on the next press, focus, bind or render.
  */
 function fail(tag: string): void {
 	for (const host of document.querySelectorAll<HTMLElement>(tag)) {
@@ -164,19 +180,20 @@ function onBound(event: Event): void {
 	loadPrinted(instance);
 }
 
-/** A press or focus in a form with a failed host tries the load of that host again. */
+/**
+ * A press or focus in a form tries again the load of every widget the form printed that is still not defined.
+ *
+ * @remarks
+ * That is the failed fields, which also settle, and the widgets that are no field, such as the submission alert, which
+ * no failed state holds but which the form needs by the time it reports a submission.
+ */
 function retry(event: Event): void {
-	if (failing.size === 0 || !(event.target instanceof Element)) return;
+	if (!(event.target instanceof Element)) return;
 	const instance = event.target.closest('se-form-instance');
-	const known = instance ? failing.get(instance) : undefined;
-	if (!instance || !known) return;
-	settle(instance, known);
-	for (const host of known.hosts.keys()) {
-		lazyHostsByTag
-			.get(host.localName)
-			?.load()
-			.catch(() => undefined);
-	}
+	if (!instance) return;
+	const known = failing.get(instance);
+	if (known) settle(instance, known);
+	loadPrinted(instance);
 }
 
 /**
@@ -218,7 +235,7 @@ export function lazyRender<TConfig>(
 	let pending: Promise<void> | undefined;
 	let warned = false;
 	const load = (): Promise<void> => {
-		pending ??= importer().then(
+		pending ??= start(importer).then(
 			() => {
 				loggedFailures.delete(importer);
 				if (!isServer) settleAll();

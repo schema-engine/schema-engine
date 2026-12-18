@@ -5,7 +5,7 @@ import { FormRenderer } from '@/components/internals/form-renderer';
 import { FormSubmissionAlert, SUBMISSION_ALERT_TAG } from '@/elements/content/form-submission-alert.view';
 import { InputElementRegistration } from '@/elements/inputs/form-input.registration';
 import { SubmitButtonElementRegistration } from '@/elements/actions/submit-button.registration';
-import { lazyRender, loadLazyElements } from '@/lib/lazy-element';
+import { lazyRender } from '@/lib/lazy-element';
 import { createRadiantFormEngine } from '@/registries/builder-registry';
 import { hosts } from './lazy-failure.support';
 
@@ -13,14 +13,18 @@ import { hosts } from './lazy-failure.support';
  * The submission alert is one of the lazy widgets but no field control: it has no field, no name and no value to hold.
  * Its chunk is out of reach until `network.online`.
  */
-const network = { online: false };
+const network = { online: false, attempts: 0 };
 
 const flakyAlert = {
 	...SubmissionAlertElementContract,
 	render: lazyRender(
 		SUBMISSION_ALERT_TAG,
-		() =>
-			network.online ? import('@/elements/content/form-submission-alert') : Promise.reject(new Error('offline')),
+		() => {
+			network.attempts += 1;
+			return network.online
+				? import('@/elements/content/form-submission-alert')
+				: Promise.reject(new Error('offline'));
+		},
 		FormSubmissionAlert,
 	),
 };
@@ -29,7 +33,7 @@ const engine = createRadiantFormEngine({
 	elements: [InputElementRegistration, SubmitButtonElementRegistration, flakyAlert],
 });
 
-test('a submission alert whose chunk fails is left as printed, and upgrades when the chunk arrives', async () => {
+test('a submission alert whose chunk fails is left as printed, and a press loads it once the chunk can arrive, in time to report a failed submit', async () => {
 	expect(hosts.every((host) => customElements.getName(host) !== null)).toBe(true);
 	const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 	onTestFinished(() => error.mockRestore());
@@ -45,7 +49,7 @@ test('a submission alert whose chunk fails is left as printed, and upgrades when
 						id: 'main',
 						title: 'Main',
 						elements: [
-							{ $type: 'submission-alert' },
+							{ $type: 'submission-alert', showOn: ['error'], errorMessage: 'Failed' },
 							{ $type: 'input', id: 'name', name: 'name', label: 'Name' },
 							{ $type: 'submit', label: 'Send' },
 						],
@@ -53,6 +57,7 @@ test('a submission alert whose chunk fails is left as printed, and upgrades when
 				],
 			}),
 			engine,
+			onSubmit: () => Promise.reject(new Error()),
 		}),
 	);
 	await expect.poll(() => root.querySelector(SUBMISSION_ALERT_TAG)).toBeTruthy();
@@ -63,9 +68,22 @@ test('a submission alert whose chunk fails is left as printed, and upgrades when
 		expect(host.hasAttribute(name), name).toBe(false);
 	}
 
-	network.online = true;
-	await loadLazyElements([flakyAlert]);
+	const press = () =>
+		root.querySelector('se-form-instance')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+	const attempts = network.attempts;
+	const logged = error.mock.calls.length;
+	press();
+	press();
+	await expect.poll(() => network.attempts).toBe(attempts + 1);
+	await Promise.resolve();
+	expect(error.mock.calls.length).toBe(logged);
+	expect(customElements.get(SUBMISSION_ALERT_TAG)).toBeUndefined();
 
-	expect(customElements.get(SUBMISSION_ALERT_TAG)).toBeDefined();
+	network.online = true;
+	press();
+	await expect.poll(() => customElements.get(SUBMISSION_ALERT_TAG)).toBeDefined();
 	expect(host.matches(':defined')).toBe(true);
+
+	root.querySelector('form')!.requestSubmit();
+	await expect.poll(() => host.textContent).toContain('Failed');
 });
