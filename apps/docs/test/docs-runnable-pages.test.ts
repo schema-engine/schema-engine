@@ -24,7 +24,7 @@ import * as formsPackage from '@schema-engine/forms';
 import * as radiantPackage from '@schema-engine/forms-radiant';
 import * as browserPackage from '@schema-engine/forms/browser';
 import * as nodeTimers from 'node:timers/promises';
-import { createFormStateContainer, selectFieldState } from '@schema-engine/forms/state-container';
+import { selectFieldState } from '@schema-engine/forms/state-container';
 
 const packages = {
 	'@schema-engine/actions': actionsPackage,
@@ -366,25 +366,29 @@ describe('forms/constraints combinations', () => {
 
 	/** The fields of the page's form that are shown and enabled for a plan and a region. */
 	function resolve(plan: string, region: string) {
-		const container = createFormStateContainer({ config: subscription, registry: engine.validations });
+		const { container } = formsPackage.createFormRuntime({
+			engine,
+			config: subscription,
+			host: { focus: () => {} },
+		});
 		container.setValue('plan', plan);
 		container.setValue('region', region);
 		const snapshot = container.getSnapshot();
 		const read = (name: string) => selectFieldState(snapshot, name);
 		return {
 			shown: ['promoCode', 'vatNumber', 'legacyNote'].filter((name) => !read(name).hidden),
-			enabled: ['seats', 'discount'].filter((name) => !read(name).disabled),
+			enabled: ['seats', 'onboarding', 'discount'].filter((name) => !read(name).disabled),
 		};
 	}
 
 	test.each([
-		['pro', 'eu', ['promoCode', 'vatNumber', 'legacyNote'], []],
+		['pro', 'eu', ['promoCode', 'vatNumber', 'legacyNote'], ['onboarding']],
 		['pro', 'us', ['promoCode', 'legacyNote'], []],
-		['free', 'eu', ['promoCode'], []],
+		['free', 'eu', ['promoCode'], ['onboarding']],
 		['free', 'us', ['legacyNote'], []],
-		['team', 'eu', ['promoCode', 'legacyNote'], ['seats', 'discount']],
-		['team', 'us', ['legacyNote'], ['discount']],
-		['business', 'eu', ['promoCode', 'legacyNote'], ['discount']],
+		['team', 'eu', ['promoCode', 'legacyNote'], ['seats', 'onboarding', 'discount']],
+		['team', 'us', ['legacyNote'], ['onboarding', 'discount']],
+		['business', 'eu', ['promoCode', 'legacyNote'], ['onboarding', 'discount']],
 	])('the plan %s in the region %s shows %j and enables %j', (plan, region, shown, enabled) => {
 		expect(resolve(plan, region)).toEqual({ shown, enabled });
 	});

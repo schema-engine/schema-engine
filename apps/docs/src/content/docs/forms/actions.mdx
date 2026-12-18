@@ -246,9 +246,9 @@ The handler receives the forms base context enriched with `config` and `trigger`
 
 ## The forms context
 
-`context.form`, `context.isValid`, `context.formData` and `context.errors` exist only on the forms context. A handler of a different domain does not have them. Form action handlers receive `formData`, `errors`, form state and controller methods in addition to the action `config` and `trigger`. `errors` is keyed by dotted field path in both renderers, so a handler reads `context.errors['address.street']`.
+`context.form`, `context.isValid`, `context.formData` and `context.errors` exist only on the forms context. A handler of a different domain does not have them. Form action handlers receive `formData`, `errors`, form state and controller methods in addition to the action `config` and `trigger`. `errors` is keyed by dotted field path in both renderers, so a handler reads `context.errors['address.street']`. `errors` and `dirty` are plain records, as the container's snapshot hands them out, so a path that is not in the map but is named like a method of `Object.prototype` (`toString`, `valueOf` and `hasOwnProperty` are legal field names) reads that method. Read a path by its own key: `Object.hasOwn(context.errors, path)` and `context.dirty?.[path] === true`.
 
-`context.dirty` is keyed the same way: `true` at each field whose value differs from the form's defaults, so a `form_change` handler reads `context.dirty?.['address.street']` (the runtime always sets it; only a hand-built context may leave it out) to tell a field that holds something other than its default from one that still holds it. It says what differs now, not who wrote it. A value an action wrote with `context.form.setValue` is dirty like one the user typed, a field put back to its default is not dirty again, and `context.form.reset()` clears every mark. The map is the one current when the trigger was dispatched, so a write an action makes itself shows from the next trigger on. On `form_submit_start` and `form_submit`, `context.formData` holds the values being submitted while `context.dirty` is the live form state, so a `setValue` of an earlier action shows in `dirty` and not in `formData`. An array's own mark means its row count changed, and its rows are compared by index, so appending a row does not make the existing rows dirty.
+`context.dirty` is keyed the same way: `true` at each field whose value differs from the form's defaults, so a `form_change` handler reads `context.dirty?.['address.street'] === true` (the runtime always sets it; only a hand-built context may leave it out) to tell a field that holds something other than its default from one that still holds it. It says what differs now, not who wrote it. A value an action wrote with `context.form.setValue` is dirty like one the user typed, a field put back to its default is not dirty again, and `context.form.reset()` clears every mark. The map is the one current when the trigger was dispatched, and every action of that trigger shares it, so a write an action makes shows to the actions of the next trigger and not to the others of its own: on a submission, `form_submit` sees the writes of `form_submit_start`, and `form_submit_success` those of `form_submit`. On `form_submit_start` and `form_submit`, `context.formData` holds the values being submitted while `context.dirty` is the live form state, so a `setValue` of an earlier trigger shows in `dirty` and not in `formData`. An array's own mark means its row count changed, and its rows are compared by index, so appending a row does not make the existing rows dirty.
 
 ## Stop on failure
 
@@ -485,7 +485,7 @@ The results of a `form_unmount` entry never reach `onActionResults`, since the f
 ```ts title="save-changes.ts"
 import * as z from 'zod/mini';
 import { defineAction, type ActionConfigBase } from '@schema-engine/actions';
-import type { BuilderActionBaseContext, FormActionTrigger } from '@schema-engine/forms';
+import { getValueAtPath, type BuilderActionBaseContext, type FormActionTrigger } from '@schema-engine/forms';
 
 const defineFormAction = defineAction<BuilderActionBaseContext, FormActionTrigger>();
 
@@ -493,20 +493,24 @@ interface SaveChangesConfig extends ActionConfigBase<'save_changes'> {
 	endpoint: string;
 }
 
+let revision = 0;
+
 export const saveChangesAction = defineFormAction<SaveChangesConfig>({
 	$type: 'save_changes',
 	schema: z.object({ endpoint: z.string() }),
 	metadata: { name: 'Save what changed', defaultTriggers: ['form_change', 'form_reset'] },
-	execute: async ({ config, dirty, form, fetch, signal }) => {
+	execute: async ({ config, dirty, formData, fetch, signal }) => {
 		const marked = Object.keys(dirty ?? {});
 		const paths = marked.filter((path) => !marked.some((other) => path.startsWith(`${other}.`)));
-		const changes = Object.fromEntries(paths.map((path) => [path, form.getValue(path) ?? null]));
+		const changes = Object.fromEntries(paths.map((path) => [path, getValueAtPath(formData, path) ?? null]));
+		revision = Math.max(Date.now(), revision + 1);
 		const response = await fetch(config.endpoint, {
 			method: 'PUT',
-			headers: { 'content-type': 'application/json' },
+			headers: { 'content-type': 'application/json', 'x-draft-revision': String(revision) },
 			body: JSON.stringify(changes),
 			signal,
 		});
+		if (response.status === 409) return { success: true };
 		return response.ok ? { success: true } : { success: false, error: `The save returned ${response.status}.` };
 	},
 });
@@ -518,6 +522,32 @@ export const saveChanges = {
 	triggers: [{ trigger: 'form_change', debounce: 300 }, 'form_reset'],
 } as const;
 ```
+
+The action reads each value from `formData`, the values of the dispatch, and not with `form.getValue`, which reads the form as it is when the action runs: a save that waited behind an earlier one would otherwise send a set from one moment with values from a later one. Each request also carries a revision that only grows: `Math.max(Date.now(), revision + 1)` grows within a page even when the clock stands still or steps back, follows the clock so that a reload does not go back, and lets the later edit win across tabs. Where the clocks of the writers cannot be trusted to agree, have the server issue the revision instead. An aborted request is not undone: it may still reach the server after the newer one and write over it, so a slow save would bring back an edit that a later reset removed. The endpoint keeps the revision of the draft it holds and ignores a request that is not newer, comparing and writing in one step:
+
+```ts title="save-changes-endpoint.ts"
+export interface Draft {
+	revision: number;
+	changes: Record<string, unknown>;
+}
+
+/** Stores the changes of one draft in memory, and answers `409` to a request that is not newer than the stored one. */
+export function createDraftEndpoint() {
+	let draft: Draft = { revision: 0, changes: {} };
+	return {
+		read: (): Draft => draft,
+		handle: async (request: Request): Promise<Response> => {
+			const revision = Number(request.headers.get('x-draft-revision'));
+			const changes = (await request.json()) as Record<string, unknown>;
+			if (!(revision > draft.revision)) return new Response(null, { status: 409 });
+			draft = { revision, changes };
+			return new Response(null, { status: 204 });
+		},
+	};
+}
+```
+
+The comparison and the write follow the last `await`, so no other request runs between them. A database does the same with one conditional statement, such as `UPDATE drafts SET changes = $1, revision = $2 WHERE id = $3 AND revision < $2`, and not with a read followed by a write. The dispatcher waits for the handler of a run to settle and drops the result of a run that was cancelled, so a request the runtime aborted reports nothing. A request that was not aborted, such as the save of another tab, gets its `409` back: a newer draft is stored, so the action treats its own write as superseded and reports success, not a failed save.
 
 An array marks itself when its row count changes, next to the fields that differ in its rows (`contacts` and `contacts.2.email` after a row was added), so the action keeps only the outermost mark of each branch: it sends the whole `contacts` list once, and a leaf such as `contacts.0.email` alone when only that value changed. A cleared value arrives as `null`, because JSON drops a key whose value is `undefined` and the endpoint could not tell a cleared field from one that is not in the set. `dirty` says what differs from the defaults now, not who wrote it, so a value another action wrote with `setValue` is sent too.
 

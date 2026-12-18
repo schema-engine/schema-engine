@@ -25,7 +25,7 @@ answers `{ shouldShow, shouldDisable, isRequired }`. `show` constraints are alte
 `enable` disables while it does not hold (so several `enable` constraints must all hold), and `require` adds to
 `baseRequired`. A permission (`show`) is satisfied by one constraint and every veto applies on its own, which is why
 conditions on independent fields combine by "or" except for `enable`; the constraints docs page lists what can and
-cannot be written. `evaluateResolvedConstraints` takes the
+cannot be written on the target field, and the helper field that writes the rest. `evaluateResolvedConstraints` takes the
 values already keyed by authored name. Renderers never call these: `resolveParticipation` in `engine/value-validation.ts`
 does, and renderers read its result from the container.
 

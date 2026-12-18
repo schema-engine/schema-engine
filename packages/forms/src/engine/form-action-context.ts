@@ -25,7 +25,7 @@ export interface FormActionContextFormState {
 	/**
 	 * Dirty fields by dotted path, `true` at each field whose value differs from the default, as `snapshot.dirty` says.
 	 *
-	 * @remarks `dirty` is optional: absent means no field is dirty.
+	 * @remarks `dirty` is optional: absent means no field is dirty. Like `errors`, it is a plain record keyed by dotted path, so read a path by its own key: `dirty?.[path] === true`, since `dirty?.toString` is a method of `Object.prototype` when no field of that name is dirty.
 	 */
 	dirty?: Readonly<Record<string, true>>;
 	submitCount: number;

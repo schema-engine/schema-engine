@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from '@ecopages/storybook-radiant-vite';
 import { ActionTriggersDemo } from './action-triggers.demo.js';
 import { realtimeDashboardPlay } from './action-triggers.play.js';
-import { DirtyPathsDemo } from './action-dirty.demo.js';
-import { dirtyPathsPlay } from './action-dirty.play.js';
+import { DirtyPathsDemo, DirtyPathsPairDemo, DirtyPathsSameNameDemo } from './action-dirty.demo.js';
+import { dirtyPathsPairPlay, dirtyPathsPlay, dirtyPathsSameNamePlay } from './action-dirty.play.js';
 
 const meta = {
 	title: 'Capabilities/Actions',
@@ -23,4 +23,14 @@ export const RealtimeDashboard: Story = {
 export const DirtyPaths: Story = {
 	render: DirtyPathsDemo,
 	play: dirtyPathsPlay,
+};
+
+export const DirtyPathsTwoForms: Story = {
+	render: DirtyPathsPairDemo,
+	play: dirtyPathsPairPlay,
+};
+
+export const DirtyPathsSameName: Story = {
+	render: DirtyPathsSameNameDemo,
+	play: dirtyPathsSameNamePlay,
 };
