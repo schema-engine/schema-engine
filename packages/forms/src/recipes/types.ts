@@ -14,12 +14,26 @@ export interface RecipeDescriptor {
 	viewSchema: Record<string, unknown>;
 }
 
+/** What an author needs to know to list a derivation in a form: its `$type`, what it computes and the names of its inputs. */
+export interface DerivationDescriptor {
+	$type: string;
+	description: string;
+	inputs: string[];
+}
+
+/**
+ * What an author can write in a form: the registered recipes, the registered derivations and the rules between them.
+ *
+ * @remarks `derivations` and `rules.derivedContent` are absent for an engine with no derivation registered.
+ */
 export interface ViewCatalog {
 	recipes: RecipeDescriptor[];
+	derivations?: DerivationDescriptor[];
 	rules: {
 		noViewSingleStep: string;
 		noViewMultiStep: string;
 		oneViewPerForm: string;
+		derivedContent?: string;
 	};
 }
 

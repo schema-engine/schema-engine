@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import type { DerivedResult } from '@schema-engine/forms';
 import { useFormContext, useWatch } from '../../hooks/form-state/index.js';
+import { useFormRuntime } from '../../hooks/use-form-context.js';
 import { useOptionalViewContext } from '../../contexts/view-context.js';
 import './form-debugger.css';
 
@@ -11,6 +13,8 @@ export interface FormDebuggerProps {
 	showStepDetails?: boolean;
 	/** Show the form state, values, and errors section. */
 	showFormState?: boolean;
+	/** Show the derived results section, for a form that lists `derivations`. */
+	showDerived?: boolean;
 }
 
 function CloseIcon() {
@@ -159,6 +163,45 @@ function DebuggerFormState({
 	);
 }
 
+/** What the debugger says of a derived result: its status and reason, and each issue's type and path, never a value. */
+function describeDerived(result: DerivedResult | undefined): { status: string; issues: string[] } {
+	if (!result) return { status: 'unknown', issues: [] };
+	const status = result.status === 'idle' ? `idle (${result.reason})` : result.status;
+	const issues = 'issues' in result ? result.issues : [];
+	return {
+		status,
+		issues: issues.map(({ type, params }) => {
+			const path = params?.path;
+			return typeof path === 'string' && path !== '' ? `${type} at ${path}` : type;
+		}),
+	};
+}
+
+function DebuggerDerived({
+	ids,
+	getDerived,
+}: {
+	ids: string[];
+	getDerived: (id: string) => DerivedResult | undefined;
+}) {
+	return (
+		<div>
+			<div className="form-debugger__section-title">Derived</div>
+			<div className="form-debugger__details" data-testid="form-debugger-derived">
+				{ids.map((id) => {
+					const { status, issues } = describeDerived(getDerived(id));
+					return (
+						<div key={id} className="form-debugger__detail-row">
+							<span className="form-debugger__detail-label">{id}</span>
+							<code className="form-debugger__detail-value">{[status, ...issues].join(', ')}</code>
+						</div>
+					);
+				})}
+			</div>
+		</div>
+	);
+}
+
 function DebuggerNav({
 	steps,
 	currentStep,
@@ -222,9 +265,12 @@ function FormDebuggerPanel({
 	onClose,
 	showStepDetails,
 	showFormState,
+	showDerived,
 }: { onClose: () => void } & Required<Omit<FormDebuggerProps, 'defaultOpen'>>) {
 	const { formState } = useFormContext();
 	const formValues = useWatch();
+	const runtime = useFormRuntime();
+	const derivationIds = (runtime.config.derivations ?? []).map(({ id }) => id);
 	const view = useOptionalViewContext();
 
 	const steps = view?.steps ?? [];
@@ -254,6 +300,9 @@ function FormDebuggerPanel({
 						invalidSteps={steps.filter(({ isInvalid }) => isInvalid).map(({ id }) => id)}
 					/>
 				)}
+				{showDerived && derivationIds.length > 0 && (
+					<DebuggerDerived ids={derivationIds} getDerived={runtime.getDerived} />
+				)}
 			</div>
 			{isMultiStep && navigation ? (
 				<DebuggerNav steps={steps} currentStep={currentStep} navigation={navigation} />
@@ -279,6 +328,7 @@ export function FormDebugger({
 	defaultOpen = false,
 	showStepDetails = true,
 	showFormState = true,
+	showDerived = true,
 }: FormDebuggerProps = {}) {
 	const [isExpanded, setIsExpanded] = useState(defaultOpen);
 	const panelRef = useRef<HTMLDivElement>(null);
@@ -331,6 +381,7 @@ export function FormDebugger({
 						onClose={() => setIsExpanded(false)}
 						showStepDetails={showStepDetails}
 						showFormState={showFormState}
+						showDerived={showDerived}
 					/>
 				)}
 			</div>

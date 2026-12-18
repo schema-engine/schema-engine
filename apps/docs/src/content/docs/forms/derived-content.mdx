@@ -1,0 +1,169 @@
+---
+title: 'Derived content'
+description: 'Compute a value from the fields of a form with a derivation: a registered function a form document names, held by the engine as idle, ready or error. Define one, wire its inputs, read its result and test it.'
+order: 18
+---
+
+# Derived content
+
+Some of what a form shows is not typed by the visitor but worked out from what they typed: the years left until retirement, a total, a sum insured. A derivation is a function of named inputs that the form document names. The engine computes it when something reads it, holds the answer, and keeps it while the inputs stay the same.
+
+A derivation is a registration like an element or an action: it is registered with the engine once, and the form document names it by `$type`. It has no forms type, so the same derivation can be registered in another engine.
+
+For a form that uses one end to end, see the [Derived content example](/docs/examples/derived-content).
+
+## Define a derivation
+
+`defineDerivation` takes a `$type`, `metadata` and four parts, each a Standard Schema or a function:
+
+- `schema` checks the keys an entry of the form writes beside its `id` and `inputs`. Those two, `$type` and `debounce` are checked by the engine, so `schema` never lists them.
+- `input` checks the resolved values of the inputs, which the engine reads from the fields and from other derivations.
+- `output` checks what `derive` returned.
+- `derive({ inputs, config, signal, fetch })` computes the answer. It is synchronous and must be pure: the same inputs and config always give the same answer, because the engine reuses a result for inputs that did not change.
+
+```ts title="derivations.ts"
+import * as z from 'zod/mini';
+import { defineDerivation } from '@schema-engine/forms';
+
+export const yearsLeft = defineDerivation({
+	$type: 'years-left',
+	metadata: { name: 'Years left', description: 'Years from an age to the retirement age' },
+	schema: z.strictObject({ retirementAge: z.number() }),
+	input: z.strictObject({ age: z.number() }),
+	output: z.number(),
+	derive: ({ inputs, config }) => Math.max(0, config.retirementAge - inputs.age),
+});
+
+export const insuredSum = defineDerivation({
+	$type: 'insured-sum',
+	metadata: { name: 'Insured sum' },
+	schema: z.strictObject({ share: z.number() }),
+	input: z.strictObject({ salary: z.number(), years: z.number() }),
+	output: z.number(),
+	derive: ({ inputs, config }) => Math.round(inputs.salary * inputs.years * config.share),
+});
+```
+
+## Use it in a form
+
+Register the derivations with `createFormEngine({ derivations })`, and list entries in the form's `derivations`. An entry is `{ $type, id, inputs, ...config }`. Each key of `inputs` is an input name the derivation's `input` declares, and its value is a field, written as a constraint writes `field` (a bare name is a root field, a dotted name is a path from the root, `$.age` anchors at the root), or `{ $from: 'years-left' }`, the result of another derivation. `{ $from, path: 'peak.capital' }` reads a member of an object result.
+
+```ts title="pension.ts"
+import { createFormEngine } from '@schema-engine/forms';
+import { NumberElementContract } from '@schema-engine/forms/default-elements';
+import { insuredSum, yearsLeft } from './derivations';
+
+export const engine = createFormEngine({
+	elements: [{ ...NumberElementContract, render: () => null }],
+	derivations: [yearsLeft, insuredSum],
+});
+
+export const pension = engine.validateForm({
+	id: 'pension',
+	steps: [
+		{
+			id: 'you',
+			title: 'About you',
+			elements: [
+				{ $type: 'number', name: 'age', label: 'Age' },
+				{ $type: 'number', name: 'salary', label: 'Salary' },
+			],
+		},
+	],
+	derivations: [
+		{ $type: 'years-left', id: 'years-left', retirementAge: 65, inputs: { age: 'age' } },
+		{
+			$type: 'insured-sum',
+			id: 'insured-sum',
+			share: 0.5,
+			inputs: { salary: 'salary', years: { $from: 'years-left' } },
+		},
+	],
+});
+```
+
+`createFormEngine({ derivations })` takes what `defineDerivation` returns and no other object, and an application that never imports `defineDerivation` bundles none of the derivation code. A repeated `$type` replaces the earlier one, as for elements; `createFormEngine({ duplicates: 'error' })` throws instead, and `extend` inherits the registered derivations. A repeated `id` in one form is an issue.
+
+## What the form checks
+
+`validateForm` checks each entry as a node of the derivation registry and then the whole of them together. Every issue is at the path of the key that is wrong, and all of them are reported at once.
+
+| Code                              | When                                                                                                                     |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `forms/derivation-cycle`          | Inputs lead back to a derivation, directly, through another one, through a field's `defaultValue` or through constraints |
+| `forms/unknown-derivation`        | A `$from` names no derivation of the form                                                                                |
+| `forms/derivation-inputs`         | `inputs` misses a name the derivation declares, or names one it does not. Read from the JSON Schema of `input`           |
+| `forms/derivation-input-kind`     | The field an input reads holds a kind of value the input cannot take, such as text for a number                          |
+| `forms/derivation-path`           | The `path` of a `$from` names no member of the answer of that derivation                                                 |
+| `forms/derivation-row`            | An input reads a field inside an array row, which has no single value                                                    |
+| `registry/duplicate-identity`     | Two derivations of the form have the same `id`                                                                           |
+| `forms/unknown-derivation-source` | With `strict: true`, an input reads a field the form does not declare. Without it, a warning logged once                 |
+
+A check that needs the keys of `input` reads its JSON Schema, and is skipped for a schema that has none. A derivation that nothing else in the form reads is fine: `getDerived`, an action and the debugger read a result too.
+
+## Read a result
+
+`runtime.getDerived(id)` answers with a result, or `undefined` for an id the form does not list. It never throws, and it computes only when it is asked: a derivation nobody reads is never called. The same object comes back while nothing it depends on changes, so it is as cheap to call on every render as once.
+
+A derivation that runs synchronously changes only when the values of the form or what takes part in it change, so the runtime snapshot holds no derived results of its own: `runtime.subscribe` notifies on those changes, and a subscriber reads `getDerived` again. A derivation that runs over time will notify when its answer settles, which comes with it.
+
+| `status` | Meaning                                                                                                                                                                                                                                                                                                                                                                                           |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `idle`   | `reason: 'absent'`: an input is `undefined`, `''` or `null`, or sits in a field that takes no part (hidden, disabled or in a skipped step). Nothing is wrong, and nothing is logged. `reason: 'invalid'`: every input is present and `input` refused one; `issues` are `inputMismatch`, with the path and the code of the schema, never a value                                                   |
+| `ready`  | `value` is the answer `output` accepted. A synchronous derivation is `ready` in the same pass that made its inputs valid                                                                                                                                                                                                                                                                          |
+| `error`  | `issues` say why: `derivationFailed` when `derive` throws or returns a promise (`params.reason: 'promise'`; a throw has the text of its `Error` as `message`, and the engine writes no text of its own), `outputMismatch` when `output` refused the answer, `pathMissing` for a `path` the answer lacks, `upstreamFailed` when a derivation it reads is an `error`. `value` keeps the last answer |
+
+A derivation that reads one that is `idle` is `idle` too, and `invalid` with an `inputMismatch` issue naming the input and `upstream` when the one it reads is. Each failure is logged once per derivation and kind, with the id, the `$type` and the paths, and never a value; a thrown `Error` goes to the log as it is.
+
+```ts title="read.ts"
+import { createFormRuntime } from '@schema-engine/forms';
+import { engine, pension } from './pension';
+
+const runtime = createFormRuntime({ engine, config: pension, host: { focus: () => {} } });
+
+runtime.container.setValue('age', 45);
+
+/** `{ status: 'ready', value: 20 }` */
+export const years = runtime.getDerived('years-left');
+```
+
+## Read it in an action
+
+An action reads a result with `context.form.getDerived?.(id)`, which answers what the runtime does for the values the form holds when the action runs. It is optional only so that a context built by hand for a test need not set it; the runtime always does. Check `status` before using `value`.
+
+```ts title="read-quote.ts"
+import * as z from 'zod/mini';
+import { defineAction, type ActionConfigBase } from '@schema-engine/actions';
+import type { BuilderActionBaseContext, FormActionTrigger } from '@schema-engine/forms';
+
+const defineFormAction = defineAction<BuilderActionBaseContext, FormActionTrigger>();
+
+export const readQuote = defineFormAction<ActionConfigBase<'read_quote'>>({
+	$type: 'read_quote',
+	schema: z.strictObject({}),
+	metadata: { name: 'Read quote', defaultTriggers: ['form_change'] },
+	execute: ({ form }) => {
+		const result = form.getDerived?.('insured-sum');
+		return result?.status === 'ready' ? { success: true, data: result.value } : { success: true };
+	},
+});
+```
+
+## Test a derivation
+
+`runDerivation(registration, { config, inputs, fetch })` from `@schema-engine/forms/testing` runs a registration through its `input` and `output` schemas exactly as the engine does and returns the result, so a test fails where a form would show `error`. `config` is checked by the registration's `schema` and throws when it is wrong, since that is a mistake of the test. It needs no test runner and reaches no network of its own: `fetch` is the one you pass, and a request `derive` makes without one rejects with `runDerivation was given no fetch`. `id` names the entry in the issues of the result, and is the `$type` by default.
+
+```ts title="years-left-result.ts"
+import { runDerivation } from '@schema-engine/forms/testing';
+import { yearsLeft } from './derivations';
+
+/** `{ status: 'ready', value: 20 }` */
+export const ready = runDerivation(yearsLeft, { config: { retirementAge: 65 }, inputs: { age: 45 } });
+
+/** `{ status: 'idle', reason: 'absent' }`: an empty input is not an error. */
+export const empty = runDerivation(yearsLeft, { config: { retirementAge: 65 }, inputs: { age: '' } });
+```
+
+## What is not here yet
+
+A result is read with `getDerived`, in an action, or in the debugger, whose **Derived** section lists each derivation with its status and reason and the type and path of its issues, never a value. Binding a result to the props of an element, a `$from` in an element's config, is not available yet, and a derivation that runs over time (a request, a pending state) comes later: a `derive` that returns a promise is an `error` result for now. `debounce` on an entry is accepted and has no effect until then.

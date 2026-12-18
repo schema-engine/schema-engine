@@ -20,7 +20,9 @@ import { issuePath } from '../engine/submission-schema.js';
 import { matchesFields } from '../lib/field-pattern.js';
 import { carryValues, collectStartValues } from './start-values.js';
 import { carryHydration } from '../state-container/hydration.js';
-import { getNormalizedFormValues } from '../lib/normalized-form-config.js';
+import { getNormalizedFormValues, getUnverifiedDerivations } from '../lib/normalized-form-config.js';
+import type { FormDerivationInput } from '../derivations/reference.js';
+import { supportOf } from '../derivations/support.js';
 import { isOnePage } from '../lib/form-view.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { createFormStateContainer } from '../state-container/create-form-state-container.js';
@@ -255,6 +257,19 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 				? { ...next, changed: Array.from(new Set([...pending.changed, ...next.changed])) }
 				: next,
 	});
+	const derivationSupport = config.derivations?.length ? supportOf(engine.derivations) : undefined;
+	if (config.derivations?.length && !derivationSupport) {
+		logger.warn(
+			`Form '${config.id}' lists derivations, but its engine registers none, so getDerived gives undefined.`,
+		);
+	}
+	const derivedResults = derivationSupport?.createStore({
+		derivations: (config.derivations ?? []) as readonly FormDerivationInput[],
+		registry: engine.derivations,
+		fetch: engine.fetch,
+		read: () => container.getSnapshot(),
+		unverified: getUnverifiedDerivations(config),
+	});
 	const mountedAt = Date.now();
 	const mode = config.navigation ?? 'linear';
 	const firstStep = config.steps[0]?.id ?? '';
@@ -466,6 +481,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		reset: () => container.reset(),
 		setValue: (name, value) => container.setValue(name, value),
 		getValue: (name) => container.getValue(name),
+		getDerived: (id) => derivedResults?.get(id),
 		validate: () => {
 			host.sync?.();
 			return container.validate();
@@ -1116,6 +1132,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 				publish();
 			};
 		},
+		getDerived: (id) => derivedResults?.get(id),
 		getSnapshot,
 		getServerSnapshot: () => serverSnapshot,
 		subscribe(listener) {

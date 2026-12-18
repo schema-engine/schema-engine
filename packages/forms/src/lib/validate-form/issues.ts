@@ -94,6 +94,19 @@ export type ConstraintSourceKind = 'rows' | 'list' | 'text' | 'boolean' | 'scala
  * - `forms/empty-option-value`: a choice option whose `value` is `''`.
  * - `forms/duplicate-option-value`: a choice option whose `value`, as text, an earlier option of the list already has
  *   (`1` and `'1'` collide), at the later option.
+ * - `forms/derivation-cycle`: the inputs of derivations lead back to one of them, directly, through another derivation, through
+ *   a field's `defaultValue` that reads a derivation, or through the constraints that decide whether a field takes part. `cycle`
+ *   lists the nodes in order, each a `{ derivation }` id or a `{ field }` path. The issue is at the input that closes it.
+ * - `forms/unknown-derivation`: a `$from` names no derivation of the form. `id` is the name it gave.
+ * - `forms/derivation-inputs`: `inputs` misses a name the derivation's `input` declares (`reason: 'missing'`, issue at
+ *   `inputs`) or names one it does not (`'extra'`, issue at that name). `declared` lists the names it declares. Skipped when
+ *   the `input` schema has no JSON Schema.
+ * - `forms/unknown-derivation-source`: under `strict`, an input reads a field the form does not declare, as
+ *   `forms/unresolved-constraint-source` does for a constraint; without `strict` it is a warning.
+ * - `forms/derivation-input-kind`: the field an input reads holds a kind of value (`fieldTypes`, JSON Schema types) that the
+ *   derivation's `input` member cannot take (`expected`).
+ * - `forms/derivation-path`: the `path` of a reference names no member of the `output` of the derivation it reads from.
+ * - `forms/derivation-row`: an input reads a field inside an array row, which has no single value to read.
  * - `forms/schema-failed`: a schema failed without saying why.
  *
  * A refinement of forms' own schema is a Zod `custom` issue that carries its code as `params.code`; the issue
@@ -140,8 +153,24 @@ export interface FormConfigIssueParams {
 	'forms/invalid-time-zone': { timeZone: string };
 	'forms/empty-option-value': Record<string, never>;
 	'forms/duplicate-option-value': { value: string | number };
+	'forms/derivation-cycle': { cycle: DerivationCycleNode[] };
+	'forms/unknown-derivation': { id: string };
+	'forms/derivation-inputs': { derivation: string; name: string; reason: 'missing' | 'extra'; declared: string[] };
+	'forms/unknown-derivation-source': { derivation: string; input: string; field: string };
+	'forms/derivation-input-kind': {
+		derivation: string;
+		input: string;
+		field: string;
+		fieldTypes: string[];
+		expected: string[];
+	};
+	'forms/derivation-path': { derivation: string; from: string; path: string };
+	'forms/derivation-row': { derivation: string; input: string; field: string };
 	'forms/schema-failed': Record<string, never>;
 }
+
+/** One step of a `forms/derivation-cycle`: a derivation by its id, or a field by its path. */
+export type DerivationCycleNode = { derivation: string } | { field: string };
 
 /** Why a masked input's `mask` is not a fixed-width pattern: see `forms/mask-pattern`. */
 export type MaskPatternProblemParams =

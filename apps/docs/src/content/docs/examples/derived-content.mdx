@@ -1,0 +1,253 @@
+---
+title: 'Derived content'
+description: 'A pension quote whose years left and insured sum are worked out by two derivations, one reading the result of the other, and read by an action, in React and in Radiant.'
+order: 11
+---
+
+import { RendererTabs } from '@/components/renderer-tabs';
+
+# Derived content
+
+A quote should follow what the visitor typed, and the sum should not be worked out in three places. This example is a pension quote with two fields, an age and a salary. Two derivations compute what the visitor would be insured for: `years-left` works out the years until the retirement age, and `insured-sum` reads the result of `years-left` and the salary. A derivation is a registration of the engine, so the form document only names it and says where its inputs come from.
+
+The engine computes a result only when something reads it, keeps it while the inputs stay the same, and holds it as `idle`, `ready` or `error`. The `report_quote` action reads the result with `context.form.getDerived`. Binding a result to the props of an element is not available yet: until it is, read results with `getDerived` or the debugger.
+
+## Install
+
+For React:
+
+```bash
+pnpm add @schema-engine/forms @schema-engine/forms-react @schema-engine/layout @schema-engine/actions @schema-engine/registry react react-dom zod
+```
+
+The React file imports the fields that the shadcn registry installs. Run `pnpm dlx shadcn@latest add schema-engine/schema-engine/schema-form` once, as the [Contact form](/docs/examples/contact-form#install) explains.
+
+For Radiant:
+
+```bash
+pnpm add @schema-engine/forms @schema-engine/forms-radiant @schema-engine/layout @schema-engine/actions @schema-engine/registry @ecopages/radiant-ui @ecopages/radiant @ecopages/jsx @ecopages/signals zod
+```
+
+Copy the files below into one folder. Radiant also needs its JSX setup and stylesheets: [Forms Radiant: installation and quick start](/docs/forms-radiant/getting-started). React needs `"jsx": "react-jsx"` in `tsconfig.json`.
+
+## The derivations
+
+A derivation says what it declares and what it computes, and nothing about forms. `schema` checks the keys an entry of the form writes beside its `id` and `inputs`, `input` checks the values the engine reads from the fields, `output` checks the answer, and `derive` computes it. The fields are text, so `input` checks that the text is a whole number and hands `derive` the number: text such as `4a` leaves the derivation `idle` and says why, and the form still renders. `derive` is synchronous and pure.
+
+```ts title="derivations.ts"
+import * as z from 'zod/mini';
+import { defineDerivation } from '@schema-engine/forms';
+
+/**
+ * What a text field holds when it is a whole number: the input schema checks the text and hands `derive` the number.
+ *
+ * @remarks Text such as `4a` is not an error of the form: the derivation is `idle` and says its input is invalid.
+ */
+const wholeNumber = z.pipe(
+	z.string().check(z.regex(/^\d{1,9}$/)),
+	z.transform((text) => Number(text)),
+);
+
+/**
+ * How many years are left until the retirement age. Sync and pure, so the engine reuses its result until the age
+ * changes.
+ *
+ * @remarks
+ * `schema` checks the keys an entry of the form writes beside its `id` and `inputs`, `input` checks what the engine
+ * reads from the fields, and `output` checks what `derive` returns. A bad answer is an `error` result, never a throw
+ * into the page.
+ */
+export const yearsLeft = defineDerivation({
+	$type: 'years-left',
+	metadata: { name: 'Years left', description: 'Years from an age to the retirement age' },
+	schema: z.strictObject({ retirementAge: z.number() }),
+	input: z.strictObject({ age: wholeNumber }),
+	output: z.number(),
+	derive: ({ inputs, config }) => Math.max(0, config.retirementAge - inputs.age),
+});
+
+/** The sum a pension would insure: a share of the salary for each year left. */
+export const insuredSum = defineDerivation({
+	$type: 'insured-sum',
+	metadata: { name: 'Insured sum', description: 'A share of the yearly salary for each year left' },
+	schema: z.strictObject({ share: z.number() }),
+	input: z.strictObject({ salary: wholeNumber, years: z.number() }),
+	output: z.number(),
+	derive: ({ inputs, config }) => Math.round(inputs.salary * inputs.years * config.share),
+});
+```
+
+## The config
+
+Each entry of `derivations` names a registered derivation by `$type` and gives it an `id`. `inputs` maps each input name to a field (`'age'`) or to the result of another derivation (`{ $from: 'years-left' }`). `validateForm` refuses a name the derivation does not declare, an unknown `$from`, a source of the wrong kind of value and a cycle, each at the path of the key, and warns about a source that names no field.
+
+```ts title="config.ts"
+import type { FormConfig } from '@schema-engine/forms';
+
+/**
+ * A pension quote. The form asks for an age and a salary, and two derivations work out what the visitor would be
+ * insured for.
+ *
+ * @remarks
+ * Each `derivations` entry names a registered derivation by `$type` and gives it an `id`. Its `inputs` map each input
+ * name the derivation declares to a field (`'age'`) or to the result of another derivation (`{ $from: 'years-left' }`),
+ * so `insured-sum` reads the result of `years-left`. The `report_quote` action reads the result with
+ * `context.form.getDerived`. Nothing runs until a result is read, and a result is empty until its inputs are filled in.
+ */
+export const quote: FormConfig = {
+	id: 'pension-quote',
+	title: 'Pension quote',
+	steps: [
+		{
+			id: 'you',
+			title: 'About you',
+			elements: [
+				{ $type: 'input', id: 'age', name: 'age', label: 'Your age', inputMode: 'numeric' },
+				{ $type: 'input', id: 'salary', name: 'salary', label: 'Yearly salary', inputMode: 'numeric' },
+			],
+		},
+	],
+	derivations: [
+		{ $type: 'years-left', id: 'years-left', retirementAge: 65, inputs: { age: 'age' } },
+		{
+			$type: 'insured-sum',
+			id: 'insured-sum',
+			share: 0.5,
+			inputs: { salary: 'salary', years: { $from: 'years-left' } },
+		},
+	],
+	actions: [{ $type: 'report_quote', id: 'report-quote', triggers: ['form_change'] }],
+};
+```
+
+## The action
+
+`context.form.getDerived` in an action answers with the result the runtime holds. A result is `ready` with a `value`, or `idle` while an input is empty or invalid, or `error`, so the action checks `status` before it uses `value`. Like the other examples, it tells the page through an event target, where a real app would update its own state.
+
+```ts title="quote.ts"
+import * as z from 'zod/mini';
+import { defineAction, type ActionConfigBase } from '@schema-engine/actions';
+import type { BuilderActionBaseContext, FormActionTrigger } from '@schema-engine/forms';
+
+/** What `report_quote` announces: the insured sum, or `undefined` while it cannot be worked out. */
+export interface Quote {
+	insured: number | undefined;
+}
+
+/** Where quotes go. A real app hands them to its own state here instead. */
+export const quotes = new EventTarget();
+
+const defineFormAction = defineAction<BuilderActionBaseContext, FormActionTrigger>();
+
+/**
+ * An action that reads a derivation: `context.form.getDerived` answers with the same result the runtime holds.
+ *
+ * @remarks
+ * A result is `ready` with a `value`, or something else while an input is empty or the derivation failed, so the action
+ * checks `status` before it uses `value`.
+ */
+export const reportQuote = defineFormAction<ActionConfigBase<'report_quote'>>({
+	$type: 'report_quote',
+	schema: z.strictObject({}),
+	metadata: { name: 'Report quote', defaultTriggers: ['form_change'] },
+	execute: ({ form }) => {
+		const result = form.getDerived?.('insured-sum');
+		const insured = result?.status === 'ready' ? (result.value as number) : undefined;
+		quotes.dispatchEvent(new CustomEvent<Quote>('quote', { detail: { insured } }));
+		return { success: true };
+	},
+});
+```
+
+## The renderer
+
+Both files register the derivations and the action with the engine, and render the form. The line under the form shows what the action read.
+
+<RendererTabs name="derived-content">
+<div data-renderer="react">
+
+```tsx title="derived-content.react.tsx"
+import { useEffect, useState } from 'react';
+import { createFormEngine } from '@schema-engine/forms';
+import { FormRenderer } from '@schema-engine/forms-react';
+import { quote } from './config';
+import { insuredSum, yearsLeft } from './derivations';
+import { quotes, reportQuote, type Quote } from './quote';
+import { schemaFormRegistrations } from '@/components/schema-engine/forms/registrations';
+
+export const engine = createFormEngine({
+	elements: schemaFormRegistrations,
+	derivations: [yearsLeft, insuredSum],
+	actions: [reportQuote],
+});
+
+/** The form, and a line that shows the insured sum the `report_quote` action reads. */
+export function PensionQuote() {
+	const [insured, setInsured] = useState<number | undefined>();
+	useEffect(() => {
+		const show = (event: Event) => setInsured((event as CustomEvent<Quote>).detail.insured);
+		quotes.addEventListener('quote', show);
+		return () => quotes.removeEventListener('quote', show);
+	}, []);
+
+	return (
+		<>
+			<FormRenderer engine={engine} config={quote} />
+			<output>
+				{insured === undefined ? 'Fill in your age and salary.' : `You could be insured for ${insured}.`}
+			</output>
+		</>
+	);
+}
+```
+
+</div>
+<div data-renderer="radiant">
+
+```tsx title="derived-content.radiant.tsx"
+import { createRadiantFormEngine, FormRenderer, schemaFormRegistrations } from '@schema-engine/forms-radiant';
+import { quote } from './config';
+import { insuredSum, yearsLeft } from './derivations';
+import { quotes, reportQuote, type Quote } from './quote';
+
+export const engine = createRadiantFormEngine({
+	elements: schemaFormRegistrations,
+	derivations: [yearsLeft, insuredSum],
+	actions: [reportQuote],
+});
+
+/** The form, and a line that {@link showQuotes} fills. */
+export function PensionQuote() {
+	return (
+		<>
+			<FormRenderer engine={engine} config={quote} />
+			<output data-quote>Fill in your age and salary.</output>
+		</>
+	);
+}
+
+/** Shows the insured sum the `report_quote` action reads in the line under `root`, until the returned function runs. */
+export function showQuotes(root: ParentNode): () => void {
+	const show = (event: Event) => {
+		const { insured } = (event as CustomEvent<Quote>).detail;
+		const line = root.querySelector('[data-quote]');
+		if (line)
+			line.textContent =
+				insured === undefined ? 'Fill in your age and salary.' : `You could be insured for ${insured}.`;
+	};
+	quotes.addEventListener('quote', show);
+	return () => quotes.removeEventListener('quote', show);
+}
+```
+
+</div>
+</RendererTabs>
+
+## What the tests check
+
+The example's unit test validates the config in both engines and reads the results from a runtime: nothing is computed until the inputs are filled in, the years left follow the age and never go below zero, and the insured sum follows both, through the result of `years-left`. It also runs the `report_quote` action and checks the sum it read, and runs each derivation on its own with `runDerivation` from `@schema-engine/forms/testing`, including text that is not a whole number.
+
+## Take it further
+
+- What a derivation is and how its results are held: [Derived content](/docs/forms/derived-content).
+- Run an action on a form event: [Actions](/docs/forms/actions).

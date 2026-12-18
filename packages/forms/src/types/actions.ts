@@ -1,3 +1,4 @@
+import type { DerivedResult } from '../derivations/types.js';
 import type { FormFetch } from '../lib/form-fetch.js';
 import type { FormActionTrigger } from '../actions/triggers.js';
 import type { ActionRuntimeContext } from '@schema-engine/actions';
@@ -125,6 +126,14 @@ export interface BuilderActionBaseContext {
 		/** Set field value */
 		setValue: (name: string, value: unknown) => void;
 		getValue: (name: string) => unknown;
+		/**
+		 * The result of the derivation `id` for the values the form holds now, or `undefined` when the form lists none by that id.
+		 *
+		 * @remarks
+		 * Read-only: the same answer the runtime's `getDerived` gives. Check `status` before using `value`: a derivation whose inputs are empty is `idle`.
+		 * Optional so a context built by hand (a test of an action) need not set it; the runtime always sets it, so read it as `form.getDerived?.(id)`.
+		 */
+		getDerived?: (id: string) => DerivedResult | undefined;
 		/**
 		 * Validates the whole form, recording and showing its errors, and says how that ended.
 		 *

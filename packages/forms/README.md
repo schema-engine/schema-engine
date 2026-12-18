@@ -71,6 +71,7 @@ A server that receives a native post decodes it with `formDataValues(engine, con
 - [Engine and registrations](https://schema-engine.com/docs/forms/engine): the engine, custom fields, registration error codes and configuration errors.
 - [Validation](https://schema-engine.com/docs/forms/validation) and [custom and async rules](https://schema-engine.com/docs/forms/validation-custom).
 - [Form state](https://schema-engine.com/docs/forms/form-state), [Wizard](https://schema-engine.com/docs/forms/wizard) and [Actions in forms](https://schema-engine.com/docs/forms/actions).
+- [Derived content](https://schema-engine.com/docs/forms/derived-content): compute a value from the fields with a registered derivation, and read the result.
 - [Issue text](https://schema-engine.com/docs/forms/issue-text), [Server errors](https://schema-engine.com/docs/forms/server-errors) and [CSRF](https://schema-engine.com/docs/forms/csrf).
 - [Agent tools](https://schema-engine.com/docs/forms/agent-tool) and [API reference](https://schema-engine.com/docs/forms/api-reference).
 - [For AI agents](https://schema-engine.com/docs/schema-engine/agent-skill): the package ships its part of the agent skill.

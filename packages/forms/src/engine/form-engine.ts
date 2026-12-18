@@ -1,7 +1,8 @@
 import type { CsrfPolicy, FormFetch } from '../lib/form-fetch.js';
 import type { FormIssueFormatter } from '../state-container/types.js';
 import type { AnyRecipeRegistration } from '../types/registration.js';
-import type { ActionRegistry, ElementRegistry, RecipeRegistry } from '../registries/index.js';
+import type { ActionRegistry, DerivationRegistry, ElementRegistry, RecipeRegistry } from '../registries/index.js';
+import { supportOf } from '../derivations/support.js';
 import { ComponentType } from './component-type.js';
 import { logger } from '../lib/logger.js';
 import type { StandardJSONSchemaV1 } from '../lib/standard-json-schema.js';
@@ -53,6 +54,7 @@ export interface EngineRegistries {
 	elements: ElementRegistry;
 	recipes: RecipeRegistry;
 	actions: ActionRegistry;
+	derivations: DerivationRegistry;
 	schemaArtifacts: FormEngineSchemaArtifacts;
 	layout: LayoutTheme;
 	validationRegistry: ValidationRegistry;
@@ -71,7 +73,7 @@ export interface EngineRegistries {
 export interface ValidateFormStrictOption {
 	/**
 	 * Refuse a constraint whose `field` resolves to no field the config declares, as an issue at the constraint's
-	 * `field`, instead of warning once.
+	 * `field`, and an input of a derivation that reads such a field, as an issue at the input, instead of warning once.
 	 *
 	 * @remarks
 	 * Off by default, since a host may render a field the config does not declare (React's `useFormField`) for a
@@ -125,6 +127,13 @@ export class FormEngine<
 	 */
 	readonly actions: ActionRegistry;
 
+	/**
+	 * The registered derivations, read-only, with the read side of {@link FormEngine.elements}.
+	 *
+	 * @remarks The `derivations` of a form are parsed by `validateForm` against it, and the form runtime evaluates them.
+	 */
+	readonly derivations: DerivationRegistry;
+
 	/** The registered validation rules, read-only, which also checks a rule of an element with `check`. */
 	readonly validations: ValidationRegistry;
 
@@ -140,6 +149,7 @@ export class FormEngine<
 			elements: registries.elements,
 			recipes: registries.recipes,
 			actions: registries.actions,
+			derivations: registries.derivations,
 			schemaArtifacts: registries.schemaArtifacts,
 			layout: registries.layout,
 			validationRegistry: registries.validationRegistry,
@@ -156,6 +166,7 @@ export class FormEngine<
 		this.elements = registries.elements;
 		this.recipes = registries.recipes;
 		this.actions = registries.actions;
+		this.derivations = registries.derivations;
 		this.validations = registries.validationRegistry;
 	}
 
@@ -196,6 +207,10 @@ export class FormEngine<
 			actions: {
 				count: this.registries.actions.size,
 				types: [...this.actions.keys()],
+			},
+			derivations: {
+				count: this.registries.derivations.size,
+				types: [...this.derivations.keys()],
 			},
 		};
 	}
@@ -280,6 +295,7 @@ export class FormEngine<
 			defaultWizardRecipe: this.registries.defaultWizardRecipe,
 			elements: this.elements,
 			actions: this.actions,
+			derivations: this.derivations,
 			checkRule: (rule: { $type: string }) => this.validations.check(rule),
 			axes: this.layout.axes,
 			grid: this.layout.grid,
@@ -364,11 +380,13 @@ export class FormEngine<
 	}
 
 	describeViewCatalog(): ViewCatalog {
-		return describeViewCatalogFromRecipes(this.recipes.all(), (r) => this.generateRecipeViewSchema(r));
+		const catalog = describeViewCatalogFromRecipes(this.recipes.all(), (r) => this.generateRecipeViewSchema(r));
+		return supportOf(this.derivations)?.extendCatalog(catalog, this.derivations.all()) ?? catalog;
 	}
 
 	getAuthoringInstructions(): string {
-		return getAuthoringInstructionsFromCatalog(this.describeViewCatalog());
+		const catalog = this.describeViewCatalog();
+		return getAuthoringInstructionsFromCatalog(catalog, supportOf(this.derivations)?.instructions(catalog));
 	}
 
 	/**
@@ -473,7 +491,8 @@ export class FormEngine<
 	 *
 	 * @remarks
 	 * `duplicates` applies to this call only: the engine does not store the setting it was created with, so an
-	 * `extend` without it replaces, whatever `createFormEngine` was given.
+	 * `extend` without it replaces, whatever `createFormEngine` was given. The derivations of this engine are inherited,
+	 * and `derivations` adds to them.
 	 */
 	extend<
 		const TNewElements extends readonly ElementRegistrationConstraint[] = readonly [],
@@ -497,6 +516,7 @@ export class FormEngine<
 			elements: [...this.elements.all(), ...(options?.elements ?? [])],
 			recipes: [...this.recipes.all(), ...(options?.recipes ?? [])],
 			actions: [...this.actions.all(), ...(options?.actions ?? [])],
+			derivations: [...this.derivations.all(), ...(options?.derivations ?? [])],
 			validations: [...this.registries.validations, ...(options?.validations ?? [])],
 			catalog: options?.catalog ?? this.schemaArtifacts.metadataCatalog,
 			layout: this.layout,

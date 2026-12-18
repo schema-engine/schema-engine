@@ -28,11 +28,21 @@ export type { ActionExecutionResult, FormActionConfig, FormActionInput } from '.
 export type { DefaultValuesOf, ValuesOf } from './builder/form-values.js';
 export type {
 	ActionRegistrationConstraint,
+	DerivationRegistrationConstraint,
 	ElementRegistrationConstraint,
 	EngineOutputMaps,
 	RecipeRegistrationConstraint,
 	ValueEntry,
 } from './builder/types.utils.js';
+export { defineDerivation } from './derivations/define-derivation.js';
+export type { DerivedReference, FormDerivationInput } from './derivations/reference.js';
+export type {
+	DerivationIssue,
+	DerivationIssueType,
+	DerivationRegistration,
+	DeriveContext,
+	DerivedResult,
+} from './derivations/types.js';
 export { constraintHolds } from './constraints/constraint-evaluator.js';
 export { createFormEngine } from './engine/create-form-engine.js';
 export type {
@@ -115,7 +125,7 @@ export type {
 	FormValidationResult,
 } from './lib/validate-form/issues.js';
 export { FormValidationError } from './lib/validate-form/validation-error.js';
-export type { ActionRegistry, ElementRegistry, RecipeRegistry } from './registries/index.js';
+export type { ActionRegistry, DerivationRegistry, ElementRegistry, RecipeRegistry } from './registries/index.js';
 export { createFormRuntime, defaultNavigate } from './runtime/create-form-runtime.js';
 export { checkStartValues, collectStartValues } from './runtime/start-values.js';
 export type { DroppedDefault, StartValuesCheck, StartValuesConflict } from './runtime/start-values.js';

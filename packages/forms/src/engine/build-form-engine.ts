@@ -2,8 +2,10 @@ import { globalFetch, withCsrf, type CsrfPolicy, type FormFetch } from '../lib/f
 import type { FormIssueFormatter } from '../state-container/types.js';
 import { assertStandardSchema, createRegistry, RegistryError } from '@schema-engine/registry';
 import type { AnyElementRegistration, AnyRecipeRegistration, AnyActionRegistration } from '../types/registration.js';
+import type { AnyDerivationRegistration } from '../derivations/types.js';
 import type {
 	ActionRegistrationConstraint,
+	DerivationRegistrationConstraint,
 	ElementRegistrationConstraint,
 	RecipeRegistrationConstraint,
 } from '../builder/types.utils.js';
@@ -19,6 +21,8 @@ import { SchemaMetadataCatalog } from './schema-metadata-catalog.js';
 import { ELEMENT_CHILDREN_KEY } from '../lib/element-children.js';
 import { withExportedRules } from '../lib/exported-rules.js';
 import { composeActionEnvelope, withActionEnvelope } from '../lib/exported-action-envelope.js';
+import { derivationSupport, supportOf } from '../derivations/support.js';
+import { DERIVATION_HINT } from '../lib/validate-form/unregistered-derivations.js';
 import {
 	assertAxesNotReserved,
 	createAppearanceSchema,
@@ -314,15 +318,18 @@ function createFormConfigSchema(
 	elementsUnion: z.ZodMiniType,
 	recipes: ExportRegistration[],
 	actions: ExportRegistration[],
+	derivations: ExportRegistration[],
 	layout: LayoutTheme,
 ) {
 	const recipesUnion = createRegistrationSchema(recipes);
 	const actionsUnion = createRegistrationSchema(actions);
+	const derivationsUnion = createRegistrationSchema(derivations);
 
 	return createFormConfigShape({
 		elements: elementsUnion,
 		view: recipes.length > 0 ? recipesUnion : z.never(),
 		actions: actionsUnion,
+		derivations: derivationsUnion,
 		appearance: createAppearanceSchema(layout.appearance),
 	});
 }
@@ -376,6 +383,7 @@ export type FormEngineRegistrationLists = {
 	elements?: readonly ElementRegistrationConstraint[];
 	recipes?: readonly RecipeRegistrationConstraint[];
 	actions?: readonly ActionRegistrationConstraint[];
+	derivations?: readonly DerivationRegistrationConstraint[];
 	validations?: readonly ValidationRegistrationConstraint[];
 	catalog?: SchemaMetadataCatalog;
 	defaultWizardRecipe?: string;
@@ -438,6 +446,12 @@ export function buildFormEngine(lists: FormEngineRegistrationLists) {
 		duplicates,
 	});
 
+	const derivationRegistry = createRegistry(
+		'Derivation',
+		(lists.derivations ?? []) as readonly AnyDerivationRegistration[],
+		{ hint: DERIVATION_HINT, duplicates },
+	);
+
 	for (const element of elementRegistry.all()) {
 		assertDeclaredAxes(`Element '${element.$type}'`, element.appearanceAxes, layout, {
 			kind: 'Element',
@@ -469,12 +483,23 @@ export function buildFormEngine(lists: FormEngineRegistrationLists) {
 	const exportedElements = toExportRegistrations(elementRegistry.all(), ComponentType.Element, layout, ruleSchema);
 	const exportedRecipes = toExportRegistrations(recipeRegistry.all(), ComponentType.Recipe, layout);
 	const exportedActions = toExportRegistrations(actionRegistry.all(), ComponentType.Action, layout);
+	const support = supportOf(derivationRegistry);
+	const plain = derivationRegistry.all().find((registration) => !(derivationSupport in registration));
+	if (plain)
+		throw new Error(`Derivation '${(plain as { $type: string }).$type}' was not made with defineDerivation.`);
+	const exportedDerivations: ExportRegistration[] = derivationRegistry.all().map((registration) => ({
+		$type: registration.$type,
+		schema: registration.schema,
+		exportSchema: support?.exportSchema(registration.schema, registration.$type) ?? registration.schema,
+		metadata: registration.metadata,
+	}));
 
 	const exportSchemas = new Map<string, z.ZodMiniType>();
 	for (const [componentType, exported] of [
 		[ComponentType.Element, exportedElements],
 		[ComponentType.Recipe, exportedRecipes],
 		[ComponentType.Action, exportedActions],
+		[ComponentType.Derivation, exportedDerivations],
 	] as const) {
 		for (const item of exported) {
 			if (item.exportSchema !== item.schema) {
@@ -488,6 +513,7 @@ export function buildFormEngine(lists: FormEngineRegistrationLists) {
 		[ComponentType.Element, exportedElements],
 		[ComponentType.Recipe, exportedRecipes],
 		[ComponentType.Action, exportedActions],
+		[ComponentType.Derivation, exportedDerivations],
 		[ComponentType.Axis, layout.appearance.all()],
 	] as const) {
 		for (const item of registrations) {
@@ -496,7 +522,13 @@ export function buildFormEngine(lists: FormEngineRegistrationLists) {
 	}
 
 	const elementsUnion = createRegistrationSchema(exportedElements);
-	const formConfigSchema = createFormConfigSchema(elementsUnion, exportedRecipes, exportedActions, layout);
+	const formConfigSchema = createFormConfigSchema(
+		elementsUnion,
+		exportedRecipes,
+		exportedActions,
+		exportedDerivations,
+		layout,
+	);
 	const actionExportSchemas = createActionExportSchemaMap(exportedActions);
 	const schemaArtifacts = createFormEngineSchemaArtifacts(
 		metadataCatalog,
@@ -522,6 +554,7 @@ export function buildFormEngine(lists: FormEngineRegistrationLists) {
 		elements: elementRegistry,
 		recipes: recipeRegistry,
 		actions: actionRegistry,
+		derivations: derivationRegistry,
 		schemaArtifacts,
 		layout,
 		validationRegistry,

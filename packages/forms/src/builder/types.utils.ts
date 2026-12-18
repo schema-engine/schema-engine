@@ -3,6 +3,7 @@ import type { ValidationRegistrationConstraint } from '../schemas/validation/typ
 import type { AppearanceAxisList, SlotAppearanceAxes } from '@schema-engine/layout';
 import type { ContainerKind } from '../types/registration.js';
 import type { ChildPath } from '@schema-engine/registry';
+import type { derivationSupport } from '../derivations/support.js';
 
 /** Coerce inferred registration maps into the engine generic constraint. */
 export type AsRegistrationMap<T> = T extends Record<string, unknown> ? T : Record<never, never>;
@@ -162,6 +163,17 @@ export type ActionRegistrationConstraint = {
 	readonly schema: StandardSchemaConstraint;
 	readonly metadata: { readonly name: string };
 	readonly execute: (...args: never[]) => unknown;
+};
+
+/** What `createFormEngine` accepts as a derivation registration: a `defineDerivation` result and no other object. */
+export type DerivationRegistrationConstraint = {
+	readonly $type: string;
+	readonly schema: StandardSchemaConstraint;
+	readonly input: StandardSchemaConstraint;
+	readonly output: StandardSchemaConstraint;
+	readonly metadata: { readonly name: string };
+	readonly derive: (context: never) => unknown;
+	readonly [derivationSupport]: unknown;
 };
 
 export type { ValidationRegistrationConstraint };

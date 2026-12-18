@@ -40,8 +40,8 @@ export type FormValidationMode = 'onSubmit' | 'onChange' | 'onBlur' | 'onTouched
 /** When a field validates once a {@link FormStateContainer.validate} over it has failed. */
 export type FormReValidateMode = 'onSubmit' | 'onChange' | 'onBlur';
 
-/** Who reported an issue. */
-export type FormStateSource = 'server' | 'validation' | 'native';
+/** Who reported an issue: the server, a validation rule, a native control or a derivation's result. */
+export type FormStateSource = 'server' | 'validation' | 'native' | 'derivation';
 
 /**
  * One thing wrong with a path, who said so, and what a translation needs to say it.

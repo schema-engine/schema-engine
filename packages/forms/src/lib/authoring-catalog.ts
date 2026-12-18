@@ -34,7 +34,15 @@ export function describeViewCatalogFromRecipes(
 	};
 }
 
-export function getAuthoringInstructionsFromCatalog(catalog: ViewCatalog): string {
+/**
+ * The instructions an author or an agent reads: the rules and the registered recipes.
+ *
+ * @remarks `extra` is what a part of the engine that is not always there adds, as lines under the rules and as sections after the recipes.
+ */
+export function getAuthoringInstructionsFromCatalog(
+	catalog: ViewCatalog,
+	extra: { readonly rules?: readonly string[]; readonly sections?: readonly string[] } = {},
+): string {
 	const lines = [
 		'# Schema Engine form authoring',
 		'',
@@ -46,6 +54,7 @@ export function getAuthoringInstructionsFromCatalog(catalog: ViewCatalog): strin
 		'- Invalid view.$type or malformed slot config throws at validateForm and render.',
 		'- content is engine-owned and never appears in view JSON.',
 		'- Slot config has no $type; the recipe fixes block identity.',
+		...(extra.rules ?? []).map((rule) => `- ${rule}`),
 		'',
 		'## Registered recipes',
 		'',
@@ -58,5 +67,5 @@ export function getAuthoringInstructionsFromCatalog(catalog: ViewCatalog): strin
 		lines.push('');
 	}
 
-	return lines.join('\n');
+	return [...lines, ...(extra.sections ?? [])].join('\n');
 }

@@ -1,20 +1,15 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import * as z from 'zod/mini';
 import { formatIssuePath } from '@schema-engine/registry';
-import { logger } from '../logger.js';
 import { ConstraintLogicSchema, isComparisonOperator, type ReadonlyConstraint } from '../../schemas/base-field.js';
-import { containerKindOf } from '../container-kind-of.js';
 import { resolveFieldRef } from '../field-ref.js';
-import { valueJsonSchema, valueSchemaOf } from '../value-json-schema.js';
-import { getElementId, getElementName, usesScalarArrayItem, walkNamedElements } from '../field-scope.js';
-import { getElementChildren, withElementChildren } from '../element-children.js';
-import { markNormalizedElementConfig } from '../normalized-form-config.js';
-import type { ElementConfig } from '../../schemas/field-config.js';
-import { isRowIndexSegment } from '../reserved-path-keys.js';
-import { codedIssue, type ConstraintSourceKind, type FormValidationIssue, type Path } from './issues.js';
+import { getElementId, getElementName, walkNamedElements } from '../field-scope.js';
+import { getElementChildren } from '../element-children.js';
+import { codedIssue, type FormValidationIssue, type Path } from './issues.js';
 import type { ValidateFormOptions } from './options.js';
 import { fromSchemaIssues, unknownElementKeyIssues } from './schema-issues.js';
-import type { RetainedElement, RetainedStep } from './parse-elements.js';
+import { warnOnce } from './warn-once.js';
+import { isObject, withoutRowIndexes, type SourceFields, type ValueKind } from './source-fields.js';
 
 const ConstraintListSchema = z.array(ConstraintLogicSchema);
 
@@ -32,53 +27,6 @@ export function constraintSchemaIssues(config: object, path: Path): FormValidati
 	if (result.success) return [];
 	const type = '$type' in config && typeof config.$type === 'string' ? config.$type : '';
 	return fromSchemaIssues(unknownElementKeyIssues(result.error.issues, type), [...path, 'constraints']);
-}
-
-/**
- * What a field's value is, as far as its registration says: a list of values, a list of records (`rows`), text, a
- * boolean, a number or boolean (`scalar`), or one value of those (`one`).
- */
-type ValueKind = ConstraintSourceKind;
-
-const isObject = (value: unknown): value is object => typeof value === 'object' && value !== null;
-
-const SCALAR_TYPES = new Set(['string', 'number', 'integer', 'boolean']);
-
-/**
- * The kind of value an element holds: for a container of rows a list, or `rows` when its rows are records
- * ({@link usesScalarArrayItem}), else what its value schema's JSON Schema says.
- *
- * @remarks
- * `undefined` when the registration does not say: no value schema, one with no JSON Schema or one that cannot be
- * written as one (its converter throws), or a JSON Schema that is none of the three, such as a union with `null`.
- */
-function valueKindOf(
-	element: object,
-	registry: ValidateFormOptions['elements'],
-	schema: StandardSchemaV1 | undefined,
-): ValueKind | undefined {
-	const registration =
-		'$type' in element && typeof element.$type === 'string' ? registry.get(element.$type) : undefined;
-	if (containerKindOf(registration) === 'array') {
-		return usesScalarArrayItem(element, getElementChildren(element)?.filter(isObject) ?? []) ? 'list' : 'rows';
-	}
-	let json: Record<string, unknown> | undefined;
-	try {
-		json = schema && valueJsonSchema(schema, 'input', { target: 'draft-2020-12' });
-	} catch {
-		return undefined;
-	}
-	const types = Array.isArray(json?.enum) ? json.enum.map((item) => typeof item) : [json?.type].flat();
-	if (types.length === 0) return undefined;
-	if (types.every((type) => type === 'array')) {
-		const items = json?.items;
-		return isObject(items) && 'type' in items && items.type === 'object' ? 'rows' : 'list';
-	}
-	if (types.every((type) => type === 'string')) return 'text';
-	if (types.every((type) => type === 'boolean')) return 'boolean';
-	if (types.every((type) => type !== 'string' && SCALAR_TYPES.has(String(type)))) return 'scalar';
-	if (types.every((type) => SCALAR_TYPES.has(String(type)))) return 'one';
-	return undefined;
 }
 
 /** Why `constraint` cannot hold meaningfully on a field of `kind`, and the operators to use instead, or `undefined` when it can. */
@@ -220,26 +168,6 @@ function valueIssues(
 }
 
 /**
- * The warnings already logged, per owner.
- *
- * @remarks A renderer re-validates an inline raw config on every render, so a warning would otherwise repeat.
- */
-const warnedSources = new WeakMap<object, Set<string>>();
-
-/** A value path without its row indexes (`contacts.0.email` is `contacts.email`), as the field walk keys fields. */
-const withoutRowIndexes = (path: string) =>
-	path
-		.split('.')
-		.filter((segment) => !isRowIndexSegment(segment))
-		.join('.');
-
-/** A constraint's source field as the checks read it: the kind of value it holds and its value schema. */
-interface SourceField {
-	readonly kind: ValueKind | undefined;
-	readonly schema: StandardSchemaV1 | undefined;
-}
-
-/**
  * The issues of constraints whose operator does not read the kind of value their source field holds
  * ({@link kindMismatch}), or whose `value` the source field could never hold ({@link valueIssues}).
  *
@@ -257,42 +185,11 @@ interface SourceField {
  * element's path, so they would never apply.
  */
 export function constraintSourceIssues(
-	form: { readonly id: string; readonly steps: readonly RetainedStep[] },
-	{ elements: registry, owner, strict }: Pick<ValidateFormOptions, 'elements' | 'owner' | 'strict'>,
+	form: { readonly id: string },
+	{ steps, fields, documentPaths, sourceOf }: SourceFields,
+	{ owner, strict }: Pick<ValidateFormOptions, 'owner' | 'strict'>,
 ): FormValidationIssue[] {
-	const warned = warnedSources.get(owner) ?? new Set<string>();
-	warnedSources.set(owner, warned);
-	const warn = (message: string) => {
-		const key = `${form.id}\n${message}`;
-		if (warned.has(key)) return;
-		warned.add(key);
-		logger.warn(`Form '${form.id}': ${message}`);
-	};
-	const documentPaths = new Map<object, Path>();
-	const marked = ({ config, path, children }: RetainedElement): object => {
-		const copy = markNormalizedElementConfig(
-			(children.length > 0 ? withElementChildren(config, children.map(marked)) : config) as ElementConfig,
-			containerKindOf(registry.get(config.$type)),
-		);
-		documentPaths.set(copy, path);
-		return copy;
-	};
-	const steps = form.steps.map((step) => ({ ...step, configs: step.elements.map(marked) }));
-
-	const fields = new Map<string, object>();
-	for (const { path, element } of walkNamedElements(steps.flatMap(({ configs }) => configs))) {
-		if (!fields.has(path)) fields.set(path, element);
-	}
-	const sources = new Map<object, SourceField>();
-	const sourceOf = (element: object): SourceField => {
-		let source = sources.get(element);
-		if (!source) {
-			const schema = valueSchemaOf(element, registry);
-			source = { schema, kind: valueKindOf(element, registry, schema) };
-			sources.set(element, source);
-		}
-		return source;
-	};
+	const warn = (message: string) => warnOnce(owner, form.id, message);
 
 	const issues: FormValidationIssue[] = [];
 	const check = (constraints: unknown, fieldPath: string | undefined, carrier: Path, onStep: boolean) => {

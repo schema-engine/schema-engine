@@ -21,3 +21,5 @@ The imperative API is used (`document.modelContext.registerTool(tool, { signal }
 - **Abort.** A call aborted before it writes changes nothing. One aborted while it submits puts back the values and the step the user had, unless the form was already submitted.
 
 The binding hands the runtime over: `useFormRuntime()` in `@schema-engine/forms-react/hooks`, `FormController.watchRuntime` in `@schema-engine/forms-radiant`.
+
+A derivation is not a field, so it has no parameter: the schema lists the fields a person fills in, and a value a derivation computes is read with `runtime.getDerived`, not written. The tool neither reads nor writes one; its result follows from the fields the tool sets.
