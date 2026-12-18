@@ -141,6 +141,53 @@ describe('the action context', () => {
 		expect(seen.find(({ config }) => config.id === 'second')?.dirty).toEqual({ name: true });
 	});
 
+	test('shares one dirty map across the actions of a trigger, and the next trigger of a submission sees what the earlier ones wrote', async () => {
+		const { runtime, seen } = setup(
+			[
+				record('first', ['form_submit_start', 'form_submit', 'form_submit_success']),
+				record('second', ['form_submit_start', 'form_submit', 'form_submit_success']),
+			],
+			{
+				fields: [{ $type: 'input', name: 'status' }],
+				defaults: { status: 'draft' },
+				answer: ({ config, trigger, form }) => {
+					if (config.id !== 'first') return;
+					if (trigger === 'form_submit_start') form.setValue('status', 'prepared');
+					if (trigger === 'form_submit') form.setValue('status', 'draft');
+				},
+			},
+		);
+
+		await runtime.submit();
+
+		const dirtyOf = (id: string, trigger: string) =>
+			seen.find((context) => context.config.id === id && context.trigger === trigger)?.dirty;
+		expect([dirtyOf('first', 'form_submit_start'), dirtyOf('second', 'form_submit_start')]).toEqual([{}, {}]);
+		expect([dirtyOf('first', 'form_submit'), dirtyOf('second', 'form_submit')]).toEqual([
+			{ status: true },
+			{ status: true },
+		]);
+		expect([dirtyOf('first', 'form_submit_success'), dirtyOf('second', 'form_submit_success')]).toEqual([{}, {}]);
+	});
+
+	test('does not inherit a path from Object.prototype: dirty is a plain record, so a field named toString is read as `=== true`', async () => {
+		const { runtime, seen } = setup([record('audit', ['form_change'])], {
+			fields: [
+				{ $type: 'input', name: 'toString' },
+				{ $type: 'input', name: 'name' },
+			],
+			defaults: { name: 'a' },
+		});
+
+		runtime.container.setValue('name', 'b');
+		await vi.waitFor(() => expect(seen).toHaveLength(1));
+
+		const dirty = seen[0]?.dirty;
+		expect(dirty?.['name']).toBe(true);
+		expect(dirty?.['toString'] === true).toBe(false);
+		expect(Object.hasOwn(dirty ?? {}, 'toString')).toBe(false);
+	});
+
 	test('hands actions the fetch of the engine', async () => {
 		const { engine, seen } = setup([record('mount', ['form_mount'])]);
 		await vi.waitFor(() => expect(seen).toHaveLength(1));

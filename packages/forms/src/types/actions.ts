@@ -61,13 +61,15 @@ export interface BuilderActionBaseContext {
 	 * The fields whose value differs from the form's defaults, by dotted path, `true` at each.
 	 *
 	 * @remarks
-	 * The runtime always sets it; a hand-built context may leave it out, and absent means no field is dirty, so read it as `context.dirty?.[path]`.
+	 * The runtime always sets it; a hand-built context may leave it out, and absent means no field is dirty. Read a path as `context.dirty?.[path] === true`:
+	 * the map is a plain record, so a lookup by a path such as `toString` finds the method of `Object.prototype` and not `undefined`.
 	 * It says what differs now, not who wrote the value or when: a value an action wrote with `form.setValue` is dirty like one the user typed,
 	 * a field put back to its default is no longer dirty, and `form.reset` clears every mark. A `form_change` action therefore cannot tell a user's edit
 	 * from an action's by this map alone. An array's own mark means its row count changed, and its rows are compared by index, so appending a row
-	 * does not make the existing rows dirty. The map is the one current at the dispatch: a write the action makes itself shows from the next trigger on.
-	 * On `form_submit_start` and `form_submit`, `formData` holds the values being submitted while `dirty` is the live form state, so a write made by an earlier
-	 * action of the submission is in `dirty` and not in `formData`.
+	 * does not make the existing rows dirty. The map is the one current when the trigger was dispatched, and every action of that trigger shares it, so a write
+	 * an action makes shows to the actions of the next trigger and not to the others of its own. On a submission, `form_submit` sees the writes of `form_submit_start`
+	 * and `form_submit_success` those of `form_submit`. On `form_submit_start` and `form_submit`, `formData` holds the values being submitted while `dirty` is the live
+	 * form state, so a write made by an earlier trigger of the submission is in `dirty` and not in `formData`.
 	 */
 	dirty?: Readonly<Record<string, true>>;
 	/** Form metadata and timing information */

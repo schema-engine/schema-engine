@@ -33,3 +33,21 @@ export const dirtyPathsPlay = whenInteractive(async ({ canvasElement, step }: St
 		await expectDirtyPaths(canvasElement, 'none');
 	});
 });
+
+export const dirtyPathsPairPlay = whenInteractive(async ({ canvasElement, step }: StoryContext) => {
+	await waitFor(() => expect(queryDeep(canvasElement, '[data-testid="second-dirty-form"] rui-form')).toBeTruthy());
+	const first = queryDeep(canvasElement, '[data-testid="first-dirty-form"]') as HTMLElement;
+	const second = queryDeep(canvasElement, '[data-testid="second-dirty-form"]') as HTMLElement;
+
+	await step('Editing one form lists the field in its own readout only', async () => {
+		await playFieldFocusAndType(first, /^name/i, 'Ada Lovelace');
+		await expectDirtyPaths(first, 'name');
+		await expectDirtyPaths(second, 'none');
+	});
+
+	await step('Editing the other form does not change the first readout', async () => {
+		await playFieldFocusAndType(second, /^nickname/i, 'Countess');
+		await expectDirtyPaths(second, 'nickname');
+		await expectDirtyPaths(first, 'name');
+	});
+});

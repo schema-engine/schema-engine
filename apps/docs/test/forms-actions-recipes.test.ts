@@ -23,6 +23,7 @@ interface Sent {
 	url: string;
 	method: string;
 	body: unknown;
+	headers: Headers;
 	signal: AbortSignal | undefined;
 }
 
@@ -38,6 +39,7 @@ function recordFetch(hold: (request: Sent) => boolean = () => false) {
 			url: String(url),
 			method: init.method ?? 'GET',
 			body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined,
+			headers: new Headers(init.headers),
 			signal: init.signal ?? undefined,
 		};
 		sent.push(request);
@@ -186,6 +188,88 @@ describe('forms/actions recipes', () => {
 			runtime.container.reset();
 			await vi.waitFor(() => expect(to('/api/profile/changes')).toHaveLength(4), { timeout: 2000 });
 			expect(bodies()[3]).toEqual({});
+		});
+
+		test('sends the values of its dispatch, so a save that waited behind another does not send what the user did meanwhile', async () => {
+			const sent: unknown[] = [];
+			let release: (() => void) | undefined;
+			vi.stubGlobal(
+				'fetch',
+				vi.fn((_url: string, init: RequestInit = {}) => {
+					sent.push(JSON.parse(typeof init.body === 'string' ? init.body : '{}'));
+					if (sent.length > 1) return Promise.resolve(new Response(null, { status: 200 }));
+					return new Promise<Response>((resolve) => {
+						release = () => resolve(new Response(null, { status: 200 }));
+					});
+				}),
+			);
+			const { runtime } = mountSignup();
+
+			runtime.container.setValue('email', 'first');
+			await vi.waitFor(() => expect(sent).toHaveLength(1), { timeout: 2000 });
+			runtime.container.setValue('email', 'second');
+			await new Promise((resolve) => setTimeout(resolve, 500));
+			runtime.container.setValue('email', undefined);
+			await new Promise((resolve) => setTimeout(resolve, 100));
+			release?.();
+			await vi.waitFor(() => expect(sent).toHaveLength(3), { timeout: 2000 });
+
+			expect(sent).toEqual([{ email: 'first' }, { email: 'second' }, {}]);
+		});
+
+		test('sends a revision that only grows, so the endpoint can tell a request from an older one', async () => {
+			const { to } = recordFetch();
+			const { runtime } = mountSignup();
+			const revisions = () =>
+				to('/api/profile/changes').map((request) => Number(request.headers.get('x-draft-revision')));
+
+			runtime.container.setValue('email', 'ada@example.com');
+			await vi.waitFor(() => expect(to('/api/profile/changes')).toHaveLength(1), { timeout: 2000 });
+			runtime.container.reset();
+			await vi.waitFor(() => expect(to('/api/profile/changes')).toHaveLength(2), { timeout: 2000 });
+
+			const [first, second] = revisions();
+			expect(first).toBeGreaterThan(0);
+			expect(second).toBeGreaterThan(first!);
+		});
+
+		test('an endpoint that compares the revision keeps the newer write when an older one that was aborted arrives late', async () => {
+			const runner = titledRunner(pages, packages, { Request, Response });
+			const { createDraftEndpoint } = runner.load('save-changes-endpoint.ts') as {
+				createDraftEndpoint: () => {
+					read: () => { revision: number; changes: Record<string, unknown> };
+					handle: (request: Request) => Promise<Response>;
+				};
+			};
+			const endpoint = createDraftEndpoint();
+			const delayed: Request[] = [];
+			vi.stubGlobal(
+				'fetch',
+				vi.fn((url: string, init: RequestInit = {}) => {
+					const request = new Request(`http://localhost${url}`, init);
+					if (delayed.length > 0 || !(typeof init.body === 'string' && init.body.includes('first')))
+						return endpoint.handle(request);
+					delayed.push(request);
+					return new Promise<Response>((_resolve, reject) => {
+						init.signal?.addEventListener(
+							'abort',
+							() => reject(new DOMException('Aborted', 'AbortError')),
+							{ once: true },
+						);
+					});
+				}),
+			);
+			const { runtime } = mountSignup();
+
+			runtime.container.setValue('email', 'first');
+			await vi.waitFor(() => expect(delayed).toHaveLength(1), { timeout: 2000 });
+			runtime.container.reset();
+			await vi.waitFor(() => expect(endpoint.read().revision).toBeGreaterThan(0), { timeout: 2000 });
+			const held = endpoint.read();
+			expect(held.changes).toEqual({});
+
+			expect(await endpoint.handle(delayed[0]!)).toMatchObject({ status: 409 });
+			expect(endpoint.read()).toBe(held);
 		});
 
 		test('sends a cleared value as null and the whole list of an array whose rows changed, so no key overlaps another', async () => {
