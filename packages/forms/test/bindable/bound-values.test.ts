@@ -39,6 +39,49 @@ describe('the options a value declaration reads', () => {
 		expect(Object.keys(props ?? {})).toEqual(['options']);
 	});
 
+	test('are the last list the options accepted while a later answer is refused, pending or failed', () => {
+		const twice = [
+			{ value: 1, label: 'One' },
+			{ value: '1', label: 'Text one' },
+		];
+		let current: DerivedResult = { status: 'ready', value: list };
+		const read = () => current;
+		const props = () => boundValueProps(registration, element!, read);
+		expect(props()).toEqual({ options: list });
+		for (const status of ['ready', 'pending', 'error'] as const) {
+			current = { status, value: twice, ...(status === 'error' && { issues: [] }) } as DerivedResult;
+			expect(props()).toEqual({ options: list });
+		}
+		current = { status: 'idle', reason: 'absent' };
+		expect(props()).toEqual({ options: [] });
+		current = { status: 'ready', value: twice };
+		expect(props()).toEqual({ options: [] });
+	});
+
+	test('are not a list from before an answer that has nothing from the derivation', () => {
+		let current: DerivedResult = { status: 'ready', value: list };
+		const read = () => current;
+		boundValueProps(registration, element!, read);
+		current = { status: 'pending', value: undefined };
+		expect(boundValueProps(registration, element!, read)).toEqual({ options: undefined });
+		current = { status: 'ready', value: list };
+		boundValueProps(registration, element!, read);
+		current = { status: 'error', value: undefined, issues: [] };
+		expect(boundValueProps(registration, element!, read)).toEqual({ options: [] });
+	});
+
+	test('are none once a ready answer holds nothing where the reference reads', () => {
+		const member = { ...element!, options: { $from: 'breeds', path: 'list' } } as unknown as Record<
+			string,
+			unknown
+		>;
+		let current: DerivedResult = { status: 'ready', value: { list } };
+		const read = () => current;
+		expect(boundValueProps(registration, member, read)).toEqual({ options: list });
+		current = { status: 'ready', value: { list: undefined } };
+		expect(boundValueProps(registration, member, read)).toEqual({ options: [] });
+	});
+
 	test('are the same object while the results are the same, and none for an element that binds nothing', () => {
 		const ready: DerivedResult = { status: 'ready', value: list };
 		const read = () => ready;

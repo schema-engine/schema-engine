@@ -214,6 +214,8 @@ function propCheck(registration: Bindable, config: Readonly<Record<string, unkno
 interface Destination {
 	readonly prop: unknown;
 	readonly result: DerivedResult;
+	/** Whether the prop is a value of the result, which the key's schema accepted. */
+	readonly accepted?: true;
 }
 
 /** An issue of a bound key: the derivation it reads, the key, and where inside the value the key's schema refused it. */
@@ -256,7 +258,9 @@ function destination(
 	}
 	if (member === undefined) return { prop: fallback, result: { ...result, value: undefined } as DerivedResult };
 	const checked = check(member);
-	if (checked.ok) return { prop: checked.value, result: { ...result, value: checked.value } as DerivedResult };
+	if (checked.ok) {
+		return { prop: checked.value, result: { ...result, value: checked.value } as DerivedResult, accepted: true };
+	}
 	const issues = checked.reason
 		? [boundIssue('outputMismatch', reference.$from, { key, reason: checked.reason })]
 		: checked.paths.map((path) => boundIssue('outputMismatch', reference.$from, { path, key }));
@@ -266,6 +270,8 @@ function destination(
 interface Bound {
 	readonly upstream: readonly (DerivedResult | undefined)[];
 	readonly render: BoundRender;
+	/** The last prop of each key that was a value of its result, while the result has one. */
+	readonly accepted: Readonly<Record<string, unknown>>;
 }
 
 const bound = new WeakMap<object, WeakMap<object, Bound>>();
@@ -275,6 +281,10 @@ const bound = new WeakMap<object, WeakMap<object, Bound>>();
  * its schema makes of the result, and `derived` holding the result each got.
  *
  * @remarks
+ * While a result is `pending` or an `error` and what it holds is not a value the key's schema accepts, the prop is the last
+ * one that was, so a list an answer cannot replace stays the list. It is forgotten when the result is `ready` or `idle`
+ * without one, or holds no value at all.
+ *
  * The same object comes back while no result it reads has changed, which a `useSyncExternalStore` snapshot needs. It is held
  * for each element and each `read`, so the reader must be the same function on each call, as `runtime.getDerived` is, and
  * an element read through another runtime in between does not replace it. A key the document wrote as a literal is left as
@@ -300,14 +310,21 @@ export function bindProps(
 	}
 	const props: Record<string, unknown> = { ...config };
 	const derived: Record<string, DerivedResult> = {};
+	const accepted: Record<string, unknown> = {};
 	references.forEach(([key, reference], index) => {
 		const resolved = destination(registration, config, key, reference, upstream[index]);
-		props[key] = resolved.prop;
+		const { status } = resolved.result;
+		const keeps =
+			(status === 'pending' || status === 'error') &&
+			(upstream[index] as { readonly value?: unknown }).value !== undefined;
+		const last = resolved.accepted ? resolved.prop : keeps ? held?.accepted[key] : undefined;
+		if (last !== undefined) accepted[key] = last;
+		props[key] = last ?? resolved.prop;
 		derived[key] = resolved.result;
 	});
 	const render: BoundRender = { ...props, derived };
 	const byReader = bound.get(config) ?? new WeakMap<object, Bound>();
-	byReader.set(read, { upstream, render });
+	byReader.set(read, { upstream, render, accepted });
 	bound.set(config, byReader);
 	return render;
 }
