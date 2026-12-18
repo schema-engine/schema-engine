@@ -69,3 +69,36 @@ export function renderSliderSsrHtml(): string {
 		renderToString(FormRenderer({ config, engine }), { mode: 'hydrate' }),
 	);
 }
+
+const describedOptions = [
+	{ value: 'email', label: 'Email', description: 'One message a week' },
+	{ value: 'sms', label: 'SMS' },
+];
+
+/** A form with one field of each choice element, each with an option that has a description and one that has none. */
+export const choiceDescriptionSsrConfig = {
+	id: 'choice-description-ssr',
+	steps: [
+		{
+			id: 'main',
+			title: 'Main',
+			elements: ['select', 'combobox', 'radio', 'checkbox-group'].map(($type) => ({
+				$type,
+				id: $type,
+				name: $type,
+				label: $type,
+				options: describedOptions,
+				defaultValue: $type === 'checkbox-group' ? ['email'] : 'email',
+			})),
+		},
+	],
+};
+
+/** The description fixture as a server renders it. */
+export function renderChoiceDescriptionSsrHtml(): string {
+	const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+	const config = engine.validateForm(choiceDescriptionSsrConfig);
+	return withRadiantServerCustomElementRenderBridge(() =>
+		renderToString(FormRenderer({ config, engine }), { mode: 'hydrate' }),
+	);
+}
