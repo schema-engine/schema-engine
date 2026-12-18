@@ -33,7 +33,7 @@ derivations) and holds the answer. See the [guide](https://schema-engine.com/doc
   `error` is read as its last good value, and an `idle` one as `[]`. A waiting check is given up (`overtaken`) by a reset
   or an unmount, and a runtime not mounted gives up a check of a list a derivation has yet to run for. The store also has
   a touched field, or one already showing an error, checked again when its resolved props changed; the container leaves a
-  field that an explicit check is running for to that check, which is overtaken if the list it used was replaced.
+  field a check is running for to that check, which has it checked again if the list it used was replaced.
 - The document checks (references, input names, sources, kinds, paths, cycles) live in
   [`lib/validate-form`](../engine/README.md#form-configuration-validation).
 

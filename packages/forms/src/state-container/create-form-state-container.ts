@@ -416,8 +416,6 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 	const elements = config.steps.flatMap((step) => step.elements);
 	const tracker = createRunTracker();
 	const debounceScope = createDebounceScope();
-	/** The running checks a caller waits for, each with the paths it asked for where they were. */
-	const explicit = new Set<{ readonly ids: State['ids']; readonly planned: readonly string[] }>();
 	const listeners = new Set<() => void>();
 	const fieldListeners = new Set<(event: FormFieldEvent) => void>();
 	const participates = hasParticipationRules(config.steps);
@@ -793,16 +791,13 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 					mode.exact === true,
 				)
 			: undefined;
-		const asked = run && mode.markFailed ? { ids: start.ids, planned } : undefined;
 		if (run) {
-			if (asked) explicit.add(asked);
 			commit({
 				validating: planned.reduce((tree, path) => setSelfAt(tree, path, true, isArrayNow), state.validating),
 			});
 		}
 		const finish = (extra: Partial<State> = {}): void => {
 			if (!run) return;
-			if (asked) explicit.delete(asked);
 			const resolveNow = (anchor: Parameters<typeof resolveAnchor>[0]) => resolveAnchor(anchor, state.ids);
 			let validating = state.validating;
 			for (const path of planned) {
@@ -896,9 +891,8 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 			const before = used.get(path);
 			if (!before) return false;
 			const schema = bound!(before.element, current);
-			if (!(schema instanceof Promise)) return schema !== before.schema;
-			schema.catch(() => undefined);
-			return true;
+			if (schema instanceof Promise) schema.catch(() => undefined);
+			return schema !== before.schema;
 		};
 		const outrun = (path: string, current: string): boolean =>
 			listMoved(path, current) ||
@@ -974,7 +968,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 				: setSelfAt(failed, '', true, isArrayNow);
 		}
 		finish({ validation, validated, failed });
-		if (asked) {
+		if (run) {
 			const moved = decided.flatMap(({ path, current }) =>
 				current !== undefined && listMoved(path, current) ? [current] : [],
 			);
@@ -998,17 +992,14 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 	 * Checks `paths` again, as the form does on its own for a field whose bound options changed.
 	 *
 	 * @remarks
-	 * A path an explicit check is running for is left to that check, which would otherwise be overtaken: it judges by the
-	 * list it waits for, or finds at its end that the list it used was replaced and has it checked then.
+	 * A path a check is running for is left to that check, which would otherwise be overtaken: it judges by the list it
+	 * waits for, or finds at its end that the list it used was replaced and has it checked then.
 	 */
 	function recheck(paths: readonly string[]): Promise<unknown> {
-		const free = paths.filter(
-			(path) =>
-				![...explicit].some(({ ids, planned }) =>
-					planned.some((name) => resolveAnchor(anchorOf(ids, name), state.ids) === path),
-				),
+		return runValidation(
+			paths.filter((path) => !selfAt(state.validating, path)),
+			{ record: true, markFailed: false, reject: true },
 		);
-		return runValidation(free, { record: true, markFailed: false, reject: true });
 	}
 
 	let cachedIndex: { ids: State['ids']; shape: string; index: DependencyIndex } | undefined;

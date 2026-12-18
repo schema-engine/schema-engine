@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import * as z from 'zod/mini';
 import { createFormEngine } from '@/engine/create-form-engine';
 import { createFormRuntime } from '@/runtime';
+import { createFormStateContainer, recheckFields } from '@/state-container/create-form-state-container';
 import { BaseFieldSchema } from '@/schemas/base-field';
 import { FormValidationFailure } from '@/engine/value-validation';
 import { defineInput } from '@/types';
@@ -241,6 +242,48 @@ describe('a list that changes while a check runs', () => {
 		await flush();
 		expect(seen.outcome).toBe('invalid');
 		expect(errorAt('breed')).toEqual(['valueMismatch']);
+	});
+
+	test('does not judge by a list that is being asked for again when the check ends', async () => {
+		const { runtime, container, calls, errorAt } = await startTwo('lab', 'lab');
+		const seen = outcomeOf(container.validate(['breed', 'second']));
+		await flush();
+		container.setValue('animal', 'cat');
+		runtime.getDerived('breeds');
+		await flush();
+		calls[1]!.resolve();
+		await flush();
+		expect(seen.outcome).toBeUndefined();
+		calls[2]!.resolve();
+		await flush();
+		expect(seen.outcome).toBe('invalid');
+		expect(errorAt('breed')).toEqual(['valueMismatch']);
+	});
+
+	test('checks again a field whose list was replaced while a check of the form itself ran', async () => {
+		const engine = createFormEngine({ elements: choiceElements });
+		const text = (name: string) => ({ $type: 'input', id: name, name, label: name });
+		const config = engine.validateForm({
+			id: 'replaced-while-running',
+			steps: [{ id: 'one', title: 'One', elements: [text('first'), text('second')] }],
+		});
+		let first: z.ZodMiniType = z.literal('a');
+		let second: z.ZodMiniType | undefined;
+		const answered = Promise.withResolvers<z.ZodMiniType>();
+		const container = createFormStateContainer({
+			config,
+			registry: engine.validations,
+			defaults: { first: 'a', second: 'b' },
+			bound: (_, path) => (path === 'first' ? first : (second ?? answered.promise)),
+		});
+		const checked = recheckFields(container, ['first', 'second']);
+		await flush();
+		first = z.literal('z');
+		second = z.string();
+		answered.resolve(second);
+		await checked;
+		await flush();
+		expect(container.getSnapshot().errors.first?.all.map(({ type }) => type)).toEqual(['valueMismatch']);
 	});
 
 	test('passes a submission of values whose list arrives for a field the user has been in', async () => {
