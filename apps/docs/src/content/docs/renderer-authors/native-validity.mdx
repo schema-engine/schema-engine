@@ -8,7 +8,7 @@ order: 4
 
 This page is for the author of a renderer, who reads the browser's verdict and hands it to the container. An app gets it from [Forms React](/docs/forms-react/overview) or [Forms Radiant](/docs/forms-radiant/overview) and sees only the issue it becomes.
 
-A browser validates every `input`, `select` and `textarea` against its own attributes and keeps the verdict in `element.validity`. A **native fact** is that verdict, copied into the form state container. It is evidence, never configuration: nobody writes a fact by hand, nothing switches facts on or off, and a host only reads it and forwards it.
+A browser validates every `input`, `select` and `textarea` against its own attributes and keeps the verdict in `element.validity`. A **native fact** is that verdict, copied into the form state container. It is evidence, never configuration: nobody writes a fact by hand and nothing switches facts on or off. A host forwards what it read, and one more thing it can say about a control it cannot read yet, such as a widget whose code is still loading: a fact of its own, reported with `{ held: true }` (see rule 2). The errors of a path list the server's, then each failed rule, then the host's held fact, then the control's.
 
 ```
 what is rendered                 the browser decides                  the host forwards

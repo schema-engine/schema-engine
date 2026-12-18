@@ -68,7 +68,9 @@ export interface FormStateIssue {
  * @remarks
  * The fields of the issue are those of `all[0]`, so the error reads like a single issue, and `all` is
  * never empty. `all` lists, in this order, what the server said, then each rule the value fails in
- * authored order (never the order the checks finished in), then what the platform's own control reports.
+ * authored order (never the order the checks finished in), then what a host holds for a control it cannot read yet
+ * (`reportNative` with `{ held: true }`), then what the platform's own control reports. The held and the control's
+ * facts both have the source `'native'`.
  * The same error object comes back while none of that changes.
  */
 export interface FormStateError extends FormStateIssue {

@@ -848,8 +848,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 			return current === undefined || !Object.is(readAt(state.values, current), readAt(start.values, path));
 		};
 		const factMoved = (path: string, current: string): boolean =>
-			selfAt(start.native, path) !== selfAt(state.native, current) ||
-			selfAt(start.held, path) !== selfAt(state.held, current);
+			selfAt(start.native, path) !== selfAt(state.native, current);
 		const dependencyChanged = (path: string): boolean =>
 			startIndex.referencesOf(path).some((reference) => {
 				const current = now(path);

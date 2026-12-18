@@ -167,7 +167,8 @@ React reads them through `useSyncExternalStore` and Radiant through `FormControl
   (`typeMismatch`, `tooShort`, and so on), and a control made invalid by a script's `setCustomValidity` is a
   `customError` with that text, in both renderers. It is bound to the value it was read for, dropped when
   the value changes, withdrawn with `null`, moved with its row, shown only when validation runs for that path and
-  listed after the rules' own errors.
+  listed after the rules' own errors. A host that cannot read a control yet, because its widget is still loading,
+  reports its own with `{ held: true }`, which a control's `null` does not withdraw, and it is listed before the control's.
 - **Validity.** `snapshot.isValid` is that no error is recorded (it validates nothing and is no reason to disable
   submit), `validate()` records and shows errors, and `checkValidity()` answers for the current values without
   recording any. `submit()` ends `passed` (with `values` and `setServerErrors`), `invalid` or `overtaken`.

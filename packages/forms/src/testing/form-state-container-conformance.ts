@@ -2139,6 +2139,83 @@ const cases: FormStateContainerCase[] = [
 	},
 	{
 		rule: 'native facts',
+		name: "a host's held fact is kept apart from the control's: the control's null does not withdraw it, only the host does, and it shows first",
+		async run(createStore) {
+			const store = createStore(fixture().options);
+			const pending = { type: 'loadPending', params: { tag: 'se-combobox' } };
+			store.reportNative({ name: { type: 'valueMissing' } });
+			store.reportNative({ name: pending }, { held: true });
+			assertEqual(await store.validate(), { outcome: 'invalid' });
+			assertSame(errorsOf(store).name?.type, 'loadPending');
+
+			store.reportNative({ name: null });
+			assertSame(await store.checkValidity(), false);
+			store.reportNative({ name: { type: 'valueMissing' } });
+			store.reportNative({ name: null }, { held: true });
+			assertSame(await store.checkValidity(), false);
+			assertEqual(await store.validate(), { outcome: 'invalid' });
+			assertSame(errorsOf(store).name?.type, 'valueMissing');
+			store.reportNative({ name: null });
+			assertSame(await store.checkValidity(), true);
+		},
+	},
+	{
+		rule: 'native facts',
+		name: "a host's held fact is bound to the value held now, moves with its row, and is cleared by a reset",
+		async run(createStore) {
+			const store = createStore(fixture().options);
+			const pending = { type: 'loadPending' };
+			store.reportNative({ 'contacts.1.label': pending, nickname: pending }, { held: true });
+			store.fieldArray('contacts').swap(1, 2);
+			assertEqual(await store.validate(), { outcome: 'invalid' });
+			assertEqual(Object.keys(errorsOf(store)).toSorted(), ['contacts.2.label', 'nickname']);
+
+			store.setValue('nickname', 'ada2');
+			store.setValue('contacts.2.label', 'work');
+			assertSame(await store.checkValidity(), true);
+
+			store.reportNative({ name: pending }, { held: true });
+			assertSame(await store.checkValidity(), false);
+			store.reset();
+			assertSame(await store.checkValidity(), true);
+		},
+	},
+	{
+		rule: 'native facts',
+		name: 'a write over a whole array takes the facts of the rows it removes with it, a control and a host fact alike, even for a field that held no value',
+		async run(createStore) {
+			const rows = [{ email: 'a@example.com' }, { email: 'b@example.com' }, { email: 'c@example.com' }];
+			for (const options of [undefined, { held: true }]) {
+				const store = createStore(fixture().options);
+				store.reportNative({ 'contacts.2.label': { type: 'valueMissing' } }, options);
+				assertSame(await store.checkValidity(), false);
+				store.setValue('contacts', rows.slice(0, 2));
+				assertSame(await store.checkValidity(), true);
+				store.setValue('contacts', rows);
+				assertSame(await store.checkValidity(), true);
+			}
+		},
+	},
+	{
+		rule: 'native facts',
+		name: 'a fact reported while a check of its path is running keeps that check from passing the path, whichever channel reports it',
+		async run(createStore) {
+			for (const options of [undefined, { held: true }]) {
+				const { options: setup, gate } = fixture();
+				const store = createStore(setup);
+				gate.hold('free');
+				const run = store.validate(['slug']);
+				await waitFor(() => assertSame(gate.pending('free'), 1));
+				store.reportNative({ slug: { type: 'loadPending' } }, options);
+				gate.settle('free', true);
+				assertEqual(await run, { outcome: 'invalid' });
+				assertSame(errorsOf(store).slug?.type, 'loadPending');
+				assertSame(await store.checkValidity(['slug']), false);
+			}
+		},
+	},
+	{
+		rule: 'native facts',
 		name: 'one call reports several controls in one commit, and ignores the rows that do not exist',
 		async run(createStore) {
 			const store = createStore(fixture().options);
