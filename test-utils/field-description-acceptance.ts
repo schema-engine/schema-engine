@@ -102,7 +102,7 @@ type FieldCase = Pick<FieldFocusCase, 'name' | 'element' | 'labelRefocuses'> & {
 	 * `false` for a group whose members are not controls of the group, so that no element says it is invalid.
 	 *
 	 * @remarks The `group` role takes no `aria-invalid` (WAI-ARIA 1.2), and a checkbox group puts it on each checkbox
-	 * because its checkboxes are the group's values. An array's rows are fields of their own, valid while the array is
+	 * because its checkboxes are the group's values, as a code of several slots puts it on each slot. An array's rows are fields of their own, valid while the array is
 	 * not, so marking them would be wrong: the error reaches the group through `aria-describedby`, whose error text
 	 * is a `role="alert"`, and no element is `aria-invalid`.
 	 */
@@ -179,13 +179,13 @@ async function check(mount: MountFocusForm, behaviour: FieldCase, describing: De
 }
 
 /**
- * Whether a control says it is invalid: it carries `aria-invalid="true"`, or it is a `group`, whose role takes no
- * `aria-invalid`, and every checkbox it holds does.
+ * Whether a control says it is invalid: it carries `aria-invalid="true"`, or it is a `group` (a `fieldset` is one),
+ * whose role takes no `aria-invalid`, and every input or checkbox it holds does.
  */
 function saysInvalid(control: Element, invalid: ReadonlySet<Element>): boolean {
 	if (invalid.has(control)) return true;
-	if (control.getAttribute('role') !== 'group') return false;
-	const members = [...control.querySelectorAll('input[type="checkbox"], [role="checkbox"]')];
+	if (control.getAttribute('role') !== 'group' && control.tagName !== 'FIELDSET') return false;
+	const members = [...control.querySelectorAll('input:not([type="hidden"]), [role="checkbox"]')];
 	return members.length > 0 && members.every((member) => invalid.has(member));
 }
 

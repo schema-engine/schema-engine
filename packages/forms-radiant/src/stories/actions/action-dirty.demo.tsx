@@ -95,7 +95,7 @@ export function DirtyPathsDemo({ name = 'dirty-demo' }: { name?: string } = {}) 
 	const formId = `action-dirty-${crypto.randomUUID()}`;
 	return (
 		<div class="se-action-demo" data-testid={name}>
-			<header class="se-action-demo__header">
+			<div class="se-action-demo__header">
 				<RuiHeading size="sm" class="se-action-demo__page-heading">
 					<RuiHeadingTitle as="h2">Dirty paths</RuiHeadingTitle>
 					<RuiHeadingDescription>
@@ -105,7 +105,7 @@ export function DirtyPathsDemo({ name = 'dirty-demo' }: { name?: string } = {}) 
 				<div class="se-action-demo__controls">
 					<ActionDemoControls />
 				</div>
-			</header>
+			</div>
 			<section class="se-action-demo__card">
 				<div class="se-action-demo__form">
 					<FormRenderer

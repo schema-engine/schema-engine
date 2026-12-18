@@ -28,7 +28,8 @@ function sanitizeChar(value: string, allowedCharacters: 'numeric' | 'alphanumeri
  * The field's label names the group (`aria-labelledby` on the fieldset, which a screen reader announces before the
  * slot it enters) and binds the first slot with `for`, so pressing the label focuses the first slot with no script.
  * A fieldset is not labelable, so a `for` on it would do nothing; each slot keeps its own name, `Character 1 of 4`,
- * which wins over the label for the slot itself.
+ * which wins over the label for the slot itself. A group role takes neither `aria-required` nor `aria-invalid`, so
+ * each slot carries both.
  */
 @customElement(INPUT_OTP_TAG, {
 	hostAttributes: { 'data-rui-control': '', 'data-rui-aria-target': '[data-ref="group"]' },
@@ -179,7 +180,7 @@ export class SeInputOtp extends FormAssociatedElement {
 	override render(): JsxRenderable {
 		const { length } = this;
 		const firstHalf = Math.ceil(length / 2);
-		const { id: controlId, ...groupAria } = fieldAria(this.field);
+		const { id: controlId, ...groupAria } = fieldAria(this.field, 'group');
 
 		return (
 			<fieldset class="se-otp" data-ref="group" on:focusout={this.onGroupFocusOut} {...groupAria}>
@@ -194,6 +195,8 @@ export class SeInputOtp extends FormAssociatedElement {
 						class="rui-input se-otp__slot"
 						data-ref="slot"
 						aria-label={`Character ${index + 1} of ${length}`}
+						aria-required={this.field?.required ? 'true' : undefined}
+						aria-invalid={this.field?.invalid ? 'true' : undefined}
 						maxlength={1}
 						inputmode={this.allowedCharacters === 'numeric' ? 'numeric' : 'text'}
 						autocomplete={index === 0 ? 'one-time-code' : 'off'}

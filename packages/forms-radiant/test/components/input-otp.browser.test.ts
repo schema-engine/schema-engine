@@ -41,6 +41,25 @@ test('slots and their group have accessible names', async () => {
 	await expect.element(page.getByRole('group', { name: 'Verification code' })).toBeInTheDocument();
 });
 
+test('a required code says so on each slot, and puts neither aria-required nor aria-invalid on its group', async () => {
+	const { slots } = await mountOtp({ rules: [{ $type: 'required', message: 'Code is required' }] });
+	const group = () => slots()[0]!.closest('fieldset')!;
+	const each = (attribute: string) => slots().map((slot) => slot.getAttribute(attribute));
+
+	await expect.poll(() => each('aria-required')).toEqual(Array(6).fill('true'));
+	expect(group().hasAttribute('aria-required')).toBe(false);
+
+	await userEvent.click(slots()[0]!);
+	slots()[0]!.blur();
+	await expect.poll(() => each('aria-invalid')).toEqual(Array(6).fill('true'));
+	expect(group().hasAttribute('aria-invalid')).toBe(false);
+	expect(group().getAttribute('aria-describedby')).toBeTruthy();
+
+	await userEvent.type(slots()[0]!, '123456');
+	slots()[5]!.blur();
+	await expect.poll(() => each('aria-invalid')).toEqual(Array(6).fill(null));
+});
+
 test('a paste fills the slots from the first one and drops characters the pattern rejects', async () => {
 	const { field, slots, values } = await mountOtp();
 	const data = new DataTransfer();
