@@ -252,6 +252,17 @@ export function derivationIssues(form: DerivationForm, options: DerivationCheckO
 				continue;
 			}
 			const { resolved, path, inRow } = resolveSource(source, fields);
+			if (resolved === '') {
+				issues.push(
+					codedIssue(
+						at,
+						`Input '${name}' of derivation '${item.id}' reads '${source}', which names no field. Name the field to read.`,
+						'forms/derivation-empty-source',
+						{ derivation: item.id, input: name, field: source },
+					),
+				);
+				continue;
+			}
 			if (inRow) {
 				issues.push(
 					codedIssue(

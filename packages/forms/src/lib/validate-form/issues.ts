@@ -107,6 +107,8 @@ export type ConstraintSourceKind = 'rows' | 'list' | 'text' | 'boolean' | 'scala
  *   derivation's `input` member cannot take (`expected`).
  * - `forms/derivation-path`: the `path` of a reference names no member of the `output` of the derivation it reads from.
  * - `forms/derivation-row`: an input reads a field inside an array row, which has no single value to read.
+ * - `forms/derivation-empty-source`: an input is written as `$.` or as nothing, which names no field: an empty path would read
+ *   the whole form, hidden fields included.
  * - `forms/schema-failed`: a schema failed without saying why.
  *
  * A refinement of forms' own schema is a Zod `custom` issue that carries its code as `params.code`; the issue
@@ -166,6 +168,7 @@ export interface FormConfigIssueParams {
 	};
 	'forms/derivation-path': { derivation: string; from: string; path: string };
 	'forms/derivation-row': { derivation: string; input: string; field: string };
+	'forms/derivation-empty-source': { derivation: string; input: string; field: string };
 	'forms/schema-failed': Record<string, never>;
 }
 

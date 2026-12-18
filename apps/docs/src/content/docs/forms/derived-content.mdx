@@ -149,6 +149,7 @@ A browser hides where a redirect leads, so there any redirect is refused, as `or
 | `forms/derivation-input-kind`     | The field an input reads holds a kind of value the input cannot take, such as text for a number                          |
 | `forms/derivation-path`           | The `path` of a `$from` names no member of the answer of that derivation                                                 |
 | `forms/derivation-row`            | An input reads a field inside an array row, which has no single value                                                    |
+| `forms/derivation-empty-source`   | An input is written as `$.`, which names no field: an empty path would read the whole form                               |
 | `registry/duplicate-identity`     | Two derivations of the form have the same `id`                                                                           |
 | `forms/unknown-derivation-source` | With `strict: true`, an input reads a field the form does not declare. Without it, a warning logged once                 |
 

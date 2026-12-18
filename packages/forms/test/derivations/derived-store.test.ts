@@ -52,3 +52,10 @@ describe('a derivation the form lists that cannot be run', () => {
 		expect(warn.mock.calls[0]?.[0]).toContain('reads its own result');
 	});
 });
+
+describe('an input that reads the root of the form', () => {
+	test('is absent, so a derivation never receives the whole form, hidden fields included', () => {
+		const held = store([{ $type: 'years-to-retirement', id: 'years', inputs: { age: '$.' } }]);
+		expect(held.get('years')).toEqual({ status: 'idle', reason: 'absent' });
+	});
+});

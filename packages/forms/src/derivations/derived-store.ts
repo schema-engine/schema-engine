@@ -353,7 +353,8 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 			if (!isDerivedReference(source)) {
 				const path = resolveFieldRef(source);
 				const state = foldFieldParticipation(current.fields, path);
-				inputs[name] = state.hidden || state.disabled ? undefined : getValueAtPath(current.values, path);
+				inputs[name] =
+					path === '' || state.hidden || state.disabled ? undefined : getValueAtPath(current.values, path);
 				continue;
 			}
 			const result = resolve(source.$from, current) ?? ABSENT;
