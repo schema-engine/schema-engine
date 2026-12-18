@@ -9,6 +9,7 @@ import { formDataValues } from '@/lib/form-data-values';
 import { createFormRuntime } from '@/runtime';
 import { BaseFieldSchema } from '@/schemas/base-field';
 import { defineInput } from '@/types';
+import { choiceEngine, choiceForm } from '../bindable/options';
 
 const when = defineInput({
 	$type: 'when',
@@ -293,4 +294,44 @@ test('decoded values fail validateFormValues and the submission schema where the
 	expect(outcome).toEqual(await check(refused));
 	expect(outcome.schema).toBe('refused');
 	expect(Object.keys(outcome.validation).toSorted()).toEqual(['age', 'email', 'terms']);
+});
+
+const boundForm = () =>
+	choiceEngine.validateForm(
+		choiceForm([
+			{ $type: 'select', id: 'size', name: 'size', label: 'Size', options: { $from: 'sizes' } },
+			{ $type: 'checkbox-group', id: 'sizes', name: 'sizes', label: 'Sizes', options: { $from: 'sizes' } },
+			{ $type: 'select', id: 'breed', name: 'breed', label: 'Breed', options: { $from: 'breeds' } },
+		]),
+	);
+
+describe('formDataValues for a field whose options are bound to a derivation', () => {
+	const post = (entries: [string, string][]) => formDataValues(choiceEngine, boundForm(), entries);
+
+	test('reads a number the derivation declares for its options as a number, in one value and in a list', () => {
+		expect(
+			post([
+				['size', '3'],
+				['sizes', '3'],
+				['sizes', '1'],
+			]),
+		).toMatchObject({
+			success: true,
+			values: { size: 3, sizes: [3, 1] },
+		});
+	});
+
+	test('reads text the derivation declares as text, and a source that declares nothing as text', () => {
+		expect(post([['breed', 'lab']])).toMatchObject({ success: true, values: { breed: 'lab' } });
+		expect(formDataValues({ elements: choiceEngine.elements }, boundForm(), [['size', '3']])).toMatchObject({
+			values: { size: '3' },
+		});
+	});
+
+	test('refuses text that is no number where the derivation declares numbers', () => {
+		expect(post([['size', 'big']])).toMatchObject({
+			success: false,
+			issues: { size: [{ type: 'valueMismatch', params: { expected: 'number' } }] },
+		});
+	});
 });

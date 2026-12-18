@@ -1,13 +1,23 @@
 import type { SubmissionSchemaConfig } from '../engine/submission-schema.js';
-import type { ElementRegistry } from '../registries/index.js';
+import type { DerivationRegistry, ElementRegistry } from '../registries/index.js';
 import type { FormValues } from '../runtime/types.js';
 import { buildSubmissionShape, type ObjectShape, type SubmissionShape } from './submission-shape.js';
 import type { JSONSchemaObject } from './standard-json-schema.js';
 import { valueJsonSchema, valueSchemaOf } from './value-json-schema.js';
+import { isDerivedReference } from '../derivations/reference.js';
 
-/** What {@link formDataValues} reads of an engine: its element registrations, whose `value` each field declares. */
+/**
+ * What {@link formDataValues} reads of an engine: its element registrations, whose `value` each field declares, and
+ * the derivations a field's options may be bound to.
+ */
 export interface FormDataValuesSource {
 	readonly elements: ElementRegistry;
+	readonly derivations?: Pick<DerivationRegistry, 'get'>;
+}
+
+/** The derivations a form lists, which a bound `options` is one of. */
+interface FormDataValuesConfig extends SubmissionSchemaConfig {
+	readonly derivations?: readonly { readonly id: string; readonly $type: string }[];
 }
 
 /** What a text sent for a field should have been, when it is not one. */
@@ -97,12 +107,43 @@ function wireOf(json: unknown): Wire {
 	return wires.find((wire) => wire.kind === 'list') ?? ENTRY;
 }
 
+/**
+ * The wire of the option values a derivation answers for a bound `options`, from the JSON Schema of its `output`.
+ *
+ * @remarks
+ * The value schema of a bound field cannot name the list, so it says text or a number, and a number option posts as text.
+ * A derivation whose `output` says what the `value` of its options is (at the `path` of the reference, through the items of
+ * the list) says what the post carries.
+ */
+function boundOptionWire(
+	element: object,
+	source: FormDataValuesSource,
+	config: FormDataValuesConfig,
+): Wire | undefined {
+	const { options } = element as { readonly options?: unknown };
+	if (!isDerivedReference(options) || !source.derivations) return undefined;
+	const entry = config.derivations?.find((derivation) => derivation.id === options.$from);
+	const output = entry && source.derivations.get(entry.$type)?.output;
+	if (!output) return undefined;
+	let json: unknown = valueJsonSchema(output, 'output', { target: 'draft-2020-12' });
+	for (const segment of options.path ? options.path.split('.') : []) {
+		const step = json as { properties?: Record<string, unknown>; items?: unknown } | undefined;
+		json = step?.properties?.[segment] ?? step?.items;
+	}
+	const items = (json as { items?: { properties?: { value?: unknown } } } | undefined)?.items;
+	return items?.properties?.value === undefined ? undefined : wireOf(items.properties.value);
+}
+
 /** The wire of a field, from its registration's value schema; an entry as it was sent when that has no JSON Schema. */
-function wireOfElement(element: object, source: FormDataValuesSource): Wire | undefined {
+function wireOfElement(element: object, source: FormDataValuesSource, config: FormDataValuesConfig): Wire | undefined {
 	const schema = valueSchemaOf(element, source.elements);
 	if (schema === undefined) return undefined;
 	try {
-		return wireOf(valueJsonSchema(schema, 'input', { target: 'draft-2020-12' }));
+		const wire = wireOf(valueJsonSchema(schema, 'input', { target: 'draft-2020-12' }));
+		const option =
+			wire.kind === 'text' || wire.kind === 'list' ? boundOptionWire(element, source, config) : undefined;
+		if (option === undefined) return wire;
+		return wire.kind === 'list' ? { kind: 'list', item: option } : option;
 	} catch {
 		return ENTRY;
 	}
@@ -144,6 +185,10 @@ function decodeOne(wire: Wire, entry: Entry): Decoded {
  * stays `''`, the value an optional field holds when it is empty. A value schema with no JSON Schema of those kinds
  * (a drop zone's files, a custom type) receives its entries as they were sent: one entry, or a list for a list.
  *
+ * A field whose `options` are bound to a derivation has no list to read, so its value is text or a number; the `engine`
+ * and the `config`'s `derivations` say which, when the derivation's `output` declares the `value` of its options (a number
+ * stays a number). Whether the value is one of the options is for the check against the list the derivation answers.
+ *
  * A text that cannot be its field's value (`age=abc`, `newsletter=yes`, a text that is no option, two entries for a
  * field of one value, a file for text) is an issue at that field's path, and the field has no key in `values`. The
  * check stops at the kind of value: whether the value passes the field's rules is for `validateFormValues` and the
@@ -165,7 +210,7 @@ function decodeOne(wire: Wire, entry: Entry): Decoded {
  */
 export function formDataValues(
 	engine: FormDataValuesSource,
-	config: SubmissionSchemaConfig,
+	config: FormDataValuesConfig,
 	formData: FormData | Iterable<readonly [string, Entry]>,
 ): FormDataValuesResult {
 	const entries = new Map<string, Entry[]>();
@@ -179,7 +224,7 @@ export function formDataValues(
 	const shape = buildSubmissionShape(config.steps);
 	const wires = new WeakMap<object, Wire | undefined>();
 	const wireFor = (element: object): Wire | undefined => {
-		if (!wires.has(element)) wires.set(element, wireOfElement(element, engine));
+		if (!wires.has(element)) wires.set(element, wireOfElement(element, engine, config));
 		return wires.get(element);
 	};
 	const issues = new Map<string, FormDataIssue[]>();
