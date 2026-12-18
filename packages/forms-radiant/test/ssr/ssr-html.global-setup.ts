@@ -19,6 +19,7 @@ import { renderBoundHydrationHtml } from './render-bound-props-hydration-html';
 import { renderChoiceSsrHtml, renderSliderSsrHtml } from './render-choice-ssr-html';
 import { renderMultipleChoiceSsrHtml } from './render-multiple-choice-ssr-html';
 import { renderStartValuesSsrHtml, renderTextareaBreaksHtml, typedStartValues } from './render-start-values-ssr-html';
+import { renderControlValuesSsrHtml } from './render-control-values-ssr-html';
 
 declare module 'vitest' {
 	interface ProvidedContext {
@@ -54,6 +55,7 @@ declare module 'vitest' {
 		ssrTypedStartValuesHtml: string;
 		ssrTextareaBreaksHtml: string;
 		ssrSliderHtml: string;
+		ssrControlValuesHtml: string;
 	}
 }
 
@@ -120,4 +122,5 @@ export default function setup(project: TestProject): void {
 	project.provide('ssrTypedStartValuesHtml', renderStartValuesSsrHtml({ values: typedStartValues, rowIds: {} }));
 	project.provide('ssrTextareaBreaksHtml', renderTextareaBreaksHtml());
 	project.provide('ssrSliderHtml', renderSliderSsrHtml());
+	project.provide('ssrControlValuesHtml', renderControlValuesSsrHtml());
 }
