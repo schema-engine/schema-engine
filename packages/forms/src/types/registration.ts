@@ -11,6 +11,7 @@ import type {
 } from '@schema-engine/actions';
 import type { ValidationRegistrationConstraint } from '../schemas/validation/types.js';
 import type { DerivedRule } from '../schemas/validation/utils.js';
+import type { BoundProps } from './bound-props.js';
 import type { AppearanceAxisList, RecipeMetadata, SlotAppearanceAxes } from '@schema-engine/layout';
 
 /**
@@ -25,6 +26,7 @@ import type { AppearanceAxisList, RecipeMetadata, SlotAppearanceAxes } from '@sc
  * @template TValue - Schema of the value the control writes, as {@link ValueDeclaration} returns it
  * @template TKind - The `containerKind` the registration declares, which the form's values type reads
  * @template TChildPaths - The `childPaths` the registration declares: present exactly when it is a container
+ * @template TBindable - The keys of the schema's output that `bindable` lists, which a document may bind to a derivation
  */
 export type InputRegistration<
 	TType extends string = string,
@@ -33,6 +35,7 @@ export type InputRegistration<
 	TValue extends StandardSchemaV1 = StandardSchemaV1,
 	TKind extends ContainerKind | undefined = ContainerKind | undefined,
 	TChildPaths extends ElementChildPaths | undefined = ElementChildPaths | undefined,
+	TBindable extends string = never,
 > = {
 	$type: TType;
 	/** Set by `defineInput`: an input holds a value, or is a container whose value is its children's. See {@link ElementKind}. */
@@ -56,7 +59,13 @@ export type InputRegistration<
 	 */
 	appearanceAxes?: AppearanceAxisList;
 	metadata: ElementMetadata;
-	render: (props: TProps) => unknown;
+	/**
+	 * The keys of `schema` that a document may bind to a derivation result with `{ $from, path? }` instead of a literal.
+	 *
+	 * @remarks See {@link StaticRegistration.bindable}.
+	 */
+	bindable?: readonly TBindable[];
+	render: (props: TProps & BoundProps<TBindable>) => unknown;
 	validations?: readonly ValidationRegistrationConstraint[];
 	/**
 	 * The value this element's control writes, as a schema of its configured instance.
@@ -122,11 +131,14 @@ export type ElementKind = 'input' | 'static';
 
 /**
  * Static element registration - display-only elements without event handlers.
+ *
+ * @template TBindable - The keys of the schema's output that `bindable` lists, which a document may bind to a derivation
  */
 export type StaticRegistration<
 	TType extends string = string,
 	TSchema extends StandardSchemaV1 = StandardSchemaV1,
 	TProps = TSchema extends StandardSchemaV1 ? StandardSchemaV1.InferOutput<TSchema> : unknown,
+	TBindable extends string = never,
 > = {
 	$type: TType;
 	/** Set by `defineStatic`: a static element holds no value. See {@link ElementKind}. */
@@ -141,7 +153,19 @@ export type StaticRegistration<
 	 */
 	appearanceAxes?: AppearanceAxisList;
 	metadata: ElementMetadata;
-	render: (props: TProps) => unknown;
+	/**
+	 * The keys of `schema` that a document may bind to a derivation result with `{ $from, path? }` instead of a literal.
+	 *
+	 * @remarks
+	 * `schema` stays the resolved shape, which is what `render` receives, so any Standard Schema works. The engine widens the
+	 * authored shape at these keys, exports it as `anyOf` in the JSON Schema, and checks the resolved value against the
+	 * key's own schema for each element that binds it. A key must accept an absent value (optional or defaulted), since a
+	 * bound prop is what the schema makes of an absent value until the derivation has a result: building an engine
+	 * throws a `RegistryError` with code `invalid-bindable` for a key a Zod object schema lacks or requires, or `$type`,
+	 * `elements`, `appearance` and `derived`, for every registration, written with `defineStatic` and `defineInput` or by hand. `render` also receives `derived`, the held result of each bound key.
+	 */
+	bindable?: readonly TBindable[];
+	render: (props: TProps & BoundProps<TBindable>) => unknown;
 };
 
 /**
@@ -246,7 +270,17 @@ export type ElementChildPaths = readonly [
  * @remarks Runtime storage erases each registration's schema and render props;
  * factories enforce their relationship before registrations enter this boundary.
  */
-export type AnyElementRegistration = InputRegistration<string, any, any> | StaticRegistration<string, any, any>;
+export type AnyElementRegistration =
+	| InputRegistration<
+			string,
+			any,
+			any,
+			StandardSchemaV1,
+			ContainerKind | undefined,
+			ElementChildPaths | undefined,
+			string
+	  >
+	| StaticRegistration<string, any, any, string>;
 
 /** @remarks Runtime recipe storage accepts heterogeneous schema types checked by the recipe factory. */
 export type AnyRecipeRegistration = RecipeRegistration<string, any>;

@@ -1,4 +1,5 @@
 import type * as z from 'zod/mini';
+import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type {
 	DerivationCheckOptions,
 	DerivationChecks,
@@ -9,8 +10,10 @@ import type { ValidateFormOptions } from '../lib/validate-form/options.js';
 import type { SourceFields } from '../lib/validate-form/source-fields.js';
 import type { ParsedDerivations } from '../lib/validate-form/parse-derivations.js';
 import type { ViewCatalog } from '../recipes/types.js';
+import type { ComposeExport } from '../lib/export-schema.js';
+import type { BoundRender } from './bound-props.js';
 import type { DerivedStore, DerivedStoreOptions } from './derived-store.js';
-import type { AnyDerivationRegistration } from './types.js';
+import type { AnyDerivationRegistration, DerivedResult } from './types.js';
 
 /**
  * The key `defineDerivation` hangs a derivation's {@link DerivationSupport} under.
@@ -35,6 +38,30 @@ export interface DerivationSupport {
 	readonly extendCatalog: (catalog: ViewCatalog, registrations: readonly AnyDerivationRegistration[]) => ViewCatalog;
 	readonly instructions: (catalog: ViewCatalog) => { readonly rules: string[]; readonly sections: string[] };
 	readonly exportSchema: (schema: unknown, type: string) => z.ZodMiniType;
+	/**
+	 * The registration the engine keeps for an element that lists `bindable` keys: its `value` and `derivedRules` read the element
+	 * without the keys that hold a reference.
+	 */
+	readonly prepareElement: <TRegistration extends object>(registration: TRegistration) => TRegistration;
+	/** Widens the `validate` of an element's schema so each `bindable` key may hold a reference. */
+	readonly widenValidate: (
+		keys: readonly string[],
+		validate: StandardSchemaV1['~standard']['validate'],
+	) => StandardSchemaV1['~standard']['validate'];
+	/** Widens the schema the JSON Schema export lists an element by, so each `bindable` key is `anyOf` its schema and a reference. */
+	readonly widenExport: (keys: readonly string[], schema: z.ZodMiniType) => z.ZodMiniType;
+	/** Composes the JSON Schema a non-Zod library wrote for an element, so each `bindable` key is `anyOf` what it wrote and a reference. */
+	readonly widenJson: (type: string, keys: readonly string[]) => ComposeExport;
+	/** The props an element renders with, and the result each bound key got. */
+	readonly bindProps: (
+		registration: {
+			readonly $type: string;
+			readonly schema: StandardSchemaV1;
+			readonly bindable?: readonly string[];
+		},
+		config: Readonly<Record<string, unknown>>,
+		read: (id: string) => DerivedResult | undefined,
+	) => BoundRender;
 }
 
 /** What a registration made by `defineDerivation` carries. */

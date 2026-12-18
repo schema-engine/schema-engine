@@ -12,7 +12,7 @@ export { FormPathError } from './path-error.js';
 export type { FormPathRefusalReason } from './path-error.js';
 export type { FieldArrayCommands, FieldArrayValue } from './field-array.js';
 export { issueText } from './issue-text.js';
-export { selectFieldState, selectValue } from './selectors.js';
+export { selectFieldState, selectFieldTakesPart, selectValue } from './selectors.js';
 export type { FormFieldState } from './selectors.js';
 export { FORM_ROOT } from './types.js';
 export type {

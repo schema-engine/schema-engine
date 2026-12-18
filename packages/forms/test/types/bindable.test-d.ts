@@ -1,0 +1,101 @@
+import { describe, expectTypeOf, test } from 'vitest';
+import * as z from 'zod/mini';
+import { createFormEngine } from '@/engine/create-form-engine';
+import { BaseStaticSchema } from '@/schemas/base-field';
+import { defineInput, defineStatic, type StaticRegistration } from '@/types';
+import type { DerivedResult } from '@/derivations/types';
+import { chart, figure } from '../bindable/elements';
+import { documentElements } from '../derivations/document-engine';
+
+const engine = createFormEngine({ elements: [...documentElements, chart, figure] });
+const form = <T>(elements: T) => ({ id: 'f', steps: [{ id: 's', title: 'S', elements }] });
+
+describe('the authored shape of a form with bound elements', () => {
+	test('a reference is accepted where a bindable key takes a literal, and a literal still is', () => {
+		const config = engine.defineForm(
+			form([
+				{ $type: 'chart', data: { $from: 'projection', path: 'series' } },
+				{ $type: 'chart', data: [{ year: 1, capital: 2 }] },
+				{ $type: 'figure', label: 'Sum', value: { $from: 'insured-sum' } },
+				{ $type: 'figure', label: 'Sum', value: 3 },
+			]),
+		);
+		type Element = (typeof config)['steps'][number]['elements'][number];
+		expectTypeOf<Extract<Element, { $type: 'figure' }>['value']>().toEqualTypeOf<
+			number | { readonly $from: string; readonly path?: string } | undefined
+		>();
+	});
+
+	test('a reference at a key that is not bindable is a type error', () => {
+		// @ts-expect-error `emptyText` is not listed in bindable
+		engine.defineForm(form([{ $type: 'chart', emptyText: { $from: 'projection' } }]));
+		// @ts-expect-error `label` is not listed in bindable
+		engine.defineForm(form([{ $type: 'figure', label: { $from: 'projection' } }]));
+	});
+});
+
+describe('a registration that lists no bindable key', () => {
+	const schema = z.extend(BaseStaticSchema, { $type: z.literal('test'), text: z.optional(z.string()) });
+
+	test('keeps the render signature it always had, with no derived', () => {
+		type Registration = StaticRegistration<'test', typeof schema>;
+		expectTypeOf<Parameters<Registration['render']>[0]>().not.toHaveProperty('derived');
+		const registration = {} as Registration;
+		registration.render({ $type: 'test', text: 'x' });
+	});
+
+	test('is authored as before', () => {
+		const note = defineStatic({
+			$type: 'test',
+			metadata: { name: 'Note', category: 'content' },
+			schema,
+			render: () => null,
+		});
+		const own = createFormEngine({ elements: [note] });
+		// @ts-expect-error nothing is bindable here
+		own.defineForm(form([{ $type: 'test', text: { $from: 'x' } }]));
+	});
+});
+
+describe('a key an element lists as bindable', () => {
+	test('is refused at compile time when the schema requires it', () => {
+		defineStatic({
+			$type: 'required',
+			metadata: { name: 'Required', category: 'content' },
+			schema: z.extend(BaseStaticSchema, { $type: z.literal('required'), text: z.string() }),
+			// @ts-expect-error `text` is required
+			bindable: ['text'],
+			render: () => null,
+		});
+		defineInput({
+			$type: 'required-input',
+			metadata: { name: 'Required input', category: 'input' },
+			schema: z.extend(BaseStaticSchema, {
+				$type: z.literal('required-input'),
+				name: z.string(),
+				text: z.string(),
+			}),
+			value: () => z.string(),
+			// @ts-expect-error `text` is required
+			bindable: ['text'],
+			render: () => null,
+		});
+	});
+
+	test('is refused when it is the key derived, which holds the held results', () => {
+		defineStatic({
+			$type: 'clash',
+			metadata: { name: 'Clash', category: 'content' },
+			schema: z.extend(BaseStaticSchema, { $type: z.literal('clash'), derived: z.optional(z.string()) }),
+			// @ts-expect-error `derived` is the key of the held results
+			bindable: ['derived'],
+			render: () => null,
+		});
+	});
+
+	test('may be defaulted or optional', () => {
+		expectTypeOf<Parameters<typeof figure.render>[0]['derived']>().toEqualTypeOf<{
+			readonly value?: DerivedResult;
+		}>();
+	});
+});

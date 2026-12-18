@@ -77,11 +77,11 @@ export interface BundleReport {
 
 /**
  * The modules that only the code a `defineDerivation` result carries holds: the authoring catalog and instructions, the
- * store, the evaluator, the parser, the checks, the export schema and the `fetch` of a derivation with its origin policy.
+ * store, the evaluator, the binding of an element's props, the parser, the checks, the export schema and the `fetch` of a derivation with its origin policy.
  * A bundle that has bytes from any of them has derivation code.
  */
 const DERIVATION_MODULES =
-	/[\\/]packages[\\/]forms[\\/](src[\\/](?:derivations[\\/](?:define-derivation|derivation-cache|derived-store|engine-support|evaluate|origin-fetch|same-content)|lib[\\/](?:validate-form[\\/](?:derivation-checks|derivation-graph|derivation-schema|parse-derivations)|exported-derivation-envelope))\.ts)$/;
+	/[\\/]packages[\\/]forms[\\/](src[\\/](?:derivations[\\/](?:bound-props|bound-readers|define-derivation|derivation-cache|derived-store|engine-support|evaluate|origin-fetch|same-content)|lib[\\/](?:validate-form[\\/](?:derivation-checks|derivation-graph|derivation-schema|parse-derivations)|exported-derivation-envelope))\.ts)$/;
 
 /**
  * Text that only the code a `defineDerivation` result carries holds, one string for each module of it, for a bundle that

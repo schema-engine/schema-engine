@@ -97,7 +97,8 @@ export type ConstraintSourceKind = 'rows' | 'list' | 'text' | 'boolean' | 'scala
  * - `forms/derivation-cycle`: the inputs of derivations lead back to one of them, directly, through another derivation, through
  *   a field's `defaultValue` that reads a derivation, or through the constraints that decide whether a field takes part. `cycle`
  *   lists the nodes in order, each a `{ derivation }` id or a `{ field }` path. The issue is at the input that closes it.
- * - `forms/unknown-derivation`: a `$from` names no derivation of the form. `id` is the name it gave.
+ * - `forms/unknown-derivation`: a `$from` names no derivation of the form, in an input or in a bound prop of an element. `id` is the
+ *   name it gave.
  * - `forms/derivation-inputs`: `inputs` misses a name the derivation's `input` declares (`reason: 'missing'`, issue at
  *   `inputs`) or names one it does not (`'extra'`, issue at that name). `declared` lists the names it declares. Skipped when
  *   the `input` schema has no JSON Schema.
@@ -105,7 +106,12 @@ export type ConstraintSourceKind = 'rows' | 'list' | 'text' | 'boolean' | 'scala
  *   `forms/unresolved-constraint-source` does for a constraint; without `strict` it is a warning.
  * - `forms/derivation-input-kind`: the field an input reads holds a kind of value (`fieldTypes`, JSON Schema types) that the
  *   derivation's `input` member cannot take (`expected`).
- * - `forms/derivation-path`: the `path` of a reference names no member of the `output` of the derivation it reads from.
+ * - `forms/derivation-path`: the `path` of a reference names no member of the `output` of the derivation it reads from. `derivation`
+ *   is the derivation whose input reads it, and `key` is the bound key of an element when a bound prop reads it instead.
+ * - `forms/bound-without-key`: an element binds a key to a derivation (`key`) and has no `id` (a `name` does not stand in for
+ *   it, and an empty `id` is none), so a renderer could not find it again to render it with the result. `type` is the element's `$type`.
+ * - `forms/unread-derivation`: under `strict`, a derivation that no other derivation and no bound element reads; `getDerived`, an
+ *   action and the debugger read a result too, so without `strict` it is a warning logged once. `derivation` is its id.
  * - `forms/derivation-row`: an input reads a field inside an array row, which has no single value to read.
  * - `forms/derivation-empty-source`: an input is written as `$.` or as nothing, which names no field: an empty path would read
  *   the whole form, hidden fields included.
@@ -166,7 +172,10 @@ export interface FormConfigIssueParams {
 		fieldTypes: string[];
 		expected: string[];
 	};
-	'forms/derivation-path': { derivation: string; from: string; path: string };
+	'forms/derivation-path':
+		{ derivation: string; from: string; path: string } | { key: string; from: string; path: string };
+	'forms/unread-derivation': { derivation: string };
+	'forms/bound-without-key': { type: string; key: string };
 	'forms/derivation-row': { derivation: string; input: string; field: string };
 	'forms/derivation-empty-source': { derivation: string; input: string; field: string };
 	'forms/schema-failed': Record<string, never>;

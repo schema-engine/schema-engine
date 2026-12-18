@@ -21,4 +21,6 @@ export const RENDERER_DATA_ATTRIBUTES = [
 	'control-root',
 	'control',
 	'server-error',
+	'bound-id',
+	'bound-overlay',
 ] as const;

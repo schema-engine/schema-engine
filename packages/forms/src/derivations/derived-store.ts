@@ -1,10 +1,11 @@
 import { debounceDelay, type Debounce } from '@schema-engine/actions';
 import { foldFieldParticipation, type Participation } from '../engine/value-validation.js';
+import type { DerivationRegistry, ElementRegistry } from '../registries/index.js';
+import { boundIdsOf, boundReaderPaths } from './bound-readers.js';
 import type { FormFetch } from '../lib/form-fetch.js';
 import { resolveFieldRef } from '../lib/field-ref.js';
 import { logger, loggableError } from '../lib/logger.js';
 import { getValueAtPath } from '../lib/path-values.js';
-import type { DerivationRegistry } from '../registries/index.js';
 import { ABSENT, answerDerivation, derivationIssue, isAbsent, prepareInputs } from './evaluate.js';
 import { createDerivationCache, inputsKey } from './derivation-cache.js';
 import { derivationFetch } from './origin-fetch.js';
@@ -24,6 +25,15 @@ export interface DerivedStoreOptions {
 	/** The `derivations` of the normalized form. */
 	readonly derivations: readonly FormDerivationInput[] | undefined;
 	readonly registry: Pick<DerivationRegistry, 'get'>;
+	/**
+	 * The steps and the elements' registrations, which say which elements bind a prop to a derivation.
+	 *
+	 * @remarks An element that is hidden no longer reads what it binds, so a derivation that only such elements read stops running: see {@link DerivedStore.invalidate}.
+	 */
+	readonly elements?: {
+		readonly steps: readonly { readonly elements: readonly object[] }[];
+		readonly registry: Pick<ElementRegistry, 'get'>;
+	};
 	readonly fetch: FormFetch;
 	/** What each derivation's `schema` parsed its entry's own keys into, by id, where the form was normalized; an entry not in it gives its own keys. */
 	readonly configs?: ReadonlyMap<string, unknown>;
@@ -63,6 +73,10 @@ export interface DerivedStore {
 	 * @remarks
 	 * It starts nothing and computes no derivation nobody was running: only a run in flight or waiting is compared with the
 	 * inputs it would have now. What only a read decides is left to the next `get`.
+	 *
+	 * A run is also aborted when the form knows who reads its derivation and none of them takes part: the elements that bind a
+	 * prop to it are all hidden (or in a skipped step), and so are the derivations that read it through them. A derivation
+	 * nobody in the form reads, which an action or the debugger may, is never aborted this way.
 	 */
 	invalidate(): void;
 }
@@ -215,6 +229,41 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 
 	const withLastValue = (id: string, result: DerivedResult): DerivedResult =>
 		result.status === 'error' || result.status === 'pending' ? { ...result, value: lastValues.get(id) } : result;
+
+	const bound = options.elements ? boundIdsOf(options.elements.steps, options.elements.registry) : undefined;
+	const dependents = new Map<string, string[]>();
+	for (const entry of entries.values()) {
+		for (const source of Object.values(entry.inputs)) {
+			if (isDerivedReference(source))
+				dependents.set(source.$from, [...(dependents.get(source.$from) ?? []), entry.id]);
+		}
+	}
+
+	/**
+	 * Whether a bound element that takes part, or a derivation that is wanted, reads `id`. A derivation nothing in the form
+	 * reads is wanted, since the form cannot tell who asks for it.
+	 *
+	 * @remarks The paths the elements read at are the ones the form's values have now, so a row that was removed reads nothing.
+	 */
+	const isWanted = (
+		id: string,
+		fields: DerivedStoreSource['participation']['fields'],
+		livePaths: () => ReadonlyMap<string, readonly string[]>,
+		visited = new Set<string>(),
+	): boolean => {
+		if (visited.has(id)) return false;
+		visited.add(id);
+		const reading = dependents.get(id) ?? [];
+		if (!bound?.has(id) && reading.length === 0) return true;
+		return (
+			(bound?.has(id) === true &&
+				(livePaths()
+					.get(id)
+					?.some((path) => !foldFieldParticipation(fields, path).hidden) ??
+					false)) ||
+			reading.some((reader) => isWanted(reader, fields, livePaths, visited))
+		);
+	};
 
 	const lanes = new Map<string, Lane>();
 	const cache = createDerivationCache();
@@ -560,10 +609,21 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		sync,
 		invalidate() {
 			sync();
+			const { values, participation } = options.read();
+			const { fields } = participation;
+			let live: ReadonlyMap<string, readonly string[]> | undefined;
+			const livePaths = () =>
+				(live ??= options.elements
+					? boundReaderPaths(
+							options.elements.steps,
+							values as Record<string, unknown>,
+							options.elements.registry,
+						)
+					: new Map());
 			for (const [id, lane] of lanes) {
 				const running = lane.running?.controller.signal.aborted ? undefined : lane.running;
 				if (!lane.wanted && !running) continue;
-				const now = inputsNow(id);
+				const now = isWanted(id, fields, livePaths) ? inputsNow(id) : undefined;
 				if (now === undefined) {
 					release(id);
 				} else if (running && !sameContent(now, running.inputs)) {

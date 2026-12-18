@@ -12,6 +12,7 @@ import type {
 import type { NormalizedElementConfig } from '../lib/normalized-form-config.js';
 import type { ValidationRegistrationConstraint } from '../schemas/validation/types.js';
 import type { AppearanceAxisList } from '@schema-engine/layout';
+import type { BindableKey, BoundProps } from './bound-props.js';
 
 type InferOutput<TSchema> = TSchema extends StandardSchemaV1 ? StandardSchemaV1.InferOutput<TSchema> : never;
 
@@ -30,12 +31,19 @@ export type ElementRenderProps<TSchema extends StandardSchemaV1, THandlers = unk
 	instanceId?: string;
 } & THandlers;
 
-export type DefineElementRegistration<TType extends string, TSchema extends StandardSchemaV1, TProps> = {
+export type DefineElementRegistration<
+	TType extends string,
+	TSchema extends StandardSchemaV1,
+	TProps,
+	TBindable extends string = never,
+> = {
 	$type: TType;
 	schema: TSchema;
 	metadata: ElementMetadata;
 	appearanceAxes?: AppearanceAxisList;
-	render: (props: TProps) => unknown;
+	/** The keys a document may bind to a derivation result: see {@link StaticRegistration.bindable}. */
+	bindable?: readonly TBindable[];
+	render: (props: TProps & BoundProps<TBindable>) => unknown;
 };
 
 /** The declarations of a container: where its children are, and how they make its value. It declares no `value`. */
@@ -119,7 +127,8 @@ type DefineInputRegistration<
 	TValue extends StandardSchemaV1,
 	TKind extends ContainerKind | undefined,
 	TChildPaths extends ElementChildPaths | undefined,
-> = DefineElementRegistration<TType, TSchema, TProps> & {
+	TBindable extends string,
+> = DefineElementRegistration<TType, TSchema, TProps, TBindable> & {
 	validations?: readonly ValidationRegistrationConstraint[];
 	derivedRules?: DerivedRules<WithNormalizedChildren<InferOutput<TSchema>>>;
 } & InputValueDeclaration<TType, TSchema, TValue, TKind, TChildPaths>;
@@ -128,13 +137,17 @@ type DefineInputRegistration<
  * The argument of `defineStatic`: a display-only element holds no children, so a schema that declares `elements` is the
  * migration error, the required `elementsWithoutChildPaths`. A container is made with `defineInput`.
  */
-type DefineElementArg<TType extends string, TSchema extends StandardSchemaV1, TProps> =
-	WithNormalizedChildren<InferOutput<TSchema>> extends TProps
-		? DefineElementRegistration<TType, TSchema, TProps> &
-				(DeclaresChildren<InferOutput<TSchema>> extends true
-					? { readonly elementsWithoutChildPaths: TType }
-					: unknown)
-		: never;
+type DefineElementArg<
+	TType extends string,
+	TSchema extends StandardSchemaV1,
+	TProps,
+	TBindable extends string,
+> = WithNormalizedChildren<InferOutput<TSchema>> & BoundProps<TBindable> extends TProps
+	? DefineElementRegistration<TType, TSchema, TProps, TBindable> &
+			(DeclaresChildren<InferOutput<TSchema>> extends true
+				? { readonly elementsWithoutChildPaths: TType }
+				: unknown)
+	: never;
 
 /**
  * The registry's check of the child paths a registration declares, for an input: a path the schema does not declare is
@@ -153,10 +166,10 @@ type DefineInputArg<
 	TValue extends StandardSchemaV1,
 	TKind extends ContainerKind | undefined,
 	TChildPaths extends ElementChildPaths | undefined,
-> =
-	WithNormalizedChildren<InferOutput<TSchema>> extends TProps
-		? DefineInputRegistration<TType, TSchema, TProps, TValue, TKind, TChildPaths>
-		: never;
+	TBindable extends string,
+> = WithNormalizedChildren<InferOutput<TSchema>> & BoundProps<TBindable> extends TProps
+	? DefineInputRegistration<TType, TSchema, TProps, TValue, TKind, TChildPaths, TBindable>
+	: never;
 
 /**
  * Register an input element while preserving schema input/output inference.
@@ -170,6 +183,11 @@ type DefineInputArg<
  * `childPaths: [{ keys: ['elements'], list: true }]` instead (see {@link ElementChildPaths}).
  *
  * It sets the registration's `kind` to `'input'`, which is what the engine reads to require `value`, not the metadata category.
+ *
+ * `bindable` lists the keys of the schema's output that a document may bind to a derivation result (see
+ * {@link StaticRegistration.bindable}); `render` then also receives `derived`.
+ *
+ * The keys are checked when an engine is built (see {@link StaticRegistration.bindable}), so a registration written by hand is checked as well.
  */
 export function defineInput<
 	const TType extends string,
@@ -178,17 +196,19 @@ export function defineInput<
 	TValue extends StandardSchemaV1 = never,
 	const TKind extends ContainerKind | undefined = undefined,
 	const TChildPaths extends ElementChildPaths | undefined = undefined,
+	const TBindable extends BindableKey<TSchema> = never,
 >(
-	registration: DefineInputArg<TType, TSchema, TProps, TValue, TKind, TChildPaths> &
+	registration: DefineInputArg<TType, TSchema, TProps, TValue, TKind, TChildPaths, TBindable> &
 		CheckedChildPaths<TType, TSchema, TChildPaths>,
-): InputRegistration<TType, TSchema, TProps, TValue, TKind, TChildPaths> {
+): InputRegistration<TType, TSchema, TProps, TValue, TKind, TChildPaths, TBindable> {
 	return { ...registration, kind: 'input' } as unknown as InputRegistration<
 		TType,
 		TSchema,
 		TProps,
 		TValue,
 		TKind,
-		TChildPaths
+		TChildPaths,
+		TBindable
 	>;
 }
 
@@ -196,11 +216,19 @@ export function defineInput<
  * Register a display-only element while preserving schema input/output inference.
  *
  * It sets the registration's `kind` to `'static'`, so the engine asks it for no `value`, whatever its metadata category.
+ *
+ * `bindable` lists the keys of the schema's output that a document may bind to a derivation result (see
+ * {@link StaticRegistration.bindable}); `render` then also receives `derived`.
+ *
+ * The keys are checked when an engine is built (see {@link StaticRegistration.bindable}), so a registration written by hand is checked as well.
  */
 export function defineStatic<
 	const TType extends string,
 	TSchema extends StandardSchemaV1,
 	TProps = WithNormalizedChildren<InferOutput<TSchema>>,
->(registration: DefineElementArg<TType, TSchema, TProps>): StaticRegistration<TType, TSchema, TProps> {
-	return { ...registration, kind: 'static' } as StaticRegistration<TType, TSchema, TProps>;
+	const TBindable extends BindableKey<TSchema> = never,
+>(
+	registration: DefineElementArg<TType, TSchema, TProps, TBindable>,
+): StaticRegistration<TType, TSchema, TProps, TBindable> {
+	return { ...registration, kind: 'static' } as StaticRegistration<TType, TSchema, TProps, TBindable>;
 }

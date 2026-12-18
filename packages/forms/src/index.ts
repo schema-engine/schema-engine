@@ -35,6 +35,8 @@ export type {
 	ValueEntry,
 } from './builder/types.utils.js';
 export { defineDerivation } from './derivations/define-derivation.js';
+export { resolveBoundProps } from './lib/bound-props.js';
+export type { BoundProps } from './types/bound-props.js';
 export type { DerivedReference, FormDerivationInput } from './derivations/reference.js';
 export type {
 	DerivationAnswer,

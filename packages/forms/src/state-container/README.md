@@ -245,7 +245,7 @@ values` is `true`). No key can reach the prototype, since every path segment tha
 ## Entry point
 
 `@schema-engine/forms/state-container` (`src/state-container/index.ts`) exports the contract types, the factory,
-`selectFieldState`, `selectValue`, `toFieldArrayValue`, `toHydration`, `issueText`, `FORM_ROOT`, `FormPathError` and
+`selectFieldState`, `selectFieldTakesPart`, `selectValue`, `toFieldArrayValue`, `toHydration`, `issueText`, `FORM_ROOT`, `FormPathError` and
 `FormIssueFormatter`; `FormValidationFailure` comes from `@schema-engine/forms`. The conformance suite is not part of it: it has its own entry, `@schema-engine/forms/testing`.
 
 `createFormStateContainer({ config, registry, defaults?, snapshot? })` is the whole option list: the elements, the
@@ -275,7 +275,7 @@ defaults with new row ids. Without `snapshot` the container starts from `default
 `validate`, `checkValidity`, `submit` and `fieldArray`. No member depends on how it is called.
 
 Reads are pure selectors over the snapshot, memoized per snapshot and path, so they are safe as selectors
-for `useSyncExternalStore` or an external store source: `selectFieldState` and `selectValue`
+for `useSyncExternalStore` or an external store source: `selectFieldState`, `selectFieldTakesPart` and `selectValue`
 in [selectors.ts](./selectors.ts), and `toFieldArrayValue(rowIds, commands)` in
 [field-array.ts](./field-array.ts), which builds the React Hook Form style `FieldArrayValue` both bindings
 hand to their widgets, memoized by the commands and the row ids. `fieldArray(path)` returns the same commands

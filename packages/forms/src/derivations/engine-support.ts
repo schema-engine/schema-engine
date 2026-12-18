@@ -1,3 +1,4 @@
+import { bindProps, prepareElement, widenExport, widenJson, widenValidate } from './bound-props.js';
 import { createDerivedStore } from './derived-store.js';
 import { normalizeOrigins } from './origin-fetch.js';
 import { derivationIssues, derivationSourceIssues } from '../lib/validate-form/derivation-checks.js';
@@ -50,4 +51,9 @@ export const engineSupport: DerivationSupport = {
 		],
 	}),
 	exportSchema: exportedDerivationSchema,
+	prepareElement,
+	widenValidate,
+	widenExport,
+	widenJson,
+	bindProps,
 };

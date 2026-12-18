@@ -57,12 +57,16 @@ export { FormValidationError } from './validate-form/validation-error.js';
  */
 export function validateElementConfig(
 	config: unknown,
-	options: Pick<ValidateFormOptions, 'elements' | 'checkRule' | 'axes'>,
+	options: Pick<ValidateFormOptions, 'elements' | 'checkRule' | 'axes' | 'derivations'>,
 ): NormalizedElementConfig {
-	const parsed = parseElementNode(config, options.elements, options.checkRule, [], {
-		axes: options.axes ?? getDefaultLayoutTheme().axes,
-		inherited: {},
-	});
+	const parsed = parseElementNode(
+		config,
+		options.elements,
+		options.checkRule,
+		[],
+		{ axes: options.axes ?? getDefaultLayoutTheme().axes, inherited: {} },
+		options.derivations,
+	);
 	const issues = [...parsed.issues, ...(parsed.retained ? elementIdIssues([parsed.retained]) : [])];
 	if (!parsed.item || issues.length > 0) throw new FormValidationError(issues, config);
 	return brandElementTree(parsed.item, options.elements);
@@ -159,6 +163,7 @@ export function safeValidateFormConfig(
 			options.checkRule,
 			stepPath,
 			stepAppearance.childScope,
+			options.derivations,
 		);
 		const actions = parseOwnerActions(step.actions, options, stepPath, [...formActionIds, ...earlierStepActionIds]);
 		if (stepsRunTogether) earlierStepActionIds.push(...actionIdentities(step.actions, [...stepPath, 'actions']));
@@ -178,13 +183,12 @@ export function safeValidateFormConfig(
 	);
 	const source = indexSourceFields(retainedSteps, options.elements);
 	issues.push(...constraintSourceIssues({ id: envelope.id }, source, options));
-	const derivationChecks =
-		derivationSupport && derivations.entries.length > 0
-			? derivationSupport.check(
-					{ id: envelope.id, entries: derivations.entries, ids: derivations.ids, source },
-					options,
-				)
-			: undefined;
+	const derivationChecks = derivationSupport
+		? derivationSupport.check(
+				{ id: envelope.id, entries: derivations.entries, ids: derivations.ids, source },
+				options,
+			)
+		: undefined;
 	issues.push(...(derivationChecks?.issues ?? []));
 	issues.push(
 		...payloadIssues(

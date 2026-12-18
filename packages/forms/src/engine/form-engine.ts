@@ -376,6 +376,7 @@ export class FormEngine<
 			elements: this.elements,
 			checkRule: (rule) => this.validations.check(rule),
 			axes: this.layout.axes,
+			derivations: this.derivations,
 		}) as unknown as NormalizedElementConfig<TOutputs['elements']>;
 	}
 

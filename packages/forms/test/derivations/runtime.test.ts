@@ -23,8 +23,8 @@ afterEach(() => {
 	warn.mockRestore();
 });
 
-/** The warnings that name a derivation id. */
-const failures = (): unknown[][] => warn.mock.calls.filter(([message]) => message.includes('Derivation'));
+/** The warnings the runtime logs for a derivation, which start with its id (the form's own start with the form). */
+const failures = (): unknown[][] => warn.mock.calls.filter(([message]) => message.startsWith('Derivation'));
 
 let formNumber = 0;
 function start(

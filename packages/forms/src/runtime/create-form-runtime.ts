@@ -276,6 +276,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			? derivationSupport.createStore({
 					derivations: (config.derivations ?? []) as readonly FormDerivationInput[],
 					registry: derivationRegistry,
+					elements: { steps: config.steps, registry: engine.elements },
 					fetch: engine.fetch,
 					origins: engine.getDerivationOrigins?.() ?? [],
 					read: () => container.getSnapshot(),
