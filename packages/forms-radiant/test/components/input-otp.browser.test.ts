@@ -152,3 +152,42 @@ test('a typed character fires input, leaving the group fires change once, a past
 	);
 	expect(seen).toEqual(['input', 'change']);
 });
+
+test('a code the visitor typed stays when the value attribute of the host changes later', async () => {
+	const { field, slots, values } = await mountOtp();
+	const host = slots()[0]!.closest('se-input-otp')!;
+	await userEvent.type(slots()[3]!, '5');
+	await expect.poll(() => values()).toEqual(['', '', '', '5', '', '']);
+
+	host.setAttribute('value', '111111');
+
+	await new Promise((resolve) => setTimeout(resolve, 50));
+	expect(values()).toEqual(['', '', '', '5', '', '']);
+	expect(containerOf(field).getValue('code')).toBe('5');
+});
+
+test('an empty code written before the host connects is not replaced by its value attribute', async () => {
+	await import('@/elements/inputs/form-input-otp');
+	const host = document.createElement('se-input-otp');
+	host.setAttribute('value', '987654');
+	host.value = '';
+	document.body.append(host);
+	await host.updateComplete;
+
+	const slots = () => Array.from(host.querySelectorAll<HTMLInputElement>('input'));
+	expect(slots().map((slot) => slot.value)).toEqual(['', '', '', '', '', '']);
+});
+
+test('a value attribute starts the code of a host with no write before it', async () => {
+	await import('@/elements/inputs/form-input-otp');
+	const host = document.createElement('se-input-otp');
+	host.setAttribute('value', '987654');
+	document.body.append(host);
+	await host.updateComplete;
+
+	expect(
+		Array.from(host.querySelectorAll<HTMLInputElement>('input'))
+			.map((slot) => slot.value)
+			.join(''),
+	).toBe('987654');
+});

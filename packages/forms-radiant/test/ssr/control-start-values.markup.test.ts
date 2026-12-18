@@ -24,6 +24,8 @@ const isChecked = (html: string, name: string) => /\schecked(?:=|\s|>)/.test(inp
 const textareaText = (html: string, name: string) =>
 	new RegExp(`<textarea\\b[^>]*\\bname="${name}"[^>]*>([^<]*)</textarea>`).exec(html)?.[1];
 
+const slotTags = (html: string) => html.match(/<input\b[^>]*data-ref="slot"[^>]*>/g) ?? [];
+
 const otpSlots = (html: string) =>
 	[...html.matchAll(/<input\b[^>]*data-ref="slot"[^>]*>/g)].map(([tag]) => /\svalue="([^"]*)"/.exec(tag)?.[1] ?? '');
 
@@ -111,6 +113,18 @@ describe('an OTP', () => {
 	test('prints empty slots without a start value or for one that is not a string', () => {
 		expect(otpSlots(renderServer([otpField()]))).toEqual(['', '', '', '', '', '']);
 		expect(otpSlots(renderServer([otpField()], { code: 5 }))).toEqual(['', '', '', '', '', '']);
+	});
+
+	test('prints no value attribute for an empty slot', () => {
+		expect(slotTags(renderServer([otpField()])).some((tag) => /\svalue=/.test(tag))).toBe(false);
+		expect(slotTags(renderServer([otpField('12')])).map((tag) => /\svalue=/.test(tag))).toEqual([
+			true,
+			true,
+			false,
+			false,
+			false,
+			false,
+		]);
 	});
 
 	test('prints letters when the alphabet allows them', () => {

@@ -23,10 +23,44 @@ export const startValuesSsrConfig = {
 	],
 };
 
-/** The start values fixture as a server renders it: through Radiant's render bridge, in hydrate mode. */
-export function renderStartValuesSsrHtml(): string {
+/**
+ * The start values fixture as a server renders it: through Radiant's render bridge, in hydrate mode.
+ *
+ * @remarks
+ * With a `snapshot`, the server renders the values a visitor had typed while the form keeps its config defaults,
+ * as it does for a form the server refused.
+ */
+export function renderStartValuesSsrHtml(snapshot?: {
+	values: Record<string, unknown>;
+	rowIds: Record<string, string[]>;
+}): string {
 	const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
 	const config = engine.validateForm(startValuesSsrConfig);
+	return withRadiantServerCustomElementRenderBridge(() =>
+		renderToString(FormRenderer({ config, engine, snapshot }), { mode: 'hydrate' }),
+	);
+}
+
+/** The values the snapshot fixture renders, all different from the defaults of `startValuesSsrConfig`. */
+export const typedStartValues = { terms: false, alerts: false, notes: 'Typed notes', code: '123456' };
+
+/** Textareas whose defaults open with each kind of line break, rendered by the server. */
+export function renderTextareaBreaksHtml(): string {
+	const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+	const config = engine.validateForm({
+		id: 'textarea-breaks',
+		steps: [
+			{
+				id: 'main',
+				title: 'Main',
+				elements: [
+					{ $type: 'textarea', id: 'lf', name: 'lf', defaultValue: '\nfirst' },
+					{ $type: 'textarea', id: 'cr', name: 'cr', defaultValue: '\rfirst' },
+					{ $type: 'textarea', id: 'crlf', name: 'crlf', defaultValue: '\r\nfirst' },
+				],
+			},
+		],
+	});
 	return withRadiantServerCustomElementRenderBridge(() =>
 		renderToString(FormRenderer({ config, engine }), { mode: 'hydrate' }),
 	);

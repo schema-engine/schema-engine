@@ -42,7 +42,14 @@ export class SeInputOtp extends FormAssociatedElement {
 	@prop({ type: String, defaultValue: 'numeric' }) allowedCharacters: 'numeric' | 'alphanumeric' = 'numeric';
 	@prop({ type: Boolean, defaultValue: false, attribute: 'readonly' }) readOnly = false;
 
-	/** The code the host starts with, printed as the `value` attribute of the host. */
+	/**
+	 * The code the host starts with, as the `value` attribute of the host.
+	 *
+	 * @remarks
+	 * The attribute is the start value `FormInputOTP` prints, and it is not the live {@link value}, which holds the
+	 * code of the slots. `se-input-otp` is an internal host of the renderer, so the package README, which lists
+	 * no host attributes, does not document it.
+	 */
 	@prop({ type: String, attribute: 'value' }) defaultValue = '';
 
 	@state protected slots: string[] = [];
@@ -51,6 +58,18 @@ export class SeInputOtp extends FormAssociatedElement {
 	protected field?: FieldContextValue = undefined;
 
 	@refAll('slot') slotInputs!: HTMLInputElement[];
+
+	/** The characters each slot's `value` attribute prints: the start value, so a native reset returns to it. */
+	private startSlots: readonly string[] = [];
+
+	/**
+	 * Whether a code was written to the slots, by the visitor, the form or the start value.
+	 *
+	 * @remarks
+	 * Set before the write is compared with the code held, so writing an empty code to an untouched host counts: a
+	 * later value attribute never starts over what was written.
+	 */
+	private written = false;
 
 	/** True while the user has typed since `change` last fired, so leaving the group commits once. */
 	private uncommitted = false;
@@ -65,6 +84,7 @@ export class SeInputOtp extends FormAssociatedElement {
 	}
 
 	set value(next: string) {
+		this.written = true;
 		if (next === this.value) {
 			return;
 		}
@@ -83,12 +103,14 @@ export class SeInputOtp extends FormAssociatedElement {
 	 * Starts the slots from {@link defaultValue}, before the first render, on the server and in the browser.
 	 *
 	 * @remarks
-	 * Only while no slot was ever written, so a code the visitor or the form wrote is never replaced by a later
-	 * change of the attribute.
+	 * Only while no code was written, so a code the visitor or the form wrote, an empty one included, is never
+	 * replaced by a later change of the attribute.
 	 */
 	@onUpdated(['defaultValue'])
 	protected startFromDefaultValue(): void {
-		if (this.slots.length === 0) this.fill(this.defaultValue);
+		if (this.written) return;
+		this.fill(this.defaultValue);
+		this.startSlots = this.slots;
 	}
 
 	private padSlots(chars: readonly string[]) {
@@ -100,7 +122,12 @@ export class SeInputOtp extends FormAssociatedElement {
 			.split('')
 			.map((char) => sanitizeChar(char, this.allowedCharacters))
 			.filter(Boolean);
-		this.slots = this.padSlots(chars);
+		this.setSlots(this.padSlots(chars));
+	}
+
+	private setSlots(slots: string[]) {
+		this.written = true;
+		this.slots = slots;
 	}
 
 	private readonly onSlotInput = (event: Event) => {
@@ -111,7 +138,7 @@ export class SeInputOtp extends FormAssociatedElement {
 
 		const slots = this.padSlots(this.slots);
 		slots[index] = char;
-		this.slots = slots;
+		this.setSlots(slots);
 
 		if (char) {
 			this.slotInputs[index + 1]?.focus();
@@ -175,7 +202,7 @@ export class SeInputOtp extends FormAssociatedElement {
 						on:input={this.onSlotInput}
 						on:keydown={this.onSlotKeydown}
 						on:paste={this.onSlotPaste}
-						value={this.slots[index] ?? ''}
+						value={this.startSlots[index] || undefined}
 						prop:value={this.slots[index] ?? ''}
 					/>,
 				])}
