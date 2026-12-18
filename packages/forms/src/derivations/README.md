@@ -26,6 +26,12 @@ derivations) and holds the answer. See the [guide](https://schema-engine.com/doc
   the live values), which the store uses to abort a request nothing that takes part reads any more. `lib/bound-props.ts` is
   `resolveBoundProps`, which both renderers call. Like the rest, this code is reached only through a registered
   derivation, so an engine with none holds none of it.
+- `bound-values.ts` is what judges a bound choice: `boundValueSchema` (in `lib/normalized-form-config.ts`) builds the value
+  schema of a field from the element's own declaration with its bound props resolved, and the store's `valueSchema` answers
+  it to the container (`bound` option of `createFormStateContainer`, wired by `createFormRuntime`): at once when every
+  result it reads has settled, or as a promise while one is `pending`, which a check awaits. A result that is `pending` or
+  `error` is read as its last good value, and an `idle` one as `[]`. The store also validates again a touched field, or one
+  already showing an error, whose resolved props changed.
 - The document checks (references, input names, sources, kinds, paths, cycles) live in
   [`lib/validate-form`](../engine/README.md#form-configuration-validation).
 

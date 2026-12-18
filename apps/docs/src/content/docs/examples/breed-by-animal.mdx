@@ -246,7 +246,7 @@ export function FetchedBreedPicker() {
 
 ## What the server checks
 
-A server that checks a submission has no derivation to ask, so its `submissionSchema` knows only the type of a bound choice: a text or a number, with no `enum` in its JSON Schema, and the same holds for a native post read by `formDataValues`, the agent tool and the form config's JSON Schema. The check that the value is one of the options is made where the list is known, in the form. If the server must hold the line too, it asks the same source again and checks membership itself.
+A server that checks a submission has no derivation to ask, so its `submissionSchema` knows only the type of a bound choice: a text or a number, with no `enum` in its JSON Schema, and the same holds for a native post read by `formDataValues`, and the agent tool. The check that the value is one of the options is made where the list is known, in the form. If the server must hold the line too, it asks the same source again and checks membership itself.
 
 A bound list has no per-option `constraints` key: a derivation already decides which options exist, so write the rule once, in the derivation, as `breeds-of` does.
 

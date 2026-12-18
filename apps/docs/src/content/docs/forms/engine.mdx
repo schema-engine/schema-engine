@@ -525,6 +525,8 @@ Each field's entries become the value its element's `value` declares, read from 
 
 An indexed list that would require filling more than 1,000 missing rows across the post produces a `row index` issue at the list’s path. Names that match no declared field never create rows.
 
+A choice whose `options` are bound to a derivation has no list the post can be read against, so its values are read as the `output` schema of the derivation declares an option's `value` (a number option arrives as a number, a text one as text) and are not checked for membership: the server asks the same source and checks that itself.
+
 A native post cannot carry what `formDataEntries` cannot write. A cleared list or group arrives as a missing name and has no key, as an untouched one does. An unchecked or untouched checkbox is `false`. Whether the values pass the field rules is for `validateFormValues` and `submissionSchema`, which take the decoded values as they take those of `onSubmit`.
 
 ## The catalog

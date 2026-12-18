@@ -289,6 +289,67 @@ A renderer author who writes a host for elements calls `resolveBoundProps(engine
 
 A bound key of an input feeds neither the field's `value` declaration nor its derived rules: they read the key as `undefined`, whatever default the schema gives it, since they run before any result is there.
 
+## Bind the options of a choice
+
+The `options` of `select`, `radio`, `checkbox-group` and `combobox` are bindable, and default to `[]`. A document writes `{ $from, path? }` where it would write the list, and the control renders the list the derivation answered and renders again when it changes. The answer must be a list of options (`value`, `label`, and optionally `disabled` and `description`, with no two options of the same value, which is what a literal list must be too); an answer that is not is an `error` with `outputMismatch` for that element, and the control offers nothing.
+
+```ts title="breeds.ts"
+import * as z from 'zod/mini';
+import { defineDerivation } from '@schema-engine/forms';
+
+const BREEDS = {
+	dog: [
+		{ value: 'labrador', label: 'Labrador' },
+		{ value: 'pug', label: 'Pug' },
+	],
+	cat: [
+		{ value: 'siamese', label: 'Siamese' },
+		{ value: 'persian', label: 'Persian' },
+	],
+};
+
+export const breedsOf = defineDerivation({
+	$type: 'breeds-of',
+	metadata: { name: 'Breeds of an animal', description: 'The breeds of an animal, from a table' },
+	schema: z.strictObject({}),
+	input: z.strictObject({ animal: z.enum(['dog', 'cat']) }),
+	output: z.array(z.strictObject({ value: z.string(), label: z.string() })),
+	derive: ({ inputs }) => BREEDS[inputs.animal],
+});
+```
+
+The element is the same as with a literal list, and the form names the derivation once:
+
+```ts title="breed-config.ts"
+export const elements = [
+	{
+		$type: 'select',
+		id: 'animal',
+		name: 'animal',
+		label: 'Animal',
+		options: [
+			{ value: 'dog', label: 'Dog' },
+			{ value: 'cat', label: 'Cat' },
+		],
+	},
+	{ $type: 'select', id: 'breed', name: 'breed', label: 'Breed', options: { $from: 'breeds-of' } },
+];
+
+export const derivations = [{ $type: 'breeds-of', id: 'breeds-of', inputs: { animal: 'animal' } }];
+```
+
+This is how to show an option only when another value allows it: write the options as a derivation of that value. Pair it with an asynchronous derivation and the list comes from a server, as a fetched list of the professions of a country does. The Examples [A choice that depends on another field](/docs/examples/breed-by-animal) and [A profile with lists from a server](/docs/examples/profession-by-country) run both. There is no per-option `constraints`: a derivation already decides which options exist.
+
+What the form does with the list:
+
+- **While the list is not known.** The control shows the last list while the next is `pending`, and after an `error`; before any list, and while the derivation is `idle`, it offers nothing. The form judges the field by the same list: the last good one, and an empty one when it never had one.
+- **A kept selection.** The engine never writes a value the visitor did not. A choice the new list does not hold stays what the form holds, the control shows it as chosen by nothing, and the field is refused with `valueMismatch`, as a value of a disabled option is. The visitor chooses again, or the list holds it again. A restored or default value is kept the same way while its list is on its way.
+- **When it is judged.** A submit and the checks of a step wait for the lists that are on their way, then judge each choice against its list: a single value must be an option of it, and a value of a `multiple` select or a checkbox group is refused whole when one of its values is not. A field that is touched, or already shows an error, is judged again when its list changes. A field that was never touched and never failed is not: it is judged at the next check, such as the submit.
+- **Where no list can be known.** The value schema of the field in the static views is `string` or `number`, with no `enum`: the submission schema of a server, the check of a native `FormData` post, and the agent tool accept any text or number for a bound choice, and the server that must hold the line asks the same source and checks membership itself. A native post still reads the values as the derivation declares them (a number option arrives as a number) through the `output` schema of the derivation.
+- **A custom choice element** declares `options` with `choiceOptions` as the default elements do, lists it in `bindable`, and builds its `value` declaration from the options with `optionValue` and `optionList`, which take `undefined` for a list that cannot be known and then check only the type.
+
+A control of a renderer takes the resolved list like a literal one, and the renderers add no ARIA of their own to React Aria or Radiant UI controls: the control keeps the roles and states it already has.
+
 ## Read a result
 
 `runtime.getDerived(id)` answers with a result, or `undefined` for an id the form does not list. It never throws, and it computes only when it is asked: a derivation nobody reads is never called. The same object comes back while nothing it depends on changes, so it is as cheap to call on every render as once.
