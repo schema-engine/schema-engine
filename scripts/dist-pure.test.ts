@@ -1,3 +1,4 @@
+import { transformSync } from 'esbuild';
 import { describe, expect, test } from 'vitest';
 import { unannotatedCalls } from './dist-pure.ts';
 
@@ -18,11 +19,19 @@ describe('unannotatedCalls', () => {
 	});
 
 	test('accepts a call marked pure', () => {
-		expect(
-			calls(
-				'var a = /* @__PURE__ */ f();\nvar b = /* #__PURE__ */ new Set();\nvar c = /* @__PURE__ */ tag`x`;\n',
-			),
-		).toEqual([]);
+		expect(calls('var a = /* @__PURE__ */ f();\nvar b = /* #__PURE__ */ new Set();\n')).toEqual([]);
+	});
+
+	test('lists a tagged template even when it is marked, since a bundler keeps it', () => {
+		expect(calls('var a = /* @__PURE__ */ tag`x`;\n')).toEqual(['tag`x`;']);
+	});
+
+	test('refuses a mark that an identifier character follows, as a bundler does', () => {
+		expect(calls('var a = /* @__PURE__é */ f();\n')).toEqual(['f();']);
+		expect(calls('var a = /* @__PURE__中 */ f();\n')).toEqual(['f();']);
+		expect(calls('var a = /* @__PURE__$ */ f();\n')).toEqual(['f();']);
+		expect(calls('var a = /* @__PURE__1 */ f();\n')).toEqual(['f();']);
+		expect(calls('var a = /* @__PURE__ -x */ f();\n')).toEqual([]);
 	});
 
 	test('refuses a mark that is not the whole word', () => {
@@ -56,6 +65,13 @@ describe('unannotatedCalls', () => {
 		test('a static block', () => {
 			expect(calls('class A { static { f(); } }\n')).toEqual(['f(); } }']);
 		});
+
+		test('a computed key of an object method or accessor inside a static block', () => {
+			expect(calls('class A { static { const o = { [key()]() {} }; } }\n')).toEqual(['key()]() {} }; } }']);
+			expect(calls('class A { static { const o = { get [key()]() { return 1; } }; } }\n')).toEqual([
+				'key()]() { return 1; } }; } }',
+			]);
+		});
 	});
 
 	describe('a class runs these later', () => {
@@ -66,5 +82,30 @@ describe('unannotatedCalls', () => {
 		test('an instance property initializer', () => {
 			expect(calls('class A { x = f(); }\n')).toEqual([]);
 		});
+	});
+});
+
+describe('a branch that never runs', () => {
+	test('a literal false condition skips the branch it guards, and a literal true one skips the else', () => {
+		expect(calls('class A { static { if (false) f(); } }\n')).toEqual([]);
+		expect(calls('class A { static { if (true) f(); else g(); } }\n')).toEqual(['f(); else g(); } }']);
+		expect(calls('var a = false ? f() : 1;\n')).toEqual([]);
+		expect(calls('var a = true ? 1 : f();\n')).toEqual([]);
+		expect(calls('var a = false && f();\n')).toEqual([]);
+		expect(calls('var a = true || f();\n')).toEqual([]);
+		expect(calls('var a = true && f();\n')).toEqual(['f();']);
+	});
+
+	test('a branch behind a condition that is not a literal is read', () => {
+		expect(calls('class A { static { if (flag) f(); } }\n')).toEqual(['f(); } }']);
+	});
+
+	test('the output of esbuild for a static block with a dead branch, as a package would build it', () => {
+		const { code } = transformSync('class A { static { if (false) f(); } }\nexport { A };\n', {
+			loader: 'ts',
+			format: 'esm',
+			target: 'esnext',
+		});
+		expect(calls(code)).toEqual([]);
 	});
 });

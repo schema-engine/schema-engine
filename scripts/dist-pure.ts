@@ -21,8 +21,19 @@ export interface AllowedCall {
 
 export const ALLOWED_CALLS: readonly AllowedCall[] = [];
 
-/** `@__PURE__` or `#__PURE__` as a whole word: `@__PURE__NOT` and `@__PURE` are not marks. */
-const PURE_MARK = /[@#]__PURE__(?![\w$])/;
+/**
+ * `@__PURE__` or `#__PURE__` that no identifier character follows, as esbuild reads it: `@__PURE__NOT`, `@__PURE__é` and
+ * `@__PURE` are not marks, and `@__PURE__ -x` is.
+ */
+const PURE_MARK = /[@#]__PURE__(?![\p{ID_Continue}$\u200c\u200d])/u;
+
+/** The value of a literal `true` or `false`, parentheses aside, and `undefined` for any other expression. */
+function literalBoolean(node: ts.Expression): boolean | undefined {
+	let expression = node;
+	while (ts.isParenthesizedExpression(expression)) expression = expression.expression;
+	if (expression.kind === ts.SyntaxKind.TrueKeyword) return true;
+	return expression.kind === ts.SyntaxKind.FalseKeyword ? false : undefined;
+}
 
 /**
  * The calls, `new` expressions and tagged templates of a module that run when it loads and carry no `@__PURE__` or
@@ -33,8 +44,10 @@ const PURE_MARK = /[@#]__PURE__(?![\w$])/;
  * everything the call reads, even when the bound value is never used. A built entry re-exports its members by name, so
  * the entry module counts as used and an unmarked call keeps all that it reaches in every app that imports any member.
  *
- * The code a function or a method holds runs later and is not listed. A class runs its heritage, its decorators, its
- * computed member keys, its static property initializers and its static blocks when it is defined, so those are read.
+ * The code a function or a method holds runs later and is not listed, but its computed name runs when it is defined, so
+ * that is read. A class runs its heritage, its decorators, its computed member keys, its static property initializers
+ * and its static blocks when it is defined, so those are read. The branch of a literal `true` or `false` condition that
+ * cannot run is not read. A tagged template is listed even when marked, because a bundler ignores the mark on it.
  *
  * Only built entry files are scanned (see {@link unannotatedEntryCalls}). The chunks they import are guarded by the
  * bundle budgets of `check:dist-bundle` and by `runtime-bundle.test.ts` in the forms package.
@@ -56,11 +69,42 @@ export function unannotatedCalls(file: string, text: string): string[] {
 			ts.forEachChild(node, (child) => (ts.isClassElement(child) ? visitMember(child) : visit(child)));
 			return;
 		}
-		if (ts.isFunctionLike(node)) return;
-		if (ts.isCallExpression(node) || ts.isNewExpression(node) || ts.isTaggedTemplateExpression(node)) {
-			if (!PURE_MARK.test(text.slice(node.pos, node.getStart()))) {
-				found.push(text.slice(node.getStart(), node.getStart() + 60).split('\n')[0] ?? '');
+		if (ts.isFunctionLike(node)) {
+			if ('name' in node && node.name !== undefined && ts.isComputedPropertyName(node.name)) {
+				visit(node.name.expression);
 			}
+			return;
+		}
+		if (ts.isIfStatement(node)) {
+			visit(node.expression);
+			const taken = literalBoolean(node.expression);
+			if (taken !== false) visit(node.thenStatement);
+			if (taken !== true && node.elseStatement !== undefined) visit(node.elseStatement);
+			return;
+		}
+		if (ts.isConditionalExpression(node)) {
+			visit(node.condition);
+			const taken = literalBoolean(node.condition);
+			if (taken !== false) visit(node.whenTrue);
+			if (taken !== true) visit(node.whenFalse);
+			return;
+		}
+		if (ts.isBinaryExpression(node)) {
+			const left = literalBoolean(node.left);
+			const operator = node.operatorToken.kind;
+			const skipsRight =
+				(operator === ts.SyntaxKind.AmpersandAmpersandToken && left === false) ||
+				(operator === ts.SyntaxKind.BarBarToken && left === true) ||
+				(operator === ts.SyntaxKind.QuestionQuestionToken && left !== undefined);
+			if (skipsRight) {
+				visit(node.left);
+				return;
+			}
+		}
+		if (ts.isCallExpression(node) || ts.isNewExpression(node) || ts.isTaggedTemplateExpression(node)) {
+			const marked =
+				!ts.isTaggedTemplateExpression(node) && PURE_MARK.test(text.slice(node.pos, node.getStart()));
+			if (!marked) found.push(text.slice(node.getStart(), node.getStart() + 60).split('\n')[0] ?? '');
 		}
 		ts.forEachChild(node, visit);
 	};

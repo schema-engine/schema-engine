@@ -4,7 +4,7 @@ import {
 	appFixtures,
 	budgetLabelProblems,
 	derivationFixtures,
-	lazyChunkProblem,
+	moduleProblems,
 	entryFixtures,
 	quickStartFixture,
 } from './dist-bundle.ts';
@@ -108,14 +108,13 @@ if (unmatched.length > 0) {
 	process.exit(1);
 }
 
-const chunkProblems = fixtures.flatMap((fixture, index) => {
+const moduleFailures = fixtures.flatMap((fixture, index) => {
 	const report = reports[index];
-	const problem = report && lazyChunkProblem(fixture, report);
-	return problem === undefined ? [] : [problem];
+	return report ? moduleProblems(fixture, report) : [];
 });
-if (chunkProblems.length > 0) {
+if (moduleFailures.length > 0) {
 	process.stderr.write(
-		`[check-dist-bundle] a bundle does not split as its fixture states:\n${chunkProblems.join('\n')}\n`,
+		`[check-dist-bundle] a bundle does not hold what its fixture states:\n${moduleFailures.join('\n')}\n`,
 	);
 	process.exit(1);
 }

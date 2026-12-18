@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import type { BundleReport } from './bundle-weight.ts';
-import { budgetLabelProblems, lazyChunkProblem } from './dist-bundle.ts';
+import { budgetLabelProblems, moduleProblems } from './dist-bundle.ts';
 
 describe('budgetLabelProblems', () => {
 	test('accepts budgets that each name exactly one report', () => {
@@ -18,27 +17,41 @@ describe('budgetLabelProblems', () => {
 	});
 });
 
-describe('lazyChunkProblem', () => {
-	const report = (minified: number, totalMinified: number) =>
-		({ label: 'app', minified, totalMinified }) as BundleReport;
+const report = (reached: string[], lazyEntries: string[]) => ({ reached, lazyEntries });
 
-	test('accepts a bundle with a chunk that loads on demand when it must have one', () => {
-		expect(lazyChunkProblem({ label: 'app', lazyChunk: true }, report(100, 130))).toBeUndefined();
+describe('moduleProblems', () => {
+	const expectation = {
+		label: 'app',
+		modules: { onDemand: ['a/debugger.js'], reached: ['a/debugger.css'] },
+	};
+
+	test('accepts a bundle that reaches the stylesheet and loads the debugger on demand', () => {
+		expect(
+			moduleProblems(expectation, report(['x/a/debugger.js', 'x/a/debugger.css'], ['x/a/debugger.js'])),
+		).toEqual([]);
 	});
 
-	test('names a bundle that must split and does not, as when the lazy module is gone', () => {
-		expect(lazyChunkProblem({ label: 'app', lazyChunk: true }, report(100, 100))).toBe(
-			'app: no chunk loads on demand, so the lazy import is gone or inlined',
-		);
+	test('names a module that no chunk loads on demand, as when the debugger is swapped for another module', () => {
+		expect(moduleProblems(expectation, report(['x/b/csrf.js', 'x/a/debugger.css'], ['x/b/csrf.js']))).toEqual([
+			"app: 'a/debugger.js' is not the entry of a chunk that loads on demand",
+		]);
 	});
 
-	test('names a bundle that must hold no chunk and has one, as when a production check no longer removes the import', () => {
-		expect(lazyChunkProblem({ label: 'app', lazyChunk: false }, report(100, 130))).toBe(
-			'app: a chunk still loads on demand, so the production check no longer removes the import',
-		);
+	test('names a module that must be reached and is not', () => {
+		expect(moduleProblems(expectation, report(['x/a/debugger.js'], ['x/a/debugger.js']))).toEqual([
+			"app: 'a/debugger.css' is not reached",
+		]);
+	});
+
+	test('names a module that must be absent and is reached, as when a static stylesheet import returns', () => {
+		const production = { label: 'prod', modules: { absent: ['a/debugger.js', 'a/debugger.css'] } };
+		expect(moduleProblems(production, report(['x/a/debugger.css'], []))).toEqual([
+			"prod: 'a/debugger.css' is reached, so a production build still holds it",
+		]);
+		expect(moduleProblems(production, report([], []))).toEqual([]);
 	});
 
 	test('has no expectation of a fixture that states none', () => {
-		expect(lazyChunkProblem({ label: 'app' }, report(100, 130))).toBeUndefined();
+		expect(moduleProblems({ label: 'app' }, report(['x'], ['x']))).toEqual([]);
 	});
 });

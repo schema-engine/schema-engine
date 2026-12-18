@@ -21,6 +21,13 @@ export interface BundleFixture {
 	 * load from the whole.
 	 */
 	readonly splitting?: boolean;
+	/**
+	 * A `tsconfig.json` to use in place of the one that sits above `resolveDir`.
+	 *
+	 * @remarks A package's own `tsconfig.json` maps its name to its source, so a fixture that imports the package by name
+	 * would bundle the source and not the `dist` an app installs.
+	 */
+	readonly tsconfigRaw?: string;
 	/** Identifiers the bundler replaces with a value, as an app's production build replaces `process.env.NODE_ENV`. */
 	readonly define?: Readonly<Record<string, string>>;
 }
@@ -47,6 +54,16 @@ export interface BundleReport {
 	readonly zodBytes: number;
 	/** The bytes the modules of zod's locales contribute to the output. */
 	readonly localeBytes: number;
+	/**
+	 * The modules the bundle reached, by the path the bundler read them at, those it read with the `empty` loader (a
+	 * stylesheet) and those it shook out included; a module that only a removed branch imports is absent.
+	 */
+	readonly reached: readonly string[];
+	/**
+	 * The entry module of each chunk that loads only after a dynamic `import()` runs, in a splitting bundle; empty
+	 * when the bundle does not split.
+	 */
+	readonly lazyEntries: readonly string[];
 	/** Whether the output holds the code that parses, checks and runs derivations, which only `defineDerivation` brings along. */
 	readonly derivationCode: boolean;
 }
@@ -86,6 +103,7 @@ export async function measureBundle(fixture: BundleFixture): Promise<BundleRepor
 		plugins: fixture.plugins,
 		external: fixture.external ? [...fixture.external] : undefined,
 		splitting: fixture.splitting,
+		tsconfigRaw: fixture.tsconfigRaw,
 		define: fixture.define ? { ...fixture.define } : undefined,
 		outdir: fixture.splitting ? OUTPUT_DIRECTORY : undefined,
 	});
@@ -125,6 +143,12 @@ export async function measureBundle(fixture: BundleFixture): Promise<BundleRepor
 		),
 		zodBytes: bytesOf('/zod/v4/'),
 		localeBytes: bytesOf('/zod/v4/locales/'),
+		reached: Object.keys(result.metafile.inputs),
+		lazyEntries: fixture.splitting
+			? outputs.flatMap(([name, output]) =>
+					loaded.has(name) || output.entryPoint === undefined ? [] : [output.entryPoint],
+				)
+			: [],
 		derivationCode: scripts.some((file) => {
 			const text = new TextDecoder().decode(file.contents);
 			return DERIVATION_CODE_MARKERS.some((marker) => text.includes(marker));

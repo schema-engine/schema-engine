@@ -51,28 +51,41 @@ const QUICK_START = path.join(root, 'apps/docs/src/content/docs/schema-engine/qu
 export interface EntryFixture extends BundleFixture {
 	readonly reachesZod: boolean;
 	/**
-	 * Whether the bundle must hold a chunk that loads on demand (`true`) or none (`false`); absent when it has no
-	 * expectation.
+	 * Modules the bundle must hold or must not, by the end of their path, read from the bundler's output graph.
 	 *
-	 * @remarks A budget on a bundle that no longer holds the module it measures passes, so the fixture states what it holds.
+	 * @remarks
+	 * A budget on a bundle that no longer holds the module it measures passes, so a fixture that measures one states
+	 * what it reaches: sizes cannot tell the module from another of the same weight, and a stylesheet weighs nothing.
 	 */
-	readonly lazyChunk?: boolean;
+	readonly modules?: {
+		/** Each must be the entry of a chunk that loads on demand. */
+		readonly onDemand?: readonly string[];
+		/** Each must be reached. */
+		readonly reached?: readonly string[];
+		/** None may be reached. */
+		readonly absent?: readonly string[];
+	};
 }
 
-/** What is wrong when a bundle holds a chunk that loads on demand against the fixture's {@link EntryFixture.lazyChunk}, if anything. */
-export function lazyChunkProblem(
-	fixture: Pick<EntryFixture, 'label' | 'lazyChunk'>,
-	report: Pick<BundleReport, 'minified' | 'totalMinified'>,
-): string | undefined {
-	if (fixture.lazyChunk === undefined) return undefined;
-	const hasChunk = report.totalMinified > report.minified;
-	if (fixture.lazyChunk && !hasChunk) {
-		return `${fixture.label}: no chunk loads on demand, so the lazy import is gone or inlined`;
-	}
-	if (!fixture.lazyChunk && hasChunk) {
-		return `${fixture.label}: a chunk still loads on demand, so the production check no longer removes the import`;
-	}
-	return undefined;
+const holds = (paths: readonly string[], suffix: string): boolean => paths.some((entry) => entry.endsWith(suffix));
+
+/** What is wrong when the modules a bundle reached differ from the fixture's {@link EntryFixture.modules}. */
+export function moduleProblems(
+	fixture: Pick<EntryFixture, 'label' | 'modules'>,
+	report: Pick<BundleReport, 'reached' | 'lazyEntries'>,
+): string[] {
+	const { label, modules } = fixture;
+	return [
+		...(modules?.onDemand ?? [])
+			.filter((suffix) => !holds(report.lazyEntries, suffix))
+			.map((suffix) => `${label}: '${suffix}' is not the entry of a chunk that loads on demand`),
+		...(modules?.reached ?? [])
+			.filter((suffix) => !holds(report.reached, suffix))
+			.map((suffix) => `${label}: '${suffix}' is not reached`),
+		...(modules?.absent ?? [])
+			.filter((suffix) => holds(report.reached, suffix))
+			.map((suffix) => `${label}: '${suffix}' is reached, so a production build still holds it`),
+	];
 }
 
 function builtEntries(packageDirectory: string): { name: string; specifier: string; file: string }[] {
@@ -141,9 +154,10 @@ export function entryFixtures(): EntryFixture[] {
  * loads first and `totalMinified` what loads once the lazy module has been used; compressed sizes are each chunk
  * compressed on its own.
  *
- * Every figure is JavaScript: a stylesheet is not measured (an `import()` of one bundles as an empty module). The
- * debugger fixtures state whether they hold a chunk that loads on demand, so a budget cannot pass after the debugger is
- * gone: the unguarded `import()` must emit one, and the same import behind a production check must emit none.
+ * Every figure is JavaScript: a stylesheet is not measured (an `import()` of one bundles as an empty module). The two
+ * debugger fixtures bundle the recipe of the docs, one source, for development and for production. They state what the
+ * output graph holds, so a budget cannot pass after the debugger is gone or swapped: in development the debugger entry
+ * must be a chunk that loads on demand and its stylesheet must be reached, and in production neither may be reached.
  */
 export function appFixtures(): EntryFixture[] {
 	const radiant = path.join(packagesDirectory, 'forms-radiant/dist');
@@ -158,12 +172,16 @@ export function appFixtures(): EntryFixture[] {
 	const reactApp = (
 		label: string,
 		uses: string,
-		options: Pick<EntryFixture, 'splitting' | 'define' | 'lazyChunk'> = {},
+		{
+			before = '',
+			...options
+		}: Pick<EntryFixture, 'splitting' | 'define' | 'modules' | 'tsconfigRaw'> & { readonly before?: string } = {},
 	): EntryFixture => ({
 		label,
 		contents: `import { createFormEngine } from '@schema-engine/forms';
 import { InputElementContract, SelectElementContract, SubmitButtonElementContract } from '@schema-engine/forms/default-elements';
 import { FormRenderer } from ${JSON.stringify(`${react}/dist/index.js`)};
+${before}
 const render = () => null;
 const engine = createFormEngine({ elements: [{ ...InputElementContract, render }, { ...SelectElementContract, render }, { ...SubmitButtonElementContract, render }] });
 console.log(${uses});`,
@@ -172,6 +190,17 @@ console.log(${uses});`,
 		reachesZod: true,
 		...options,
 	});
+	const debuggerRecipe = `import { lazy } from 'react';
+const FormDebugger =
+	process.env.NODE_ENV !== 'production'
+		? lazy(() =>
+				Promise.all([
+					import('@schema-engine/forms-react/debugger'),
+					import('@schema-engine/forms-react/debugger.css'),
+				]).then(([module]) => ({ default: module.FormDebugger })),
+			)
+		: () => null;`;
+	const debuggerModules = ['forms-react/dist/debugger.js', 'forms-react/dist/debugger.css'] as const;
 	const registrations = JSON.stringify(`${radiant}/registrations/elements.js`);
 	return [
 		radiantApp(
@@ -190,16 +219,20 @@ console.log(${uses});`,
 			'schemaFormRegistrations',
 		),
 		reactApp('react app: input, select, submit (engine and renderer, no widget code)', 'engine, FormRenderer'),
-		reactApp(
-			'react app: FormDebugger loaded with import()',
-			`engine, FormRenderer, () => import(${JSON.stringify(`${react}/dist/debugger.js`)})`,
-			{ splitting: true, lazyChunk: true },
-		),
-		reactApp(
-			'react app: FormDebugger behind a production check',
-			`engine, FormRenderer, process.env.NODE_ENV !== 'production' ? () => Promise.all([import(${JSON.stringify(`${react}/dist/debugger.js`)}), import(${JSON.stringify(`${react}/dist/debugger.css`)})]) : null`,
-			{ splitting: true, define: { 'process.env.NODE_ENV': '"production"' }, lazyChunk: false },
-		),
+		reactApp('react app: FormDebugger loaded with import()', 'engine, FormRenderer, FormDebugger', {
+			before: debuggerRecipe,
+			splitting: true,
+			define: { 'process.env.NODE_ENV': '"development"' },
+			tsconfigRaw: '{}',
+			modules: { onDemand: [debuggerModules[0]], reached: [debuggerModules[1]] },
+		}),
+		reactApp('react app: FormDebugger behind a production check', 'engine, FormRenderer, FormDebugger', {
+			before: debuggerRecipe,
+			splitting: true,
+			define: { 'process.env.NODE_ENV': '"production"' },
+			tsconfigRaw: '{}',
+			modules: { absent: debuggerModules },
+		}),
 	];
 }
 
