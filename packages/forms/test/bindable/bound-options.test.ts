@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from 'vitest';
 import type { SchemaObject } from 'ajv';
 import { createFormRuntime } from '@/runtime';
 import { compileDocument } from '../lib/compile-json-schema';
-import { animal, BREEDS, choiceElements, choiceEngine, choiceForm } from './options';
+import { animal, choiceElements, choiceEngine, choiceForm } from './options';
 import { createFormEngine } from '@/engine/create-form-engine';
 
 const breed = { $type: 'select', id: 'breed', name: 'breed', label: 'Breed', options: { $from: 'breeds' } };
@@ -13,6 +13,13 @@ const accepts = (config: unknown, value: Record<string, unknown>) =>
 	submission(config)['~standard'].validate(value) instanceof Promise
 		? false
 		: !('issues' in (submission(config)['~standard'].validate(value) as object));
+
+const choiceJson = (config: unknown) => {
+	const { properties } = submission(config)['~standard'].jsonSchema.input(target) as {
+		properties: Record<string, unknown>;
+	};
+	return JSON.stringify(properties.choice);
+};
 
 describe.each(['select', 'radio', 'checkbox-group', 'combobox'])('the options of %s', ($type) => {
 	const many = $type === 'checkbox-group';
@@ -78,16 +85,10 @@ describe.each(['select', 'radio', 'checkbox-group', 'combobox'])('the options of
 				]),
 			]),
 		);
-		const json = (config: unknown) => {
-			const { properties } = submission(config)['~standard'].jsonSchema.input(target) as {
-				properties: Record<string, unknown>;
-			};
-			return JSON.stringify(properties.choice);
-		};
-		expect(json(literal)).toContain('"enum"');
-		expect(json(literal)).not.toContain('"string","number"');
-		expect(json(bound)).not.toContain('"enum"');
-		expect(json(bound)).toContain('"string","number"');
+		expect(choiceJson(literal)).toContain('"enum"');
+		expect(choiceJson(literal)).not.toContain('"string","number"');
+		expect(choiceJson(bound)).not.toContain('"enum"');
+		expect(choiceJson(bound)).toContain('"string","number"');
 	});
 });
 
@@ -169,12 +170,10 @@ describe('the JSON Schema of the form config for a choice element', () => {
 	});
 
 	test('accepts a document with no options, a list and a reference', () => {
-		const form = (options: unknown) =>
-			choiceForm([{ $type: 'select', name: 'x', label: 'X', ...(options as object) }]);
-		expect(accepted(form({}))).toBe(true);
-		expect(accepted(form({ options: [{ value: 'a', label: 'A' }] }))).toBe(true);
-		expect(accepted(form({ options: { $from: 'breeds' } }))).toBe(true);
-		expect(accepted(form({ options: 'nope' }))).toBe(false);
+		expect(accepted(formWith({}))).toBe(true);
+		expect(accepted(formWith({ options: [{ value: 'a', label: 'A' }] }))).toBe(true);
+		expect(accepted(formWith({ options: { $from: 'breeds' } }))).toBe(true);
+		expect(accepted(formWith({ options: 'nope' }))).toBe(false);
 	});
 });
 
@@ -190,11 +189,7 @@ describe('the JSON Schema of the form config without derivations', () => {
 	});
 });
 
-describe('the breeds', () => {
-	test('are what the tests below read', () => {
-		expect(BREEDS.dog).toHaveLength(2);
-	});
-});
+const formWith = (options: object) => choiceForm([{ $type: 'select', id: 'x', name: 'x', label: 'X', ...options }]);
 
 function findByType(schema: unknown, $type: string): unknown {
 	const stack: unknown[] = [schema];

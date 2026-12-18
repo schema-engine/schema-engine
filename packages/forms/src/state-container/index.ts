@@ -16,6 +16,7 @@ export { selectFieldState, selectFieldTakesPart, selectValue } from './selectors
 export type { FormFieldState } from './selectors.js';
 export { FORM_ROOT } from './types.js';
 export type {
+	BoundValueSchemas,
 	FormFieldEvent,
 	FormFieldSource,
 	FormIssueFormatter,

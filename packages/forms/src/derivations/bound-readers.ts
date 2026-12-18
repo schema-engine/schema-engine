@@ -7,7 +7,7 @@ import { isDerivedReference } from './reference.js';
 export type BoundReaderSteps = readonly { readonly elements: readonly object[] }[];
 
 /** The derivations an element binds a prop to, by the keys its registration lists as `bindable`. */
-function boundIds(element: object, registry: Pick<ElementRegistry, 'get'>): string[] {
+export function boundIds(element: object, registry: Pick<ElementRegistry, 'get'>): string[] {
 	const config = element as Readonly<Record<string, unknown>>;
 	const keys = typeof config.$type === 'string' ? (registry.get(config.$type)?.bindable ?? []) : [];
 	return keys.flatMap((key) => {

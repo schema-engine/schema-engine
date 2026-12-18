@@ -53,7 +53,8 @@ function withoutReferences<TElement extends object>(element: TElement, keys: rea
  * @remarks
  * `value` and `derivedRules` are written for the props of their element, not for a reference to one, so they are called with the
  * element without the keys that hold a reference. They read such a key as `undefined`, even where the schema defaults it,
- * and its static type does not say so: a bound key of an input feeds neither its `value` nor its derived rules. A
+ * which the type of `value` says and that of `derivedRules` does not: a bound key of an input feeds its derived rules never,
+ * and its `value` only where a runtime resolves the key (the form state container does, through `DerivedStore.props`). A
  * registration that has neither, or lists no key, is kept as it is.
  */
 export function prepareElement<TRegistration extends object>(registration: TRegistration): TRegistration {

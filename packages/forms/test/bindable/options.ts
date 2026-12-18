@@ -72,3 +72,34 @@ export const choiceForm = (elements: unknown[], extra: Record<string, unknown> =
 	steps: [{ id: 'pet', title: 'Pet', elements: [animal, ...elements] }],
 	...extra,
 });
+
+/** What one call of a controlled breeds derivation was given, and how to settle it. */
+export interface BreedCall {
+	readonly animal: 'dog' | 'cat';
+	readonly signal: AbortSignal;
+	resolve(options?: readonly { value: string | number; label: string }[]): void;
+	reject(error: unknown): void;
+}
+
+/** An asynchronous derivation of the breeds of an animal that settles only when the test says, whatever its `signal` says. */
+export function controlledBreeds(type = 'fetched-breeds') {
+	const calls: BreedCall[] = [];
+	const registration = defineDerivation({
+		$type: type,
+		metadata: { name: 'Breeds from a server' },
+		schema: z.strictObject({}),
+		input: z.strictObject({ animal: z.enum(['dog', 'cat']) }),
+		output: z.array(OptionSchema),
+		async: true,
+		derive: ({ inputs, signal }) =>
+			new Promise<{ value: string | number; label: string }[]>((resolve, reject) => {
+				calls.push({
+					animal: inputs.animal,
+					signal,
+					resolve: (options) => resolve([...(options ?? BREEDS[inputs.animal])]),
+					reject,
+				});
+			}),
+	});
+	return { calls, registration, entry: { $type: type, id: 'breeds', inputs: { animal: 'animal' } } };
+}

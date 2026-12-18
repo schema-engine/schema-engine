@@ -237,33 +237,6 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		snapshot: options.previous.container.getSnapshot(),
 		runtime: options.previous.getSnapshot(),
 	};
-	const container = createFormStateContainer({
-		config,
-		registry: engine.validations,
-		defaults,
-		snapshot: replaced
-			? carryHydration(carryValues(engine, config, defaults, replaced), replaced.snapshot.rowIds)
-			: options.snapshot,
-		serverErrors: replaced ? undefined : options.serverErrors,
-	});
-	async function reportResults(
-		results: readonly SubmissionActionResult[],
-		trigger: FormActionTrigger,
-	): Promise<void> {
-		try {
-			await onActionResults?.(results, trigger);
-		} catch (error) {
-			logger.error('Action results callback failed:', loggableError(error));
-		}
-	}
-
-	const dispatcher = new ActionDispatcher<BuilderActionBaseContext, FormActionTrigger>(engine.actions, {
-		onResults: (results, trigger) => reportResults(results, trigger),
-		mergeContext: (pending, next) =>
-			pending.changed && next.changed
-				? { ...next, changed: Array.from(new Set([...pending.changed, ...next.changed])) }
-				: next,
-	});
 	const derivationRegistry = engine.derivations;
 	const derivationSupport = config.derivations?.length ? supportOf(derivationRegistry) : undefined;
 	if (config.derivations?.length && !derivationSupport) {
@@ -283,8 +256,37 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 					onChange: () => publish(),
 					unverified: getUnverifiedDerivations(config),
 					configs: getDerivationConfigs(config),
+					validate: (paths) => container.validate(paths),
 				})
 			: undefined;
+	const container = createFormStateContainer({
+		config,
+		registry: engine.validations,
+		defaults,
+		snapshot: replaced
+			? carryHydration(carryValues(engine, config, defaults, replaced), replaced.snapshot.rowIds)
+			: options.snapshot,
+		serverErrors: replaced ? undefined : options.serverErrors,
+		bound: derivedResults?.valueSchema,
+	});
+	async function reportResults(
+		results: readonly SubmissionActionResult[],
+		trigger: FormActionTrigger,
+	): Promise<void> {
+		try {
+			await onActionResults?.(results, trigger);
+		} catch (error) {
+			logger.error('Action results callback failed:', loggableError(error));
+		}
+	}
+
+	const dispatcher = new ActionDispatcher<BuilderActionBaseContext, FormActionTrigger>(engine.actions, {
+		onResults: (results, trigger) => reportResults(results, trigger),
+		mergeContext: (pending, next) =>
+			pending.changed && next.changed
+				? { ...next, changed: Array.from(new Set([...pending.changed, ...next.changed])) }
+				: next,
+	});
 	const mountedAt = Date.now();
 	const mode = config.navigation ?? 'linear';
 	const firstStep = config.steps[0]?.id ?? '';

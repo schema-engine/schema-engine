@@ -10,6 +10,7 @@ import { frozenCopy } from '../lib/frozen-copy.js';
 import { countsFalseAsUnanswered, elementValueSchema } from '../lib/normalized-form-config.js';
 import { isPlainObject } from '../lib/is-plain-object.js';
 import { isUnset } from './submission-schema.js';
+import type { BoundValueSchemas } from '../state-container/types.js';
 import type { ReadonlyConstraint } from '../schemas/base-field.js';
 import {
 	createValidationContext,
@@ -60,6 +61,8 @@ export interface EffectiveRulesInput {
 
 export interface ValidateFieldValueInput extends EffectiveRulesInput {
 	value: unknown;
+	/** The derivations the element's props are bound to, which its value is checked against: see {@link BoundValueSchemas}. */
+	bound?: BoundValueSchemas;
 	/**
 	 * Keyed async validation state for this caller's form lifetime.
 	 *
@@ -297,8 +300,10 @@ async function checkValueSchema(
 	value: unknown,
 	fieldPath: string,
 	required: boolean,
+	bound?: BoundValueSchemas,
 ): Promise<ValidationIssue | FormValidationFailure | undefined> {
-	const schema = elementValueSchema(element);
+	const answer = bound?.(element, fieldPath);
+	const schema = (answer instanceof Promise ? await answer : answer) ?? elementValueSchema(element);
 	if (schema === undefined || (isUnset(value) && !required)) return undefined;
 	try {
 		const result = await schema['~standard'].validate(value);
@@ -338,6 +343,7 @@ export async function validateFieldValue({
 	debounceScope,
 	inheritedRequired,
 	requiredByConstraint,
+	bound,
 }: ValidateFieldValueInput): Promise<FieldValidationResult> {
 	const rules = effectiveRulesFor({
 		element,
@@ -385,7 +391,7 @@ export async function validateFieldValue({
 	const failures = results.filter((found): found is FormValidationFailure => found instanceof FormValidationFailure);
 	const checked = issues.some(({ severity }) => severity === 'error')
 		? undefined
-		: await checkValueSchema(element, value, fieldPath, required);
+		: await checkValueSchema(element, value, fieldPath, required, bound);
 	if (checked instanceof FormValidationFailure) failures.push(checked);
 	else if (checked) issues.push(checked);
 	return { issues, failures, superseded: results.includes(SUPERSEDED) };
@@ -597,7 +603,14 @@ export function planFormValidation({
 /** Runs a plan: every planned field against its value and rules, in parallel. */
 export async function runValidationPlan(
 	plan: ValidationPlan,
-	{ registry, debounceScope }: Pick<ValidateFormValuesInput, 'registry' | 'debounceScope'>,
+	{
+		registry,
+		debounceScope,
+		bound,
+	}: Pick<ValidateFormValuesInput, 'registry' | 'debounceScope'> & {
+		/** The derivations the form's elements bind props to, which the fields of an element that binds some are checked against. */
+		bound?: BoundValueSchemas;
+	},
 ): Promise<FormValidationOutcome> {
 	const results = await Promise.all(
 		plan.fields.map(async ({ element, fieldPath, inheritedRequired, requiredByConstraint }) => ({
@@ -611,6 +624,7 @@ export async function runValidationPlan(
 				debounceScope,
 				inheritedRequired,
 				requiredByConstraint,
+				bound,
 			}),
 		})),
 	);

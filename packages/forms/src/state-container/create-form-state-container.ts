@@ -798,6 +798,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 			outcome = await runValidationPlan(plan, {
 				registry,
 				debounceScope: mode.record ? debounceScope : createDebounceScope(),
+				bound: options.bound,
 			});
 		} catch (error) {
 			finish();

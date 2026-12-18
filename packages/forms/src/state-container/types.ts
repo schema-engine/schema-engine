@@ -1,3 +1,4 @@
+import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { FieldParticipation, ValidationStep } from '../engine/value-validation.js';
 import type { ValidationRegistry } from '../schemas/validation/validation-registry.js';
 import type { FieldArrayCommands } from './field-array.js';
@@ -558,6 +559,23 @@ export interface FormStateHydration {
 	readonly rowIds: Readonly<Record<string, readonly string[]>>;
 }
 
+/**
+ * What a container asks of the runtime that owns the derivations elements bind props to, before it checks a field of such an element.
+ *
+ * @returns The value schema of the field at `fieldPath`, an instance of `element`, with the keys it binds resolved now, which is a promise while a derivation it reads is still on its way, or `undefined` for an element that binds none
+ *
+ * @remarks
+ * A choice element whose `options` are bound to a derivation is checked against the list the derivation answered, and
+ * never against one that is still arriving, so a check waits for the answer or the failure. A key is the list the result
+ * holds, the last good one while it failed, an empty list while there is none, and `undefined` where the result cannot be
+ * known (the runtime was reset or unmounted while it waited), which makes the value declaration check the type only. The
+ * same schema comes back while no result the element reads has changed.
+ */
+export type BoundValueSchemas = (
+	element: object,
+	fieldPath: string,
+) => StandardSchemaV1 | Promise<StandardSchemaV1 | undefined> | undefined;
+
 /** What {@link FormStateContainerFactory} builds a container from. */
 export interface FormStateContainerOptions {
 	/** The normalized form config: the elements, the validation timing and the payload all come from it, so no renderer can differ. */
@@ -588,6 +606,12 @@ export interface FormStateContainerOptions {
 	 * form, and a path that is not a field path throws, as `setServerErrors` does.
 	 */
 	readonly serverErrors?: FormStateErrorsInput;
+	/**
+	 * The derivations the form's elements bind props to, so a field whose options come from one is checked against the list it holds.
+	 *
+	 * @remarks Without it an element reads its bound keys as `undefined`, which is what the form's submission schema does.
+	 */
+	readonly bound?: BoundValueSchemas;
 }
 
 /** What `formStateContainerConformance` builds the container under test with. */
