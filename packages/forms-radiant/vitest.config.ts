@@ -60,7 +60,6 @@ const browserOptimizedDeps = [
 	'@ecopages/radiant-ui/select',
 	'@ecopages/radiant-ui/slider',
 	'@ecopages/radiant-ui/switch',
-	'@ecopages/radiant-ui/tag-group',
 	'@ecopages/radiant-ui/textarea',
 ];
 

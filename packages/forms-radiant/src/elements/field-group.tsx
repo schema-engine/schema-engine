@@ -87,7 +87,7 @@ export function RequiredMarker({ required = false }: { required?: boolean }) {
  *
  * The label falls back to `config.name`, hidden visually while it stays the control's accessible name, when
  * the config has none. The marker follows {@link fieldRequired}, and the field announces `aria-required` for the
- * authored rule, which a constraint can still change live.
+ * authored rule on a control whose role takes it, which a constraint can still change live.
  */
 export function FieldGroup(props: FieldGroupProps) {
 	const { config, labelPlacement = 'before', labelFor = true, children } = props;

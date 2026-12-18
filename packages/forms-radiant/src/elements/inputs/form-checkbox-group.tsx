@@ -27,8 +27,24 @@ export class SeCheckboxGroup extends ChoiceHost<string[]> {
 	/** The field's context, painted onto the `ARIA_TARGET` by `fieldAriaBindings` (see `ControlHost`). */
 	@contextSelector({ context: fieldContext })
 	@state
-	@bindTo(fieldAriaBindings(ARIA_TARGET))
+	@bindTo(fieldAriaBindings(ARIA_TARGET, 'group'))
 	protected field?: FieldContextValue = undefined;
+
+	/**
+	 * Marks each checkbox invalid while the field is.
+	 *
+	 * @remarks
+	 * The `group` role takes no `aria-invalid`, so `fieldAriaBindings` writes none on it and leaves the checkboxes the
+	 * group holds to the host. It runs after the update that rendered them, so a checkbox added with the options is marked.
+	 */
+	protected override updated(changed: ReadonlySet<string>): void {
+		super.updated(changed);
+		const invalid = this.field?.invalid === true;
+		for (const input of this.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')) {
+			if (invalid) input.setAttribute('aria-invalid', 'true');
+			else input.removeAttribute('aria-invalid');
+		}
+	}
 
 	@prop({ type: String }) orientation: 'horizontal' | 'vertical' = 'vertical';
 

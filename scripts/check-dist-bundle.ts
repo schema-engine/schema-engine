@@ -56,19 +56,39 @@ const BUDGETS: ReadonlyMap<string, Budget> = new Map([
 			totalBrotli: 96_300,
 		},
 	],
-	['radiant app: input, select, submit', { minified: 611_500, gzip: 191_500, brotli: 162_300 }],
+	[
+		'radiant app: input, select, submit',
+		{
+			minified: 592_300,
+			gzip: 188_600,
+			brotli: 161_000,
+			totalMinified: 592_300,
+			totalGzip: 188_600,
+			totalBrotli: 161_100,
+		},
+	],
 	[
 		'radiant app: lazySchemaFormRegistrations',
 		{
-			minified: 676_300,
-			gzip: 210_300,
-			brotli: 179_200,
-			totalMinified: 747_500,
+			minified: 664_400,
+			gzip: 208_700,
+			brotli: 179_100,
+			totalMinified: 740_800,
 			totalGzip: 228_100,
 			totalBrotli: 195_000,
 		},
 	],
-	['radiant app: schemaFormRegistrations', { minified: 741_100, gzip: 220_700, brotli: 182_800 }],
+	[
+		'radiant app: schemaFormRegistrations',
+		{
+			minified: 728_700,
+			gzip: 219_600,
+			brotli: 182_800,
+			totalMinified: 728_700,
+			totalGzip: 219_600,
+			totalBrotli: 183_000,
+		},
+	],
 ]);
 
 /**
@@ -161,7 +181,7 @@ if (eager && lazy) {
 	const deltas = methods.map((method) => [method, lazy[method] - eager[method]] as const);
 	const signed = (bytes: number): string => `${bytes > 0 ? '+' : '-'}${kilobytes(Math.abs(bytes))}`;
 	process.stdout.write(
-		`[check-dist-bundle] lazy against eager first load: ${deltas.map(([method, delta]) => `${method} ${signed(delta)}`).join(', ')}; every lazy widget used: minified ${signed(lazy.totalMinified - eager.minified)}, gzip ${signed(lazy.totalGzip - eager.gzip)}, brotli ${signed(lazy.totalBrotli - eager.brotli)}\n`,
+		`[check-dist-bundle] lazy against eager first load: ${deltas.map(([method, delta]) => `${method} ${signed(delta)}`).join(', ')}; every lazy widget used against everything the eager app loads: minified ${signed(lazy.totalMinified - eager.totalMinified)}, gzip ${signed(lazy.totalGzip - eager.totalGzip)}, brotli ${signed(lazy.totalBrotli - eager.totalBrotli)}\n`,
 	);
 	const larger = deltas.filter(([, delta]) => delta >= 0).map(([method]) => method);
 	if (larger.length > 0) {

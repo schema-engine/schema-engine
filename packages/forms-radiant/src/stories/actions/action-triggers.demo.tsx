@@ -192,7 +192,8 @@ export class ActionDashboardElement extends RadiantElement {
 							Clear logs
 						</RuiButton>
 					</div>
-					<div class="se-action-demo__scroll">
+					{/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a region that scrolls must take focus, so a keyboard can scroll it */}
+					<section class="se-action-demo__scroll" aria-label="Action log" tabindex={0}>
 						<ul class="se-action-demo__log-list">
 							{this.logs.length ? (
 								this.logs.map((log) => (
@@ -222,14 +223,15 @@ export class ActionDashboardElement extends RadiantElement {
 								</li>
 							)}
 						</ul>
-					</div>
+					</section>
 				</section>
 				<section class="se-action-demo__card">
 					<RuiHeading size="sm" class="se-action-demo__card-heading">
 						<RuiHeadingTitle as="h3">Events by Trigger</RuiHeadingTitle>
 						<RuiHeadingDescription>Grouped view of all trigger types</RuiHeadingDescription>
 					</RuiHeading>
-					<div class="se-action-demo__scroll">
+					{/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a region that scrolls must take focus, so a keyboard can scroll it */}
+					<section class="se-action-demo__scroll" aria-label="Events by trigger" tabindex={0}>
 						<ul class="se-action-demo__summary-list">
 							{Object.keys(grouped).length ? (
 								Object.entries(grouped).map(([trigger, logs]) => (
@@ -261,7 +263,7 @@ export class ActionDashboardElement extends RadiantElement {
 								<li class="se-action-demo__empty">No triggers fired yet.</li>
 							)}
 						</ul>
-					</div>
+					</section>
 				</section>
 			</div>
 		);
@@ -297,7 +299,7 @@ export function ActionDemoControls() {
 export function ActionTriggersDemo() {
 	return (
 		<div class="se-action-demo">
-			<header class="se-action-demo__header">
+			<div class="se-action-demo__header">
 				<RuiHeading size="sm" class="se-action-demo__page-heading">
 					<RuiHeadingTitle as="h2">Action Triggers Interactive Demo</RuiHeadingTitle>
 					<RuiHeadingDescription>
@@ -307,7 +309,7 @@ export function ActionTriggersDemo() {
 				<div class="se-action-demo__controls">
 					<ActionDemoControls />
 				</div>
-			</header>
+			</div>
 			<div class="se-action-demo__grid">
 				<div>
 					<section class="se-action-demo__card">

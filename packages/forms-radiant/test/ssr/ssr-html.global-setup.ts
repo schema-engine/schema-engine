@@ -17,7 +17,9 @@ import { SSR_SUBGRID_VARIANTS } from '../../../../test-utils/ssr-grid-fixtures';
 import { renderArrayObjectDefaultsHtml, renderArraySsrAcceptanceHtml } from './render-form-array-ssr-html';
 import { renderBoundHydrationHtml } from './render-bound-props-hydration-html';
 import { renderChoiceSsrHtml, renderSliderSsrHtml } from './render-choice-ssr-html';
+import { renderMultipleChoiceSsrHtml } from './render-multiple-choice-ssr-html';
 import { renderStartValuesSsrHtml, renderTextareaBreaksHtml, typedStartValues } from './render-start-values-ssr-html';
+import { renderControlValuesSsrHtml } from './render-control-values-ssr-html';
 
 declare module 'vitest' {
 	interface ProvidedContext {
@@ -48,10 +50,12 @@ declare module 'vitest' {
 		ssrObjectArrayDefaultsHtml: string;
 		ssrBoundHtml: string;
 		ssrChoiceHtml: string;
+		ssrMultipleChoiceHtml: string;
 		ssrStartValuesHtml: string;
 		ssrTypedStartValuesHtml: string;
 		ssrTextareaBreaksHtml: string;
 		ssrSliderHtml: string;
+		ssrControlValuesHtml: string;
 	}
 }
 
@@ -113,8 +117,10 @@ export default function setup(project: TestProject): void {
 	);
 	project.provide('ssrBoundHtml', renderBoundHydrationHtml());
 	project.provide('ssrChoiceHtml', renderChoiceSsrHtml());
+	project.provide('ssrMultipleChoiceHtml', renderMultipleChoiceSsrHtml());
 	project.provide('ssrStartValuesHtml', renderStartValuesSsrHtml());
 	project.provide('ssrTypedStartValuesHtml', renderStartValuesSsrHtml({ values: typedStartValues, rowIds: {} }));
 	project.provide('ssrTextareaBreaksHtml', renderTextareaBreaksHtml());
 	project.provide('ssrSliderHtml', renderSliderSsrHtml());
+	project.provide('ssrControlValuesHtml', renderControlValuesSsrHtml());
 }

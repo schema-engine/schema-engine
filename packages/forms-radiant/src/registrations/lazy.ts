@@ -34,7 +34,7 @@ export { loadLazyElements } from '../lib/lazy-element.js';
  * code of the first load into pieces that compress worse, and eight chunks made the first load larger than the eager
  * app's on Brotli. The cost is that a form that renders one of the eight downloads all eight, so this list is for an
  * app that registers everything, and one that knows its elements registers the named eager registrations instead. What
- * it gains is JavaScript not parsed on the first load (61.7 KiB minified) and 3.6 KiB of Brotli on the wire.
+ * it gains is JavaScript not parsed on the first load (62.8 KiB minified) and 3.9 KiB of Brotli on the wire.
  *
  * A field whose widget is not defined yet is read-only and reported as a `loadPending` fact, which blocks the submit,
  * until the widget arrives. A widget whose module fails to load replaces it with `loadFailed` until a press, focus, click or

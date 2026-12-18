@@ -12,8 +12,8 @@ import {
 	RuiSelectTrigger,
 	RuiSelectValue,
 } from '@ecopages/radiant-ui/select';
-import { RuiTagGroup } from '@ecopages/radiant-ui/tag-group';
 import { ChoiceHost, type ChoiceValue } from '../../lib/choice-host.js';
+import { ChipContainer } from './chip-container.js';
 import { choiceControlOptions, choiceKeys, serializeChoiceValue } from '../../lib/choice-value.js';
 import { registerHostControl } from '../../lib/control-host.js';
 import { FieldGroup } from '../field-group.js';
@@ -67,7 +67,7 @@ export class SeSelect extends ChoiceHost<string[]> {
 			>
 				<RuiSelectControl>
 					<RuiSelectTrigger disabled={this.disabled}>
-						<RuiSelectValue>{this.multiple ? <RuiTagGroup embedded /> : null}</RuiSelectValue>
+						<RuiSelectValue>{this.multiple ? <ChipContainer /> : null}</RuiSelectValue>
 					</RuiSelectTrigger>
 					<RuiSelectClear disabled={this.disabled} />
 					<RuiSelectToggle disabled={this.disabled} />
