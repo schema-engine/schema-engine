@@ -3,6 +3,7 @@ import { withRadiantServerCustomElementRenderBridge } from '@ecopages/radiant/se
 import { FormRenderer } from '@/components/internals/form-renderer';
 import { createRadiantFormEngine } from '@/registries/builder-registry';
 import { schemaFormRegistrations } from '@/registrations';
+import { orphanSsrConfig, createOrphanEngine } from './orphan-engine';
 
 await import('@/components/form-instance.script');
 
@@ -32,6 +33,15 @@ export const choiceSsrConfig = {
 export function renderChoiceSsrHtml(): string {
 	const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
 	const config = engine.validateForm(choiceSsrConfig);
+	return withRadiantServerCustomElementRenderBridge(() =>
+		renderToString(FormRenderer({ config, engine }), { mode: 'hydrate' }),
+	);
+}
+
+/** The orphan fixture as a server renders it. */
+export function renderOrphanSsrHtml(): string {
+	const engine = createOrphanEngine();
+	const config = engine.validateForm(orphanSsrConfig);
 	return withRadiantServerCustomElementRenderBridge(() =>
 		renderToString(FormRenderer({ config, engine }), { mode: 'hydrate' }),
 	);
