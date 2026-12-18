@@ -96,7 +96,7 @@ export const fieldOf = (host: HTMLElement): FormFieldElement => host.closest<For
 
 /** What a visitor and the form see of a widget that did not load, whether the server or the client printed its host. */
 export async function expectFailed(form: FormController, host: HTMLElement): Promise<void> {
-	await expect.poll(() => host.hasAttribute('data-se-load-failed')).toBe(true);
+	await expect.poll(() => host.hasAttribute('data-load-failed')).toBe(true);
 	expect(fieldOf(host).readOnly).toBe(true);
 	expect(customElements.get(COMBOBOX_TAG)).toBeUndefined();
 
@@ -135,7 +135,7 @@ export async function expectRetriedThenRecovered(
 	const attempts = network.attempts;
 	press(root);
 	await expect.poll(() => network.attempts).toBe(attempts + 1);
-	await expect.poll(() => host.hasAttribute('data-se-load-failed')).toBe(true);
+	await expect.poll(() => host.hasAttribute('data-load-failed')).toBe(true);
 
 	const facts = watchFacts(form);
 	network.online = true;
@@ -151,7 +151,7 @@ export async function expectRecovered(
 	host: HTMLElement,
 	facts: ReturnType<typeof watchFacts>,
 ): Promise<void> {
-	await expect.poll(() => host.hasAttribute('data-se-load-failed')).toBe(false);
+	await expect.poll(() => host.hasAttribute('data-load-failed')).toBe(false);
 	expect(host.hasAttribute('aria-disabled')).toBe(false);
 	expect(fieldOf(host).readOnly).toBe(false);
 	expect(facts).toHaveBeenCalledWith({ team: null });

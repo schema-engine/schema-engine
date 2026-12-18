@@ -64,7 +64,7 @@ test('a submission alert whose chunk fails is left as printed, and a press loads
 	await expect.poll(() => error.mock.calls.length).toBeGreaterThan(0);
 	const host = root.querySelector<HTMLElement>(SUBMISSION_ALERT_TAG)!;
 
-	for (const name of ['data-se-load-failed', 'data-rui-control', 'aria-disabled', 'tabindex', 'role']) {
+	for (const name of ['data-load-failed', 'data-rui-control', 'aria-disabled', 'tabindex', 'role']) {
 		expect(host.hasAttribute(name), name).toBe(false);
 	}
 

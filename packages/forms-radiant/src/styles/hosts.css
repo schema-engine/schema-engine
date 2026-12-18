@@ -58,7 +58,7 @@
 	 * A lazy widget whose module failed to load: the lazy registration's code sets the attribute, and the field is made
 	 * read-only, so the host reads as unavailable and keeps no value that would not be submitted.
 	 */
-	[data-se-load-failed] {
+	[data-load-failed] {
 		opacity: 0.55;
 		cursor: not-allowed;
 		outline: 1px dashed currentColor;

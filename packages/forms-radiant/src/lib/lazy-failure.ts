@@ -1,7 +1,14 @@
 import type { FormFieldElement } from '../elements/form-field.js';
 
-/** Set on a host while its widget's module is missing. */
-export const LOAD_FAILED_ATTRIBUTE = 'data-se-load-failed';
+/**
+ * Set on a host while its widget's module is missing.
+ *
+ * @remarks
+ * It is outside the `data-se-*` names on purpose: an appearance axis writes `data-se-<axis>`, so a renderer attribute
+ * in that namespace would be an axis name the engine must refuse, and a theme that already names an axis `load-failed`
+ * would stop building.
+ */
+export const LOAD_FAILED_ATTRIBUTE = 'data-load-failed';
 
 /**
  * Puts the host of a widget that did not load into a state a visitor can find, and returns the function that takes it

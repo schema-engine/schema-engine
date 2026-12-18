@@ -85,7 +85,7 @@ function bind(container: ReturnType<typeof createContainer>): void {
 
 async function failToLoad(container: ReturnType<typeof createContainer>): Promise<void> {
 	bind(container);
-	await expect.poll(() => host.hasAttribute('data-se-load-failed')).toBe(true);
+	await expect.poll(() => host.hasAttribute('data-load-failed')).toBe(true);
 }
 
 test('a widget that fails to load is reported to the form as a loadFailed fact for its field', async () => {
@@ -165,7 +165,7 @@ test('a failed host with no field around it is left as printed, with no fact', a
 	instance.append(bare);
 	await failToLoad(container);
 
-	for (const name of ['data-se-load-failed', 'data-rui-control', 'aria-disabled', 'tabindex', 'role']) {
+	for (const name of ['data-load-failed', 'data-rui-control', 'aria-disabled', 'tabindex', 'role']) {
 		expect(bare.hasAttribute(name), name).toBe(false);
 	}
 	expect(container.reportNative).toHaveBeenCalledTimes(1);
@@ -205,7 +205,7 @@ test('a load that succeeds, whoever started it, withdraws the fact and gives the
 	expect(pageObservers.size).toBe(0);
 
 	expect(container.reportNative).toHaveBeenLastCalledWith({ probe: null });
-	expect(host.hasAttribute('data-se-load-failed')).toBe(false);
+	expect(host.hasAttribute('data-load-failed')).toBe(false);
 	expect(host.hasAttribute('aria-disabled')).toBe(false);
 	expect(host.getAttribute('tabindex')).toBe('-1');
 	expect(container.listeners.size).toBe(0);
