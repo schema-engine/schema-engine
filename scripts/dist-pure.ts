@@ -70,16 +70,57 @@ const unwrap = (node: ts.Expression): ts.Expression => {
 	return expression;
 };
 
+/**
+ * The globals the scan reads as constants (`undefined`, `NaN`) that the module does not declare itself.
+ *
+ * @remarks
+ * A declaration of either name anywhere in the module, of any kind and in any scope, makes the name unknown everywhere:
+ * the scan then reads more than it must and never less. Built entries declare neither, so a scope walk would add code
+ * and no precision.
+ */
+function constantGlobals(source: ts.SourceFile): ReadonlySet<string> {
+	const declared = new Set<string>();
+	const visit = (node: ts.Node): void => {
+		if (
+			(ts.isVariableDeclaration(node) ||
+				ts.isParameter(node) ||
+				ts.isBindingElement(node) ||
+				ts.isFunctionDeclaration(node) ||
+				ts.isFunctionExpression(node) ||
+				ts.isClassDeclaration(node) ||
+				ts.isClassExpression(node) ||
+				ts.isImportSpecifier(node) ||
+				ts.isImportClause(node) ||
+				ts.isNamespaceImport(node)) &&
+			node.name !== undefined &&
+			ts.isIdentifier(node.name)
+		) {
+			declared.add(node.name.text);
+		}
+		ts.forEachChild(node, visit);
+	};
+	visit(source);
+	return new Set(['undefined', 'NaN'].filter((name) => !declared.has(name)));
+}
+
+/** Whether the text of a number or bigint literal is zero, which is falsy; `-0` is `-` applied to a zero. */
+const isZero = (text: string): boolean => Number(text.replace(/n$/, '')) === 0;
+
 /** Whether an expression is always nullish (`null`, `undefined`, `void x`), always defined (a literal), or unknown. */
-function nullishness(node: ts.Expression): 'nullish' | 'defined' | undefined {
+function nullishness(node: ts.Expression, globals: ReadonlySet<string>): 'nullish' | 'defined' | undefined {
 	const expression = unwrap(node);
 	if (expression.kind === ts.SyntaxKind.NullKeyword || ts.isVoidExpression(expression)) return 'nullish';
-	if (ts.isIdentifier(expression) && expression.text === 'undefined') return 'nullish';
+	if (ts.isIdentifier(expression)) {
+		if (expression.text === 'undefined' && globals.has('undefined')) return 'nullish';
+		return expression.text === 'NaN' && globals.has('NaN') ? 'defined' : undefined;
+	}
 	if (
 		expression.kind === ts.SyntaxKind.TrueKeyword ||
 		expression.kind === ts.SyntaxKind.FalseKeyword ||
 		ts.isNumericLiteral(expression) ||
-		ts.isStringLiteralLike(expression)
+		ts.isBigIntLiteral(expression) ||
+		ts.isStringLiteralLike(expression) ||
+		ts.isTemplateExpression(expression)
 	) {
 		return 'defined';
 	}
@@ -91,18 +132,30 @@ function nullishness(node: ts.Expression): 'nullish' | 'defined' | undefined {
  *
  * @remarks
  * Only the answer is known: the operands of `f() && false` still run, so a caller reads them whatever this returns.
+ * A template with substitutions is unknown, and a literal is judged by its value (`0`, `-0`, `0n`, `NaN`, `''`).
  */
-function truthiness(node: ts.Expression): Known {
+function truthiness(node: ts.Expression, globals: ReadonlySet<string>): Known {
 	const expression = unwrap(node);
 	if (expression.kind === ts.SyntaxKind.TrueKeyword) return 'truthy';
-	if (expression.kind === ts.SyntaxKind.FalseKeyword || nullishness(expression) === 'nullish') return 'falsy';
-	if (ts.isPrefixUnaryExpression(expression) && expression.operator === ts.SyntaxKind.ExclamationToken) {
-		const operand = truthiness(expression.operand);
-		return operand === undefined ? undefined : operand === 'truthy' ? 'falsy' : 'truthy';
+	if (expression.kind === ts.SyntaxKind.FalseKeyword || nullishness(expression, globals) === 'nullish')
+		return 'falsy';
+	if (ts.isIdentifier(expression)) return expression.text === 'NaN' && globals.has('NaN') ? 'falsy' : undefined;
+	if (ts.isNumericLiteral(expression) || ts.isBigIntLiteral(expression)) {
+		return isZero(expression.text) ? 'falsy' : 'truthy';
+	}
+	if (ts.isStringLiteralLike(expression)) return expression.text === '' ? 'falsy' : 'truthy';
+	if (ts.isPrefixUnaryExpression(expression)) {
+		if (expression.operator === ts.SyntaxKind.MinusToken && ts.isNumericLiteral(expression.operand)) {
+			return isZero(expression.operand.text) ? 'falsy' : 'truthy';
+		}
+		if (expression.operator === ts.SyntaxKind.ExclamationToken) {
+			const operand = truthiness(expression.operand, globals);
+			return operand === undefined ? undefined : operand === 'truthy' ? 'falsy' : 'truthy';
+		}
 	}
 	if (ts.isBinaryExpression(expression)) {
 		const operator = expression.operatorToken.kind;
-		const right = truthiness(expression.right);
+		const right = truthiness(expression.right, globals);
 		if (operator === ts.SyntaxKind.AmpersandAmpersandToken && right === 'falsy') return 'falsy';
 		if (operator === ts.SyntaxKind.BarBarToken && right === 'truthy') return 'truthy';
 		if (operator === ts.SyntaxKind.CommaToken) return right;
@@ -111,13 +164,13 @@ function truthiness(node: ts.Expression): Known {
 }
 
 /** The nullish expression an optional chain short-circuits on, if any: nothing after it in the chain runs. */
-function shortCircuitedOn(node: ts.Node): ts.Expression | undefined {
+function shortCircuitedOn(node: ts.Node, globals: ReadonlySet<string>): ts.Expression | undefined {
 	let current: ts.Node = node;
 	while (ts.isOptionalChain(current)) {
 		if (
 			'questionDotToken' in current &&
 			current.questionDotToken !== undefined &&
-			nullishness(current.expression) === 'nullish'
+			nullishness(current.expression, globals) === 'nullish'
 		) {
 			return current.expression;
 		}
@@ -148,6 +201,7 @@ function shortCircuitedOn(node: ts.Node): ts.Expression | undefined {
 export function unannotatedCalls(file: string, text: string): string[] {
 	const source = ts.createSourceFile(file, text, ts.ScriptTarget.ESNext, true);
 	const found: string[] = [];
+	const globals = constantGlobals(source);
 	const visitMember = (member: ts.ClassElement): void => {
 		if (ts.isClassStaticBlockDeclaration(member)) visit(member.body);
 		if (ts.canHaveDecorators(member)) ts.getDecorators(member)?.forEach(visit);
@@ -168,32 +222,32 @@ export function unannotatedCalls(file: string, text: string): string[] {
 			}
 			return;
 		}
-		const skipped = shortCircuitedOn(node);
+		const skipped = shortCircuitedOn(node, globals);
 		if (skipped !== undefined) {
 			visit(skipped);
 			return;
 		}
 		if (ts.isIfStatement(node)) {
 			visit(node.expression);
-			const known = truthiness(node.expression);
+			const known = truthiness(node.expression, globals);
 			if (known !== 'falsy') visit(node.thenStatement);
 			if (known !== 'truthy' && node.elseStatement !== undefined) visit(node.elseStatement);
 			return;
 		}
 		if (ts.isConditionalExpression(node)) {
 			visit(node.condition);
-			const known = truthiness(node.condition);
+			const known = truthiness(node.condition, globals);
 			if (known !== 'falsy') visit(node.whenTrue);
 			if (known !== 'truthy') visit(node.whenFalse);
 			return;
 		}
 		if (ts.isBinaryExpression(node)) {
 			const operator = node.operatorToken.kind;
-			const known = truthiness(node.left);
+			const known = truthiness(node.left, globals);
 			const skipsRight =
 				(operator === ts.SyntaxKind.AmpersandAmpersandToken && known === 'falsy') ||
 				(operator === ts.SyntaxKind.BarBarToken && known === 'truthy') ||
-				(operator === ts.SyntaxKind.QuestionQuestionToken && nullishness(node.left) === 'defined');
+				(operator === ts.SyntaxKind.QuestionQuestionToken && nullishness(node.left, globals) === 'defined');
 			if (skipsRight) {
 				visit(node.left);
 				return;

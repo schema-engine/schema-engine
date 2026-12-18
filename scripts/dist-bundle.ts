@@ -109,17 +109,47 @@ export function debuggerRecipe(): string {
 }
 
 const FormDebugger = (): null => null;
+const SUSPENSE = Symbol('Suspense');
+const EVALUATION_TIMEOUT_MS = 1000;
+const LOWERED_IMPORT = /Promise\.resolve\(\)\.then\(\(\) => __toESM\(require\(("[^"]*")\)\)\)/g;
 
 const microtasks = (): Promise<void> => new Promise((resolve) => setTimeout(resolve));
+
+interface StubElement {
+	readonly type?: unknown;
+	readonly props?: { readonly children?: unknown };
+}
+
+/** The lazy component of a rendered stub tree, and whether a `Suspense` element encloses it. */
+function lazyElement(node: unknown, suspended: boolean): { load: unknown; suspended: boolean } | undefined {
+	if (Array.isArray(node)) {
+		for (const child of node) {
+			const found = lazyElement(child, suspended);
+			if (found) return found;
+		}
+		return undefined;
+	}
+	if (typeof node !== 'object' || node === null) return undefined;
+	const { type, props } = node as StubElement;
+	if (typeof type === 'object' && type !== null && 'load' in type) return { load: type.load, suspended };
+	return lazyElement(props?.children, suspended || type === SUSPENSE);
+}
 
 /**
  * What is wrong with a recipe that loads the debugger on demand, found by running its development build.
  *
  * @remarks
- * The recipe is built for development with its imports left to the caller, and `react` is replaced by a `lazy` that
- * keeps its callback. A bundle graph cannot tell an import that runs when the module loads from one that runs when the
- * callback does, nor a component that resolves to the wrong member, so the build runs: it expects no import after the
- * module loads, both imports once the callback runs, and the debugger as the resolved default.
+ * The recipe is built for development and run with stubs: `react` has a `lazy` that keeps its callback and a `Suspense`
+ * marker, and the debugger and its stylesheet are modules the check serves. A bundle graph cannot tell an import that
+ * runs when the module loads or when `Debug` renders from one that runs when the callback does, nor a component that
+ * resolves to the wrong member or a callback that drops the stylesheet's promise, so the build runs. It expects no
+ * import after the module loads or after `Debug` renders; the debugger under a `Suspense` element of the recipe; both
+ * imports once the callback runs; the result pending until the stylesheet, whose import the check holds back, is
+ * served; and the debugger as the resolved default.
+ *
+ * The recipe is source of this repository, read from a docs page, and not untrusted input: the stubs are host objects
+ * given to the script's context, and the run is not a security boundary. A script that never returns is stopped by the
+ * timeout of every run into the context, which makes the check fail and not hang.
  */
 export async function recipeProblems(recipe: string): Promise<string[]> {
 	const { outputFiles } = buildSync({
@@ -136,45 +166,86 @@ export async function recipeProblems(recipe: string): Promise<string[]> {
 		tsconfigRaw: '{}',
 		logLevel: 'silent',
 	});
+	const code = (outputFiles[0]?.text ?? '').replace(LOWERED_IMPORT, '__import($1)');
 	const requested: string[] = [];
-	const modules: Record<string, unknown> = {
-		react: { lazy: (load: unknown) => ({ load }), Suspense: 'Suspense' },
+	const releases: (() => void)[] = [];
+	const served: Record<string, unknown> = {
+		[DEBUGGER_SPECIFIER]: { __esModule: true, FormDebugger },
+		[DEBUGGER_STYLES_SPECIFIER]: { __esModule: true },
+	};
+	const required: Record<string, unknown> = {
+		react: { lazy: (load: unknown) => ({ load }), Suspense: SUSPENSE },
 		'react/jsx-runtime': {
 			jsx: (type: unknown, props: unknown) => ({ type, props }),
 			jsxs: (type: unknown, props: unknown) => ({ type, props }),
 		},
-		[DEBUGGER_SPECIFIER]: { __esModule: true, FormDebugger },
-		[DEBUGGER_STYLES_SPECIFIER]: { __esModule: true },
-	};
-	const require = (id: string): unknown => {
-		if (!(id in modules)) throw new Error(`The recipe requires '${id}', which the check does not provide.`);
-		if (id.startsWith('@schema-engine/')) requested.push(id);
-		return modules[id];
 	};
 	const mod: { exports: Record<string, unknown> } = { exports: {} };
-	const wrapper = vm.runInNewContext(`(function (require, module, exports) {${outputFiles[0]?.text ?? ''}\n})`) as (
-		...args: unknown[]
-	) => void;
-	wrapper(require, mod, mod.exports);
-	await microtasks();
+	const sandbox: Record<string, unknown> = {
+		module: mod,
+		exports: mod.exports,
+		require: (id: string): unknown => {
+			if (!(id in required)) throw new Error(`The recipe requires '${id}', which the check does not provide.`);
+			return required[id];
+		},
+		__import: (id: string): Promise<unknown> => {
+			requested.push(id);
+			if (!(id in served)) throw new Error(`The recipe imports '${id}', which the check does not provide.`);
+			if (id !== DEBUGGER_STYLES_SPECIFIER) return Promise.resolve(served[id]);
+			return new Promise((resolve) => releases.push(() => resolve(served[id])));
+		},
+	};
+	const context = vm.createContext(sandbox);
+	const run = (source: string): unknown => vm.runInContext(source, context, { timeout: EVALUATION_TIMEOUT_MS });
+	const call = (fn: unknown): unknown => {
+		sandbox['__call'] = fn;
+		return run('__call()');
+	};
 	const imports = [DEBUGGER_SPECIFIER, DEBUGGER_STYLES_SPECIFIER];
-	const problems = imports
-		.filter((specifier) => requested.includes(specifier))
-		.map((specifier) => `the module imports '${specifier}' when it loads, not when the lazy callback runs`);
-	requested.length = 0;
-	const tree = (
-		mod.exports['Debug'] as (() => { props?: { children?: { type?: { load?: unknown } } } }) | undefined
-	)?.();
-	const load = tree?.props?.children?.type?.load;
-	if (typeof load !== 'function') return [...problems, 'the Debug component does not render a lazy component'];
-	const resolved = (await (load as () => Promise<{ default?: unknown }>)()).default;
+	const drain = (): string[] => {
+		const started = imports.filter((specifier) => requested.includes(specifier));
+		requested.length = 0;
+		return started;
+	};
+
+	run(code);
 	await microtasks();
+	const atLoad = drain();
+	const problems = atLoad.map(
+		(specifier) => `the module imports '${specifier}' when it loads, not when the lazy callback runs`,
+	);
+	const debug = mod.exports['Debug'];
+	if (typeof debug !== 'function') return [...problems, 'the Debug component does not render a lazy component'];
+	const tree = call(debug);
+	await microtasks();
+	problems.push(
+		...drain().map((specifier) => `Debug imports '${specifier}' while it renders, not when the lazy callback runs`),
+	);
+	const lazy = lazyElement(tree, false);
+	if (typeof lazy?.load !== 'function') return [...problems, 'the Debug component does not render a lazy component'];
+	if (!lazy.suspended) problems.push('the debugger is not rendered under a Suspense boundary of its own');
+
+	const pending = call(lazy.load) as Promise<{ default?: unknown }>;
+	let result: { default?: unknown } | undefined;
+	void pending.then((value) => {
+		result = value;
+	});
+	await microtasks();
+	const inCallback = drain();
 	for (const specifier of imports) {
-		if (!requested.includes(specifier) && !problems.some((problem) => problem.includes(`'${specifier}'`))) {
+		if (!inCallback.includes(specifier) && !atLoad.includes(specifier)) {
 			problems.push(`the lazy callback does not import '${specifier}'`);
 		}
 	}
-	if (resolved !== FormDebugger) problems.push('the lazy callback resolves a default that is not FormDebugger');
+	if (inCallback.includes(DEBUGGER_STYLES_SPECIFIER) && result !== undefined) {
+		problems.push('the lazy callback resolves before the stylesheet import does');
+	}
+	for (const release of releases) release();
+	await microtasks();
+	if (result === undefined) problems.push('the lazy callback does not resolve once its imports do');
+	else if (result.default !== FormDebugger) {
+		problems.push('the lazy callback resolves a default that is not FormDebugger');
+	}
 	return problems;
 }
 

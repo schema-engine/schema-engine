@@ -104,4 +104,41 @@ export const Debug = () => (<Suspense><FormDebugger /></Suspense>);`;
 		const plain = `import { Suspense } from 'react';\nexport const Debug = () => (<Suspense />);`;
 		expect(await recipeProblems(plain)).toEqual(['the Debug component does not render a lazy component']);
 	});
+
+	test('names an import that starts while Debug renders, as when the stylesheet loads at render', async () => {
+		const atRender = recipe
+			.replace("import('@schema-engine/forms-react/debugger.css')", 'Promise.resolve({})')
+			.replace(
+				'export const Debug = () => (',
+				"export const Debug = () => {\n\timport('@schema-engine/forms-react/debugger.css');\n\treturn (",
+			)
+			.replace(/\);\s*$/, ');\n};');
+		expect(atRender).not.toBe(recipe);
+		expect(await recipeProblems(atRender)).toEqual([
+			"Debug imports '@schema-engine/forms-react/debugger.css' while it renders, not when the lazy callback runs",
+			"the lazy callback does not import '@schema-engine/forms-react/debugger.css'",
+		]);
+	});
+
+	test('names a debugger that no Suspense boundary of its own holds', async () => {
+		const wrapped = recipe.replace(/<Suspense>/g, '<div>').replace(/<\/Suspense>/g, '</div>');
+		expect(wrapped).not.toBe(recipe);
+		expect(await recipeProblems(wrapped)).toEqual([
+			'the debugger is not rendered under a Suspense boundary of its own',
+		]);
+	});
+
+	test('names a callback that starts the stylesheet import and does not wait for it', async () => {
+		const unawaited = `import { lazy, Suspense } from 'react';
+const FormDebugger = process.env.NODE_ENV !== 'production' ? lazy(() => { import('@schema-engine/forms-react/debugger.css'); return import('@schema-engine/forms-react/debugger').then((module) => ({ default: module.FormDebugger })); }) : () => null;
+export const Debug = () => (<Suspense><FormDebugger /></Suspense>);`;
+		expect(await recipeProblems(unawaited)).toEqual([
+			'the lazy callback resolves before the stylesheet import does',
+		]);
+	});
+
+	test('stops a recipe that never returns', async () => {
+		const loop = `export const Debug = () => { for (;;); };`;
+		await expect(recipeProblems(loop)).rejects.toThrow(/timed out/);
+	});
 });

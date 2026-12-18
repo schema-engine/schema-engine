@@ -190,3 +190,62 @@ describe('the mark boundary against esbuild', () => {
 		expect(calls(`var a = /* @__PURE__${character} */ f();\n`).length === 1).toBe(keeps(character));
 	});
 });
+
+describe('a name that shadows a global the scan treats as a constant', () => {
+	test('reads a call on a local binding named undefined, which runs', () => {
+		expect(heads('class A { static { const undefined = f; undefined?.(); } }\n')).toEqual(['undefined']);
+	});
+
+	test('reads a branch behind a local binding named NaN', () => {
+		expect(heads('class A { static { const NaN = h; if (NaN) f(); } }\n')).toEqual(['f']);
+	});
+
+	test('skips the call of void 0 and of the global undefined', () => {
+		expect(heads('var a = (void 0)?.(g());\n')).toEqual([]);
+		expect(heads('var a = undefined?.(g());\n')).toEqual([]);
+	});
+});
+
+describe('a number or string that decides a condition', () => {
+	test('skips the branch a falsy literal rules out', () => {
+		for (const condition of [
+			'0',
+			'-0',
+			'0.0',
+			'0x0',
+			'0n',
+			"''",
+			'""',
+			'``',
+			'null',
+			'NaN',
+			'void 0',
+			'undefined',
+		]) {
+			expect(heads(`class A { static { if (${condition}) f(); } }\n`), condition).toEqual([]);
+		}
+	});
+
+	test('skips the else of a truthy literal', () => {
+		for (const condition of ['1', '-1', '0.5', "'a'", '`a`', '1n', '!0']) {
+			expect(heads(`class A { static { if (${condition}) f(); else g(); } }\n`), condition).toEqual(['f']);
+		}
+	});
+
+	test('reads both branches of a condition it cannot decide', () => {
+		expect(heads('class A { static { if (x) f(); else g(); } }\n')).toEqual(['f', 'g']);
+		expect(heads('class A { static { if (`a${x}`) f(); else g(); } }\n')).toEqual(['f', 'g']);
+	});
+
+	test('the output of esbuild for a static block with a falsy literal guard', () => {
+		for (const condition of ['0', "''"]) {
+			const { code } = transformSync(`class A { static { if (${condition}) f(); } }\nexport { A };\n`, {
+				loader: 'ts',
+				format: 'esm',
+				target: 'esnext',
+			});
+			expect(code).toContain('f()');
+			expect(calls(code), condition).toEqual([]);
+		}
+	});
+});
