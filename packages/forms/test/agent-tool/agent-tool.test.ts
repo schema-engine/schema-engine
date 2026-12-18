@@ -8,6 +8,7 @@ import { defineInput } from '@/types';
 import type { FormEngineRuntime } from '@/engine/form-engine';
 import type { FormIssueFormatter } from '@/state-container/types';
 import type { JSONSchemaObject } from '@/lib/standard-json-schema';
+import { choiceEngine, choiceForm } from '../bindable/options';
 
 const text = defineInput({
 	$type: 'text',
@@ -130,6 +131,32 @@ describe('registerFormAgentTool', () => {
 		expect(tool.inputSchema.properties.name.description).toBe('Name: Who is reviewing');
 		expect(tool.inputSchema.properties.rating.description).toBe('Rating');
 		expect(tool.inputSchema.properties.tags.description).toBe('Tags');
+	});
+
+	test('shows a field whose options are bound to a derivation with its type and no enum, and takes any value of that type', async () => {
+		const { tool, run, runtime } = setup({
+			engine: choiceEngine,
+			form: choiceForm([
+				{ $type: 'select', id: 'breed', name: 'breed', label: 'Breed', options: { $from: 'breeds' } },
+				{
+					$type: 'select',
+					name: 'size',
+					label: 'Size',
+					options: [
+						{ value: 'big', label: 'Big' },
+						{ value: 'small', label: 'Small' },
+					],
+				},
+			]),
+		});
+
+		expect(JSON.stringify(tool.inputSchema.properties.breed)).toContain('"type":["string","number"]');
+		expect(tool.inputSchema.properties.breed.description).toBe('Breed');
+		expect(JSON.stringify(tool.inputSchema.properties.breed)).not.toContain('enum');
+		expect(JSON.stringify(tool.inputSchema.properties.size)).toContain('enum');
+		expect(said(await run({ animal: 'dog', breed: 'lab' }))).toContain('waits for the user');
+		expect(runtime.container.getValue('breed')).toBe('lab');
+		expect(said(await run({ breed: { not: 'a breed' } }))).toContain('breed');
 	});
 
 	test('execute with valid input submits through the runtime and calls onSubmit once with the typed values', async () => {
