@@ -6,8 +6,7 @@ import { fieldAria, fieldContext, type FieldContextValue } from '@ecopages/radia
 import { registerHostControl } from '../../lib/control-host.js';
 import type { JSX_PROPS, JsxRenderable } from '@ecopages/jsx';
 import { emitControlChange } from '../../lib/field-control.js';
-import { FieldGroup } from '../field-group.js';
-import type { DropZoneFieldProps } from './form-drop-zone.types.js';
+import { DROP_ZONE_TAG } from './form-drop-zone.view.js';
 
 type AcceptMap = Record<string, string[]>;
 
@@ -68,7 +67,7 @@ function formatFileNames(files: File[]) {
  * The file input inside the host is the one control the field names: the host declares it as its ARIA target and
  * carries no control id of its own, so the label's `for` resolves to a labelable element.
  */
-@customElement('se-drop-zone', {
+@customElement(DROP_ZONE_TAG, {
 	hostAttributes: { 'data-rui-control': '', 'data-rui-aria-target': '[data-ref="input"]' },
 })
 export class SeDropZone extends RadiantElement {
@@ -224,19 +223,12 @@ export class SeDropZone extends RadiantElement {
 }
 
 /** @remarks The file input inside the host is the submitted control, so the field names that input and the host only carries the files the store reads and writes. */
-registerHostControl('se-drop-zone', { mode: 'owns', held: 'files' });
+registerHostControl(DROP_ZONE_TAG, { mode: 'owns', held: 'files' });
 
-export function FormDropZone(config: DropZoneFieldProps) {
-	return (
-		<FieldGroup config={config} defaultValue={config.defaultValue ?? []}>
-			<SeDropZone
-				name={config.name}
-				maxFiles={config.maxFiles ?? 1}
-				maxSize={config.maxSize ?? 0}
-				minSize={config.minSize ?? 0}
-				accept={config.accept}
-				disabled={config.disabled}
-			/>
-		</FieldGroup>
-	);
+export { FormDropZone } from './form-drop-zone.view.js';
+
+declare global {
+	interface HTMLElementTagNameMap {
+		[DROP_ZONE_TAG]: SeDropZone;
+	}
 }

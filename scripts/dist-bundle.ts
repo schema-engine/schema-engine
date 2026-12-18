@@ -34,6 +34,15 @@ const REACHES_ZOD = new Set([
 	'@schema-engine/layout',
 ]);
 
+/**
+ * The entries that load code with a dynamic `import()`, bundled with splitting so a lazy module stays a chunk of its own.
+ *
+ * @remarks
+ * Without splitting a bundler inlines every dynamic import behind a lazy wrapper that keeps the namespaces it reads
+ * whole, so such an entry would report a size and a zod locale that no app that splits holds.
+ */
+const LOADS_ON_DEMAND = new Set(['@schema-engine/forms-radiant/registrations/lazy']);
+
 /** The page whose snippets the quick-start fixture bundles. */
 const QUICK_START = path.join(root, 'apps/docs/src/content/docs/schema-engine/quick-start.mdx');
 
@@ -89,6 +98,7 @@ export function entryFixtures(): EntryFixture[] {
 					label: `${specifier} (all)`,
 					contents: `export * from ${quoted};`,
 					resolveDir,
+					splitting: LOADS_ON_DEMAND.has(specifier),
 					reachesZod,
 				},
 			];
@@ -101,8 +111,9 @@ export function entryFixtures(): EntryFixture[] {
  *
  * @remarks
  * React is left external, as the page supplies it. The React fixture is a reference for the floor of the engine and
- * the renderer: its elements render nothing, so it holds none of the widget code a real React form carries. Compressed
- * sizes are each chunk compressed on its own, as a server sends them.
+ * the renderer: its elements render nothing, so it holds none of the widget code a real React form carries. The
+ * Radiant fixtures split at `import()`, so `minified` is what loads first and `totalMinified` what loads once every
+ * lazy widget has been used; compressed sizes are each chunk compressed on its own.
  */
 export function appFixtures(): EntryFixture[] {
 	const radiant = path.join(packagesDirectory, 'forms-radiant/dist');
@@ -120,6 +131,11 @@ export function appFixtures(): EntryFixture[] {
 			'radiant app: input, select, submit',
 			`import { InputElementRegistration, SelectElementRegistration, SubmitButtonElementRegistration } from ${registrations};`,
 			'[InputElementRegistration, SelectElementRegistration, SubmitButtonElementRegistration]',
+		),
+		radiantApp(
+			'radiant app: lazySchemaFormRegistrations',
+			`import { lazySchemaFormRegistrations } from ${JSON.stringify(`${radiant}/registrations/lazy.js`)};`,
+			'lazySchemaFormRegistrations',
 		),
 		radiantApp(
 			'radiant app: schemaFormRegistrations',

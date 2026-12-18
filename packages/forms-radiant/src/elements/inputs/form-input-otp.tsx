@@ -7,8 +7,7 @@ import { emitControlChange, emitControlCommit } from '../../lib/field-control.js
 import { registerHostControl } from '../../lib/control-host.js';
 import { contextSelector } from '@ecopages/radiant/context';
 import { fieldAria, fieldContext, type FieldContextValue } from '@ecopages/radiant-ui/field';
-import { FieldGroup } from '../field-group.js';
-import type { InputOTPFieldProps } from './form-input-otp.types.js';
+import { INPUT_OTP_TAG } from './form-input-otp.view.js';
 
 function sanitizeChar(value: string, allowedCharacters: 'numeric' | 'alphanumeric') {
 	const char = value.slice(-1);
@@ -31,7 +30,7 @@ function sanitizeChar(value: string, allowedCharacters: 'numeric' | 'alphanumeri
  * A fieldset is not labelable, so a `for` on it would do nothing; each slot keeps its own name, `Character 1 of 4`,
  * which wins over the label for the slot itself.
  */
-@customElement('se-input-otp', {
+@customElement(INPUT_OTP_TAG, {
 	hostAttributes: { 'data-rui-control': '', 'data-rui-aria-target': '[data-ref="group"]' },
 })
 export class SeInputOtp extends FormAssociatedElement {
@@ -169,18 +168,12 @@ export class SeInputOtp extends FormAssociatedElement {
 	}
 }
 
-registerHostControl('se-input-otp', { mode: 'owns' });
+registerHostControl(INPUT_OTP_TAG, { mode: 'owns' });
 
-export function FormInputOTP(config: InputOTPFieldProps) {
-	return (
-		<FieldGroup config={config}>
-			<SeInputOtp
-				name={config.name}
-				length={config.length ?? 6}
-				allowedCharacters={config.allowedCharacters ?? 'numeric'}
-				disabled={config.disabled}
-				readOnly={Boolean(config.readOnly)}
-			/>
-		</FieldGroup>
-	);
+export { FormInputOTP } from './form-input-otp.view.js';
+
+declare global {
+	interface HTMLElementTagNameMap {
+		[INPUT_OTP_TAG]: SeInputOtp;
+	}
 }

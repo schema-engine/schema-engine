@@ -4,10 +4,9 @@ import { fieldAriaBindings, fieldContext, type FieldContextValue } from '@ecopag
 import type { JSX_PROPS, JsxRenderable } from '@ecopages/jsx';
 import { RuiCheckboxGroup } from '@ecopages/radiant-ui/checkbox-group';
 import { ChoiceHost, type ChoiceValue } from '../../lib/choice-host.js';
-import { choiceControlOptions, choiceKeys, serializeChoiceValue } from '../../lib/choice-value.js';
+import { choiceControlOptions, choiceKeys } from '../../lib/choice-value.js';
 import { registerHostControl } from '../../lib/control-host.js';
-import { FieldGroup } from '../field-group.js';
-import type { CheckboxGroupFieldProps } from './form-checkbox-group.types.js';
+import { CHECKBOX_GROUP_TAG } from './form-checkbox-group.view.js';
 
 /** The selector of the control's own ARIA target: where the field paints its label, description and state. */
 const ARIA_TARGET = '[data-checkbox-group-root]';
@@ -17,7 +16,7 @@ const ARIA_TARGET = '[data-checkbox-group-root]';
  * `value` is the list of the checked options' own values, while `rui-checkbox-group` holds the text of them.
  * The group announces a change through its checkbox inputs.
  */
-@customElement('se-checkbox-group', {
+@customElement(CHECKBOX_GROUP_TAG, {
 	hostAttributes: { 'data-rui-control': '', 'data-rui-aria-target': ARIA_TARGET },
 })
 export class SeCheckboxGroup extends ChoiceHost<string[]> {
@@ -62,18 +61,12 @@ export class SeCheckboxGroup extends ChoiceHost<string[]> {
 	}
 }
 
-registerHostControl('se-checkbox-group', { mode: 'wraps' });
+registerHostControl(CHECKBOX_GROUP_TAG, { mode: 'wraps' });
 
-export function FormCheckboxGroup(config: CheckboxGroupFieldProps) {
-	return (
-		<FieldGroup config={config} labelFor={false} defaultValue={serializeChoiceValue(config.defaultValue)}>
-			<SeCheckboxGroup
-				name={config.name}
-				disabled={config.disabled}
-				orientation={config.orientation}
-				options={config.options}
-				value={config.defaultValue}
-			/>
-		</FieldGroup>
-	);
+export { FormCheckboxGroup } from './form-checkbox-group.view.js';
+
+declare global {
+	interface HTMLElementTagNameMap {
+		[CHECKBOX_GROUP_TAG]: SeCheckboxGroup;
+	}
 }

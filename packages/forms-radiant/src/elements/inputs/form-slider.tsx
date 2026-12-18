@@ -4,8 +4,7 @@ import { fieldAriaBindings, fieldContext, type FieldContextValue } from '@ecopag
 import type { JSX_PROPS, JsxRenderable } from '@ecopages/jsx';
 import { RuiSlider } from '@ecopages/radiant-ui/slider';
 import { ControlHost, registerHostControl } from '../../lib/control-host.js';
-import { FieldGroup } from '../field-group.js';
-import type { SliderFieldProps } from './form-slider.types.js';
+import { SLIDER_TAG } from './form-slider.view.js';
 
 /** The selector of the control's own ARIA target: where the field paints its label, description and state. */
 const ARIA_TARGET = '[data-thumb="value"]';
@@ -15,7 +14,7 @@ const ARIA_TARGET = '[data-thumb="value"]';
  * `value` is the number of the one thumb, while `rui-slider` holds a list of numbers. It is `undefined` until
  * the form or the user writes one, and the control shows its default meanwhile.
  */
-@customElement('se-slider', {
+@customElement(SLIDER_TAG, {
 	hostAttributes: { 'data-rui-control': '', 'data-rui-aria-target': ARIA_TARGET },
 })
 export class SeSlider extends ControlHost<number | undefined, number[]> {
@@ -66,21 +65,12 @@ export class SeSlider extends ControlHost<number | undefined, number[]> {
 	}
 }
 
-registerHostControl('se-slider', { mode: 'wraps' });
+registerHostControl(SLIDER_TAG, { mode: 'wraps' });
 
-export function FormSlider(config: SliderFieldProps) {
-	return (
-		<FieldGroup config={config}>
-			<SeSlider
-				name={config.name}
-				min={config.min ?? 0}
-				max={config.max ?? 100}
-				step={config.step ?? 1}
-				orientation={config.orientation}
-				disabled={config.disabled}
-				readOnly={Boolean(config.readOnly)}
-				value={config.defaultValue}
-			/>
-		</FieldGroup>
-	);
+export { FormSlider } from './form-slider.view.js';
+
+declare global {
+	interface HTMLElementTagNameMap {
+		[SLIDER_TAG]: SeSlider;
+	}
 }

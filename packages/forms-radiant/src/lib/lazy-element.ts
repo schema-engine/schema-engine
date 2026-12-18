@@ -1,0 +1,288 @@
+import type { JsxRenderable } from '@ecopages/jsx';
+import { isServer } from '@ecopages/radiant/is-server';
+import { readControlName } from '@ecopages/radiant-ui/form';
+import type { FormStateContainer } from '@schema-engine/forms/state-container';
+import { FORM_BOUND_EVENT } from './form-bound-event.js';
+import { LOAD_FAILED_ATTRIBUTE, markLoadFailed } from './lazy-failure.js';
+import { loggableError, logger } from './logger.js';
+
+/** The widget of a lazy registration: the host tag it defines, and the load of the module that defines it. */
+interface LazyHost {
+	readonly tag: string;
+	readonly load: () => Promise<void>;
+}
+
+/** The hosts of lazy registrations, by the `render` each registration holds. */
+const lazyHosts = new WeakMap<object, LazyHost>();
+
+/** The same hosts by tag, which the forms on the page look their printed hosts up by. */
+const lazyHostsByTag = new Map<string, LazyHost>();
+
+/** What is known of a form instance that has a failed host: how to take each host's failed state back. */
+interface FormFailures {
+	container?: FormStateContainer;
+	readonly hosts: Map<HTMLElement, () => void>;
+	stop?: () => void;
+}
+
+/** The form instances that hold a failed host, which the page's retries and settling visit. */
+const failing = new Map<Element, FormFailures>();
+
+/** Looks for failed hosts that are gone while any is held, and is the only observer of the page this module keeps. */
+let sweeper: MutationObserver | undefined;
+
+/**
+ * The importers whose failure has been logged since one last succeeded, so the registrations that share an importer log
+ * one failure of it, not one each.
+ */
+const loggedFailures = new WeakSet<() => Promise<unknown>>();
+
+/** The state of every form instance the page has bound, so a failure in a render the instance has not heard of yet is not lost. */
+const instances = new WeakMap<Element, FormFailures>();
+
+function failuresOf(instance: Element): FormFailures {
+	let known = instances.get(instance);
+	if (!known) {
+		known = { hosts: new Map() };
+		instances.set(instance, known);
+	}
+	return known;
+}
+
+/**
+ * Reports each failed host's field to the form, which holds the fact until it is withdrawn.
+ *
+ * @remarks
+ * The fact is the one a platform control reports about its own value (`reportNative`): the field shows it as any other
+ * error, it blocks submitting, and a formatter words it by its type `loadFailed` with the host's tag in `params`. A fact
+ * that is already held is a no-op, so this runs whenever the form may have dropped one, as a reset does.
+ */
+function report(known: FormFailures): void {
+	const { container } = known;
+	if (!container) return;
+	const facts: Record<string, { type: string; params: { tag: string } } | null> = {};
+	for (const host of known.hosts.keys()) {
+		facts[readControlName(host)] = { type: 'loadFailed', params: { tag: host.localName } };
+	}
+	if (Object.keys(facts).length > 0) container.reportNative(facts);
+}
+
+/**
+ * Takes back the failed state of the hosts that loaded since, or left the page with their form, and withdraws their
+ * facts.
+ *
+ * @remarks
+ * A host withdraws its fact when it goes, as the state container's contract says of a control that disconnects, and a
+ * host goes with the form instance around it. The
+ * path is read from the host when the fact is withdrawn, not when it failed, because the facts of a container follow
+ * their row and a row that moved renames the control. A form instance that left the page, as a whole page of a
+ * single-page app does, is settled the same way, so nothing here keeps it.
+ */
+function settle(instance: Element, known: FormFailures): void {
+	const withdrawn: Record<string, null> = {};
+	for (const [host, restore] of known.hosts) {
+		if (host.isConnected && customElements.get(host.localName) === undefined) continue;
+		known.hosts.delete(host);
+		restore();
+		withdrawn[readControlName(host)] = null;
+	}
+	if (Object.keys(withdrawn).length > 0) known.container?.reportNative(withdrawn);
+	if (known.hosts.size === 0) {
+		known.stop?.();
+		known.stop = undefined;
+		failing.delete(instance);
+		if (failing.size === 0) {
+			sweeper?.disconnect();
+			sweeper = undefined;
+		}
+	}
+}
+
+const settleAll = (): void => {
+	for (const [instance, known] of failing) settle(instance, known);
+};
+
+/**
+ * Marks every field control of `tag` that is still undefined as failed, in the form instance around it.
+ *
+ * @remarks
+ * A host with no field around it, such as the submission alert, is no control a visitor fills in and reports no fact,
+ * so it is left as printed and loads when the next bind or render tries again.
+ */
+function fail(tag: string): void {
+	for (const host of document.querySelectorAll<HTMLElement>(tag)) {
+		const instance = host.closest('se-form-instance');
+		if (!instance || !host.closest('se-field') || customElements.get(tag) !== undefined) continue;
+		const known = failuresOf(instance);
+		if (known.hosts.has(host)) continue;
+		known.hosts.set(host, markLoadFailed(host));
+		failing.set(instance, known);
+		sweeper ??= observeRemovals();
+		watch(known);
+		report(known);
+	}
+}
+
+/**
+ * Watches the page for a failed host, or the form around it, being removed, which no event of the form announces.
+ *
+ * @remarks
+ * One observer for the page, held only while a failure is: a form instance that leaves with its failed host fires
+ * nothing on itself, and the observer is what lets the page release it.
+ */
+function observeRemovals(): MutationObserver {
+	const observer = new MutationObserver(settleAll);
+	observer.observe(document.documentElement, { childList: true, subtree: true });
+	return observer;
+}
+
+/** Follows the state of a form with a failed host, which a reset clears the facts of. */
+function watch(known: FormFailures): void {
+	if (known.stop) return;
+	known.stop = known.container?.subscribe(() => report(known));
+}
+
+/** The hosts the page's forms printed that are not defined yet, loaded: what a form a server rendered needs to become live. */
+function loadPrinted(instance: Element): void {
+	for (const host of lazyHostsByTag.values()) {
+		if (customElements.get(host.tag) === undefined && instance.querySelector(host.tag)) {
+			host.load().catch(() => undefined);
+		}
+	}
+}
+
+function onBound(event: Event): void {
+	const instance = event.target;
+	if (!(instance instanceof Element) || !(event instanceof CustomEvent)) return;
+	const known = failuresOf(instance);
+	known.stop?.();
+	known.stop = undefined;
+	known.container = event.detail as FormStateContainer;
+	settle(instance, known);
+	if (known.hosts.size > 0) watch(known);
+	report(known);
+	loadPrinted(instance);
+}
+
+/** A press or focus in a form with a failed host tries the load of that host again. */
+function retry(event: Event): void {
+	if (failing.size === 0 || !(event.target instanceof Element)) return;
+	const instance = event.target.closest('se-form-instance');
+	const known = instance ? failing.get(instance) : undefined;
+	if (!instance || !known) return;
+	settle(instance, known);
+	for (const host of known.hosts.keys()) {
+		lazyHostsByTag
+			.get(host.localName)
+			?.load()
+			.catch(() => undefined);
+	}
+}
+
+/**
+ * Follows the forms of the page, once a lazy registration has been imported: the hosts a server printed are loaded
+ * when their form binds, and a widget that fails to load is put into a failed state.
+ *
+ * @remarks
+ * This lives here and not in the form instance, so an app that registers no lazy widget carries none of it.
+ */
+function followForms(): void {
+	if (isServer || typeof document === 'undefined') return;
+	document.addEventListener(FORM_BOUND_EVENT, onBound);
+	document.addEventListener('pointerdown', retry, true);
+	document.addEventListener('focusin', retry, true);
+}
+
+followForms();
+
+/**
+ * The `render` of a lazy registration: the field markup of `view`, which prints the widget's host by its tag, and
+ * the load of the module that defines the host.
+ *
+ * @remarks
+ * The host upgrades in place when the module arrives, because `view` prints it by tag and the browser upgrades
+ * every host of that tag it holds, so the widget a server rendered is upgraded the same way as one the client
+ * rendered. A render on a server loads nothing: the markup a server prints must not depend on whether an earlier
+ * request happened to start the load, so a server that wants the widget's markup awaits `loadLazyElements` first,
+ * and a render that finds the widget not loaded warns once that it should.
+ *
+ * A load that fails is forgotten, so the next render, the next bind of a form and a press or focus inside the form
+ * try again, and the first failure of an episode is logged once for the importer, not at each retry or for each registration that shares it. Until one succeeds the form holds the host
+ * in a failed state: see {@link markLoadFailed}.
+ */
+export function lazyRender<TConfig>(
+	tag: string,
+	importer: () => Promise<unknown>,
+	view: (config: TConfig) => JsxRenderable,
+): (config: TConfig) => JsxRenderable {
+	let pending: Promise<void> | undefined;
+	let warned = false;
+	const load = (): Promise<void> => {
+		pending ??= importer().then(
+			() => {
+				loggedFailures.delete(importer);
+				if (!isServer) settleAll();
+			},
+			(error: unknown) => {
+				pending = undefined;
+				if (!loggedFailures.has(importer)) {
+					loggedFailures.add(importer);
+					logger.error(
+						`The ${tag} widget did not load, so it is unavailable until it does`,
+						loggableError(error),
+					);
+				}
+				if (!isServer) fail(tag);
+				throw error;
+			},
+		);
+		return pending;
+	};
+	const render = (config: TConfig): JsxRenderable => {
+		if (!isServer) {
+			load().catch(() => undefined);
+		} else if (!warned && customElements.get(tag) === undefined) {
+			warned = true;
+			logger.warn(
+				`A server render found the ${tag} widget not loaded, so it prints the host without its control: await loadLazyElements(registrations) once before the first render`,
+			);
+		}
+		return view(config);
+	};
+	const host = { tag, load };
+	lazyHosts.set(render, host);
+	lazyHostsByTag.set(tag, host);
+	return render;
+}
+
+/** What a registration has of an element: the `render` that tells a lazy one. */
+interface RegisteredElement {
+	readonly render: unknown;
+}
+
+/**
+ * The tag of the host a lazy registration's widget defines, or `undefined` for a registration that is not lazy.
+ *
+ * @remarks Exists for the test that holds each registration to the tag its view prints and its module defines.
+ */
+export function lazyHostTag(registration: RegisteredElement): string | undefined {
+	const { render } = registration;
+	return typeof render === 'function' ? lazyHosts.get(render)?.tag : undefined;
+}
+
+/**
+ * Loads the widgets of the lazy registrations in `registrations`, which are the ones whose `render` came from
+ * {@link lazyRender}, and resolves once their modules have defined their hosts.
+ *
+ * @remarks
+ * A registration that is not lazy is skipped. Rejects when a module fails to load.
+ */
+export async function loadLazyElements(registrations: readonly RegisteredElement[]): Promise<void> {
+	const hosts = registrations.flatMap(({ render }) => {
+		const host = typeof render === 'function' ? lazyHosts.get(render) : undefined;
+		return host ? [host] : [];
+	});
+	await Promise.all(hosts.map(({ load }) => load()));
+}
+
+export { LOAD_FAILED_ATTRIBUTE };

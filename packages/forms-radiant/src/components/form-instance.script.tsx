@@ -34,6 +34,7 @@ import { resolveFormEngine } from '../contexts/resolve-form-engine.js';
 import { formEngineContext } from './provider.js';
 import '@ecopages/radiant-ui/form';
 import type { RuiFormElement, RuiFormSubmitContext } from '@ecopages/radiant-ui/form';
+import { FORM_BOUND_EVENT } from '../lib/form-bound-event.js';
 import { createFormMeta, initialSteps, type FormMeta } from '../lib/instance-view.js';
 import { logger } from '../lib/logger.js';
 import { replaceFormData } from '../lib/native-form-data.js';
@@ -346,6 +347,7 @@ export class FormInstanceElement extends RadiantElement {
 		this.attachForm(bound);
 		this.watchRuntime(bound);
 		this.publish();
+		this.announce(this, FORM_BOUND_EVENT, runtime.container);
 	}
 
 	/** Starts the runtime of the form, once per connection: `form_mount`, and the watch of the values for `form_change` and `onChange`. */

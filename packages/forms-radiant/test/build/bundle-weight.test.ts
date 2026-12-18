@@ -6,11 +6,11 @@ const dist = path.resolve(import.meta.dirname, '../../dist');
 const entry = (file: string): string => JSON.stringify(path.join(dist, file));
 
 /** The app an author writes: the engine and renderer from the root, and the registrations it names. */
-function app(registrations: string, elements: string): BundleFixture {
+function app(registrations: string, elements: string, from = 'registrations/elements.js'): BundleFixture {
 	return {
 		label: registrations,
 		contents: `import { createRadiantFormEngine, FormRenderer } from ${entry('index.js')};
-import { ${registrations} } from ${entry('registrations/elements.js')};
+import { ${registrations} } from ${entry(from)};
 console.log(createRadiantFormEngine({ elements: ${elements} }), FormRenderer);`,
 		resolveDir: dist,
 		splitting: true,
@@ -43,6 +43,19 @@ describe('what a Radiant app bundles from dist', () => {
 			expect(bundled(report.modules, tool), tool).toBe(false);
 		}
 		expect(bundled(report.modules, 'form-select')).toBe(true);
+	});
+
+	test('the app of every registration with its widgets lazy has a smaller first load than the eager one, and the same code once every widget is used', async () => {
+		const eager = await measureBundle(app('schemaFormRegistrations', 'schemaFormRegistrations', 'index.js'));
+		const lazy = await measureBundle(
+			app('lazySchemaFormRegistrations', 'lazySchemaFormRegistrations', 'registrations/lazy.js'),
+		);
+
+		expect(eager.totalMinified).toBe(eager.minified);
+		expect(lazy.minified).toBeLessThan(eager.minified - 40_000);
+		expect(lazy.gzip).toBeLessThan(eager.gzip);
+		expect(lazy.totalMinified).toBeGreaterThanOrEqual(eager.minified - 2_000);
+		expect(lazy.totalMinified).toBeLessThan(eager.minified + 20_000);
 	});
 
 	test('an app that imports createRadiantFormEngine and not FormRenderer holds the hosts a server-rendered form needs', async () => {

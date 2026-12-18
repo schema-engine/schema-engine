@@ -16,8 +16,7 @@ import { emitControlChange, emitControlCommit } from '../../lib/field-control.js
 import { registerHostControl } from '../../lib/control-host.js';
 import { toMaskDefinitions } from '../../lib/mask-options.js';
 import { FormController } from '../../adapters/radiant/controller/index.js';
-import { FieldGroup } from '../field-group.js';
-import type { MaskedInputFieldProps } from './form-masked-input.types.js';
+import { MASKED_INPUT_TAG } from './form-masked-input.view.js';
 
 /**
  * @remarks
@@ -25,7 +24,7 @@ import type { MaskedInputFieldProps } from './form-masked-input.types.js';
  * owns the visible text and its caret, so a write to `value` from code is formatted into the input and the user's
  * typing is read back from it. The host works from the first keystroke: nothing loads on demand.
  */
-@customElement('se-masked-input', {
+@customElement(MASKED_INPUT_TAG, {
 	hostAttributes: { 'data-rui-control': '', 'data-rui-aria-target': '[data-ref="input"]' },
 })
 export class SeMaskedInput extends FormAssociatedElement {
@@ -226,25 +225,12 @@ export class SeMaskedInput extends FormAssociatedElement {
 	}
 }
 
-registerHostControl('se-masked-input', { mode: 'owns' });
+registerHostControl(MASKED_INPUT_TAG, { mode: 'owns' });
 
-export function FormMaskedInput(config: MaskedInputFieldProps) {
-	return (
-		<FieldGroup config={config}>
-			<SeMaskedInput
-				name={config.name}
-				placeholder={config.placeholder}
-				disabled={config.disabled}
-				readOnly={Boolean(config.readOnly)}
-				inputId={config.id ?? ''}
-				mask={config.mask}
-				unmask={Boolean(config.unmask)}
-				definitions={config.definitions}
-				autoComplete={config.autoComplete ?? ''}
-				inputMode={config.inputMode ?? ''}
-				autoFocus={Boolean(config.autoFocus)}
-				value={typeof config.defaultValue === 'string' ? config.defaultValue : ''}
-			/>
-		</FieldGroup>
-	);
+export { FormMaskedInput } from './form-masked-input.view.js';
+
+declare global {
+	interface HTMLElementTagNameMap {
+		[MASKED_INPUT_TAG]: SeMaskedInput;
+	}
 }
