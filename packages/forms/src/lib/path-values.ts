@@ -194,18 +194,15 @@ export function clonePlainValue(value: unknown): unknown {
 		return value.map(clonePlainValue);
 	}
 
-	if (value && typeof value === 'object') {
-		const proto = Object.getPrototypeOf(value);
-		if (proto === Object.prototype || proto === null) {
-			const copy = createValueObject();
-			for (const [key, child] of Object.entries(value)) {
-				if (isReservedPathKey(key)) {
-					continue;
-				}
-				copy[key] = clonePlainValue(child);
+	if (isPlainObject(value)) {
+		const copy = createValueObject();
+		for (const [key, child] of Object.entries(value)) {
+			if (isReservedPathKey(key)) {
+				continue;
 			}
-			return copy;
+			copy[key] = clonePlainValue(child);
 		}
+		return copy;
 	}
 
 	return value;

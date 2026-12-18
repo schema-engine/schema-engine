@@ -1,7 +1,8 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import * as z from 'zod/mini';
 import { formatIssuePath } from '@schema-engine/registry';
-import { ConstraintLogicSchema, isComparisonOperator, type ReadonlyConstraint } from '../../schemas/base-field.js';
+import { ConstraintLogicSchema, type ReadonlyConstraint } from '../../schemas/base-field.js';
+import { isComparisonOperator } from '../../constraints/comparison.js';
 import { resolveFieldRef } from '../field-ref.js';
 import { getElementId, getElementName, walkNamedElements } from '../field-scope.js';
 import { getElementChildren } from '../element-children.js';

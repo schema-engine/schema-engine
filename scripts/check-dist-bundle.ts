@@ -33,11 +33,8 @@ const BUDGETS: ReadonlyMap<string, Budget> = new Map([
 		'@schema-engine/forms { createFormEngine } (no derivations)',
 		{ minified: DERIVATION_FREE_ENGINE_BUDGET_KB * 1024, gzip: 70_200, brotli: 60_800 },
 	],
-	[
-		'@schema-engine/forms { createFormRuntime } (no derivations)',
-		{ minified: 127_900, gzip: 43_100, brotli: 38_500 },
-	],
-	['@schema-engine/forms/state-container (all)', { minified: 92_200, gzip: 30_900, brotli: 27_900 }],
+	['@schema-engine/forms { createFormRuntime } (no derivations)', { minified: 97_600, gzip: 33_700, brotli: 30_500 }],
+	['@schema-engine/forms/state-container (all)', { minified: 62_000, gzip: 21_700, brotli: 19_800 }],
 	['@schema-engine/forms/browser (all)', { minified: 30_200, gzip: 9_900, brotli: 8_900 }],
 	[
 		'react app: input, select, submit (engine and renderer, no widget code)',
