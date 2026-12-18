@@ -40,6 +40,17 @@ const BUDGETS: ReadonlyMap<string, Budget> = new Map([
 		'react app: input, select, submit (engine and renderer, no widget code)',
 		{ minified: 324_600, gzip: 108_600, brotli: 93_500 },
 	],
+	[
+		'react app: FormDebugger loaded with import()',
+		{
+			minified: 328_400,
+			gzip: 111_500,
+			brotli: 97_500,
+			totalMinified: 334_900,
+			totalGzip: 113_500,
+			totalBrotli: 99_200,
+		},
+	],
 	['radiant app: input, select, submit', { minified: 619_900, gzip: 193_800, brotli: 164_100 }],
 	[
 		'radiant app: lazySchemaFormRegistrations',

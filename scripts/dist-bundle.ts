@@ -112,8 +112,9 @@ export function entryFixtures(): EntryFixture[] {
  * @remarks
  * React is left external, as the page supplies it. The React fixture is a reference for the floor of the engine and
  * the renderer: its elements render nothing, so it holds none of the widget code a real React form carries. The
- * Radiant fixtures split at `import()`, so `minified` is what loads first and `totalMinified` what loads once every
- * lazy widget has been used; compressed sizes are each chunk compressed on its own.
+ * Radiant fixtures and the React fixture that loads `FormDebugger` with `import()` split there, so `minified` is what
+ * loads first and `totalMinified` what loads once the lazy module has been used; compressed sizes are each chunk
+ * compressed on its own.
  */
 export function appFixtures(): EntryFixture[] {
 	const radiant = path.join(packagesDirectory, 'forms-radiant/dist');
@@ -122,6 +123,19 @@ export function appFixtures(): EntryFixture[] {
 		label,
 		contents: `import { createRadiantFormEngine, FormRenderer } from ${JSON.stringify(`${radiant}/index.js`)};\n${imports}\nconsole.log(createRadiantFormEngine({ elements: ${elements} }), FormRenderer);`,
 		resolveDir: radiant,
+		splitting,
+		reachesZod: true,
+	});
+	const reactApp = (label: string, uses: string, splitting = false): EntryFixture => ({
+		label,
+		contents: `import { createFormEngine } from '@schema-engine/forms';
+import { InputElementContract, SelectElementContract, SubmitButtonElementContract } from '@schema-engine/forms/default-elements';
+import { FormRenderer } from ${JSON.stringify(`${react}/dist/index.js`)};
+const render = () => null;
+const engine = createFormEngine({ elements: [{ ...InputElementContract, render }, { ...SelectElementContract, render }, { ...SubmitButtonElementContract, render }] });
+console.log(${uses});`,
+		resolveDir: react,
+		external: ['react', 'react-dom', 'react/jsx-runtime', 'react-dom/*'],
 		splitting,
 		reachesZod: true,
 	});
@@ -142,17 +156,12 @@ export function appFixtures(): EntryFixture[] {
 			`import { schemaFormRegistrations } from ${JSON.stringify(`${radiant}/index.js`)};`,
 			'schemaFormRegistrations',
 		),
-		{
-			label: 'react app: input, select, submit (engine and renderer, no widget code)',
-			contents: `import { createFormEngine } from '@schema-engine/forms';
-import { InputElementContract, SelectElementContract, SubmitButtonElementContract } from '@schema-engine/forms/default-elements';
-import { FormRenderer } from ${JSON.stringify(`${react}/dist/index.js`)};
-const render = () => null;
-console.log(createFormEngine({ elements: [{ ...InputElementContract, render }, { ...SelectElementContract, render }, { ...SubmitButtonElementContract, render }] }), FormRenderer);`,
-			resolveDir: react,
-			external: ['react', 'react-dom', 'react/jsx-runtime', 'react-dom/*'],
-			reachesZod: true,
-		},
+		reactApp('react app: input, select, submit (engine and renderer, no widget code)', 'engine, FormRenderer'),
+		reactApp(
+			'react app: FormDebugger loaded with import()',
+			`engine, FormRenderer, () => import(${JSON.stringify(`${react}/dist/debugger.js`)})`,
+			true,
+		),
 	];
 }
 
