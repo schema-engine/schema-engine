@@ -15,6 +15,11 @@ interface CreateFormEngineOptions<TElements, TRecipes, TActions, TLayout> {
 	actions?: TActions;
 	/** The derivation kinds a form may list, each made with `defineDerivation` and no other object. */
 	derivations?: readonly DerivationRegistrationConstraint[];
+	/**
+	 * Origins, beside the page's own, that the `fetch` of an asynchronous derivation may reach; each is exactly
+	 * an origin (`https://api.example.com`). `extend()` adds its own to these.
+	 */
+	derivationOrigins?: readonly string[];
 	/** Custom validation rules, after the built-in ones and the validations elements declare; the last `$type` wins. */
 	validations?: readonly ValidationRegistrationConstraint[];
 	/** Extra schema metadata entries; copied, with every registration's entry written over it. */
@@ -364,12 +369,12 @@ and adds `jsonSchema` (built with that library's converter) is exported exactly.
 
 ## State container, server errors and CSRF
 
-| Entry                                  | Exports                                                                                                                                                                                                                         | Guide                                                                      |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `@schema-engine/forms/state-container` | `createFormStateContainer`, the `FormStateContainer`, `FormStateSnapshot` and `FormIssueFormatter` types, `selectFieldState`, `selectValue`, `toFieldArrayValue`, `toHydration` and `FORM_ROOT`                                 | [State container](/docs/renderer-authors/state-container)                  |
-| `@schema-engine/forms/server-errors`   | `fromProblemDetails`, `fromJsonApiErrors` and `ServerErrorsInputError`                                                                                                                                                          | [Server errors](/docs/forms/server-errors)                                 |
-| `@schema-engine/forms/csrf`            | `csrf` (`fromMeta`, `fromCookie`, `custom`), `csrfFieldFor` and the `CsrfPolicy` type                                                                                                                                           | [CSRF](/docs/forms/csrf)                                                   |
-| `@schema-engine/forms/testing`         | `formStateContainerConformance(createStore, { describe, test })`, the `ConformanceRunner` type, and `runDerivation(registration, { config, inputs, fetch })` ([Derived content](/docs/forms/derived-content#test-a-derivation)) | [State container](/docs/renderer-authors/state-container#test-a-container) |
+| Entry                                  | Exports                                                                                                                                                                                                                                  | Guide                                                                      |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `@schema-engine/forms/state-container` | `createFormStateContainer`, the `FormStateContainer`, `FormStateSnapshot` and `FormIssueFormatter` types, `selectFieldState`, `selectValue`, `toFieldArrayValue`, `toHydration` and `FORM_ROOT`                                          | [State container](/docs/renderer-authors/state-container)                  |
+| `@schema-engine/forms/server-errors`   | `fromProblemDetails`, `fromJsonApiErrors` and `ServerErrorsInputError`                                                                                                                                                                   | [Server errors](/docs/forms/server-errors)                                 |
+| `@schema-engine/forms/csrf`            | `csrf` (`fromMeta`, `fromCookie`, `custom`), `csrfFieldFor` and the `CsrfPolicy` type                                                                                                                                                    | [CSRF](/docs/forms/csrf)                                                   |
+| `@schema-engine/forms/testing`         | `formStateContainerConformance(createStore, { describe, test })`, the `ConformanceRunner` type, and `runDerivation(registration, { config, inputs, fetch, origins })` ([Derived content](/docs/forms/derived-content#test-a-derivation)) | [State container](/docs/renderer-authors/state-container#test-a-container) |
 
 `FormValidationFailure`, which `container.validate()` rejects with when a rule cannot run, is exported by `@schema-engine/forms` itself.
 

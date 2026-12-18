@@ -32,7 +32,7 @@ export const DerivationInputsSchema = z.record(
 /**
  * A derivation entry of a form document: the keys the engine owns, then the keys of the derivation's own schema.
  *
- * @remarks `debounce` is the delay of the engine's `Debounce`; it takes effect once a derivation runs over time.
+ * @remarks `debounce` is the wait for quiet of the engine's `Debounce`, as for actions: each change of the inputs restarts it, and `maxWait` caps it. It delays only an asynchronous derivation; a synchronous one answers at once.
  */
 export interface FormDerivationInput {
 	readonly $type: string;

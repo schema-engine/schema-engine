@@ -1,12 +1,15 @@
 import { createRadiantFormEngine, FormRenderer, schemaFormRegistrations } from '@schema-engine/forms-radiant';
 import { quote } from './config';
-import { insuredSum, yearsLeft } from './derivations';
+import { insuredSum, pensionProjection, yearsLeft } from './derivations';
+import { PROJECTION_ORIGIN, projectionServer } from './projection-server.helper';
 import { quotes, reportQuote, type Quote } from './quote';
 
 export const engine = createRadiantFormEngine({
 	elements: schemaFormRegistrations,
-	derivations: [yearsLeft, insuredSum],
+	derivations: [yearsLeft, insuredSum, pensionProjection],
 	actions: [reportQuote],
+	fetch: projectionServer.fetch,
+	derivationOrigins: [PROJECTION_ORIGIN],
 });
 
 /** The form, and a line that {@link showQuotes} fills. */

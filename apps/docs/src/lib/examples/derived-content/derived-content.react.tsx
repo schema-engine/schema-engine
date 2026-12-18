@@ -3,14 +3,17 @@ import { useEffect, useState } from 'react';
 import { createFormEngine } from '@schema-engine/forms';
 import { FormRenderer } from '@schema-engine/forms-react';
 import { quote } from './config';
-import { insuredSum, yearsLeft } from './derivations';
+import { insuredSum, pensionProjection, yearsLeft } from './derivations';
+import { PROJECTION_ORIGIN, projectionServer } from './projection-server.helper';
 import { quotes, reportQuote, type Quote } from './quote';
 import { schemaFormRegistrations } from '@/components/schema-engine/forms/registrations';
 
 export const engine = createFormEngine({
 	elements: schemaFormRegistrations,
-	derivations: [yearsLeft, insuredSum],
+	derivations: [yearsLeft, insuredSum, pensionProjection],
 	actions: [reportQuote],
+	fetch: projectionServer.fetch,
+	derivationOrigins: [PROJECTION_ORIGIN],
 });
 
 /** The form, and a line that shows the insured sum the `report_quote` action reads. */
