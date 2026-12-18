@@ -11,7 +11,7 @@ export interface GraphCycle {
 }
 
 /**
- * The cycles of a graph that run through a derivation, each found once.
+ * The cycles of a graph that run through a derivation: at least one for each group of nodes that read each other.
  *
  * @param edges - For each node, the nodes it reads, in the order it declares them
  * @param roots - The derivation nodes in document order, which are where the search starts and which decide where a cycle is reported
@@ -21,6 +21,8 @@ export interface GraphCycle {
  * derivation is part of (fields whose constraints read each other) is not a derivation cycle and is left to whoever owns
  * that check. It is reported at the input edge of the cycle whose derivation comes first in `roots`, so the place does
  * not depend on where the search happened to enter. A set of nodes that form one cycle is listed once, whichever way in.
+ * A node that was left once the search finished with it is not entered again, so a group in which several cycles cross may
+ * have some of them unlisted; each group gets at least one, which is what makes the form invalid.
  */
 export function findCycles(edges: ReadonlyMap<string, readonly GraphEdge[]>, roots: readonly string[]): GraphCycle[] {
 	const done = new Set<string>();

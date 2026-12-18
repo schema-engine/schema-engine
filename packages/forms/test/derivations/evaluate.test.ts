@@ -101,7 +101,7 @@ describe('evaluateDerivation', () => {
 		const slow = { ...insuredSum, derive: () => Promise.reject(new Error('late')) };
 		expect(run(slow, { salary: 1, years: 1 })).toMatchObject({
 			status: 'error',
-			issues: [{ type: 'derivationFailed' }],
+			issues: [{ type: 'derivationFailed', params: { reason: 'promise' } }],
 		});
 	});
 

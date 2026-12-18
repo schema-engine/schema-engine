@@ -33,9 +33,9 @@ import {
 import { ELEMENT_CHILDREN_KEY, getElementChildren, withElementChildren } from './element-children.js';
 import { constraintSourceIssues } from './validate-form/constraint-checks.js';
 import { parseOwnerActions } from './validate-form/parse-owner-actions.js';
-import type { FormDerivationInput } from '../derivations/reference.js';
-import { parseDerivations } from './validate-form/parse-derivations.js';
-import { derivationIssues, derivationSourceIssues } from './validate-form/derivation-checks.js';
+import { indexSourceFields } from './validate-form/source-fields.js';
+import { unregisteredDerivations } from './validate-form/unregistered-derivations.js';
+import { supportOf } from '../derivations/support.js';
 import { parseView } from './validate-form/parse-view.js';
 import { elementIdIssues, stepStructureIssues } from './validate-form/step-checks.js';
 import { fromSchemaIssues } from './validate-form/schema-issues.js';
@@ -125,7 +125,10 @@ export function safeValidateFormConfig(
 	const envelope = parsedEnvelope.data;
 
 	const issues: FormValidationIssue[] = [];
-	const derivations = parseDerivations(envelope.derivations, options);
+	const derivationSupport = supportOf(options.derivations);
+	const derivations = derivationSupport
+		? derivationSupport.parse(envelope.derivations, options)
+		: unregisteredDerivations(envelope.derivations, options);
 	issues.push(...derivations.issues);
 	const axes = options.axes ?? getDefaultLayoutTheme().axes;
 	const formScope: AppearanceScope = { axes, inherited: {} };
@@ -173,12 +176,16 @@ export function safeValidateFormConfig(
 		...stepStructureIssues(retainedSteps, options.elements),
 		...elementIdIssues(retainedSteps.flatMap((step) => step.elements)),
 	);
-	issues.push(...constraintSourceIssues({ id: envelope.id, steps: retainedSteps }, options));
-	const derivationChecks = derivationIssues(
-		{ id: envelope.id, entries: derivations.entries, ids: derivations.ids, steps: retainedSteps },
-		options,
-	);
-	issues.push(...derivationChecks.issues);
+	const source = indexSourceFields(retainedSteps, options.elements);
+	issues.push(...constraintSourceIssues({ id: envelope.id }, source, options));
+	const derivationChecks =
+		derivationSupport && derivations.entries.length > 0
+			? derivationSupport.check(
+					{ id: envelope.id, entries: derivations.entries, ids: derivations.ids, source },
+					options,
+				)
+			: undefined;
+	issues.push(...(derivationChecks?.issues ?? []));
 	issues.push(
 		...payloadIssues(
 			envelope.payload,
@@ -231,7 +238,7 @@ export function safeValidateFormConfig(
 			} as unknown as FormConfig,
 			options.owner,
 			options.values,
-			derivationChecks.unchecked,
+			derivationChecks?.unchecked,
 		),
 	};
 }
@@ -269,17 +276,13 @@ function strictIssuesOfNormalized(config: FormConfig, options: ValidateFormOptio
 			retained(element as FormTaggedConfig, ['steps', index, 'elements', at]),
 		),
 	}));
-	const entries = (config.derivations ?? []).flatMap((authored, index) => {
-		const item = authored as unknown as FormDerivationInput;
-		const registration = options.derivations?.get(item.$type);
-		return registration ? [{ index, item, registration }] : [];
-	});
+	const source = indexSourceFields(steps, options.elements);
+	const support = supportOf(options.derivations);
 	return [
-		...constraintSourceIssues({ id: config.id, steps }, options),
-		...derivationSourceIssues(
-			{ id: config.id, entries, ids: new Set(entries.map(({ item }) => item.id)), steps },
-			options,
-		),
+		...constraintSourceIssues({ id: config.id }, source, options),
+		...(support && config.derivations?.length
+			? support.strictIssues({ id: config.id, derivations: config.derivations, source }, options)
+			: []),
 	];
 }
 

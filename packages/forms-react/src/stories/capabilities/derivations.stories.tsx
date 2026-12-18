@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { FormRenderer } from '@/components/internals/form-renderer.js';
 import { FormDebugger } from '@/debugger.js';
 import { getEngine } from '@/stories/shared/form-builder.ui.js';
-import { insuredSum, pensionQuote, yearsLeft } from '@/stories/shared/pension-quote.js';
+import { insuredSum, pensionQuote, yearsLeft } from '../../../../../test-utils/pension-quote.js';
 import { StoryWrapper } from '@/stories/shared/story-wrapper.js';
 import { derivedInvalidInputPlay, derivedResultsPlay } from './derivations.play.js';
 

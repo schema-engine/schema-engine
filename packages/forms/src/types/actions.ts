@@ -129,9 +129,11 @@ export interface BuilderActionBaseContext {
 		/**
 		 * The result of the derivation `id` for the values the form holds now, or `undefined` when the form lists none by that id.
 		 *
-		 * @remarks Read-only: the same answer the runtime's `getDerived` gives. Check `status` before using `value`: a derivation whose inputs are empty is `idle`.
+		 * @remarks
+		 * Read-only: the same answer the runtime's `getDerived` gives. Check `status` before using `value`: a derivation whose inputs are empty is `idle`.
+		 * Optional so a context built by hand (a test of an action) need not set it; the runtime always sets it, so read it as `form.getDerived?.(id)`.
 		 */
-		getDerived: (id: string) => DerivedResult | undefined;
+		getDerived?: (id: string) => DerivedResult | undefined;
 		/**
 		 * Validates the whole form, recording and showing its errors, and says how that ended.
 		 *

@@ -22,4 +22,4 @@ The imperative API is used (`document.modelContext.registerTool(tool, { signal }
 
 The binding hands the runtime over: `useFormRuntime()` in `@schema-engine/forms-react/hooks`, `FormController.watchRuntime` in `@schema-engine/forms-radiant`.
 
-A derivation is not a field, so it has no parameter: the schema lists the fields a person fills in, and a value a derivation computes is read with `runtime.getDerived`, not written. The tool reads a derivation the form lists as it does any other value, through the container.
+A derivation is not a field, so it has no parameter: the schema lists the fields a person fills in, and a value a derivation computes is read with `runtime.getDerived`, not written. The tool neither reads nor writes one; its result follows from the fields the tool sets.

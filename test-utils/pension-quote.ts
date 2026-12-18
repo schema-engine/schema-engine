@@ -30,7 +30,9 @@ export const insuredSum = defineDerivation({
 /**
  * A pension quote: an age and a salary, and two derivations, the second reading the result of the first.
  *
- * @remarks Binding a result to a field is not available yet, so the stories show the results in the debugger.
+ * @remarks
+ * Authored once for the Storybook stories of both renderers, so theirs cannot drift apart. Binding a result to a field
+ * is not available yet, so the stories show the results in the debugger.
  */
 export const pensionQuote: FormConfig = {
 	id: 'pension-quote',

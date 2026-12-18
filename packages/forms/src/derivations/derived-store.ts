@@ -11,6 +11,7 @@ import type { DerivationIssue, DerivedResult } from './types.js';
 
 /** What the store reads of a form each time it is asked: the values and what takes part. */
 export interface DerivedStoreSource {
+	readonly generation: number;
 	readonly values: unknown;
 	readonly participation: Pick<Participation, 'fields'>;
 }
@@ -26,12 +27,15 @@ export interface DerivedStoreOptions {
 	readonly unverified: ReadonlySet<string>;
 }
 
-/** The derived results of one form, read by id. */
+/**
+ * The derived results of one form, read by id.
+ *
+ * @remarks It forgets what it held when the generation of the form it reads has changed, which is a reset of the form
+ * whether or not a runtime is mounted to see it.
+ */
 export interface DerivedStore {
 	/** The result of the derivation `id`, or `undefined` when the form lists none. */
 	get(id: string): DerivedResult | undefined;
-	/** Forgets what it held, as the form's own values are forgotten by a reset. */
-	reset(): void;
 }
 
 /**
@@ -63,6 +67,25 @@ interface Pass {
 	readonly visiting: Set<string>;
 }
 
+/** What the log says of an issue: the kind of failure and where, never a value. */
+const describe = (issue: DerivationIssue): string => {
+	const { path, reason, input, upstream } = issue.params ?? {};
+	const at = typeof path === 'string' && path !== '' ? ` at '${path}'` : '';
+	switch (issue.type) {
+		case 'inputMismatch':
+			return `found an input the input schema refuses${at}. The form could not compare the kind of its inputs with the fields they read ahead of time.`;
+		case 'pathMissing':
+			return `reads '${String(path)}' of the result of '${String(upstream)}' for input '${String(input)}', and that answer has no such member.`;
+		case 'derivationFailed':
+			if (reason === 'unregistered') return 'names a $type no derivation is registered for.';
+			if (reason === 'selfReference') return 'reads its own result.';
+			if (reason === 'promise') return 'returned a promise, and a derivation answers synchronously for now.';
+			return 'failed with derivationFailed: derive threw.';
+		default:
+			return `failed with ${issue.type}${at}.`;
+	}
+};
+
 const sameAs = (previous: DerivedResult, next: DerivedResult): boolean => reconcile(previous, next) === previous;
 
 /** A result with no inputs it was computed from, because something it reads decided it before it could run. */
@@ -88,6 +111,7 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 	let lastValues = new Map<string, unknown>();
 	const logged = new Set<string>();
 	let pass: Pass | undefined;
+	let seen: number | undefined;
 
 	const logOnce = (entry: FormDerivationInput, type: string, text: string, ...details: unknown[]): void => {
 		const key = `${entry.id}\n${type}`;
@@ -100,17 +124,16 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		const issues =
 			result.status === 'error' || (result.status === 'idle' && 'issues' in result) ? result.issues : [];
 		for (const issue of issues) {
-			if (issue.type === 'upstreamFailed') continue;
-			const invalid = issue.type === 'inputMismatch';
-			if (invalid && !options.unverified.has(entry.id)) continue;
-			const { path } = issue.params ?? {};
-			const at = typeof path === 'string' && path !== '' ? ` at '${path}'` : '';
+			if (
+				issue.type === 'upstreamFailed' ||
+				(issue.params?.upstream !== undefined && issue.type === 'inputMismatch')
+			)
+				continue;
+			if (issue.type === 'inputMismatch' && !options.unverified.has(entry.id)) continue;
 			logOnce(
 				entry,
 				issue.type,
-				invalid
-					? `found an input the input schema refuses${at}. The form could not compare the kind of its inputs with the fields they read ahead of time.`
-					: `failed with ${issue.type}${at}.`,
+				describe(issue),
 				...(issue.type === 'derivationFailed' ? thrown.map(loggableError) : []),
 			);
 		}
@@ -123,22 +146,18 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		const registration = options.registry.get(entry.$type);
 		const derivation = { id: entry.id, $type: entry.$type };
 		if (!registration) {
-			return blocked({
+			const result: DerivedResult = {
 				status: 'error',
 				value: undefined,
-				issues: [
-					derivationIssue(
-						'derivationFailed',
-						derivation,
-						{},
-						`No derivation is registered for $type '${entry.$type}'.`,
-					),
-				],
-			});
+				issues: [derivationIssue('derivationFailed', derivation, { reason: 'unregistered' })],
+			};
+			logFailure(entry, result, []);
+			return blocked(result);
 		}
 		const inputs: Record<string, unknown> = {};
 		const upstream: DerivedResult[] = [];
 		const upstreamIds: string[] = [];
+		const upstreamNames: string[] = [];
 		const pathIssues: DerivationIssue[] = [];
 		for (const [name, source] of Object.entries(entry.inputs)) {
 			if (!isDerivedReference(source)) {
@@ -150,6 +169,7 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 			const result = resolve(source.$from, current) ?? ABSENT;
 			upstream.push(result);
 			upstreamIds.push(source.$from);
+			upstreamNames.push(name);
 			if (result.status !== 'ready') {
 				inputs[name] = undefined;
 				continue;
@@ -183,9 +203,23 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		}
 		if (stop === 'pending') return blocked(withLastValue(entry.id, { status: 'pending', value: undefined }));
 		if (pathIssues.length > 0) {
-			return blocked(withLastValue(entry.id, { status: 'error', value: undefined, issues: pathIssues }));
+			const result = withLastValue(entry.id, { status: 'error', value: undefined, issues: pathIssues });
+			logFailure(entry, result, []);
+			return blocked(result);
 		}
-		if (stop === 'idle') return blocked(ABSENT);
+		if (stop === 'idle') {
+			const refused = upstream.flatMap((result, index) =>
+				result.status === 'idle' && result.reason === 'invalid'
+					? [
+							derivationIssue('inputMismatch', derivation, {
+								input: upstreamNames[index],
+								upstream: upstreamIds[index],
+							}),
+						]
+					: [],
+			);
+			return blocked(refused.length > 0 ? { status: 'idle', reason: 'invalid', issues: refused } : ABSENT);
+		}
 
 		const before = held.get(entry.id);
 		if (before?.inputs && reconcile(before.inputs, inputs) === before.inputs) return before;
@@ -210,18 +244,13 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		const entry = entries.get(id);
 		if (!entry) return undefined;
 		if (current.visiting.has(id)) {
-			return {
+			const result: DerivedResult = {
 				status: 'error',
 				value: undefined,
-				issues: [
-					derivationIssue(
-						'derivationFailed',
-						{ id, $type: entry.$type },
-						{},
-						'The derivation reads its own result.',
-					),
-				],
+				issues: [derivationIssue('derivationFailed', { id, $type: entry.$type }, { reason: 'selfReference' })],
 			};
+			logFailure(entry, result, []);
+			return result;
 		}
 		current.visiting.add(id);
 		const { inputs, result: computed } = compute(entry, current);
@@ -236,16 +265,17 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 	return {
 		get(id) {
 			const source = options.read();
+			if (seen !== undefined && seen !== source.generation) {
+				held = new Map();
+				lastValues = new Map();
+				pass = undefined;
+			}
+			seen = source.generation;
 			const { fields } = source.participation;
 			if (!pass || pass.values !== source.values || pass.fields !== fields) {
 				pass = { values: source.values, fields, results: new Map(), visiting: new Set() };
 			}
 			return resolve(id, pass);
-		},
-		reset() {
-			held = new Map();
-			lastValues = new Map();
-			pass = undefined;
 		},
 	};
 }

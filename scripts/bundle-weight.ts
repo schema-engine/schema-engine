@@ -45,7 +45,15 @@ export interface BundleReport {
 	readonly zodBytes: number;
 	/** The bytes the modules of zod's locales contribute to the output. */
 	readonly localeBytes: number;
+	/** Whether the output holds the code that parses, checks and runs derivations, which only `defineDerivation` brings along. */
+	readonly derivationCode: boolean;
 }
+
+/**
+ * Text that only the code a `defineDerivation` result carries holds: a rule the authoring catalog gives and a line the
+ * store logs. A bundle that has either has the derivation code, whatever its modules are named once bundled.
+ */
+export const DERIVATION_CODE_MARKERS = ['A form lists derivations in', 'names a $type no derivation is registered for'];
 
 /**
  * Bundles a fixture for the browser, minified, with every workspace peer and zod included, as an app's bundler does,
@@ -107,6 +115,10 @@ export async function measureBundle(fixture: BundleFixture): Promise<BundleRepor
 		),
 		zodBytes: bytesOf('/zod/v4/'),
 		localeBytes: bytesOf('/zod/v4/locales/'),
+		derivationCode: scripts.some((file) => {
+			const text = new TextDecoder().decode(file.contents);
+			return DERIVATION_CODE_MARKERS.some((marker) => text.includes(marker));
+		}),
 	};
 }
 

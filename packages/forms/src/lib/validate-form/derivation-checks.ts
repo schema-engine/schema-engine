@@ -9,20 +9,19 @@ import { acceptsTypes, declaredInputs, outputMember } from './derivation-schema.
 import { codedIssue, type DerivationCycleNode, type FormValidationIssue, type Path } from './issues.js';
 import type { ValidateFormOptions } from './options.js';
 import type { ParsedDerivationEntry } from './parse-derivations.js';
-import type { RetainedStep } from './parse-elements.js';
-import { indexSourceFields, isObject, valueTypesOf, withoutRowIndexes, type SourceFields } from './source-fields.js';
+import { valueTypesOf, withoutRowIndexes, type SourceFields } from './source-fields.js';
 import { warnOnce } from './warn-once.js';
 
-/** What the derivation checks read of a form: its id, the derivations that passed parsing, every id its document gives, and its steps. */
+/** What the derivation checks read of a form: its id, the derivations that passed parsing, every id its document gives, and its indexed fields. */
 export interface DerivationForm {
 	readonly id: string;
 	readonly entries: readonly ParsedDerivationEntry[];
 	readonly ids: ReadonlySet<string>;
-	readonly steps: readonly RetainedStep[];
+	readonly source: SourceFields;
 }
 
 /** What the derivation checks need of the engine. */
-export type DerivationCheckOptions = Pick<ValidateFormOptions, 'elements' | 'owner' | 'strict'>;
+export type DerivationCheckOptions = Pick<ValidateFormOptions, 'elements' | 'owner' | 'strict' | 'derivations'>;
 
 /** What {@link derivationIssues} found: the issues, and the derivations whose inputs it could not check the kind of. */
 export interface DerivationChecks {
@@ -61,7 +60,7 @@ function unknownSource(
 	{ owner, strict }: Pick<DerivationCheckOptions, 'owner' | 'strict'>,
 ): FormValidationIssue | undefined {
 	const at = inputPath(entry, name);
-	const message = `Input '${name}' of derivation '${entry.item.id}' reads '${source}', which resolves to '${resolved}', and the form declares no field there, so it reads no value unless the host renders that field itself.`;
+	const message = `Input '${name}' of derivation '${entry.item.id}' reads '${source}' (resolved to '${resolved}'), and the form declares no field there.`;
 	if (strict) {
 		return codedIssue(at, message, 'forms/unknown-derivation-source', {
 			derivation: entry.item.id,
@@ -83,7 +82,7 @@ const fieldInputs = (entry: ParsedDerivationEntry): Array<[string, string]> =>
  */
 export function derivationSourceIssues(form: DerivationForm, options: DerivationCheckOptions): FormValidationIssue[] {
 	if (!options.strict) return [];
-	const fields = indexSourceFields(form.steps, options.elements);
+	const fields = form.source;
 	return form.entries.flatMap((entry) =>
 		fieldInputs(entry).flatMap(([name, source]) => {
 			const { resolved, path } = resolveSource(source, fields);
@@ -165,7 +164,7 @@ function cycleIssues(form: DerivationForm, fields: SourceFields): FormValidation
 		return [
 			codedIssue(
 				['derivations', index, 'inputs', at.input],
-				`Derivations read each other in a cycle: ${chain.join(' -> ')}. A derivation cannot depend on its own result, so none of them could be computed.`,
+				`Derivations read each other in a cycle: ${chain.join(' -> ')}.`,
 				'forms/derivation-cycle',
 				{ cycle: nodes.map(cycleNode) },
 			),
@@ -173,16 +172,9 @@ function cycleIssues(form: DerivationForm, fields: SourceFields): FormValidation
 	});
 }
 
-/** Every `$from` a value holds, at any depth. */
-function collectReferences(value: unknown, into: Set<string>): void {
-	if (isDerivedReference(value)) into.add(value.$from);
-	else if (Array.isArray(value)) for (const item of value) collectReferences(item, into);
-	else if (isObject(value)) for (const item of Object.values(value)) collectReferences(item, into);
-}
-
 /**
  * The issues of the derivations of a form that need its elements: the references, the input names, the sources, the paths
- * and the cycles. Warnings are logged once per engine and form.
+ * and the cycles. A warning is logged once per engine and form.
  *
  * @remarks
  * Only what the document shows is checked here: a `$from` that names no derivation, an input name the derivation's `input`
@@ -194,7 +186,7 @@ function collectReferences(value: unknown, into: Set<string>): void {
  */
 export function derivationIssues(form: DerivationForm, options: DerivationCheckOptions): DerivationChecks {
 	const { elements: registry } = options;
-	const fields = indexSourceFields(form.steps, registry);
+	const fields = form.source;
 	const byId = new Map(form.entries.map((entry) => [entry.item.id, entry]));
 	const issues: FormValidationIssue[] = [];
 	const unchecked = new Set<string>();
@@ -235,7 +227,7 @@ export function derivationIssues(form: DerivationForm, options: DerivationCheckO
 					issues.push(
 						codedIssue(
 							[...at, '$from'],
-							`Input '${name}' of derivation '${item.id}' reads the result of '${source.$from}', which names no derivation of the form.`,
+							`Input '${name}' of derivation '${item.id}' reads the result of '${source.$from}', which is no derivation of the form.`,
 							'forms/unknown-derivation',
 							{ id: source.$from },
 						),
@@ -251,7 +243,7 @@ export function derivationIssues(form: DerivationForm, options: DerivationCheckO
 					issues.push(
 						codedIssue(
 							[...at, 'path'],
-							`Input '${name}' of derivation '${item.id}' reads '${source.path}' of the result of '${source.$from}', and its answer has no such member.`,
+							`Input '${name}' of derivation '${item.id}' reads '${source.path}' of '${source.$from}', whose answer has no such member.`,
 							'forms/derivation-path',
 							{ derivation: item.id, from: source.$from, path: source.path },
 						),
@@ -264,7 +256,7 @@ export function derivationIssues(form: DerivationForm, options: DerivationCheckO
 				issues.push(
 					codedIssue(
 						at,
-						`Input '${name}' of derivation '${item.id}' reads '${source}', which is inside an array row: a row has no one value to read, so read the list itself.`,
+						`Input '${name}' of derivation '${item.id}' reads '${source}', inside an array row. Read the list itself.`,
 						'forms/derivation-row',
 						{ derivation: item.id, input: name, field: source },
 					),
@@ -296,19 +288,5 @@ export function derivationIssues(form: DerivationForm, options: DerivationCheckO
 
 	issues.push(...cycleIssues(form, fields));
 
-	const read = new Set<string>();
-	for (const { item } of form.entries) {
-		for (const source of Object.values(item.inputs))
-			if (isDerivedReference(source) && source.$from !== item.id) read.add(source.$from);
-	}
-	for (const step of fields.steps) collectReferences(step.configs, read);
-	for (const { item, index } of form.entries) {
-		if (read.has(item.id)) continue;
-		warnOnce(
-			options.owner,
-			form.id,
-			`${formatIssuePath(['derivations', index])}: Derivation '${item.id}' is read by no other derivation and no element, so only getDerived reads its result.`,
-		);
-	}
 	return { issues, unchecked };
 }

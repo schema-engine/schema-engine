@@ -22,8 +22,8 @@ afterEach(() => {
 	warn.mockRestore();
 });
 
-/** The warnings that name a derivation id, apart from the parse-time ones about unread derivations. */
-const failures = (): unknown[][] => warn.mock.calls.filter(([message]) => !message.includes('is read by no other'));
+/** The warnings that name a derivation id. */
+const failures = (): unknown[][] => warn.mock.calls.filter(([message]) => message.includes('Derivation'));
 
 let formNumber = 0;
 function start(
@@ -33,7 +33,9 @@ function start(
 		defaults,
 		extra,
 		actions,
+		mounted = true,
 	}: {
+		mounted?: boolean;
 		elements?: unknown[];
 		defaults?: Record<string, unknown>;
 		extra?: Parameters<typeof baseEngine.extend>[0];
@@ -49,7 +51,7 @@ function start(
 		steps: [{ id: 'one', title: 'One', elements }],
 	});
 	const runtime = createFormRuntime({ engine, config, defaults, host: { focus: vi.fn(), sync: vi.fn() } });
-	runtime.mount();
+	if (mounted) runtime.mount();
 	return { engine, runtime };
 }
 
@@ -168,6 +170,45 @@ describe('a derivation the runtime holds', () => {
 	});
 });
 
+const counting = (calls: number[]) =>
+	defineDerivation({
+		...yearsToRetirement,
+		$type: 'counting-years',
+		derive: ({ inputs }) => {
+			calls.push(inputs.age);
+			return inputs.age;
+		},
+	});
+
+describe('a derivation the runtime holds across a reset', () => {
+	test('forgets what it held when the form was reset while no runtime was mounted', () => {
+		const calls: number[] = [];
+		const { runtime } = start([{ ...yearsLeft, $type: 'counting-years' }], {
+			defaults: { age: 30 },
+			extra: { derivations: [counting(calls)] },
+			mounted: false,
+		});
+		runtime.container.setValue('age', 31);
+		expect(runtime.getDerived('years-left')).toEqual({ status: 'ready', value: 31 });
+		runtime.container.reset();
+		expect(runtime.getDerived('years-left')).toEqual({ status: 'ready', value: 30 });
+		expect(calls).toEqual([31, 30]);
+	});
+
+	test('computes again after a reset that put the same inputs back, since it forgot the held answer', () => {
+		const calls: number[] = [];
+		const { runtime } = start([{ ...yearsLeft, $type: 'counting-years' }], {
+			defaults: { age: 30 },
+			extra: { derivations: [counting(calls)] },
+			mounted: false,
+		});
+		runtime.getDerived('years-left');
+		runtime.container.reset();
+		runtime.getDerived('years-left');
+		expect(calls).toEqual([30, 30]);
+	});
+});
+
 describe('a derivation that fails', () => {
 	const flaky = defineDerivation({
 		...yearsToRetirement,
@@ -244,10 +285,13 @@ describe('a derivation that fails', () => {
 			defaults: { age: 30 },
 			extra: { derivations: [later] },
 		});
-		expect(runtime.getDerived('years-left')).toMatchObject({
+		const result = runtime.getDerived('years-left');
+		expect(result).toMatchObject({
 			status: 'error',
-			issues: [{ type: 'derivationFailed' }],
+			issues: [{ type: 'derivationFailed', params: { reason: 'promise' } }],
 		});
+		expect(result).not.toHaveProperty('issues.0.message');
+		expect(failures()).toHaveLength(1);
 		await Promise.resolve();
 	});
 
@@ -342,6 +386,38 @@ describe('a derivation that reads another', () => {
 			status: 'error',
 			issues: [{ type: 'pathMissing', params: { derivation: 'reader', input: 'years', path: 'yearly' } }],
 		});
+		const logged = failures();
+		expect(logged).toHaveLength(1);
+		expect(logged[0]?.[0]).toContain("'reader'");
+		expect(logged[0]?.[0]).toContain("'yearly'");
+		missing.runtime.container.setValue('salary', 130);
+		missing.runtime.getDerived('reader');
+		expect(failures()).toHaveLength(1);
+	});
+
+	test('is idle with reason invalid, holding no value, while what it reads is invalid', () => {
+		const opaque = defineDerivation({
+			...yearsToRetirement,
+			$type: 'text-years',
+			input: standardSchema<{ age: number }>((value) =>
+				typeof (value as { age: unknown }).age === 'number'
+					? { value: value as { age: number } }
+					: { issues: [{ message: 'not a number', path: ['age'] }] },
+			),
+		});
+		const { runtime } = start([{ ...yearsLeft, $type: 'text-years' }, insured], {
+			elements: [{ $type: 'input', name: 'age' }, salary],
+			defaults: { age: 'abc', salary: 100 },
+			extra: { derivations: [opaque] },
+		});
+		expect(runtime.getDerived('insured')).toMatchObject({
+			status: 'idle',
+			reason: 'invalid',
+			issues: [
+				{ type: 'inputMismatch', params: { derivation: 'insured', input: 'years', upstream: 'years-left' } },
+			],
+		});
+		expect(JSON.stringify(runtime.getDerived('insured'))).not.toContain('abc');
 	});
 });
 
@@ -358,7 +434,7 @@ describe('an action that reads a derivation', () => {
 						schema: z.object({}),
 						metadata: { name: 'Read derived' },
 						execute: (context: BuilderActionBaseContext) => {
-							seen.push([context.form.getDerived('insured'), context.form.getDerived('nothing')]);
+							seen.push([context.form.getDerived?.('insured'), context.form.getDerived?.('nothing')]);
 							return { success: true };
 						},
 					},

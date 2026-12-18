@@ -9,7 +9,8 @@ export const ABSENT: DerivedResult = Object.freeze({ status: 'idle', reason: 'ab
 /** Whether an input counts as not given: `undefined`, `''` or `null`, the empty values every optional field may hold. */
 export const isAbsent = (value: unknown): boolean => value === undefined || value === '' || value === null;
 
-const pathText = (path: StandardSchemaV1.Issue['path']): string =>
+/** The dotted text of the path a schema reported an issue at. */
+export const pathText = (path: StandardSchemaV1.Issue['path']): string =>
 	(path ?? []).map((segment) => String(typeof segment === 'object' ? segment.key : segment)).join('.');
 
 /**
@@ -72,10 +73,10 @@ export function evaluateDerivation(
 	derivation: { readonly id: string; readonly $type: string },
 	options: RunOptions,
 ): DerivedResult {
-	const failed = (message: string | undefined): DerivedResult => ({
+	const failed = (params: Record<string, unknown>, message?: string): DerivedResult => ({
 		status: 'error',
 		value: undefined,
-		issues: [derivationIssue('derivationFailed', derivation, {}, message)],
+		issues: [derivationIssue('derivationFailed', derivation, params, message)],
 	});
 	try {
 		if (Object.values(options.inputs).some(isAbsent)) return ABSENT;
@@ -95,7 +96,7 @@ export function evaluateDerivation(
 		});
 		if (typeof (answer as PromiseLike<unknown> | null)?.then === 'function') {
 			(answer as Promise<unknown>).catch(() => undefined);
-			return failed('derive returned a promise, and a derivation runs synchronously for now');
+			return failed({ reason: 'promise' });
 		}
 		const output = safeParseStandardSchema(registration.output, answer);
 		if (!output.success) {
@@ -108,6 +109,6 @@ export function evaluateDerivation(
 		return { status: 'ready', value: output.data };
 	} catch (error) {
 		options.onThrow?.(error);
-		return failed(error instanceof Error ? error.message : undefined);
+		return failed({}, error instanceof Error ? error.message : undefined);
 	}
 }

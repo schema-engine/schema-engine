@@ -1,6 +1,6 @@
 import * as z from 'zod/mini';
 import type { FormActionInput } from '../actions/types.js';
-import { FormDerivationEntrySchema } from '../derivations/reference.js';
+import type { FormDerivationInput } from '../derivations/reference.js';
 import { createFormConfigShape, createFormStepSchema, TypedConfigEnvelopeSchema } from './form-config-shape.js';
 import type { ElementConfig } from './field-config.js';
 
@@ -37,6 +37,16 @@ export const FormStepSchema = createFormStepSchema({
 	 */
 	elements: z.any(),
 	actions: TypedConfigEnvelopeSchema,
+});
+
+/**
+ * The envelope of a derivation entry as a normalized form carries it: its `id` and `$type`, with `inputs` and the keys of
+ * the derivation's own schema left as `parseDerivations` checked them.
+ */
+const FormDerivationEntrySchema = z.looseObject({
+	$type: z.string(),
+	id: z.string(),
+	inputs: z.custom<FormDerivationInput['inputs']>(),
 });
 
 /** Complete form configuration schema. */

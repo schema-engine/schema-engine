@@ -21,7 +21,8 @@ import { SchemaMetadataCatalog } from './schema-metadata-catalog.js';
 import { ELEMENT_CHILDREN_KEY } from '../lib/element-children.js';
 import { withExportedRules } from '../lib/exported-rules.js';
 import { composeActionEnvelope, withActionEnvelope } from '../lib/exported-action-envelope.js';
-import { exportedDerivationSchema } from '../lib/exported-derivation-envelope.js';
+import { supportOf } from '../derivations/support.js';
+import { DERIVATION_HINT } from '../lib/validate-form/unregistered-derivations.js';
 import {
 	assertAxesNotReserved,
 	createAppearanceSchema,
@@ -448,7 +449,7 @@ export function buildFormEngine(lists: FormEngineRegistrationLists) {
 	const derivationRegistry = createRegistry(
 		'Derivation',
 		(lists.derivations ?? []) as readonly AnyDerivationRegistration[],
-		{ hint: 'Register it with createFormEngine({ derivations: [...] }).', duplicates },
+		{ hint: DERIVATION_HINT, duplicates },
 	);
 
 	for (const element of elementRegistry.all()) {
@@ -482,10 +483,14 @@ export function buildFormEngine(lists: FormEngineRegistrationLists) {
 	const exportedElements = toExportRegistrations(elementRegistry.all(), ComponentType.Element, layout, ruleSchema);
 	const exportedRecipes = toExportRegistrations(recipeRegistry.all(), ComponentType.Recipe, layout);
 	const exportedActions = toExportRegistrations(actionRegistry.all(), ComponentType.Action, layout);
+	const support = supportOf(derivationRegistry);
+	if (derivationRegistry.size > 0 && !support) {
+		throw new Error(`Derivation '${derivationRegistry.keys()[0]}' was not made with defineDerivation.`);
+	}
 	const exportedDerivations: ExportRegistration[] = derivationRegistry.all().map((registration) => ({
 		$type: registration.$type,
 		schema: registration.schema,
-		exportSchema: exportedDerivationSchema(registration.schema, registration.$type),
+		exportSchema: support?.exportSchema(registration.schema, registration.$type) ?? registration.schema,
 		metadata: registration.metadata,
 	}));
 

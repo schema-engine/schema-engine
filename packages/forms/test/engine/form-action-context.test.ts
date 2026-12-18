@@ -5,7 +5,6 @@ const form = {
 	reset: () => undefined,
 	setValue: () => undefined,
 	getValue: () => undefined,
-	getDerived: () => undefined,
 	validate: async () => ({ outcome: 'passed' as const }),
 	checkValidity: async () => true,
 };

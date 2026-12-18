@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi, type MockInstance } from 'vitest';
 import { standardSchema } from '@schema-engine/registry';
+import { createFormEngine } from '@/engine/create-form-engine';
+import { engineSupport } from '@/derivations/engine-support';
 import { logger } from '@/lib/logger';
 import { age, engine, form, issuesOf, salary, useFreshFormId, yearsLeft } from './document-engine';
 
@@ -58,6 +60,34 @@ describe('the derivations of a form document', () => {
 	test('an unregistered $type says where to register it', () => {
 		const [issue] = issuesOf(form([{ $type: 'nope', id: 'y', inputs: {} }]));
 		expect(issue?.message).toContain('createFormEngine({ derivations: [...] })');
+	});
+
+	test('a form that lists none pays for none of the checks, and one that lists some runs them once', () => {
+		const check = vi.spyOn(engineSupport, 'check');
+		try {
+			issuesOf(form(undefined));
+			issuesOf(form([]));
+			expect(check).not.toHaveBeenCalled();
+			issuesOf(form([yearsLeft]));
+			expect(check).toHaveBeenCalledTimes(1);
+		} finally {
+			check.mockRestore();
+		}
+	});
+
+	test('an engine with no derivation refuses every entry, whatever it is, at its own path, without the derivation code', () => {
+		const bare = createFormEngine({});
+		const result = bare.safeValidateForm({
+			id: 'bare',
+			derivations: [42, { id: 'x' }, { $type: 'years-to-retirement', id: 'y', inputs: {} }],
+			steps: [{ id: 'one', title: 'One', elements: [] }],
+		});
+		expect(result.success ? [] : result.issues.map(({ path, code }) => [path, code])).toEqual([
+			[['derivations', 0], 'registry/not-an-object'],
+			[['derivations', 1, '$type'], 'registry/missing-type'],
+			[['derivations', 2, '$type'], 'registry/unregistered-type'],
+		]);
+		expect(result.success ? '' : result.issues[2]?.message).toContain('createFormEngine({ derivations: [...] })');
 	});
 
 	test('an entry needs a non-empty id and inputs, each at its own key', () => {
@@ -327,18 +357,10 @@ describe('an input inside an array row', () => {
 });
 
 describe('a derivation nothing reads', () => {
-	test('is a warning, once, naming it; a derivation another one reads is not', () => {
-		issuesOf(form([yearsLeft, insured]));
-		issuesOf(form([yearsLeft, insured]));
-		const messages = warned('is read by no other');
-		expect(messages).toHaveLength(1);
-		expect(messages[0]).toContain("'insured'");
-	});
-
-	test('a reference inside an element counts as a read', () => {
-		const reading = { $type: 'number', name: 'age', defaultValue: { $from: 'years-left' } };
-		issuesOf(form([{ ...yearsLeft, inputs: { age: 'salary' } }], [reading, salary]));
-		expect(warned('is read by no other')).toEqual([]);
+	test('is fine, since getDerived and the debugger read a result too, and warns of nothing', () => {
+		expect(issuesOf(form([yearsLeft, insured]))).toEqual([]);
+		expect(warned("'insured'")).toEqual([]);
+		expect(warned("'years-left'")).toEqual([]);
 	});
 });
 

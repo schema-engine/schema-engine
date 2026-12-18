@@ -1,16 +1,7 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
-import { valueJsonSchema } from '../value-json-schema.js';
-import { isObject } from './source-fields.js';
+import { isObject, jsonSchemaOf } from './source-fields.js';
 
 type Json = Record<string, unknown>;
-
-const jsonOf = (schema: StandardSchemaV1, io: 'input' | 'output'): Json | undefined => {
-	try {
-		return valueJsonSchema(schema, io, { target: 'draft-2020-12' });
-	} catch {
-		return undefined;
-	}
-};
 
 /** The JSON types a subschema allows, with `integer` read as `number`, or `undefined` when it does not say. */
 function typesOfJson(json: unknown): string[] | undefined {
@@ -42,7 +33,7 @@ export interface DeclaredInputs {
  * @remarks Reading the JSON Schema is how a schema of any Standard Schema library is checked against a document, since the standard says nothing of keys.
  */
 export function declaredInputs(schema: StandardSchemaV1): DeclaredInputs | undefined {
-	const json = jsonOf(schema, 'input');
+	const json = jsonSchemaOf(schema, 'input');
 	if (!json || !isObject(json.properties)) return undefined;
 	const properties = json.properties as Json;
 	const names = Object.keys(properties);
@@ -61,7 +52,7 @@ export function declaredInputs(schema: StandardSchemaV1): DeclaredInputs | undef
  * union, an object that allows other members, an answer a transform made).
  */
 export function outputMember(schema: StandardSchemaV1, path: string): 'found' | 'missing' | 'unknown' {
-	let current: unknown = jsonOf(schema, 'output');
+	let current: unknown = jsonSchemaOf(schema, 'output');
 	for (const segment of path.split('.')) {
 		if (!isObject(current)) return 'unknown';
 		const json = current as Json;

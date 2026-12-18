@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@ecopages/storybook-radiant-vite';
 import { FormDebugger } from '@/debugger.js';
 import { getEngine } from '@/stories/shared/form-builder.js';
 import { formRendererMeta } from '@/stories/shared/form-story.js';
-import { insuredSum, pensionQuote, yearsLeft } from '@/stories/shared/pension-quote.js';
+import { insuredSum, pensionQuote, yearsLeft } from '../../../../../test-utils/pension-quote.js';
 import { derivedInvalidInputPlay, derivedResultsPlay } from './derivations.play.js';
 
 const meta = {

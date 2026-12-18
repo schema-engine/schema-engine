@@ -30,16 +30,6 @@ export const DerivationInputsSchema = z.record(
 );
 
 /**
- * The envelope of a derivation entry as a normalized form carries it, which `parseDerivations` has already checked: its
- * `id`, `$type` and `inputs`, and the keys of the derivation's own schema left as they are.
- */
-export const FormDerivationEntrySchema = z.looseObject({
-	$type: z.string(),
-	id: z.string(),
-	inputs: DerivationInputsSchema,
-});
-
-/**
  * A derivation entry of a form document: the keys the engine owns, then the keys of the derivation's own schema.
  *
  * @remarks `debounce` is the delay of the engine's `Debounce`; it takes effect once a derivation runs over time.
@@ -56,7 +46,7 @@ export interface FormDerivationInput {
  * The keys of an entry that are the derivation's own, which its registration's `schema` parsed: everything but `id`,
  * `$type`, `inputs` and `debounce`.
  */
-export function ownKeysOf(entry: FormDerivationInput): Record<string, unknown> {
+export function ownKeysOf(entry: Readonly<Record<string, unknown>>): Record<string, unknown> {
 	return Object.fromEntries(Object.entries(entry).filter(([key]) => !ENGINE_KEYS.includes(key)));
 }
 

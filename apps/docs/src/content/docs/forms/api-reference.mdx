@@ -13,6 +13,8 @@ interface CreateFormEngineOptions<TElements, TRecipes, TActions, TLayout> {
 	elements?: TElements;
 	recipes?: TRecipes;
 	actions?: TActions;
+	/** The derivation kinds a form may list, each made with `defineDerivation` and no other object. */
+	derivations?: readonly DerivationRegistrationConstraint[];
 	/** Custom validation rules, after the built-in ones and the validations elements declare; the last `$type` wins. */
 	validations?: readonly ValidationRegistrationConstraint[];
 	/** Extra schema metadata entries; copied, with every registration's entry written over it. */
@@ -37,7 +39,7 @@ interface CreateFormEngineOptions<TElements, TRecipes, TActions, TLayout> {
 	 */
 	csrf?: CsrfPolicy;
 	/**
-	 * A repeated `$type` in the element, recipe or action list: `'override'` (the default)
+	 * A repeated `$type` in the element, recipe, action or derivation list: `'override'` (the default)
 	 * replaces, `'error'` throws `'duplicate-type'`. This call only; `extend()` takes its own.
 	 */
 	duplicates?: 'override' | 'error';
@@ -64,7 +66,7 @@ engine's layout theme, which `engine.getLayout()` returns (`id`, `grid`, `axes`,
 Each array is structurally constrained: `$type`, a Standard Schema
 (`~standard.validate`), and the registration's render/execute function.
 Duplicate `$type` values follow last-wins at runtime, unless `duplicates: 'error'` is passed, which throws a
-`RegistryError` with code `'duplicate-type'` for a repeat in the element, recipe or action list.
+`RegistryError` with code `'duplicate-type'` for a repeat in the element, recipe, action or derivation list.
 `engine.extend()` takes `duplicates` too, and checks the engine's registrations followed by the new ones; the option
 applies to that call only and is not inherited. Tuples and inline arrays
 use last-wins typing; open `T[]` values use a union of configs for the same
@@ -182,6 +184,7 @@ It is a type: `createFormEngine` is the one way to make an engine, and the class
 engine.elements.get('text');
 engine.recipes.get('card');
 engine.recipes.all();
+engine.derivations.get('years-left');
 engine.defineForm(config);
 engine.validateForm(json);
 engine.validateForm(json, { values: Profile });
@@ -193,6 +196,8 @@ engine.extend({ actions: [extraAction] });
 engine.getFormConfigStandardSchema();
 engine.describeViewCatalog();
 ```
+
+`engine.derivations` is the read-only registry of the registered derivations, like the others. `describeViewCatalog()` and `getAuthoringInstructions()` list them, with the names of their inputs and the rule on `$from`, once the engine has one.
 
 `validateForm` throws a `FormValidationError` when the form is invalid.
 

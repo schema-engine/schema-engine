@@ -213,3 +213,42 @@ export function quickStartFixture(): EntryFixture {
 		reachesZod: true,
 	};
 }
+
+/**
+ * The most a bundle of `createFormEngine` alone may weigh, minified, in kilobytes.
+ *
+ * @remarks
+ * An application with no derivations bundles none of the code that parses, checks and runs them, so this is the weight
+ * of the engine and its wiring for derivations, which is what an engine without any carries. Raise it for a change that
+ * makes the engine more capable, not to fit derivation code that reached it.
+ */
+export const DERIVATION_FREE_ENGINE_BUDGET_KB = 208;
+
+/**
+ * What an application that imports `createFormEngine` writes with and without `defineDerivation`.
+ *
+ * @remarks
+ * The first holds no derivation code and has a budget; the control that imports `defineDerivation` must hold it, which
+ * proves the check can see it.
+ */
+export function derivationFixtures(): { readonly free: EntryFixture[]; readonly control: EntryFixture } {
+	const file = path.join(packagesDirectory, 'forms/dist/index.js');
+	const resolveDir = path.dirname(file);
+	const quoted = JSON.stringify(file);
+	const fixture = (label: string, names: string): EntryFixture => ({
+		label,
+		contents: `import { ${names} } from ${quoted}; console.log(${names});`,
+		resolveDir,
+		reachesZod: true,
+	});
+	return {
+		free: [
+			fixture('@schema-engine/forms { createFormEngine } (no derivations)', 'createFormEngine'),
+			fixture('@schema-engine/forms { createFormRuntime } (no derivations)', 'createFormRuntime'),
+		],
+		control: fixture(
+			'@schema-engine/forms { createFormEngine, defineDerivation }',
+			'createFormEngine, defineDerivation',
+		),
+	};
+}

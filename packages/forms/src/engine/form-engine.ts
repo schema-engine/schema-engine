@@ -2,6 +2,7 @@ import type { CsrfPolicy, FormFetch } from '../lib/form-fetch.js';
 import type { FormIssueFormatter } from '../state-container/types.js';
 import type { AnyRecipeRegistration } from '../types/registration.js';
 import type { ActionRegistry, DerivationRegistry, ElementRegistry, RecipeRegistry } from '../registries/index.js';
+import { supportOf } from '../derivations/support.js';
 import { ComponentType } from './component-type.js';
 import { logger } from '../lib/logger.js';
 import type { StandardJSONSchemaV1 } from '../lib/standard-json-schema.js';
@@ -379,11 +380,13 @@ export class FormEngine<
 	}
 
 	describeViewCatalog(): ViewCatalog {
-		return describeViewCatalogFromRecipes(this.recipes.all(), (r) => this.generateRecipeViewSchema(r));
+		const catalog = describeViewCatalogFromRecipes(this.recipes.all(), (r) => this.generateRecipeViewSchema(r));
+		return supportOf(this.derivations)?.extendCatalog(catalog, this.derivations.all()) ?? catalog;
 	}
 
 	getAuthoringInstructions(): string {
-		return getAuthoringInstructionsFromCatalog(this.describeViewCatalog());
+		const catalog = this.describeViewCatalog();
+		return getAuthoringInstructionsFromCatalog(catalog, supportOf(this.derivations)?.instructions(catalog));
 	}
 
 	/**

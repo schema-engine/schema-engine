@@ -9,11 +9,12 @@ import {
 	type StandardSchemaIssue,
 } from '@schema-engine/registry';
 import { FormDebounceSchema } from '../../actions/triggers.js';
-import { DerivationInputsSchema, ENGINE_KEYS, type FormDerivationInput } from '../../derivations/reference.js';
+import { DerivationInputsSchema, ownKeysOf, type FormDerivationInput } from '../../derivations/reference.js';
 import type { AnyDerivationRegistration } from '../../derivations/types.js';
 import type { FormValidationIssue } from './issues.js';
 import type { ValidateFormOptions } from './options.js';
 import { fromSchemaIssues } from './schema-issues.js';
+import { DERIVATION_HINT } from './unregistered-derivations.js';
 
 /** A derivation entry that passed, with the registration its `$type` names and where it sits in `derivations`. */
 export interface ParsedDerivationEntry {
@@ -69,8 +70,7 @@ function entrySchema(registration: AnyDerivationRegistration) {
 			if (parsed.success) debounce = parsed.data;
 			else issues.push(...parsed.error.issues.map(at('debounce')));
 		}
-		const rest = Object.fromEntries(Object.entries(entry).filter(([key]) => !ENGINE_KEYS.includes(key)));
-		const own = safeParseStandardSchema(registration.schema, rest);
+		const own = safeParseStandardSchema(registration.schema, ownKeysOf(entry));
 		if (!own.success) return { issues: [...issues, ...own.error.issues] };
 		if (!isRecord(own.data)) {
 			return { issues: [...issues, { message: 'The schema of a derivation must return an object.', path: [] }] };
@@ -107,7 +107,7 @@ export function parseDerivations(items: unknown, options: Pick<ValidateFormOptio
 			const registration = registry?.get(type);
 			return registration && { schema: entrySchema(registration) };
 		},
-		hint: registry?.hint ?? 'Register it with createFormEngine({ derivations: [...] }).',
+		hint: registry?.hint ?? DERIVATION_HINT,
 	};
 	const list = Array.isArray(items) ? items : [];
 	const issues: FormValidationIssue[] = [];

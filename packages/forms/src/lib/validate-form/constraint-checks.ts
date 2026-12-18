@@ -8,9 +8,8 @@ import { getElementChildren } from '../element-children.js';
 import { codedIssue, type FormValidationIssue, type Path } from './issues.js';
 import type { ValidateFormOptions } from './options.js';
 import { fromSchemaIssues, unknownElementKeyIssues } from './schema-issues.js';
-import type { RetainedStep } from './parse-elements.js';
 import { warnOnce } from './warn-once.js';
-import { indexSourceFields, isObject, withoutRowIndexes, type ValueKind } from './source-fields.js';
+import { isObject, withoutRowIndexes, type SourceFields, type ValueKind } from './source-fields.js';
 
 const ConstraintListSchema = z.array(ConstraintLogicSchema);
 
@@ -186,11 +185,11 @@ function valueIssues(
  * element's path, so they would never apply.
  */
 export function constraintSourceIssues(
-	form: { readonly id: string; readonly steps: readonly RetainedStep[] },
-	{ elements: registry, owner, strict }: Pick<ValidateFormOptions, 'elements' | 'owner' | 'strict'>,
+	form: { readonly id: string },
+	{ steps, fields, documentPaths, sourceOf }: SourceFields,
+	{ owner, strict }: Pick<ValidateFormOptions, 'owner' | 'strict'>,
 ): FormValidationIssue[] {
 	const warn = (message: string) => warnOnce(owner, form.id, message);
-	const { steps, fields, documentPaths, sourceOf } = indexSourceFields(form.steps, registry);
 
 	const issues: FormValidationIssue[] = [];
 	const check = (constraints: unknown, fieldPath: string | undefined, carrier: Path, onStep: boolean) => {

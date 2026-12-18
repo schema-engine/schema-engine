@@ -20,16 +20,23 @@ export const isObject = (value: unknown): value is object => typeof value === 'o
 
 const SCALAR_TYPES = new Set(['string', 'number', 'integer', 'boolean']);
 
+/** The JSON Schema of a schema for the data it takes (`input`) or gives (`output`), or `undefined` when it has none or cannot be written as one. */
+export function jsonSchemaOf(
+	schema: StandardSchemaV1 | undefined,
+	io: 'input' | 'output',
+): Record<string, unknown> | undefined {
+	try {
+		return schema && valueJsonSchema(schema, io, { target: 'draft-2020-12' });
+	} catch {
+		return undefined;
+	}
+}
+
 /** The JSON Schema `type`s a value schema allows (an `enum` by the types of its items), or `undefined` when it does not say. */
 function jsonTypesOf(
 	schema: StandardSchemaV1 | undefined,
 ): { types: unknown[]; json: Record<string, unknown> } | undefined {
-	let json: Record<string, unknown> | undefined;
-	try {
-		json = schema && valueJsonSchema(schema, 'input', { target: 'draft-2020-12' });
-	} catch {
-		return undefined;
-	}
+	const json = jsonSchemaOf(schema, 'input');
 	if (!json) return undefined;
 	const types = Array.isArray(json.enum) ? json.enum.map((item) => typeof item) : [json.type].flat();
 	return types.length === 0 ? undefined : { types, json };

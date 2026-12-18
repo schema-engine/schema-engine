@@ -64,6 +64,30 @@ describe('runDerivation', () => {
 		expect(seen).toEqual([{}, fetch]);
 	});
 
+	test('refuses a request when it was given no fetch, and so reaches no network', async () => {
+		let request: Promise<unknown> | undefined;
+		const reading = defineDerivation({
+			...insuredSum,
+			derive: ({ fetch }) => {
+				request = fetch('https://example.test/rates');
+				return 1;
+			},
+		});
+		runDerivation(reading, { config: {}, inputs: { salary: 1, years: 2 } });
+		await expect(request).rejects.toThrow('runDerivation was given no fetch');
+	});
+
+	test('names the id it was given in the issues, as the form runtime names the id of the entry', () => {
+		const failing = defineDerivation({
+			...insuredSum,
+			derive: () => {
+				throw new Error('no');
+			},
+		});
+		const result = runDerivation(failing, { config: {}, inputs: { salary: 1, years: 2 }, id: 'sum' });
+		expect(result).toMatchObject({ issues: [{ params: { derivation: 'sum', derivationType: 'insured-sum' } }] });
+	});
+
 	test('throws for a config the registration schema refuses, naming the key', () => {
 		expect(() =>
 			runDerivation(yearsToRetirement, {

@@ -1,6 +1,12 @@
 import path from 'node:path';
 import { type BundleReport, localeControl, measureBundle, vacuousBundle } from './bundle-weight.ts';
-import { appFixtures, entryFixtures, quickStartFixture } from './dist-bundle.ts';
+import {
+	appFixtures,
+	DERIVATION_FREE_ENGINE_BUDGET_KB,
+	derivationFixtures,
+	entryFixtures,
+	quickStartFixture,
+} from './dist-bundle.ts';
 
 const kilobytes = (bytes: number): string => `${(bytes / 1024).toFixed(1)} KiB`;
 
@@ -56,7 +62,14 @@ if (control.localeBytes === 0) {
 	process.exit(1);
 }
 
-const fixtures = [...entryFixtures(), quickStartFixture(), ...appFixtures()];
+const derivations = derivationFixtures();
+const fixtures = [
+	...entryFixtures(),
+	quickStartFixture(),
+	...appFixtures(),
+	...derivations.free,
+	derivations.control,
+];
 const reports: BundleReport[] = await Promise.all(fixtures.map((fixture) => measureBundle(fixture)));
 
 const width = Math.max(...reports.map((report) => report.label.length));
@@ -128,4 +141,34 @@ if (offenders.length > 0) {
 }
 process.stdout.write(
 	`[check-dist-bundle] ${reports.length} bundles hold no zod locale, and the control that reads z.core holds ${control.localeBytes} bytes\n`,
+);
+
+const derivationFree = reports.filter(
+	(report) =>
+		derivations.free.some((fixture) => fixture.label === report.label) ||
+		report.label.endsWith(' { createFormEngine, createFormRuntime }'),
+);
+const withCode = derivationFree.filter((report) => report.derivationCode);
+const withDefine = reports.find((report) => report.label === derivations.control.label);
+if (withCode.length > 0 || !withDefine?.derivationCode) {
+	const problems = [
+		...withCode.map((report) => `${report.label} holds derivation code, though it never imports defineDerivation`),
+		...(control?.derivationCode
+			? []
+			: [`${derivations.control.label} holds no derivation code, so the check cannot see it`]),
+	];
+	process.stderr.write(
+		`[check-dist-bundle] derivation code must reach only an app that imports defineDerivation:\n${problems.join('\n')}\n`,
+	);
+	process.exit(1);
+}
+const engine = reports.find((report) => report.label === derivations.free[0]?.label);
+if (engine && engine.minified > DERIVATION_FREE_ENGINE_BUDGET_KB * 1024) {
+	process.stderr.write(
+		`[check-dist-bundle] ${engine.label} weighs ${kilobytes(engine.minified)}, over its budget of ${DERIVATION_FREE_ENGINE_BUDGET_KB} KB\n`,
+	);
+	process.exit(1);
+}
+process.stdout.write(
+	`[check-dist-bundle] an app without defineDerivation holds no derivation code, and its engine is within ${DERIVATION_FREE_ENGINE_BUDGET_KB} KB\n`,
 );

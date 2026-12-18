@@ -2,6 +2,7 @@ import type { RegistrationMetadata } from '@schema-engine/registry';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { FormFetch } from '../lib/form-fetch.js';
 import type { FormStateIssue } from '../state-container/types.js';
+import type { SupportedDerivation } from './support.js';
 
 /**
  * What `derive` receives: the inputs the derivation's `input` schema accepted, the entry's own keys, and the engine's
@@ -52,7 +53,7 @@ export interface DerivationRegistration<
 }
 
 /** @remarks Runtime registry storage erases each registration's schemas; `defineDerivation` enforces how they relate. */
-export type AnyDerivationRegistration = DerivationRegistration<string, any, any, any>;
+export type AnyDerivationRegistration = DerivationRegistration<string, any, any, any> & SupportedDerivation;
 
 /** Why a derivation result holds no value or a failed one, as an issue the app's `formatIssue` can word. */
 export type DerivationIssueType =
@@ -63,8 +64,9 @@ export type DerivationIssueType =
  *
  * @remarks
  * `type` is a {@link DerivationIssueType}. `params` name the derivation (`derivation`), its `$type` (`derivationType`)
- * and, for a mismatch, the `path` inside the data that failed. They never hold a value. `message` is the text a thrown
- * `Error` carried, for a host with no translation.
+ * and, for a mismatch, the `path` inside the data that failed. A `derivationFailed` that is not a throw names why in `reason`:
+ * `'promise'` (`derive` answered with a promise), `'unregistered'` or `'selfReference'`. `params` never hold a value.
+ * `message` is the text a thrown `Error` carried, for a host with no translation; the engine writes no text of its own.
  */
 export interface DerivationIssue extends FormStateIssue {
 	readonly source: 'derivation';

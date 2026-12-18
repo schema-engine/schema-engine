@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import * as z from 'zod/mini';
 import { createFormEngine } from '@/engine/create-form-engine';
+import { derivationSupport } from '@/derivations/support';
 import { insuredSum, projection, yearsToRetirement } from './fixtures';
 
 describe('derivations on the engine', () => {
@@ -68,5 +69,14 @@ describe('derivations on the engine', () => {
 		expect(yearsToRetirement.derive(context)).toBe(0);
 		const widened: z.output<typeof yearsToRetirement.schema> = { retirementAge: 65 };
 		expect(widened).toEqual({ retirementAge: 65 });
+	});
+});
+
+describe('a derivation that defineDerivation did not make', () => {
+	test('is refused by createFormEngine, naming the $type and what to do', () => {
+		const { [derivationSupport]: _support, ...plain } = yearsToRetirement;
+		expect(() => createFormEngine({ derivations: [plain as never] })).toThrow(
+			/years-to-retirement.*defineDerivation/,
+		);
 	});
 });

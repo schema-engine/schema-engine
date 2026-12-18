@@ -246,6 +246,10 @@ export interface FormRuntime {
 	 * Computed when asked and kept while the inputs stay the same, so it is as cheap to call on every render as it is to
 	 * call once, and a derivation no one asks for is never called. It answers for the start values before the runtime is
 	 * mounted, as server markup needs. The answer is read-only and the same object while its content is.
+	 *
+	 * A derivation that runs synchronously changes only when the form's values or what takes part change, so it has no
+	 * snapshot of its own: `subscribe` notifies on those changes, and a subscriber reads `getDerived` again. A derivation that
+	 * runs over time will notify when its answer settles, which it will add and which this one does not need.
 	 */
 	getDerived: (id: string) => DerivedResult | undefined;
 	getSnapshot: () => FormRuntimeSnapshot;
