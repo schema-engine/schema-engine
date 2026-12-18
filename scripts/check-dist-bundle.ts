@@ -56,7 +56,17 @@ const BUDGETS: ReadonlyMap<string, Budget> = new Map([
 			totalBrotli: 96_300,
 		},
 	],
-	['radiant app: input, select, submit', { minified: 592_300, gzip: 188_600, brotli: 161_000 }],
+	[
+		'radiant app: input, select, submit',
+		{
+			minified: 592_300,
+			gzip: 188_600,
+			brotli: 161_000,
+			totalMinified: 592_300,
+			totalGzip: 188_600,
+			totalBrotli: 161_100,
+		},
+	],
 	[
 		'radiant app: lazySchemaFormRegistrations',
 		{
@@ -68,7 +78,17 @@ const BUDGETS: ReadonlyMap<string, Budget> = new Map([
 			totalBrotli: 195_000,
 		},
 	],
-	['radiant app: schemaFormRegistrations', { minified: 728_700, gzip: 219_600, brotli: 182_800 }],
+	[
+		'radiant app: schemaFormRegistrations',
+		{
+			minified: 728_700,
+			gzip: 219_600,
+			brotli: 182_800,
+			totalMinified: 728_700,
+			totalGzip: 219_600,
+			totalBrotli: 183_000,
+		},
+	],
 ]);
 
 /**
@@ -161,7 +181,7 @@ if (eager && lazy) {
 	const deltas = methods.map((method) => [method, lazy[method] - eager[method]] as const);
 	const signed = (bytes: number): string => `${bytes > 0 ? '+' : '-'}${kilobytes(Math.abs(bytes))}`;
 	process.stdout.write(
-		`[check-dist-bundle] lazy against eager first load: ${deltas.map(([method, delta]) => `${method} ${signed(delta)}`).join(', ')}; every lazy widget used: minified ${signed(lazy.totalMinified - eager.minified)}, gzip ${signed(lazy.totalGzip - eager.gzip)}, brotli ${signed(lazy.totalBrotli - eager.brotli)}\n`,
+		`[check-dist-bundle] lazy against eager first load: ${deltas.map(([method, delta]) => `${method} ${signed(delta)}`).join(', ')}; every lazy widget used against everything the eager app loads: minified ${signed(lazy.totalMinified - eager.totalMinified)}, gzip ${signed(lazy.totalGzip - eager.totalGzip)}, brotli ${signed(lazy.totalBrotli - eager.totalBrotli)}\n`,
 	);
 	const larger = deltas.filter(([, delta]) => delta >= 0).map(([method]) => method);
 	if (larger.length > 0) {

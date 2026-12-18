@@ -131,7 +131,7 @@ The widgets are one chunk, not eight, because that is what makes the first load 
 | Lazy, first load                  | 642.4    | 201.7 | 173.1  |
 | Lazy, every widget used           | 716.3    | 220.7 | 189.8  |
 
-The gain is 62.8 KiB less JavaScript to parse on the first load, but only 3.9 KiB less Brotli (10.5 KiB gzip) on the wire. A form that renders one lazy widget downloads all eight, 8 to 13 KiB more than the eager app, so the lazy list fits an app whose pages mostly use none of them. It is not a way to lazy-load a single widget: an app that uses the combobox and little else registers `InputElementRegistration`, `SelectElementRegistration`, `ComboboxElementRegistration` and the others it needs by name instead.
+The gain is 62.8 KiB less JavaScript to parse on the first load, but only 3.9 KiB less Brotli (10.5 KiB gzip) on the wire. A form that renders one lazy widget downloads all eight, 7 to 12 KiB more than the eager app downloads in all once it has loaded the chip painter that Radiant UI keeps out of its first load (708.4 KiB minified, 213.5 gzip, 178.1 Brotli), so the lazy list fits an app whose pages mostly use none of them. It is not a way to lazy-load a single widget: an app that uses the combobox and little else registers `InputElementRegistration`, `SelectElementRegistration`, `ComboboxElementRegistration` and the others it needs by name instead.
 
 Until its chunk arrives, the field shows its label, description and error region around an empty control that holds its height, and the control appears in place when the chunk loads. A form a server rendered keeps the control the server printed, and the control becomes live when the chunk arrives: nothing re-renders it.
 
