@@ -1,9 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { createRegistry } from '@schema-engine/registry';
-import { createDerivedStore, type DerivedStoreSource } from '@/derivations/derived-store';
-import { globalFetch } from '@/lib/form-fetch';
-import type { AnyDerivationRegistration } from '@/derivations/types';
-import { controlled, flush, spyOnWarnings, start } from './async-fixtures';
+import { controlled, flush, spyOnWarnings, start, storeOf } from './async-fixtures';
 import { insuredSum } from './fixtures';
 
 const { warn } = spyOnWarnings();
@@ -121,42 +117,16 @@ describe('a debounced derivation', () => {
 	});
 });
 
-/** A store over a source the test changes, for what the runtime does not show: reads with no announcement of a change. */
-function storeOf(
-	registration: AnyDerivationRegistration,
-	entries: Array<{ $type: string; id: string; inputs: Record<string, unknown>; debounce?: number }>,
-	more: AnyDerivationRegistration[] = [],
-) {
-	let current: DerivedStoreSource = { generation: 0, values: { age: 40 }, participation: { fields: {} } };
-	const onChange = vi.fn();
-	const store = createDerivedStore({
-		derivations: entries as never,
-		registry: createRegistry('Derivation', [registration, ...more]),
-		fetch: globalFetch,
-		origins: [],
-		onChange,
-		read: () => current,
-		unverified: new Set(),
-	});
-	return {
-		store,
-		onChange,
-		set: (age: number) => {
-			current = { ...current, values: { age } };
-		},
-	};
-}
-
 describe('the store, whatever tells it of a change', () => {
 	test('drops and does not cache an answer whose inputs are no longer current, even when nothing announced the change', async () => {
 		const { calls, registration, entry } = controlled();
-		const { store, set } = storeOf(registration as unknown as AnyDerivationRegistration, [entry]);
+		const { store, set } = storeOf(registration, [entry]);
 		const stop = store.mount();
 		store.get('years-left');
-		set(41);
+		set({ age: 41 });
 		calls[0]?.resolve(25);
 		await flush();
-		set(40);
+		set({ age: 40 });
 		expect(store.get('years-left')).toEqual({ status: 'pending', value: undefined });
 		expect(calls.map(({ age }) => age)).toEqual([40, 40]);
 		stop();
@@ -166,12 +136,12 @@ describe('the store, whatever tells it of a change', () => {
 		const upstream = controlled('upstream-years');
 		const dependent = controlled('dependent-years');
 		const { store, set } = storeOf(
-			upstream.registration as unknown as AnyDerivationRegistration,
+			upstream.registration,
 			[
 				{ ...upstream.entry, id: 'upstream' },
 				{ ...dependent.entry, id: 'dependent', inputs: { age: { $from: 'upstream' } } },
 			],
-			[dependent.registration as unknown as AnyDerivationRegistration],
+			[dependent.registration],
 		);
 		const stop = store.mount();
 		store.get('dependent');
@@ -179,7 +149,7 @@ describe('the store, whatever tells it of a change', () => {
 		await flush();
 		store.get('dependent');
 		expect(dependent.calls.map(({ age }) => age)).toEqual([25]);
-		set(41);
+		set({ age: 41 });
 		expect(store.get('dependent')).toMatchObject({ status: 'pending' });
 		expect(dependent.calls[0]?.signal.aborted).toBe(true);
 		stop();
@@ -187,26 +157,26 @@ describe('the store, whatever tells it of a change', () => {
 
 	test('aborts the run of the inputs it left when it returns to inputs it answered, and keeps the last answer', async () => {
 		const { calls, registration, entry } = controlled();
-		const { store, set } = storeOf(registration as unknown as AnyDerivationRegistration, [entry]);
+		const { store, set } = storeOf(registration, [entry]);
 		const stop = store.mount();
 		store.get('years-left');
 		calls[0]?.resolve(25);
 		await flush();
-		set(41);
+		set({ age: 41 });
 		expect(store.get('years-left')).toEqual({ status: 'pending', value: 25 });
-		set(40);
+		set({ age: 40 });
 		expect(store.get('years-left')).toEqual({ status: 'ready', value: 25 });
 		expect(calls[1]?.signal.aborted).toBe(true);
 		calls[1]?.resolve(24);
 		await flush();
-		set(42);
+		set({ age: 42 });
 		expect(store.get('years-left')).toEqual({ status: 'pending', value: 25 });
 		stop();
 	});
 
 	test('leaves no timer behind when it unmounts in the middle of a wait', () => {
 		const { registration, entry } = controlled();
-		const { store } = storeOf(registration as unknown as AnyDerivationRegistration, [{ ...entry, debounce: 300 }]);
+		const { store } = storeOf(registration, [{ ...entry, debounce: 300 }]);
 		const stop = store.mount();
 		store.get('years-left');
 		expect(vi.getTimerCount()).toBe(1);
@@ -216,7 +186,7 @@ describe('the store, whatever tells it of a change', () => {
 
 	test('keeps the answer it holds across an unmount and a mount, as the same object', async () => {
 		const { calls, registration, entry } = controlled();
-		const { store } = storeOf(registration as unknown as AnyDerivationRegistration, [entry]);
+		const { store } = storeOf(registration, [entry]);
 		const stop = store.mount();
 		store.get('years-left');
 		calls[0]?.resolve(25);

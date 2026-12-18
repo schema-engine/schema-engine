@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import * as z from 'zod/mini';
 import { defineDerivation } from '@/derivations/define-derivation';
 import { createDerivationCache, DERIVATION_CACHE_LIMIT, inputsKey } from '@/derivations/derivation-cache';
-import { answer, fakeServer, flush, projectionEntry, spyOnWarnings, start } from './async-fixtures';
+import { answer, fakeServer, flush, projectionEntry, spyOnWarnings, start, storeOf } from './async-fixtures';
 import { yearsToRetirement } from './fixtures';
 
 const { warn } = spyOnWarnings();
@@ -188,6 +189,34 @@ describe('the cache of a derivation', () => {
 		expect(inputsKey(loop)).toBeUndefined();
 	});
 
+	test.each([
+		['a Map', { m: new Map([[1, 2]]) }],
+		['a Set', { s: new Set([1]) }],
+		['a File', { f: new File(['a'], 'a.txt') }],
+		['a Date', { d: new Date(0) }],
+		['an instance of a class', { c: new (class Money {})() }],
+		['NaN', { n: Number.NaN }],
+		['Infinity', { n: Number.POSITIVE_INFINITY }],
+		['negative zero', { n: -0 }],
+		['a member that is undefined', { n: undefined }],
+		['a function', { f: () => 1 }],
+		['a symbol', { s: Symbol('s') }],
+		['one in a list', { list: [1, new Map()] }],
+	])('has no key for %s, which JSON would write as something else, so it is never cached', (_name, inputs) => {
+		expect(inputsKey(inputs)).toBeUndefined();
+	});
+
+	test('writes a plain record from the container, with no prototype, as one with the same members', () => {
+		const map = Object.assign(Object.create(null) as Record<string, unknown>, { a: 1, b: [true, null, 'x'] });
+		expect(inputsKey(map)).toBe(inputsKey({ b: [true, null, 'x'], a: 1 }));
+		expect(inputsKey(map)).toBeDefined();
+	});
+
+	test('writes the same object met twice as it is, since only a cycle has no text', () => {
+		const shared = { a: 1 };
+		expect(inputsKey({ x: shared, y: shared })).toBe(inputsKey({ x: { a: 1 }, y: { a: 1 } }));
+	});
+
 	test('drops the oldest entry past its limit and replaces an entry written again as the newest', () => {
 		const cache = createDerivationCache(2);
 		cache.write('d', 'a', 1);
@@ -206,5 +235,44 @@ describe('the cache of a derivation', () => {
 		const cache = createDerivationCache();
 		cache.write('d', 'a', undefined);
 		expect(cache.read('d', 'a')).toEqual({ value: undefined });
+	});
+});
+
+describe('the answers kept for inputs that cannot be written down', () => {
+	const sizes: Array<{ size: number; resolve(size: number): void }> = [];
+	const sizeOf = defineDerivation({
+		$type: 'file-size',
+		metadata: { name: 'File size' },
+		schema: z.strictObject({}),
+		input: z.strictObject({ doc: z.instanceof(File) }),
+		output: z.number(),
+		async: true,
+		derive: ({ inputs }) =>
+			new Promise<number>((resolve) => {
+				sizes.push({ size: inputs.doc.size, resolve });
+			}),
+	});
+
+	test('are not shared by two files that JSON writes alike, so each file gets its own answer', async () => {
+		sizes.length = 0;
+		const first = new File(['aaa'], 'a.txt');
+		const second = new File(['bbbbb'], 'b.txt');
+		const { store, set } = storeOf(sizeOf, [{ $type: 'file-size', id: 'size', inputs: { doc: 'doc' } }], [], {
+			doc: first,
+		});
+		const stop = store.mount();
+		store.get('size');
+		sizes[0]?.resolve(3);
+		await flush();
+		expect(store.get('size')).toEqual({ status: 'ready', value: 3 });
+		set({ doc: second });
+		expect(store.get('size')).toMatchObject({ status: 'pending' });
+		sizes[1]?.resolve(5);
+		await flush();
+		expect(store.get('size')).toEqual({ status: 'ready', value: 5 });
+		set({ doc: first });
+		expect(store.get('size')).toMatchObject({ status: 'pending' });
+		expect(sizes.map(({ size }) => size)).toEqual([3, 5, 3]);
+		stop();
 	});
 });

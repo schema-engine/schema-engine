@@ -1,9 +1,12 @@
 import { vi, type MockInstance } from 'vitest';
+import { createRegistry } from '@schema-engine/registry';
+import { createDerivedStore, type DerivedStoreSource } from '@/derivations/derived-store';
+import type { AnyDerivationRegistration } from '@/derivations/types';
 import type { DerivationRegistrationConstraint } from '@/builder/types.utils';
 import { createFormEngine } from '@/engine/create-form-engine';
 import { defineDerivation } from '@/derivations/define-derivation';
 import { logger } from '@/lib/logger';
-import type { FormFetch } from '@/lib/form-fetch';
+import { globalFetch, type FormFetch } from '@/lib/form-fetch';
 import { createFormRuntime } from '@/runtime';
 import { documentElements } from './document-engine';
 import { insuredSum, pensionProjection, yearsToRetirement } from './fixtures';
@@ -122,4 +125,34 @@ export const flush = async (): Promise<void> => {
 export function spyOnWarnings(): { warn: MockInstance<typeof logger.warn>; failures: () => unknown[][] } {
 	const warn = vi.spyOn(logger, 'warn').mockImplementation(() => logger);
 	return { warn, failures: () => warn.mock.calls.filter(([message]) => message.includes('Derivation')) };
+}
+
+/**
+ * A store over a source the test changes with `set`, for what the runtime does not show: reads with no announcement of a
+ * change. `more` registers the derivations the entries read besides the first registration.
+ */
+export function storeOf(
+	registration: unknown,
+	entries: Array<{ $type: string; id: string; inputs: Record<string, unknown>; debounce?: number }>,
+	more: unknown[] = [],
+	values: Record<string, unknown> = { age: 40 },
+) {
+	let current: DerivedStoreSource = { generation: 0, values, participation: { fields: {} } };
+	const onChange = vi.fn();
+	const store = createDerivedStore({
+		derivations: entries as never,
+		registry: createRegistry('Derivation', [registration, ...more] as AnyDerivationRegistration[]),
+		fetch: globalFetch,
+		origins: [],
+		onChange,
+		read: () => current,
+		unverified: new Set(),
+	});
+	return {
+		store,
+		onChange,
+		set: (next: Record<string, unknown>) => {
+			current = { ...current, values: next };
+		},
+	};
 }
