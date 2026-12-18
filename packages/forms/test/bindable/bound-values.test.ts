@@ -23,7 +23,7 @@ describe('the options a value declaration reads', () => {
 		expect(propsOf({ status: 'error', value: list, issues: [] })).toEqual({ options: list });
 	});
 
-	test('are none while the result is idle, or failed with no list, which refuses every value', () => {
+	test('are none while the result is idle, or failed with no list, which refuses every selected value', () => {
 		expect(propsOf({ status: 'idle', reason: 'absent' })).toEqual({ options: [] });
 		expect(propsOf({ status: 'error', value: undefined, issues: [] })).toEqual({ options: [] });
 		expect(propsOf(undefined)).toEqual({ options: [] });

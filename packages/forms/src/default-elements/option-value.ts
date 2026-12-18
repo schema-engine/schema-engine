@@ -95,10 +95,13 @@ interface ValueOption {
  * `undefined` is a list that is bound to a derivation and has no result to read, as in the submission schema of the
  * server: membership is unknown, so only the type is checked (text or a number) and the JSON Schema lists no `enum`.
  */
-export const optionValue = (options: readonly ValueOption[] | undefined) =>
-	options
+export function optionValue(options: readonly ValueOption[]): z.ZodMiniLiteral<string | number>;
+export function optionValue(options: readonly ValueOption[] | undefined): z.ZodMiniType<string | number>;
+export function optionValue(options: readonly ValueOption[] | undefined): z.ZodMiniType<string | number> {
+	return options
 		? z.literal(options.flatMap((option) => (option.disabled ? [] : [option.value])))
 		: z.union([z.string(), z.number()]);
+}
 
 /**
  * The value of several chosen options: a list of {@link optionValue} in which no option repeats.
@@ -110,8 +113,11 @@ export const optionValue = (options: readonly ValueOption[] | undefined) =>
  * issue at the list. The JSON Schema says `uniqueItems: true` through `z.meta`, as Zod writes no keyword for a
  * refinement.
  */
-export const optionList = (options: readonly ValueOption[] | undefined) =>
-	z.array(optionValue(options)).check(
+export function optionList(options: readonly ValueOption[]): z.ZodMiniArray<z.ZodMiniLiteral<string | number>>;
+export function optionList(options: readonly ValueOption[] | undefined): z.ZodMiniArray<z.ZodMiniType<string | number>>;
+export function optionList(options: readonly ValueOption[] | undefined) {
+	return z.array(optionValue(options)).check(
 		z.refine((list) => new Set(list).size === list.length, 'An option can be chosen only once'),
 		z.meta({ uniqueItems: true }),
 	);
+}

@@ -82,7 +82,7 @@ describe('a select whose options a synchronous derivation answers', () => {
 		expect(issue).toEqual({ type: 'valueMismatch', source: 'validation' });
 	});
 
-	test('refuses every value while its input is not filled in, since an idle result holds no option', async () => {
+	test('refuses every selected value while its input is not filled in, since an idle result holds no option', async () => {
 		const runtime = startSync({ breed: 'lab' });
 		expect(runtime.getDerived('breeds')).toEqual({ status: 'idle', reason: 'absent' });
 		expect((await runtime.container.validate(['breed'])).outcome).toBe('invalid');
@@ -216,7 +216,7 @@ describe('a select whose options an asynchronous derivation answers', () => {
 		expect((await runtime.container.validate(['note'])).outcome).toBe('passed');
 	});
 
-	test('refuses every value while the list failed and held no answer, and checks against the last good list otherwise', async () => {
+	test('refuses every selected value while the list failed and held no answer, and checks against the last good list otherwise', async () => {
 		const { runtime, calls } = startAsync({ animal: 'dog', breed: 'lab' });
 		runtime.getDerived('breeds');
 		calls[0]!.reject(new Error('down'));

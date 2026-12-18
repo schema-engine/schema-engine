@@ -22,9 +22,8 @@ export type CheckboxGroupFieldExtension = z.infer<typeof CheckboxGroupFieldExten
 export type CheckboxGroupFieldConfig = z.infer<typeof CheckboxGroupFieldConfigSchema>;
 
 /** The value a checkbox group writes: the values of the checked options, as the options declare them ({@link optionList}). */
-export const checkboxGroupFieldValue = (config: {
-	readonly options: CheckboxGroupFieldConfig['options'] | undefined;
-}) => optionList(config.options);
+export const checkboxGroupFieldValue = (config: Pick<CheckboxGroupFieldConfig, 'options'>) =>
+	optionList(config.options);
 
 /** The contract of the `checkbox-group` element: what every renderer of it agrees on. */
 export const CheckboxGroupElementContract = defineInputContract({

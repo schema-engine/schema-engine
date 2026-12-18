@@ -24,7 +24,7 @@ export type ComboboxFieldConfig = z.infer<typeof ComboboxFieldConfigSchema>;
 
 /** The value a combobox writes: the value of the chosen option, as the option declares it, or a list of them with `multiple` ({@link optionValue}, {@link optionList}). */
 export const comboboxFieldValue = (
-	config: Pick<ComboboxFieldConfig, 'multiple'> & { readonly options: ComboboxFieldConfig['options'] | undefined },
+	config: Pick<ComboboxFieldConfig, 'options' | 'multiple'>,
 ): z.ZodMiniType<string | number | Array<string | number>> =>
 	config.multiple ? optionList(config.options) : optionValue(config.options);
 

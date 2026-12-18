@@ -1,5 +1,6 @@
 import { describe, expectTypeOf, test } from 'vitest';
 import * as z from 'zod/mini';
+import { optionList, optionValue, SelectElementContract, type SelectOption } from '@/default-elements';
 import { createFormEngine } from '@/engine/create-form-engine';
 import { BaseStaticSchema } from '@/schemas/base-field';
 import { defineInput, defineStatic, type StaticRegistration } from '@/types';
@@ -100,54 +101,68 @@ describe('a key an element lists as bindable', () => {
 	});
 });
 
-describe('the value declaration of an input with bindable keys', () => {
+describe('the callbacks of an input with bindable keys', () => {
 	const schema = z.extend(BaseStaticSchema, {
 		$type: z.literal('picker'),
 		name: z.string(),
 		choices: z._default(z.array(z.string()), []),
 	});
 
-	test('reads a bindable key as possibly undefined, since a result may not be known', () => {
+	test('read a defaulted key as the schema declares it, as those of an input that binds nothing do', () => {
 		defineInput({
 			$type: 'picker',
 			metadata: { name: 'Picker', category: 'input' },
 			schema,
 			bindable: ['choices'],
 			value: (config) => {
-				expectTypeOf(config.choices).toEqualTypeOf<string[] | undefined>();
-				expectTypeOf(config.name).toEqualTypeOf<string>();
+				expectTypeOf(config.choices).toEqualTypeOf<string[]>();
 				return z.string();
 			},
-			render: () => null,
-		});
-	});
-
-	test('reads a bindable key of the rules it derives as possibly undefined too', () => {
-		defineInput({
-			$type: 'picker',
-			metadata: { name: 'Picker', category: 'input' },
-			schema,
-			bindable: ['choices'],
-			value: () => z.string(),
 			derivedRules: (config) => {
-				expectTypeOf(config.choices).toEqualTypeOf<string[] | undefined>();
-				expectTypeOf(config.name).toEqualTypeOf<string>();
+				expectTypeOf(config.choices).toEqualTypeOf<string[]>();
 				return [];
 			},
 			render: () => null,
 		});
 	});
 
-	test('reads every key as it is when none is bindable', () => {
+	test('may declare a bindable key as possibly undefined, which is how a view with no result reads it', () => {
 		defineInput({
 			$type: 'picker',
 			metadata: { name: 'Picker', category: 'input' },
 			schema,
+			bindable: ['choices'],
+			value: (config: { readonly choices: string[] | undefined }) =>
+				config.choices ? z.literal(config.choices) : z.string(),
+			render: () => null,
+		});
+	});
+
+	test('of a built-in choice contract give an override its options as a list', () => {
+		defineInput({
+			...SelectElementContract,
 			value: (config) => {
-				expectTypeOf(config.choices).toEqualTypeOf<string[]>();
-				return z.string();
+				expectTypeOf(config.options).toEqualTypeOf<SelectOption[]>();
+				return optionValue(config.options);
 			},
 			render: () => null,
 		});
+	});
+});
+
+describe('the value of a choice', () => {
+	const known: SelectOption[] = [{ value: 'a', label: 'A' }];
+
+	test('of a known list is typed by its options, as in the releases before a list could be unknown', () => {
+		expectTypeOf(optionValue(known)).toEqualTypeOf<z.ZodMiniLiteral<string | number>>();
+		expectTypeOf(optionValue(known).def.values).toEqualTypeOf<Array<string | number>>();
+		expectTypeOf(optionList(known)).toEqualTypeOf<z.ZodMiniArray<z.ZodMiniLiteral<string | number>>>();
+		expectTypeOf(optionList(known).def.element.def.values).toEqualTypeOf<Array<string | number>>();
+	});
+
+	test('of a list that may be unknown is typed by the type of a value alone', () => {
+		const maybe = known as SelectOption[] | undefined;
+		expectTypeOf(optionValue(maybe)).toEqualTypeOf<z.ZodMiniType<string | number>>();
+		expectTypeOf(optionList(maybe)).toEqualTypeOf<z.ZodMiniArray<z.ZodMiniType<string | number>>>();
 	});
 });

@@ -25,7 +25,7 @@ export type SelectFieldConfig = z.infer<typeof SelectFieldConfigSchema>;
 
 /** The value a select writes: the value of the chosen option, as the option declares it, or a list of them with `multiple` ({@link optionValue}, {@link optionList}). */
 export const selectFieldValue = (
-	config: Pick<SelectFieldConfig, 'multiple'> & { readonly options: SelectFieldConfig['options'] | undefined },
+	config: Pick<SelectFieldConfig, 'options' | 'multiple'>,
 ): z.ZodMiniType<string | number | Array<string | number>> =>
 	config.multiple ? optionList(config.options) : optionValue(config.options);
 
