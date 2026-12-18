@@ -70,6 +70,7 @@ import {
 	type FormValidateResult,
 	type FormValueRefusal,
 	type NativeValidity,
+	type ReportNativeOptions,
 } from './types.js';
 import {
 	changedPaths,
@@ -124,7 +125,8 @@ interface NativeFact {
  * @remarks
  * Field state is held in the shape of the values (see `state-tree.ts`), so a row's state is the row's
  * element of each array and moves with it. `validation` is what the container's own checks recorded,
- * `server` what a host set, `native` what the controls reported with their input. `failed` marks the
+ * `server` what a host set, `native` what the controls reported with their input and `held` what a host reported
+ * about a control it cannot read yet, which the control channel never withdraws. `failed` marks the
  * paths whose check failed and `validated` those a recorded check decided, `''` for the whole form.
  * `validating` marks the paths a check is running for. `excluded` lists the paths that take no part.
  */
@@ -134,6 +136,7 @@ interface State {
 	readonly validation: Tree<Finding>;
 	readonly server: Tree<ServerEntry>;
 	readonly native: Tree<NativeFact>;
+	readonly held: Tree<NativeFact>;
 	readonly touched: Tree<true>;
 	readonly failed: Tree<true>;
 	readonly validated: Tree<true>;
@@ -465,6 +468,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		validation: undefined,
 		server: undefined,
 		native: undefined,
+		held: undefined,
 		touched: undefined,
 		failed: undefined,
 		validated: undefined,
@@ -654,6 +658,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		}
 		if (next.values !== previous.values) {
 			if (next.native) next = { ...next, native: pruneNative(next.native, next.values) };
+			if (next.held) next = { ...next, held: pruneNative(next.held, next.values) };
 			if (next.server) next = { ...next, server: pruneServer(next) };
 			if (participates) {
 				const participation = participationOf(next.values, previous.participation);
@@ -748,6 +753,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 			ids: state.ids,
 			validation: state.validation,
 			native: state.native,
+			held: state.held,
 			server: state.server,
 			excluded: state.excluded,
 			participation: state.participation,
@@ -806,9 +812,11 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 				at(path)[raised.severity === 'warning' ? 'warnings' : 'errors'].push(ruleIssue(raised));
 			}
 		}
-		for (const [path, fact] of entries(start.native)) {
-			if (inScope(path) && !isPathExcluded(start.excluded, path))
-				at(path).errors.push(nativeIssue(fact.validity));
+		for (const facts of [start.held, start.native]) {
+			for (const [path, fact] of entries(facts)) {
+				if (inScope(path) && !isPathExcluded(start.excluded, path))
+					at(path).errors.push(nativeIssue(fact.validity));
+			}
 		}
 		const blocking = Object.values(found).some((entry) => entry.errors.length > 0);
 		const failures = Object.values(outcome.failures).flat();
@@ -840,7 +848,8 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 			return current === undefined || !Object.is(readAt(state.values, current), readAt(start.values, path));
 		};
 		const factMoved = (path: string, current: string): boolean =>
-			selfAt(start.native, path) !== selfAt(state.native, current);
+			selfAt(start.native, path) !== selfAt(state.native, current) ||
+			selfAt(start.held, path) !== selfAt(state.held, current);
 		const dependencyChanged = (path: string): boolean =>
 			startIndex.referencesOf(path).some((reference) => {
 				const current = now(path);
@@ -1088,6 +1097,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 			server: dropHostErrors(path, true),
 			validation: conformAt(state.validation, path, branch),
 			native: stable(state.native, conformAt(state.native, path, branch)),
+			held: stable(state.held, conformAt(state.held, path, branch)),
 			touched: conformAt(state.touched, path, branch),
 			failed: conformAt(state.failed, path, branch),
 			validated: conformAt(state.validated, path, branch),
@@ -1307,6 +1317,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 				server: reorderAt(dropHostErrors(path, false), path, order),
 				validation: reorderAt(state.validation, path, order),
 				native: reorderAt(state.native, path, order),
+				held: reorderAt(state.held, path, order),
 				touched: reorderAt(state.touched, path, order),
 				failed: reorderAt(state.failed, path, order),
 				validated: reorderAt(state.validated, path, order),
@@ -1391,21 +1402,22 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 	}
 
 	/** Reports facts for the paths the container holds, in one commit and one validation run. */
-	function reportNative(facts: Readonly<Record<string, NativeValidity | null>>): void {
+	function reportNative(facts: Readonly<Record<string, NativeValidity | null>>, report?: ReportNativeOptions): void {
 		const reported = Object.entries(facts);
 		for (const [path] of reported) assertFieldPath(path, 'reportNative');
-		let native = state.native;
+		const slot = report?.held ? 'held' : 'native';
+		let tree = state[slot];
 		const changed: string[] = [];
 		for (const [path, validity] of reported) {
 			if (!declaredPaths(state.values).has(path)) continue;
-			const next = withFact(native, path, validity, state.values);
-			if (next === native) continue;
-			native = next;
+			const next = withFact(tree, path, validity, state.values);
+			if (next === tree) continue;
+			tree = next;
 			changed.push(path);
 		}
 		if (changed.length === 0) return;
 		batch(() => {
-			commit({ native });
+			commit({ [slot]: tree });
 			const again = changed.filter(
 				(path) =>
 					hasMarkAround(state.validated, path) || hasMarkAround(state.validating, path) || isFailed(path),
@@ -1549,6 +1561,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 					validation: undefined,
 					server: undefined,
 					native: undefined,
+					held: undefined,
 					touched: undefined,
 					failed: undefined,
 					validated: undefined,

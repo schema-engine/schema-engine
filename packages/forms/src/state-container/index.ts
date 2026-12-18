@@ -40,4 +40,5 @@ export type {
 	FormStateWarning,
 	FormValidationMode,
 	NativeValidity,
+	ReportNativeOptions,
 } from './types.js';
