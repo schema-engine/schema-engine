@@ -148,7 +148,7 @@ const describe = (issue: DerivationIssue): string => {
 			if (reason === 'aborted') return 'ended its own request when the signal it passed was aborted.';
 			if (reason === 'inputSchema') return 'has an input schema that threw instead of answering.';
 			if (reason === 'outputSchema') return 'has an output schema that threw instead of answering.';
-			if (reason === 'asyncUndeclared') return 'returned a promise but is not declared async: true.';
+			if (reason === 'promise') return 'returned a promise but is not declared async: true.';
 			return 'failed with derivationFailed: derive threw or rejected.';
 		default:
 			return `failed with ${issue.type}${at}.`;

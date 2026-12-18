@@ -137,7 +137,7 @@ function failureIssue(derivation: DerivationIdentity, error: unknown): Derivatio
  * @remarks
  * Never throws and never rejects. A registration declared `async: true` always gives a promise of the result, however it
  * ended; any other gives the result at once. A `derive` that returns a promise without the declaration is an `error`
- * result (reason `asyncUndeclared`) and its promise is left to settle unobserved. A schema that throws instead of
+ * result (reason `promise`) and its promise is left to settle unobserved. A schema that throws instead of
  * answering is `error` with reason `outputSchema`, never the text it threw.
  *
  * The result is cast to {@link DerivationRun}, since a conditional type of a generic cannot be satisfied by the one body
@@ -194,7 +194,7 @@ function answer(
 		return {
 			status: 'error',
 			value: undefined,
-			issues: [derivationIssue('derivationFailed', derivation, { reason: 'asyncUndeclared' })],
+			issues: [derivationIssue('derivationFailed', derivation, { reason: 'promise' })],
 		};
 	}
 	return checked(result);

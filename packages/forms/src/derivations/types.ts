@@ -43,7 +43,7 @@ export type DerivationAnswer<TOutput extends StandardSchemaV1> =
  * A derivation answers at once, or over time, and says which: `async: true` declares that `derive` returns a promise of the
  * answer, and the engine schedules it (lane, debounce, origins) before it calls `derive`, never before the form is mounted.
  * Without it `derive` returns the answer, and one that returns a promise anyway is an `error` result (`derivationFailed`,
- * reason `'asyncUndeclared'`). The types tie the two together. A synchronous one must be pure: the same inputs and config
+ * reason `'promise'`). The types tie the two together. A synchronous one must be pure: the same inputs and config
  * always give the same answer, because the engine reuses a result for inputs that did not change. It cannot read the clock,
  * a random number or a module variable. The engine cannot check that. An asynchronous one is held while it runs (`pending`)
  * and its answer is kept for the inputs it was asked, so it should give the same answer for them within a session.
@@ -95,10 +95,11 @@ export type DerivationIssueType =
  * `type` is a {@link DerivationIssueType}. `params` name the derivation (`derivation`), its `$type` (`derivationType`)
  * and, for a mismatch, the `path` inside the data that failed. A `derivationFailed` that is not a throw of `derive` names
  * why in `reason`: `'unregistered'`, `'selfReference'`, `'threw'` (`derive` threw or rejected), `'inputSchema'` or
- * `'outputSchema'` (a schema threw instead of answering, as an asynchronous one does), `'asyncUndeclared'` (`derive`
- * returned a promise without `async: true`), `'status'` (the response was not 2xx, with its `status`) or `'network'`
- * (the request failed). An `originRefused` has `reason` `'origin'` (with the `origin` that was refused, when
- * the URL resolved) or `'redirect'` (a redirect that could not be checked). `params` never hold a value.
+ * `'outputSchema'` (a schema threw instead of answering, as an asynchronous one does), `'promise'` (`derive`
+ * returned a promise without `async: true`), `'status'` (the response was not 2xx, with its `status`), `'network'`
+ * (the request failed) or `'timeout'` and `'aborted'` (`derive` ended its own request with a signal it passed). An
+ * `originRefused` has `reason` `'origin'` (with the `origin` that was refused, when the URL resolved) or `'redirect'`
+ * (a redirect that could not be checked). `params` never hold a value.
  * `message` is the text of an `Error` the application's `derive` threw, for a host with no translation; the engine writes
  * no text of its own, so an issue of the engine has none.
  *

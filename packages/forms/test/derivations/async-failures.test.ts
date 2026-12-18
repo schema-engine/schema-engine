@@ -221,7 +221,7 @@ describe('a failure of an asynchronous derivation, in the log', () => {
 });
 
 describe('a derivation that answers with a promise without async: true', () => {
-	test('is error with reason asyncUndeclared, no message, and the log says to declare it once', async () => {
+	test('is error with reason promise, no message, and the log says to declare it once', async () => {
 		const undeclared = {
 			...yearsToRetirement,
 			$type: 'undeclared-years',
@@ -241,7 +241,7 @@ describe('a derivation that answers with a promise without async: true', () => {
 				{
 					type: 'derivationFailed',
 					source: 'derivation',
-					params: { derivation: 'years-left', derivationType: 'undeclared-years', reason: 'asyncUndeclared' },
+					params: { derivation: 'years-left', derivationType: 'undeclared-years', reason: 'promise' },
 				},
 			],
 		};

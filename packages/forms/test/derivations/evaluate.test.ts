@@ -238,7 +238,7 @@ describe('evaluateDerivation', () => {
 				{
 					type: 'derivationFailed',
 					source: 'derivation',
-					params: { derivation: 'd', derivationType: 'insured-sum', reason: 'asyncUndeclared' },
+					params: { derivation: 'd', derivationType: 'insured-sum', reason: 'promise' },
 				},
 			],
 		});
