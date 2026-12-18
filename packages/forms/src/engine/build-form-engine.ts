@@ -391,6 +391,7 @@ export type FormEngineRegistrationLists = {
 	layout?: LayoutInput;
 	fetch?: FormFetch;
 	csrf?: CsrfPolicy;
+	derivationOrigins?: readonly string[];
 	duplicates?: 'override' | 'error';
 };
 
@@ -564,6 +565,7 @@ export function buildFormEngine(lists: FormEngineRegistrationLists) {
 		fetch: requestFetch,
 		baseFetch: lists.fetch,
 		csrf: lists.csrf,
+		derivationOrigins: support?.origins(lists.derivationOrigins ?? []) ?? lists.derivationOrigins ?? [],
 	});
 }
 

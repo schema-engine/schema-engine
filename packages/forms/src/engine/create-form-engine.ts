@@ -46,6 +46,16 @@ export interface CreateFormEngineOptions<
 	 */
 	derivations?: readonly DerivationRegistrationConstraint[];
 	/**
+	 * The origins, beside the page's own, that the `fetch` a derivation receives may reach.
+	 *
+	 * @remarks
+	 * Each is an origin such as `'https://api.example.com'`, with no path; one that is not throws. A derivation's request
+	 * to any other origin is refused (`originRefused`), and so is a redirect to one. The document cannot name an
+	 * origin. Where there is no page, on a server, only these are reachable. It does not govern the `async` validation
+	 * rule. {@link FormEngine.extend} adds to it.
+	 */
+	derivationOrigins?: readonly string[];
+	/**
 	 * Extra schema metadata entries. The engine copies the catalog and writes every
 	 * registration's entry over it, so an entry with a registration's id is replaced.
 	 */
@@ -184,6 +194,7 @@ export function createFormEngine<
 		formatIssue: options?.formatIssue,
 		fetch: options?.fetch,
 		csrf: options?.csrf,
+		derivationOrigins: options?.derivationOrigins,
 		duplicates: options?.duplicates,
 	}) as unknown as FormEngineFromOptions<TElements, TRecipes, TActions, TLayout>;
 }

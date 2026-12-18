@@ -72,6 +72,43 @@ describe('derivations on the engine', () => {
 	});
 });
 
+describe('the origins a derivation may reach', () => {
+	test('are none by default, and the engine gives the ones it was built with as origins', () => {
+		expect(createFormEngine({ derivations: [yearsToRetirement] }).getDerivationOrigins()).toEqual([]);
+		const engine = createFormEngine({
+			derivations: [yearsToRetirement],
+			derivationOrigins: ['https://api.example.com/', 'https://api.example.com'],
+		});
+		expect(engine.getDerivationOrigins()).toEqual(['https://api.example.com']);
+	});
+
+	test('are checked when the engine is built, and a path or a text that is no origin throws naming the option', () => {
+		expect(() =>
+			createFormEngine({ derivations: [yearsToRetirement], derivationOrigins: ['https://api.example.com/v1'] }),
+		).toThrow(/derivationOrigins/);
+	});
+
+	test('are added to by extend, which inherits the parent list and does not change it', () => {
+		const base = createFormEngine({
+			derivations: [yearsToRetirement],
+			derivationOrigins: ['https://a.example.com'],
+		});
+		const extended = base.extend({ derivationOrigins: ['https://b.example.com', 'https://a.example.com'] });
+		expect(extended.getDerivationOrigins()).toEqual(['https://a.example.com', 'https://b.example.com']);
+		expect(base.extend().getDerivationOrigins()).toEqual(['https://a.example.com']);
+		expect(base.getDerivationOrigins()).toEqual(['https://a.example.com']);
+	});
+
+	test('survive an engine without derivations, so an extend that registers them has the list', () => {
+		const base = createFormEngine({ derivationOrigins: ['https://a.example.com'] });
+		const extended = base.extend({
+			derivations: [yearsToRetirement],
+			derivationOrigins: ['https://b.example.com'],
+		});
+		expect(extended.getDerivationOrigins()).toEqual(['https://a.example.com', 'https://b.example.com']);
+	});
+});
+
 describe('a derivation that defineDerivation did not make', () => {
 	const { [derivationSupport]: _support, ...plain } = insuredSum;
 
