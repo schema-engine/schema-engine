@@ -306,6 +306,87 @@ describe('an uncontrolled field', () => {
 		expect(container.getSnapshot().dirty).toEqual({ note: true });
 	});
 
+	describe('a native select whose options change', () => {
+		function Pick({ options }: { options: readonly string[] }) {
+			const { defaultValue, fieldProps } = useFormField(config('breed'));
+			return (
+				<select aria-label="breed" defaultValue={fieldText(defaultValue)} {...fieldProps}>
+					{options.map((option) => (
+						<option key={option} value={option}>
+							{option}
+						</option>
+					))}
+				</select>
+			);
+		}
+
+		test('shows no option while the value it holds is no longer in the list, and shows it again when it is', async () => {
+			const { container, rerender } = mount(
+				<Pick options={['lab', 'pug']} />,
+				{ breed: 'lab' },
+				{ elements: declared('breed') },
+			);
+			const select = screen.getByLabelText<HTMLSelectElement>('breed');
+			expect(select.value).toBe('lab');
+
+			rerender(
+				<ContainerHarness container={container}>
+					<Pick options={['siamese', 'persian']} />
+				</ContainerHarness>,
+			);
+			await vi.waitFor(() => expect(select.selectedIndex).toBe(-1));
+			expect(valueOf(container, 'breed')).toBe('lab');
+
+			rerender(
+				<ContainerHarness container={container}>
+					<Pick options={['persian', 'lab']} />
+				</ContainerHarness>,
+			);
+			await vi.waitFor(() => expect(select.value).toBe('lab'));
+			expect(valueOf(container, 'breed')).toBe('lab');
+		});
+
+		test('is left as it is when the user chose and the options only grew', async () => {
+			const { container, rerender } = mount(
+				<Pick options={['lab', 'pug']} />,
+				{ breed: 'lab' },
+				{ elements: declared('breed') },
+			);
+			const select = screen.getByLabelText<HTMLSelectElement>('breed');
+			await userEvent.selectOptions(select, 'pug');
+
+			rerender(
+				<ContainerHarness container={container}>
+					<Pick options={['lab', 'pug', 'husky']} />
+				</ContainerHarness>,
+			);
+
+			await vi.waitFor(() => expect(select.options).toHaveLength(3));
+			expect(select.value).toBe('pug');
+			expect(valueOf(container, 'breed')).toBe('pug');
+		});
+
+		test('hydrates a value with no option without writing the option the browser shows instead', async () => {
+			const container = createTestContainer({ defaults: { breed: 'lab' }, elements: declared('breed') });
+			const tree = (
+				<ContainerHarness container={container}>
+					<Pick options={['pug', 'husky']} />
+				</ContainerHarness>
+			);
+			const host = document.createElement('div');
+			host.innerHTML = renderToString(tree);
+			document.body.append(host);
+
+			await act(async () => {
+				render(tree, { container: host, hydrate: true });
+			});
+
+			expect(valueOf(container, 'breed')).toBe('lab');
+			expect(host.querySelector('select')?.selectedIndex).toBe(-1);
+			host.remove();
+		});
+	});
+
 	test('text typed before hydration is kept', async () => {
 		const container = createTestContainer({ defaults: { note: 'server' }, elements: declared('note') });
 		const tree = (

@@ -77,7 +77,27 @@ export function controlMatches(control: NativeControl, value: unknown): boolean 
 		const selected = asList(value);
 		return Array.from(control.options).every((option) => option.selected === selected.includes(option.value));
 	}
-	return control.value === fieldText(value);
+	return (
+		control.value === fieldText(value) ||
+		(control instanceof HTMLSelectElement && control.selectedIndex === -1 && lacksOption(control, value))
+	);
+}
+
+/**
+ * Whether the control is a single select with no option for `value`, which it cannot show.
+ *
+ * @remarks
+ * A select shows its first option when none is selected, which is not the value the form holds, so such a value is
+ * written as no selection at all, and a control that shows none matches it.
+ */
+export function lacksOption(control: NativeControl, value: unknown): boolean {
+	const text = fieldText(value);
+	return (
+		control instanceof HTMLSelectElement &&
+		!control.multiple &&
+		text !== '' &&
+		!Array.from(control.options).some((option) => option.value === text)
+	);
 }
 
 /** Makes the control show `value`: the counterpart of {@link readControl}, written outside React. */

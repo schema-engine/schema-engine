@@ -7,6 +7,7 @@
 	"include": ["test", "vitest.setup.ts"],
 	"exclude": [
 		"test/consumer",
+		"test/registry/aria-bound-options.browser.test.tsx",
 		"test/registry/aria-choice-values.browser.test.tsx",
 		"test/registry/aria-field-description.browser.test.tsx",
 		"test/registry/aria-read-only.browser.test.tsx"

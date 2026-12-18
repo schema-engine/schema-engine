@@ -8,6 +8,7 @@ import { loggableError, logger } from '../../lib/logger.js';
 import {
 	controlMatches,
 	isNativeControl,
+	lacksOption,
 	readControl,
 	readNativeFact,
 	sameValue,
@@ -575,12 +576,31 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 	const settle = (path: string, control: NativeControl, rendered: unknown): void => {
 		const value = selectValue(container.getSnapshot(), path);
 		if (controlMatches(control, value)) return;
-		if (controlMatches(control, rendered)) {
+		if (controlMatches(control, rendered) || lacksOption(control, rendered)) {
 			writeControl(control, value);
 			return;
 		}
 		const read = readControl(control, value);
 		if (!sameValue(read, value)) container.setValue(path, read);
+	};
+
+	/**
+	 * Writes the value into a select again whenever its options change.
+	 *
+	 * @remarks
+	 * A select keeps the option that is selected, not the value it was given, so a list that is replaced selects the first
+	 * option, or the value comes back to an option that was added after it was dropped. The form holds the value either way:
+	 * the control shows it, or shows nothing where the list has no option for it, never another option.
+	 */
+	const followOptions = (path: string, select: HTMLSelectElement): (() => void) => {
+		const observer = new MutationObserver(() => {
+			const value = selectValue(container.getSnapshot(), path);
+			if (controlMatches(select, value)) return;
+			writeControl(select, value);
+			reportNative(path);
+		});
+		observer.observe(select, { childList: true, subtree: true });
+		return () => observer.disconnect();
 	};
 
 	return {
@@ -619,8 +639,13 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 			listenIn(element);
 			if (visit?.listener === listener) visit.left = undefined;
 			if (binding.mode === 'uncontrolled' && isNativeControl(element)) settle(path, element, binding.rendered);
+			const stopFollowing =
+				binding.mode === 'uncontrolled' && element instanceof HTMLSelectElement
+					? followOptions(path, element)
+					: undefined;
 			reportNative(path);
 			return () => {
+				stopFollowing?.();
 				followContainer();
 				const remaining = (controls.get(path) ?? []).filter((control) => control !== registration);
 				if (remaining.length > 0) controls.set(path, remaining);
