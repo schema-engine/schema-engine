@@ -49,10 +49,10 @@ const BUDGETS: ReadonlyMap<string, Budget> = new Map([
 		'react app: FormDebugger loaded with import()',
 		{
 			minified: 317_000,
-			gzip: 107_900,
+			gzip: 108_500,
 			brotli: 94_500,
 			totalMinified: 323_500,
-			totalGzip: 109_900,
+			totalGzip: 110_600,
 			totalBrotli: 96_300,
 		},
 	],
