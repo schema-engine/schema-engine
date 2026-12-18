@@ -63,13 +63,7 @@ if (control.localeBytes === 0) {
 }
 
 const derivations = derivationFixtures();
-const fixtures = [
-	...entryFixtures(),
-	quickStartFixture(),
-	...appFixtures(),
-	...derivations.free,
-	derivations.control,
-];
+const fixtures = [...entryFixtures(), quickStartFixture(), ...appFixtures(), ...derivations.free, derivations.control];
 const reports: BundleReport[] = await Promise.all(fixtures.map((fixture) => measureBundle(fixture)));
 
 const width = Math.max(...reports.map((report) => report.label.length));
