@@ -251,7 +251,7 @@ describe('a derivation that fails', () => {
 				{
 					type: 'derivationFailed',
 					source: 'derivation',
-					params: { derivation: 'years-left', derivationType: 'flaky-years' },
+					params: { derivation: 'years-left', derivationType: 'flaky-years', reason: 'threw' },
 					message: 'too old',
 				},
 			],

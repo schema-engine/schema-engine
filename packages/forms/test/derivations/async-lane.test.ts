@@ -254,14 +254,14 @@ describe('the runtime of a form with asynchronous derivations', () => {
 			defaults: { age: 40, salary: 52000 },
 			mounted: false,
 		});
-		expect(runtime.getDerived('projection')).toEqual({ status: 'idle', reason: 'absent' });
-		expect(runtime.getDerived('projection')).toEqual({ status: 'idle', reason: 'absent' });
+		expect(runtime.getDerived('projection')).toEqual({ status: 'idle', reason: 'unmounted' });
+		expect(runtime.getDerived('projection')).toEqual({ status: 'idle', reason: 'unmounted' });
 		await flush();
 		expect(server.requests).toHaveLength(0);
 		stop();
 	});
 
-	test('calls derive once before it is mounted, with a fetch that refuses, to learn that it is asynchronous', async () => {
+	test('is idle as unmounted before it is mounted, and derive is not called, whatever is read or changed', () => {
 		const server = fakeServer();
 		const { calls, registration, entry } = controlled();
 		const { runtime } = start([entry], {
@@ -270,11 +270,10 @@ describe('the runtime of a form with asynchronous derivations', () => {
 			defaults: { age: 40 },
 			mounted: false,
 		});
-		runtime.getDerived('years-left');
+		expect(runtime.getDerived('years-left')).toEqual({ status: 'idle', reason: 'unmounted' });
 		runtime.container.setValue('age', 41);
-		runtime.getDerived('years-left');
-		expect(calls).toHaveLength(1);
-		await expect(calls[0]?.refused).resolves.toBe(true);
+		expect(runtime.getDerived('years-left')).toEqual({ status: 'idle', reason: 'unmounted' });
+		expect(calls).toHaveLength(0);
 		expect(server.requests).toHaveLength(0);
 	});
 
@@ -287,14 +286,13 @@ describe('the runtime of a form with asynchronous derivations', () => {
 			defaults: { age: 40 },
 			mounted: false,
 		});
-		expect(runtime.getDerived('years-left')).toEqual({ status: 'idle', reason: 'absent' });
+		expect(runtime.getDerived('years-left')).toEqual({ status: 'idle', reason: 'unmounted' });
 		const listener = vi.fn();
 		runtime.subscribe(listener);
 		runtime.mount();
 		expect(listener).toHaveBeenCalled();
 		expect(runtime.getDerived('years-left')).toEqual({ status: 'pending', value: undefined });
-		expect(calls).toHaveLength(2);
-		expect(server.requests).toHaveLength(1);
+		expect(calls).toHaveLength(1);
 	});
 
 	test('runs a synchronous derivation before it is mounted, with a signal that is never aborted', () => {

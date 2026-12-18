@@ -49,6 +49,6 @@ expectTypeOf(created.getDerived).toBeFunction();
 expectTypeOf(created.getDerived).parameters.toEqualTypeOf<[id: string]>();
 
 declare const engine: ReturnType<typeof createFormEngine>;
-expectTypeOf(engine.derivations.get).toBeFunction();
+expectTypeOf(engine.derivations).toHaveProperty('get');
 expectTypeOf(engine.getDerivationOrigins()).toEqualTypeOf<readonly string[]>();
 expectTypeOf(engine.getSummary().derivations.count).toBeNumber();

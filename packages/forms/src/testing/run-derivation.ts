@@ -1,7 +1,9 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { safeParseStandardSchema } from '@schema-engine/registry';
 import { evaluateDerivation, pathText } from '../derivations/evaluate.js';
-import type { AnyDerivationRegistration, DerivedResult } from '../derivations/types.js';
+import type { AnyDerivationRegistration, DerivationRun } from '../derivations/types.js';
+
+export type { DerivationRun };
 import { derivationFetch, normalizeOrigins } from '../derivations/origin-fetch.js';
 import type { FormFetch } from '../lib/form-fetch.js';
 
@@ -23,17 +25,6 @@ export interface RunDerivationOptions<TRegistration extends AnyDerivationRegistr
 	readonly origins?: readonly string[];
 }
 
-/**
- * What {@link runDerivation} gives for a registration: a result for a `derive` that answers at once, a promise of it for
- * one that answers with a promise, and either when the registration does not say which.
- */
-export type DerivationRun<TRegistration extends AnyDerivationRegistration> =
-	ReturnType<TRegistration['derive']> extends PromiseLike<unknown>
-		? Promise<DerivedResult>
-		: Extract<ReturnType<TRegistration['derive']>, PromiseLike<unknown>> extends never
-			? DerivedResult
-			: DerivedResult | Promise<DerivedResult>;
-
 const noFetch: FormFetch = () => Promise.reject(new Error('runDerivation was given no fetch'));
 
 /**
@@ -45,13 +36,13 @@ const noFetch: FormFetch = () => Promise.reject(new Error('runDerivation was giv
  * rejection of `derive`. An input that is `undefined`, `''` or `null` is `idle`. It throws for a `config` the schema
  * refuses, and for an origin that is not written as one, since those are mistakes of the test and not results.
  *
- * A synchronous `derive` gives the result and an asynchronous one a promise of it, so `await` it. The `fetch` `derive`
+ * A synchronous derivation gives the result and one declared `async: true` always a promise of it, so `await` it. The `fetch` `derive`
  * receives goes through the same origin policy as in a form (`origins` stands for `derivationOrigins`; the page's own origin
  * is reachable only where the test has one), then reaches the `fetch` you pass. It reaches no network of its own: a request
  * without one fails as a network failure.
  *
  * The result is cast to {@link DerivationRun}: `evaluateDerivation` cannot tell by type which of the two a registration
- * gives, and the conditional type reads it from the registration's `derive`, whose return type `defineDerivation` keeps.
+ * gives, and the conditional type reads it from the registration's `async`, whose literal type `defineDerivation` keeps.
  */
 export function runDerivation<TRegistration extends AnyDerivationRegistration>(
 	registration: TRegistration,

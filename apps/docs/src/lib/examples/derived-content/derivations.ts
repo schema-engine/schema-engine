@@ -54,6 +54,7 @@ export const pensionProjection = defineDerivation({
 	schema: z.strictObject({ url: z.string() }),
 	input: z.strictObject({ age: wholeNumber, salary: wholeNumber }),
 	output: z.strictObject({ monthlyPension: z.number() }),
+	async: true,
 	derive: async ({ inputs, config, fetch, signal }) => {
 		const response = await fetch(config.url, {
 			method: 'POST',

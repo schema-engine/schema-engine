@@ -58,8 +58,6 @@ const salary = { $type: 'number', name: 'salary' };
 export interface Call {
 	readonly age: number;
 	readonly signal: AbortSignal;
-	/** Whether a request this call made through its `fetch` was refused, as one is before the form is mounted. */
-	readonly refused: Promise<boolean>;
 	resolve(value: number): void;
 	reject(error: unknown): void;
 }
@@ -73,15 +71,11 @@ export function controlled(type = 'controlled-years') {
 	const registration = defineDerivation({
 		...yearsToRetirement,
 		$type: type,
-		derive: ({ inputs, signal, fetch }) => {
-			const refused = fetch(`${API}/probe`).then(
-				() => false,
-				() => true,
-			);
-			return new Promise<number>((resolve, reject) => {
-				calls.push({ age: inputs.age, signal, refused, resolve, reject });
-			});
-		},
+		async: true,
+		derive: ({ inputs, signal }) =>
+			new Promise<number>((resolve, reject) => {
+				calls.push({ age: inputs.age, signal, resolve, reject });
+			}),
 	});
 	return { calls, registration, entry: { $type: type, id: 'years-left', retirementAge: 65, inputs: { age: 'age' } } };
 }

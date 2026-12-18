@@ -23,10 +23,12 @@ derivations) and holds the answer. See the [guide](https://schema-engine.com/doc
 
 ## The store
 
-`derive` returns the answer or a promise of it, and the store learns which by calling it. A synchronous derivation is
+A registration says whether `derive` returns the answer or a promise of it (`async: true`), and the store schedules an
+asynchronous one before it calls `derive`. A synchronous derivation is
 `ready` in the pass that made its inputs valid and is never `pending`. An asynchronous one has a lane of its own: one run
 in flight, the newest inputs waiting behind it (never overlapping), the run aborted and its answer dropped when the inputs
 change, stop being usable, the form resets (a session epoch) or the runtime unmounts. A `derive` that ignores its signal
 holds its lane until it settles. The store reads lazily, so a derivation nobody reads does not run, and tells
 `runtime.subscribe` listeners when an answer settles, since no snapshot of the runtime changes with it. Before mount
-asynchronous derivations are `idle` and `derive` is called once with a `fetch` that refuses, to learn its kind.
+asynchronous derivations are `idle` (reason `unmounted`) and `derive` is not called: not before mount, not before a
+debounce wait ends, and once per run.

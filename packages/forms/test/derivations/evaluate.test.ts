@@ -70,7 +70,7 @@ describe('evaluateDerivation', () => {
 				{
 					type: 'derivationFailed',
 					source: 'derivation',
-					params: { derivation: 'd', derivationType: 'insured-sum' },
+					params: { derivation: 'd', derivationType: 'insured-sum', reason: 'threw' },
 					message: 'rate table missing',
 				},
 			],
@@ -98,15 +98,19 @@ describe('evaluateDerivation', () => {
 		expect(JSON.stringify(result)).not.toContain('"x"');
 	});
 
-	test('a derive that returns a promise gives a promise of the result, and nothing before it settles', async () => {
-		const slow = { ...insuredSum, derive: () => Promise.resolve(3) };
+	test('a derivation declared async gives a promise of the result, and nothing before it settles', async () => {
+		const slow = { ...insuredSum, async: true as const, derive: () => Promise.resolve(3) };
 		const answer = run(slow, { salary: 1, years: 1 });
 		expect(answer).toBeInstanceOf(Promise);
 		await expect(answer).resolves.toEqual({ status: 'ready', value: 3 });
 	});
 
 	test('the answer of a promise goes through the output schema as a sync one does', async () => {
-		const wrong = { ...projection, derive: () => Promise.resolve({ monthly: 'x', peak: { capital: 1 } }) };
+		const wrong = {
+			...projection,
+			async: true as const,
+			derive: () => Promise.resolve({ monthly: 'x', peak: { capital: 1 } }),
+		};
 		await expect(run(wrong, { salary: 1200 })).resolves.toMatchObject({
 			status: 'error',
 			issues: [{ type: 'outputMismatch', params: { path: 'monthly', code: 'invalid_type' } }],
@@ -114,7 +118,7 @@ describe('evaluateDerivation', () => {
 	});
 
 	test('a rejection is an error with derivationFailed carrying the message the Error had, and is reported to onThrow', async () => {
-		const failed = { ...insuredSum, derive: () => Promise.reject(new Error('late')) };
+		const failed = { ...insuredSum, async: true as const, derive: () => Promise.reject(new Error('late')) };
 		const thrown: unknown[] = [];
 		const answer = evaluateDerivation(
 			failed,
@@ -134,7 +138,7 @@ describe('evaluateDerivation', () => {
 				{
 					type: 'derivationFailed',
 					source: 'derivation',
-					params: { derivation: 'd', derivationType: 'insured-sum' },
+					params: { derivation: 'd', derivationType: 'insured-sum', reason: 'threw' },
 					message: 'late',
 				},
 			],
@@ -166,7 +170,7 @@ describe('evaluateDerivation', () => {
 	])(
 		'a request refused for %s is worded by its params and no text of the engine, thrown or rejected',
 		async (_name, error, type, params) => {
-			const rejecting = { ...insuredSum, derive: () => Promise.reject(error) };
+			const rejecting = { ...insuredSum, async: true as const, derive: () => Promise.reject(error) };
 			const throwing = {
 				...insuredSum,
 				derive: () => {
@@ -191,6 +195,111 @@ describe('evaluateDerivation', () => {
 			}
 		},
 	);
+
+	test('a thrown value that is not an Error is derivationFailed with reason threw and no message', () => {
+		const throwing = {
+			...insuredSum,
+			derive: () => {
+				throw 'text of the author';
+			},
+		};
+		expect(run(throwing, { salary: 1, years: 1 })).toEqual({
+			status: 'error',
+			value: undefined,
+			issues: [
+				{
+					type: 'derivationFailed',
+					source: 'derivation',
+					params: { derivation: 'd', derivationType: 'insured-sum', reason: 'threw' },
+				},
+			],
+		});
+	});
+
+	test('a derive that returns a promise without async: true is an error of the engine, with no text and no unhandled rejection', async () => {
+		const undeclared = { ...insuredSum, derive: () => Promise.reject(new Error('never observed')) };
+		const result = run(undeclared, { salary: 1, years: 1 });
+		expect(result).toEqual({
+			status: 'error',
+			value: undefined,
+			issues: [
+				{
+					type: 'derivationFailed',
+					source: 'derivation',
+					params: { derivation: 'd', derivationType: 'insured-sum', reason: 'asyncUndeclared' },
+				},
+			],
+		});
+		await Promise.resolve();
+	});
+
+	test.each([
+		['absent', { salary: 1, years: '' }],
+		['invalid', { salary: 1, years: 'x' }],
+	])(
+		'a derivation declared async gives a promise of its idle result for an input that is %s',
+		async (_name, inputs) => {
+			const over = { ...insuredSum, async: true as const, derive: () => Promise.resolve(3) };
+			const answer = run(over, inputs);
+			expect(answer).toBeInstanceOf(Promise);
+			await expect(answer).resolves.toMatchObject({ status: 'idle' });
+		},
+	);
+
+	test('a derivation declared async gives a promise for a derive that throws before it returns one', async () => {
+		const over = {
+			...insuredSum,
+			async: true as const,
+			derive: (): Promise<number> => {
+				throw new Error('early');
+			},
+		};
+		const answer = run(over, { salary: 1, years: 1 });
+		expect(answer).toBeInstanceOf(Promise);
+		await expect(answer).resolves.toMatchObject({
+			status: 'error',
+			issues: [{ type: 'derivationFailed', params: { reason: 'threw' }, message: 'early' }],
+		});
+	});
+
+	const asynchronous = {
+		validate: () => Promise.resolve({ value: 1 }),
+		vendor: 'test',
+		version: 1,
+	} as const;
+
+	test('an output schema that validates asynchronously is error with reason outputSchema and no text of the engine', () => {
+		const result = run(
+			{ ...insuredSum, output: { '~standard': asynchronous } as never, derive: () => 1 },
+			{ salary: 1, years: 1 },
+		);
+		expect(result).toEqual({
+			status: 'error',
+			value: undefined,
+			issues: [
+				{
+					type: 'derivationFailed',
+					source: 'derivation',
+					params: { derivation: 'd', derivationType: 'insured-sum', reason: 'outputSchema' },
+				},
+			],
+		});
+	});
+
+	test('an input schema that validates asynchronously is error with reason inputSchema and no text of the engine', () => {
+		const result = run({ ...insuredSum, input: { '~standard': asynchronous } as never }, { salary: 1, years: 1 });
+		expect(result).toEqual({
+			status: 'error',
+			value: undefined,
+			issues: [
+				{
+					type: 'derivationFailed',
+					source: 'derivation',
+					params: { derivation: 'd', derivationType: 'insured-sum', reason: 'inputSchema' },
+				},
+			],
+		});
+	});
 
 	test('the output schema applies its transforms to the answer', () => {
 		const doubled = defineDerivation({

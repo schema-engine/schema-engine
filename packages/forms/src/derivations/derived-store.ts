@@ -10,7 +10,7 @@ import { createDerivationCache, inputsKey } from './derivation-cache.js';
 import { derivationFetch } from './origin-fetch.js';
 import { sameContent } from './same-content.js';
 import { isDerivedReference, ownKeysOf, readReferencePath, type FormDerivationInput } from './reference.js';
-import type { AnyDerivationRegistration, DerivationIssue, DerivedResult } from './types.js';
+import type { AnyDerivationRegistration, DerivationIssue, DerivationRun, DerivedResult } from './types.js';
 
 /** What the store reads of a form each time it is asked: the values and what takes part. */
 export interface DerivedStoreSource {
@@ -134,11 +134,17 @@ const describe = (issue: DerivationIssue): string => {
 			if (reason === 'selfReference') return 'reads its own result.';
 			if (reason === 'status') return `got a response that is not 2xx (status ${String(status)}).`;
 			if (reason === 'network') return 'failed before its request got a response.';
+			if (reason === 'inputSchema') return 'has an input schema that threw instead of answering.';
+			if (reason === 'outputSchema') return 'has an output schema that threw instead of answering.';
+			if (reason === 'asyncUndeclared') return 'returned a promise but is not declared async: true.';
 			return 'failed with derivationFailed: derive threw or rejected.';
 		default:
 			return `failed with ${issue.type}${at}.`;
 	}
 };
+
+/** The result of an asynchronous derivation read before the form is mounted. */
+const UNMOUNTED: DerivedResult = Object.freeze({ status: 'idle', reason: 'unmounted' });
 
 const sameAs = (previous: DerivedResult, next: DerivedResult): boolean => sameContent(previous, next);
 
@@ -199,7 +205,6 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		result.status === 'error' || result.status === 'pending' ? { ...result, value: lastValues.get(id) } : result;
 
 	const lanes = new Map<string, Lane>();
-	const kinds = new Map<string, 'sync' | 'async'>();
 	const cache = createDerivationCache();
 	let mounted = false;
 	let epoch = 0;
@@ -230,8 +235,10 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 
 	/** Drops what is held for a derivation that runs over time, except an answer, which stays good for the inputs it was given. */
 	const forgetUnfinished = (): void => {
-		for (const [id, kind] of kinds) {
-			if (kind === 'async' && held.get(id)?.result.status !== 'ready') held.delete(id);
+		for (const entry of entries.values()) {
+			if (options.registry.get(entry.$type)?.async === true && held.get(entry.id)?.result.status !== 'ready') {
+				held.delete(entry.id);
+			}
 		}
 		pass = undefined;
 	};
@@ -245,19 +252,18 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		releaseAll();
 	};
 
-	const callDerive = (
+	const callDerive = <TRegistration extends AnyDerivationRegistration>(
 		entry: FormDerivationInput,
-		registration: AnyDerivationRegistration,
+		registration: TRegistration,
 		wanted: { readonly inputs: Record<string, unknown>; readonly parsed: unknown },
 		controller: AbortController,
 		thrown: unknown[],
-		requests: AbortSignal = controller.signal,
-	): DerivedResult | Promise<DerivedResult> =>
+	): DerivationRun<TRegistration> =>
 		answerDerivation(registration, { id: entry.id, $type: entry.$type }, wanted.parsed, {
 			config: options.configs?.has(entry.id) ? options.configs.get(entry.id) : ownKeysOf(entry),
 			inputs: wanted.inputs,
 			signal: controller.signal,
-			fetch: derivationFetch(options.fetch, { origins: options.origins, signal: requests }),
+			fetch: derivationFetch(options.fetch, { origins: options.origins, signal: controller.signal }),
 			onThrow: (error) => thrown.push(error),
 		});
 
@@ -318,13 +324,9 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		}, delay);
 	};
 
-	/** Asks for an answer for `wanted`, which is `pending` until it arrives, and idle where nothing may run yet. */
+	/** Asks for an answer for `wanted`, which is `pending` until it arrives. */
 	const schedule = (lane: Lane, wanted: Wanted): Held => {
 		lane.running?.controller.abort();
-		if (!mounted) {
-			lane.wanted = undefined;
-			return { inputs: wanted.inputs, result: ABSENT };
-		}
 		lane.wanted = wanted;
 		if (wanted.entry.debounce === undefined) pump(lane);
 		else wait(lane, wanted.entry.debounce);
@@ -422,44 +424,29 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 			logFailure(entry, prepared.result, []);
 			return { inputs, result: prepared.result };
 		}
-		const lane = laneOf(entry.id);
-		const key = kinds.get(entry.id) === 'sync' ? undefined : inputsKey(inputs);
+		if (registration.async !== true) {
+			const thrown: unknown[] = [];
+			const result = withLastValue(
+				entry.id,
+				callDerive(entry, registration, { inputs, parsed: prepared.inputs }, new AbortController(), thrown),
+			);
+			release(entry.id);
+			if (result.status === 'ready') lastValues.set(entry.id, result.value);
+			logFailure(entry, result, thrown);
+			return { inputs, result };
+		}
+		const key = inputsKey(inputs);
 		const kept = key === undefined ? undefined : cache.read(entry.id, key);
 		if (kept) {
 			release(entry.id);
 			lastValues.set(entry.id, kept.value);
 			return { inputs, result: { status: 'ready', value: kept.value } };
 		}
-		const wanted: Wanted = { entry, registration, inputs, parsed: prepared.inputs, key };
-		if (kinds.get(entry.id) === 'async') return schedule(lane, wanted);
-
-		const probing = kinds.get(entry.id) === undefined && (!mounted || entry.debounce !== undefined);
-		const controller = new AbortController();
-		const thrown: unknown[] = [];
-		const outcome = callDerive(
-			entry,
-			registration,
-			wanted,
-			controller,
-			thrown,
-			probing ? AbortSignal.abort() : undefined,
-		);
-		if (!(outcome instanceof Promise)) {
-			kinds.set(entry.id, 'sync');
+		if (!mounted) {
 			release(entry.id);
-			const result = withLastValue(entry.id, outcome);
-			if (result.status === 'ready') lastValues.set(entry.id, result.value);
-			logFailure(entry, result, thrown);
-			return { inputs, result };
+			return { inputs, result: UNMOUNTED };
 		}
-		kinds.set(entry.id, 'async');
-		if (probing) {
-			controller.abort();
-			return schedule(lane, wanted);
-		}
-		lane.running?.controller.abort();
-		track(entry, lane, { controller, epoch, inputs, key }, outcome, thrown);
-		return { inputs, result: withLastValue(entry.id, { status: 'pending', value: undefined }) };
+		return schedule(laneOf(entry.id), { entry, registration, inputs, parsed: prepared.inputs, key });
 	};
 
 	/** What `plan` decides, and a lane released when nothing can run: something it reads is not ready, or it is not wanted. */

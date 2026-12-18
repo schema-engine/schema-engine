@@ -60,7 +60,7 @@ describe('an asynchronous derivation with debounce', () => {
 		expect(requests[0]?.body.age).toBe(43);
 	});
 
-	test('asks nothing of derive before the wait ends but one call that cannot request, to learn that it is asynchronous', async () => {
+	test('does not call derive before the wait ends, and calls it once then', async () => {
 		const server = fakeServer();
 		const { calls, registration, entry } = controlled();
 		const { runtime } = start([{ ...entry, debounce: 300 }], {
@@ -69,13 +69,11 @@ describe('an asynchronous derivation with debounce', () => {
 			defaults: { age: 40 },
 		});
 		runtime.getDerived('years-left');
-		expect(calls).toHaveLength(1);
-		await expect(calls[0]?.refused).resolves.toBe(true);
+		expect(calls).toHaveLength(0);
 		await vi.advanceTimersByTimeAsync(299);
-		expect(calls).toHaveLength(1);
+		expect(calls).toHaveLength(0);
 		await vi.advanceTimersByTimeAsync(1);
-		expect(calls).toHaveLength(2);
-		expect(server.requests).toHaveLength(1);
+		expect(calls).toHaveLength(1);
 	});
 
 	test('is not run when the inputs went away during the wait, the form was reset or the runtime unmounted', async () => {
@@ -111,7 +109,7 @@ describe('an asynchronous derivation with debounce', () => {
 		expect(runtime.getDerived('years')).toEqual({ status: 'ready', value: 24 });
 	});
 
-	test('runs at once, with a call that is the run itself, when it has no debounce', async () => {
+	test('runs at once, with one call, when it has no debounce', async () => {
 		const server = fakeServer();
 		const { calls, registration, entry } = controlled();
 		const { runtime } = start([entry], {
@@ -121,8 +119,8 @@ describe('an asynchronous derivation with debounce', () => {
 		});
 		runtime.getDerived('years-left');
 		expect(calls).toHaveLength(1);
-		expect(server.requests).toHaveLength(1);
 		await flush();
+		runtime.getDerived('years-left');
 		expect(calls).toHaveLength(1);
 	});
 });

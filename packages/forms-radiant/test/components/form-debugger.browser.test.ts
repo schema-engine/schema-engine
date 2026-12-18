@@ -93,6 +93,7 @@ test('the debugger follows an asynchronous derivation from pending to ready, wit
 		schema: z.strictObject({}),
 		input: z.strictObject({ text: z.string() }),
 		output: z.string(),
+		async: true,
 		derive: ({ inputs }) =>
 			new Promise<string>((resolve) => {
 				calls.push({ text: inputs.text, resolve });

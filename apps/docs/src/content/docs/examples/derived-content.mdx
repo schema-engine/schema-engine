@@ -91,6 +91,7 @@ export const pensionProjection = defineDerivation({
 	schema: z.strictObject({ url: z.string() }),
 	input: z.strictObject({ age: wholeNumber, salary: wholeNumber }),
 	output: z.strictObject({ monthlyPension: z.number() }),
+	async: true,
 	derive: async ({ inputs, config, fetch, signal }) => {
 		const response = await fetch(config.url, {
 			method: 'POST',
@@ -103,7 +104,7 @@ export const pensionProjection = defineDerivation({
 });
 ```
 
-The projection is the asynchronous one. Its `derive` returns a promise, and it reaches the server only through the `fetch` and the `signal` it is given. `fetch` is the engine's, inside its origin policy: it rejects for an origin `derivationOrigins` does not list and for a response that is not 2xx, so `derive` never checks the status. `signal` ends the request when the age or the salary changes, so an answer nobody wants any more never arrives.
+The projection is the asynchronous one: it says `async: true`, its `derive` returns a promise, and it reaches the server only through the `fetch` and the `signal` it is given. `fetch` is the engine's, inside its origin policy: it rejects for an origin `derivationOrigins` does not list and for a response that is not 2xx, so `derive` never checks the status. `signal` ends the request when the age or the salary changes, so an answer nobody wants any more never arrives.
 
 ## The config
 

@@ -2,7 +2,13 @@ import { safeParseStandardSchema } from '@schema-engine/registry';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { FormFetch } from '../lib/form-fetch.js';
 import { DerivationRequestError } from './origin-fetch.js';
-import type { AnyDerivationRegistration, DerivationIssue, DerivationIssueType, DerivedResult } from './types.js';
+import type {
+	AnyDerivationRegistration,
+	DerivationIssue,
+	DerivationIssueType,
+	DerivationRun,
+	DerivedResult,
+} from './types.js';
 
 /** The result of a derivation whose inputs are not all present. */
 export const ABSENT: DerivedResult = Object.freeze({ status: 'idle', reason: 'absent' });
@@ -75,7 +81,12 @@ export function prepareInputs(
 	inputs: Readonly<Record<string, unknown>>,
 ): PreparedInputs {
 	if (Object.values(inputs).some(isAbsent)) return { ready: false, result: ABSENT };
-	const parsed = safeParseStandardSchema(registration.input, inputs);
+	let parsed: ReturnType<typeof safeParseStandardSchema>;
+	try {
+		parsed = safeParseStandardSchema(registration.input, inputs);
+	} catch {
+		return { ready: false, result: schemaThrew('inputSchema', derivation) };
+	}
 	if (parsed.success) return { ready: true, inputs: parsed.data };
 	return {
 		ready: false,
@@ -87,12 +98,19 @@ export function prepareInputs(
 	};
 }
 
+/** The result for a schema that threw instead of answering, which one that validates asynchronously does: named by `reason`, with no text. */
+const schemaThrew = (reason: 'inputSchema' | 'outputSchema', derivation: DerivationIdentity): DerivedResult => ({
+	status: 'error',
+	value: undefined,
+	issues: [derivationIssue('derivationFailed', derivation, { reason })],
+});
+
 /**
  * The issue a thrown or rejected value becomes, and no text of the engine's own.
  *
  * @remarks
  * A request the engine refused ({@link DerivationRequestError}) is worded by its `failure` and params alone. Anything else
- * is `derivationFailed` carrying the message of the `Error`, which is the author's text.
+ * is `derivationFailed` with reason `threw`, carrying the message of the `Error`, which is the author's text.
  */
 function failureIssue(derivation: DerivationIdentity, error: unknown): DerivationIssue {
 	if (error instanceof DerivationRequestError) {
@@ -105,18 +123,36 @@ function failureIssue(derivation: DerivationIdentity, error: unknown): Derivatio
 			...(status === undefined ? {} : { status }),
 		});
 	}
-	return derivationIssue('derivationFailed', derivation, {}, error instanceof Error ? error.message : undefined);
+	return derivationIssue(
+		'derivationFailed',
+		derivation,
+		{ reason: 'threw' },
+		error instanceof Error ? error.message : undefined,
+	);
 }
 
 /**
  * Runs `derive` over inputs `prepareInputs` accepted, then the `output` schema over its answer.
  *
  * @remarks
- * Never throws and never rejects. A `derive` that answers at once gives its result at once. One that answers with a
- * promise gives a promise of the result, so a caller can tell the two by what it got back, which is how the engine learns
- * whether a derivation runs over time.
+ * Never throws and never rejects. A registration declared `async: true` always gives a promise of the result, however it
+ * ended; any other gives the result at once. A `derive` that returns a promise without the declaration is an `error`
+ * result (reason `asyncUndeclared`) and its promise is left to settle unobserved. A schema that throws instead of
+ * answering is `error` with reason `outputSchema`, never the text it threw.
+ *
+ * The result is cast to {@link DerivationRun}, since a conditional type of a generic cannot be satisfied by the one body
+ * that serves both kinds: `registration.async` decides which it is.
  */
-export function answerDerivation(
+export function answerDerivation<TRegistration extends AnyDerivationRegistration>(
+	registration: TRegistration,
+	derivation: DerivationIdentity,
+	inputs: unknown,
+	options: RunOptions,
+): DerivationRun<TRegistration> {
+	return answer(registration, derivation, inputs, options) as DerivationRun<TRegistration>;
+}
+
+function answer(
 	registration: AnyDerivationRegistration,
 	derivation: DerivationIdentity,
 	inputs: unknown,
@@ -126,8 +162,13 @@ export function answerDerivation(
 		options.onThrow?.(error);
 		return { status: 'error', value: undefined, issues: [failureIssue(derivation, error)] };
 	};
-	const checked = (answer: unknown): DerivedResult => {
-		const output = safeParseStandardSchema(registration.output, answer);
+	const checked = (value: unknown): DerivedResult => {
+		let output: ReturnType<typeof safeParseStandardSchema>;
+		try {
+			output = safeParseStandardSchema(registration.output, value);
+		} catch {
+			return schemaThrew('outputSchema', derivation);
+		}
 		if (output.success) return { status: 'ready', value: output.data };
 		return {
 			status: 'error',
@@ -135,24 +176,28 @@ export function answerDerivation(
 			issues: schemaIssues('outputMismatch', derivation, output.error.issues),
 		};
 	};
+	const overTime = registration.async === true;
+	let result: unknown;
 	try {
-		const answer: unknown = registration.derive({
+		result = registration.derive({
 			inputs,
 			config: options.config,
 			signal: options.signal,
 			fetch: options.fetch,
 		});
-		if (typeof (answer as PromiseLike<unknown> | null)?.then !== 'function') return checked(answer);
-		return Promise.resolve(answer).then((settled) => {
-			try {
-				return checked(settled);
-			} catch (error) {
-				return failed(error);
-			}
-		}, failed);
 	} catch (error) {
-		return failed(error);
+		return overTime ? Promise.resolve(failed(error)) : failed(error);
 	}
+	if (overTime) return Promise.resolve(result).then(checked, failed);
+	if (typeof (result as PromiseLike<unknown> | null)?.then === 'function') {
+		Promise.resolve(result).catch(() => undefined);
+		return {
+			status: 'error',
+			value: undefined,
+			issues: [derivationIssue('derivationFailed', derivation, { reason: 'asyncUndeclared' })],
+		};
+	}
+	return checked(result);
 }
 
 /**
@@ -163,13 +208,16 @@ export function answerDerivation(
  * so a test fails exactly where the engine would give `error`. It never throws: an input that is not all present is
  * `idle` (`absent`), one the `input` schema refuses is `idle` (`invalid`, with the paths and codes), a throw or rejection
  * of `derive` is `error` (`derivationFailed`, or `originRefused` for a request the engine refused) and an answer `output`
- * refuses is `error` (`outputMismatch`). A synchronous `derive` gives the result, an asynchronous one a promise of it.
+ * refuses is `error` (`outputMismatch`). A synchronous derivation gives the result, one declared `async: true` always a
+ * promise of it, also for an input that is absent or invalid.
  */
-export function evaluateDerivation(
-	registration: AnyDerivationRegistration,
+export function evaluateDerivation<TRegistration extends AnyDerivationRegistration>(
+	registration: TRegistration,
 	derivation: DerivationIdentity,
 	options: RunOptions,
-): DerivedResult | Promise<DerivedResult> {
+): DerivationRun<TRegistration> {
 	const prepared = prepareInputs(registration, derivation, options.inputs);
-	return prepared.ready ? answerDerivation(registration, derivation, prepared.inputs, options) : prepared.result;
+	if (prepared.ready) return answerDerivation(registration, derivation, prepared.inputs, options);
+	const { result } = prepared;
+	return (registration.async === true ? Promise.resolve(result) : result) as DerivationRun<TRegistration>;
 }

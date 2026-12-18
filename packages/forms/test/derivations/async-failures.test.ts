@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { yearsToRetirement } from './fixtures';
 import { answer, API, controlled, fakeServer, flush, projectionEntry, spyOnWarnings, start } from './async-fixtures';
 
 const { warn, failures } = spyOnWarnings();
@@ -216,5 +217,38 @@ describe('a failure of an asynchronous derivation, in the log', () => {
 			issues: [{ type: 'upstreamFailed', params: { upstream: 'projection' } }],
 		});
 		expect(failures()).toHaveLength(1);
+	});
+});
+
+describe('a derivation that answers with a promise without async: true', () => {
+	test('is error with reason asyncUndeclared, no message, and the log says to declare it once', async () => {
+		const undeclared = {
+			...yearsToRetirement,
+			$type: 'undeclared-years',
+			derive: ({ inputs }: { inputs: { age: number } }) => Promise.resolve(inputs.age),
+		};
+		const { runtime } = start(
+			[{ $type: 'undeclared-years', id: 'years-left', retirementAge: 65, inputs: { age: 'age' } }],
+			{
+				registrations: [undeclared],
+				defaults: { age: 40 },
+			},
+		);
+		const expected = {
+			status: 'error',
+			value: undefined,
+			issues: [
+				{
+					type: 'derivationFailed',
+					source: 'derivation',
+					params: { derivation: 'years-left', derivationType: 'undeclared-years', reason: 'asyncUndeclared' },
+				},
+			],
+		};
+		expect(runtime.getDerived('years-left')).toEqual(expected);
+		await flush();
+		expect(runtime.getDerived('years-left')).toEqual(expected);
+		expect(failures()).toHaveLength(1);
+		expect(failures()[0]?.[0]).toContain('not declared async: true');
 	});
 });
