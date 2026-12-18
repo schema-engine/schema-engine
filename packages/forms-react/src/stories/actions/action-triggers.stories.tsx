@@ -4,8 +4,8 @@ import { submitFormHandler } from '../msw/submit-form.js';
 import { getEngine } from '@/stories/shared/form-builder.ui.js';
 import { InteractiveActionDemo } from './action-triggers.demo.js';
 import { realtimeDashboardPlay } from './action-triggers.play.js';
-import { DirtyPathsDemo, DirtyPathsPairDemo } from './action-dirty.demo.js';
-import { dirtyPathsPairPlay, dirtyPathsPlay } from './action-dirty.play.js';
+import { DirtyPathsDemo, DirtyPathsPairDemo, DirtyPathsSameNameDemo } from './action-dirty.demo.js';
+import { dirtyPathsPairPlay, dirtyPathsPlay, dirtyPathsSameNamePlay } from './action-dirty.play.js';
 
 const simpleEngine = getEngine();
 
@@ -44,4 +44,9 @@ export const DirtyPaths: Story = {
 export const DirtyPathsTwoForms: Story = {
 	render: DirtyPathsPairDemo,
 	play: dirtyPathsPairPlay,
+};
+
+export const DirtyPathsSameName: Story = {
+	render: DirtyPathsSameNameDemo,
+	play: dirtyPathsSameNamePlay,
 };

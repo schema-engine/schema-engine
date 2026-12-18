@@ -64,13 +64,20 @@ const dirtyFormConfig = (formId: string) =>
 export class DirtyPathsElement extends RadiantElement {
 	@state paths: string[] = [];
 
+	private cleanupRegistered = false;
+
+	private readonly show = (paths: string[]) => {
+		this.paths = paths;
+	};
+
 	protected override onConnected(): void {
-		const show = (paths: string[]) => {
-			this.paths = paths;
-		};
-		const formId = this.dataset.formId ?? '';
-		dirtyListeners.set(formId, show);
-		this.registerCleanupCallback(() => dirtyListeners.delete(formId));
+		dirtyListeners.set(this.dataset.formId ?? '', this.show);
+		if (this.cleanupRegistered) return;
+		this.cleanupRegistered = true;
+		this.registerCleanupCallback(() => {
+			const formId = this.dataset.formId ?? '';
+			if (dirtyListeners.get(formId) === this.show) dirtyListeners.delete(formId);
+		});
 	}
 
 	override render() {
@@ -83,8 +90,9 @@ export class DirtyPathsElement extends RadiantElement {
 	}
 }
 
+/** @remarks The id of the form is made for each call, so two demos with the same `name` do not share a readout. */
 export function DirtyPathsDemo({ name = 'dirty-demo' }: { name?: string } = {}) {
-	const formId = `action-dirty-${name}`;
+	const formId = `action-dirty-${crypto.randomUUID()}`;
 	return (
 		<div class="se-action-demo" data-testid={name}>
 			<header class="se-action-demo__header">
@@ -118,6 +126,16 @@ export function DirtyPathsPairDemo() {
 		<>
 			<DirtyPathsDemo name="first-dirty-form" />
 			<DirtyPathsDemo name="second-dirty-form" />
+		</>
+	);
+}
+
+/** Two instances with the same `name`: each readout still follows its own form. */
+export function DirtyPathsSameNameDemo() {
+	return (
+		<>
+			<DirtyPathsDemo />
+			<DirtyPathsDemo />
 		</>
 	);
 }

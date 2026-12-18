@@ -66,7 +66,7 @@ export const DirtyPathsDemo = ({ name = 'dirty-demo' }: { name?: string }) => {
 	useEffect(() => {
 		dirtyListeners.set(formId, setPaths);
 		return () => {
-			dirtyListeners.delete(formId);
+			if (dirtyListeners.get(formId) === setPaths) dirtyListeners.delete(formId);
 		};
 	}, [formId]);
 
@@ -97,3 +97,17 @@ export const DirtyPathsPairDemo = () => (
 		<DirtyPathsDemo name="second-dirty-form" />
 	</>
 );
+
+/** Two instances with the same `name`, the first of which can be removed: each readout still follows its own form. */
+export const DirtyPathsSameNameDemo = () => {
+	const [firstShown, setFirstShown] = useState(true);
+	return (
+		<>
+			<Button type="button" variant="outline" size="sm" onClick={() => setFirstShown(false)}>
+				Remove first form
+			</Button>
+			{firstShown ? <DirtyPathsDemo key="first" /> : null}
+			<DirtyPathsDemo key="second" />
+		</>
+	);
+};
