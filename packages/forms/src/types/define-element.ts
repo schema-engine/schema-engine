@@ -140,7 +140,7 @@ type DefineInputRegistration<
 	TBindable extends string,
 > = DefineElementRegistration<TType, TSchema, TProps, TBindable> & {
 	validations?: readonly ValidationRegistrationConstraint[];
-	derivedRules?: DerivedRules<WithNormalizedChildren<InferOutput<TSchema>>>;
+	derivedRules?: DerivedRules<WithUnknownBoundKeys<WithNormalizedChildren<InferOutput<TSchema>>, NoInfer<TBindable>>>;
 } & InputValueDeclaration<TType, TSchema, TValue, TKind, TChildPaths, TBindable>;
 
 /**

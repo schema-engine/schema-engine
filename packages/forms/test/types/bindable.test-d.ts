@@ -122,6 +122,22 @@ describe('the value declaration of an input with bindable keys', () => {
 		});
 	});
 
+	test('reads a bindable key of the rules it derives as possibly undefined too', () => {
+		defineInput({
+			$type: 'picker',
+			metadata: { name: 'Picker', category: 'input' },
+			schema,
+			bindable: ['choices'],
+			value: () => z.string(),
+			derivedRules: (config) => {
+				expectTypeOf(config.choices).toEqualTypeOf<string[] | undefined>();
+				expectTypeOf(config.name).toEqualTypeOf<string>();
+				return [];
+			},
+			render: () => null,
+		});
+	});
+
 	test('reads every key as it is when none is bindable', () => {
 		defineInput({
 			$type: 'picker',

@@ -90,7 +90,9 @@ export type InputRegistration<
 	 */
 	falseIsUnanswered?: boolean;
 	/** The rules the element derives from its own keys, such as a number's `min`, `max` and `step`. See {@link DerivedRules}. */
-	derivedRules?: DerivedRules<WithNormalizedChildren<StandardSchemaV1.InferOutput<TSchema>>>;
+	derivedRules?: DerivedRules<
+		WithUnknownBoundKeys<WithNormalizedChildren<StandardSchemaV1.InferOutput<TSchema>>, TBindable>
+	>;
 };
 
 /**

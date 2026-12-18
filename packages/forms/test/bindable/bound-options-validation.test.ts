@@ -292,3 +292,40 @@ describe('a field whose list arrives or changes', () => {
 		expect(errorAt(runtime as never, 'breed')).toEqual(['valueMismatch']);
 	});
 });
+
+describe('the values a runtime starts from and carries for a bound choice', () => {
+	const carried = (breeds: unknown) => {
+		const engine = createFormEngine({ elements: choiceElements, derivations: [breedsOf] });
+		const form = (extra: Record<string, unknown>) =>
+			engine.validateForm({
+				id: 'breeds-carry',
+				derivations: [{ $type: 'breeds-of', id: 'breeds', inputs: { animal: 'animal' } }],
+				steps: [{ id: 'pet', title: 'Pet', elements: [animal, breed(extra)] }],
+			});
+		const host = { focus: vi.fn(), sync: vi.fn() };
+		const first = createFormRuntime({ engine, config: form({}), defaults: { animal: 'dog' }, host });
+		first.mount();
+		first.container.setValue('breed', breeds);
+		const second = createFormRuntime({
+			engine,
+			config: form({ label: 'Which breed' }),
+			defaults: { animal: 'dog' },
+			host,
+			previous: first,
+		});
+		second.mount();
+		return second;
+	};
+
+	test('keep a start value no list holds, whatever the list will be', () => {
+		const runtime = startSync({ animal: 'dog', breed: 'unknown-breed' });
+		expect(runtime.container.getValue('breed')).toBe('unknown-breed');
+	});
+
+	test('carry what the user chose into a form with a changed config, for the list to judge', async () => {
+		const runtime = carried('pug');
+		expect(runtime.container.getValue('breed')).toBe('pug');
+		expect((await runtime.container.validate(['breed'])).outcome).toBe('passed');
+		expect(carried('yeti').container.getValue('breed')).toBe('yeti');
+	});
+});

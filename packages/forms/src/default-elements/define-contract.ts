@@ -51,7 +51,18 @@ export function defineInputContract<
 	const TBindable extends BindableKey<TSchema> = never,
 >(
 	contract: Omit<DefineElementRegistration<TType, TSchema, never, TBindable>, 'render'> &
-		Pick<InputRegistration<TType, TSchema, never>, 'derivedRules'> &
+		Pick<
+			InputRegistration<
+				TType,
+				TSchema,
+				never,
+				StandardSchemaV1,
+				ContainerKind | undefined,
+				ElementChildPaths | undefined,
+				TBindable
+			>,
+			'derivedRules'
+		> &
 		InputValueDeclaration<TType, TSchema, TValue, TKind, TChildPaths, TBindable> &
 		CheckedChildPaths<TType, TSchema, TChildPaths>,
 ): InputContract<TType, TSchema, TValue, TKind, TChildPaths, TBindable> {
