@@ -30,6 +30,7 @@ const AUTHORING_SCHEMA_MODULES = [
 	'src/schemas/base-field.ts',
 	'src/schemas/html-attributes.ts',
 	'src/schemas/validation/types.ts',
+	'src/schemas/element-children.ts',
 	'layout/src/schemas/grid.ts',
 ];
 
@@ -69,6 +70,20 @@ describe('a bundle that runs a form holds none of the schemas that describe an a
 		const held = AUTHORING_SCHEMA_MODULES.filter((schemaModule) =>
 			Object.keys(report.modules).some((module) => module.endsWith(schemaModule)),
 		);
-		expect(held).toEqual(AUTHORING_SCHEMA_MODULES);
+		expect(held).toEqual(
+			AUTHORING_SCHEMA_MODULES.filter((schemaModule) => !schemaModule.endsWith('element-children.ts')),
+		);
+	});
+
+	test('an app that imports a container element holds the child schema, so the measurement can see it', async () => {
+		const report = await measureBundle({
+			label: 'default-elements',
+			contents: `export * from ${source('default-elements/index.ts')};`,
+			resolveDir: formsDirectory,
+			plugins: [layoutSource],
+		});
+		expect(Object.keys(report.modules).some((module) => module.endsWith('src/schemas/element-children.ts'))).toBe(
+			true,
+		);
 	});
 });

@@ -5,7 +5,7 @@ import { builtInAxes, defineAxis } from '@schema-engine/layout';
 import { createFormEngine } from '@/engine/create-form-engine';
 import { BaseFieldSchema } from '@/schemas/base-field';
 import { defineInput } from '@/types';
-import { elementChildrenSchema } from '@/lib/element-children';
+import { elementChildrenSchema } from '@/schemas/element-children';
 import { defineFormRecipe } from '@/recipes';
 import * as builtInSpecs from '@/recipes/built-in-specs';
 import { anyValue } from '../lib/any-value';

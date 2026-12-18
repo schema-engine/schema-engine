@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import * as z from 'zod/mini';
 import { createFormEngine } from '@/engine/create-form-engine';
 import { FormValidationError, type FormValidationIssue } from '@/lib/validate-form';
-import { elementChildrenSchema } from '@/lib/element-children';
+import { elementChildrenSchema } from '@/schemas/element-children';
 import { BaseFieldSchema } from '@/schemas/base-field';
 import { defineFormRecipe } from '@/recipes';
 import { cardSpec } from '@/recipes/built-in-specs';

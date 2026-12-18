@@ -8,7 +8,7 @@ import { defineRecipeSpec } from '@/recipes/define-recipe-spec';
 import { cardSpec, sidebarWizardSpec, wizardSpec } from '@/recipes/built-in-specs';
 import { defineInput } from '@/types';
 import { ElementGridConfigSchema } from '@schema-engine/layout';
-import { elementChildrenSchema } from '@/lib/element-children';
+import { elementChildrenSchema } from '@/schemas/element-children';
 import { logger } from '@/lib/logger';
 import { anyValue } from '../lib/any-value';
 import { FieldSetContract, InputElementContract } from '@/default-elements';
