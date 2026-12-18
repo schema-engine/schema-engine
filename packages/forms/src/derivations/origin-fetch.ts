@@ -1,11 +1,12 @@
 import { isSameOrigin, pageBaseUrl, type FormFetch } from '../lib/form-fetch.js';
 
 /**
- * Why a request of a derivation failed: `origin` (the URL, or a redirect's target, is outside the allowed origins),
- * `redirect` (a redirect whose target cannot be checked, or too many of them), `status` (a response that is not 2xx) or
- * `network` (the request function rejected).
+ * Why a request of a derivation failed: `origin` (the URL, or a redirect's target, is outside the allowed origins, or is
+ * not a plain http(s) URL), `redirect` (a redirect whose target cannot be checked, or too many of them), `status` (a response
+ * that is not 2xx), `network` (the request function rejected), `timeout` or `aborted` (the signal the derivation passed
+ * ended the request, by a timeout or by anything else).
  */
-export type DerivationRequestFailure = 'origin' | 'redirect' | 'status' | 'network';
+export type DerivationRequestFailure = 'origin' | 'redirect' | 'status' | 'network' | 'timeout' | 'aborted';
 
 /**
  * What the `fetch` a derivation receives rejects with, except when the run was aborted.
@@ -40,6 +41,8 @@ const MESSAGES: Record<DerivationRequestFailure, (detail: { origin?: string; sta
 	redirect: () => 'A derivation request was redirected somewhere that cannot be checked against derivationOrigins.',
 	status: ({ status }) => `A derivation request got the status ${status}.`,
 	network: () => 'A derivation request failed before it got a response.',
+	timeout: () => 'A derivation request ended because the signal the derivation passed timed out.',
+	aborted: () => 'A derivation request ended because the signal the derivation passed was aborted.',
 };
 
 /** What a request of the `fetch` a derivation receives may follow before it is refused. */
@@ -51,39 +54,54 @@ const REDIRECTS: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
  * The origins a form may reach, in the form `URL.origin` writes them.
  *
  * @remarks
- * Each entry must be an origin and nothing more (scheme, host and optional port), so a path or query that suggests the
- * list restricts a prefix is refused instead of widened. A repeat is dropped. Throws an `Error` naming `derivationOrigins`.
+ * Each entry must be an http or https origin and nothing more (scheme, host and optional port), so a path or query that
+ * suggests the list restricts a prefix is refused instead of widened, and so is a scheme a request function may treat
+ * differently (`blob:`, `ws:`, `ftp:`). A trailing slash is accepted and dropped, and so is a repeat. Throws an `Error`
+ * naming `derivationOrigins` and the entry.
  */
 export function normalizeOrigins(origins: readonly string[]): readonly string[] {
 	return [
 		...new Set(
 			origins.map((entry) => {
 				const url = resolveUrl(entry, undefined);
-				if (url && url.origin !== 'null' && url.href === `${url.origin}/`) return url.origin;
+				if (url && isWebUrl(url) && url.href === `${url.origin}/`) return url.origin;
 				throw new Error(
-					`derivationOrigins takes origins such as 'https://api.example.com', with no path, query or fragment. Got '${entry}'.`,
+					`derivationOrigins takes http or https origins such as 'https://api.example.com', with no path, query, fragment or credentials. Got '${entry}'.`,
 				);
 			}),
 		),
 	];
 }
 
-/** `work`, or a rejection with the reason of `signal` as soon as it aborts, whether or not `work` heeds it. */
-function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+/**
+ * What `start` gives, or a rejection with the reason of `signal` as soon as it aborts, whether or not the work heeds it.
+ *
+ * @remarks
+ * The listener is installed before `start` runs, so a request function that aborts the signal as it starts is heard. The work
+ * checks the signal before it asks for anything, which is how a signal that is already aborted starts nothing. The work's
+ * own rejection is always observed, also when the abort won.
+ */
+function untilAborted<T>(signal: AbortSignal, start: () => Promise<T>): Promise<T> {
 	return new Promise<T>((resolve, reject) => {
 		const abort = (): void => reject(signal.reason);
 		signal.addEventListener('abort', abort, { once: true });
-		work.then(
+		const done = (): void => signal.removeEventListener('abort', abort);
+		start().then(
 			(value) => {
-				signal.removeEventListener('abort', abort);
+				done();
 				resolve(value);
 			},
 			(error: unknown) => {
-				signal.removeEventListener('abort', abort);
+				done();
 				reject(error);
 			},
 		);
 	});
+}
+
+/** Whether a URL is a plain web address: http or https, with no username or password in it. */
+function isWebUrl(url: URL): boolean {
+	return (url.protocol === 'http:' || url.protocol === 'https:') && url.username === '' && url.password === '';
 }
 
 /** `input` as a URL against `base`, or `undefined` when it is none. */
@@ -122,25 +140,24 @@ export function derivationFetch(
 	{ origins, signal }: { readonly origins: readonly string[]; readonly signal: AbortSignal },
 ): FormFetch {
 	const listed = new Set(origins);
-	const reachable = (url: URL): boolean => listed.has(url.origin) || isSameOrigin(url);
+	const reachable = (url: URL): boolean => isWebUrl(url) && (listed.has(url.origin) || isSameOrigin(url));
 
 	async function send(input: string | URL, init: RequestInit | undefined, until: AbortSignal): Promise<Response> {
 		let url = resolveUrl(input, pageBaseUrl());
 		let current: RequestInit = { ...init, redirect: 'manual', signal: until };
-		let target: string | URL = input;
 		for (let hops = 0; hops <= MAX_REDIRECTS; hops += 1) {
 			until.throwIfAborted();
 			if (!url || !reachable(url)) {
-				throw new DerivationRequestError('origin', url && url.origin !== 'null' ? { origin: url.origin } : {});
+				throw new DerivationRequestError('origin', url && isWebUrl(url) ? { origin: url.origin } : {});
 			}
 			let response: Response;
 			try {
-				response = await base(target, current);
+				response = await base(url.href, current);
 			} catch (error) {
 				if (until.aborted || error instanceof DerivationRequestError) throw error;
 				throw new DerivationRequestError('network');
 			}
-			if (response.type === 'opaqueredirect') throw new DerivationRequestError('redirect');
+			if (response.type === 'opaqueredirect' || response.redirected) throw new DerivationRequestError('redirect');
 			const location = REDIRECTS.has(response.status) ? response.headers.get('location') : null;
 			if (location === null) {
 				if (!response.ok) throw new DerivationRequestError('status', { status: response.status });
@@ -150,14 +167,22 @@ export function derivationFetch(
 			if (!next) throw new DerivationRequestError('redirect');
 			current = nextHop(current, response.status, url, next);
 			url = next;
-			target = next.href;
 		}
 		throw new DerivationRequestError('redirect');
 	}
 
 	return async (input, init) => {
-		const until = init?.signal ? AbortSignal.any([init.signal, signal]) : signal;
-		until.throwIfAborted();
-		return untilAborted(send(input, init, until), until);
+		const own = init?.signal;
+		const until = own ? AbortSignal.any([own, signal]) : signal;
+		try {
+			return await untilAborted(until, () => send(input, init, until));
+		} catch (error) {
+			if (own?.aborted && !signal.aborted) {
+				throw new DerivationRequestError(
+					(own.reason as { readonly name?: unknown } | null)?.name === 'TimeoutError' ? 'timeout' : 'aborted',
+				);
+			}
+			throw error;
+		}
 	};
 }

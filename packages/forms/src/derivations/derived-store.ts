@@ -144,6 +144,8 @@ const describe = (issue: DerivationIssue): string => {
 			if (reason === 'selfReference') return 'reads its own result.';
 			if (reason === 'status') return `got a response that is not 2xx (status ${String(status)}).`;
 			if (reason === 'network') return 'failed before its request got a response.';
+			if (reason === 'timeout') return 'ended its own request when the signal it passed timed out.';
+			if (reason === 'aborted') return 'ended its own request when the signal it passed was aborted.';
 			if (reason === 'inputSchema') return 'has an input schema that threw instead of answering.';
 			if (reason === 'outputSchema') return 'has an output schema that threw instead of answering.';
 			if (reason === 'asyncUndeclared') return 'returned a promise but is not declared async: true.';

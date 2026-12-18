@@ -167,6 +167,18 @@ describe('evaluateDerivation', () => {
 			{ reason: 'status', status: 404 },
 		],
 		['a network failure', new DerivationRequestError('network'), 'derivationFailed', { reason: 'network' }],
+		[
+			'a timeout of its own signal',
+			new DerivationRequestError('timeout'),
+			'derivationFailed',
+			{ reason: 'timeout' },
+		],
+		[
+			'an abort of its own signal',
+			new DerivationRequestError('aborted'),
+			'derivationFailed',
+			{ reason: 'aborted' },
+		],
 	])(
 		'a request refused for %s is worded by its params and no text of the engine, thrown or rejected',
 		async (_name, error, type, params) => {

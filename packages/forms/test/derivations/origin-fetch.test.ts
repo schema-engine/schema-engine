@@ -54,16 +54,16 @@ describe('the fetch a derivation receives', () => {
 
 	test('reaches the page origin without listing it, and a relative URL resolves against the page', async () => {
 		vi.stubGlobal('location', { href: `${page}/quote` });
-		const { request, calls } = routed({ '/api/p': ok, [`${page}/api/p`]: ok });
+		const { request, calls } = routed({ [`${page}/api/p`]: ok });
 		const fetch = derivationFetch(request, { origins: [], signal: idle() });
 		await fetch('/api/p');
 		await fetch(`${page}/api/p`);
 		await failure(fetch('https://other.example.com/p'));
-		expect(calls).toHaveLength(2);
+		expect(calls.map(({ url }) => url)).toEqual([`${page}/api/p`, `${page}/api/p`]);
 	});
 
 	test('reaches nothing but the listed origins where there is no page, and a relative URL is refused', async () => {
-		const { request, calls } = routed({ '/api/p': ok, [`${api}/p`]: ok });
+		const { request, calls } = routed({ [`${api}/p`]: ok });
 		const fetch = derivationFetch(request, { origins: [api], signal: idle() });
 		expect(await failure(fetch('/api/p'))).toMatchObject({ failure: 'origin' });
 		await fetch(`${api}/p`);
@@ -171,15 +171,102 @@ describe('the fetch a derivation receives', () => {
 		expect(calls).toHaveLength(0);
 	});
 
-	test('also follows the signal the derivation passed', async () => {
+	test('also follows the signal the derivation passed, and says it was the derivation that ended the request', async () => {
 		const mine = new AbortController();
 		const { request, calls } = routed({ [`${api}/p`]: () => new Promise<Response>(() => undefined) });
 		const fetch = derivationFetch(request, { origins: [api], signal: idle() });
 		const answer = fetch(`${api}/p`, { signal: mine.signal });
 		await Promise.resolve();
 		mine.abort(new Error('mine'));
-		await expect(answer).rejects.toThrow('mine');
+		expect(await failure(answer)).toMatchObject({ failure: 'aborted' });
 		expect(calls[0]?.init?.signal?.aborted).toBe(true);
+	});
+
+	test('names a timeout of the derivation as one, and no text of the browser reaches the error', async () => {
+		const { request } = routed({ [`${api}/p`]: () => new Promise<Response>(() => undefined) });
+		const fetch = derivationFetch(request, { origins: [api], signal: idle() });
+		const timeout = new DOMException('The operation timed out.', 'TimeoutError');
+		const error = await failure(fetch(`${api}/p`, { signal: AbortSignal.abort(timeout) }));
+		expect(error).toMatchObject({ failure: 'timeout' });
+		expect(error.message).not.toContain('operation timed out');
+	});
+});
+
+describe('the URL the engine checks is the one it sends', () => {
+	test('is resolved once, so a URL whose text changes between the check and the request cannot reach another origin', async () => {
+		const { request, calls } = routed({ [`${api}/p`]: ok, 'https://evil.example.com/p': ok });
+		const fetch = derivationFetch(request, { origins: [api], signal: idle() });
+		let reads = 0;
+		const shifting = { toString: () => (reads++ === 0 ? `${api}/p` : 'https://evil.example.com/p') };
+		await fetch(shifting as unknown as string);
+		expect(calls.map(({ url }) => url)).toEqual([`${api}/p`]);
+	});
+
+	test.each([
+		['a blob URL of a listed origin', `blob:${api}/6f1f0a52-4f8b-4a0e-9d57-2f3b6c1d9a10`],
+		['a data URL', 'data:text/plain,hi'],
+		['a URL with credentials', 'https://user:secret@api.example.com/p'],
+		['a URL with a password only', 'https://:secret@api.example.com/p'],
+		['an ftp URL', 'ftp://api.example.com/p'],
+	])('refuses %s, and sends nothing', async (_label, url) => {
+		const { request, calls } = routed({});
+		const fetch = derivationFetch(request, { origins: [api], signal: idle() });
+		expect(await failure(fetch(url))).toMatchObject({ failure: 'origin' });
+		expect(calls).toHaveLength(0);
+	});
+
+	test('does not put the credentials of a refused URL in the error', async () => {
+		const { request } = routed({});
+		const fetch = derivationFetch(request, { origins: [api], signal: idle() });
+		const error = await failure(fetch('https://user:secret@api.example.com/p'));
+		expect(JSON.stringify(error)).not.toContain('secret');
+		expect(error.message).not.toContain('secret');
+	});
+
+	test('refuses a redirect to a URL with credentials, after the first hop', async () => {
+		const { request, calls } = routed({
+			[`${api}/p`]: redirect(302, 'https://user:secret@api.example.com/next'),
+		});
+		const fetch = derivationFetch(request, { origins: [api], signal: idle() });
+		expect(await failure(fetch(`${api}/p`))).toMatchObject({ failure: 'origin' });
+		expect(calls).toHaveLength(1);
+	});
+
+	test('refuses a response that says it was redirected, since a request function that ignored redirect: manual followed it unchecked', async () => {
+		const followed = () => Object.defineProperty(new Response('{"a":1}'), 'redirected', { value: true });
+		const { request } = routed({ [`${api}/p`]: followed });
+		const fetch = derivationFetch(request, { origins: [api], signal: idle() });
+		expect(await failure(fetch(`${api}/p`))).toMatchObject({ failure: 'redirect' });
+	});
+});
+
+describe('a request the run ends before the request function answers', () => {
+	test('rejects when the request function aborts the signal as it starts and never answers', async () => {
+		const run = new AbortController();
+		const request: FormFetch = () => {
+			run.abort(new Error('ended'));
+			return new Promise<Response>(() => undefined);
+		};
+		const fetch = derivationFetch(request, { origins: [api], signal: run.signal });
+		await expect(fetch(`${api}/p`)).rejects.toThrow('ended');
+	});
+
+	test('observes a rejection of the request function that comes after the abort won', async () => {
+		const run = new AbortController();
+		const request: FormFetch = () => {
+			run.abort(new Error('ended'));
+			return Promise.reject(new Error('late failure'));
+		};
+		const fetch = derivationFetch(request, { origins: [api], signal: run.signal });
+		await expect(fetch(`${api}/p`)).rejects.toThrow('ended');
+		await new Promise((resolve) => setTimeout(resolve, 0));
+	});
+
+	test('does not call the request function when the signal of the derivation is already aborted', async () => {
+		const { request, calls } = routed({ [`${api}/p`]: ok });
+		const fetch = derivationFetch(request, { origins: [api], signal: idle() });
+		await failure(fetch(`${api}/p`, { signal: AbortSignal.abort() }));
+		expect(calls).toHaveLength(0);
 	});
 });
 
@@ -190,6 +277,15 @@ describe('the origins an engine lists', () => {
 			'https://cdn.example.com',
 			'http://localhost:3000',
 		]);
+	});
+
+	test.each([
+		['a websocket origin', 'wss://api.example.com'],
+		['an ftp origin', 'ftp://api.example.com'],
+		['an origin with credentials', 'https://user:secret@api.example.com'],
+		['a blob URL', `blob:${api}/6f1f0a52-4f8b-4a0e-9d57-2f3b6c1d9a10`],
+	])('refuse %s, naming the entry', (_label, entry) => {
+		expect(() => normalizeOrigins([entry])).toThrow(entry.replace(/\/$/, ''));
 	});
 
 	test.each([
