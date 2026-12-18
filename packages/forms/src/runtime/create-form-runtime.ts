@@ -20,7 +20,8 @@ import { issuePath } from '../engine/submission-schema.js';
 import { matchesFields } from '../lib/field-pattern.js';
 import { carryValues, collectStartValues } from './start-values.js';
 import { carryHydration } from '../state-container/hydration.js';
-import { getNormalizedFormValues } from '../lib/normalized-form-config.js';
+import { getNormalizedFormValues, getUnverifiedDerivations } from '../lib/normalized-form-config.js';
+import { createDerivedStore } from '../derivations/derived-store.js';
 import { isOnePage } from '../lib/form-view.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { createFormStateContainer } from '../state-container/create-form-state-container.js';
@@ -255,6 +256,13 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 				? { ...next, changed: Array.from(new Set([...pending.changed, ...next.changed])) }
 				: next,
 	});
+	const derivedResults = createDerivedStore({
+		derivations: config.derivations,
+		registry: engine.derivations,
+		fetch: engine.fetch,
+		read: () => container.getSnapshot(),
+		unverified: getUnverifiedDerivations(config),
+	});
 	const mountedAt = Date.now();
 	const mode = config.navigation ?? 'linear';
 	const firstStep = config.steps[0]?.id ?? '';
@@ -466,6 +474,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		reset: () => container.reset(),
 		setValue: (name, value) => container.setValue(name, value),
 		getValue: (name) => container.getValue(name),
+		getDerived: (id) => derivedResults.get(id),
 		validate: () => {
 			host.sync?.();
 			return container.validate();
@@ -1021,6 +1030,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		const { generation: current } = container.getSnapshot();
 		if (current === generation) return;
 		generation = current;
+		derivedResults.reset();
 		revoke();
 		dispatcher.cancel();
 		triggerAbort.abort();
@@ -1116,6 +1126,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 				publish();
 			};
 		},
+		getDerived: (id) => derivedResults.get(id),
 		getSnapshot,
 		getServerSnapshot: () => serverSnapshot,
 		subscribe(listener) {

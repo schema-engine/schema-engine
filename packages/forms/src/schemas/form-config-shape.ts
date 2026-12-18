@@ -89,7 +89,7 @@ export function createFormConfigShape<
 			.optional(z.array(parts.derivations))
 			.check(
 				z.describe(
-					'Computed content: each entry names a registered derivation, the fields (or other derivations) that feed it, and its own keys. Its result is read with getDerived.',
+					'Computed content: each entry names a registered derivation by $type, gives it an id and the inputs that feed it, each a field path or { $from: id, path? } to read the result of another derivation, and its own keys. A result is read with getDerived.',
 				),
 			),
 	});

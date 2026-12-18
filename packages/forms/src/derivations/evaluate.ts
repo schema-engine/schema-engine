@@ -53,6 +53,8 @@ export interface RunOptions {
 	readonly inputs: Readonly<Record<string, unknown>>;
 	readonly signal: AbortSignal;
 	readonly fetch: FormFetch;
+	/** Told what `derive` threw, which the result keeps only as text, so the runtime can log the error itself. */
+	readonly onThrow?: (error: unknown) => void;
 }
 
 /**
@@ -105,6 +107,7 @@ export function evaluateDerivation(
 		}
 		return { status: 'ready', value: output.data };
 	} catch (error) {
+		options.onThrow?.(error);
 		return failed(error instanceof Error ? error.message : undefined);
 	}
 }

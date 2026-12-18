@@ -1,3 +1,5 @@
+import type { FormDerivationInput } from '../derivations/reference.js';
+import type { DerivedResult } from '../derivations/types.js';
 import type { ParsedActionSequence } from '@schema-engine/actions';
 import type { FormEngineRuntime } from '../engine/form-engine.js';
 import type { FormActionConfig, SubmissionActionResult } from './submission-lifecycle.js';
@@ -144,6 +146,8 @@ export interface FormRuntimeConfig<
 	readonly id?: string;
 	readonly navigation?: StepNavigationMode;
 	readonly actions?: ParsedActionSequence<TAction>;
+	/** The derivations the form lists, which {@link FormRuntime.getDerived} answers for. */
+	readonly derivations?: readonly FormDerivationInput[];
 	readonly steps: readonly FormRuntimeStep<TAction>[];
 	/**
 	 * The form's view, whose recipe says how the steps are shown.
@@ -235,6 +239,15 @@ export interface FormRuntime {
 	 * @remarks The returned function stops the watch, starts the pending debounced runs without aborting them, fires `form_unmount` without waiting for it or reporting its results, aborts the triggers in flight and revokes any command in flight (`next`, `back`, `goTo`, `submit`), which ends `'cancelled'`. Mounting again is allowed. When an unmount aborted `form_mount` before it settled (React's StrictMode, a DOM move of a Radiant form), the actions it reported as `skipped` or `cancelled`, and no other, run again once the cut dispatch has ended and the form is mounted; a `form_mount` that settled is not repeated. The `form_change` actions wait until `form_mount` settled, and then one `form_change` reports what changed meanwhile.
 	 */
 	mount: () => () => void;
+	/**
+	 * The result of the derivation `id` for the values the form holds now, or `undefined` when the form lists none by that id.
+	 *
+	 * @remarks
+	 * Computed when asked and kept while the inputs stay the same, so it is as cheap to call on every render as it is to
+	 * call once, and a derivation no one asks for is never called. It answers for the start values before the runtime is
+	 * mounted, as server markup needs. The answer is read-only and the same object while its content is.
+	 */
+	getDerived: (id: string) => DerivedResult | undefined;
 	getSnapshot: () => FormRuntimeSnapshot;
 	getServerSnapshot: () => FormRuntimeSnapshot;
 	subscribe: (listener: () => void) => () => void;

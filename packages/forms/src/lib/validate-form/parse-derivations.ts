@@ -9,14 +9,11 @@ import {
 	type StandardSchemaIssue,
 } from '@schema-engine/registry';
 import { FormDebounceSchema } from '../../actions/triggers.js';
-import { DerivationInputsSchema, type FormDerivationInput } from '../../derivations/reference.js';
+import { DerivationInputsSchema, ENGINE_KEYS, type FormDerivationInput } from '../../derivations/reference.js';
 import type { AnyDerivationRegistration } from '../../derivations/types.js';
 import type { FormValidationIssue } from './issues.js';
 import type { ValidateFormOptions } from './options.js';
 import { fromSchemaIssues } from './schema-issues.js';
-
-/** The keys of an entry the engine checks itself; a registration's schema never sees them. */
-const BASE_KEYS = ['id', '$type', 'inputs', 'debounce'] as const;
 
 /** A derivation entry that passed, with the registration its `$type` names and where it sits in `derivations`. */
 export interface ParsedDerivationEntry {
@@ -72,9 +69,7 @@ function entrySchema(registration: AnyDerivationRegistration) {
 			if (parsed.success) debounce = parsed.data;
 			else issues.push(...parsed.error.issues.map(at('debounce')));
 		}
-		const rest = Object.fromEntries(
-			Object.entries(entry).filter(([key]) => !(BASE_KEYS as readonly string[]).includes(key)),
-		);
+		const rest = Object.fromEntries(Object.entries(entry).filter(([key]) => !ENGINE_KEYS.includes(key)));
 		const own = safeParseStandardSchema(registration.schema, rest);
 		if (!own.success) return { issues: [...issues, ...own.error.issues] };
 		if (!isRecord(own.data)) {
