@@ -1,4 +1,4 @@
-import type { Debounce } from '@schema-engine/actions';
+import { debounceDelay, type Debounce } from '@schema-engine/actions';
 import { foldFieldParticipation, type Participation } from '../engine/value-validation.js';
 import type { FormFetch } from '../lib/form-fetch.js';
 import { resolveFieldRef } from '../lib/field-ref.js';
@@ -351,10 +351,9 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 
 	/** Starts the wait for quiet, which each change of the inputs restarts and `maxWait` caps from the first change. */
 	const wait = (lane: Lane, debounce: Debounce): void => {
-		const { wait: quiet, maxWait } = typeof debounce === 'number' ? { wait: debounce } : debounce;
 		const now = Date.now();
 		lane.burstStart ??= now;
-		const delay = maxWait === undefined ? quiet : Math.max(0, Math.min(quiet, lane.burstStart + maxWait - now));
+		const delay = debounceDelay(debounce, lane.burstStart, now);
 		clearTimeout(lane.timer);
 		lane.timer = setTimeout(() => {
 			lane.timer = undefined;
