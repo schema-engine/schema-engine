@@ -153,7 +153,7 @@ const withDefine = reports.find((report) => report.label === derivations.control
 if (withCode.length > 0 || !withDefine?.derivationCode) {
 	const problems = [
 		...withCode.map((report) => `${report.label} holds derivation code, though it never imports defineDerivation`),
-		...(control?.derivationCode
+		...(withDefine?.derivationCode
 			? []
 			: [`${derivations.control.label} holds no derivation code, so the check cannot see it`]),
 	];

@@ -50,10 +50,17 @@ export interface BundleReport {
 }
 
 /**
- * Text that only the code a `defineDerivation` result carries holds: a rule the authoring catalog gives and a line the
- * store logs. A bundle that has either has the derivation code, whatever its modules are named once bundled.
+ * Text that only the code a `defineDerivation` result carries holds, one string for each module of it: the authoring
+ * catalog and instructions, the store, the parser, the checks and the export schema. A bundle that has any of them has
+ * that module, whatever the modules are named once bundled.
  */
-export const DERIVATION_CODE_MARKERS = ['A form lists derivations in', 'names a $type no derivation is registered for'];
+export const DERIVATION_CODE_MARKERS = [
+	'A form lists derivations in',
+	'names a $type no derivation is registered for',
+	'Derivation id must be a non-empty string',
+	'forms/derivation-cycle',
+	'Unique identifier for this derivation',
+];
 
 /**
  * Bundles a fixture for the browser, minified, with every workspace peer and zod included, as an app's bundler does,

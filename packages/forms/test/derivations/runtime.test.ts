@@ -3,6 +3,7 @@ import * as z from 'zod/mini';
 import { standardSchema } from '@schema-engine/registry';
 import { defineDerivation } from '@/derivations/define-derivation';
 import { logger } from '@/lib/logger';
+import { createFormEngine } from '@/engine/create-form-engine';
 import { createFormRuntime } from '@/runtime';
 import type { BuilderActionBaseContext } from '@/types';
 import { engine as baseEngine, useFreshFormId } from './document-engine';
@@ -179,6 +180,25 @@ const counting = (calls: number[]) =>
 			return inputs.age;
 		},
 	});
+
+describe('a form that lists derivations, run on an engine that registers none', () => {
+	test('gives undefined from getDerived and says why in the log, once', () => {
+		const { runtime } = start([yearsLeft], { defaults: { age: 30 } });
+		warn.mockClear();
+		const bare = createFormEngine({});
+		const again = createFormRuntime({
+			engine: bare,
+			config: runtime.config,
+			defaults: { age: 30 },
+			host: { focus: vi.fn(), sync: vi.fn() },
+		});
+		expect(again.getDerived('years-left')).toBeUndefined();
+		expect(again.getDerived('years-left')).toBeUndefined();
+		const logged = warn.mock.calls.filter(([message]) => message.includes('registers none'));
+		expect(logged).toHaveLength(1);
+		expect(logged[0]?.[0]).toContain('getDerived gives undefined');
+	});
+});
 
 describe('a derivation the runtime holds across a reset', () => {
 	test('forgets what it held when the form was reset while no runtime was mounted', () => {

@@ -73,10 +73,15 @@ describe('derivations on the engine', () => {
 });
 
 describe('a derivation that defineDerivation did not make', () => {
-	test('is refused by createFormEngine, naming the $type and what to do', () => {
-		const { [derivationSupport]: _support, ...plain } = yearsToRetirement;
-		expect(() => createFormEngine({ derivations: [plain as never] })).toThrow(
-			/years-to-retirement.*defineDerivation/,
+	const { [derivationSupport]: _support, ...plain } = insuredSum;
+
+	test.each([
+		['first', () => [plain, yearsToRetirement], 'insured-sum'],
+		['second', () => [yearsToRetirement, plain], 'insured-sum'],
+		['alone', () => [plain], 'insured-sum'],
+	])('is refused by createFormEngine when it is %s, naming the $type and what to do', (_where, list, type) => {
+		expect(() => createFormEngine({ derivations: list() as never })).toThrow(
+			new RegExp(`'${type}' was not made with defineDerivation`),
 		);
 	});
 });

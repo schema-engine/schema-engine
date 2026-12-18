@@ -1,6 +1,5 @@
 import * as z from 'zod/mini';
 import type { FormActionInput } from '../actions/types.js';
-import type { FormDerivationInput } from '../derivations/reference.js';
 import { createFormConfigShape, createFormStepSchema, TypedConfigEnvelopeSchema } from './form-config-shape.js';
 import type { ElementConfig } from './field-config.js';
 
@@ -46,7 +45,7 @@ export const FormStepSchema = createFormStepSchema({
 const FormDerivationEntrySchema = z.looseObject({
 	$type: z.string(),
 	id: z.string(),
-	inputs: z.custom<FormDerivationInput['inputs']>(),
+	inputs: z.record(z.string(), z.unknown()),
 });
 
 /** Complete form configuration schema. */

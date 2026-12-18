@@ -20,7 +20,7 @@ import type { AnyDerivationRegistration } from './types.js';
  * application that never calls `defineDerivation` does not bundle that code. A symbol key, so it is no key of the
  * registration's own, and one a registry's copy of the registration keeps.
  */
-export const derivationSupport: unique symbol = Symbol.for('schema-engine.forms.derivation-support');
+export const derivationSupport: unique symbol = Symbol.for('@schema-engine/forms.derivation-support');
 
 /** What the engine does with derivations, which only a `defineDerivation` result brings along. */
 export interface DerivationSupport {

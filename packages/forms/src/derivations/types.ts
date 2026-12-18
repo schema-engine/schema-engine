@@ -57,7 +57,7 @@ export type AnyDerivationRegistration = DerivationRegistration<string, any, any,
 
 /** Why a derivation result holds no value or a failed one, as an issue the app's `formatIssue` can word. */
 export type DerivationIssueType =
-	'inputMismatch' | 'outputMismatch' | 'derivationFailed' | 'originRefused' | 'pathMissing' | 'upstreamFailed';
+	'inputMismatch' | 'outputMismatch' | 'derivationFailed' | 'pathMissing' | 'upstreamFailed';
 
 /**
  * An issue of a derivation result.
@@ -79,8 +79,9 @@ export interface DerivationIssue extends FormStateIssue {
  *
  * @remarks
  * - `idle` with reason `absent`: an input is `undefined`, `''` or `null`, or sits in a field that takes no part. Nothing
- *   is wrong. With reason `invalid`: every input is present and the `input` schema refused one; `issues` hold the paths
- *   and the schema's codes, never a value.
+ *   is wrong. With reason `invalid`: every input is present and the `input` schema refused one, and `issues` hold the paths
+ *   and the schema's codes, never a value; or a derivation it reads is `invalid`, and the issue names the `input` and the
+ *   `upstream` instead of a path.
  * - `pending` and `error` keep the last answer in `value`, so a display can stay stale while it revalidates.
  * - A synchronous derivation is `ready` in the same pass that made its inputs valid and is never `pending`.
  * - A dependent of a `pending` derivation is `pending`, and of an `error` one is `error` with the issue `upstreamFailed`.

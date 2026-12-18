@@ -222,7 +222,7 @@ export function quickStartFixture(): EntryFixture {
  * of the engine and its wiring for derivations, which is what an engine without any carries. Raise it for a change that
  * makes the engine more capable, not to fit derivation code that reached it.
  */
-export const DERIVATION_FREE_ENGINE_BUDGET_KB = 208;
+export const DERIVATION_FREE_ENGINE_BUDGET_KB = 209;
 
 /**
  * What an application that imports `createFormEngine` writes with and without `defineDerivation`.

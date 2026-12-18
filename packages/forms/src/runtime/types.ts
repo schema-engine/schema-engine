@@ -1,4 +1,3 @@
-import type { FormDerivationInput } from '../derivations/reference.js';
 import type { DerivedResult } from '../derivations/types.js';
 import type { ParsedActionSequence } from '@schema-engine/actions';
 import type { FormEngineRuntime } from '../engine/form-engine.js';
@@ -146,8 +145,16 @@ export interface FormRuntimeConfig<
 	readonly id?: string;
 	readonly navigation?: StepNavigationMode;
 	readonly actions?: ParsedActionSequence<TAction>;
-	/** The derivations the form lists, which {@link FormRuntime.getDerived} answers for. */
-	readonly derivations?: readonly FormDerivationInput[];
+	/**
+	 * The derivations the form lists, which {@link FormRuntime.getDerived} answers for.
+	 *
+	 * @remarks Typed by what the entries must have, since `validateForm` already checked the rest: see `FormDerivationInput`.
+	 */
+	readonly derivations?: readonly {
+		readonly $type: string;
+		readonly id: string;
+		readonly inputs: Readonly<Record<string, unknown>>;
+	}[];
 	readonly steps: readonly FormRuntimeStep<TAction>[];
 	/**
 	 * The form's view, whose recipe says how the steps are shown.
