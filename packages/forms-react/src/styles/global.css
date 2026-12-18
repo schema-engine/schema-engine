@@ -314,6 +314,12 @@
 	}
 }
 
+/* react-day-picker fades weekday names and days outside the month below a readable contrast; unlayered, to outrank its stylesheet. */
+[data-slot='calendar'] {
+	--rdp-weekday-opacity: 1;
+	--rdp-outside-opacity: 1;
+}
+
 @layer components {
 	[data-slot='calendar'] {
 		--rdp-accent-color: var(--primary);

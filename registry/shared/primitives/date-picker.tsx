@@ -67,7 +67,7 @@ function DatePicker({
 					</Button>
 				)}
 			/>
-			<PopoverContent className="w-auto p-0" align="start">
+			<PopoverContent aria-label="Choose date" className="w-auto p-0" align="start">
 				<Calendar
 					mode="single"
 					selected={selected}

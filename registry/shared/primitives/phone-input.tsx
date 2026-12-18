@@ -156,7 +156,7 @@ function CountrySelect({
 					</Button>
 				)}
 			/>
-			<PopoverContent className="w-[300px] p-0">
+			<PopoverContent aria-label="Choose country" className="w-[300px] p-0">
 				<Command>
 					<CommandInput
 						autoFocus
@@ -214,7 +214,7 @@ function CountrySelectOption({
 		>
 			<FlagComponent country={country} countryName={countryName} />
 			<span className="flex-1 text-sm">{countryName}</span>
-			<span className="text-foreground/50 text-sm">{`+${BasePhoneInput.getCountryCallingCode(country)}`}</span>
+			<span className="text-muted-foreground text-sm">{`+${BasePhoneInput.getCountryCallingCode(country)}`}</span>
 		</CommandItem>
 	);
 }

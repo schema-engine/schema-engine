@@ -197,7 +197,7 @@ function DateRangePicker({
 					</Button>
 				)}
 			/>
-			<PopoverContent className="w-auto p-0" align="start">
+			<PopoverContent aria-label="Choose date range" className="w-auto p-0" align="start">
 				<div className="flex flex-col gap-3 p-3">
 					<div className="flex flex-wrap items-center gap-2">
 						<DateInput

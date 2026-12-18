@@ -232,7 +232,7 @@ function CountrySelect({
 							>
 								<FlagComponent country={value} countryName={label} />
 								<span className="flex-1 text-sm">{label}</span>
-								<span className="text-foreground/50 text-sm">{`+${BasePhoneInput.getCountryCallingCode(value)}`}</span>
+								<span className="text-muted-foreground text-sm">{`+${BasePhoneInput.getCountryCallingCode(value)}`}</span>
 								<CheckIcon
 									className={`ml-auto size-4 shrink-0 ${value === selectedCountry ? 'opacity-100' : 'opacity-0'}`}
 								/>
