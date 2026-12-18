@@ -68,7 +68,9 @@ export interface FormStateIssue {
  * @remarks
  * The fields of the issue are those of `all[0]`, so the error reads like a single issue, and `all` is
  * never empty. `all` lists, in this order, what the server said, then each rule the value fails in
- * authored order (never the order the checks finished in), then what the platform's own control reports.
+ * authored order (never the order the checks finished in), then what a host holds for a control it cannot read yet
+ * (`reportNative` with `{ held: true }`), then what the platform's own control reports. The held and the control's
+ * facts both have the source `'native'`.
  * The same error object comes back while none of that changes.
  */
 export interface FormStateError extends FormStateIssue {
@@ -145,6 +147,23 @@ export interface NativeValidity {
 	readonly type: string;
 	readonly params?: Readonly<Record<string, unknown>>;
 	readonly message?: string;
+}
+
+/**
+ * Options of {@link FormStateContainer.reportNative}.
+ */
+export interface ReportNativeOptions {
+	/**
+	 * Reports the facts as held by the host, not by the control: a host that cannot read a control yet, because the code of
+	 * its widget is still loading, holds a fact for its path and withdraws it itself.
+	 *
+	 * @remarks
+	 * A held fact counts in validation as a control's fact does, and is shown before it, but it is kept apart: the
+	 * control channel, which reports `null` for each control it finds valid, never withdraws it, and a fact the control
+	 * channel reports never replaces it. It is bound to the value held and moves with its row as a control's fact
+	 * does, and a reset clears it.
+	 */
+	readonly held?: boolean;
 }
 
 /**
@@ -445,8 +464,11 @@ export interface FormStateContainer {
 	 * of the config expands to for the values held (a name no field has, a removed row, anything below a scalar) is
 	 * ignored. A reserved path throws a `FormPathError`, for the whole
 	 * call and before anything is written. A fact is not part of the snapshot, so reporting alone notifies nobody.
+	 *
+	 * A host that cannot read a control yet reports its own facts with `{ held: true }` ({@link ReportNativeOptions}), so the
+	 * controls' reports, which withdraw the fact of every control they find valid, never erase them.
 	 */
-	reportNative(facts: Readonly<Record<string, NativeValidity | null>>): void;
+	reportNative(facts: Readonly<Record<string, NativeValidity | null>>, options?: ReportNativeOptions): void;
 	/**
 	 * Replaces the defaults with `values` when given, then restores the values to the defaults and clears
 	 * every error, native fact, touched and dirty mark and the failed-check state.

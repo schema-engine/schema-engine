@@ -105,7 +105,7 @@ await loadLazyElements(lazySchemaFormRegistrations);
 
 The browser binds the same engine as above. When the form's host finds a widget it has not loaded under it, such as the combobox the server printed, it loads the module of that widget, and the control the server printed becomes live where it stands when the chunk arrives. The page needs no other change, and the server markup stays visible and readable meanwhile.
 
-If the chunk does not arrive, the control the server printed would accept a value the form never reads, so the form makes its field read-only, marks the host unavailable and holds a `loadFailed` error for the field, which blocks the submit and moves focus to it; a press or focus in the form tries the load again. See [Load widgets on demand](/docs/forms-radiant/getting-started#load-widgets-on-demand).
+Until the chunk arrives, the control the server printed would accept a value the form never reads, and a submit would send the value the field held when the page loaded. So the form makes the field read-only when it binds, holds a `loadPending` error for it that blocks the submit and moves focus to the field, and replaces it with `loadFailed` and a dashed host if the chunk does not arrive; a press, focus or submit in the form tries the load again. Typing or choosing before the form binds, while the scripts are still loading, is not guarded, as for any server-rendered control. See [Load widgets on demand](/docs/forms-radiant/getting-started#load-widgets-on-demand).
 
 ## Render what a visitor typed
 

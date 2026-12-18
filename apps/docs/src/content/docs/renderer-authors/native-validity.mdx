@@ -8,7 +8,7 @@ order: 4
 
 This page is for the author of a renderer, who reads the browser's verdict and hands it to the container. An app gets it from [Forms React](/docs/forms-react/overview) or [Forms Radiant](/docs/forms-radiant/overview) and sees only the issue it becomes.
 
-A browser validates every `input`, `select` and `textarea` against its own attributes and keeps the verdict in `element.validity`. A **native fact** is that verdict, copied into the form state container. It is evidence, never configuration: nobody writes a fact by hand, nothing switches facts on or off, and a host only reads it and forwards it.
+A browser validates every `input`, `select` and `textarea` against its own attributes and keeps the verdict in `element.validity`. A **native fact** is that verdict, copied into the form state container. It is evidence, never configuration: nobody writes a fact by hand and nothing switches facts on or off. A host forwards what it read, and one more thing it can say about a control it cannot read yet, such as a widget whose code is still loading: a fact of its own, reported with `{ held: true }` (see rule 2). The errors of a path list the server's, then each failed rule, then the host's held fact, then the control's.
 
 ```
 what is rendered                 the browser decides                  the host forwards
@@ -37,7 +37,7 @@ Radiant's own widgets render only the input's `type` as a constraint: a `require
 ## The seven rules
 
 1. **A fact is bound to its value.** When the value changes the old fact is dropped at once, before the host reports again. A stale "not an email" never outlives the text it was about.
-2. **`null` withdraws it.** A control that reports itself valid, or goes away, sends `null` for its path. When rows swap and another control is now bound to that path, the leaving control sends nothing, so the new one's fact stands.
+2. **`null` withdraws it.** A control that reports itself valid, or goes away, sends `null` for its path. A host that holds a fact of its own, such as a widget that has not loaded, reports it with `{ held: true }`: it is kept apart, so the control's `null` leaves it standing, and only a held report of that path or a change of the value withdraws it. When rows swap and another control is now bound to that path, the leaving control sends nothing, so the new one's fact stands.
 3. **It moves with its row.** Swapping, moving or removing rows carries each row's fact along with its value and its errors.
 4. **It follows the form's timing.** A fact is recorded straight away and shown only when validation runs for that path, exactly like a rule's error. In `onBlur` mode, typing `abc` shows nothing until the user leaves the field.
 5. **Reporting is not editing.** It never makes a field dirty or touched. It re-validates only the paths that were already validated, are in a failed scope or have a check in flight, so a pristine field is never started.

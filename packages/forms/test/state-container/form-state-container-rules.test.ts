@@ -285,6 +285,13 @@ const brokenStores: Array<{ name: string; create: FormStateContainerFactory; cau
 		],
 	},
 	{
+		name: 'puts a host fact where the control reports, ignoring the option that keeps it apart',
+		create: withOverrides((inner) => ({ reportNative: (facts) => inner.reportNative(facts) })),
+		caught: [
+			"a host's held fact is kept apart from the control's: the control's null does not withdraw it, only the host does, and it shows first",
+		],
+	},
+	{
 		name: 'skips a reserved path instead of rejecting the call',
 		create: withOverrides((inner) => ({
 			reportNative: (facts) =>

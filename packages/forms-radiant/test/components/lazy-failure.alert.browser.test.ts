@@ -7,7 +7,7 @@ import { InputElementRegistration } from '@/elements/inputs/form-input.registrat
 import { SubmitButtonElementRegistration } from '@/elements/actions/submit-button.registration';
 import { lazyRender } from '@/lib/lazy-element';
 import { createRadiantFormEngine } from '@/registries/builder-registry';
-import { hosts } from './lazy-failure.support';
+import { hosts, watchSubmission } from './lazy-failure.support';
 
 /**
  * The submission alert is one of the lazy widgets but no field control: it has no field, no name and no value to hold.
@@ -33,7 +33,7 @@ const engine = createRadiantFormEngine({
 	elements: [InputElementRegistration, SubmitButtonElementRegistration, flakyAlert],
 });
 
-test('a submission alert whose chunk fails is left as printed, and a press loads it once the chunk can arrive, in time to report a failed submit', async () => {
+test('a submission alert whose chunk fails is left as printed, and a press loads it once the chunk can arrive, and it then shows a submit that ended while it was away', async () => {
 	expect(hosts.every((host) => customElements.getName(host) !== null)).toBe(true);
 	const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 	onTestFinished(() => error.mockRestore());
@@ -64,7 +64,7 @@ test('a submission alert whose chunk fails is left as printed, and a press loads
 	await expect.poll(() => error.mock.calls.length).toBeGreaterThan(0);
 	const host = root.querySelector<HTMLElement>(SUBMISSION_ALERT_TAG)!;
 
-	for (const name of ['data-se-load-failed', 'data-rui-control', 'aria-disabled', 'tabindex', 'role']) {
+	for (const name of ['data-load-failed', 'data-rui-control', 'aria-disabled', 'tabindex', 'role']) {
 		expect(host.hasAttribute(name), name).toBe(false);
 	}
 
@@ -79,11 +79,14 @@ test('a submission alert whose chunk fails is left as printed, and a press loads
 	expect(error.mock.calls.length).toBe(logged);
 	expect(customElements.get(SUBMISSION_ALERT_TAG)).toBeUndefined();
 
+	const events = watchSubmission(root);
+	root.querySelector('form')!.requestSubmit();
+	await expect.poll(() => events).toContain('complete');
+	expect(host.textContent).not.toContain('Failed');
+
 	network.online = true;
 	press();
 	await expect.poll(() => customElements.get(SUBMISSION_ALERT_TAG)).toBeDefined();
 	expect(host.matches(':defined')).toBe(true);
-
-	root.querySelector('form')!.requestSubmit();
 	await expect.poll(() => host.textContent).toContain('Failed');
 });

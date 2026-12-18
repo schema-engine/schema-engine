@@ -63,7 +63,7 @@ test('a load that something else started and that succeeds enables the field, wi
 	await expect.poll(() => never.querySelector<HTMLElement>(`${COMBOBOX_TAG}[data-rui-control]`)).toBeTruthy();
 
 	const controlAttributes = (element: HTMLElement) =>
-		['data-rui-control', 'tabindex', 'role', 'aria-disabled', 'data-se-load-failed'].map(
+		['data-rui-control', 'tabindex', 'role', 'aria-disabled', 'data-load-failed'].map(
 			(name) => [name, element.getAttribute(name)] as const,
 		);
 	expect(controlAttributes(host)).toEqual(controlAttributes(never.querySelector<HTMLElement>(COMBOBOX_TAG)!));

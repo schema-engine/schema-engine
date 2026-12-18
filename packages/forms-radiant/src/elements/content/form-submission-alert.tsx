@@ -1,6 +1,7 @@
 import { customElement, prop, RadiantElement, state } from '@ecopages/radiant';
 import { contextSelector } from '@ecopages/radiant/context';
 import { RuiAlert, RuiAlertIcon } from '@ecopages/radiant-ui/alert';
+import type { FormSubmissionState } from '@schema-engine/forms';
 import { FORM_ROOT, issueText } from '@schema-engine/forms/state-container';
 import { formInstanceContext, type FormInstanceContextValue } from '../../contexts/form-instance-context.js';
 import type { JSX_PROPS, JsxRenderable } from '@ecopages/jsx';
@@ -10,7 +11,23 @@ import { SUBMISSION_ALERT_TAG } from './form-submission-alert.view.js';
 type AlertStatus = 'idle' | 'submitting' | 'success' | 'error';
 
 /**
+ * The status the alert shows for a submission that is already under way or over when it connects.
+ *
  * @remarks
+ * `idle` stays `idle`. A validation that refused the submission, a submission that was cleared with `clearSubmission` and
+ * one that was overtaken all leave the runtime in the same state, `idle` with a positive `submitCount`, so the alert
+ * cannot tell them apart and shows none: a late alert misses a refused validation, which the errors of the fields
+ * and the focus the form moved to the first of them already tell the visitor.
+ */
+function statusOf(submission: FormSubmissionState | undefined): AlertStatus {
+	if (!submission || submission.status === 'idle' || submission.status === 'validating') return 'idle';
+	return submission.status;
+}
+
+/**
+ * @remarks
+ * A host that arrives after a submission ended, as a lazy one does, shows that submission's result when it connects.
+ *
  * On an error it shows the text of each failure of the instance's submission (the form's `formatIssue` at
  * `FORM_ROOT`, else the failure's `message`, such as the server's answer about the form), and `errorMessage`, else
  * its default, where there is no such text: the texts the React registry alert shows, as a list only when there are several.
@@ -46,6 +63,8 @@ export class SeSubmissionAlert extends RadiantElement {
 		if (!form) {
 			return;
 		}
+
+		this.setStatus(statusOf(this.instance?.submission));
 
 		const onSubmitStart = () => {
 			this.setStatus('submitting');

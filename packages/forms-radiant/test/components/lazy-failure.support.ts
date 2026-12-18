@@ -18,8 +18,16 @@ import { FormRadio, RADIO_GROUP_TAG } from '@/elements/inputs/form-radio.view';
 /**
  * A combobox whose module is out of reach until `network.online`: the lazy registration of the package with an
  * importer the test controls. Nothing here imports the module that defines `se-combobox` until it comes online.
+ * `network.hold` is a response that is slow: the importer settles only once it resolves.
  */
-export const network = { online: false, attempts: 0 };
+export const network = { online: false, attempts: 0, hold: Promise.resolve() };
+
+/** Makes the next loads slow until the returned function is called, which lets them settle. */
+export function holdNetwork(): () => void {
+	const { promise, resolve } = Promise.withResolvers<void>();
+	network.hold = promise;
+	return resolve;
+}
 
 export const flakyCombobox = {
 	...ComboboxElementContract,
@@ -27,7 +35,9 @@ export const flakyCombobox = {
 		COMBOBOX_TAG,
 		() => {
 			network.attempts += 1;
-			return network.online ? import('@/elements/inputs/form-combobox') : Promise.reject(new Error('offline'));
+			return network.hold.then(() =>
+				network.online ? import('@/elements/inputs/form-combobox') : Promise.reject(new Error('offline')),
+			);
 		},
 		FormCombobox,
 	),
@@ -96,7 +106,7 @@ export const fieldOf = (host: HTMLElement): FormFieldElement => host.closest<For
 
 /** What a visitor and the form see of a widget that did not load, whether the server or the client printed its host. */
 export async function expectFailed(form: FormController, host: HTMLElement): Promise<void> {
-	await expect.poll(() => host.hasAttribute('data-se-load-failed')).toBe(true);
+	await expect.poll(() => host.hasAttribute('data-load-failed')).toBe(true);
 	expect(fieldOf(host).readOnly).toBe(true);
 	expect(customElements.get(COMBOBOX_TAG)).toBeUndefined();
 
@@ -135,7 +145,7 @@ export async function expectRetriedThenRecovered(
 	const attempts = network.attempts;
 	press(root);
 	await expect.poll(() => network.attempts).toBe(attempts + 1);
-	await expect.poll(() => host.hasAttribute('data-se-load-failed')).toBe(true);
+	await expect.poll(() => host.hasAttribute('data-load-failed')).toBe(true);
 
 	const facts = watchFacts(form);
 	network.online = true;
@@ -151,10 +161,26 @@ export async function expectRecovered(
 	host: HTMLElement,
 	facts: ReturnType<typeof watchFacts>,
 ): Promise<void> {
-	await expect.poll(() => host.hasAttribute('data-se-load-failed')).toBe(false);
+	await expect.poll(() => host.hasAttribute('data-load-failed')).toBe(false);
 	expect(host.hasAttribute('aria-disabled')).toBe(false);
 	expect(fieldOf(host).readOnly).toBe(false);
-	expect(facts).toHaveBeenCalledWith({ team: null });
+	expect(facts).toHaveBeenCalledWith({ team: null }, { held: true });
 	await expect(form.container!.validate()).resolves.toMatchObject({ outcome: 'passed' });
 	expect(form.container!.getSnapshot().errors['team']).toBeUndefined();
+}
+
+/** The choice form with a submit button, which a visitor can press while a chunk is still on its way. */
+export const configWithSubmit = {
+	...config,
+	steps: [{ ...config.steps[0], elements: [...config.steps[0].elements, { $type: 'submit', label: 'Send' }] }],
+};
+
+/** What the form announced of a submission: `start` follows a validation that passed, `invalid` one that did not. */
+export function watchSubmission(root: Element): string[] {
+	const events: string[] = [];
+	const form = root.querySelector('rui-form')!;
+	for (const type of ['start', 'invalid', 'complete']) {
+		form.addEventListener(`se-action-submit-${type}`, () => events.push(type));
+	}
+	return events;
 }
