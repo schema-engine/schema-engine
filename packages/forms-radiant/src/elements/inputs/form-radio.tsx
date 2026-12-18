@@ -37,7 +37,7 @@ export class SeRadioGroup extends ChoiceHost<string> {
 	}
 
 	protected override toControl(value: ChoiceValue): string {
-		return choiceKeys(value)[0] ?? '';
+		return this.keysOf(value)[0] ?? '';
 	}
 
 	protected override fromControl(held: unknown): ChoiceValue {

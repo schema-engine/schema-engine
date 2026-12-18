@@ -15,7 +15,7 @@ import {
 } from '@ecopages/radiant-ui/combobox';
 import { ChoiceHost, type ChoiceValue } from '../../lib/choice-host.js';
 import { ChipContainer } from './chip-container.js';
-import { choiceControlOptions, choiceKeys } from '../../lib/choice-value.js';
+import { choiceControlOptions } from '../../lib/choice-value.js';
 import { registerHostControl } from '../../lib/control-host.js';
 import { COMBOBOX_TAG } from './form-combobox.view.js';
 
@@ -50,7 +50,7 @@ export class SeCombobox extends ChoiceHost<string[]> {
 	}
 
 	protected override toControl(value: ChoiceValue): string[] {
-		return choiceKeys(value);
+		return this.keysOf(value);
 	}
 
 	protected override fromControl(held: unknown): ChoiceValue {

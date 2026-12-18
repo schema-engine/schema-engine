@@ -5,6 +5,7 @@ import '@ecopages/radiant-ui/styles.css';
 import '@/styles/appearance.css';
 import '@/styles/hosts.css';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import * as z from 'zod/mini';
 import { createRoot } from '@ecopages/jsx/client';
 import { defineDerivation } from '@schema-engine/forms';
@@ -35,19 +36,48 @@ const breedsOf = defineDerivation({
 	derive: ({ inputs }) => [...BREEDS[inputs.animal]],
 });
 
-const engine = createRadiantFormEngine({ elements: schemaFormRegistrations, derivations: [breedsOf] });
+/** Two lists whose options are spelled alike and hold values of different types, the second with a description. */
+const codesOf = defineDerivation({
+	$type: 'codes-of',
+	metadata: { name: 'Codes of an animal' },
+	schema: z.strictObject({}),
+	input: z.strictObject({ animal: z.enum(['dog', 'cat']) }),
+	output: z.array(
+		z.strictObject({
+			value: z.union([z.string(), z.number()]),
+			label: z.string(),
+			description: z.optional(z.string()),
+		}),
+	),
+	derive: ({ inputs }) =>
+		inputs.animal === 'dog' ? [{ value: 1, label: 'One' }] : [{ value: '1', label: 'Uno', description: 'As text' }],
+});
 
-async function mount($type: string, chosen: string | readonly string[], onSubmit = vi.fn()) {
+const engine = createRadiantFormEngine({ elements: schemaFormRegistrations, derivations: [breedsOf, codesOf] });
+
+async function mount(
+	$type: string,
+	chosen: unknown,
+	{ source = 'breeds-of', multiple }: { source?: string; multiple?: true } = {},
+	onSubmit = vi.fn(),
+) {
 	const config = engine.validateForm({
 		id: `bound-${$type}`,
-		derivations: [{ $type: 'breeds-of', id: 'breeds', inputs: { animal: 'animal' } }],
+		derivations: [{ $type: source, id: 'breeds', inputs: { animal: 'animal' } }],
 		steps: [
 			{
 				id: 'main',
 				title: 'Main',
 				elements: [
 					{ $type: 'input', id: 'animal', name: 'animal', label: 'Animal' },
-					{ $type, id: 'breed', name: 'breed', label: 'Breed', options: { $from: 'breeds' } },
+					{
+						$type,
+						id: 'breed',
+						name: 'breed',
+						label: 'Breed',
+						options: { $from: 'breeds' },
+						...(multiple && { multiple }),
+					},
 					{ $type: 'submit', id: 'send', name: 'send', label: 'Send' },
 				],
 			},
@@ -137,5 +167,130 @@ describe.each([
 
 		await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
 		expect(onSubmit.mock.calls[0]?.[0]).toEqual({ animal: 'dog', breed: chosen });
+	});
+});
+
+/** The values of the options one choice host shows as chosen. */
+function selected(host: HTMLElement): string[] {
+	const field = fieldOf(host, 'breed');
+	return [
+		...Array.from(
+			field.querySelectorAll('[role="option"][aria-selected="true"]'),
+			(option) => option.getAttribute('data-value') ?? '',
+		),
+		...Array.from(field.querySelectorAll<HTMLInputElement>('input:checked'), (input) => input.value),
+	];
+}
+
+/** Picks the option of `value` as a visitor does. */
+async function pick($type: string, host: HTMLElement, value: string) {
+	const field = fieldOf(host, 'breed');
+	if ($type === 'checkbox-group' || $type === 'radio') {
+		field.querySelector<HTMLInputElement>(`input[value="${value}"]`)!.click();
+		return;
+	}
+	const combobox = field.querySelector<HTMLInputElement>('[data-combobox-input]');
+	// A single combobox lists what matches the text in its input, which holds the label of the chosen option.
+	if (combobox?.value) await userEvent.fill(combobox, value);
+	else await userEvent.click(field.querySelector<HTMLElement>('[data-select-trigger], [data-combobox-trigger]')!);
+	await userEvent.click(field.querySelector<HTMLElement>(`[role="option"][data-value="${value}"]`)!);
+	// Escape in a combobox whose list is closed clears it.
+	if (field.querySelector('[aria-expanded="true"]')) await userEvent.keyboard('{Escape}');
+}
+
+const submit = (host: HTMLElement) => host.querySelector<HTMLElement>('[type="submit"]')!.click();
+
+describe.each([
+	['select', 1],
+	['combobox', 1],
+	['radio', 1],
+	['checkbox-group', [1]],
+] as const)('%s whose next list spells a chosen value with another type', ($type, chosen) => {
+	test('shows nothing as chosen, since the form refuses the value, and keeps it', async () => {
+		const { host, container, animal } = await mount($type, chosen, { source: 'codes-of' });
+		await expect.poll(() => selected(host)).toEqual(['1']);
+
+		await animal('cat');
+		await expect.poll(() => fieldOf(host, 'breed').textContent).toContain('Uno');
+
+		await expect.poll(() => selected(host)).toEqual([]);
+		const input = fieldOf(host, 'breed').querySelector<HTMLInputElement>('[data-combobox-input]');
+		if (input) expect(input.value).toBe('');
+		expect(container.getSnapshot().values.breed).toEqual(chosen);
+	});
+
+	test('shows the description of an option of a list that arrives', async () => {
+		const { host, animal } = await mount($type, chosen, { source: 'codes-of' });
+		await animal('cat');
+
+		await expect
+			.poll(() => fieldOf(host, 'breed').querySelector('[data-option-description]')?.textContent)
+			.toBe('As text');
+	});
+});
+
+describe.each([
+	['select', true],
+	['combobox', true],
+	['checkbox-group', undefined],
+] as const)('%s holding several choices its next list has none of', ($type, multiple) => {
+	test('writes what the visitor picks from the new list without them, so the form can be sent', async () => {
+		const { host, container, animal, onSubmit } = await mount($type, ['lab'], { multiple });
+		await expect.poll(() => shown[$type]!(host)).toEqual(['lab', 'pug']);
+		await animal('cat');
+		await expect.poll(() => shown[$type]!(host)).toEqual(['siamese', 'persian']);
+		expect(container.getSnapshot().values.breed).toEqual(['lab']);
+
+		let last = '';
+		container.subscribe(() => {
+			const next = JSON.stringify(container.getSnapshot().values.breed);
+			if (next !== last)
+				console.log(
+					'CHANGE',
+					next,
+					new Error()
+						.stack!.split('\n')
+						.slice(2, 14)
+						.map((l) =>
+							l
+								.replace(/\?[^:]*:/, ':')
+								.replace(/^\s+at /, '')
+								.replace(/https?:\/\/[^/]+\//, ''),
+						)
+						.join(' | '),
+				);
+			last = next;
+		});
+		await pick($type, host, 'siamese');
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		expect(container.getSnapshot().values.breed).toEqual(['siamese']);
+		submit(host);
+
+		await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
+		expect(onSubmit.mock.calls[0]?.[0]).toEqual({ animal: 'cat', breed: ['siamese'] });
+	});
+});
+
+describe.each([
+	['select', undefined, 'lab', 'pug'],
+	['combobox', undefined, 'lab', 'pug'],
+	['radio', undefined, 'lab', 'pug'],
+	['checkbox-group', undefined, ['lab'], ['lab', 'pug']],
+] as const)('%s whose list changes after the visitor chose', ($type, multiple, chosen, picked) => {
+	test('keeps what the visitor picked, and never the start value again', async () => {
+		const { host, container, animal, onSubmit } = await mount($type, chosen, { multiple });
+		await expect.poll(() => shown[$type]!(host)).toEqual(['lab', 'pug']);
+		await pick($type, host, 'pug');
+		await expect.poll(() => container.getSnapshot().values.breed).toEqual(picked);
+
+		await animal('cat');
+		await expect.poll(() => shown[$type]!(host)).toEqual(['siamese', 'persian']);
+		await animal('dog');
+		await expect.poll(() => shown[$type]!(host)).toEqual(['lab', 'pug']);
+
+		await expect.poll(() => selected(host)).toEqual([picked].flat());
+		submit(host);
+		await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
+		expect(onSubmit.mock.calls[0]?.[0]).toEqual({ animal: 'dog', breed: picked });
 	});
 });

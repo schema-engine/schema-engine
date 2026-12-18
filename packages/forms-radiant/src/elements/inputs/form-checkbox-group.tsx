@@ -4,7 +4,7 @@ import { fieldAriaBindings, fieldContext, type FieldContextValue } from '@ecopag
 import type { JSX_PROPS, JsxRenderable } from '@ecopages/jsx';
 import { RuiCheckboxGroup } from '@ecopages/radiant-ui/checkbox-group';
 import { ChoiceHost, type ChoiceValue } from '../../lib/choice-host.js';
-import { choiceControlOptions, choiceKeys } from '../../lib/choice-value.js';
+import { choiceControlOptions } from '../../lib/choice-value.js';
 import { registerHostControl } from '../../lib/control-host.js';
 import { CHECKBOX_GROUP_TAG } from './form-checkbox-group.view.js';
 
@@ -57,7 +57,7 @@ export class SeCheckboxGroup extends ChoiceHost<string[]> {
 	}
 
 	protected override toControl(value: ChoiceValue): string[] {
-		return choiceKeys(value);
+		return this.keysOf(value);
 	}
 
 	protected override fromControl(held: unknown): ChoiceValue {
