@@ -170,22 +170,54 @@ describe('the action context', () => {
 		expect([dirtyOf('first', 'form_submit_success'), dirtyOf('second', 'form_submit_success')]).toEqual([{}, {}]);
 	});
 
-	test('does not inherit a path from Object.prototype: dirty is a plain record, so a field named toString is read as `=== true`', async () => {
+	test('reads a field named toString from dirty by own key: it is not dirty until edited, and not again once restored', async () => {
+		const { runtime, seen } = setup([record('audit', ['form_change'])], {
+			fields: [{ $type: 'input', name: 'toString' }],
+			defaults: { toString: 'a' },
+		});
+		const read = (index: number) => {
+			const dirty = seen[index]?.dirty;
+			return [dirty?.['toString'] === true, Object.hasOwn(dirty ?? {}, 'toString')];
+		};
+
+		runtime.container.setValue('toString', 'b');
+		await vi.waitFor(() => expect(seen).toHaveLength(1));
+		runtime.container.setValue('toString', 'a');
+		await vi.waitFor(() => expect(seen).toHaveLength(2));
+
+		expect([read(0), read(1)]).toEqual([
+			[true, true],
+			[false, false],
+		]);
+		expect(typeof seen[1]?.dirty?.['toString']).toBe('function');
+	});
+
+	test('reads a field named toString from errors by own key: only a recorded error is there', async () => {
 		const { runtime, seen } = setup([record('audit', ['form_change'])], {
 			fields: [
-				{ $type: 'input', name: 'toString' },
+				{ $type: 'input', name: 'toString', rules: [{ $type: 'required', message: 'Required' }] },
 				{ $type: 'input', name: 'name' },
 			],
-			defaults: { name: 'a' },
+			defaults: { toString: 'a', name: 'a' },
 		});
+		const has = (index: number) => Object.hasOwn(seen[index]?.errors ?? {}, 'toString');
 
 		runtime.container.setValue('name', 'b');
 		await vi.waitFor(() => expect(seen).toHaveLength(1));
+		runtime.container.setValue('toString', '');
+		await runtime.container.validate();
+		expect(Object.hasOwn(runtime.container.getSnapshot().errors, 'toString')).toBe(true);
+		runtime.container.setValue('name', 'c');
+		await vi.waitFor(() => expect(seen.at(-1)?.formData.name).toBe('c'));
+		const withError = seen.length - 1;
+		runtime.container.setValue('toString', 'v');
+		await runtime.container.validate();
+		expect(Object.hasOwn(runtime.container.getSnapshot().errors, 'toString')).toBe(false);
+		runtime.container.setValue('name', 'd');
+		await vi.waitFor(() => expect(seen.at(-1)?.formData.name).toBe('d'));
 
-		const dirty = seen[0]?.dirty;
-		expect(dirty?.['name']).toBe(true);
-		expect(dirty?.['toString'] === true).toBe(false);
-		expect(Object.hasOwn(dirty ?? {}, 'toString')).toBe(false);
+		expect([has(0), has(withError), has(seen.length - 1)]).toEqual([false, true, false]);
+		expect(typeof seen[0]?.errors['toString']).toBe('function');
 	});
 
 	test('hands actions the fetch of the engine', async () => {
