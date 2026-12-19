@@ -111,6 +111,33 @@ describe('what the runtime asks for', () => {
 		expect(calls).toHaveLength(2);
 	});
 
+	test('keeps the answer it holds when the inputs move first and the element hides after', async () => {
+		const { runtime, read, hide, calls } = start([hideable()]);
+		read();
+		calls[0]!.resolve(25);
+		await flush();
+
+		runtime.container.setValue('age', 50);
+		read();
+		hide();
+
+		expect(calls[1]?.signal.aborted).toBe(true);
+		expect(read()).toEqual({ status: 'ready', value: 25 });
+		expect(calls).toHaveLength(2);
+	});
+
+	test('says it is hidden, not that an input is absent, once the input is back while it stays hidden', () => {
+		const { runtime, read, hide, calls } = start([hideable()]);
+		runtime.container.setValue('age', undefined);
+		expect(read()).toEqual({ status: 'idle', reason: 'absent' });
+
+		hide();
+		runtime.container.setValue('age', 50);
+
+		expect(read()).toEqual(HIDDEN);
+		expect(calls).toHaveLength(0);
+	});
+
 	test('does not ask again for a request it let go of, however often it is read', async () => {
 		const { read, hide, calls } = start([hideable()]);
 		read();

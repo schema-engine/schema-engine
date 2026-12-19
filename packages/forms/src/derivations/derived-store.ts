@@ -224,7 +224,7 @@ const blocked = (result: DerivedResult): Held => ({ inputs: undefined, result })
  * @remarks
  * Nothing runs until `get` is called, so a derivation nobody reads is never called. A derivation that runs over time is
  * not asked either while the elements that bind it, and the derivations that read it, are all hidden: a read then gives
- * what is held. One `get` resolves the derivations it
+ * its last answer as `ready`, or `idle` (reason `hidden`) before it has had one. One `get` resolves the derivations it
  * reads first, over the values and participation current then, and each is computed once per change of either. The
  * inputs of a derivation are read from fields that take part (a hidden or disabled field, or one in a skipped step, reads
  * as absent) and from the results of others. A derivation is run again only when its resolved inputs differ from the ones
@@ -649,8 +649,7 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		}
 		if (current.dry) return { inputs, result: withLastValue(entry.id, { status: 'pending', value: undefined }) };
 		if (!current.wanted(entry.id)) {
-			const last = held.get(entry.id)?.result;
-			return blocked(last && last.status !== 'pending' ? last : HIDDEN);
+			return blocked(lastValues.has(entry.id) ? { status: 'ready', value: lastValues.get(entry.id) } : HIDDEN);
 		}
 		return schedule(laneOf(entry.id), { entry, registration, inputs, parsed: prepared.inputs, key });
 	};

@@ -117,7 +117,7 @@ export interface DerivationIssue extends Omit<FormStateIssue, 'source'> {
  *
  * @remarks
  * - `idle` with reason `unmounted`: an asynchronous derivation read before the form is mounted, which runs once it is.
- * - `idle` with reason `hidden`: an asynchronous derivation that holds no answer, while every element that binds it, and
+ * - `idle` with reason `hidden`: an asynchronous derivation that has had no answer, while every element that binds it, and
  *   every derivation that reads it, is hidden. It runs once one of them shows and reads it.
  * - `idle` with reason `absent`: an input is `undefined`, `''` or `null`, or sits in a field that takes no part. Nothing
  *   is wrong. With reason `invalid`: every input is present and the `input` schema refused one, and `issues` hold the paths
