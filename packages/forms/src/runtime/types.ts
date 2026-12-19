@@ -179,6 +179,15 @@ export interface CreateFormRuntimeOptions<TAction extends FormActionConfig = For
 	/** The snapshot of a container that rendered the form on the server, to start from. */
 	snapshot?: FormStateHydration;
 	/**
+	 * The fields with a bound default that start as the user's, as the `owned` of a snapshot lists them, so a stored
+	 * record loaded through `defaults` keeps the hand edits of those fields when the values their derivations read change.
+	 * Ignored with `previous`, as `snapshot` is, with a form that binds no default, and when `snapshot` carries its own.
+	 *
+	 * @remarks Application code stores `owned` of the snapshot next to the record. A path that is not a bound default is
+	 * ignored, and a list that is not an array of strings throws, whether or not it applies. `reset(values, { owned })` does the same later.
+	 */
+	owned?: readonly string[];
+	/**
 	 * The errors of a refused submission of the values the form starts from, by field path, which the container holds as
 	 * server errors from the start (see `FormStateContainerOptions.serverErrors`). Ignored with `previous`, as `snapshot` is.
 	 */

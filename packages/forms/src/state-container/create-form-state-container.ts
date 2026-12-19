@@ -20,7 +20,7 @@ import {
 	type DependencyIndex,
 } from '../schemas/validation/dependencies.js';
 import { dirtyTree } from './dirty.js';
-import { readHydration } from './hydration.js';
+import { readHydration, readOwned } from './hydration.js';
 import type { FieldArrayCommands } from './field-array.js';
 import {
 	anchorOf,
@@ -415,8 +415,14 @@ function unlessAborted<T>(work: Promise<T>, signal: AbortSignal | undefined): Pr
 export interface ContainerDefaultHooks {
 	/** Called after each commit that changed the values, the defaults, what takes part or whose a field is. */
 	follow(): void;
-	/** Called by a reset, before it commits, with the values it was given. */
-	reset(values: Readonly<Record<string, unknown>> | undefined): void;
+	/**
+	 * Called by a reset, before it commits, with the values and the fields to keep as the user's it was given; answers the
+	 * `owned` the reset commits.
+	 */
+	reset(
+		values: Readonly<Record<string, unknown>> | undefined,
+		owned: readonly string[] | undefined,
+	): readonly string[] | undefined;
 	/**
 	 * What an explicit check of `names` waits for before it reads the values, or `undefined` to read them at once. The wait
 	 * is given up when `signal` aborts.
@@ -479,6 +485,17 @@ export interface RuntimeContainer extends FormStateContainer {
 	submit(options?: FormSubmitOptions, signal?: AbortSignal): Promise<FormSubmitResult>;
 }
 
+/** What a runtime builds its container from: the public options and the `owned` list of a stored record. */
+export interface RuntimeContainerOptions extends FormStateContainerOptions {
+	/**
+	 * The fields with a bound default that start as the user's, as the `owned` of a snapshot lists them.
+	 *
+	 * @remarks Not an option of {@link createFormStateContainer}, which has no bound defaults to filter it by: the runtime
+	 * checks it and passes it only when its form has them. A snapshot with its own `owned` wins.
+	 */
+	readonly owned?: readonly string[];
+}
+
 /**
  * {@link createFormStateContainer}, with what the runtime that makes the container reads and writes of it.
  *
@@ -487,7 +504,7 @@ export interface RuntimeContainer extends FormStateContainer {
  * submission schema does.
  */
 export function createRuntimeContainer(
-	options: FormStateContainerOptions,
+	options: RuntimeContainerOptions,
 	bound?: BoundValueSchemas,
 ): {
 	readonly container: RuntimeContainer;
@@ -567,7 +584,7 @@ export function createRuntimeContainer(
 		excluded: initialParticipation.excluded,
 		exclusionVersion: 0,
 		generation: 0,
-		owned: hydrated?.owned,
+		owned: hydrated?.owned ?? options.owned,
 	};
 
 	const declaredFor = new WeakMap<NullMap, ReadonlySet<string>>();
@@ -1811,11 +1828,12 @@ export function createRuntimeContainer(
 		blur,
 		getFocusedPath: () => visit?.path,
 		reportNative,
-		reset(values) {
+		reset(values, resetOptions) {
 			const defaults = values ? toInternalRecord(values) : state.defaults;
+			const owned = readOwned(resetOptions?.owned);
 			tracker.reset();
 			latestSubmission = undefined;
-			defaultHooks?.reset(values);
+			const kept = defaultHooks?.reset(values, owned);
 			batch(() => {
 				commit({
 					values: defaults,
@@ -1829,7 +1847,7 @@ export function createRuntimeContainer(
 					validating: undefined,
 					ids: syncIds(undefined, defaults, mintId),
 					generation: state.generation + 1,
-					owned: undefined,
+					owned: kept,
 				});
 				dropMissingRows();
 				rebaseVisit();

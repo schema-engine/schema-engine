@@ -126,7 +126,7 @@ export function useFormContext(): FormContextValue {
 			getValues: () => container.getSnapshot().values,
 			setValue: (name, value) => container.setValue(name, value),
 			validate: (name) => container.validate(typeof name === 'string' ? [name] : name),
-			reset: (values) => container.reset(values),
+			reset: (values, options) => container.reset(values, options),
 			setFocus: (name) => fields.focus(name),
 			formatIssue: (issue: FormStateIssue | FormSubmissionIssue, { path }) => issueText(issue, path, formatIssue),
 			clearSubmission: () => runtime.clearSubmission(),

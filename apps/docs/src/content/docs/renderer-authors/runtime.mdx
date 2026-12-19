@@ -18,6 +18,7 @@ An app never creates one: React's `FormProvider` and Radiant's `se-form-instance
 | `config`          | The normalized form, from `engine.defineForm` or `engine.validateForm`.                                                                                        |
 | `defaults`        | Values the form starts from, over the defaults of its fields.                                                                                                  |
 | `snapshot`        | The server's container snapshot, to hydrate from.                                                                                                              |
+| `owned`           | The paths of the fields with a [bound default](/docs/forms/derived-content#load-a-stored-record) that start as the user's, for a stored record.                |
 | `host`            | What only the renderer can do, below.                                                                                                                          |
 | `onSubmit`        | Called with the values that passed, after the submit actions and before `form_submit_success`.                                                                 |
 | `onChange`        | Called when the values change, never for an error, a touch or a validation result.                                                                             |

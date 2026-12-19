@@ -17,6 +17,7 @@ import type {
 	FormStateError,
 	FormStateHydration,
 	FormStateIssue,
+	FormStateResetOptions,
 	FormSubmissionIssue,
 	FormValidateResult,
 } from '@schema-engine/forms/state-container';
@@ -38,8 +39,12 @@ export interface FormContextValue {
 	setValue: (name: string, value: unknown) => void;
 	/** Validates `name` (a path or several; the whole form when omitted) and says how that ended: `passed`, `invalid` or `overtaken` by an edit or a reset, which is no verdict. */
 	validate: (name?: string | readonly string[]) => Promise<FormValidateResult>;
-	/** Restores the defaults, or replaces them with `values` first, and clears the errors, marks and the submission state: a fresh form. */
-	reset: (values?: Record<string, unknown>) => void;
+	/**
+	 * Restores the defaults, or replaces them with `values` first, and clears the errors, marks and the submission state: a fresh form.
+	 *
+	 * @remarks `options.owned` lists the fields with a bound default that a stored record keeps as the user's: see `FormStateContainer.reset`.
+	 */
+	reset: (values?: Record<string, unknown>, options?: FormStateResetOptions) => void;
 	/** Focuses the control a field registered with the `ref` of `useFormField`, or calls the field's `focus` option. */
 	setFocus: (name: string) => void;
 	/**

@@ -437,6 +437,31 @@ runtime.container.reset(); // `years` follows the derivation again
 
 A field is the visitor's once they change it to something other than its current default, and it stays theirs when the derivation later answers that same value: a derivation never decides whose a field is. It follows again once the visitor changes it back to the current default, or the form is reset. The `dirty` of the form says only whether the value differs from the default, so a field that is the visitor's is not dirty while the two happen to be equal. A value your code writes (`setValue`, `setValues`, `submit({ values })`, a `fieldArray` command or an action) counts as the visitor's, one they emptied included. The snapshot of the container lists these fields in `owned`, so a new config over the same runtime keeps them where it still binds their default, and so does a client that hydrates a server render from `toHydration(snapshot)`.
 
+### Load a stored record
+
+A record you saved and open again must come back with the fields the visitor wrote by hand still theirs. Store `owned` of the snapshot beside the record, and give both back when you load it:
+
+```ts title="edit-plan.ts"
+import { createFormRuntime } from '@schema-engine/forms';
+import { engine, plan } from './plan';
+
+const host = { focus: () => {} };
+
+// Saving: the values, and the fields the visitor took over
+const runtime = createFormRuntime({ engine, config: plan, host });
+const { values, owned } = runtime.container.getSnapshot();
+
+// Opening the record in a form that is already running
+runtime.container.reset(values, { owned });
+
+// Or building the runtime for it
+export const edit = createFormRuntime({ engine, config: plan, defaults: values, owned, host });
+```
+
+The fields `owned` names keep their value when the values their derivation reads change, and the form is not dirty once the record is loaded: the record is the default, and the field the visitor wrote differs from the answer only once its inputs move. Without `owned`, the record's value for a bound field is pinned only until the values the derivation reads change, and the field then follows the answer again. A path that is not a field with a bound default is ignored, as it is in a hydration; a list that is not an array of strings throws. `reset()` with no list gives every bound field back to its derivation. A runtime built over another with `previous`, a form that binds no default, and a hydration with its own `owned` ignore the `owned` option, and a malformed list throws in each case.
+
+The React `FormProvider` and `FormRenderer` and the Radiant renderer take no `owned` prop. To open a record on the first render, pass `snapshot={toHydration(stored)}` (its `owned` is read, and its row ids come with it), or call `reset(values, { owned })` once the form is mounted.
+
 **Show a computed value.** Add `readOnly: true` and the visitor cannot edit the field, so it always follows. It is validated by its rules and submitted like any field (`disabled` would leave it out). The engine does not enforce `readOnly`: the renderer sets the control to read-only, and the agent tool does not write the field. To show a value that is not submitted, bind a [static element](#bind-a-prop-to-a-result) instead.
 
 ```ts title="insured.ts"
@@ -453,7 +478,7 @@ What the field holds:
 
 - **An answer the field takes.** The answer goes through the field's `value` declaration, its options included. One it refuses is dropped, with one warning in the log that names the path and the code, never the value, so the visitor is never shown an error they cannot fix.
 - **No answer yet.** While the result is `pending`, or after it failed, the field keeps what it holds. While it is `idle` (an input is empty or invalid), or once an answer was refused, the field has what the form gives it without the binding, usually nothing.
-- **A value you give.** `defaultValues` of the runtime, or `reset(values)`, that names a bound field wins until the values the derivation reads change.
+- **A value you give.** `defaultValues` of the runtime, or `reset(values)`, that names a bound field wins until the values the derivation reads change, unless the field is listed in `owned` of the same call: then it stays the visitor's (see [Load a stored record](#load-a-stored-record)).
 - **A hidden field** is left as it is and its derivation is not read for it. Shown again, it takes the current answer, unless the visitor's value is in it.
 - **A new config** keeps what the visitor edited and replaces a value they did not.
 
@@ -463,11 +488,15 @@ Before the form is mounted, and on a server, a field holds the answer of a synch
 
 Only a field takes a bound default. A static element, a fieldset, an array and a field inside an array row refuse it (`forms/unbindable-key`). An engine with no derivation registered knows no references, and refuses the object as `forms/unknown-derivation` at its `$from`, since it would otherwise be a literal default that no field takes and the engine drops.
 
+## Change a parameter
+
+A derivation's own keys, such as `retirementAge` above, are read once when the form is validated, and a derivation is never edited in place. To change one, validate a new config and give it to the form: a renderer starts a new runtime over the one it replaces, and `createFormRuntime` takes it as `previous`. What the visitor edited survives: their values and the fields they own, wherever the new config still has the field with the same `$type`. A field they never touched takes the new answer, every result is computed again and a request in flight is aborted. If the parameter is state your application holds, keep it outside the form and build the new config from it, rather than adding a field to carry it, which would be part of the submission.
+
 ## Read a result
 
 `runtime.getDerived(id)` answers with a result, or `undefined` for an id the form does not list. It never throws, and it computes only when it is asked: a derivation nobody reads is never called. The same object comes back while nothing it depends on changes, so it is as cheap to call on every render as once.
 
-The runtime snapshot holds no derived results of its own: `runtime.subscribe` notifies when the values of the form or what takes part in it change, and when an asynchronous answer settles, and a subscriber reads `getDerived` again. The same object comes back until the result changes, so `useSyncExternalStore(runtime.subscribe, () => runtime.getDerived(id))` is a correct read. The debugger follows a result that settles.
+The runtime snapshot holds no derived results of its own: `runtime.subscribe` notifies when an asynchronous answer settles, and, once the runtime is mounted, when the values of the form or what takes part in it change; a subscriber reads `getDerived` again. In React, read a result with [`useDerived(id)`](/docs/forms-react/hooks#usederived). A hand-written `useSyncExternalStore(runtime.subscribe, () => runtime.getDerived(id))` is correct only on a mounted runtime and with a snapshot that is the same object until the result changes, which `getDerived` is. The debugger follows a result that settles.
 
 | `status`  | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

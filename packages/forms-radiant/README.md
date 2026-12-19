@@ -8,7 +8,7 @@ The Radiant renderer for [`@schema-engine/forms`](https://www.npmjs.com/package/
 pnpm add @schema-engine/forms @schema-engine/forms-radiant @schema-engine/layout @schema-engine/actions @schema-engine/registry @ecopages/radiant-ui @ecopages/radiant @ecopages/jsx @ecopages/signals zod
 ```
 
-Use `@ecopages/radiant`, `@ecopages/jsx` and `@ecopages/signals` 0.15.4 or later and `@ecopages/radiant-ui` 0.8.13 or later.
+`@schema-engine/actions` is a peer of `@schema-engine/forms`, not of `@schema-engine/forms-radiant`, which imports it nowhere; the app installs it for the engine. Use `@ecopages/radiant`, `@ecopages/jsx` and `@ecopages/signals` 0.15.4 or later and `@ecopages/radiant-ui` 0.8.13 or later.
 
 Set `"jsx": "react-jsx"` and `"jsxImportSource": "@ecopages/jsx"` in `tsconfig.json`, and load the stylesheets once:
 

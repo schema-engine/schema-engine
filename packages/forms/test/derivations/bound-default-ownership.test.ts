@@ -7,7 +7,7 @@ import { BaseFieldSchema } from '@/schemas/base-field';
 import { defineInput } from '@/types';
 import { toHydration } from '@/state-container/hydration';
 import { age, documentElements, yearsLeft } from './document-engine';
-import { prefilled, startBound } from './bound-default-fixtures';
+import { prefilled, startAsyncBound, startBound } from './bound-default-fixtures';
 import { flush, spyOnWarnings } from './async-fixtures';
 
 const { warn } = spyOnWarnings();
@@ -292,4 +292,136 @@ test('a write keeps for the user a field it says is theirs, though it holds its 
 	form.set('age', 45);
 
 	expect([form.value('years'), form.runtime.container.getSnapshot().owned]).toEqual([25, ['years']]);
+});
+
+describe('a stored record that lists the fields the user had taken over', () => {
+	const record = { age: 40, years: 20 };
+
+	test('keeps a hand-edited field theirs when the values its derivation reads change', () => {
+		const form = startBound({ defaults: { age: 30 } });
+		form.runtime.container.reset(record, { owned: ['years'] });
+		form.set('age', 50);
+		expect(form.value('years')).toBe(20);
+		expect(form.runtime.container.getSnapshot().owned).toEqual(['years']);
+	});
+
+	test('follows again when the record lists nothing, as a reset always did', () => {
+		const form = startBound({ defaults: { age: 30 } });
+		form.runtime.container.reset(record);
+		expect(form.value('years')).toBe(20);
+		form.set('age', 50);
+		expect(form.value('years')).toBe(15);
+		expect(form.runtime.container.getSnapshot()).not.toHaveProperty('owned');
+	});
+
+	test('is not dirty once loaded', () => {
+		const form = startBound({ defaults: { age: 30 } });
+		form.runtime.container.reset(record, { owned: ['years'] });
+		expect(form.runtime.container.getSnapshot().dirty).toEqual({});
+		form.set('age', 40);
+		expect(form.dirty('years')).toBe(false);
+	});
+
+	test('is given back by the next reset that lists nothing', () => {
+		const form = startBound({ defaults: { age: 30 } });
+		form.runtime.container.reset(record, { owned: ['years'] });
+		form.runtime.container.reset();
+		form.set('age', 50);
+		expect(form.value('years')).toBe(15);
+	});
+
+	test('starts a runtime the same way through its options', () => {
+		const owned = startBound({ defaults: record, owned: ['years'] });
+		owned.set('age', 50);
+		expect(owned.value('years')).toBe(20);
+		expect(owned.dirty('years')).toBe(true);
+
+		const unowned = startBound({ defaults: record });
+		expect(unowned.runtime.container.getSnapshot().dirty).toEqual({});
+		unowned.set('age', 50);
+		expect(unowned.value('years')).toBe(15);
+	});
+
+	test('ignores a path that has no bound default, as a hydration does', () => {
+		const form = startBound({ defaults: record, owned: ['age', 'nowhere', 'years'] });
+		expect(form.runtime.container.getSnapshot().owned).toEqual(['years']);
+		form.runtime.container.reset(record, { owned: ['age'] });
+		expect(form.runtime.container.getSnapshot()).not.toHaveProperty('owned');
+	});
+
+	test('refuses a list that is not an array of paths', () => {
+		const form = startBound({ defaults: record });
+		expect(() => form.runtime.container.reset(record, { owned: 'years' as never })).toThrow('owned');
+		expect(() => form.runtime.container.reset(record, { owned: [1] as never })).toThrow('owned');
+		expect(() => startBound({ owned: 'years' as never })).toThrow('owned');
+	});
+
+	test('takes the list of a snapshot, which a runtime of the stored snapshot gives back', () => {
+		const first = startBound({ defaults: record, owned: ['years'] });
+		const stored = JSON.parse(JSON.stringify(toHydration(first.runtime.container.getSnapshot())));
+		expect(stored.owned).toEqual(['years']);
+		const reopened = startBound({ defaults: record, owned: stored.owned });
+		reopened.set('age', 55);
+		expect(reopened.value('years')).toBe(20);
+	});
+
+	test('is overruled by the list of a snapshot, which is the one the form had', () => {
+		const server = startBound({ defaults: { age: 40 }, mounted: false });
+		const snapshot = { ...toHydration(server.runtime.container.getSnapshot()), owned: [] };
+		const client = createFormRuntime({
+			engine: server.engine,
+			config: server.config,
+			defaults: { age: 40 },
+			snapshot,
+			owned: ['years'],
+			host: { focus: vi.fn() },
+		});
+		client.mount();
+		client.container.setValue('age', 50);
+		expect(client.container.getValue('years')).toBe(15);
+	});
+
+	test('is ignored by a runtime that replaces another, which keeps what its user wrote', () => {
+		const form = startBound({ defaults: { age: 40 } });
+		const replacing = createFormRuntime({
+			engine: form.engine,
+			config: form.config,
+			defaults: { age: 40 },
+			owned: ['years'],
+			previous: form.runtime,
+			host: { focus: vi.fn() },
+		});
+		replacing.mount();
+		replacing.container.setValue('age', 50);
+		expect(replacing.container.getValue('years')).toBe(15);
+	});
+
+	test('keeps the field while the answer of an asynchronous derivation settles late', async () => {
+		const form = startAsyncBound({ elements: [age, prefilled()], defaults: { age: 40 } });
+		await flush();
+		form.runtime.container.reset({ age: 40, years: 20 }, { owned: ['years'] });
+		await flush();
+		form.calls.splice(0).forEach((call) => call.resolve(25));
+		await flush();
+		expect(form.value('years')).toBe(20);
+		form.set('age', 50);
+		await flush();
+		form.calls.splice(0).forEach((call) => call.resolve(15));
+		await flush();
+		expect(form.value('years')).toBe(20);
+		expect(form.runtime.container.getSnapshot().owned).toEqual(['years']);
+	});
+
+	test('refuses a malformed list even where it would be ignored', () => {
+		const form = startBound({ defaults: { age: 40 } });
+		expect(() =>
+			createFormRuntime({
+				engine: form.engine,
+				config: form.config,
+				owned: 'years' as never,
+				previous: form.runtime,
+				host: { focus: vi.fn() },
+			}),
+		).toThrow('owned');
+	});
 });

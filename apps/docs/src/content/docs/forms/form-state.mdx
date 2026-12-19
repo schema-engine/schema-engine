@@ -47,6 +47,7 @@ The hooks come from `@schema-engine/forms-react/hooks` and have to run inside th
 | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `useFormContext()`                             | `getValues`, `setValue`, `validate`, `reset`, `setFocus`, `formatIssue`, `clearSubmission` and a lazy `formState` (`errors`, `isValid`, `submission`) |
 | `useWatch(path)`                               | The value at a path, a list of paths, or every value when called with none                                                                            |
+| `useDerived(id)`                               | The result of a [derivation](/docs/forms/derived-content#read-a-result), or `undefined` for an id the form does not list                              |
 | `useFieldArray(path)`                          | `fields` with stable ids, and `append`, `prepend`, `insert`, `swap`, `move`, `update`, `replace` and `remove`                                         |
 | `useFormField(config)` or `useFormField(path)` | One field's state and props, for a [widget](/docs/forms-react/widgets)                                                                                |
 | `useFormWizard()`                              | The wizard: see [Wizard](/docs/forms/wizard)                                                                                                          |
@@ -95,11 +96,11 @@ It renders the contact form of the [React quick start](/docs/forms-react/getting
 
 ## Write it
 
-| From                                                  | Does                                                                                                                              |
-| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `setValue(path, value)`                               | Replaces the whole branch at the path. It is a change: it validates when the mode says so and drops what described the old value. |
-| `useFieldArray(path)` or `container.fieldArray(path)` | Adds, moves and removes rows. Each command is one update, and a row's state moves with it.                                        |
-| `reset(values?)`                                      | Restores the defaults, or replaces them with `values` first, and clears errors, marks and the submission: a fresh form.           |
+| From                                                  | Does                                                                                                                                                                                                                                         |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `setValue(path, value)`                               | Replaces the whole branch at the path. It is a change: it validates when the mode says so and drops what described the old value.                                                                                                            |
+| `useFieldArray(path)` or `container.fieldArray(path)` | Adds, moves and removes rows. Each command is one update, and a row's state moves with it.                                                                                                                                                   |
+| `reset(values?, { owned }?)`                          | Restores the defaults, or replaces them with `values` first, and clears errors, marks and the submission: a fresh form. `owned` keeps the hand-edited [bound defaults](/docs/forms/derived-content#load-a-stored-record) of a stored record. |
 
 A path with a segment that starts with `__`, or is `constructor` or `prototype`, is rejected, and so is a write to a row the array does not have: make rows with the array's commands.
 

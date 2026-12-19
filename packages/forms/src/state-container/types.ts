@@ -474,9 +474,15 @@ export interface FormStateContainer {
 	 * Replaces the defaults with `values` when given, then restores the values to the defaults and clears
 	 * every error, native fact, touched and dirty mark and the failed-check state.
 	 *
-	 * @remarks Validation still running when this is called is dropped and not run again, and so are the submissions begun before it; every row gets a new id.
+	 * @remarks
+	 * Validation still running when this is called is dropped and not run again, and so are the submissions begun before it; every row gets a new id.
+	 *
+	 * `owned` is how a stored record keeps the hand edits of its bound defaults: the paths of the fields whose
+	 * `defaultValue` is bound to a derivation that the user had taken over, as a snapshot's `owned` lists them. A reset
+	 * otherwise gives every such field back to its derivation. A path that is not a bound default is ignored, as in a
+	 * hydration; a list that is not an array of strings throws.
 	 */
-	reset(values?: Record<string, unknown>): void;
+	reset(values?: Record<string, unknown>, options?: FormStateResetOptions): void;
 	/**
 	 * Validates `paths` (the whole form when omitted, nothing when empty), records the findings and says how that ended.
 	 *
@@ -558,6 +564,12 @@ export interface FormStateHydration {
 	readonly values: Readonly<Record<string, unknown>>;
 	readonly rowIds: Readonly<Record<string, readonly string[]>>;
 	/** The `owned` of the snapshot, so a field that is the user's stays theirs though its value is its default. */
+	readonly owned?: readonly string[];
+}
+
+/** What {@link FormStateContainer.reset} takes besides the values. */
+export interface FormStateResetOptions {
+	/** The fields with a bound default that stay the user's: see {@link FormStateContainer.reset}. */
 	readonly owned?: readonly string[];
 }
 

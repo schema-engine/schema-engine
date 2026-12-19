@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { DerivedResult, FormRuntime } from '@schema-engine/forms';
-import { useFormContext, useWatch } from '../../hooks/form-state/index.js';
+import type { DerivedResult } from '@schema-engine/forms';
+import { useDerived, useFormContext, useWatch } from '../../hooks/form-state/index.js';
 import { useFormRuntime } from '../../hooks/use-form-context.js';
 import { useOptionalViewContext } from '../../contexts/view-context.js';
 import './form-debugger.css';
@@ -177,18 +177,9 @@ function describeDerived(result: DerivedResult | undefined): { status: string; i
 	};
 }
 
-/**
- * One derivation's row, read through `useSyncExternalStore` so it follows an asynchronous result settling.
- *
- * @remarks `getDerived` answers the same object until the result changes, which is what a store snapshot must do, and the
- * runtime's `subscribe` is notified when an answer settles, which changes no snapshot of the runtime.
- */
-function DebuggerDerivedRow({ id, runtime }: { id: string; runtime: FormRuntime }) {
-	const result = useSyncExternalStore(
-		runtime.subscribe,
-		() => runtime.getDerived(id),
-		() => runtime.getDerived(id),
-	);
+/** One derivation's row, which follows an asynchronous result settling. */
+function DebuggerDerivedRow({ id }: { id: string }) {
+	const result = useDerived(id);
 	const { status, issues } = describeDerived(result);
 	return (
 		<div className="form-debugger__detail-row">
@@ -198,13 +189,13 @@ function DebuggerDerivedRow({ id, runtime }: { id: string; runtime: FormRuntime 
 	);
 }
 
-function DebuggerDerived({ ids, runtime }: { ids: string[]; runtime: FormRuntime }) {
+function DebuggerDerived({ ids }: { ids: string[] }) {
 	return (
 		<div>
 			<div className="form-debugger__section-title">Derived</div>
 			<div className="form-debugger__details" data-testid="form-debugger-derived">
 				{ids.map((id) => (
-					<DebuggerDerivedRow key={id} id={id} runtime={runtime} />
+					<DebuggerDerivedRow key={id} id={id} />
 				))}
 			</div>
 		</div>
@@ -309,7 +300,7 @@ function FormDebuggerPanel({
 						invalidSteps={steps.filter(({ isInvalid }) => isInvalid).map(({ id }) => id)}
 					/>
 				)}
-				{showDerived && derivationIds.length > 0 && <DebuggerDerived ids={derivationIds} runtime={runtime} />}
+				{showDerived && derivationIds.length > 0 && <DebuggerDerived ids={derivationIds} />}
 			</div>
 			{isMultiStep && navigation ? (
 				<DebuggerNav steps={steps} currentStep={currentStep} navigation={navigation} />

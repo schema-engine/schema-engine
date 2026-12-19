@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { Fragment, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { createFormEngine } from '@schema-engine/forms';
 import { FormRenderer } from '@/components/internals/form-renderer.js';
 import { FormEngineProvider } from '@/components/form-engine-provider.js';
 import { FormDebugger } from '@/debugger.js';
-import { useFormRuntime } from '@/hooks/use-form-context.js';
+import { useDerived } from '@/hooks/form-state/index.js';
 import { schemaFormRegistrations } from '@/components/schema-engine/forms/registrations.js';
 import {
 	animalBreedConfig,
@@ -39,17 +39,22 @@ import {
  * this line instead of the debugger's derived section.
  */
 function DerivedStatus({ ids }: { ids: readonly string[] }) {
-	const runtime = useFormRuntime();
-	const text = useSyncExternalStore(runtime.subscribe, () =>
-		ids
-			.map((id) => {
-				const result = runtime.getDerived(id);
-				const issues = result && 'issues' in result ? result.issues.map(({ type }) => type) : [];
-				return [id, result?.status ?? 'unknown', ...issues].join(' ');
-			})
-			.join('; '),
+	return (
+		<output data-testid="options-derived">
+			{ids.map((id, index) => (
+				<Fragment key={id}>
+					{index > 0 && '; '}
+					<DerivedLine id={id} />
+				</Fragment>
+			))}
+		</output>
 	);
-	return <output data-testid="options-derived">{text}</output>;
+}
+
+function DerivedLine({ id }: { id: string }) {
+	const result = useDerived(id);
+	const issues = result && 'issues' in result ? result.issues.map(({ type }) => type) : [];
+	return [id, result?.status ?? 'unknown', ...issues].join(' ');
 }
 
 /** The source of the breeds of each breed form. */
