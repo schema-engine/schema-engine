@@ -155,6 +155,7 @@ const CONTROL_KINDS: { readonly [K in ControlKind]: ControlKindDefinition<K> } =
 						options: choiceControlOptions(this.options),
 						selectionMode: this.multiple ? 'multiple' : 'single',
 						placeholder: this.placeholder ?? '',
+						messages: this.messages ?? undefined,
 					});
 				}
 			}
@@ -179,6 +180,8 @@ const CONTROL_KINDS: { readonly [K in ControlKind]: ControlKindDefinition<K> } =
 						options: choiceControlOptions(this.options),
 						selectionMode: this.multiple ? 'multiple' : 'single',
 						placeholder: this.placeholder ?? '',
+						messages: this.messages ?? undefined,
+						readOnly: this.readOnly,
 						selectedLabel: this.chosenText(),
 					});
 				}

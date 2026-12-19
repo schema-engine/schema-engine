@@ -90,10 +90,13 @@ export abstract class ControlHost<TValue, THeld = unknown> extends ServerPrinted
 	/**
 	 * @remarks
 	 * `defaultChecked` is the `checked` the server serialised. A Radiant UI group that upgraded before the host has
-	 * taken the visitor's pick and leaves it as it was.
+	 * taken the visitor's pick and leaves it as it was. Only the control's own inputs hold the value: markup around
+	 * the control may have a checkbox of its own.
 	 */
 	protected override takeEarlierChange(): (() => void) | undefined {
-		const inputs = [...this.querySelectorAll<HTMLInputElement>('input[type="checkbox"], input[type="radio"]')];
+		const inputs = [
+			...(this.control?.querySelectorAll<HTMLInputElement>('input[type="checkbox"], input[type="radio"]') ?? []),
+		];
 		if (inputs.every((input) => input.checked === input.defaultChecked)) return undefined;
 		const picked = inputs.filter((input) => input.checked).map((input) => input.value);
 		return () => {

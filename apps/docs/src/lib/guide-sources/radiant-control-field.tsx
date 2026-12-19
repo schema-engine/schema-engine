@@ -18,14 +18,22 @@ export const AcmeSelectRegistration = {
 	...SelectElementContract,
 	render: defineControlField('acme-select', {
 		control: 'select',
-		render: ({ value, options, selectionMode, placeholder, disabled }) => (
+		render: ({ value, options, selectionMode, placeholder, disabled, messages }) => (
 			<div class="acme-select">
-				<RuiSelect placeholder={placeholder} disabled={disabled} selectionMode={selectionMode} value={value}>
+				<RuiSelect
+					placeholder={placeholder}
+					disabled={disabled}
+					label={messages?.options}
+					selectionMode={selectionMode}
+					value={value}
+				>
 					<RuiSelectControl>
 						<RuiSelectTrigger disabled={disabled}>
 							<RuiSelectValue>
 								{selectionMode === 'multiple' ? (
 									<RuiEmbeddedTagGroup
+										label={messages?.selectedOptions}
+										removeLabel={messages?.removeOption}
 										tags={value.flatMap((key) =>
 											options
 												.filter((option) => option.value === key)
@@ -38,7 +46,7 @@ export const AcmeSelectRegistration = {
 								) : null}
 							</RuiSelectValue>
 						</RuiSelectTrigger>
-						<RuiSelectToggle disabled={disabled} />
+						<RuiSelectToggle disabled={disabled} aria={{ label: messages?.showOptions }} />
 					</RuiSelectControl>
 					<RuiSelectListbox>
 						<RuiListbox embedded selectionMode={selectionMode} options={options} />

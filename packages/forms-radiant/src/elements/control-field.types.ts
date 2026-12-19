@@ -1,3 +1,5 @@
+import type { FormMessages } from '../components/provider.js';
+
 /** One option of a tag's Radiant UI control, keyed by the text of the value the option declares. */
 export interface ControlOption {
 	value: string;
@@ -20,12 +22,16 @@ interface ListControlProps extends NamedControlProps {
 	options: ControlOption[];
 	selectionMode: 'single' | 'multiple';
 	placeholder: string;
+	/** The renderer's `messages`, for the parts of the control that it names; `undefined` while it has none. */
+	messages?: FormMessages;
 }
 
 /** What the render of a `defineControlField` tag receives, by its `control`: each value as the Radiant UI control holds it. */
 export interface ControlFieldProps {
 	select: ListControlProps;
 	combobox: ListControlProps & {
+		/** For the text input, which only this keeps from being typed in before the scripts load. */
+		readOnly: boolean;
 		/** The label of a single choice, for the input a server renders before the control writes it. */
 		selectedLabel?: string;
 	};

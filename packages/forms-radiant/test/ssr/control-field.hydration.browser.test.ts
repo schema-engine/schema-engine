@@ -40,3 +40,36 @@ test('outside tags hydrate on the markup the server printed and hold the values 
 	await expect.poll(() => container.getSnapshot().values.one).toBe(1);
 	expectServerNodes();
 });
+
+/** The server's markup upgraded in this document, where the tags are defined, so a parent upgrades before its controls. */
+async function mountServed(html: string, before: (app: HTMLElement) => void) {
+	const app = document.createElement('div');
+	app.innerHTML = html;
+	before(app);
+	app.querySelector<FormRendererElement>('se-form-renderer')!.engine = createAcmeEngine();
+	document.body.append(app);
+	onTestFinished(() => app.remove());
+	const form = new FormController(app.querySelector('rui-form')!);
+	await expect.poll(() => form.container).toBeTruthy();
+	await new Promise((resolve) => setTimeout(resolve, 500));
+	return { app, container: containerOf(app.querySelector('rui-form')!) };
+}
+
+/** What a visitor can do to the markup while no script runs, the checkbox of the tag's own markup included. */
+function set(app: HTMLElement): void {
+	app.querySelectorAll<HTMLInputElement>('input[name="channel"]')[2]!.checked = true;
+	for (const pin of app.querySelectorAll<HTMLInputElement>('.acme-pin')) pin.checked = true;
+}
+
+test('a choice made before its tag upgrades is kept when the parents upgrade first', async () => {
+	const { container } = await mountServed(inject('ssrControlFieldHtml'), set);
+
+	expect(container.getSnapshot().values).toMatchObject({ one: 2, many: [3, 1], channel: 3 });
+});
+
+test('a read-only tag changed before it upgrades keeps what the server printed when its field upgrades first', async () => {
+	const { app, container } = await mountServed(inject('ssrReadOnlyControlFieldHtml'), set);
+
+	expect(container.getSnapshot().values).toMatchObject({ one: 2, many: [3, 1], channel: 2 });
+	expect(app.querySelector('.acme-select [data-select-value]')!.textContent).toBe('Two');
+});

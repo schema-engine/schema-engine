@@ -194,6 +194,7 @@ describe('a tag of its own around a Radiant UI control', () => {
 			options,
 			selectionMode: 'single',
 			placeholder: '',
+			readOnly: false,
 			selectedLabel: 'Three',
 		});
 		expect(rendered.channel).toEqual({ name: 'channel', disabled: false, value: '1', options });

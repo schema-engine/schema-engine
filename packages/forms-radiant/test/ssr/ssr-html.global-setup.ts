@@ -69,6 +69,9 @@ declare module 'vitest' {
 		ssrReadOnlyChoicesHtml: string;
 		ssrEarlyChangesHtml: string;
 		ssrControlFieldHtml: string;
+		ssrReadOnlyControlFieldHtml: string;
+		ssrLockedControlFieldHtml: string;
+		ssrGermanControlFieldHtml: string;
 	}
 }
 
@@ -143,4 +146,7 @@ export default function setup(project: TestProject): void {
 	project.provide('ssrEditableChoicesHtml', renderEarlyChoicesSsrHtml(false));
 	project.provide('ssrReadOnlyChoicesHtml', renderEarlyChoicesSsrHtml(true));
 	project.provide('ssrControlFieldHtml', renderControlFieldSsrHtml());
+	project.provide('ssrReadOnlyControlFieldHtml', renderControlFieldSsrHtml({ readOnly: true }));
+	project.provide('ssrLockedControlFieldHtml', renderControlFieldSsrHtml({ locked: true }));
+	project.provide('ssrGermanControlFieldHtml', renderControlFieldSsrHtml({ messages: germanMessages }));
 }

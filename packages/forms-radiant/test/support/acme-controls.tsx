@@ -47,15 +47,24 @@ export const acmeRenders: {
 } = {
 	select: (props) => {
 		rendered[props.name] = props;
-		const { value, options, selectionMode, placeholder, disabled } = props;
+		const { value, options, selectionMode, placeholder, disabled, messages } = props;
 		return (
 			<div class="acme-select">
-				<RuiSelect placeholder={placeholder} disabled={disabled} selectionMode={selectionMode} value={value}>
+				<input type="checkbox" class="acme-pin" aria-label="Keep the list open" />
+				<RuiSelect
+					placeholder={placeholder}
+					disabled={disabled}
+					label={messages?.options}
+					selectionMode={selectionMode}
+					value={value}
+				>
 					<RuiSelectControl>
 						<RuiSelectTrigger disabled={disabled}>
 							<RuiSelectValue>
 								{selectionMode === 'multiple' ? (
 									<RuiEmbeddedTagGroup
+										label={messages?.selectedOptions}
+										removeLabel={messages?.removeOption}
 										tags={value.flatMap((key) =>
 											options
 												.filter((option) => option.value === key)
@@ -68,7 +77,7 @@ export const acmeRenders: {
 								) : null}
 							</RuiSelectValue>
 						</RuiSelectTrigger>
-						<RuiSelectToggle disabled={disabled} />
+						<RuiSelectToggle disabled={disabled} aria={{ label: messages?.showOptions }} />
 					</RuiSelectControl>
 					<RuiSelectListbox>
 						<RuiListbox embedded selectionMode={selectionMode} options={options} />
@@ -79,13 +88,24 @@ export const acmeRenders: {
 	},
 	combobox: (props) => {
 		rendered[props.name] = props;
-		const { value, options, selectionMode, placeholder, disabled, selectedLabel } = props;
+		const { value, options, selectionMode, placeholder, disabled, readOnly, messages, selectedLabel } = props;
 		return (
 			<div class="acme-combobox">
-				<RuiCombobox placeholder={placeholder} disabled={disabled} selectionMode={selectionMode} value={value}>
+				<RuiCombobox
+					placeholder={placeholder}
+					disabled={disabled}
+					label={messages?.suggestions}
+					selectionMode={selectionMode}
+					value={value}
+				>
 					<RuiComboboxControl>
-						<RuiComboboxInput placeholder={placeholder} disabled={disabled} value={selectedLabel} />
-						<RuiComboboxTrigger disabled={disabled} />
+						<RuiComboboxInput
+							placeholder={placeholder}
+							disabled={disabled}
+							readonly={readOnly}
+							value={selectedLabel}
+						/>
+						<RuiComboboxTrigger disabled={disabled} aria={{ label: messages?.showSuggestions }} />
 					</RuiComboboxControl>
 					<RuiComboboxListbox>
 						<RuiAutocomplete>
