@@ -43,7 +43,7 @@ Outcomes use one vocabulary: a check, or a submission of the container, ends `pa
 | `@schema-engine/forms-react`   | React renderer: `FormRenderer` and the hooks. You write the widgets; ready-made ones come from the optional shadcn registry                                                                      |
 | `@schema-engine/forms-radiant` | Radiant renderer: `se-form-instance`, `FormController`, widgets and recipes in the package                                                                                                       |
 
-A symbol has one import path. `@schema-engine/forms` has these entries: `.` (the engine, the runtime and the types), `/default-elements` (the contracts of the default widgets, which renderers bind), `/state-container` (the container and its selectors), `/csrf`, `/server-errors`, `/recipes`, `/recipes/built-in`, `/browser` (browser-side actions such as auto-save), `/testing` (a state container conformance suite, which takes your test runner's `describe` and `test`, and `runDerivation`) and `/agent-tool` (experimental).
+A symbol has one import path. `@schema-engine/forms` has these entries: `.` (the engine, the runtime and the types), `/default-elements` (the contracts of the default widgets, which renderers bind), `/state-container` (the container and its selectors), `/csrf`, `/server-errors`, `/recipes`, `/recipes/built-in`, `/browser` (browser-side actions such as auto-save), `/json-schema` (the JSON Schema export and the authoring text, as functions of the engine), `/testing` (a state container conformance suite, which takes your test runner's `describe` and `test`, and `runDerivation`) and `/agent-tool` (experimental).
 
 ## To do X, read Y
 
