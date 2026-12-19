@@ -366,3 +366,58 @@ describe.each([
 		expect(onSubmit.mock.calls[0]?.[0]).toEqual({ animal: 'cat', breed: ['pug'] });
 	});
 });
+
+/** The top of the scale an animal's age is picked on. */
+const oldestOf = defineDerivation({
+	$type: 'oldest-of',
+	metadata: { name: 'Oldest age of an animal' },
+	schema: z.strictObject({}),
+	input: z.strictObject({ animal: z.enum(['dog', 'cat']) }),
+	output: z.number(),
+	derive: ({ inputs }) => (inputs.animal === 'dog' ? 20 : 30),
+});
+
+test('a bound field element of no choice keeps what the visitor set when its result changes', async () => {
+	const from = createRadiantFormEngine({
+		elements: schemaFormRegistrations.map((registration) =>
+			registration.$type === 'slider' ? { ...registration, bindable: ['max'] as const } : registration,
+		),
+		derivations: [oldestOf],
+	});
+	const config = from.validateForm({
+		id: 'bound-slider',
+		derivations: [{ $type: 'oldest-of', id: 'oldest', inputs: { animal: 'animal' } }],
+		steps: [
+			{
+				id: 'main',
+				title: 'Main',
+				elements: [
+					{ $type: 'input', id: 'animal', name: 'animal', label: 'Animal' },
+					{ $type: 'slider', id: 'age', name: 'age', label: 'Age', max: { $from: 'oldest' } },
+					{ $type: 'submit', id: 'send', name: 'send', label: 'Send' },
+				],
+			},
+		],
+	});
+	const host = document.createElement('div');
+	document.body.append(host);
+	const onSubmit = vi.fn();
+	createRoot(host).render(
+		FormRenderer({ config, engine: from, defaultValues: { animal: 'dog', age: 10 }, onSubmit }),
+	);
+	const thumb = () => host.querySelector<HTMLInputElement>('se-slider [data-thumb="value"]');
+	await expect.poll(() => thumb()?.getAttribute('aria-valuemax') ?? thumb()?.max).toBe('20');
+	const container = containerOf(host.querySelector('se-field')!);
+
+	thumb()!.focus();
+	await userEvent.keyboard('{ArrowRight}{ArrowRight}');
+	await expect.poll(() => container.getSnapshot().values.age).toBe(12);
+	await userEvent.fill(host.querySelector<HTMLInputElement>('input[name="animal"]')!, 'cat');
+
+	await expect.poll(() => thumb()?.getAttribute('aria-valuemax') ?? thumb()?.max).toBe('30');
+	await new Promise((resolve) => setTimeout(resolve, 100));
+	expect(container.getSnapshot().values.age).toBe(12);
+	submit(host);
+	await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
+	expect(onSubmit.mock.calls[0]?.[0]).toEqual({ animal: 'cat', age: 12 });
+});
