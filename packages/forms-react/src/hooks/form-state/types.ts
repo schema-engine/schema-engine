@@ -221,7 +221,8 @@ export interface ControlledFormFieldOptions<TValue = unknown> extends FormFieldO
 	controlled: true;
 	/**
 	 * Called with each value the field's `onChange` writes, after the form has it: how an application listens to the
-	 * widget's changes. A write that `readOnly` or `disabled` ignores does not call it.
+	 * widget's changes. A write that `readOnly` or `disabled` ignores does not call it, and neither does a list the field
+	 * already holds; a single value the field already holds does call it.
 	 */
 	onChange?: (value: TValue) => void;
 }

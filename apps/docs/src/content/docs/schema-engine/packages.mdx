@@ -42,7 +42,7 @@ Zod is only needed to author schemas with `zod/mini`. A registration written aga
 
 ## Peer dependencies
 
-The ranges are the ones in the package manifests. A peer on another Schema Engine package means the same release of it.
+The ranges are the ones in the package manifests. A peer on another Schema Engine package means the same release of it. A package lists only the packages it imports: the app installs the peers of `@schema-engine/forms` (`actions`, `layout`, `registry`) with it, whichever renderer it adds.
 
 | Package                        | Peer dependencies                                                                                                                                                                                                         |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

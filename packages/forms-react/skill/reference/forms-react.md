@@ -4,7 +4,7 @@ The React renderer and its hooks. The package renders a normalized form; the fie
 
 ## Setup
 
-Install `@schema-engine/forms-react`, `@schema-engine/forms`, `@schema-engine/layout`, `@schema-engine/actions`, `@schema-engine/registry`, `react`, `react-dom` and `zod`. Write your widgets with `useFormField` (`forms-react-widgets.md`) and pass them as `elements`. Build the engine once and reuse it. Optionally, a project that uses shadcn can copy ready-made widgets and recipes with `pnpm dlx shadcn@latest add schema-engine/schema-engine/schema-form schema-engine/schema-engine/schema-engine-form-recipes`: pass `schemaFormRegistrations` from its `registrations` barrel as `elements` and `schemaFormRecipeRegistrations` from `recipes/registrations` as `recipes`, and import `recipes/recipes.css` once after Tailwind.
+Install `@schema-engine/forms-react`, `@schema-engine/forms`, `@schema-engine/layout`, `@schema-engine/actions`, `@schema-engine/registry`, `react`, `react-dom` and `zod` (`actions` and `registry` are peers of `forms`, which forms-react does not import itself). Write your widgets with `useFormField` (`forms-react-widgets.md`) and pass them as `elements`. Build the engine once and reuse it. Optionally, a project that uses shadcn can copy ready-made widgets and recipes with `pnpm dlx shadcn@latest add schema-engine/schema-engine/schema-form schema-engine/schema-engine/schema-engine-form-recipes`: pass `schemaFormRegistrations` from its `registrations` barrel as `elements` and `schemaFormRecipeRegistrations` from `recipes/registrations` as `recipes`, and import `recipes/recipes.css` once after Tailwind.
 
 ```ts title="react/engine.ts"
 import { createFormEngine } from '@schema-engine/forms';
