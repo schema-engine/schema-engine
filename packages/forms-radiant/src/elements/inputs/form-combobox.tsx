@@ -13,13 +13,11 @@ import {
 	RuiListbox,
 } from '@ecopages/radiant-ui/combobox';
 import { choiceControlOptions } from '../../lib/choice-value.js';
-import { registerHostControl } from '../../lib/control-host.js';
+import { controlHostOptions, registerHostControl } from '../../lib/control-host.js';
 import { COMBOBOX_ARIA_TARGET, ComboboxHost } from './form-combobox.host.js';
 import { COMBOBOX_TAG } from './form-combobox.view.js';
 
-@customElement(COMBOBOX_TAG, {
-	hostAttributes: { 'data-rui-control': '', 'data-rui-aria-target': COMBOBOX_ARIA_TARGET },
-})
+@customElement(COMBOBOX_TAG, controlHostOptions(COMBOBOX_ARIA_TARGET))
 export class SeCombobox extends ComboboxHost {
 	declare readonly [JSX_PROPS]?: Partial<
 		Pick<

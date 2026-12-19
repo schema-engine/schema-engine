@@ -182,6 +182,11 @@ export abstract class ControlHost<TValue, THeld = unknown> extends ServerPrinted
  */
 export type HostControl = { readonly mode: 'wraps' } | { readonly mode: 'owns'; readonly held?: 'text' | 'files' };
 
+/** The element options of a form host: it is a control of the field, which paints its ARIA on `ariaTarget` inside it. */
+export const controlHostOptions = (ariaTarget: string) => ({
+	hostAttributes: { 'data-rui-control': '', 'data-rui-aria-target': ariaTarget },
+});
+
 /**
  * Coerces a store value to the string a text control holds.
  *

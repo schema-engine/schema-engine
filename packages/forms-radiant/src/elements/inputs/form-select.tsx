@@ -12,14 +12,12 @@ import {
 	RuiSelectValue,
 } from '@ecopages/radiant-ui/select';
 import { choiceControlOptions } from '../../lib/choice-value.js';
-import { registerHostControl } from '../../lib/control-host.js';
+import { controlHostOptions, registerHostControl } from '../../lib/control-host.js';
 import { SELECT_ARIA_TARGET, SelectHost } from './form-select.host.js';
 import { SELECT_TAG, selectField } from './form-select.view.js';
 import type { SelectFieldProps } from './form-select.types.js';
 
-@customElement(SELECT_TAG, {
-	hostAttributes: { 'data-rui-control': '', 'data-rui-aria-target': SELECT_ARIA_TARGET },
-})
+@customElement(SELECT_TAG, controlHostOptions(SELECT_ARIA_TARGET))
 export class SeSelect extends SelectHost {
 	declare readonly [JSX_PROPS]?: Partial<
 		Pick<SeSelect, 'name' | 'disabled' | 'value' | 'options' | 'unsettled' | 'multiple' | 'placeholder'>

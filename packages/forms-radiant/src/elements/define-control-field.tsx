@@ -8,7 +8,7 @@ import type {
 	SliderFieldConfig,
 } from '@schema-engine/forms/default-elements';
 import { choiceControlOptions } from '../lib/choice-value.js';
-import { registerHostControl } from '../lib/control-host.js';
+import { controlHostOptions, registerHostControl } from '../lib/control-host.js';
 import type { ControlFieldProps } from './control-field.types.js';
 import { CHECKBOX_GROUP_ARIA_TARGET, CheckboxGroupHost } from './inputs/form-checkbox-group.host.js';
 import { checkboxGroupField } from './inputs/form-checkbox-group.view.js';
@@ -95,15 +95,11 @@ function assertFreeTag(tag: string): void {
 	}
 }
 
-const hostOptions = (ariaTarget: string) => ({
-	hostAttributes: { 'data-rui-control': '', 'data-rui-aria-target': ariaTarget },
-});
-
 const CONTROL_KINDS: { readonly [K in ControlKind]: ControlKindDefinition<K> } = {
 	select: {
 		field: selectField,
 		define: (tag, render) => {
-			@customElement(tag, hostOptions(SELECT_ARIA_TARGET))
+			@customElement(tag, controlHostOptions(SELECT_ARIA_TARGET))
 			class SelectControlField extends SelectHost {
 				protected override renderControl(): JsxRenderable {
 					return render({
@@ -122,7 +118,7 @@ const CONTROL_KINDS: { readonly [K in ControlKind]: ControlKindDefinition<K> } =
 	combobox: {
 		field: comboboxField,
 		define: (tag, render) => {
-			@customElement(tag, hostOptions(COMBOBOX_ARIA_TARGET))
+			@customElement(tag, controlHostOptions(COMBOBOX_ARIA_TARGET))
 			class ComboboxControlField extends ComboboxHost {
 				protected override renderControl(): JsxRenderable {
 					return render({
@@ -142,7 +138,7 @@ const CONTROL_KINDS: { readonly [K in ControlKind]: ControlKindDefinition<K> } =
 	radio: {
 		field: radioField,
 		define: (tag, render) => {
-			@customElement(tag, hostOptions(RADIO_GROUP_ARIA_TARGET))
+			@customElement(tag, controlHostOptions(RADIO_GROUP_ARIA_TARGET))
 			class RadioControlField extends RadioGroupHost {
 				protected override renderControl(): JsxRenderable {
 					return render({
@@ -162,7 +158,7 @@ const CONTROL_KINDS: { readonly [K in ControlKind]: ControlKindDefinition<K> } =
 	'checkbox-group': {
 		field: checkboxGroupField,
 		define: (tag, render) => {
-			@customElement(tag, hostOptions(CHECKBOX_GROUP_ARIA_TARGET))
+			@customElement(tag, controlHostOptions(CHECKBOX_GROUP_ARIA_TARGET))
 			class CheckboxGroupControlField extends CheckboxGroupHost {
 				protected override renderControl(): JsxRenderable {
 					return render({
@@ -180,7 +176,7 @@ const CONTROL_KINDS: { readonly [K in ControlKind]: ControlKindDefinition<K> } =
 	slider: {
 		field: sliderField,
 		define: (tag, render) => {
-			@customElement(tag, hostOptions(SLIDER_ARIA_TARGET))
+			@customElement(tag, controlHostOptions(SLIDER_ARIA_TARGET))
 			class SliderControlField extends SliderHost {
 				protected override renderControl(): JsxRenderable {
 					return render({
