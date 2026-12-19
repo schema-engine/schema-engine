@@ -3,7 +3,9 @@ import { renderMultipleChoiceSsrHtml } from './render-multiple-choice-ssr-html';
 
 const html = renderMultipleChoiceSsrHtml();
 
-const hostMarkup = (tag: string) => new RegExp(`<${tag}\\b[\\s\\S]*?</${tag}>`).exec(html)?.[0] ?? '';
+const hostMarkup = (tag: string, markup = html) => new RegExp(`<${tag}\\b[\\s\\S]*?</${tag}>`).exec(markup)?.[0] ?? '';
+
+const removeButtons = (markup: string) => markup.match(/<button\b[^>]*data-tag-remove[^>]*>/g) ?? [];
 
 test.each([
 	['se-select', 'data-select-value'],
@@ -15,11 +17,22 @@ test.each([
 });
 
 test.each(['se-select', 'se-combobox'])(
-	'a server-rendered multiple %s prints a chip for each chosen option',
+	'a server-rendered multiple %s prints a chip for each chosen option, in the order of its value',
 	(host) => {
 		const chips = [...hostMarkup(host).matchAll(/data-tag\b[^>]*data-value="([^"]*)"/g)].map((chip) => chip[1]);
 
-		expect(chips).toEqual(['news', 'support']);
+		expect(chips).toEqual(['support', 'news']);
+	},
+);
+
+test.each(['se-select', 'se-combobox'])(
+	'a server-rendered disabled multiple %s prints chips whose remove buttons are disabled',
+	(host) => {
+		const buttons = removeButtons(hostMarkup(host, renderMultipleChoiceSsrHtml({ disabled: true })));
+
+		expect(buttons).toHaveLength(2);
+		for (const button of buttons) expect(button).toMatch(/\sdisabled[\s=>]/);
+		for (const button of removeButtons(hostMarkup(host))) expect(button).not.toMatch(/\sdisabled[\s=>]/);
 	},
 );
 
