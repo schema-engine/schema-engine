@@ -48,3 +48,15 @@ test('a server render checks the chosen inputs of an outside radio and checkbox 
 test('a server render prints the thumb of an outside slider', () => {
 	expect(hostMarkup('acme-slider', 'volume')).toMatch(/aria-valuenow="4"/);
 });
+
+test('a server render holds none of the elements it printed, which no disconnection would ever release', () => {
+	renderControlFieldSsrHtml();
+
+	for (const tag of ['acme-select', 'acme-combobox', 'acme-radio', 'acme-checks', 'acme-slider']) {
+		const definition = Reflect.get(
+			customElements.get(tag)!,
+			Symbol.for('@schema-engine/forms-radiant.controlField'),
+		);
+		expect(definition.connected.size, tag).toBe(0);
+	}
+});

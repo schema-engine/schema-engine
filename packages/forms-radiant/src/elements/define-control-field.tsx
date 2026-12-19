@@ -36,10 +36,18 @@ type ControlKind = keyof FieldConfigByKind;
 interface ControlFieldDefinition<K extends ControlKind> {
 	readonly control: K;
 	render: (props: ControlFieldProps[K]) => JsxRenderable;
+	/** The elements of the tag that are on a page, in a shadow root too, which no query of the document reaches. */
+	readonly connected: Set<RadiantElement>;
 }
 
 /** Where the class of a tag keeps its definition, so that a second copy of this module finds it too. */
 const DEFINITION = /* @__PURE__ */ Symbol.for('@schema-engine/forms-radiant.controlField');
+
+/** Keeps `element` in `connected` from each connection to the disconnection after it, so none that left is held. */
+function trackWhileConnected(element: RadiantElement, connected: Set<RadiantElement>): void {
+	element.registerConnectedCallback(() => connected.add(element));
+	element.registerCleanupCallback(() => connected.delete(element));
+}
 
 /** What one control's field is made of: the host a tag of its own is defined with, and the field around it. */
 interface ControlKindDefinition<K extends ControlKind> {
@@ -111,7 +119,7 @@ function assertFieldTag(tag: string): void {
 function replaceRender<K extends ControlKind>(
 	tag: string,
 	defined: CustomElementConstructor,
-	spec: ControlFieldDefinition<K>,
+	spec: Pick<ControlFieldDefinition<K>, 'control' | 'render'>,
 ): void {
 	const definition: ControlFieldDefinition<K> | undefined = Object.hasOwn(defined, DEFINITION)
 		? Reflect.get(defined, DEFINITION)
@@ -125,9 +133,7 @@ function replaceRender<K extends ControlKind>(
 		);
 	}
 	definition.render = spec.render;
-	for (const element of document.querySelectorAll(tag)) {
-		if (element instanceof defined) (element as RadiantElement).requestUpdate();
-	}
+	for (const element of definition.connected) element.requestUpdate();
 }
 
 const CONTROL_KINDS: { readonly [K in ControlKind]: ControlKindDefinition<K> } = {
@@ -136,6 +142,11 @@ const CONTROL_KINDS: { readonly [K in ControlKind]: ControlKindDefinition<K> } =
 		define: (tag, definition) => {
 			@customElement(tag, controlHostOptions(SELECT_ARIA_TARGET))
 			class SelectControlField extends SelectHost {
+				constructor() {
+					super();
+					trackWhileConnected(this, definition.connected);
+				}
+
 				protected override renderControl(): JsxRenderable {
 					return definition.render({
 						name: this.name,
@@ -155,6 +166,11 @@ const CONTROL_KINDS: { readonly [K in ControlKind]: ControlKindDefinition<K> } =
 		define: (tag, definition) => {
 			@customElement(tag, controlHostOptions(COMBOBOX_ARIA_TARGET))
 			class ComboboxControlField extends ComboboxHost {
+				constructor() {
+					super();
+					trackWhileConnected(this, definition.connected);
+				}
+
 				protected override renderControl(): JsxRenderable {
 					return definition.render({
 						name: this.name,
@@ -175,6 +191,11 @@ const CONTROL_KINDS: { readonly [K in ControlKind]: ControlKindDefinition<K> } =
 		define: (tag, definition) => {
 			@customElement(tag, controlHostOptions(RADIO_GROUP_ARIA_TARGET))
 			class RadioControlField extends RadioGroupHost {
+				constructor() {
+					super();
+					trackWhileConnected(this, definition.connected);
+				}
+
 				protected override renderControl(): JsxRenderable {
 					return definition.render({
 						name: this.name,
@@ -195,6 +216,11 @@ const CONTROL_KINDS: { readonly [K in ControlKind]: ControlKindDefinition<K> } =
 		define: (tag, definition) => {
 			@customElement(tag, controlHostOptions(CHECKBOX_GROUP_ARIA_TARGET))
 			class CheckboxGroupControlField extends CheckboxGroupHost {
+				constructor() {
+					super();
+					trackWhileConnected(this, definition.connected);
+				}
+
 				protected override renderControl(): JsxRenderable {
 					return definition.render({
 						name: this.name,
@@ -213,6 +239,11 @@ const CONTROL_KINDS: { readonly [K in ControlKind]: ControlKindDefinition<K> } =
 		define: (tag, definition) => {
 			@customElement(tag, controlHostOptions(SLIDER_ARIA_TARGET))
 			class SliderControlField extends SliderHost {
+				constructor() {
+					super();
+					trackWhileConnected(this, definition.connected);
+				}
+
 				protected override renderControl(): JsxRenderable {
 					return definition.render({
 						name: this.name,
@@ -248,8 +279,8 @@ const CONTROL_KINDS: { readonly [K in ControlKind]: ControlKindDefinition<K> } =
  *
  * Calling it again with the same tag and `control` replaces `render`, so a saved file takes effect in development
  * without a reload. The elements on the page render again and keep their value; what the control alone held, such as
- * an open list, a typed query or focus, is lost where the new markup differs. An element inside a shadow root renders
- * the new markup at its next update. Two widgets given one tag and one `control` are not told apart: the last wins.
+ * an open list, a typed query or focus, is lost where the new markup differs. Two widgets given one tag and one
+ * `control` are not told apart: the last wins.
  */
 export function defineControlField<K extends ControlKind>(
 	tag: `${string}-${string}`,
@@ -262,7 +293,11 @@ export function defineControlField<K extends ControlKind>(
 		replaceRender(tag, defined, spec);
 	} else {
 		registerHostControl(tag, { mode: 'wraps' });
-		const definition: ControlFieldDefinition<K> = { control: spec.control, render: spec.render };
+		const definition: ControlFieldDefinition<K> = {
+			control: spec.control,
+			render: spec.render,
+			connected: new Set(),
+		};
 		Reflect.set(define(tag, definition), DEFINITION, definition);
 	}
 	return (config) => field(tag, config);

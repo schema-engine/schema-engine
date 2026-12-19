@@ -16,15 +16,17 @@ import { containerOf, fieldOf } from './mount-field';
 afterEach(() => document.body.replaceChildren());
 
 const engine = createAcmeEngine();
+/** Where a tag's class keeps its definition: the one way to see which elements it holds. */
+const definitionKey = Symbol.for('@schema-engine/forms-radiant.controlField');
 const startValues = { one: 2, many: [1, 3], team: 3, channel: 2, topics: [1, 2], volume: 4 };
 
-async function mount(elements: readonly Record<string, unknown>[] = acmeElements) {
+async function mount(elements: readonly Record<string, unknown>[] = acmeElements, parent: Node = document.body) {
 	const config = engine.validateForm({
 		id: 'acme',
 		steps: [{ id: 'main', title: 'Main', elements: [...elements, { $type: 'submit', label: 'Send' }] }],
 	});
 	const host = document.createElement('div');
-	document.body.append(host);
+	parent.appendChild(host);
 	const onSubmit = vi.fn();
 	createRoot(host).render(FormRenderer({ config, engine, onSubmit, defaultValues: startValues }));
 	await expect.poll(() => host.querySelector('se-field')).toBeTruthy();
@@ -137,6 +139,39 @@ describe('a control field defined again with the same control', () => {
 		await expect.poll(() => host.querySelectorAll('section.third')).toHaveLength(acmeElements.length);
 
 		await expect.poll(marks).toEqual(before);
+	});
+
+	test('re-renders the fields inside a shadow root', async () => {
+		const outer = document.createElement('div');
+		document.body.append(outer);
+		const { host } = await mount(acmeElements, outer.attachShadow({ mode: 'open' }));
+
+		redefine('shadowed');
+
+		await expect.poll(() => host.querySelectorAll('section.shadowed')).toHaveLength(acmeElements.length);
+	});
+
+	test('holds an element only while it is on the page, and re-renders it when it comes back', async () => {
+		const define = (version: string) =>
+			defineControlField('acme-moved', {
+				control: 'slider',
+				render: () => jsx('p', { class: version, children: 'markup' }),
+			});
+		define('first');
+		const held = () =>
+			[...Reflect.get(customElements.get('acme-moved')!, definitionKey).connected] as HTMLElement[];
+		const element = document.createElement('acme-moved');
+		document.body.append(element);
+		await expect.poll(() => element.querySelector('p.first')).toBeTruthy();
+		expect(held()).toEqual([element]);
+
+		element.remove();
+		expect(held()).toEqual([]);
+		define('second');
+		document.body.append(element);
+
+		expect(held()).toEqual([element]);
+		await expect.poll(() => element.querySelector('p.second')).toBeTruthy();
 	});
 
 	test('renders a field mounted afterwards with the new markup', async () => {
