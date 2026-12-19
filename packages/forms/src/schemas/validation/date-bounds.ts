@@ -23,7 +23,7 @@ function utcDate(year: number, month: number, day: number): Date {
  * @remarks Anything else, a `Date` instance included, is the `date` rule's to report.
  */
 function calendarDate(value: unknown): Date | undefined {
-	if (typeof value !== 'string' || !z.safeParse(isoDate, value).success) return undefined;
+	if (typeof value !== 'string' || !z.validate(isoDate, value)) return undefined;
 	const [year, month, day] = value.split('-').map(Number) as [number, number, number];
 	return utcDate(year, month - 1, day);
 }
