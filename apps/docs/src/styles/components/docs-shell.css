@@ -6,11 +6,3 @@
 .docs-site-header__inner {
 	max-width: var(--site-container);
 }
-
-/**
- * The header's Docs link points at the docs, so a docs page, which has the docs layout, does not show it. `:has` is
- * read live, so it also follows the browser router's page swaps. Icon links (the repository) stay.
- */
-body:has(.docs-layout) .docs-site-header__link:not(.docs-site-header__link--icon) {
-	display: none;
-}
