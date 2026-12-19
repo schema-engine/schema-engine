@@ -453,7 +453,9 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
  * {@link BoundValueSchemas}, told whose the check that asks is.
  *
  * @remarks `owner` is the submission or step change of the runtime an explicit check that records started in, which is all
- * that can give its waits up. A check the container starts on its own has none.
+ * that can give its waits up. A check the container starts on its own has none. The owner is whatever operation runs
+ * when the check starts, so a `validate` the app calls during an agent's submission ends `overtaken` if that call is
+ * aborted.
  */
 export type RuntimeBoundValueSchemas = (
 	element: object,
