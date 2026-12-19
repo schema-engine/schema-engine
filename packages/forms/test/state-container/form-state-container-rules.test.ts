@@ -63,14 +63,6 @@ const valuePaths = (value: unknown, prefix = ''): string[] =>
  */
 const brokenStores: Array<{ name: string; create: FormStateContainerFactory; caught: string[] }> = [
 	{
-		name: 'ignores the value schemas the bound options answer',
-		create: (options) => createFormStateContainer({ ...options, bound: undefined }),
-		caught: [
-			'a field is checked against the value schema the bound option answers for it, and a container without it is not',
-			'a check waits for the schema a bound option has not answered yet, and judges by it',
-		],
-	},
-	{
 		name: 'never counts a reset in the generation',
 		create: withSnapshot((snapshot) => ({ ...snapshot, generation: 0 })),
 		caught: [

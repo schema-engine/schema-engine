@@ -21,7 +21,10 @@ export const createBoundHydrationEngine = () =>
 		derivations: [boundServerShout],
 	});
 
-/** The document of the fixture: a field `word` that starts as `abc`, and a readout of its upper-cased copy. */
+/**
+ * The document of the fixture: a field `word` that starts as `abc`, a readout of its upper-cased copy, and one of the same
+ * that is hidden while `veil` holds `on`, as it does at the start.
+ */
 export const boundHydrationDocument = () => ({
 	id: 'bound-hydration',
 	derivations: [{ $type: 'shout', id: 'loud', inputs: { word: 'word' } }],
@@ -32,6 +35,13 @@ export const boundHydrationDocument = () => ({
 			elements: [
 				{ $type: 'input', id: 'word', name: 'word', label: 'Word', defaultValue: 'abc' },
 				{ $type: 'readout', id: 'sync', text: { $from: 'loud' } },
+				{ $type: 'input', id: 'veil', name: 'veil', label: 'Veil', defaultValue: 'on' },
+				{
+					$type: 'readout',
+					id: 'veiled',
+					text: { $from: 'loud' },
+					constraints: [{ $type: 'hide', field: '$.veil', operator: 'equals', value: 'on' }],
+				},
 			],
 		},
 	],

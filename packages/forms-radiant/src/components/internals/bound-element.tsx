@@ -7,7 +7,6 @@ import {
 	type FormEngineRuntime as CoreFormEngine,
 	type FormRuntime,
 } from '@schema-engine/forms';
-import { selectFieldTakesPart } from '@schema-engine/forms/state-container';
 import { resolveFormEngine } from '../../contexts/resolve-form-engine.js';
 import { applyBoundOverlay, BOUND_ELEMENT_TAG, noDerived, type BoundOverlay } from './bound-props.js';
 import {
@@ -46,9 +45,8 @@ function findElements(
  * attributes cannot (a function, a class instance, a bigint); the attributes carry only what the renderer added to it. It follows the runtime's container and the
  * runtime, since an answer that settles changes no snapshot of the container.
  *
- * Reading a result asks for it, so a host whose element does not take part (hidden, or in a row that was removed)
- * reads nothing, from its first read on, and keeps the nodes it has: the host stays in the document while it is
- * hidden, and a read there would start again the request that hiding it ended.
+ * A host reads its results whether or not its element takes part: the runtime starts nothing the form does not want
+ * (see `FormRuntime.getDerived`), so the read of a hidden host, which stays in the document, asks for nothing.
  *
  * The render of the element runs in the scopes the first render ran in, rebuilt from the container's snapshot: the
  * engine that owns the form, the values, the row ids and the participation, so the element finds its theme and
@@ -92,7 +90,6 @@ export class SeBoundElement extends ConstraintElement {
 		const { runtime } = this;
 		const engine = resolveFormEngine(this);
 		if (!runtime || !engine) return;
-		if (!selectFieldTakesPart(runtime.container.getSnapshot(), this.fieldPath)) return;
 		this.authored ??= this.findAuthored(runtime, engine);
 		if (!this.authored) return;
 		const overlay: BoundOverlay = this.overlayJson ? JSON.parse(this.overlayJson) : { set: {}, unset: [] };

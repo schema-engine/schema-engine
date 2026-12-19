@@ -223,33 +223,6 @@ test('an asynchronous answer is pending and busy while it is on its way, then re
 
 const hideWhenToggled = [{ $type: 'hide', field: '$.toggle', operator: 'equals', value: 'x' }];
 
-test('an element that is hidden lets go of its request and does not ask again while it stays hidden', async () => {
-	const { type } = renderForm([
-		{ $type: 'readout', id: 'seen', text: { $from: 'count' }, constraints: hideWhenToggled },
-	]);
-	await type('a');
-	await expect.poll(() => asked.length).toBe(1);
-	await type('x', 'toggle');
-	await expect.poll(() => asked[0]?.signal.aborted).toBe(true);
-	releases.splice(0).forEach((release) => release());
-	await new Promise((resolve) => setTimeout(resolve, 50));
-	expect(asked).toHaveLength(1);
-});
-
-test('an element that is shown again asks again', async () => {
-	const { out, type } = renderForm([
-		{ $type: 'readout', id: 'seen', text: { $from: 'count' }, constraints: hideWhenToggled },
-	]);
-	await type('a');
-	await expect.poll(() => asked.length).toBe(1);
-	await type('x', 'toggle');
-	await expect.poll(() => asked[0]?.signal.aborted).toBe(true);
-	releases.splice(0).forEach((release) => release());
-	await type('', 'toggle');
-	await expect.poll(() => asked.length).toBe(2);
-	await expect.poll(() => out('seen')?.dataset.status).toBe('pending');
-});
-
 test('an input with a bound prop keeps its label and shows the result it is bound to', async () => {
 	const { host, type } = renderForm([
 		{ $type: 'hinted', id: 'own', name: 'own', label: 'Own field', hint: { $from: 'loud', path: 'loud' } },
@@ -276,32 +249,6 @@ test('an element whose props hold a function, a class instance and a bigint is r
 	await expect.poll(() => out('rich')?.textContent).toBe('<>|1,234|12');
 	await type('abc');
 	await expect.poll(() => out('rich')?.textContent).toBe('<ABC>|1,234|12');
-});
-
-test('an element bound in the rows of an array lets go of the request once the last row that reads it is removed', async () => {
-	const { host, type } = renderForm([
-		{
-			$type: 'arrayElements',
-			id: 'rows',
-			name: 'rows',
-			label: 'Rows',
-			defaultValue: [{ amount: '1' }, { amount: '2' }],
-			elements: [
-				{ $type: 'input', id: 'amount', name: 'amount', label: 'Amount' },
-				{ $type: 'readout', id: 'inrow', text: { $from: 'count' } },
-			],
-		},
-	]);
-	await type('a');
-	await expect.poll(() => asked.length).toBe(1);
-	for (let removed = 0; removed < 2; removed += 1) {
-		host.querySelector<HTMLButtonElement>('button[aria-label="Remove item 1"]')?.click();
-		await new Promise((resolve) => setTimeout(resolve, 20));
-	}
-	await expect.poll(() => asked[0]?.signal.aborted).toBe(true);
-	releases.splice(0).forEach((release) => release());
-	await new Promise((resolve) => setTimeout(resolve, 50));
-	expect(asked).toHaveLength(1);
 });
 
 test("an element the host renders again keeps the engine that owns it, so its theme is the form's", async () => {

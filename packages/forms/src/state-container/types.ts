@@ -406,6 +406,23 @@ export interface FormStateContainer {
 	 */
 	setValues(values: Readonly<Record<string, unknown>>): readonly FormValueRefusal[];
 	/**
+	 * Writes several paths as one change.
+	 *
+	 * @remarks
+	 * Each entry writes as `setValue` does, in order, except that an array at the path of a list gives it new rows, as
+	 * `fieldArray(path).replace` does, and a later entry may name a row an earlier one made. Subscribers hear of one change.
+	 * It throws the `FormPathError` of `setValue`, and writes nothing, when an entry names a path `setValue` refuses.
+	 *
+	 * `owned` says whose a field with a bound default is once the change is in (see the snapshot's `owned`): `true`, the
+	 * user's; `false`, the form's, so it takes what its derivation answers again, at once. Left out, the write decides it,
+	 * as `setValue` does. It means nothing for any other path, so with what a path held before and the `owned` mark it had,
+	 * a later write puts both back.
+	 *
+	 * The containers of `createFormStateContainer` have it. It is optional so that a container written against an earlier
+	 * release still conforms.
+	 */
+	write?(entries: readonly { readonly path: string; readonly value: unknown; readonly owned?: boolean }[]): void;
+	/**
 	 * Says the user is in the field at `path`, so a later `blur` can tell whether the visit changed its value.
 	 *
 	 * @remarks
@@ -567,24 +584,33 @@ export interface FormStateHydration {
 }
 
 /**
- * What a container asks of the runtime that owns the derivations elements bind props to, before it checks a field of such an element.
- *
- * @returns The value schema of the field at `fieldPath`, an instance of `element`, with the keys it binds resolved now, which is a promise while a derivation it reads is still on its way, or `undefined` for an element that binds none
+ * What a container asks of the runtime that owns the derivations elements bind props to, to check a field of such an element.
  *
  * @remarks
  * A choice element whose `options` are bound to a derivation is checked against the list the derivation answered, and
  * never against one that is still arriving, so a check waits for the answer or the failure. A key is the list the result
- * holds, the last good one while it failed, and an empty list while there is none.
- *
- * The same schema comes back while no result the element reads has changed: a check that finds another one when it ends
- * was judged by a replaced list, and is overtaken. A promise that rejects with `ValidationSuperseded` gives the check up,
- * as a reset or an unmount of the runtime does, and so does a runtime not mounted for a derivation that runs over time;
- * any other rejection is a value declaration that could not run.
+ * holds, the last good one while it failed, and an empty list while there is none. The same schema comes back while no
+ * result the element reads has changed: a check that finds another one when it ends was judged by a replaced list, and
+ * is overtaken.
  */
-export type BoundValueSchemas = (
-	element: object,
-	fieldPath: string,
-) => StandardSchemaV1 | Promise<StandardSchemaV1 | undefined> | undefined;
+export interface BoundValueSchemas {
+	/**
+	 * The value schema of the field at `fieldPath`, an instance of `element`, with the keys it binds resolved as they are now.
+	 *
+	 * @returns `'pending'` while a derivation the field reads is on its way, or its list is unknown because the runtime is
+	 * not mounted, and `undefined` for an element that binds none.
+	 */
+	now(element: object, fieldPath: string): StandardSchemaV1 | 'pending' | undefined;
+	/**
+	 * The same schema once no derivation the field reads is on its way, or `undefined` for an element that binds none.
+	 *
+	 * @remarks
+	 * A promise that rejects with `ValidationSuperseded` gives the check up: when `signal` aborts, at once if it already
+	 * has, on a reset or an unmount of the runtime, and in a runtime not mounted for a derivation that runs over time.
+	 * Any other rejection is a value declaration that could not run.
+	 */
+	settled(element: object, fieldPath: string, signal?: AbortSignal): Promise<StandardSchemaV1 | undefined>;
+}
 
 /** What {@link FormStateContainerFactory} builds a container from. */
 export interface FormStateContainerOptions {
@@ -616,12 +642,6 @@ export interface FormStateContainerOptions {
 	 * form, and a path that is not a field path throws, as `setServerErrors` does.
 	 */
 	readonly serverErrors?: FormStateErrorsInput;
-	/**
-	 * The derivations the form's elements bind props to, so a field whose options come from one is checked against the list it holds.
-	 *
-	 * @remarks Without it an element reads its bound keys as `undefined`, which is what the form's submission schema does.
-	 */
-	readonly bound?: BoundValueSchemas;
 }
 
 /** What `formStateContainerConformance` builds the container under test with. */

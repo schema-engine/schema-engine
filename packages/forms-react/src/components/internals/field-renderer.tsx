@@ -1,18 +1,16 @@
 import type React from 'react';
-import { useMemo, useSyncExternalStore } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 import { useFormEngine, useFormRuntime } from '../../hooks/index.js';
 import { useContainerSelector } from '../../hooks/form-state/context.js';
 import {
 	applyFieldOverlay,
 	composeParticipationPath,
 	resolveBoundProps,
-	type FormEngineRuntime as CoreFormEngine,
-	type FormRuntime,
 	type NormalizedElementConfig,
 	isNormalizedElementConfig,
 } from '@schema-engine/forms';
 import { GRID_ITEM_CLASS, gridElement, type LayoutTheme } from '@schema-engine/layout';
-import { selectFieldState, selectFieldTakesPart } from '@schema-engine/forms/state-container';
+import { selectFieldState } from '@schema-engine/forms/state-container';
 import { FieldHostContext } from '../../contexts/field-constraint-context.js';
 import { ElementError } from './element-error.js';
 
@@ -43,7 +41,6 @@ function itemClassName(layout: LayoutTheme, config: NormalizedElementConfig): st
 
 interface BoundElementProps {
 	config: NormalizedElementConfig;
-	fieldPath: string;
 	disabled: boolean;
 	overlay: { name?: string; id?: string; instanceId?: string };
 	Component: React.ComponentType<Record<string, unknown>>;
@@ -52,20 +49,19 @@ interface BoundElementProps {
 const noResults = (): undefined => undefined;
 
 /**
- * The external store of the props of one bound element: resolved again on a read while the element takes part, else the props it had.
+ * Renders an element that binds a prop or its default to a derivation, and renders again when a result it reads changes.
  *
- * @remarks An element that does not take part at its first read has no props to keep, so it gets those of no results, which ask for nothing.
+ * @remarks
+ * A change of the form's values re-reads the results, and so does an answer that settles, which changes no snapshot of
+ * the container, so it follows both. The props are resolved from the normalized element, before the overlay adds its
+ * name and id, so `resolveBoundProps` hands back the same object while no result it reads has changed. A read asks for
+ * nothing the form does not want, so one made while the element is on its way out starts no request.
  */
-export function createBoundStore(
-	engine: CoreFormEngine,
-	runtime: FormRuntime,
-	config: NormalizedElementConfig,
-	fieldPath: string,
-) {
-	const read = runtime.getDerived ?? noResults;
-	let held: ReturnType<typeof resolveBoundProps> | undefined;
-	return {
-		subscribe: (listener: () => void) => {
+function BoundElement({ config, disabled, overlay, Component }: BoundElementProps) {
+	const { engine } = useFormEngine();
+	const runtime = useFormRuntime();
+	const subscribe = useCallback(
+		(listener: () => void) => {
 			const stopContainer = runtime.container.subscribe(listener);
 			const stopRuntime = runtime.subscribe(listener);
 			return () => {
@@ -73,36 +69,10 @@ export function createBoundStore(
 				stopRuntime();
 			};
 		},
-		getSnapshot: () => {
-			if (selectFieldTakesPart(runtime.container.getSnapshot(), fieldPath)) {
-				held = resolveBoundProps(engine, config, read);
-			}
-			held ??= resolveBoundProps(engine, config, noResults);
-			return held;
-		},
-	};
-}
-
-/**
- * Renders an element that binds a prop or its default to a derivation, and renders again when a result it reads changes.
- *
- * @remarks
- * A change of the form's values re-reads the results, and so does an answer that settles, which changes no snapshot of
- * the container, so it follows both. The props are resolved from the normalized element, before the overlay adds its
- * name and id, so `resolveBoundProps` hands back the same object while no result it reads has changed.
- *
- * Reading a result asks for it, so an element that no longer takes part (hidden, or in a row that was removed) reads
- * nothing and keeps the props it had: React reads a snapshot as the container changes, before it has unmounted the
- * element, and that read would otherwise start again the request that its leaving ended.
- */
-function BoundElement({ config, fieldPath, disabled, overlay, Component }: BoundElementProps) {
-	const { engine } = useFormEngine();
-	const runtime = useFormRuntime();
-	const store = useMemo(
-		() => createBoundStore(engine, runtime, config, fieldPath),
-		[engine, runtime, config, fieldPath],
+		[runtime],
 	);
-	const props = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
+	const getSnapshot = () => resolveBoundProps(engine, config, runtime.getDerived ?? noResults);
+	const props = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 	return <Component {...applyFieldOverlay({ ...props, disabled }, overlay)} />;
 }
 
@@ -163,13 +133,7 @@ export function FormElement({ config, name, scopePath, id, instanceId, className
 			{enhancedConfig ? (
 				<Component {...enhancedConfig} />
 			) : (
-				<BoundElement
-					config={config}
-					fieldPath={fieldPath}
-					disabled={disabled}
-					overlay={overlay}
-					Component={Component}
-				/>
+				<BoundElement config={config} disabled={disabled} overlay={overlay} Component={Component} />
 			)}
 		</FieldHostContext.Provider>
 	);

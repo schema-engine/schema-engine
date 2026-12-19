@@ -275,3 +275,21 @@ describe('the client that hydrates a server render', () => {
 		expect(kept.getValue('years')).toBe(3);
 	});
 });
+
+test('a write that gives a field back to the form lets it follow at once', () => {
+	const form = startBound({ elements: [age, prefilled()], defaults: { age: 40 } });
+	form.set('years', 7);
+
+	form.runtime.container.write([{ path: 'years', value: 7, owned: false }]);
+
+	expect([form.value('years'), form.runtime.container.getSnapshot().owned]).toEqual([25, undefined]);
+});
+
+test('a write keeps for the user a field it says is theirs, though it holds its default', () => {
+	const form = startBound({ elements: [age, prefilled()], defaults: { age: 40 } });
+
+	form.runtime.container.write([{ path: 'years', value: 25, owned: true }]);
+	form.set('age', 45);
+
+	expect([form.value('years'), form.runtime.container.getSnapshot().owned]).toEqual([25, ['years']]);
+});

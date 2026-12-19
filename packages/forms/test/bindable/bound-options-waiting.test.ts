@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import * as z from 'zod/mini';
 import { createFormEngine } from '@/engine/create-form-engine';
 import { createFormRuntime } from '@/runtime';
-import { createFormStateContainer, createRuntimeContainer } from '@/state-container/create-form-state-container';
+import { createRuntimeContainer } from '@/state-container/create-form-state-container';
 import { BaseFieldSchema } from '@/schemas/base-field';
 import { FormValidationFailure } from '@/engine/value-validation';
 import { defineInput } from '@/types';
@@ -128,6 +128,28 @@ describe('a check that waits for a list', () => {
 		container.setValue('note', 'x');
 		await flush();
 		expect(seen.outcome).toBe('passed');
+	});
+
+	test('waits for the list asked anew when the field is hidden and shown before the check resumes', async () => {
+		const { runtime, container, calls } = start({
+			defaults: { animal: 'dog', breed: 'siamese' },
+			elements: [
+				breed({ constraints: [{ $type: 'hide', field: 'note', operator: 'equals', value: 'x' }] }),
+				{ $type: 'input', name: 'note', label: 'Note' },
+			],
+		});
+		runtime.getDerived('breeds');
+		const checked = container.checkValidity(['breed']);
+		await flush();
+
+		container.setValue('note', 'x');
+		container.setValue('note', '');
+		runtime.getDerived('breeds');
+		calls[0]!.reject(new DOMException('aborted', 'AbortError'));
+		await flush();
+		calls[1]!.resolve();
+
+		await expect(checked).resolves.toBe(false);
 	});
 
 	test('is overtaken when the runtime unmounts, and records nothing against the value', async () => {
@@ -270,12 +292,13 @@ describe('a list that changes while a check runs', () => {
 		let first: z.ZodMiniType = z.literal('a');
 		let second: z.ZodMiniType | undefined;
 		const answered = Promise.withResolvers<z.ZodMiniType>();
-		const { container, internals } = createRuntimeContainer({
-			config,
-			registry: engine.validations,
-			defaults: { first: 'a', second: 'b' },
-			bound: (_, path) => (path === 'first' ? first : (second ?? answered.promise)),
-		});
+		const { container, internals } = createRuntimeContainer(
+			{ config, registry: engine.validations, defaults: { first: 'a', second: 'b' } },
+			{
+				now: (_, path) => (path === 'first' ? first : (second ?? 'pending')),
+				settled: async (_, path) => (path === 'first' ? first : (second ?? answered.promise)),
+			},
+		);
 		const checked = internals.recheck(['first', 'second']);
 		await flush();
 		first = z.literal('z');
@@ -284,6 +307,25 @@ describe('a list that changes while a check runs', () => {
 		await checked;
 		await flush();
 		expect(container.getSnapshot().errors.first?.all.map(({ type }) => type)).toEqual(['valueMismatch']);
+	});
+
+	test('checks a field against the value schema answered for it, and nothing for a field with none', async () => {
+		const engine = createFormEngine({ elements: choiceElements });
+		const text = (name: string) => ({ $type: 'input', id: name, name, label: name });
+		const config = engine.validateForm({
+			id: 'answered-schema',
+			steps: [{ id: 'one', title: 'One', elements: [text('name'), text('nickname')] }],
+		});
+		const only = (path: string) => (path === 'name' ? z.literal('Ada') : undefined);
+		const { container } = createRuntimeContainer(
+			{ config, registry: engine.validations, defaults: { name: 'Grace', nickname: 'g' } },
+			{ now: (_, path) => only(path), settled: async (_, path) => only(path) },
+		);
+
+		await expect(container.checkValidity(['name'])).resolves.toBe(false);
+		await expect(container.checkValidity(['nickname'])).resolves.toBe(true);
+		container.setValue('name', 'Ada');
+		await expect(container.checkValidity(['name'])).resolves.toBe(true);
 	});
 
 	test('settles a submission though the declaration of a checked field throws on the list that replaced its own', async () => {
@@ -298,16 +340,21 @@ describe('a list that changes while a check runs', () => {
 		let replaced = false;
 		let second: z.ZodMiniType | undefined;
 		const first = z.literal('a');
-		const container = createFormStateContainer({
-			config,
-			registry: engine.validations,
-			defaults: { first: 'a', second: 'b' },
-			bound: (_, path) => {
-				if (path === 'second') return second ?? answered.promise;
-				if (replaced) throw new Error('secret-detail');
-				return first;
+		const { container } = createRuntimeContainer(
+			{ config, registry: engine.validations, defaults: { first: 'a', second: 'b' } },
+			{
+				now: (_, path) => {
+					if (path === 'second') return second ?? 'pending';
+					if (replaced) throw new Error('secret-detail');
+					return first;
+				},
+				settled: async (_, path) => {
+					if (path === 'second') return second ?? answered.promise;
+					if (replaced) throw new Error('secret-detail');
+					return first;
+				},
 			},
-		});
+		);
 		const submitting = expect(container.submit()).rejects.toBeInstanceOf(FormValidationFailure);
 		await flush();
 		replaced = true;

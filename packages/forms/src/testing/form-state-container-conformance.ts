@@ -96,12 +96,11 @@ export interface ContainerSetup {
 	readonly defaults?: Record<string, unknown>;
 	readonly snapshot?: FormStateHydration;
 	readonly serverErrors?: FormStateErrorsInput;
-	readonly bound?: FormStateContainerOptions['bound'];
 }
 
 /** The options of a container over `elements`, with the config a normalized form would give it. */
 export function containerOptions(setup: ContainerSetup): FormStateContainerOptions {
-	const { registry, elements, defaults, snapshot, serverErrors, payload, bound } = setup;
+	const { registry, elements, defaults, snapshot, serverErrors, payload } = setup;
 	return {
 		config: {
 			steps: [{ elements }],
@@ -113,7 +112,6 @@ export function containerOptions(setup: ContainerSetup): FormStateContainerOptio
 		...(defaults === undefined ? {} : { defaults }),
 		...(snapshot === undefined ? {} : { snapshot }),
 		...(serverErrors === undefined ? {} : { serverErrors }),
-		...(bound === undefined ? {} : { bound }),
 	};
 }
 
@@ -431,6 +429,30 @@ const cases: FormStateContainerCase[] = [
 			assertSame(store.getServerSnapshot(), server);
 			assertSame(server.values.name, 'Ada');
 			assertSame(store.getSnapshot().values.name, 'Grace');
+		},
+	},
+	{
+		rule: 'paths of writes',
+		name: 'applies a write of several paths as one change',
+		async run(createStore) {
+			const defaults = { name: 'Ada', contacts: [{ email: 'a@example.com' }] };
+			const store = createStore(fixture({ defaults }).options);
+			if (!store.write) return;
+			const rowsBefore = store.getSnapshot().rowIds.contacts;
+			let notified = 0;
+			store.subscribe(() => {
+				notified += 1;
+			});
+
+			store.write([
+				{ path: 'name', value: 'Grace' },
+				{ path: 'contacts', value: [{ email: 'b@example.com' }] },
+			]);
+
+			assertSame(notified, 1);
+			assertSame(store.getValue('name'), 'Grace');
+			assertEqual(store.getValue('contacts'), [{ email: 'b@example.com' }]);
+			assertSame(store.getSnapshot().rowIds.contacts?.[0] === rowsBefore?.[0], false);
 		},
 	},
 	{
@@ -1900,49 +1922,6 @@ const cases: FormStateContainerCase[] = [
 			} finally {
 				restoreFetch();
 			}
-		},
-	},
-	{
-		rule: 'value schemas of bound props',
-		name: 'a field is checked against the value schema the bound option answers for it, and a container without it is not',
-		async run(createStore) {
-			const only = z.literal('Ada');
-			const bound = (_element: object, path: string) => (path === 'name' ? only : undefined);
-			const store = createStore(fixture({ bound }).options);
-			store.setValue('name', 'Grace');
-			store.setValue('nickname', 'g');
-			assertSame(await store.checkValidity(['name']), false);
-			assertSame(await store.checkValidity(['nickname']), true);
-			store.setValue('name', 'Ada');
-			assertSame(await store.checkValidity(['name']), true);
-			const plain = createStore(fixture().options);
-			plain.setValue('name', 'Grace');
-			assertSame(await plain.checkValidity(['name']), true);
-		},
-	},
-	{
-		rule: 'value schemas of bound props',
-		name: 'a check waits for the schema a bound option has not answered yet, and judges by it',
-		async run(createStore) {
-			let answer: (schema: typeof only) => void = () => undefined;
-			const only = z.literal('Ada');
-			const bound = (_element: object, path: string) =>
-				path === 'name'
-					? new Promise<typeof only>((resolve) => {
-							answer = resolve;
-						})
-					: undefined;
-			const store = createStore(fixture({ bound }).options);
-			store.setValue('name', 'Grace');
-			const check = store.checkValidity(['name']);
-			let settled = false;
-			void check.then(() => {
-				settled = true;
-			});
-			await new Promise((resolve) => setTimeout(resolve, 0));
-			assertSame(settled, false);
-			answer(only);
-			assertSame(await check, false);
 		},
 	},
 	{
