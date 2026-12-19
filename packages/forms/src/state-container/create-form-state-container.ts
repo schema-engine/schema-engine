@@ -20,6 +20,7 @@ import {
 	type DependencyIndex,
 } from '../schemas/validation/dependencies.js';
 import { dirtyTree } from './dirty.js';
+import { registerOwnership, type Restore } from './ownership.js';
 import { readHydration } from './hydration.js';
 import type { FieldArrayCommands } from './field-array.js';
 import {
@@ -150,6 +151,8 @@ interface State {
 	readonly exclusionVersion: number;
 	/** Resets so far. */
 	readonly generation: number;
+	/** The paths of the fields a write from outside has taken over from their bound defaults. */
+	readonly owned: readonly string[] | undefined;
 }
 
 /** A row while an operation rebuilds an array: where it was, and what it is now. */
@@ -389,11 +392,43 @@ function withFact(
 	return fact === known ? tree : setSelfAt(tree, path, fact, arrayIn(values));
 }
 
-const rechecks = new WeakMap<FormStateContainer, (paths: readonly string[]) => Promise<unknown>>();
+/** What keeps the bound defaults of a form, which the derivations of its runtime give a container with {@link ContainerInternals.bind}. */
+export interface ContainerDefaultHooks {
+	/** Called after each commit that changed the values, the defaults or what takes part. */
+	follow(): void;
+	/** Called by a reset, before it commits, with the values it was given. */
+	reset(values: Readonly<Record<string, unknown>> | undefined): void;
+	/** What an explicit check of `names` waits for before it reads the values, or `undefined` to read them at once. */
+	settle(
+		names: readonly string[] | undefined,
+		exact: boolean,
+		owner: object | undefined,
+	): Promise<unknown> | undefined;
+	/** The fields taken over once a write from outside the form, told before it is committed, is in. */
+	written(previousValues: NullMap, values: NullMap): readonly string[] | undefined;
+	/** See `holdOwnership`. */
+	hold(): Restore;
+}
 
-/** Checks `paths` of a container {@link createFormStateContainer} made again, which its runtime asks when their bound options change. */
-export const recheckFields = (container: FormStateContainer, paths: readonly string[]): Promise<unknown> =>
-	rechecks.get(container)!(paths);
+/** What the runtime reads and writes of a container it made with {@link createRuntimeContainer}, besides its public commands. */
+export interface ContainerInternals {
+	/** Checks `paths` again, which the runtime asks when their bound options change. */
+	recheck(paths: readonly string[]): Promise<unknown>;
+	/** Runs `hooks`, at once and as long as the container lives, and takes what they write as the server snapshot. */
+	bind(hooks: ContainerDefaultHooks): void;
+	state(): {
+		readonly values: NullMap;
+		readonly defaults: NullMap;
+		readonly dirty: Tree<true>;
+		readonly owned: readonly string[] | undefined;
+	};
+	/** Writes a value and replaces the defaults in one commit, with no validation; `undefined` when the value was already there. */
+	write(path: string, value: unknown, defaults: NullMap): NullMap | undefined;
+	/** What follows a write of the form's own: the open visit starts over, and what was checked is checked again. */
+	moved(path: string, previousValues: NullMap): void;
+	commit(change: { readonly defaults?: NullMap; readonly owned?: readonly string[] | undefined }): void;
+	batch<T>(work: () => T): T;
+}
 
 /**
  * Creates the engine's reference {@link FormStateContainer}: framework-free, with the engine's validation.
@@ -411,6 +446,34 @@ export const recheckFields = (container: FormStateContainer, paths: readonly str
  * row id, not by index, and is applied only while the scope it covered is current.
  */
 export function createFormStateContainer(options: FormStateContainerOptions): FormStateContainer {
+	return createRuntimeContainer(options).container;
+}
+
+/**
+ * {@link BoundValueSchemas}, told whose the check that asks is.
+ *
+ * @remarks `owner` is the submission or step change of the runtime an explicit check that records started in, which is all
+ * that can give its waits up. A check the container starts on its own has none. The owner is whatever operation runs
+ * when the check starts, so a `validate` the app calls during an agent's submission ends `overtaken` if that call is
+ * aborted.
+ */
+export type RuntimeBoundValueSchemas = (
+	element: object,
+	fieldPath: string,
+	owner?: object,
+) => ReturnType<BoundValueSchemas>;
+
+/** {@link createFormStateContainer}, with what the runtime that makes the container reads and writes of it. */
+export function createRuntimeContainer(
+	options: FormStateContainerOptions & {
+		readonly bound?: RuntimeBoundValueSchemas;
+		/** The submission or step change the runtime has in progress. */
+		readonly operation?: () => object | undefined;
+	},
+): {
+	readonly container: FormStateContainer;
+	readonly internals: ContainerInternals;
+} {
 	const { config, registry } = options;
 	const { validationMode, reValidateMode } = config;
 	const elements = config.steps.flatMap((step) => step.elements);
@@ -486,6 +549,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		excluded: initialParticipation.excluded,
 		exclusionVersion: 0,
 		generation: 0,
+		owned: hydrated?.owned,
 	};
 
 	const declaredFor = new WeakMap<NullMap, ReadonlySet<string>>();
@@ -604,6 +668,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 			isValid: Object.keys(derived.errors).length === 0,
 			generation: current.generation,
 			participation: publicParticipation(current.participation),
+			...(current.owned && { owned: current.owned }),
 		});
 	}
 
@@ -612,6 +677,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 
 	let batchDepth = 0;
 	let notifyAfterBatch = false;
+	let defaultHooks: ContainerDefaultHooks | undefined;
 
 	function notify(): void {
 		dispatch(() => {
@@ -655,8 +721,29 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		);
 	}
 
-	/** Applies one update atomically and notifies, only when something observable changed. */
+	/**
+	 * Applies one update atomically and notifies, only when something observable changed.
+	 *
+	 * @remarks With bound defaults, what an update makes of them is part of the same notification.
+	 */
 	function commit(change: Partial<State>): void {
+		const hooks = defaultHooks;
+		if (!hooks) return apply(change);
+		batch(() => {
+			const { values, defaults, participation, generation } = state;
+			apply(change);
+			if (
+				state.values !== values ||
+				state.defaults !== defaults ||
+				state.participation !== participation ||
+				state.generation !== generation
+			) {
+				hooks.follow();
+			}
+		});
+	}
+
+	function apply(change: Partial<State>): void {
 		const previous = state;
 		let next: State = { ...previous, ...change };
 		let reeligible: string[] = [];
@@ -690,9 +777,11 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		}
 		state = next;
 		const nextSnapshot = toSnapshot(next);
-		const changed = (Object.keys(nextSnapshot) as Array<keyof FormStateSnapshot>).some(
-			(key) => nextSnapshot[key] !== snapshot[key],
-		);
+		const changed =
+			nextSnapshot.owned !== snapshot.owned ||
+			(Object.keys(nextSnapshot) as Array<keyof FormStateSnapshot>).some(
+				(key) => nextSnapshot[key] !== snapshot[key],
+			);
 		if (changed) {
 			snapshot = nextSnapshot;
 			if (batchDepth > 0) notifyAfterBatch = true;
@@ -722,10 +811,14 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		readonly exact?: boolean;
 		/** Run once more over the same rows when the result was overtaken; a second overtaking is `'overtaken'`. */
 		readonly retry?: boolean;
+		/** Set for the second run of a check, which is whose the first was. */
+		readonly owner?: object | undefined;
 		/** Reject, rather than only record, when a rule could not run. */
 		readonly reject?: boolean;
 		/** The submission this check validates: it keeps the values of the run that decided it, passed or invalid, so a strict submission refuses the keys of the values it validated. */
 		readonly submission?: SubmissionRecord;
+		/** Waits for the derivations that write a checked field before it reads the values. */
+		readonly settle?: boolean;
 	}
 
 	/** Runs a check nobody awaits: an automatic one, which logs a rule that could not run and never rejects for it. */
@@ -752,9 +845,24 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 	 * explicit check runs once more over the same rows, wherever they are by then, and is `'overtaken'` when
 	 * that one is overtaken too or a row it was asked about is gone. A silent check is never overtaken: it
 	 * answers for the state it started from.
+	 *
+	 * A check that waits for derived defaults waits until no derivation it needs is running, since what it waited for may
+	 * have been asked again by the time it resumes, and is `'overtaken'` when a reset or a cancellation came meanwhile.
 	 */
 	async function runValidation(names: readonly string[] | undefined, mode: ValidationMode): Promise<Outcome> {
 		if (names?.length === 0) return 'passed';
+		const owner = 'owner' in mode ? mode.owner : mode.settle && mode.record ? options.operation?.() : undefined;
+		if (mode.settle) {
+			const { generation } = state;
+			const waiting = () => defaultHooks?.settle(names, mode.exact === true, owner);
+			for (let settling = waiting(); settling; settling = waiting()) {
+				const settled = await settling.then(
+					() => true,
+					() => false,
+				);
+				if (!settled || state.generation !== generation) return 'overtaken';
+			}
+		}
 		const start = {
 			values: state.values,
 			ids: state.ids,
@@ -769,12 +877,19 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		const startIndex = mode.record ? dependencyIndex() : undefined;
 		const used = new Map<string, { readonly element: object; readonly schema: unknown }>();
 		const { bound } = options;
+		/** Whether a wait for a bound prop was given up, which checking again would only start over. */
+		let givenUp = false;
 		const judged: BoundValueSchemas | undefined =
 			bound &&
 			(async (element, path) => {
-				const schema = await bound(element, path);
-				if (schema) used.set(path, { element, schema });
-				return schema;
+				try {
+					const schema = await bound(element, path, owner);
+					if (schema) used.set(path, { element, schema });
+					return schema;
+				} catch (error) {
+					givenUp = true;
+					throw error;
+				}
 			});
 		const startValues = toPlain(start.values) as Record<string, unknown>;
 		const plan = planFormValidation({
@@ -946,12 +1061,12 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 			decided.some(
 				({ path, current }) => (current === undefined || !excludedNow(current)) && stale(path, current),
 			);
-		if (mode.retry && overtaken) {
+		if (mode.retry && overtaken && !givenUp) {
 			return batch(() => {
 				const again = names?.map((name) => now(name));
 				finish();
 				if (again?.some((name) => name === undefined)) return Promise.resolve('overtaken');
-				return runValidation(again as string[] | undefined, { ...mode, retry: false });
+				return runValidation(again as string[] | undefined, { ...mode, retry: false, owner });
 			});
 		}
 
@@ -1138,9 +1253,9 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 	/**
 	 * Replaces the branch at a path already checked, `''` being the whole tree, and returns the values it replaced.
 	 *
-	 * @remarks Returns `undefined`, and commits nothing, when the branch already holds the value. A write that removes the row of the open visit, or of a queued command, ends it with no commit, as a row operation does.
+	 * @remarks Returns `undefined`, and commits nothing, when the branch already holds the value. A write that removes the row of the open visit, or of a queued command, ends it with no commit, as a row operation does. A write with no `defaults` is one from outside the form.
 	 */
-	function write(path: string, value: unknown): NullMap | undefined {
+	function write(path: string, value: unknown, defaults?: NullMap): NullMap | undefined {
 		const previousValues = state.values;
 		const branch = reconcile(readAt(previousValues, path), toInternal(value));
 		const values = setIn(previousValues, path, branch);
@@ -1148,6 +1263,8 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		const root = path.split('.')[0];
 		commit({
 			values,
+			...(defaults && { defaults }),
+			...(!defaults && defaultHooks && { owned: defaultHooks.written(previousValues, values) }),
 			ids: replaceIdsAt(state.ids, root, syncIds(idsAt(state.ids, root), readAt(values, root), mintId)),
 			server: dropHostErrors(path, true),
 			validation: conformAt(state.validation, path, branch),
@@ -1367,6 +1484,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		);
 		batch(() => {
 			commit({
+				...(defaultHooks && { owned: defaultHooks.written(previousValues, values) }),
 				values,
 				ids: replaceIdsAt(placed, root, syncIds(idsAt(placed, root), readAt(values, root), mintId)),
 				server: reorderAt(dropHostErrors(path, false), path, order),
@@ -1559,6 +1677,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 				retry: values === undefined,
 				reject: true,
 				submission: record,
+				settle: true,
 			});
 		});
 		if (latestSubmission !== record || outcome === 'overtaken') return { outcome: 'overtaken' };
@@ -1609,6 +1728,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 			const defaults = values ? toInternalRecord(values) : state.defaults;
 			tracker.reset();
 			latestSubmission = undefined;
+			defaultHooks?.reset(values);
 			batch(() => {
 				commit({
 					values: defaults,
@@ -1623,19 +1743,46 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 					validating: undefined,
 					ids: syncIds(undefined, defaults, mintId),
 					generation: state.generation + 1,
+					owned: undefined,
 				});
 				dropMissingRows();
 				rebaseVisit();
 			});
 		},
 		validate: async (paths) => ({
-			outcome: await runValidation(paths, { record: true, markFailed: true, retry: true, reject: true }),
+			outcome: await runValidation(paths, {
+				record: true,
+				markFailed: true,
+				retry: true,
+				reject: true,
+				settle: true,
+			}),
 		}),
 		checkValidity: async (paths) =>
-			(await runValidation(paths, { record: false, markFailed: false, reject: true })) === 'passed',
+			(await runValidation(paths, { record: false, markFailed: false, reject: true, settle: true })) === 'passed',
 		submit,
 		fieldArray,
 	};
-	rechecks.set(container, recheck);
-	return container;
+	registerOwnership(container, () => defaultHooks?.hold());
+	const internals: ContainerInternals = {
+		recheck,
+		bind(hooks) {
+			defaultHooks = hooks;
+			hooks.follow();
+			serverSnapshot = snapshot;
+		},
+		state: () => state,
+		write,
+		moved(path, previousValues) {
+			if (visit && isWithin(visit.path, path)) rebaseVisit();
+			const names = dependentsOfChange(previousValues);
+			if (hasMarkAround(state.validated, path) || hasMarkAround(state.validating, path) || isFailed(path)) {
+				names.push(path);
+			}
+			if (names.length > 0) validateQuietly(names, { record: true, markFailed: false });
+		},
+		commit,
+		batch,
+	};
+	return { container, internals };
 }

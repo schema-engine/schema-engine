@@ -80,6 +80,51 @@ describe.each([
 	});
 });
 
+/** The control a label names, which a number field's own `name` does not reach in both renderers. */
+const input = (host: HTMLElement, label: string) =>
+	[...host.querySelectorAll('label')].find((each) => each.textContent?.startsWith(label))!
+		.control as HTMLInputElement;
+/** What a field shows, without the grouping a number field may add. */
+const digits = (host: HTMLElement, label: string) => input(host, label).value.replace(/\D/g, '');
+const changed = (host: HTMLElement) => host.querySelector('[data-testid="changed"]')?.textContent;
+
+async function replace(host: HTMLElement, name: string, text: string): Promise<void> {
+	await userEvent.tripleClick(input(host, name));
+	await userEvent.keyboard(text);
+	await userEvent.tab();
+}
+
+describe.each([
+	['React', react],
+	['Radiant', radiant],
+])('the fields a derivation fills in, in the %s example', (_renderer, driver) => {
+	test('follow it until the visitor edits them, and again after starting over', async () => {
+		const host = await driver.mount();
+		const expectFields = async (years: string, insured: string, edited: string) => {
+			await expect
+				.poll(() => [digits(host, 'Years to work'), digits(host, 'Insured sum')])
+				.toEqual([years, insured]);
+			await expect.poll(() => changed(host)).toBe(`You changed: ${edited}`);
+		};
+		expect(input(host, 'Insured sum').readOnly).toBe(true);
+
+		await replace(host, 'Your age', '45');
+		await replace(host, 'Yearly salary', '40000');
+		await expectFields('20', '400000', 'age, salary');
+
+		await replace(host, 'Years to work', '10');
+		await replace(host, 'Your age', '50');
+		await expectFields('10', '200000', 'age, years, salary');
+
+		await userEvent.click([...host.querySelectorAll('button')].find((b) => b.textContent === 'Start over')!);
+		await expectFields('', '', 'nothing');
+
+		await replace(host, 'Your age', '50');
+		await replace(host, 'Yearly salary', '40000');
+		await expectFields('15', '300000', 'age, salary');
+	});
+});
+
 const chart = (host: HTMLElement) => host.querySelector<HTMLElement>('figure[aria-label="Capital by year"]');
 const figures = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>('p[data-status]')];
 
@@ -97,20 +142,19 @@ describe.each([
 		const host = await driver.mount();
 		await expect.poll(() => chart(host)?.dataset.status).toBe('idle');
 		expect(chart(host)?.textContent).toContain('The projection appears');
-		expect(figures(host).map((figure) => figure.dataset.status)).toEqual(['idle', 'idle']);
+		expect(figures(host).map((figure) => figure.dataset.status)).toEqual(['idle']);
 
 		await userEvent.type(host.querySelector('input[name="age"]')!, '45');
 		await userEvent.type(host.querySelector('input[name="salary"]')!, '40000');
 
-		await expect.poll(() => figures(host)[0]?.textContent).toContain('400000');
 		await expect.poll(() => chart(host)?.dataset.status).toBe('pending');
 		expect(chart(host)?.getAttribute('aria-busy')).toBe('true');
-		expect(figures(host)[1]?.querySelector('output')?.getAttribute('aria-busy')).toBe('true');
+		expect(figures(host)[0]?.querySelector('output')?.getAttribute('aria-busy')).toBe('true');
 
 		await expect.poll(() => chart(host)?.dataset.status, { timeout: 5000 }).toBe('ready');
 		expect(chart(host)?.hasAttribute('aria-busy')).toBe(false);
 		expect(chart(host)?.querySelectorAll('li')).toHaveLength(5);
-		expect(figures(host)[1]?.textContent).toContain('1667');
+		expect(figures(host)[0]?.textContent).toContain('1667');
 	});
 
 	test('are error when the server fails, and recover when the inputs change', async () => {
@@ -119,7 +163,7 @@ describe.each([
 		await userEvent.type(host.querySelector('input[name="age"]')!, '45');
 		await userEvent.type(host.querySelector('input[name="salary"]')!, '40000');
 		await expect.poll(() => chart(host)?.dataset.status, { timeout: 5000 }).toBe('error');
-		expect(figures(host)[1]?.dataset.status).toBe('error');
+		expect(figures(host)[0]?.dataset.status).toBe('error');
 
 		projectionServer.outcome = 'ok';
 		await userEvent.type(host.querySelector('input[name="salary"]')!, '0');

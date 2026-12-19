@@ -30,46 +30,60 @@ import { FormInstanceElement } from './form-instance.script.js';
 
 export { FormInstanceElement };
 
-/**
- * The snapshot the instance's first form starts from: on the server, that of a container built for the render, with its server snapshot; on the client, the application's `snapshot` as it is.
- *
- * @remarks
- * A container is built only on the server (`isServer`, since Radiant's light-DOM shim defines `document` there): a client render builds its container in `se-form-instance` and
- * reads the serialized payload once, so it makes none here. The server builds one container per render, from `snapshot` when there is one, and
- * takes its row ids for the arrays and its snapshot for the payload.
- */
-function serverStateOf(
-	config: NormalizedFormConfig,
-	engine: CoreFormEngine,
-	defaults: Record<string, unknown>,
-	snapshot: FormStateHydration | undefined,
-	serverErrors: FormStateErrorsInput | undefined,
-): { hydration: FormStateHydration | undefined; server?: FormStateSnapshot } {
-	if (!isServer) return { hydration: snapshot };
-	const server = createFormStateContainer({
-		config,
-		registry: engine.validations,
-		defaults,
-		snapshot,
-		serverErrors,
-	}).getServerSnapshot();
-	return { hydration: toHydration(server), server };
+/** What a render of an instance starts from. */
+interface RenderState {
+	/** The snapshot the instance's first form starts from: on the client, the application's `snapshot` as it is. */
+	readonly hydration: FormStateHydration | undefined;
+	/** The server's snapshot of the form. */
+	readonly server?: FormStateSnapshot;
+	/** The reader of the derivations' held results for a server render, for a form that lists derivations. */
+	readonly derived?: (id: string) => DerivedResult | undefined;
 }
 
 /**
- * The reader of the derivations' held results for a server render: a runtime built from the render's start values and never mounted.
+ * The state a render starts from: on the server, that of a container built for the render, with its server snapshot; on
+ * the client, the application's `snapshot` as it is.
  *
- * @remarks Only a form that lists derivations builds one. The runtime answers as the React renderer's first render reads: a synchronous derivation is ready over the start values, an asynchronous one is `idle` with reason `unmounted`, and nothing is requested.
+ * @remarks
+ * A container is built only on the server (`isServer`, since Radiant's light-DOM shim defines `document` there): a client
+ * render builds its container in `se-form-instance` and reads the serialized payload once, so it makes none here. The
+ * server builds one container per render, from `snapshot` when there is one, and takes its row ids for the arrays and its
+ * snapshot for the payload.
+ *
+ * A form that lists derivations builds a runtime, never mounted, and takes its container: its snapshot holds the values a
+ * bound default gives, and the runtime answers as the React renderer's first render reads, where a synchronous derivation
+ * is ready over the start values, an asynchronous one is `idle` with reason `unmounted`, and nothing is requested.
  */
-function serverDerivedReader(
+function renderStateOf(
 	config: NormalizedFormConfig,
 	engine: CoreFormEngine,
-	defaults: Record<string, unknown>,
+	defaultValues: Record<string, unknown> | undefined,
+	startValues: Record<string, unknown>,
 	snapshot: FormStateHydration | undefined,
-): ((id: string) => DerivedResult | undefined) | undefined {
-	if (!isServer || !config.derivations?.length) return undefined;
-	const runtime = createFormRuntime({ engine, config, defaults, snapshot, host: { focus: () => undefined } });
-	return runtime.getDerived;
+	serverErrors: FormStateErrorsInput | undefined,
+): RenderState {
+	if (!isServer) return { hydration: snapshot };
+	const runtime = config.derivations?.length
+		? createFormRuntime({
+				engine,
+				config,
+				defaults: defaultValues,
+				snapshot,
+				serverErrors,
+				host: { focus: () => undefined },
+			})
+		: undefined;
+	const container =
+		runtime?.container ??
+		createFormStateContainer({
+			config,
+			registry: engine.validations,
+			defaults: startValues,
+			snapshot,
+			serverErrors,
+		});
+	const server = container.getServerSnapshot();
+	return { hydration: toHydration(server), server, derived: runtime?.getDerived };
 }
 
 /**
@@ -143,9 +157,15 @@ export function FormInstance<TValues extends FormValues = FormValues>({
 	children?: JsxRenderable;
 }): JsxRenderable {
 	const initialValues = collectStartValues(engine, config, defaultValues);
-	const { hydration, server } = serverStateOf(config, engine, initialValues, snapshot, serverErrors);
+	const { hydration, server, derived } = renderStateOf(
+		config,
+		engine,
+		defaultValues as Record<string, unknown> | undefined,
+		initialValues,
+		snapshot,
+		serverErrors,
+	);
 	const fieldErrors = fieldErrorTexts(server, formatIssue ?? engine.getIssueFormatter());
-	const derived = serverDerivedReader(config, engine, initialValues, snapshot);
 	return renderWithDerivedReader(derived, () =>
 		renderWithFieldErrors(fieldErrors, () => (
 			<FormInstanceElement
@@ -169,7 +189,7 @@ export function FormInstance<TValues extends FormValues = FormValues>({
 						config={config}
 						engine={engine}
 						recipe={getViewRecipe(engine, config)}
-						initialValues={snapshot?.values ?? initialValues}
+						initialValues={(derived && server?.values) || (snapshot?.values ?? initialValues)}
 						rowIds={hydration?.rowIds}
 						themeStyle={themeStyle}
 					>

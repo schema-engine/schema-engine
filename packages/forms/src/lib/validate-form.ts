@@ -10,6 +10,7 @@ import {
 } from './normalized-form-config.js';
 import { isOnePage, stepGrid } from './form-view.js';
 import { walkNamedElements } from './field-scope.js';
+import { authoredElement } from './bound-default.js';
 import { ENGINE_KEY_PREFIX, isReservedPathKey } from './reserved-path-keys.js';
 import { getDefaultLayoutTheme } from '@schema-engine/layout';
 import { resolveAppearance, withAppearance, type AppearanceScope } from './resolve-appearance.js';
@@ -69,7 +70,7 @@ export function validateElementConfig(
 	);
 	const issues = [...parsed.issues, ...(parsed.retained ? elementIdIssues([parsed.retained]) : [])];
 	if (!parsed.item || issues.length > 0) throw new FormValidationError(issues, config);
-	return brandElementTree(parsed.item, options.elements);
+	return brandElementTree(parsed.item, options.elements, supportOf(options.derivations));
 }
 
 /**
@@ -231,7 +232,7 @@ export function safeValidateFormConfig(
 				steps: steps.map((step) => ({
 					...step,
 					elements: step.elements.map((element) =>
-						brandElementTree(element as FormTaggedConfig, options.elements),
+						brandElementTree(element as FormTaggedConfig, options.elements, derivationSupport),
 					),
 				})),
 				view: view.view ?? envelope.view,
@@ -262,7 +263,7 @@ function strictIssuesOfNormalized(config: FormConfig, options: ValidateFormOptio
 		const children = (authored ?? []).map((child, index) =>
 			retained(child as FormTaggedConfig, [...path, ELEMENT_CHILDREN_KEY, index]),
 		);
-		const copy: FormTaggedConfig = { ...element };
+		const copy: FormTaggedConfig = { ...authoredElement(element) };
 		return {
 			config: authored
 				? withElementChildren(

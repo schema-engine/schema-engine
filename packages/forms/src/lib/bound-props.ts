@@ -3,6 +3,7 @@ import { supportOf } from '../derivations/support.js';
 import type { DerivedResult } from '../derivations/types.js';
 import type { DerivationRegistry, ElementRegistry } from '../registries/index.js';
 import type { BoundProps } from '../types/bound-props.js';
+import { boundDefaultOf } from './bound-default.js';
 
 const unbound = new WeakMap<object, BoundRender>();
 
@@ -16,6 +17,9 @@ const unbound = new WeakMap<object, BoundRender>();
  * @param read - Reads a derivation's result by id, as `FormRuntime.getDerived` does
  *
  * @remarks
+ * A field whose `defaultValue` reads a derivation has no such prop, since the form holds the default as the field's value;
+ * `derived.defaultValue` is the result as the field took it.
+ *
  * A key the document wrote as a literal is left as it is and has no entry in `derived`, so an element written for literals
  * needs no change. The same object comes back while no result the element reads has changed, so a renderer can hand it to
  * a store snapshot, and call it again after the form's values or a result changed to re-render.
@@ -29,7 +33,7 @@ export function resolveBoundProps<TConfig extends Readonly<Record<string, unknow
 	read: (id: string) => DerivedResult | undefined,
 ): TConfig | (TConfig & BoundProps<string>) {
 	const registration = engine.elements.get(String(config.$type));
-	if (!registration?.bindable?.length) return config;
+	if (!registration || (!registration.bindable?.length && !boundDefaultOf(config))) return config;
 	const bound = supportOf(engine.derivations)?.bindProps(registration, config, read);
 	if (bound) return bound as TConfig & BoundProps<string>;
 	const held = unbound.get(config) ?? { ...config, derived: {} };

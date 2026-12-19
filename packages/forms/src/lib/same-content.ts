@@ -1,4 +1,4 @@
-import { isPlainObject } from '../lib/is-plain-object.js';
+import { isPlainObject } from './is-plain-object.js';
 
 /**
  * Whether two values hold the same content: primitives by `Object.is`, arrays and plain records member by member, and any
@@ -7,7 +7,7 @@ import { isPlainObject } from '../lib/is-plain-object.js';
  * @remarks
  * Safe for a value that refers to itself: a pair of objects met again while it is being compared is taken as equal, which
  * is what comparing two graphs of the same shape means. A derivation's answer may be any value its `output` accepts, so
- * the store cannot assume a tree.
+ * a caller cannot assume a tree.
  */
 export function sameContent(a: unknown, b: unknown, met: WeakMap<object, WeakSet<object>> = new WeakMap()): boolean {
 	if (Object.is(a, b)) return true;

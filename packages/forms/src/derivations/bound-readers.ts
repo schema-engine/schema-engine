@@ -1,4 +1,5 @@
 import { fieldElementPathsFor } from '../engine/value-validation.js';
+import { boundDefaultOf } from '../lib/bound-default.js';
 import { getElementChildren } from '../lib/element-children.js';
 import type { ElementRegistry } from '../registries/index.js';
 import { isDerivedReference } from './reference.js';
@@ -15,6 +16,13 @@ export function boundIds(element: object, registry: Pick<ElementRegistry, 'get'>
 		return isDerivedReference(reference) ? [reference.$from] : [];
 	});
 }
+
+/** The derivations an element reads: what its bound keys name, and what its default is bound to. */
+const readIds = (element: object, registry: Pick<ElementRegistry, 'get'>): string[] => {
+	const reference = boundDefaultOf(element);
+	const ids = boundIds(element, registry);
+	return reference ? [...ids, reference.$from] : ids;
+};
 
 /**
  * The paths at which the elements of a form read each derivation, as the form's values have them now.
@@ -35,18 +43,18 @@ export function boundReaderPaths(
 	const readers = new Map<string, string[]>();
 	for (const step of steps) {
 		for (const { element, fieldPath } of fieldElementPathsFor(step.elements as never, values, true)) {
-			for (const id of boundIds(element, registry)) readers.set(id, [...(readers.get(id) ?? []), fieldPath]);
+			for (const id of readIds(element, registry)) readers.set(id, [...(readers.get(id) ?? []), fieldPath]);
 		}
 	}
 	return readers;
 }
 
-/** The derivations that some element of the steps binds a prop to, whether or not it takes part. */
+/** The derivations that some element of the steps binds a prop or its default to, whether or not it takes part. */
 export function boundIdsOf(steps: BoundReaderSteps, registry: Pick<ElementRegistry, 'get'>): ReadonlySet<string> {
 	const ids = new Set<string>();
 	const walk = (elements: readonly object[]): void => {
 		for (const element of elements) {
-			for (const id of boundIds(element, registry)) ids.add(id);
+			for (const id of readIds(element, registry)) ids.add(id);
 			const children = getElementChildren(element);
 			if (children) walk(children as readonly object[]);
 		}

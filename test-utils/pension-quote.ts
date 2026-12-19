@@ -241,3 +241,63 @@ export function pensionQuoteConfig({
 		],
 	};
 }
+
+/**
+ * A pension plan: the years a visitor will work, which follow from their age until they change them, and the sum that
+ * would insure, which they cannot change.
+ *
+ * @remarks
+ * Both fields bind their `defaultValue` to a derivation, so both are part of what is submitted. `years` is the user's
+ * once they edit it; `insured` is read-only, so it always follows its derivation, which reads the `years` field. Authored
+ * once for the Storybook stories of both renderers.
+ */
+export function pensionPlanConfig(): FormConfig {
+	return {
+		id: 'pension-plan',
+		title: 'Pension plan',
+		steps: [
+			{
+				id: 'plan',
+				title: 'Your plan',
+				elements: [
+					{
+						$type: 'input',
+						id: 'age',
+						name: 'age',
+						label: 'Your age',
+						inputMode: 'numeric',
+						defaultValue: '45',
+					},
+					{
+						$type: 'input',
+						id: 'salary',
+						name: 'salary',
+						label: 'Yearly salary',
+						inputMode: 'numeric',
+						defaultValue: '40000',
+					},
+					{
+						$type: 'number',
+						id: 'years',
+						name: 'years',
+						label: 'Years to work',
+						defaultValue: { $from: 'years-left' },
+					},
+					{
+						$type: 'number',
+						id: 'insured',
+						name: 'insured',
+						label: 'Insured sum',
+						readOnly: true,
+						defaultValue: { $from: 'insured-sum' },
+					},
+					{ $type: 'submit', id: 'save', name: 'save', label: 'Save' },
+				],
+			},
+		],
+		derivations: [
+			{ $type: 'years-left', id: 'years-left', retirementAge: 65, inputs: { age: 'age' } },
+			{ $type: 'insured-sum', id: 'insured-sum', share: 0.5, inputs: { salary: 'salary', years: 'years' } },
+		],
+	};
+}

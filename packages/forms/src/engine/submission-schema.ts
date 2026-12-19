@@ -75,6 +75,7 @@ type Node =
 			/** Required, and its element counts `false` as no answer ({@link countsFalseAsUnanswered}), as `required` does. */
 			readonly refusesFalse: boolean;
 			readonly description?: string;
+			readonly readOnly?: true;
 	  }
 	| {
 			readonly kind: 'object';
@@ -88,6 +89,7 @@ type Node =
 			readonly required: boolean;
 			readonly bounds: ListBounds;
 			readonly description?: string;
+			readonly readOnly?: true;
 	  }
 	| { readonly kind: 'any' };
 
@@ -154,6 +156,11 @@ function describeElement(element: ShapeElement | undefined): { description?: str
 	return parts.length > 0 ? { description: parts.join(': ') } : {};
 }
 
+/** What the JSON Schema says about an element that holds a value: {@link describeElement}, and whether the user cannot change it. */
+function annotateElement(element: ShapeElement): { description?: string; readOnly?: true } {
+	return { ...describeElement(element), ...(element.readOnly === true && { readOnly: true }) };
+}
+
 /**
  * The node of a leaf, or `undefined` when its registration declares no value schema.
  *
@@ -170,7 +177,7 @@ function leafOf(shape: Extract<SubmissionShape, { kind: 'field' }>, source: Subm
 		schema,
 		required,
 		refusesFalse: required && falseIsUnansweredOf(element, source.elements),
-		...describeElement(element),
+		...annotateElement(element),
 	};
 }
 
@@ -196,7 +203,7 @@ function nodeOf(shape: SubmissionShape, source: SubmissionSchemaSource): Node | 
 			row,
 			required: requiredOf(shape, source),
 			bounds: boundsOf(shape.element, source),
-			...describeElement(shape.element),
+			...annotateElement(shape.element),
 		};
 	}
 	const node = objectOf(shape, source);
@@ -338,7 +345,12 @@ function leafJsonSchema(name: string, schema: StandardSchemaV1, context: JsonCon
 
 function toJsonSchema(node: Node, context: JsonContext): JSONSchemaObject {
 	const schema = nodeJsonSchema(node, context);
-	return node.kind !== 'any' && node.description ? { ...schema, description: node.description } : schema;
+	if (node.kind === 'any') return schema;
+	return {
+		...schema,
+		...(node.description && { description: node.description }),
+		...(node.kind !== 'object' && node.readOnly && { readOnly: true }),
+	};
 }
 
 function nodeJsonSchema(node: Node, context: JsonContext): JSONSchemaObject {

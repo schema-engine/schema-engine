@@ -18,7 +18,8 @@ import { collectStepFieldPaths } from '../engine/value-validation.js';
 import { loggableError, logger } from '../lib/logger.js';
 import { issuePath } from '../engine/submission-schema.js';
 import { matchesFields } from '../lib/field-pattern.js';
-import { carryValues, collectStartValues } from './start-values.js';
+import { carryValues, checkStartValues, collectStartValues } from './start-values.js';
+import { getValueAtPath } from '../lib/path-values.js';
 import { carryHydration } from '../state-container/hydration.js';
 import {
 	getDerivationConfigs,
@@ -29,7 +30,8 @@ import type { FormDerivationInput } from '../derivations/reference.js';
 import { supportOf } from '../derivations/support.js';
 import { isOnePage } from '../lib/form-view.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
-import { createFormStateContainer, recheckFields } from '../state-container/create-form-state-container.js';
+import { createRuntimeContainer } from '../state-container/create-form-state-container.js';
+import { registerOperations, type RunningOperation } from './cancellation.js';
 import { changedPaths } from '../state-container/value-tree.js';
 import {
 	FORM_ROOT,
@@ -155,7 +157,7 @@ function answersValidity(validity: unknown, verdict: CommitVerdict): boolean {
 type TriggerDetail = Pick<BuilderActionBaseContext, 'changed' | 'invalid' | 'field'>;
 
 /** A command in flight, which a reset or an unmount revokes by replacing it. */
-interface Operation {
+interface Operation extends RunningOperation {
 	readonly kind: 'navigation' | 'submission';
 }
 
@@ -256,7 +258,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 					onChange: () => publish(),
 					unverified: getUnverifiedDerivations(config),
 					configs: getDerivationConfigs(config),
-					validate: (paths) => recheckFields(container, paths),
+					validate: (paths) => internals.recheck(paths),
 				})
 			: undefined;
 	/**
@@ -267,15 +269,28 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	 * another function could show a list the checks do not judge by.
 	 */
 	const getDerived = derivedResults?.get ?? (() => undefined);
-	const container = createFormStateContainer({
+	let operation: Operation | undefined;
+	const { container, internals } = createRuntimeContainer({
 		config,
 		registry: engine.validations,
 		defaults,
 		snapshot: replaced
-			? carryHydration(carryValues(engine, config, defaults, replaced), replaced.snapshot.rowIds)
+			? carryHydration(
+					carryValues(engine, config, defaults, replaced),
+					replaced.snapshot.rowIds,
+					derivedResults && replaced.snapshot.owned,
+				)
 			: options.snapshot,
 		serverErrors: replaced ? undefined : options.serverErrors,
 		bound: derivedResults?.valueSchema,
+		operation: () => operation,
+	});
+	let configOnly: Readonly<Record<string, unknown>> | undefined;
+	derivedResults?.bindDefaults(internals, {
+		given: options.defaults,
+		start: defaults,
+		previous: replaced?.snapshot.values,
+		fallback: (path) => getValueAtPath((configOnly ??= checkStartValues(engine, config).values), path),
 	});
 	async function reportResults(
 		results: readonly SubmissionActionResult[],
@@ -307,7 +322,6 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	let stepStartedAt = mountedAt;
 	let submission: FormSubmissionState = IDLE;
 	let navigating = false;
-	let operation: Operation | undefined;
 	let generation = container.getSnapshot().generation;
 	let version = 0;
 	let changeBaseline =
@@ -403,7 +417,8 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 
 	function begin(kind: Operation['kind']): Operation | undefined {
 		if (operation) return undefined;
-		operation = { kind };
+		const started: Operation = { kind, cancel: () => cancel(started) };
+		operation = started;
 		if (kind === 'navigation') navigating = true;
 		publish();
 		return operation;
@@ -422,6 +437,14 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		operation = undefined;
 		navigating = false;
 		if (isSubmissionBusy(submission.status)) submission = { ...submission, status: 'idle', failures: NO_FAILURES };
+	}
+
+	/** See {@link RunningOperation.cancel}. */
+	function cancel(own: Operation): void {
+		if (operation !== own || submission.status === 'submitting') return;
+		derivedResults?.giveUp(own);
+		revoke();
+		publish();
 	}
 
 	function setSubmission(next: FormSubmissionState): void {
@@ -1126,6 +1149,8 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		reconcile();
 		reportValues();
 	}
+
+	registerOperations(container, () => operation);
 
 	return {
 		container,

@@ -348,6 +348,11 @@ export interface FormStateSnapshot {
 	 */
 	readonly generation: number;
 	/**
+	 * The paths of the fields with a `defaultValue` bound to a derivation that a write from outside the form has taken
+	 * over, whose values their derivations leave as they are; absent while there is none.
+	 */
+	readonly owned?: readonly string[];
+	/**
 	 * What the form's constraints say, resolved in order against the values with whatever took no part absent.
 	 *
 	 * @remarks
@@ -557,6 +562,8 @@ export interface FormStateContainerConfig {
 export interface FormStateHydration {
 	readonly values: Readonly<Record<string, unknown>>;
 	readonly rowIds: Readonly<Record<string, readonly string[]>>;
+	/** The `owned` of the snapshot, so a field that is the user's stays theirs though its value is its default. */
+	readonly owned?: readonly string[];
 }
 
 /**

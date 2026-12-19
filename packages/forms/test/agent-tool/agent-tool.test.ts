@@ -8,7 +8,7 @@ import { defineInput } from '@/types';
 import type { FormEngineRuntime } from '@/engine/form-engine';
 import type { FormIssueFormatter } from '@/state-container/types';
 import type { JSONSchemaObject } from '@/lib/standard-json-schema';
-import { choiceEngine, choiceForm } from '../bindable/options';
+import { choiceElements, choiceEngine, choiceForm, controlledBreeds } from '../bindable/options';
 
 const text = defineInput({
 	$type: 'text',
@@ -117,6 +117,143 @@ function setup(
 }
 
 const said = (result: FormAgentToolResult) => result.content[0].text;
+
+describe('registerFormAgentTool over read-only fields', () => {
+	const form = {
+		id: 'quote',
+		steps: [
+			{
+				id: 'main',
+				title: 'Main',
+				elements: [
+					{ $type: 'text', name: 'name', label: 'Name', rules: [{ $type: 'required' }] },
+					{ $type: 'text', name: 'code', label: 'Code', readOnly: true, defaultValue: 'A1' },
+					{
+						$type: 'rows',
+						name: 'locked',
+						readOnly: true,
+						elements: [{ $type: 'text', name: 'tag' }],
+					},
+					{
+						$type: 'rows',
+						name: 'lines',
+						defaultValue: [{ item: 'pen', price: '2' }],
+						elements: [
+							{ $type: 'text', name: 'item' },
+							{ $type: 'text', name: 'price', readOnly: true },
+						],
+					},
+				],
+			},
+		],
+	};
+
+	test('says so in the schema it registers', () => {
+		const { tool } = setup({ form });
+
+		expect(tool.inputSchema.properties.code.readOnly).toBe(true);
+		expect(tool.inputSchema.properties.locked.readOnly).toBe(true);
+		expect(JSON.stringify(tool.inputSchema.properties.lines)).toContain('"readOnly":true');
+		expect(tool.inputSchema.properties.name.readOnly).toBeUndefined();
+	});
+
+	const lines = (run: ReturnType<typeof setup>, rows: unknown[]) => {
+		run.runtime.container.fieldArray('lines').replace(rows);
+		return async (input: unknown[]) => {
+			await run.run({ lines: input });
+			return run.runtime.container.getValue('lines');
+		};
+	};
+	const pen = { item: 'pen', price: '2' };
+	const ink = { item: 'ink', price: '3' };
+
+	test('keeps each with its row when rows are removed, added and reordered', async () => {
+		const write = lines(setup({ form }), [pen, ink]);
+
+		expect(await write([{ item: 'ink' }, { item: 'pad', price: '9' }, { item: 'pen' }])).toEqual([
+			ink,
+			{ item: 'pad', price: '' },
+			pen,
+		]);
+		expect(await write([{ item: 'pen' }])).toEqual([pen]);
+	});
+
+	test('gives a row it cannot tell from another no value of either', async () => {
+		const dear = { item: 'pen', price: '5' };
+		const write = lines(setup({ form }), [pen, dear]);
+
+		expect(await write([{ item: 'pen' }, { item: 'pen' }])).toEqual([pen, dear]);
+		expect(await write([{ item: 'pen' }])).toEqual([{ item: 'pen', price: '' }]);
+	});
+
+	test('gives rows that hold the same read-only values any of them', async () => {
+		const write = lines(setup({ form }), [pen, pen]);
+
+		expect(await write([{ item: 'pen' }])).toEqual([pen]);
+	});
+
+	test('starts a row it does not know from the defaults of its read-only fields', async () => {
+		const priced = {
+			id: 'priced',
+			steps: [
+				{
+					id: 'main',
+					title: 'Main',
+					elements: [
+						{
+							$type: 'rows',
+							name: 'lines',
+							elements: [
+								{ $type: 'text', name: 'item' },
+								{ $type: 'text', name: 'price', readOnly: true, defaultValue: '1' },
+							],
+						},
+					],
+				},
+			],
+		};
+		const write = lines(setup({ form: priced }), [pen]);
+
+		expect(await write([{ item: 'pad' }, { item: 'pen' }])).toEqual([{ item: 'pad', price: '1' }, pen]);
+	});
+
+	test('are all put back when a call is cancelled while it submits', async () => {
+		const { run, runtime } = setup({ form, autoSubmit: true });
+		const abort = new AbortController();
+		runtime.container.setValue('name', 'Grace');
+
+		const pending = run({ name: '', lines: [] }, abort);
+		abort.abort();
+		const result = await pending;
+
+		expect(said(result)).toContain('put back');
+		expect(runtime.container.getValue('lines')).toEqual([pen]);
+	});
+
+	test('writes none of them, in a list too, and leaves them clean', async () => {
+		const { run, runtime } = setup({ form });
+		const locked = runtime.container.getValue('locked');
+
+		await run({
+			name: 'Ada',
+			code: 'B2',
+			locked: ['x'],
+			lines: [
+				{ item: 'ink', price: '9' },
+				{ item: 'pad', price: '9' },
+			],
+		});
+
+		expect(runtime.container.getValue('name')).toBe('Ada');
+		expect(runtime.container.getValue('code')).toBe('A1');
+		expect(runtime.container.getValue('locked')).toEqual(locked);
+		expect(runtime.container.getValue('lines')).toEqual([
+			{ item: 'ink', price: '' },
+			{ item: 'pad', price: '' },
+		]);
+		expect(runtime.container.getSnapshot().dirty.code).toBeUndefined();
+	});
+});
 
 describe('registerFormAgentTool', () => {
 	test('registers the submission schema with the labels and help text of the fields as descriptions', () => {
@@ -274,6 +411,203 @@ describe('registerFormAgentTool', () => {
 		expect(said(result)).toContain('cancelled');
 		expect(runtime.container.getValue('name')).toBe('Grace');
 		expect(onSubmit).not.toHaveBeenCalled();
+	});
+
+	test('a call aborted before the form is submitted submits nothing', async () => {
+		const { run, onSubmit } = setup({ autoSubmit: true });
+		const abort = new AbortController();
+
+		const pending = run({ name: 'Ada', rating: 3 }, abort);
+		abort.abort();
+
+		expect(said(await pending)).toContain('put back');
+		expect(onSubmit).not.toHaveBeenCalled();
+	});
+
+	test('a call aborted while an async rule of the form runs submits nothing', async () => {
+		let answer!: () => void;
+		const fetch = vi.fn(
+			() =>
+				new Promise<Response>((resolve) => {
+					answer = () => resolve(new Response(JSON.stringify({ valid: true })));
+				}),
+		);
+		const rules = [{ $type: 'async', url: '/api/check', disableCache: true }];
+		const { run, runtime, onSubmit } = setup({
+			autoSubmit: true,
+			engine: createFormEngine({ elements: [text], fetch }),
+			form: {
+				id: 'handle',
+				steps: [
+					{ id: 'main', title: 'Main', elements: [{ $type: 'text', name: 'handle', label: 'H', rules }] },
+				],
+			},
+		});
+		const abort = new AbortController();
+
+		const pending = run({ handle: 'ada' }, abort);
+		await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+		abort.abort();
+		answer();
+
+		expect(said(await pending)).toContain('put back');
+		expect(onSubmit).not.toHaveBeenCalled();
+		expect(runtime.getSnapshot().submission.status).toBe('idle');
+	});
+
+	test('a call aborted as its submission starts gives that submission up', async () => {
+		const { run, runtime, onSubmit } = setup({ autoSubmit: true });
+		const abort = new AbortController();
+		runtime.subscribe(() => {
+			if (runtime.getSnapshot().submission.status === 'validating') abort.abort();
+		});
+
+		expect(said(await run({ name: 'Ada', rating: 3 }, abort))).toContain('put back');
+		expect(onSubmit).not.toHaveBeenCalled();
+	});
+
+	test('a call cancelled while its submit waits for bound options ends at once', async () => {
+		const breeds = controlledBreeds('tool-breeds');
+		const engine = createFormEngine({ elements: choiceElements, derivations: [breeds.registration] });
+		const breed = { $type: 'select', id: 'breed', name: 'breed', label: 'Breed', options: { $from: 'breeds' } };
+		const { run, runtime, onSubmit } = setup({
+			autoSubmit: true,
+			engine,
+			form: choiceForm([breed], { derivations: [breeds.entry] }),
+		});
+		const abort = new AbortController();
+		const ended = vi.fn();
+
+		void run({ animal: 'dog', breed: 'pug' }, abort).then(ended);
+		await vi.waitFor(() => expect(breeds.calls).toHaveLength(1));
+		expect(ended).not.toHaveBeenCalled();
+		abort.abort();
+
+		await vi.waitFor(() => expect(ended).toHaveBeenCalled());
+		expect(said(ended.mock.calls[0]![0])).toContain('put back');
+		breeds.calls[0]!.resolve();
+		expect(onSubmit).not.toHaveBeenCalled();
+		expect(runtime.container.getSnapshot()).toMatchObject({ errors: {}, validating: {} });
+	});
+
+	test('a call cancelled while an async rule runs does not then wait for bound options', async () => {
+		const answers: Array<() => void> = [];
+		const fetch = vi.fn(
+			() =>
+				new Promise<Response>((resolve) => {
+					answers.push(() => resolve(new Response(JSON.stringify({ valid: true }))));
+				}),
+		);
+		const breeds = controlledBreeds('tool-breeds-ruled');
+		const engine = createFormEngine({ elements: choiceElements, derivations: [breeds.registration], fetch });
+		const rules = [{ $type: 'async', url: '/api/check', disableCache: true }];
+		const breed = { $type: 'select', id: 'breed', name: 'breed', label: 'B', options: { $from: 'breeds' }, rules };
+		const { run, onSubmit } = setup({
+			autoSubmit: true,
+			engine,
+			form: choiceForm([breed], { derivations: [breeds.entry] }),
+		});
+		const abort = new AbortController();
+		const ended = vi.fn();
+
+		void run({ animal: 'dog', breed: 'pug' }, abort).then(ended);
+		await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+		abort.abort();
+		for (const answer of answers) answer();
+
+		await vi.waitFor(() => expect(ended).toHaveBeenCalled());
+		expect(onSubmit).not.toHaveBeenCalled();
+	});
+
+	test('a cancelled call leaves a field check of the form waiting for bound options', async () => {
+		const breeds = controlledBreeds('tool-breeds-checked');
+		const engine = createFormEngine({ elements: choiceElements, derivations: [breeds.registration] });
+		const breed = { $type: 'select', id: 'breed', name: 'breed', label: 'Breed', options: { $from: 'breeds' } };
+		const { run, runtime } = setup({
+			autoSubmit: true,
+			engine,
+			form: choiceForm([breed], { derivations: [breeds.entry] }),
+		});
+		const abort = new AbortController();
+		runtime.container.setValues({ animal: 'dog', breed: 'pug' });
+
+		const pending = run({ animal: 'dog', breed: 'pug' }, abort);
+		await vi.waitFor(() => expect(breeds.calls).toHaveLength(1));
+		const checked = runtime.container.checkValidity(['breed']);
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		abort.abort();
+		await pending;
+		breeds.calls[0]!.resolve();
+
+		expect(await checked).toBe(true);
+	});
+
+	test('a cancelled call leaves a check of what the user writes meanwhile waiting', async () => {
+		const breeds = controlledBreeds('tool-breeds-typed');
+		const engine = createFormEngine({ elements: choiceElements, derivations: [breeds.registration] });
+		const choice = (name: string) => ({
+			$type: 'select',
+			id: name,
+			name,
+			label: name,
+			options: { $from: 'breeds' },
+		});
+		const { run, runtime } = setup({
+			autoSubmit: true,
+			engine,
+			form: choiceForm([choice('breed'), choice('second')], {
+				derivations: [breeds.entry],
+				validationMode: 'onChange',
+			}),
+		});
+		const abort = new AbortController();
+		runtime.container.setValue('animal', 'dog');
+
+		const pending = run({ animal: 'dog', breed: 'pug' }, abort);
+		await vi.waitFor(() => expect(breeds.calls).toHaveLength(1));
+		runtime.container.setValue('second', 'none-of-them');
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		abort.abort();
+		await pending;
+		breeds.calls[0]!.resolve();
+
+		await vi.waitFor(() => expect(runtime.container.getSnapshot().errors).toHaveProperty('second'));
+	});
+
+	test('a call aborted as it writes does not start a submission', async () => {
+		const { run, runtime, onSubmit } = setup({ autoSubmit: true });
+		const abort = new AbortController();
+		const stop = runtime.container.subscribe(() => abort.abort());
+		const statuses: string[] = [];
+		runtime.subscribe(() => statuses.push(runtime.getSnapshot().submission.status));
+
+		expect(said(await run({ name: 'Ada', rating: 3 }, abort))).toContain('put back');
+		stop();
+		expect(statuses).not.toContain('validating');
+		expect(onSubmit).not.toHaveBeenCalled();
+		expect(runtime.getSnapshot().submission.submitCount).toBe(0);
+	});
+
+	test('a call aborted once the form is being submitted reports that it was, and leaves the submission to its end', async () => {
+		const { run, runtime, onSubmit } = setup({ autoSubmit: true });
+		const abort = new AbortController();
+		let answer!: () => void;
+		onSubmit.mockImplementation(
+			() =>
+				new Promise<void>((resolve) => {
+					answer = resolve;
+					abort.abort();
+				}),
+		);
+
+		const pending = run({ name: 'Ada', rating: 3 }, abort);
+		await vi.waitFor(() => expect(onSubmit).toHaveBeenCalled());
+		expect(runtime.getSnapshot().submission.status).toBe('submitting');
+		expect(await runtime.submit()).toBe('busy');
+		answer();
+
+		expect(said(await pending)).toBe('The form was submitted.');
+		expect(runtime.container.getValue('name')).toBe('Ada');
 	});
 
 	test('a call aborted while it submits puts back the values the user had', async () => {

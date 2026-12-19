@@ -111,7 +111,11 @@ export type ConstraintSourceKind = 'rows' | 'list' | 'text' | 'boolean' | 'scala
  * - `forms/bound-without-key`: an element binds a key to a derivation (`key`) and has no `id` (a `name` does not stand in for
  *   it, and an empty `id` is none), so a renderer could not find it again to render it with the result. `type` is the element's `$type`.
  * - `forms/unbindable-key`: an element of `type` binds `key`, which its registration lists as `bindable` but its schema
- *   cannot take: the schema has no such key (`reason: 'missing'`) or requires it (`'required'`).
+ *   cannot take: the schema has no such key (`reason: 'missing'`) or requires it (`'required'`). `defaultValue` is bound
+ *   without being listed, by a field alone: a static element (`'static'`), a group or a list (`'container'`) and a field inside
+ *   the rows of a list (`'row'`) cannot take a default from a derivation.
+ * - `forms/malformed-reference`: a `defaultValue` of an element of `type` has a key that starts with `$` and is no
+ *   `{ $from, path? }`, so it is neither a reference nor a default.
  * - `forms/unread-derivation`: under `strict`, a derivation that no other derivation and no bound element reads; `getDerived`, an
  *   action and the debugger read a result too, so without `strict` it is a warning logged once. `derivation` is its id.
  * - `forms/derivation-row`: an input reads a field inside an array row, which has no single value to read.
@@ -178,7 +182,12 @@ export interface FormConfigIssueParams {
 		{ derivation: string; from: string; path: string } | { key: string; from: string; path: string };
 	'forms/unread-derivation': { derivation: string };
 	'forms/bound-without-key': { type: string; key: string };
-	'forms/unbindable-key': { type: string; key: string; reason: 'missing' | 'required' };
+	'forms/unbindable-key': {
+		type: string;
+		key: string;
+		reason: 'missing' | 'required' | 'static' | 'container' | 'row';
+	};
+	'forms/malformed-reference': { type: string; key: string };
 	'forms/derivation-row': { derivation: string; input: string; field: string };
 	'forms/derivation-empty-source': { derivation: string; input: string; field: string };
 	'forms/schema-failed': Record<string, never>;

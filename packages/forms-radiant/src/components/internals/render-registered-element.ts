@@ -87,10 +87,12 @@ function addFieldInitialValue(
  * no host. One that holds a reference is the element as the results the render has give it, inside the host that
  * renders it again with each result: the server's results are those of {@link peekOwningDerivedReader}, and a render
  * without them prints the element before any result is there. The host is told only what it cannot read from the
- * runtime: which element it is, where it is, and what this render added to its props. An element with no `id` is
- * printed with its results and no host, since a host finds its element again by `id`; a validated form has none such.
+ * runtime: which element it is, where it is, and what this render added to its props. A host finds its element again by
+ * `id`, or a field with a bound default, which needs none, by its path in its step; a validated form has no other element
+ * without one.
  * Which keys hold a reference is what the form engine says (`derived` has an entry for each), and a bindable key a
- * document wrote as a literal keeps what the render added to it.
+ * document wrote as a literal keeps what the render added to it. A bound default is no bound key: the form holds it as
+ * the field's value, so the `defaultValue` the render gave the field is kept.
  */
 function renderBound(
 	engine: CoreFormEngine,
@@ -100,17 +102,17 @@ function renderBound(
 	fieldPath: string,
 ): JsxRenderable {
 	const resolved = resolveBoundProps(engine, config, peekOwningDerivedReader() ?? noDerived);
-	const bound = Object.keys((resolved as { derived?: object }).derived ?? {});
-	if (bound.length === 0) return registration.render({ ...renderConfig, derived: {} } as never) as JsxRenderable;
+	const read = Object.keys((resolved as { derived?: object }).derived ?? {});
+	if (read.length === 0) return registration.render({ ...renderConfig, derived: {} } as never) as JsxRenderable;
 	const overlay = overlayOf(
 		config as Readonly<Record<string, unknown>>,
 		renderConfig as Readonly<Record<string, unknown>>,
-		bound,
+		read.filter((key) => key !== 'defaultValue'),
 	);
 	const rendered = registration.render(applyBoundOverlay(resolved, overlay) as never) as JsxRenderable;
-	if (!config.id) return rendered;
+	if (!config.id && !read.includes('defaultValue')) return rendered;
 	return jsx(SeBoundElement, {
-		'data-se-bound-id': config.id,
+		'data-se-bound-id': config.id ?? '',
 		'data-se-constraint-field': fieldPath,
 		'data-se-bound-overlay': JSON.stringify(overlay),
 		children: rendered,
@@ -191,7 +193,7 @@ export function renderRegisteredElement(
 								? fieldErrors[fieldPath]
 								: undefined,
 							() =>
-								elementRegistration.bindable?.length
+								resolveBoundProps(engine, config, noDerived) !== config
 									? renderBound(
 											engine,
 											elementRegistration,

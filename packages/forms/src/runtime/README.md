@@ -121,7 +121,7 @@ type SubmitOutcome = Extract<
 | `overtaken` | An edit or a row move outran the check, so there is no verdict: nothing is shown, focused or counted.                                                                                                                                                                                                   |
 | `refused`   | There was nowhere to go: the last active step, an unknown or skipped step, the current step, or a step not reachable in `linear` navigation.                                                                                                                                                            |
 | `busy`      | Another command was running.                                                                                                                                                                                                                                                                            |
-| `cancelled` | A reset or an unmount revoked the command before its values were captured, which then wrote nothing.                                                                                                                                                                                                    |
+| `cancelled` | A reset, an unmount or a cancelled agent call revoked the command before its values were captured, which then wrote nothing.                                                                                                                                                                            |
 
 ## Snapshot
 

@@ -1,4 +1,5 @@
 import type { ContainerKind, ValueDeclaration } from '../types/registration.js';
+import { authoredElement } from './bound-default.js';
 import { isPlainObject } from './is-plain-object.js';
 import { defineOwnValue } from './reserved-path-keys.js';
 import type { DeepReadonly } from './deep-readonly.js';
@@ -295,12 +296,14 @@ export function markNormalizedFormConfig(
  *
  * @param value - The registration's value declaration, or `false` when it declares none: see {@link holdsOwnValue} and {@link elementValueSchema}.
  * @param falseIsUnanswered - Whether the registration counts `false` as no answer: see {@link countsFalseAsUnanswered}.
+ * @param move - Moves a bound default out of the element's own keys before it is frozen: see `boundDefaultOf`.
  */
 export function markNormalizedElementConfig(
 	config: ElementConfig | NormalizedElementConfig,
 	containerKind?: ContainerKind,
 	value?: ValueDeclaration | false,
 	falseIsUnanswered?: boolean,
+	move?: (snapshot: object) => void,
 ): NormalizedElementConfig {
 	const alreadyNormalized = isNormalizedElementConfig(config);
 	const resolvedContainerKind = containerKind ?? (alreadyNormalized ? getElementContainerKind(config) : undefined);
@@ -316,12 +319,15 @@ export function markNormalizedElementConfig(
 		return config;
 	}
 
-	const snapshot = (alreadyNormalized ? { ...config } : cloneFormValue(config, new WeakMap())) as object;
+	const snapshot = (
+		alreadyNormalized ? { ...authoredElement(config) } : cloneFormValue(config, new WeakMap())
+	) as object;
 	attachElementBrand(snapshot);
 	if (resolvedContainerKind)
 		Object.defineProperty(snapshot, ELEMENT_CONTAINER_KIND, { value: resolvedContainerKind });
 	if (resolvedValue !== undefined) Object.defineProperty(snapshot, ELEMENT_VALUE, { value: resolvedValue });
 	if (resolvedFalseIsUnanswered) Object.defineProperty(snapshot, ELEMENT_FALSE_IS_UNANSWERED, { value: true });
+	move?.(snapshot);
 	freezeOwnedTree(snapshot, new WeakSet());
 	return snapshot as unknown as NormalizedElementConfig;
 }

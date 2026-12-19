@@ -60,7 +60,7 @@ const hinted = defineInput({
 		hint: z.optional(z.string()),
 		defaultValue: z.optional(z.string()),
 	}),
-	bindable: ['hint', 'defaultValue'],
+	bindable: ['hint'],
 	value: () => z.string(),
 	render: (config) =>
 		FieldGroup({
@@ -180,7 +180,7 @@ test('the server prints a bound element that has no id without a host, since no 
 	}
 });
 
-test('a bound hint does not drop the start value a caller gave a literal bindable defaultValue', () => {
+test('a bound hint does not drop the start value a caller gave a literal defaultValue', () => {
 	const config = engine.validateForm({
 		id: 'bound-literal-default',
 		derivations: [{ $type: 'shout', id: 'loud', inputs: { word: 'word' } }],

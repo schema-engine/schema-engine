@@ -93,6 +93,7 @@ export async function fillIn() {
 | `rowIds`        | The ids of each array's rows, by array path. A field array renders by these ids.                                 |
 | `isValid`       | Whether no error is recorded for a path that takes part. See [Validity](/docs/forms/form-state#validity).        |
 | `generation`    | How many times the form was reset.                                                                               |
+| `owned`         | The paths of the fields taken over from a default bound to a derivation; absent while there is none.             |
 | `participation` | The ids of the skipped steps and the state of each field a constraint or authoring hides, disables or requires.  |
 
 An error is never inherited: `errors['contacts']` is the array's own error and `errors['contacts.0.email']` the row's, and both can be present. An error is an issue with every issue of its path in `all`, ordered as what the server said, then each rule the value fails in authored order, then what the browser reported. Its `type`, `ruleId` and `params` say what is wrong; [Issue text](/docs/forms/issue-text) says how to word it.
@@ -199,7 +200,7 @@ export function hydrateOnClient(payload: string) {
 }
 ```
 
-`toHydration` returns the `values` and `rowIds`, which are plain and serializable. The client starts from those values and adopts those row ids, so a row the server rendered keeps its identity. A renderer whose client builds its form with [`createFormRuntime`](/docs/renderer-authors/runtime) builds the server container from `collectStartValues(engine, config, defaults)` instead of the raw `defaults`, so the snapshot holds only what the runtime keeps. A hydration whose ids do not match its own values throws an `Error`: it cannot come from a real snapshot, so there is nothing to catch. The row ids a container makes are deterministic, so a client built from the same defaults matches the server without a snapshot.
+`toHydration` returns the `values` and `rowIds`, and the `owned` of a form with [a default bound to a derivation](/docs/forms/derived-content#take-a-fields-default-from-a-derivation) once a field was taken over, all plain and serializable. The client starts from those values and adopts those row ids, so a row the server rendered keeps its identity. A renderer whose client builds its form with [`createFormRuntime`](/docs/renderer-authors/runtime) builds the server container from `collectStartValues(engine, config, defaults)` instead of the raw `defaults`, so the snapshot holds only what the runtime keeps. A hydration whose ids do not match its own values throws an `Error`: it cannot come from a real snapshot, so there is nothing to catch. The row ids a container makes are deterministic, so a client built from the same defaults matches the server without a snapshot.
 
 ## Write a binding
 

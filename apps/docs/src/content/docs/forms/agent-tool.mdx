@@ -183,7 +183,7 @@ WebMCP is behind an Origin Trial in Chrome, so most browsers have no `document.m
 
 ## What the tool takes
 
-The input schema is the JSON Schema of `engine.submissionSchema(config)`, so it has the keys, types, enums and required keys the form submits, and each parameter is described by its field's `label` and `description` (its help text). A value schema with no JSON Schema makes the registration throw, naming the field.
+The input schema is the JSON Schema of `engine.submissionSchema(config)`, so it has the keys, types, enums and required keys the form submits, and each parameter is described by its field's `label` and `description` (its help text). A value schema with no JSON Schema makes the registration throw, naming the field. The schema marks a `readOnly` field `readOnly`, and the tool does not write it, in a list row either: the user cannot change it, so neither can an agent, and a field [bound to a derivation](/docs/forms/derived-content#take-a-fields-default-from-a-derivation) keeps following it. An agent sends no row id, so the tool recognises a row by the values it can write, and a recognised row keeps its read-only ones, wherever it moved. A row that is new, that the agent changed, or that cannot be told from one holding other read-only values starts them from the row's defaults: one row is never given what another holds.
 
 When the agent calls the tool:
 
@@ -195,7 +195,7 @@ A refused submission returns its issues as text, one line per field, worded by t
 
 A [wizard](/docs/forms/wizard) is filled across the steps the answers make active. With `autoSubmit`, the tool submits again after each step it moves past and the runtime validates the steps in order. Without it, the tool fills what it can and the user moves through the steps. The values of a skipped step are not submitted. If a step refuses, the form stays on it and the agent gets that step's issues.
 
-If the agent cancels the call (its signal aborts) before the tool writes, the form is untouched. If it aborts while the form is being submitted, the values and the step the user had are put back, unless the form was already submitted. Errors that the check recorded stay.
+If the agent cancels the call (its signal aborts) before the tool writes, the form is untouched. If it aborts while the form is being checked, the tool gives up the submission it started, and leaves alone a Next or a submit the user started. Nothing is submitted, a wait for a derived default or bound options ends at once, and the values the user had are put back, the read-only ones of the list rows included. A wizard goes back to the step the user was on, never forward, since that would check the steps again. Once the actions and `onSubmit` have started, the submission runs to its end. Errors that the check recorded stay.
 
 ## When to submit
 
