@@ -30,7 +30,9 @@ export function FormCheckbox({
 						{...fieldProps}
 						id={config.id}
 						checked={Boolean(value)}
-						onCheckedChange={(checked) => combineHandlers(onChange, propsOnChange)(checked === true)}
+						onCheckedChange={(checked) => {
+							if (!fieldProps.readOnly) combineHandlers(onChange, propsOnChange)(checked === true);
+						}}
 						autoFocus={config.autoFocus}
 						data-state={config.indeterminate ? 'indeterminate' : undefined}
 						aria-label={config.label}

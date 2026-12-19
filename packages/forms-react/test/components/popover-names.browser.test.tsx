@@ -6,6 +6,7 @@ import { createFormEngine } from '@schema-engine/forms';
 import { DateElementRegistration } from '@/components/schema-engine/forms/inputs/form-date.registration';
 import { DateRangeElementRegistration } from '@/components/schema-engine/forms/inputs/form-date-range.registration';
 import { PhoneInputElementRegistration } from '@/components/schema-engine/forms/inputs/form-phone-input.registration';
+import { ComboboxElementRegistration } from '@/components/schema-engine/forms/inputs/form-combobox.registration';
 import { FormRenderer } from '@/components/internals/form-renderer';
 import { PhoneInput } from '../../../../registry/shared/primitives/phone-input';
 import { PhoneInput as AriaPhoneInput } from '../../../../registry/aria/primitives/phone-input';
@@ -26,7 +27,12 @@ vi.mock('@/components/ui/command', async () => {
 });
 
 const engine = createFormEngine({
-	elements: [DateElementRegistration, DateRangeElementRegistration, PhoneInputElementRegistration],
+	elements: [
+		DateElementRegistration,
+		DateRangeElementRegistration,
+		PhoneInputElementRegistration,
+		ComboboxElementRegistration,
+	],
 });
 
 function renderElement(element: Record<string, unknown>) {
@@ -81,5 +87,19 @@ describe('popover names', () => {
 
 		expect(await screen.findByRole('dialog')).toHaveAccessibleName('Telefon');
 		expect(screen.getByRole('listbox')).toHaveAccessibleName('Telefon');
+	});
+
+	test.each([
+		['single', false],
+		['multiple', true],
+	])('the open %s combobox names its input and its list by the field label', async (_, multiple) => {
+		const options = [{ value: 'a', label: 'Alpha' }];
+		renderElement({ $type: 'combobox', id: 'pick', name: 'pick', label: 'Sorte', options, multiple });
+
+		await userEvent.click(screen.getByRole('button', { name: 'Sorte' }));
+		const list = await screen.findByRole('listbox');
+
+		expect(list).toHaveAccessibleName('Sorte');
+		expect(screen.getByRole('combobox')).toHaveAttribute('aria-labelledby', 'pick-label');
 	});
 });

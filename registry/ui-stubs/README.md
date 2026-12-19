@@ -10,5 +10,6 @@ styled and are never published — no registry item references them.
 
 A base can override a stub in `registry/<base>/ui-stubs/` when its wrappers expect a different prop shape; React Aria
 does this because its wrappers pass `isSelected` / `selectedKey` instead of `checked` / `value`. Radix's overrides are
-not stubs but shadcn's own `popover`, `button` and `checkbox`, since a stub that accepts every base's props hides a
-prop Radix does not have.
+not stubs but shadcn's own `popover`, `button`, `checkbox`, `select` and `command`, since a stub that accepts every
+base's props hides a prop Radix does not have. The Base UI port is type-checked against Storybook's copy of shadcn's
+`select` for the same reason.

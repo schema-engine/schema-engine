@@ -55,6 +55,7 @@ describe('copyRegistryDemo', () => {
 				'components/schema-engine/forms/recipes/blocks/step-header.css',
 				'components/ui/schema-engine/components/field.react.tsx',
 				'components/ui/schema-engine/components/controls.css',
+				'components/ui/schema-engine/components/multiple-select.react.tsx',
 				'components/ui/input.react.tsx',
 				'components/ui/button.react.tsx',
 				'lib/utils.ts',

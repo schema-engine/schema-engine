@@ -1,4 +1,4 @@
-import * as React from 'react';
+import { useState } from 'react';
 import { Check, X } from 'lucide-react';
 import { Text } from 'react-aria-components';
 import { FieldGroup } from '@/components/ui/schema-engine/components/field';
@@ -29,9 +29,14 @@ export function FormSelect({
 			onBlur: propsOnBlur,
 		});
 	const isMultiple = Boolean(config.multiple);
-	const [open, setOpen] = React.useState(false);
-	const selectingRef = React.useRef(false);
-
+	/** Disabled or read-only: the list closes, and a pick or a chip's remove calls nothing. */
+	const locked = Boolean(fieldProps.disabled || fieldProps.readOnly);
+	const [open, setOpen] = useState(false);
+	const [wasLocked, setWasLocked] = useState(locked);
+	if (locked !== wasLocked) {
+		setWasLocked(locked);
+		if (locked) setOpen(false);
+	}
 	/** A value shows the option spelled like it as chosen, as a native select does, whatever type each is. */
 	const isOption = (item: unknown) => config.options.some((option) => optionKey(option) === String(item));
 	const held: Array<string | number> = isMultiple && Array.isArray(value) ? value : [];
@@ -53,13 +58,11 @@ export function FormSelect({
 			return picked ? [picked.value] : current ? [] : [item];
 		});
 
-	const commitMultiple = (next: Array<string | number>) => {
-		combineHandlers(onChange, propsOnChange)(written(next));
+	/** Writes a choice and tells the element's own `onChange`, or does neither while the field is locked. */
+	const commit = (next: string | number | Array<string | number>) => {
+		if (!locked) combineHandlers(onChange, propsOnChange)(next);
 	};
-
-	const toggleValue = (key: string) => {
-		commitMultiple(isHeld(key) ? held.filter((item) => String(item) !== key) : [...held, key]);
-	};
+	const commitMultiple = (next: Array<string | number>) => commit(written(next));
 
 	return (
 		<FieldGroup
@@ -79,26 +82,20 @@ export function FormSelect({
 				aria-labelledby={labelId}
 				{...(isMultiple
 					? {
-							isOpen: open,
-							onOpenChange: (nextOpen: boolean) => {
-								if (!nextOpen && selectingRef.current) return;
-								setOpen(nextOpen);
-							},
-							selectedKey: null,
+							selectionMode: 'multiple' as const,
+							value: held.map(String),
+							onChange: (keys: Array<string | number>) =>
+								commitMultiple(
+									keys.map((key) => held.find((item) => String(item) === String(key)) ?? key),
+								),
 						}
-					: { selectedKey: selectValue || null })}
-				onSelectionChange={(key: string | number | null) => {
-					if (isMultiple) {
-						selectingRef.current = true;
-						toggleValue(String(key ?? ''));
-						requestAnimationFrame(() => {
-							selectingRef.current = false;
-							setOpen(true);
-						});
-						return;
-					}
-					combineHandlers(onChange, propsOnChange)(optionValueOf(config.options, String(key ?? '')));
-				}}
+					: {
+							selectedKey: selectValue || null,
+							onSelectionChange: (key: string | number | null) =>
+								commit(optionValueOf(config.options, String(key ?? ''))),
+						})}
+				isOpen={open}
+				onOpenChange={setOpen}
 				isDisabled={fieldProps.disabled}
 				isInvalid={fieldProps['aria-invalid']}
 			>
@@ -120,7 +117,8 @@ export function FormSelect({
 											role="button"
 											tabIndex={-1}
 											aria-label={`Remove ${option.label}`}
-											className="text-muted-foreground hover:text-foreground"
+											aria-disabled={locked || undefined}
+											className="text-muted-foreground hover:text-foreground aria-disabled:opacity-50"
 											onPointerDown={(event) => {
 												event.preventDefault();
 												event.stopPropagation();

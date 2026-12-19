@@ -217,6 +217,23 @@
       ]
     },
     {
+      "name": "schema-engine-form-multiple-select-primitive",
+      "type": "registry:ui",
+      "title": "Schema Engine multiple select",
+      "description": "A select of several options over ui/select, used by FormSelect.",
+      "registryDependencies": [
+        "select"
+      ],
+      "dependencies": [],
+      "files": [
+        {
+          "path": "registry/base-ui/primitives/multiple-select.tsx",
+          "type": "registry:ui",
+          "target": "@ui/schema-engine/components/multiple-select.tsx"
+        }
+      ]
+    },
+    {
       "name": "schema-engine-form-submission-alert",
       "type": "registry:item",
       "title": "Submission alert",
@@ -661,6 +678,7 @@
       "description": "Schema Engine select form element. Supports multiple selection with chips.",
       "registryDependencies": [
         "select",
+        "schema-engine/schema-engine/schema-engine-form-multiple-select-primitive",
         "schema-engine/schema-engine/schema-engine-form-field-primitive"
       ],
       "dependencies": [
@@ -906,6 +924,7 @@
         "schema-engine/schema-engine/schema-engine-form-masked-input-primitive",
         "schema-engine/schema-engine/schema-engine-form-number-field-primitive",
         "schema-engine/schema-engine/schema-engine-form-date-picker-primitive",
+        "schema-engine/schema-engine/schema-engine-form-multiple-select-primitive",
         "schema-engine/schema-engine/schema-engine-form-submission-alert",
         "schema-engine/schema-engine/schema-engine-form-submit-button",
         "schema-engine/schema-engine/schema-engine-form-fieldset",
@@ -1356,6 +1375,23 @@
       ]
     },
     {
+      "name": "schema-engine-form-multiple-select-primitive-radix",
+      "type": "registry:ui",
+      "title": "Schema Engine multiple select",
+      "description": "A select of several options over ui/select, used by FormSelect.",
+      "registryDependencies": [
+        "select"
+      ],
+      "dependencies": [],
+      "files": [
+        {
+          "path": "registry/radix/primitives/multiple-select.tsx",
+          "type": "registry:ui",
+          "target": "@ui/schema-engine/components/multiple-select.tsx"
+        }
+      ]
+    },
+    {
       "name": "schema-engine-form-submission-alert-radix",
       "type": "registry:item",
       "title": "Submission alert",
@@ -1800,6 +1836,7 @@
       "description": "Schema Engine select form element. Supports multiple selection with chips.",
       "registryDependencies": [
         "select",
+        "schema-engine/schema-engine/schema-engine-form-multiple-select-primitive-radix",
         "schema-engine/schema-engine/schema-engine-form-field-primitive-radix"
       ],
       "dependencies": [
@@ -2045,6 +2082,7 @@
         "schema-engine/schema-engine/schema-engine-form-masked-input-primitive-radix",
         "schema-engine/schema-engine/schema-engine-form-number-field-primitive-radix",
         "schema-engine/schema-engine/schema-engine-form-date-picker-primitive-radix",
+        "schema-engine/schema-engine/schema-engine-form-multiple-select-primitive-radix",
         "schema-engine/schema-engine/schema-engine-form-submission-alert-radix",
         "schema-engine/schema-engine/schema-engine-form-submit-button-radix",
         "schema-engine/schema-engine/schema-engine-form-fieldset-radix",

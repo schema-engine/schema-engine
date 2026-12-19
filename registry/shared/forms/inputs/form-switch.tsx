@@ -30,7 +30,9 @@ export function FormSwitch({
 						{...fieldProps}
 						id={config.id}
 						checked={Boolean(value)}
-						onCheckedChange={combineHandlers(onChange, propsOnChange)}
+						onCheckedChange={(checked: boolean) => {
+							if (!fieldProps.readOnly) combineHandlers(onChange, propsOnChange)(checked);
+						}}
 						autoFocus={config.autoFocus}
 					/>
 					{config.label && (

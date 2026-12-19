@@ -185,22 +185,36 @@ function ComboboxClear({ className, ...props }: React.ComponentProps<'button'>) 
 	);
 }
 
-/** The popup, with the search, around what the caller puts in it: its empty state and its list, as in the Base UI port. */
+/** What names the popup and its list. */
+type PopupLabelProps = {
+	/** The id of the field's label, which names the popup and its list in the app's own language. */
+	labelId?: string;
+};
+
+/**
+ * The popup, with the search, around what the caller puts in it: its empty state and its list, as in the Base UI port.
+ *
+ * @remarks cmdk names its list "Suggestions" unless it is given a `label`, so a `labelId` empties that name too.
+ */
 function ComboboxContent({
 	className,
 	children,
 	anchor: _anchor,
+	labelId,
 	...props
-}: React.ComponentProps<'div'> & { anchor?: React.RefObject<HTMLDivElement | null> }) {
+}: React.ComponentProps<'div'> & PopupLabelProps & { anchor?: React.RefObject<HTMLDivElement | null> }) {
 	return (
 		<PopoverContent
+			aria-labelledby={labelId}
 			className={cn('w-[var(--radix-popover-trigger-width)] p-0', className)}
 			align="start"
 			{...props}
 		>
 			<Command shouldFilter>
 				<CommandInput placeholder="Search..." />
-				<CommandList>{children}</CommandList>
+				<CommandList aria-labelledby={labelId} label={labelId ? '' : undefined}>
+					{children}
+				</CommandList>
 			</Command>
 		</PopoverContent>
 	);
@@ -235,7 +249,7 @@ function ComboboxList<T = unknown>({
 /**
  * The option of the item `value`, which selects it and marks it selected.
  *
- * @remarks Its props, such as `aria-labelledby` and `aria-describedby`, go on the element with the `option` role. The search matches the item's label, whatever else the option shows. A locked combobox's option selects nothing: it stays mounted while the popup that locking closed leaves the screen.
+ * @remarks Its props, such as `aria-labelledby` and `aria-describedby`, go on the element with the `option` role. The search matches the item's label, whatever else the option shows. A locked combobox's option selects nothing: it stays mounted while the popup that locking closed leaves the screen. cmdk's `aria-selected` marks the highlighted option and cmdk reads it back to move and pick by keyboard, so it cannot mean chosen: in a multiple combobox `aria-checked` does, and the list is not `aria-multiselectable`, which would have the highlighted option announced as chosen and the chosen ones as not.
  */
 function ComboboxItem({
 	className,
@@ -255,6 +269,7 @@ function ComboboxItem({
 	return (
 		<CommandItem
 			className={className}
+			aria-checked={multiple ? isSelected : undefined}
 			{...props}
 			value={itemKey}
 			keywords={label === undefined ? undefined : [label]}
