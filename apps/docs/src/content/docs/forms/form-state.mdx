@@ -209,6 +209,62 @@ export function LoadedProfile({
 
 The type of a choice field (select, combobox, radio, checkbox group) is the union its declaration returns, such as `string | number | Array<string | number>` for a select, not the literal values of its `options`: a registration declares one value type for every configuration, and a function of the config cannot be read back at the type level. The runtime check is exact; narrow it in the application, as the example above does for `stars`. It takes only an option that is not `disabled`, and a list of options holds each option once: a value that breaks either is the field's `valueMismatch` error, and a `defaultValues` entry that breaks either is dropped with a warning.
 
+## What the JSON Schema of a submission guarantees
+
+The JSON Schema of `engine.submissionSchema(config)` (its `~standard.jsonSchema`, the one an OpenAPI document or an agent tool is given) describes the shape of the values and nothing the form decides at validation time. It says which keys exist and their types, what each field's value declaration says (an enum of options, a bound such as a rating's `max`), a list's `minItems` and `maxItems`, and which keys are required, but only for a field that is always required (a required text field still accepts `''` there, which the `required` rule refuses). Of the rules, only `required` and a list's `minItems` and `maxItems` reach it. It carries no other field rule (`minLength`, `maxLength`, `pattern`, `email`, `url`, `uuid`, `min`, `max`, `step` or any rule you register), and a field with `constraints` or `disabled` (or in a container or step that has them) is optional in it, whether or not it has a `required` rule: the form may or may not ask for it, depending on the other values. `~standard.validate` of the same schema checks the same shape and no rule. So a value the JSON Schema accepts can still be one the form refuses, and a consumer that treats the exported schema as the whole contract of valid values accepts values that the form would not have submitted.
+
+For the full check, run the engine's validation on the server, on the values it receives: `validateFormValues` with `engine.validations` as the registry, which applies every rule and constraint the form applies and answers the issues by field path. Use the JSON Schema to describe and to type the payload, and `validateFormValues` to accept it. In the example below the schema lists `email`, `code` and `buyer` as required strings, `vat` as optional (its `show` constraint depends on `buyer`) and nothing of the email, length or pattern rules; the check reports them.
+
+```ts title="submission-schema.ts"
+import { createDebounceScope, validateFormValues } from '@schema-engine/forms';
+import { engine } from './engine';
+
+const signup = engine.validateForm({
+	id: 'signup',
+	steps: [
+		{
+			id: 'main',
+			title: 'Sign up',
+			elements: [
+				{ $type: 'input', id: 'email', name: 'email', rules: [{ $type: 'required' }, { $type: 'email' }] },
+				{
+					$type: 'input',
+					id: 'code',
+					name: 'code',
+					rules: [
+						{ $type: 'required' },
+						{ $type: 'minLength', value: 6 },
+						{ $type: 'pattern', value: '^[A-Z0-9]+$' },
+					],
+				},
+				{ $type: 'input', id: 'buyer', name: 'buyer', rules: [{ $type: 'required' }] },
+				{
+					$type: 'input',
+					id: 'vat',
+					name: 'vat',
+					constraints: [{ $type: 'show', field: 'buyer', operator: 'equals', value: 'company' }],
+					rules: [{ $type: 'required' }],
+				},
+			],
+		},
+	],
+});
+
+/** What an OpenAPI document or an agent tool is given: keys and types, not the field rules. */
+export const submissionJsonSchema = engine.submissionSchema(signup)['~standard'].jsonSchema.input({
+	target: 'draft-2020-12',
+});
+
+/** The check a server runs on values it receives: the same rules the form applies, by field path. */
+export const checkSignup = (values: Record<string, unknown>) =>
+	validateFormValues({
+		steps: signup.steps,
+		values,
+		registry: engine.validations,
+		debounceScope: createDebounceScope(),
+	});
+```
+
 ## Reset
 
 `reset` of `useFormContext`, an action's `form.reset`, a native reset button and `FormController.container.reset()` do the same: the values return to the defaults, the errors, marks and native facts are cleared, every row gets a new id, the submission returns to idle and a wizard returns to its first step, with no step trigger fired. A command whose values were not yet captured is cancelled. A submission whose values were already captured is committed: its lifecycle runs to its end and its outcome is published after the reset.
