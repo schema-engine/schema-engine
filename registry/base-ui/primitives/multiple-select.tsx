@@ -8,6 +8,9 @@ type MultipleSelectProps = {
 	value: string[];
 	/** Called with the keys chosen after a pick. */
 	onValueChange: (value: string[]) => void;
+	/** Whether the list is open. */
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
 	disabled?: boolean;
 	children?: React.ReactNode;
 };
@@ -17,8 +20,8 @@ type MultipleSelectProps = {
  *
  * @remarks It is Base UI's own multiple select, which marks the chosen options in a multiselectable list and keeps the list open over picks.
  */
-function MultipleSelect({ onValueChange, ...props }: MultipleSelectProps) {
-	return <Select multiple {...props} onValueChange={(next) => onValueChange(next as string[])} />;
+function MultipleSelect(props: MultipleSelectProps) {
+	return <Select multiple {...props} />;
 }
 
 /**

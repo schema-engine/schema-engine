@@ -1,10 +1,16 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { userEvent } from 'vitest/browser';
 import { describe, expect, test, vi } from 'vitest';
-import { createFormEngine } from '@schema-engine/forms';
+import { createFormEngine, defineInput } from '@schema-engine/forms';
+import { SelectElementContract } from '@schema-engine/forms/default-elements';
+import { FormSelect } from '@/components/schema-engine/forms/inputs/form-select';
 import { SelectElementRegistration } from '@/components/schema-engine/forms/inputs/form-select.registration';
 import { SubmitButtonElementRegistration } from '@/components/schema-engine/forms/actions/submit-button.registration';
+import { InputElementRegistration } from '@/components/schema-engine/forms/inputs/form-input.registration';
+import type { SelectFieldProps } from '@/components/schema-engine/forms/inputs/form-select.types';
 import { FormRenderer } from '@/components/internals/form-renderer';
+import { type Lock, lockable, LockProvider } from '../helpers/lockable';
+import { stalledBreeds } from '../helpers/stalled-breeds';
 
 /**
  * The shared select as a Radix install gets it: shadcn's Radix `select` and the port's own multiple select primitive.
@@ -122,4 +128,113 @@ describe('the Radix multiple select', () => {
 
 		await expect.poll(() => document.activeElement).toBe(await screen.findByRole('option', { name: 'Beta' }));
 	});
+});
+
+const picked = vi.fn();
+const Spied = lockable((props: SelectFieldProps) => <FormSelect {...props} onChange={picked} />);
+const spied = createFormEngine({ elements: [defineInput({ ...SelectElementContract, render: Spied })] });
+
+/** A select whose element's own `onChange` is `picked`, and a way to lock it while it is on screen. */
+function renderSpied(multiple: boolean, lock: Lock = {}) {
+	picked.mockClear();
+	const config = spied.validateForm({
+		id: 'locks',
+		steps: [
+			{
+				id: 'main',
+				title: 'Main',
+				elements: [{ $type: 'select', id: 'pick', name: 'pick', label: 'Pick', options, multiple }],
+			},
+		],
+	});
+	const tree = (next: Lock) => (
+		<LockProvider lock={next}>
+			<FormRenderer engine={spied} config={config} defaultValues={{ pick: multiple ? [1] : 1 }} />
+		</LockProvider>
+	);
+	const { rerender } = render(tree(lock));
+	return (next: Lock) => rerender(tree(next));
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
+
+describe.each([
+	['single', false],
+	['multiple', true],
+])('the %s Radix select', (_, multiple) => {
+	test.each(['disabled', 'readOnly'])(
+		'closes its list and writes nothing when it turns %s while open',
+		async (lock) => {
+			const relock = renderSpied(multiple);
+			await userEvent.tab();
+			await userEvent.keyboard('{Enter}');
+			await expect.poll(() => document.activeElement).toBe(await screen.findByRole('option', { name: 'Alpha' }));
+			await userEvent.keyboard('{ArrowDown}');
+
+			relock({ [lock]: true });
+
+			await expect.poll(() => screen.queryByRole('listbox')).toBeNull();
+			await userEvent.keyboard('{Enter}');
+			await settle();
+			await userEvent.keyboard('{ArrowDown}{Enter}');
+			await settle();
+			expect(picked).not.toHaveBeenCalled();
+		},
+	);
+});
+
+test.each(['disabled', 'readOnly'])('a chip of a %s Radix multiple select removes nothing and says so', (lock) => {
+	renderSpied(true, { [lock]: true });
+	const remove = screen.getByRole('button', { name: 'Remove Alpha' });
+
+	expect(remove).toHaveAttribute('aria-disabled', 'true');
+	fireEvent.click(remove);
+	expect(picked).not.toHaveBeenCalled();
+});
+
+const bound = createFormEngine({
+	elements: [InputElementRegistration, SelectElementRegistration],
+	derivations: [stalledBreeds],
+});
+
+test('a pick in the Radix multiple select keeps the choices its list lacks or disables while the next one is coming', async () => {
+	let values: Record<string, unknown> = {};
+	render(
+		<FormRenderer
+			engine={bound}
+			config={bound.validateForm({
+				id: 'bound',
+				derivations: [{ $type: 'stalled-breeds', id: 'list', inputs: { animal: 'animal' } }],
+				steps: [
+					{
+						id: 'main',
+						title: 'Main',
+						elements: [
+							{ $type: 'input', id: 'animal', name: 'animal', label: 'Animal' },
+							{
+								$type: 'select',
+								id: 'breed',
+								name: 'breed',
+								label: 'Breed',
+								options: { $from: 'list' },
+								multiple: true,
+							},
+						],
+					},
+				],
+			})}
+			defaultValues={{ animal: 'cat', breed: ['lab', 'pug'] }}
+			onChange={(data) => {
+				values = data;
+			}}
+		/>,
+	);
+	await screen.findByRole('button', { name: 'Remove Labrador' });
+	await userEvent.fill(screen.getByRole('textbox', { name: 'Animal' }), 'dog');
+
+	screen.getByRole('combobox').focus();
+	await userEvent.keyboard('{Enter}');
+	await userEvent.click(await screen.findByRole('option', { name: 'Siamese' }));
+
+	await expect.poll(() => values.breed).toEqual(['lab', 'pug', 'siamese']);
 });

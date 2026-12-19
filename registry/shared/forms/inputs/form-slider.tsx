@@ -43,7 +43,7 @@ export function FormSlider({
 					value={sliderValue}
 					onValueChange={(values: number | readonly number[]) => {
 						const val = Array.isArray(values) ? values[0] : values;
-						combineHandlers(onChange, propsOnChange)(val);
+						if (!fieldProps.readOnly) combineHandlers(onChange, propsOnChange)(val);
 					}}
 					orientation={config.orientation}
 					autoFocus={config.autoFocus}

@@ -135,6 +135,11 @@ function ComboboxInput({
 	);
 }
 
+/**
+ * The popup of the list.
+ *
+ * @remarks React Aria leaves an open list on screen until the next key or blur when its combobox is disabled or turns read-only, so this closes it.
+ */
 function ComboboxContent({
 	className,
 	anchor: _anchor,
@@ -144,6 +149,13 @@ function ComboboxContent({
 	children?: React.ReactNode;
 	anchor?: React.RefObject<HTMLDivElement | null>;
 }) {
+	const state = React.useContext(ComboBoxStateContext);
+	const { disabled, readOnly } = useComboboxLock();
+	const locked = disabled || readOnly;
+	React.useEffect(() => {
+		if (locked) state?.close();
+	}, [locked, state]);
+
 	return (
 		<PopoverPrimitive
 			className={cn(

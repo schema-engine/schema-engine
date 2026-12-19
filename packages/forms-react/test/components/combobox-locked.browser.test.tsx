@@ -1,9 +1,12 @@
 import { render, screen } from '@testing-library/react';
 import { userEvent } from 'vitest/browser';
 import { describe, expect, test, vi } from 'vitest';
-import { createFormEngine } from '@schema-engine/forms';
+import { createFormEngine, defineInput } from '@schema-engine/forms';
+import { ComboboxElementContract } from '@schema-engine/forms/default-elements';
 import { ComboboxElementRegistration } from '@/components/schema-engine/forms/inputs/form-combobox.registration';
 import { SubmitButtonElementRegistration } from '@/components/schema-engine/forms/actions/submit-button.registration';
+import { FormCombobox } from '@/components/schema-engine/forms/inputs/form-combobox';
+import type { ComboboxFieldProps } from '@/components/schema-engine/forms/inputs/form-combobox.types';
 import { FormRenderer } from '@/components/internals/form-renderer';
 import {
 	Combobox,
@@ -13,6 +16,7 @@ import {
 	ComboboxList,
 } from '../../../../registry/base-ui/primitives/combobox';
 import { keepClosedPopupsMounted } from '../helpers/keep-closed-popups-mounted';
+import { type Lock, lockable, LockProvider } from '../helpers/lockable';
 
 const engine = createFormEngine({ elements: [ComboboxElementRegistration, SubmitButtonElementRegistration] });
 
@@ -158,4 +162,87 @@ describe.each([
 
 		expect(onValueChange).not.toHaveBeenCalled();
 	});
+});
+
+const picked = vi.fn();
+const LockedCombobox = lockable((props: ComboboxFieldProps) => <FormCombobox {...props} onChange={picked} />);
+const spied = createFormEngine({ elements: [defineInput({ ...ComboboxElementContract, render: LockedCombobox })] });
+
+describe.each([
+	['single', false],
+	['multiple', true],
+])('the %s Base UI combobox', (_, multiple) => {
+	test.each(['disabled', 'readOnly'])(
+		'closes its list and writes nothing when it turns %s while open',
+		async (lock) => {
+			picked.mockClear();
+			const config = spied.validateForm({
+				id: 'locks',
+				steps: [
+					{
+						id: 'main',
+						title: 'Main',
+						elements: [
+							{ $type: 'combobox', id: 'flavour', name: 'flavour', label: 'Flavour', options, multiple },
+						],
+					},
+				],
+			});
+			const tree = (next: Lock) => (
+				<LockProvider lock={next}>
+					<FormRenderer engine={spied} config={config} />
+				</LockProvider>
+			);
+			const { rerender } = render(tree({}));
+			await userEvent.click(screen.getByRole(multiple ? 'button' : 'combobox', { name: 'Flavour' }));
+			await screen.findByRole('listbox');
+			await userEvent.keyboard('{ArrowDown}');
+
+			rerender(tree({ [lock]: true }));
+
+			await expect.poll(() => screen.queryByRole('listbox')).toBeNull();
+			await userEvent.keyboard('{Enter}');
+			await new Promise((resolve) => setTimeout(resolve, 100));
+			expect(picked).not.toHaveBeenCalled();
+		},
+	);
+});
+
+test.each([
+	['open', {}, 1],
+	['disabled', { disabled: true }, 0],
+	['read-only', { readOnly: true }, 0],
+] as const)('a chip of a %s Base UI multiple combobox removes only while it can change', async (_, lock, calls) => {
+	picked.mockClear();
+	render(
+		<LockProvider lock={lock}>
+			<FormRenderer
+				engine={spied}
+				config={spied.validateForm({
+					id: 'locks',
+					steps: [
+						{
+							id: 'main',
+							title: 'Main',
+							elements: [
+								{
+									$type: 'combobox',
+									id: 'flavour',
+									name: 'flavour',
+									label: 'Flavour',
+									options,
+									multiple: true,
+								},
+							],
+						},
+					],
+				})}
+				defaultValues={{ flavour: ['a'] }}
+			/>
+		</LockProvider>,
+	);
+
+	await userEvent.click(screen.getByRole('button', { name: 'Remove' }), { force: true });
+
+	expect(picked).toHaveBeenCalledTimes(calls);
 });

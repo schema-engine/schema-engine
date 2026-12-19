@@ -1,7 +1,8 @@
 import { render, screen } from '@testing-library/react';
 import { userEvent } from 'vitest/browser';
 import { describe, expect, test, vi } from 'vitest';
-import { createFormEngine } from '@schema-engine/forms';
+import { createFormEngine, defineInput } from '@schema-engine/forms';
+import { ComboboxElementContract } from '@schema-engine/forms/default-elements';
 import {
 	Combobox,
 	ComboboxChip,
@@ -13,7 +14,10 @@ import {
 } from '../../../../registry/radix/primitives/combobox';
 import { keepClosedPopupsMounted } from '../helpers/keep-closed-popups-mounted';
 import { schemaFormRegistrations } from '@/components/schema-engine/forms/registrations';
+import { FormCombobox } from '@/components/schema-engine/forms/inputs/form-combobox';
+import type { ComboboxFieldProps } from '@/components/schema-engine/forms/inputs/form-combobox.types';
 import { FormRenderer } from '@/components/internals/form-renderer';
+import { type Lock, lockable, LockProvider } from '../helpers/lockable';
 
 /**
  * The Radix port ships the shared combobox with its own primitive, over the app's shadcn `command`, which wraps cmdk.
@@ -73,6 +77,7 @@ describe('the Radix combobox', () => {
 
 		await userEvent.click(screen.getByRole('button', { name: 'Flavour' }));
 
+		expect(await screen.findByRole('listbox')).toHaveAttribute('aria-multiselectable', 'true');
 		const one = await screen.findByRole('option', { name: 'One star' });
 		expect(one).toHaveAttribute('aria-checked', 'false');
 		expect(screen.getByRole('option', { name: 'Two stars' })).toHaveAttribute('aria-checked', 'true');
@@ -88,6 +93,7 @@ describe('the Radix combobox', () => {
 		await userEvent.click(screen.getByRole('combobox'));
 
 		expect(await screen.findByRole('option', { name: 'Two stars' })).not.toHaveAttribute('aria-checked');
+		expect(screen.getByRole('listbox')).not.toHaveAttribute('aria-multiselectable');
 	});
 
 	test('names the button of the multiple combobox by the field label, and adds no second combobox', () => {
@@ -326,4 +332,55 @@ describe("the Radix combobox's chips", () => {
 		expect(onValueChange).toHaveBeenCalledExactlyOnceWith([items[1]]);
 		expect(onRemove).toHaveBeenCalledOnce();
 	});
+});
+
+const picked = vi.fn();
+const LockedCombobox = lockable((props: ComboboxFieldProps) => <FormCombobox {...props} onChange={picked} />);
+const spied = createFormEngine({ elements: [defineInput({ ...ComboboxElementContract, render: LockedCombobox })] });
+
+describe.each([
+	['single', false],
+	['multiple', true],
+])('the %s Radix combobox', (_, multiple) => {
+	test.each(['disabled', 'readOnly'])(
+		'closes its list and writes nothing when it turns %s while open',
+		async (lock) => {
+			picked.mockClear();
+			const config = spied.validateForm({
+				id: 'locks',
+				steps: [
+					{
+						id: 'main',
+						title: 'Main',
+						elements: [
+							{
+								$type: 'combobox',
+								id: 'flavour',
+								name: 'flavour',
+								label: 'Flavour',
+								options: stars,
+								multiple,
+							},
+						],
+					},
+				],
+			});
+			const tree = (next: Lock) => (
+				<LockProvider lock={next}>
+					<FormRenderer engine={spied} config={config} />
+				</LockProvider>
+			);
+			const { rerender } = render(tree({}));
+			await userEvent.click(screen.getByRole(multiple ? 'button' : 'combobox', { name: 'Flavour' }));
+			await screen.findByRole('listbox');
+			await userEvent.keyboard('{ArrowDown}');
+
+			rerender(tree({ [lock]: true }));
+
+			await expect.poll(() => screen.queryByRole('listbox')).toBeNull();
+			await userEvent.keyboard('{Enter}');
+			await new Promise((resolve) => setTimeout(resolve, 100));
+			expect(picked).not.toHaveBeenCalled();
+		},
+	);
 });

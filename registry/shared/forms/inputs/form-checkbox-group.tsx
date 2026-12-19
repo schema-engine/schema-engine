@@ -28,7 +28,7 @@ export function FormCheckboxGroup({
 	const selectedValues = Array.isArray(value) ? value : [];
 	const isHorizontal = config.orientation === 'horizontal';
 	const labelId = config.label ? `${config.id}-label` : undefined;
-	/** Spread, not named: Base UI's checkbox takes `readOnly`, Radix's has none and relies on the field ignoring the write. */
+	/** Spread, not named: Base UI's checkbox takes `readOnly`, Radix's has none, so the change handler refuses the write. */
 	const readOnlyProps = { readOnly: fieldProps.readOnly, 'aria-readonly': fieldProps['aria-readonly'] };
 
 	/**
@@ -46,6 +46,7 @@ export function FormCheckboxGroup({
 	const isChosen = (itemValue: string | number) => selectedValues.some((item) => String(item) === String(itemValue));
 
 	const handleChange = (itemValue: string | number, checked: boolean) => {
+		if (fieldProps.disabled || fieldProps.readOnly) return;
 		const held = written(selectedValues);
 		const newValues = checked ? [...held, itemValue] : held.filter((item) => String(item) !== String(itemValue));
 		combineHandlers(onChange, propsOnChange)(newValues);

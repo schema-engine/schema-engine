@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Check, X } from 'lucide-react';
 import { FieldGroup } from '@/components/ui/schema-engine/components/field';
 import { combineHandlers, useFormField } from '@schema-engine/forms-react/hooks';
@@ -32,6 +33,14 @@ export function FormSelect({
 			onBlur: propsOnBlur,
 		});
 	const isMultiple = Boolean(config.multiple);
+	/** Disabled or read-only: the list closes, and a pick or a chip's remove calls nothing. */
+	const locked = Boolean(fieldProps.disabled || fieldProps.readOnly);
+	const [open, setOpen] = useState(false);
+	const [wasLocked, setWasLocked] = useState(locked);
+	if (locked !== wasLocked) {
+		setWasLocked(locked);
+		if (locked) setOpen(false);
+	}
 	/** A value shows the option spelled like it as chosen, as a native select does, whatever type each is. */
 	const isOption = (item: unknown) => config.options.some((option) => optionKey(option) === String(item));
 	const held: Array<string | number> = isMultiple && Array.isArray(value) ? value : [];
@@ -54,9 +63,11 @@ export function FormSelect({
 			return picked ? [picked.value] : current ? [] : [item];
 		});
 
-	const commitMultiple = (next: Array<string | number>) => {
-		combineHandlers(onChange, propsOnChange)(written(next));
+	/** Writes a choice and tells the element's own `onChange`, or does neither while the field is locked. */
+	const commit = (next: string | number | Array<string | number>) => {
+		if (!locked) combineHandlers(onChange, propsOnChange)(next);
 	};
+	const commitMultiple = (next: Array<string | number>) => commit(written(next));
 
 	const trigger = (
 		<SelectTrigger
@@ -77,7 +88,8 @@ export function FormSelect({
 									role="button"
 									tabIndex={-1}
 									aria-label={`Remove ${option.label}`}
-									className="text-muted-foreground hover:text-foreground"
+									aria-disabled={locked || undefined}
+									className="text-muted-foreground hover:text-foreground aria-disabled:opacity-50"
 									onPointerDown={(event) => {
 										event.preventDefault();
 										event.stopPropagation();
@@ -164,6 +176,8 @@ export function FormSelect({
 					onValueChange={(keys) =>
 						commitMultiple(keys.map((key) => held.find((item) => String(item) === key) ?? key))
 					}
+					open={open}
+					onOpenChange={setOpen}
 					disabled={fieldProps.disabled}
 				>
 					{trigger}
@@ -172,9 +186,9 @@ export function FormSelect({
 			) : (
 				<Select
 					value={selectValue}
-					onValueChange={(nextValue) =>
-						combineHandlers(onChange, propsOnChange)(optionValueOf(config.options, String(nextValue)))
-					}
+					onValueChange={(nextValue) => commit(optionValueOf(config.options, String(nextValue)))}
+					open={open}
+					onOpenChange={setOpen}
 					disabled={fieldProps.disabled}
 				>
 					{trigger}

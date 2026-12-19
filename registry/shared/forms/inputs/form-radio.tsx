@@ -38,12 +38,13 @@ export function FormRadio({
 					{...fieldProps}
 					aria-labelledby={labelId}
 					value={config.options.some((option) => String(option.value) === String(value)) ? String(value) : ''}
-					onValueChange={(val: unknown) =>
+					onValueChange={(val: unknown) => {
+						if (fieldProps.readOnly) return;
 						combineHandlers(
 							onChange,
 							propsOnChange,
-						)(config.options.find((option) => String(option.value) === String(val))?.value ?? String(val))
-					}
+						)(config.options.find((option) => String(option.value) === String(val))?.value ?? String(val));
+					}}
 					className={config.orientation === 'horizontal' ? 'flex space-x-4' : 'space-y-2'}
 					autoFocus={config.autoFocus}
 				>

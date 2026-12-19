@@ -1,12 +1,51 @@
 import { render, screen } from '@testing-library/react';
 import { userEvent } from 'vitest/browser';
 import { describe, expect, test, vi } from 'vitest';
-import { createFormEngine } from '@schema-engine/forms';
+import { createFormEngine, defineInput } from '@schema-engine/forms';
+import {
+	CheckboxElementContract,
+	CheckboxGroupElementContract,
+	RadioElementContract,
+	SelectElementContract,
+	SliderElementContract,
+	SwitchElementContract,
+} from '@schema-engine/forms/default-elements';
 import { schemaFormRegistrations } from '@/components/schema-engine/forms/registrations';
+import { SubmitButtonElementRegistration } from '@/components/schema-engine/forms/actions/submit-button.registration';
+import { FormCheckbox } from '@/components/schema-engine/forms/inputs/form-checkbox';
+import { FormCheckboxGroup } from '@/components/schema-engine/forms/inputs/form-checkbox-group';
+import { FormRadio } from '@/components/schema-engine/forms/inputs/form-radio';
+import { FormSelect } from '@/components/schema-engine/forms/inputs/form-select';
+import { FormSlider } from '@/components/schema-engine/forms/inputs/form-slider';
+import { FormSwitch } from '@/components/schema-engine/forms/inputs/form-switch';
 import { FormRenderer } from '@/components/internals/form-renderer';
+import { withOnChange } from '../helpers/with-on-change';
 import { useFormContext } from '@/hooks';
 
 const engine = createFormEngine({ elements: schemaFormRegistrations });
+
+/** The `onChange` each element of `spied` is given, as an app's own code is. */
+const picked = vi.fn();
+const ObservedCheckbox = defineInput({ ...CheckboxElementContract, render: withOnChange(FormCheckbox, picked) });
+const ObservedCheckboxGroup = defineInput({
+	...CheckboxGroupElementContract,
+	render: withOnChange(FormCheckboxGroup, picked),
+});
+const ObservedRadio = defineInput({ ...RadioElementContract, render: withOnChange(FormRadio, picked) });
+const ObservedSelect = defineInput({ ...SelectElementContract, render: withOnChange(FormSelect, picked) });
+const ObservedSlider = defineInput({ ...SliderElementContract, render: withOnChange(FormSlider, picked) });
+const ObservedSwitch = defineInput({ ...SwitchElementContract, render: withOnChange(FormSwitch, picked) });
+const spied = createFormEngine({
+	elements: [
+		SubmitButtonElementRegistration,
+		ObservedCheckbox,
+		ObservedCheckboxGroup,
+		ObservedRadio,
+		ObservedSelect,
+		ObservedSlider,
+		ObservedSwitch,
+	],
+});
 
 const plans = [
 	{ value: 'basic', label: 'Basic' },
@@ -40,7 +79,7 @@ const cases: Case[] = [
 		control: () => screen.getByRole('button', { name: 'Field' }),
 		tamper: async () => {
 			await userEvent.click(screen.getByRole('option', { name: 'Pro' }));
-			await userEvent.click(screen.getByRole('button', { name: 'Remove Basic' }));
+			await userEvent.click(screen.getByRole('button', { name: 'Remove Basic' }), { force: true });
 		},
 	},
 	{
@@ -96,8 +135,9 @@ const cases: Case[] = [
 
 describe.each(cases)('a read-only $name', ({ element, start, control, focusable = control, tamper }) => {
 	test('keeps its value when the user tries to change it, says so, stays focusable and submits the value', async () => {
+		picked.mockClear();
 		const onSubmit = vi.fn();
-		const config = engine.validateForm({
+		const config = spied.validateForm({
 			id: 'read-only',
 			steps: [
 				{
@@ -110,7 +150,7 @@ describe.each(cases)('a read-only $name', ({ element, start, control, focusable 
 				},
 			],
 		});
-		render(<FormRenderer engine={engine} config={config} defaultValues={{ field: start }} onSubmit={onSubmit} />);
+		render(<FormRenderer engine={spied} config={config} defaultValues={{ field: start }} onSubmit={onSubmit} />);
 
 		expect(control()).toHaveAttribute('aria-readonly', 'true');
 		expect(focusable()).toBeEnabled();
@@ -118,6 +158,7 @@ describe.each(cases)('a read-only $name', ({ element, start, control, focusable 
 		expect(focusable()).toHaveFocus();
 
 		await tamper();
+		expect(picked).not.toHaveBeenCalled();
 		await userEvent.click(screen.getByRole('button', { name: 'Send' }));
 
 		await expect.poll(() => onSubmit.mock.calls.length).toBe(1);

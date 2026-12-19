@@ -39,7 +39,9 @@ export function FormSlider({
 					maxValue={config.max || 100}
 					step={config.step || 1}
 					value={sliderValue}
-					onChange={(val: number) => combineHandlers(onChange, propsOnChange)(val)}
+					onChange={(val: number) => {
+						if (!fieldProps.readOnly) combineHandlers(onChange, propsOnChange)(val);
+					}}
 					isDisabled={fieldProps.disabled}
 					orientation={config.orientation}
 					autoFocus={config.autoFocus}

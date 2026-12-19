@@ -11,6 +11,9 @@ type MultipleSelectProps = {
 	value: string[];
 	/** Called with the keys chosen after a pick. */
 	onValueChange: (value: string[]) => void;
+	/** Whether the list is open. */
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
 	disabled?: boolean;
 	children?: React.ReactNode;
 };
@@ -23,8 +26,7 @@ type MultipleSelectProps = {
  * asks the list to close, which is refused. A key typed on the closed trigger, which would choose an option unseen,
  * does nothing.
  */
-function MultipleSelect({ value, onValueChange, disabled, children }: MultipleSelectProps) {
-	const [open, setOpen] = React.useState(false);
+function MultipleSelect({ value, onValueChange, open, onOpenChange, disabled, children }: MultipleSelectProps) {
 	const pickingRef = React.useRef(false);
 
 	return (
@@ -33,7 +35,7 @@ function MultipleSelect({ value, onValueChange, disabled, children }: MultipleSe
 				value=""
 				open={open}
 				onOpenChange={(next) => {
-					if (next || !pickingRef.current) setOpen(next);
+					if (next || !pickingRef.current) onOpenChange(next);
 				}}
 				onValueChange={(key) => {
 					if (!open) return;
