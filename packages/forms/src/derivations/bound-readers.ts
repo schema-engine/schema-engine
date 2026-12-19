@@ -2,11 +2,13 @@ import { fieldElementPathsFor } from '../engine/value-validation.js';
 import { boundDefaultOf } from '../lib/bound-default.js';
 import { getElementChildren } from '../lib/element-children.js';
 import { getElementId, getElementName } from '../lib/field-scope.js';
+import { getElementContainerKind } from '../lib/normalized-form-config.js';
+import { getValueAtPath } from '../lib/path-values.js';
 import type { ElementRegistry } from '../registries/index.js';
 import { isDerivedReference } from './reference.js';
 
 /** The steps of a form, as far as the elements in them go. */
-export type BoundReaderSteps = readonly { readonly elements: readonly object[] }[];
+export type BoundReaderSteps = readonly { readonly id?: string; readonly elements: readonly object[] }[];
 
 /** The derivations an element binds a prop to, by the keys its registration lists as `bindable`. */
 export function boundIds(element: object, registry: Pick<ElementRegistry, 'get'>): string[] {
@@ -32,32 +34,48 @@ const readIds = (element: object, registry: Pick<ElementRegistry, 'get'>): strin
  * array has one path for each row, so a row that is removed no longer reads, and an array with no rows has none.
  *
  * @remarks
- * Whether a path takes part is the container's to say ({@link foldFieldParticipation}), so a bound element that is hidden,
- * is inside a hidden container or is in a skipped step reads nothing. A bound element has a name or an id, which
- * `validateForm` requires. One below a container with neither has no path, so nothing can hide it: it reads at the form
- * itself, `''`.
+ * A step in `skippedSteps` holds nothing that reads. Whether a path takes part is otherwise the container's to say
+ * ({@link foldFieldParticipation}), so a bound element that is hidden or inside a hidden container reads nothing. A
+ * bound element has a name or an id, which `validateForm` requires. One below a container with neither has no path of
+ * its own: it reads at the paths of what is around that container, a row for each row of a list, and at the form itself,
+ * `''`, when nothing is.
  */
 export function boundReaderPaths(
 	steps: BoundReaderSteps,
 	values: Record<string, unknown>,
 	registry: Pick<ElementRegistry, 'get'>,
+	skippedSteps: readonly string[],
 ): ReadonlyMap<string, readonly string[]> {
 	const readers = new Map<string, string[]>();
 	const reads = (element: object, path: string): void => {
 		for (const id of readIds(element, registry)) readers.set(id, [...(readers.get(id) ?? []), path]);
 	};
-	const unplaced = (elements: readonly object[], below: boolean): void => {
-		for (const element of elements) {
-			if (below) reads(element, '');
-			const children = getElementChildren(element) as readonly object[] | undefined;
-			if (children) unplaced(children, below || !(getElementName(element) ?? getElementId(element)));
-		}
-	};
 	for (const step of steps) {
+		if (step.id !== undefined && skippedSteps.includes(step.id)) continue;
+		const placed = new Map<object, string[]>();
 		for (const { element, fieldPath } of fieldElementPathsFor(step.elements as never, values, true)) {
 			reads(element, fieldPath);
+			placed.set(element, [...(placed.get(element) ?? []), fieldPath]);
 		}
-		unplaced(step.elements, false);
+		/** The paths that what `container` holds is around: its own, or for a list those of its rows. */
+		const inside = (container: object): string[] => {
+			const paths = placed.get(container) ?? [];
+			if (getElementContainerKind(container) !== 'array') return paths;
+			return paths.flatMap((path) => {
+				const rows = getValueAtPath(values, path);
+				return Array.isArray(rows) ? rows.map((_, row) => `${path}.${row}`) : [];
+			});
+		};
+		const unplaced = (elements: readonly object[], around: readonly string[], below: boolean): void => {
+			for (const element of elements) {
+				if (below) for (const path of around) reads(element, path);
+				const children = getElementChildren(element) as readonly object[] | undefined;
+				if (!children) continue;
+				const named = Boolean(getElementName(element) ?? getElementId(element));
+				unplaced(children, !below && named ? inside(element) : around, below || !named);
+			}
+		};
+		unplaced(step.elements, [''], false);
 	}
 	return readers;
 }

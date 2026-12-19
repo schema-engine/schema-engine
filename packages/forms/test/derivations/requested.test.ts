@@ -39,7 +39,10 @@ function start(
 		defaults = {},
 		registrations,
 		derivations,
+		skippable,
 	}: {
+		/** The elements of a second step, which the same condition skips. */
+		skippable?: unknown[];
 		defaults?: Record<string, unknown>;
 		registrations?: ReturnType<typeof controlled>['registration'][];
 		derivations?: unknown[];
@@ -60,6 +63,7 @@ function start(
 				title: 'One',
 				elements: [{ $type: 'number', name: 'age' }, { $type: 'number', name: 'toggle' }, ...elements],
 			},
+			...(skippable ? [{ id: 'two', title: 'Two', constraints: hideWhenToggled, elements: skippable }] : []),
 		],
 	});
 	const runtime = createFormRuntime({
@@ -95,34 +99,78 @@ describe('what the runtime asks for', () => {
 		expect(calls).toHaveLength(1);
 	});
 
-	test('keeps the answer it holds while hidden, however the inputs move, and asks again once shown', async () => {
-		const { runtime, read, hide, show, calls } = start([hideable()]);
-		read();
-		calls[0]!.resolve(25);
+	/** A form whose derivation has answered 25 for the age 40. */
+	const answered = async () => {
+		const form = start([hideable()]);
+		form.read();
+		form.calls[0]!.resolve(25);
 		await flush();
+		return form;
+	};
+
+	test('keeps a settled answer for the inputs it has while hidden, and asks nothing once shown', async () => {
+		const { read, hide, show, calls } = await answered();
+
+		hide();
+		expect(read()).toEqual({ status: 'ready', value: 25 });
+		show();
+
+		expect(read()).toEqual({ status: 'ready', value: 25 });
+		expect(calls).toHaveLength(1);
+	});
+
+	test('keeps a failure for the inputs it has while hidden, and asks nothing once shown', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const { read, hide, show, calls } = start([hideable()]);
+		read();
+		calls[0]!.reject(new Error('down'));
+		await flush();
+
+		hide();
+		expect(read()).toMatchObject({ status: 'error' });
+		show();
+
+		expect(read()).toMatchObject({ status: 'error' });
+		expect(calls).toHaveLength(1);
+	});
+
+	test('is not ready with the answer for other inputs, and asks with that answer held once shown', async () => {
+		const { runtime, read, hide, show, calls } = await answered();
 
 		hide();
 		runtime.container.setValue('age', 50);
 
-		expect(read()).toEqual({ status: 'ready', value: 25 });
+		expect(read()).toEqual(HIDDEN);
 		expect(calls).toHaveLength(1);
 		show();
 		expect(read()).toEqual({ status: 'pending', value: 25 });
 		expect(calls).toHaveLength(2);
 	});
 
-	test('keeps the answer it holds when the inputs move first and the element hides after', async () => {
-		const { runtime, read, hide, calls } = start([hideable()]);
-		read();
-		calls[0]!.resolve(25);
-		await flush();
+	test('is not ready with an older answer when the inputs move first and the element hides after', async () => {
+		const { runtime, read, hide, calls } = await answered();
 
 		runtime.container.setValue('age', 50);
 		read();
 		hide();
 
 		expect(calls[1]?.signal.aborted).toBe(true);
-		expect(read()).toEqual({ status: 'ready', value: 25 });
+		expect(read()).toEqual(HIDDEN);
+		expect(calls).toHaveLength(2);
+	});
+
+	test('is not ready with the answer before a run that failed, once the inputs move while it is hidden', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const { runtime, read, hide, calls } = await answered();
+		runtime.container.setValue('age', 50);
+		read();
+		calls[1]!.reject(new Error('down'));
+		await flush();
+
+		hide();
+		runtime.container.setValue('age', 60);
+
+		expect(read()).toEqual(HIDDEN);
 		expect(calls).toHaveLength(2);
 	});
 
@@ -177,6 +225,78 @@ describe('what the runtime asks for', () => {
 			defaults: { toggle: 1 },
 		});
 		read();
+		expect(calls).toHaveLength(1);
+	});
+
+	test('is not ready in a derivation that reads a hidden one whose inputs moved', async () => {
+		const upstream = controlled('upstream-moved');
+		const dependent = controlled('dependent-moved');
+		const registration = {
+			...dependent.registration,
+			input: z.object({ age: z.number() }),
+		} as typeof dependent.registration;
+		const { runtime, read, hide, show } = start([hideable('dependent')], {
+			registrations: [upstream.registration, registration],
+			derivations: [
+				{ ...upstream.entry, id: 'upstream' },
+				{ ...dependent.entry, id: 'dependent', inputs: { age: { $from: 'upstream' } } },
+			],
+		});
+		read('dependent');
+		upstream.calls[0]!.resolve(25);
+		await flush();
+		read('dependent');
+		dependent.calls[0]!.resolve(30);
+		await flush();
+
+		hide();
+		expect(read('dependent')).toEqual({ status: 'ready', value: 30 });
+		runtime.container.setValue('age', 50);
+
+		expect([read('dependent'), read('upstream')]).toEqual([HIDDEN, HIDDEN]);
+		show();
+		expect(read('dependent')).toEqual({ status: 'pending', value: 30 });
+		expect([upstream.calls.length, dependent.calls.length]).toEqual([2, 1]);
+	});
+
+	test('is nothing for what an element below a container with no name reads in a skipped step', () => {
+		const { read, calls } = start([], {
+			defaults: { toggle: 1 },
+			skippable: [{ $type: 'box', elements: [reads('boxed')] }],
+		});
+
+		expect(read()).toEqual(HIDDEN);
+		expect(calls).toHaveLength(0);
+	});
+
+	test('is nothing for what an element below a container with no name reads inside a hidden one', () => {
+		const inner = { $type: 'box', elements: [reads('boxed')] };
+		const { read, calls } = start(
+			[{ $type: 'box', name: 'group', constraints: hideWhenToggled, elements: [inner] }],
+			{
+				defaults: { toggle: 1 },
+			},
+		);
+
+		expect(read()).toEqual(HIDDEN);
+		expect(calls).toHaveLength(0);
+	});
+
+	test('is asked for an element below a container with no name in a row only while there is a row', () => {
+		const rows = {
+			$type: 'arrayElements',
+			name: 'contacts',
+			elements: [
+				{ $type: 'number', name: 'amount' },
+				{ $type: 'box', elements: [reads('boxed')] },
+			],
+		};
+		const { runtime, read, calls } = start([rows], { defaults: { contacts: [] } });
+		expect(read()).toEqual(HIDDEN);
+
+		runtime.container.fieldArray('contacts').append({});
+		read();
+
 		expect(calls).toHaveLength(1);
 	});
 

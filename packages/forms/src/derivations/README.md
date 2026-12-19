@@ -58,8 +58,7 @@ holds its lane until it settles. `invalidate()` (called by the runtime for each 
 inputs it would be asked now, in a pass that holds, releases and starts nothing, and aborts the ones the change overtook;
 an answer that settles is applied only when its inputs are still the current ones, and a wait that ends over inputs nothing
 read again starts nothing. A run whose derivation is read only by bound elements, directly or through another derivation, and none of them takes part (hidden or in a skipped step), is aborted and released the same way; a derivation no bound element and no derivation reads is never aborted for that reason. Nor is one started while
-nothing that takes part reads it: the plan of a derivation that runs over time answers its last answer as `ready`,
-else `idle` (reason `hidden`), so any reader may ask at any time and a release drops a run, never an answer. The store reads lazily, so a derivation nobody reads does not run, and tells
+nothing that takes part reads it: the plan of a derivation that runs over time keeps the settled result it has for the inputs of now, an `error` included, and else answers `idle` (reason `hidden`), so any reader may ask at any time, and is never told that an answer for other inputs is `ready`. A release drops a run; the last answer is still held in `value` when it is asked again. The store reads lazily, so a derivation nobody reads does not run, and tells
 `runtime.subscribe` listeners when an answer settles, since no snapshot of the runtime changes with it. Before mount
 asynchronous derivations are `idle` (reason `unmounted`) and `derive` is not called: not before mount, not before a
 debounce wait ends, and once per run.

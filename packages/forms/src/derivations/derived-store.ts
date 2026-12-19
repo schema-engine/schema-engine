@@ -24,7 +24,7 @@ import type { AnyDerivationRegistration, DerivationIssue, DerivationRun, Derived
 export interface DerivedStoreSource {
 	readonly generation: number;
 	readonly values: unknown;
-	readonly participation: Pick<Participation, 'fields'>;
+	readonly participation: Pick<Participation, 'fields' | 'skippedSteps'>;
 	/** The paths the user has been in and the paths with an error, which decide whether a field whose bound props changed is checked again. */
 	readonly touched?: Readonly<Record<string, unknown>>;
 	readonly errors?: Readonly<Record<string, unknown>>;
@@ -210,7 +210,7 @@ const describe = (issue: DerivationIssue): string => {
 /** The result of an asynchronous derivation read before the form is mounted. */
 const UNMOUNTED: DerivedResult = Object.freeze({ status: 'idle', reason: 'unmounted' });
 
-/** The result of an asynchronous derivation that nothing taking part reads, and that holds no answer. */
+/** The result of an asynchronous derivation that nothing taking part reads, with no settled result for its inputs. */
 const HIDDEN: DerivedResult = Object.freeze({ status: 'idle', reason: 'hidden' });
 
 const sameAs = (previous: DerivedResult, next: DerivedResult): boolean => sameContent(previous, next);
@@ -224,7 +224,7 @@ const blocked = (result: DerivedResult): Held => ({ inputs: undefined, result })
  * @remarks
  * Nothing runs until `get` is called, so a derivation nobody reads is never called. A derivation that runs over time is
  * not asked either while the elements that bind it, and the derivations that read it, are all hidden: a read then gives
- * its last answer as `ready`, or `idle` (reason `hidden`) before it has had one. One `get` resolves the derivations it
+ * the settled answer it has for the inputs of now, else `idle` (reason `hidden`). One `get` resolves the derivations it
  * reads first, over the values and participation current then, and each is computed once per change of either. The
  * inputs of a derivation are read from fields that take part (a hidden or disabled field, or one in a skipped step, reads
  * as absent) and from the results of others. A derivation is run again only when its resolved inputs differ from the ones
@@ -309,11 +309,19 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 	};
 
 	/** {@link isWanted} over `values` and `fields`, decided once for each derivation. */
-	const wantedOver = (values: unknown, fields: DerivedStoreSource['participation']['fields']): Pass['wanted'] => {
+	const wantedOver = (
+		values: unknown,
+		{ fields, skippedSteps }: DerivedStoreSource['participation'],
+	): Pass['wanted'] => {
 		let live: ReadonlyMap<string, readonly string[]> | undefined;
 		const livePaths = (): ReadonlyMap<string, readonly string[]> =>
 			(live ??= options.elements
-				? boundReaderPaths(options.elements.steps, values as Record<string, unknown>, options.elements.registry)
+				? boundReaderPaths(
+						options.elements.steps,
+						values as Record<string, unknown>,
+						options.elements.registry,
+						skippedSteps,
+					)
 				: new Map());
 		const known = new Map<string, boolean>();
 		return (id) => {
@@ -423,7 +431,7 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 			results: new Map(),
 			visiting: new Set([id]),
 			dry: true,
-			wanted: wantedOver(source.values, source.participation.fields),
+			wanted: wantedOver(source.values, source.participation),
 		};
 		return plan(entry, dry).inputs;
 	};
@@ -649,7 +657,7 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		}
 		if (current.dry) return { inputs, result: withLastValue(entry.id, { status: 'pending', value: undefined }) };
 		if (!current.wanted(entry.id)) {
-			return blocked(lastValues.has(entry.id) ? { status: 'ready', value: lastValues.get(entry.id) } : HIDDEN);
+			return blocked(HIDDEN);
 		}
 		return schedule(laneOf(entry.id), { entry, registration, inputs, parsed: prepared.inputs, key });
 	};
@@ -700,7 +708,7 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		const source = options.read();
 		const { fields } = source.participation;
 		if (!pass || pass.values !== source.values || pass.fields !== fields) {
-			const wanted = wantedOver(source.values, fields);
+			const wanted = wantedOver(source.values, source.participation);
 			pass = { values: source.values, fields, results: new Map(), visiting: new Set(), dry: false, wanted };
 		}
 		return resolve(id, pass);
@@ -825,7 +833,7 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		invalidate() {
 			sync();
 			const { values, participation } = options.read();
-			const wanted = wantedOver(values, participation.fields);
+			const wanted = wantedOver(values, participation);
 			for (const [id, lane] of lanes) {
 				const running = lane.running?.controller.signal.aborted ? undefined : lane.running;
 				if (!lane.wanted && !running) continue;

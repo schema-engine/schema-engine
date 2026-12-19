@@ -137,7 +137,7 @@ export function storeOf(
 	more: unknown[] = [],
 	values: Record<string, unknown> = { age: 40 },
 ) {
-	let current: DerivedStoreSource = { generation: 0, values, participation: { fields: {} } };
+	let current: DerivedStoreSource = { generation: 0, values, participation: { fields: {}, skippedSteps: [] } };
 	const onChange = vi.fn();
 	const store = createDerivedStore({
 		derivations: entries as never,
