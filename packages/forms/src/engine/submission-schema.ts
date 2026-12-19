@@ -1,4 +1,5 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
+import { choiceListCeiling } from '../lib/choice-list-ceiling.js';
 import { frozenCopy } from '../lib/frozen-copy.js';
 import { isPlainObject } from '../lib/is-plain-object.js';
 import {
@@ -128,17 +129,31 @@ function requiredOf(shape: SubmissionShape, source: SubmissionSchemaSource, insi
 }
 
 /**
+ * The most rows one list reports issues for, however long the list is or however many of its rows fail.
+ *
+ * @remarks
+ * A submission is untrusted input: a list of a million rows that all fail would otherwise answer with a million issues,
+ * held in memory and sent back to the client (Ajv's `allErrors` guidance is the same). A list past its bound reports
+ * that bound alone and reads no row. A list within it reports the issues of its first {@link MAX_LIST_ISSUES} rows that
+ * have one, then one more at the list that says how many rows were left out, and reads no further. A list of choices
+ * does the same with the issues of its items. A realistic form never reaches it, and it is no option: the answer to the
+ * limit is the same for every form. `partial` is not limited, since it checks the defaults of the form's own config
+ * and the values it saved, and dropping a default is decided by every issue at its path.
+ */
+export const MAX_LIST_ISSUES = 50;
+
+/**
  * The bounds of a list as validation holds it to them: the strictest of its blocking `minItems` and `maxItems` rules,
  * which always include its attributes' bound unless a rule at least as strict stands in for it.
  *
  * @remarks Read from the same rules validation runs, so a list that passes validation passes here. A `warning` rule
  * blocks nothing and bounds nothing.
  */
-function boundsOf(element: ShapeElement, source: SubmissionSchemaSource): ListBounds {
+export function boundsOf(element: object, validations: ValidationRegistry): ListBounds {
 	const blocking = (
 		getValidationRulesForElement(
 			element as { $type?: string; rules?: readonly BaseValidationRule[] },
-			source.validations,
+			validations,
 		) ?? []
 	).filter((rule) => rule.severity !== 'warning');
 	const min = blocking.flatMap((rule) =>
@@ -206,7 +221,7 @@ function nodeOf(shape: SubmissionShape, source: SubmissionSchemaSource): Node | 
 			kind: 'array',
 			row,
 			required: requiredOf(shape, source),
-			bounds: boundsOf(shape.element, source),
+			bounds: boundsOf(shape.element, source.validations),
 			...annotateElement(shape.element),
 		};
 	}
@@ -245,6 +260,11 @@ function parse(node: Node, value: unknown, path: readonly Key[], partial: boolea
 				issues.push({ message: 'Expected an answer other than false', path });
 				return value;
 			}
+			const ceiling = choiceListCeiling(node.schema);
+			if (!partial && ceiling !== undefined && Array.isArray(value) && value.length > ceiling) {
+				issues.push({ message: `Expected at most ${ceiling} choices`, path });
+				return value;
+			}
 			let result: StandardSchemaV1.Result<unknown>;
 			try {
 				result = validateLeaf(node.schema, value);
@@ -255,11 +275,15 @@ function parse(node: Node, value: unknown, path: readonly Key[], partial: boolea
 				return value;
 			}
 			if (result.issues === undefined) return result.value;
-			for (const issue of result.issues) {
+			const listed = partial ? result.issues : result.issues.slice(0, MAX_LIST_ISSUES);
+			for (const issue of listed) {
 				const inside = partial
 					? []
 					: (issue.path ?? []).map((segment) => (typeof segment === 'object' ? segment.key : segment));
 				issues.push({ ...issue, path: [...path, ...inside] });
+			}
+			if (listed.length < result.issues.length) {
+				issues.push({ message: `${result.issues.length - listed.length} more issues are not listed`, path });
 			}
 			return value;
 		}
@@ -271,10 +295,24 @@ function parse(node: Node, value: unknown, path: readonly Key[], partial: boolea
 			}
 			if (!partial) {
 				const { minItems = 0, maxItems = Infinity } = node.bounds;
+				if (value.length > maxItems) {
+					issues.push({ message: `Expected at most ${maxItems} items`, path });
+					return value;
+				}
 				if (value.length < minItems) issues.push({ message: `Expected at least ${minItems} items`, path });
-				if (value.length > maxItems) issues.push({ message: `Expected at most ${maxItems} items`, path });
 			}
-			return value.map((row, index) => parse(node.row, row, joined(path, index), partial, issues));
+			let reported = 0;
+			const rows: unknown[] = [];
+			for (const [index, row] of value.entries()) {
+				if (!partial && reported >= MAX_LIST_ISSUES) {
+					issues.push({ message: `${value.length - index} more items are not checked`, path });
+					return value;
+				}
+				const before = issues.length;
+				rows.push(parse(node.row, row, joined(path, index), partial, issues));
+				if (issues.length > before) reported += 1;
+			}
+			return rows;
 		}
 		case 'object': {
 			if (value === undefined) return undefined;

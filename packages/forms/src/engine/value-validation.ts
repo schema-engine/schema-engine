@@ -7,9 +7,10 @@ import {
 } from '../lib/path-values.js';
 import { getElementName, listTemplatePaths, walkNamedElements } from '../lib/field-scope.js';
 import { frozenCopy } from '../lib/frozen-copy.js';
-import { countsFalseAsUnanswered, elementValueSchema } from '../lib/normalized-form-config.js';
+import { countsFalseAsUnanswered, elementValueSchema, getElementContainerKind } from '../lib/normalized-form-config.js';
 import { isPlainObject } from '../lib/is-plain-object.js';
-import { isUnset } from './submission-schema.js';
+import { choiceListCeiling } from '../lib/choice-list-ceiling.js';
+import { MAX_LIST_ISSUES, boundsOf, isUnset } from './submission-schema.js';
 import type { BoundValueSchemas } from '../state-container/types.js';
 import type { ReadonlyConstraint } from '../schemas/base-field.js';
 import {
@@ -164,6 +165,12 @@ export interface FormValidationOutcome {
 	readonly failures: Readonly<Record<string, readonly FormValidationFailure[]>>;
 	/** The paths a rule of which was replaced by a later check before it ran: not decided either way. */
 	readonly superseded: readonly string[];
+	/**
+	 * The paths that took no part in the verdict: those of a list past its `maxItems`, and of rows after the
+	 * {@link MAX_LIST_ISSUES} rows with an error a list reports, which were not read or whose error was left out. A caller
+	 * leaves what it knew of them as it was. A path that was checked and found no error is never here.
+	 */
+	readonly skipped: readonly string[];
 }
 
 interface FieldElementPath {
@@ -318,6 +325,10 @@ async function checkValueSchema(
 	try {
 		const schema = (await bound?.settled(element, fieldPath)) ?? elementValueSchema(element);
 		if (schema === undefined) return undefined;
+		const ceiling = choiceListCeiling(schema);
+		if (ceiling !== undefined && Array.isArray(value) && value.length > ceiling) {
+			return Object.freeze({ type: VALUE_MISMATCH, severity: 'error' as const });
+		}
 		const result = await schema['~standard'].validate(value);
 		if (result.issues === undefined) return undefined;
 		const [first] = result.issues;
@@ -635,40 +646,193 @@ export async function runValidationPlan(
 		debounceScope,
 		bound,
 		signalFor,
+		signal,
 	}: Pick<ValidateFormValuesInput, 'registry' | 'debounceScope'> & {
+		/** Ends the whole run: once it aborts, no further batch of a list's rows is started. */
+		signal?: CheckSignal;
 		/** The derivations the form's elements bind props to, which the fields of an element that binds some are checked against. */
 		bound?: Pick<BoundValueSchemas, 'settled'>;
 		/** The signal that ends the check of the field at a path, when it has one: see {@link ValidateFieldValueInput.signal}. */
 		signalFor?: (fieldPath: string) => CheckSignal | undefined;
 	},
 ): Promise<FormValidationOutcome> {
-	const results = await Promise.all(
-		plan.fields.map(async ({ element, fieldPath, inheritedRequired, requiredByConstraint }) => ({
-			fieldPath,
-			result: await validateFieldValue({
-				element,
-				value: getValueAtPath(plan.values, fieldPath),
-				values: plan.values,
-				fieldPath,
-				registry,
-				debounceScope,
-				inheritedRequired,
-				requiredByConstraint,
-				bound,
-				signal: signalFor?.(fieldPath),
-			}),
-		})),
+	const lists = plannedLists(plan);
+	const listPaths = new Set(lists.keys());
+	const oversized = new Set(
+		[...lists]
+			.filter(([path, element]) => exceedsBound(plan.values, path, element, registry))
+			.map(([path]) => path),
 	);
+	const planned = plan.fields
+		.map((field) => ({ field, rows: enclosingRows(field.fieldPath, listPaths) }))
+		.sort((left, right) => compareRows(left.rows, right.rows));
+	const tallies = new Map<string, ListTally>();
+	const tallyOf = (list: string): ListTally => {
+		const found = tallies.get(list) ?? newTally();
+		tallies.set(list, found);
+		return found;
+	};
 
 	const issues: Record<string, readonly ValidationIssue[]> = {};
 	const failures: Record<string, readonly FormValidationFailure[]> = {};
 	const superseded: string[] = [];
-	for (const { fieldPath, result } of results) {
-		if (result.issues.length > 0) issues[fieldPath] = result.issues;
-		if (result.failures.length > 0) failures[fieldPath] = result.failures;
-		if (result.superseded) superseded.push(fieldPath);
+	const skipped: string[] = [];
+	const rowsFirst = planned.findIndex(({ rows }) => rows.length > 0);
+	let end = (rowsFirst < 0 ? planned.length : rowsFirst) + ROW_BATCH;
+	for (let at = 0; at < planned.length; at = end, end = at + ROW_BATCH) {
+		if (at > 0 && (typeof signal === 'function' ? signal() : signal)?.aborted) break;
+		const runnable = planned.slice(at, end).filter(({ field, rows }) => {
+			if (rows.some(({ list }) => oversized.has(list))) {
+				skipped.push(field.fieldPath);
+				return false;
+			}
+			const full = rows.filter(({ list, index }) => tallyOf(list).isFull(index));
+			for (const { list, index } of full) tallyOf(list).left.add(index);
+			if (full.length > 0) skipped.push(field.fieldPath);
+			return full.length === 0;
+		});
+		const results = await Promise.all(
+			runnable.map(async ({ field: { element, fieldPath, inheritedRequired, requiredByConstraint }, rows }) => ({
+				fieldPath,
+				rows,
+				result: await validateFieldValue({
+					element,
+					value: getValueAtPath(plan.values, fieldPath),
+					values: plan.values,
+					fieldPath,
+					registry,
+					debounceScope,
+					inheritedRequired,
+					requiredByConstraint,
+					bound,
+					signal: signalFor?.(fieldPath),
+				}),
+			})),
+		);
+		for (const { fieldPath, rows, result } of results) {
+			if (result.failures.length > 0) failures[fieldPath] = result.failures;
+			if (result.superseded) superseded.push(fieldPath);
+			if (result.issues.length === 0) continue;
+			const blocking = result.issues.some((issue) => issue.severity === 'error');
+			const refused = rows.filter(({ list, index }) => !tallyOf(list).admits(index, blocking));
+			for (const { list, index } of refused) tallyOf(list)[blocking ? 'left' : 'leftWarned'].add(index);
+			if (refused.length > 0) {
+				if (blocking) skipped.push(fieldPath);
+				continue;
+			}
+			for (const { list, index } of rows) tallyOf(list)[blocking ? 'errors' : 'warned'].add(index);
+			issues[fieldPath] = result.issues;
+		}
 	}
-	return { issues, failures, superseded };
+	for (const [list, { left, leftWarned }] of tallies) {
+		const rows = left.size > 0 ? left : leftWarned;
+		if (rows.size === 0) continue;
+		issues[list] = [
+			...(issues[list] ?? []),
+			{
+				type: ROWS_NOT_REPORTED,
+				params: { count: rows.size },
+				severity: left.size > 0 ? 'error' : 'warning',
+			},
+		];
+	}
+	return { issues, failures, superseded, skipped };
+}
+
+/** The `type` of the issue at a list that has more failing rows than {@link MAX_LIST_ISSUES}; `params.count` is how many it leaves out. */
+const ROWS_NOT_REPORTED = 'rowsNotReported';
+
+/**
+ * How many fields of the rows of lists a validation checks at once.
+ *
+ * @remarks A list's rows are checked in order, this many fields at a time, so a request whose rows all fail stops after the
+ * first batches past {@link MAX_LIST_ISSUES} failing rows and does not check a million more. A form of fewer fields
+ * checks them all at once, as it always did.
+ */
+const ROW_BATCH = 200;
+
+/** The rows of each list that a validation has reported on, by their index in the list. */
+interface ListTally {
+	/** Rows that have an error issue reported. */
+	readonly errors: Set<number>;
+	/** Rows with only warnings reported. */
+	readonly warned: Set<number>;
+	/** Rows left out that have an error, or that were not checked after the list reported {@link MAX_LIST_ISSUES}. */
+	readonly left: Set<number>;
+	/** Rows left out that have only warnings. */
+	readonly leftWarned: Set<number>;
+	/** Whether the list has reported on as many rows with an error as it will, so a row it has not reported on is not checked. */
+	isFull(index: number): boolean;
+	/** Whether an issue of a row, blocking or not, is within what the list reports. */
+	admits(index: number, blocking: boolean): boolean;
+}
+
+function newTally(): ListTally {
+	const errors = new Set<number>();
+	const warned = new Set<number>();
+	return {
+		errors,
+		warned,
+		left: new Set<number>(),
+		leftWarned: new Set<number>(),
+		isFull: (index) => errors.size >= MAX_LIST_ISSUES && !errors.has(index),
+		admits: (index, blocking) =>
+			blocking
+				? errors.has(index) || errors.size < MAX_LIST_ISSUES
+				: errors.has(index) || warned.has(index) || warned.size < MAX_LIST_ISSUES,
+	};
+}
+
+/** The list containers a plan covers, by their rendered path. */
+function plannedLists(plan: ValidationPlan): ReadonlyMap<string, ValidationElement> {
+	return new Map(
+		plan.fields.flatMap(({ element, fieldPath, hasChildren }) =>
+			hasChildren && getElementContainerKind(element) === 'array' ? [[fieldPath, element] as const] : [],
+		),
+	);
+}
+
+/**
+ * Whether the list at `listPath` holds more rows than it allows, so that no row is read.
+ *
+ * @remarks The bound is the one the submission schema holds the list to ({@link boundsOf}), and the list's own rules
+ * still run, so the issue at the list says so once.
+ */
+function exceedsBound(
+	values: Record<string, unknown>,
+	listPath: string,
+	element: ValidationElement,
+	registry: ValidationRegistry,
+): boolean {
+	const rows = getValueAtPath<unknown>(values, listPath);
+	const { maxItems } = boundsOf(element, registry);
+	return Array.isArray(rows) && maxItems !== undefined && rows.length > maxItems;
+}
+
+/** A row of a list, by the list's rendered path and the row's index. */
+interface ListRow {
+	readonly list: string;
+	readonly index: number;
+}
+
+/** The rows of `lists` that `fieldPath` is inside, outermost first: its own prefixes, as many as it is deep. */
+function enclosingRows(fieldPath: string, lists: ReadonlySet<string>): readonly ListRow[] {
+	const rows: ListRow[] = [];
+	let prefix = '';
+	for (const segment of fieldPath.split('.')) {
+		if (lists.has(prefix) && /^\d+$/.test(segment)) rows.push({ list: prefix, index: Number(segment) });
+		prefix = prefix === '' ? segment : `${prefix}.${segment}`;
+	}
+	return rows;
+}
+
+/** Orders fields row by row: a field outside any row first, then the fields of the first row of a list, and so on. */
+function compareRows(left: readonly ListRow[], right: readonly ListRow[]): number {
+	for (let depth = 0; depth < Math.min(left.length, right.length); depth += 1) {
+		const difference = left[depth]!.index - right[depth]!.index;
+		if (difference !== 0) return difference;
+	}
+	return left.length - right.length;
 }
 
 /**

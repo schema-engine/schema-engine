@@ -55,7 +55,7 @@ or rejected, never kept in the snapshot.
   the row's; both can be present. The error of a field is the entry for exactly its path.
 - **An error is an issue with every issue of its path.** Every issue is `{ type, source, ruleId?, params?,
 message? }`: `type` is the rule type (`'minLength'`), `'valueMismatch'` for a value the element's value
-  declaration refuses, the `ValidityState` flag of a native control (`'typeMismatch'`) or the server's code; `ruleId` is the author's stable id of the rule, so two `pattern`
+  declaration refuses, `'rowsNotReported'` at a list that has more rows with an error than a validation reports (`params.count`), the `ValidityState` flag of a native control (`'typeMismatch'`) or the server's code; `ruleId` is the author's stable id of the rule, so two `pattern`
   rules stay apart; `params` is serializable and is what a translation interpolates (`{ minLength: 8 }`, for a rule
   and for a native control alike, named like the constraint); `message` is only the text the author wrote
   on the rule, or what the server or control sent, and may be
