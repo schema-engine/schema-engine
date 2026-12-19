@@ -102,7 +102,7 @@ const demoFormConfig = {
 	id: 'action-triggers-demo',
 	title: 'Action Triggers Demo',
 	description: 'Interact with the form to see actions trigger in real time.',
-	mode: 'free',
+	navigation: 'free',
 	steps: [
 		{
 			id: 'demo',

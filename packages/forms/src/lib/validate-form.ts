@@ -39,7 +39,7 @@ import { unregisteredBoundDefaults, unregisteredDerivations } from './validate-f
 import { supportOf } from '../derivations/support.js';
 import { parseView } from './validate-form/parse-view.js';
 import { elementIdIssues, stepStructureIssues } from './validate-form/step-checks.js';
-import { fromSchemaIssues } from './validate-form/schema-issues.js';
+import { fromSchemaIssues, unknownFormKeyIssues } from './validate-form/schema-issues.js';
 import { FormValidationError } from './validate-form/validation-error.js';
 
 export type { FormConfigView, NormalizedElementConfig, NormalizedFormConfig } from './normalized-form-config.js';
@@ -335,6 +335,6 @@ function payloadIssues(
  */
 function parseEnvelope(config: unknown): ParseResult<FormConfigEnvelope> {
 	const result = safeParseStandardSchema(formConfigEnvelopeSchema, config);
-	if (!result.success) return { ok: false, issues: fromSchemaIssues(result.error.issues, []) };
+	if (!result.success) return { ok: false, issues: fromSchemaIssues(unknownFormKeyIssues(result.error.issues), []) };
 	return { ok: true, data: result.data };
 }

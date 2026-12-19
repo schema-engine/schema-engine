@@ -5,7 +5,6 @@ import type { ContainerKind } from '../types/registration.js';
 import type { ChildPath } from '@schema-engine/registry';
 import type { derivationSupport } from '../derivations/support.js';
 import type { BindableKeysOf, ElementsOfConfig, WithBoundElements } from '../types/bound-props.js';
-import type { AuthoringRequiredKeys } from '../types/required-in-authoring.js';
 
 /** Coerce inferred registration maps into the engine generic constraint. */
 export type AsRegistrationMap<T> = T extends Record<string, unknown> ? T : Record<never, never>;
@@ -17,15 +16,8 @@ export type AsRegistrationMap<T> = T extends Record<string, unknown> ? T : Recor
  * at `defineForm` / `validateForm` time.
  */
 export type ExtractSchemaType<TSchema> = TSchema extends StandardSchemaV1
-	? RequireKeys<
-			Omit<StandardSchemaV1.InferInput<TSchema>, '$type'>,
-			AuthoringRequiredKeys<TSchema> & keyof Omit<StandardSchemaV1.InferInput<TSchema>, '$type'>
-		>
+	? Omit<StandardSchemaV1.InferInput<TSchema>, '$type'>
 	: Record<string, unknown>;
-
-type RequireKeys<TConfig, TKey extends keyof TConfig> = [TKey] extends [never]
-	? TConfig
-	: Omit<TConfig, TKey> & { [K in TKey]-?: Exclude<TConfig[K], undefined> };
 
 /**
  * Config output type from a registration schema.

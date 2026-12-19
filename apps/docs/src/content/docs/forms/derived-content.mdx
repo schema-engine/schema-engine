@@ -293,7 +293,7 @@ A bound key of an input feeds no derived rule: `derivedRules` reads it as `undef
 
 ## Bind the options of a choice
 
-The `options` of `select`, `radio`, `checkbox-group` and `combobox` are bindable, and default to `[]` in a document (in TypeScript the authoring types still require them). A document writes `{ $from, path? }` where it would write the list, and the control renders the list the derivation answered and renders again when it changes. The answer must be a list of options (`value`, `label`, and optionally `disabled` and `description`, with no two options of the same value, which is what a literal list must be too); an answer that is not is an `error` with `outputMismatch` for that element, and the control keeps the last list it accepted, or offers nothing before it had one.
+The `options` of `select`, `radio`, `checkbox-group` and `combobox` are required in a document, as a list or as a reference: a document with neither is refused, and the JSON Schema lists `options` as required. A document writes `{ $from, path? }` where it would write the list, and the control renders the list the derivation answered (`[]` until it has one) and renders again when it changes. The answer must be a list of options (`value`, `label`, and optionally `disabled` and `description`, with no two options of the same value, which is what a literal list must be too); an answer that is not is an `error` with `outputMismatch` for that element, and the control keeps the last list it accepted, or offers nothing before it had one.
 
 ```ts title="breeds.ts"
 import * as z from 'zod/mini';
@@ -348,7 +348,7 @@ What the form does with the list:
 - **A kept selection.** A new list never changes what the form holds. A choice the new list does not hold stays what the form holds, the control shows it as chosen by nothing, and the field is refused with `valueMismatch`, as a value of a disabled option is. The visitor chooses again, or the list holds it again. A control finds the option of a value by its text, as a native select does, so `1` shows an option of `'1'` as chosen; the form still refuses it, since the type differs, and a pick among several choices writes the value the option declares. In a control that holds several choices (a checkbox group, and a `multiple` select or combobox), a pick made while the result of the list is `ready` writes only what can be chosen from it: a value the list lacks, or whose option is `disabled`, is left out, since the visitor cannot unchoose it. While the result is `pending`, `idle` or an `error`, a pick keeps those values, as the list that follows may offer them. A list written in the document is always ready. A restored or default value is kept the same way while its list is on its way.
 - **When it is judged.** A submit and the checks of a step wait for the lists that are on their way, for as long as the derivation takes, so a `derive` that fetches sets a timeout of its own (`AbortSignal.timeout`). A check whose list is replaced before it ends runs again, and one that a reset or an unmount ends is `overtaken`. Each choice is judged against its list: a single value must be an option of it, and a value of a `multiple` select or a checkbox group is refused whole when one of its values is not. A field that is touched, or already shows an error, is judged again when its list changes. A field that was never touched and never failed is not: it is judged at the next check, such as the submit.
 - **Where no list can be known.** The value schema of the field in the static views is `string` or `number`, with no `enum`: the submission schema of a server, the check of a native `FormData` post, and the agent tool accept any text or number for a bound choice, and the server that must hold the line asks the same source and checks membership itself. A native post still reads the values as the derivation declares them (a number option arrives as a number) through the `output` schema of the derivation.
-- **A custom choice element** declares `options` with `choiceOptions` as the default elements do, lists it in `bindable`, and builds its `value` declaration from the options with `optionValue` and `optionList`, which take `undefined` for a list that cannot be known and then check only the type: declare `options` `| undefined` in the declaration's parameter.
+- **A custom choice element** declares `options` with `choiceOptions`, optional or with a default so that it is bindable (a required key is not, see [Bind a prop to a result](#bind-a-prop-to-a-result); the built-in `options` is required and bindable through a bound fallback that a custom element cannot declare, and one rebuilt from the built-in key, such as with a new description, loses it), lists it in `bindable`, and builds its `value` declaration from the options with `optionValue` and `optionList`, which take `undefined` for a list that cannot be known and then check only the type: declare `options` `| undefined` in the declaration's parameter.
 - **In TypeScript.** On an engine with no derivation, `options` of a form is typed as a list. On one with derivations, `defineForm` reads the config: it types `options` as a list or a reference only for an element type the config writes a reference on, or whose elements it cannot read from a literal. `validateForm` cannot read what a document writes, so there check `Array.isArray(element.options)` first. A registration typed by hand (`InputRegistration<'select', S>`) does not say what it binds, so with derivations each key its schema can leave out is typed as possibly holding a reference.
 
 ### Lists written in the document
@@ -492,7 +492,7 @@ export const years = runtime.getDerived('years-left');
 
 ## Read it in an action
 
-An action reads a result with `context.form.getDerived?.(id)`, which answers what the runtime does for the values the form holds when the action runs. It is optional only so that a context built by hand for a test need not set it; the runtime always does. Check `status` before using `value`.
+An action reads a result with `context.form.getDerived(id)`, which answers what the runtime does for the values the form holds when the action runs. A context built by hand for a test supplies it too (`getDerived: () => undefined` when the action reads none). Check `status` before using `value`.
 
 ```ts title="read-quote.ts"
 import * as z from 'zod/mini';
@@ -506,7 +506,7 @@ export const readQuote = defineFormAction<ActionConfigBase<'read_quote'>>({
 	schema: z.strictObject({}),
 	metadata: { name: 'Read quote', defaultTriggers: ['form_change'] },
 	execute: ({ form }) => {
-		const result = form.getDerived?.('insured-sum');
+		const result = form.getDerived('insured-sum');
 		return result?.status === 'ready' ? { success: true, data: result.value } : { success: true };
 	},
 });

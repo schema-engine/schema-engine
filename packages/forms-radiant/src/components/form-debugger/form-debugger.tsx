@@ -202,7 +202,7 @@ function DebuggerDerived({ runtime }: { runtime: FormRuntime }) {
 				{(runtime.config.derivations ?? []).map(({ id }) => (
 					<div class="se-form-debugger__row">
 						<span class="se-form-debugger__detail-label">{id}</span>
-						<code class="se-form-debugger__detail-value">{describeDerived(runtime.getDerived?.(id))}</code>
+						<code class="se-form-debugger__detail-value">{describeDerived(runtime.getDerived(id))}</code>
 					</div>
 				))}
 			</div>

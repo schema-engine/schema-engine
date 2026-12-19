@@ -30,10 +30,20 @@ describe.each(['select', 'radio', 'checkbox-group', 'combobox'])('the options of
 		...(options === undefined ? {} : { options }),
 	});
 
-	test('may be left out, which is an empty list, and then no value is held', () => {
+	test('are required: a document with neither a list nor a reference is refused at the key', () => {
+		for (const engine of [choiceEngine, createFormEngine({ elements: choiceElements })]) {
+			const result = engine.safeValidateForm({ id: 'f', steps: [{ id: 's', title: 'S', elements: [choice()] }] });
+			expect(result).toMatchObject({
+				success: false,
+				issues: [{ path: ['steps', 0, 'elements', 0, 'options'], code: 'invalid_type' }],
+			});
+		}
+	});
+
+	test('may be an empty list, and then no value is held', () => {
 		const result = choiceEngine.safeValidateForm({
 			id: 'f',
-			steps: [{ id: 's', title: 'S', elements: [choice()] }],
+			steps: [{ id: 's', title: 'S', elements: [choice([])] }],
 		});
 		expect(result.success).toBe(true);
 		if (!result.success) return;
@@ -162,15 +172,15 @@ describe('the JSON Schema of the form config for a choice element', () => {
 	};
 	const accepted = compileDocument(json as unknown as SchemaObject, 'draft-2020-12');
 
-	test('lists the options as the list or a reference, with the list defaulting to none, and does not require them', () => {
+	test('requires the options, as the list or a reference, with no default', () => {
 		expect(select.properties.options.anyOf).toHaveLength(2);
 		expect(JSON.stringify(select.properties.options.anyOf)).toContain('"$from"');
-		expect(JSON.stringify(select.properties.options)).toContain('"default":[]');
-		expect(select.required).not.toContain('options');
+		expect(JSON.stringify(select.properties.options)).not.toContain('"default"');
+		expect(select.required).toContain('options');
 	});
 
-	test('accepts a document with no options, a list and a reference', () => {
-		expect(accepted(formWith({}))).toBe(true);
+	test('accepts a list and a reference, and refuses a document with no options', () => {
+		expect(accepted(formWith({}))).toBe(false);
 		expect(accepted(formWith({ options: [{ value: 'a', label: 'A' }] }))).toBe(true);
 		expect(accepted(formWith({ options: { $from: 'breeds' } }))).toBe(true);
 		expect(accepted(formWith({ options: 'nope' }))).toBe(false);
@@ -182,10 +192,10 @@ describe('the JSON Schema of the form config without derivations', () => {
 	const json = own.generateFormConfigSchema(target);
 	const select = findByType(json, 'select') as { properties: { options: object }; required?: string[] };
 
-	test('has no reference at the options, and still does not require them', () => {
+	test('has no reference at the options, and requires them', () => {
 		expect(JSON.stringify(select.properties.options)).not.toContain('"$from"');
-		expect(JSON.stringify(select.properties.options)).toContain('"default":[]');
-		expect(select.required).not.toContain('options');
+		expect(JSON.stringify(select.properties.options)).not.toContain('"default"');
+		expect(select.required).toContain('options');
 	});
 });
 

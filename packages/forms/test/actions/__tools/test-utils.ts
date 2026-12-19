@@ -24,6 +24,7 @@ export function createMockBuilderContext<TConfig = unknown>(
 			reset: () => {},
 			setValue: () => {},
 			getValue: () => undefined,
+			getDerived: () => undefined,
 			validate: async () => ({ outcome: 'passed' as const }),
 			checkValidity: async () => true,
 		},

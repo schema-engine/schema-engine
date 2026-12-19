@@ -9,11 +9,12 @@ import {
 } from '@schema-engine/forms';
 import type { FormStateIssue, FormStateSource } from '@/state-container/types';
 
-/** What a mock of the runtime, written before derivations existed, looked like. */
-type RuntimeBeforeDerivations = Omit<FormRuntime, 'getDerived'>;
+/** What a mock of the runtime lacks when it was written without derivations: `getDerived` is required. */
+type RuntimeWithoutGetDerived = Omit<FormRuntime, 'getDerived'>;
 
-declare const oldRuntime: RuntimeBeforeDerivations;
-const mock: FormRuntime = oldRuntime;
+declare const runtimeWithout: RuntimeWithoutGetDerived;
+// @ts-expect-error `getDerived` is required on a runtime
+const mock: FormRuntime = runtimeWithout;
 void mock;
 
 /** What an adapter of the engine, written before derivations existed, looked like. */

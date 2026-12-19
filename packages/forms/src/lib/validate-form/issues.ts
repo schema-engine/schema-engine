@@ -65,6 +65,9 @@ export type ConstraintSourceKind = 'rows' | 'list' | 'text' | 'boolean' | 'scala
  *   element or in any object it holds, such as a choice option, a constraint or its `grid`; the issue's path ends at the
  *   key. Read from Zod's `unrecognized_keys`, so it covers every schema built on the strict `BaseFieldSchema`, and the
  *   engine's own check of `constraints` on an element whose schema is open.
+ * - `forms/unknown-root-key`: a key at the top of the form that it does not declare, such as `screens`; the issue's path is
+ *   the key. Zod's `unrecognized_keys` on the form's own strict shape.
+ * - `forms/unknown-step-key`: a key of a step that it does not declare, such as `layout`; the issue's path ends at the key.
  * - `forms/rule-not-built`: a validation rule's handler threw while it was built, with the thrown message as `reason`.
  * - `forms/no-steps`: the form has no step.
  * - `forms/foreign-normalized`: the config was normalized by another engine.
@@ -143,6 +146,8 @@ export interface FormConfigIssueParams {
 	'forms/contradictory-bounds': { type: string; lowerKey: string; lower: number; upperKey: string; upper: number };
 	'forms/no-child-path': { type: string };
 	'forms/unknown-element-key': { type: string; key: string };
+	'forms/unknown-root-key': { key: string };
+	'forms/unknown-step-key': { key: string };
 	'forms/rule-not-built': { type: string; reason: string };
 	'forms/no-steps': Record<string, never>;
 	'forms/foreign-normalized': { formId: string };
