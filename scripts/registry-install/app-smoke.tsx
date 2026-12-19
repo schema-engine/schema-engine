@@ -21,11 +21,29 @@ const stars = [
 	{ value: 2, label: 'Two stars' },
 ];
 
-/** The first enabled day with this number that a calendar shows, as the button a user clicks. */
+/** The first enabled day with this number that a calendar shows, as the control a user clicks (a button, or a cell with the button role). */
 const day = (number: string) =>
-	Array.from(document.querySelectorAll<HTMLButtonElement>('[role="grid"] button')).find(
-		(button) => button.textContent === number && !button.disabled,
+	Array.from(document.querySelectorAll<HTMLElement>('[role="grid"] button, [role="grid"] [role="button"]')).find(
+		(control) =>
+			control.textContent === number &&
+			!(control as HTMLButtonElement).disabled &&
+			control.getAttribute('aria-disabled') !== 'true',
 	)!;
+
+/**
+ * Clicks what a user clicks to toggle a control: its label when the control is a visually hidden input inside one, as
+ * React Aria draws a checkbox, a radio and a switch, and the control itself otherwise.
+ */
+const press = (control: HTMLElement) => userEvent.click(control.closest('label') ?? control);
+
+/**
+ * Chooses an option of an open combobox list with a DOM click.
+ *
+ * @remarks
+ * React Aria closes a combobox list on any scroll, and Playwright scrolls an option into view before it clicks, so a
+ * pointer click never lands. The DOM click is the press every base's options handle.
+ */
+const pick = async (name: string) => (await screen.findByRole('option', { name })).click();
 
 /** The control that opens a popup, a combobox or a button by base, found by the label of its field. */
 const opener = (name: string) =>
@@ -65,14 +83,14 @@ const cases: Case[] = [
 		$type: 'switch',
 		name: 'switch',
 		element: { $type: 'switch', id: 'on', name: 'on', label: 'On' },
-		drive: () => userEvent.click(screen.getByRole('switch', { name: 'On' })),
+		drive: () => press(screen.getByRole('switch', { name: 'On' })),
 		submits: { on: true },
 	},
 	{
 		$type: 'checkbox',
 		name: 'checkbox',
 		element: { $type: 'checkbox', id: 'agree', name: 'agree', label: 'Agree' },
-		drive: () => userEvent.click(screen.getByRole('checkbox', { name: 'Agree' })),
+		drive: () => press(screen.getByRole('checkbox', { name: 'Agree' })),
 		submits: { agree: true },
 	},
 	{
@@ -157,7 +175,8 @@ const cases: Case[] = [
 		element: { $type: 'combobox', id: 'flavour', name: 'flavour', label: 'Flavour', options: stars },
 		drive: async () => {
 			await userEvent.click(opener('Flavour'));
-			await userEvent.click(await screen.findByRole('option', { name: 'Two stars' }));
+			await userEvent.keyboard('{ArrowDown}');
+			await pick('Two stars');
 		},
 		submits: { flavour: 2 },
 	},
@@ -174,8 +193,9 @@ const cases: Case[] = [
 		},
 		drive: async () => {
 			await userEvent.click(opener('Flavours'));
-			await userEvent.click(await screen.findByRole('option', { name: 'One star' }));
-			await userEvent.click(await screen.findByRole('option', { name: 'Two stars' }));
+			await userEvent.keyboard('{ArrowDown}');
+			await pick('One star');
+			await pick('Two stars');
 			await userEvent.keyboard('{Escape}');
 		},
 		submits: { flavours: [1, 2] },
@@ -184,7 +204,7 @@ const cases: Case[] = [
 		$type: 'radio',
 		name: 'radio',
 		element: { $type: 'radio', id: 'service', name: 'service', label: 'Service', options: stars },
-		drive: () => userEvent.click(screen.getByRole('radio', { name: 'Two stars' })),
+		drive: () => press(screen.getByRole('radio', { name: 'Two stars' })),
 		submits: { service: 2 },
 	},
 	{
@@ -192,8 +212,8 @@ const cases: Case[] = [
 		name: 'checkbox-group',
 		element: { $type: 'checkbox-group', id: 'extras', name: 'extras', label: 'Extras', options: stars },
 		drive: async () => {
-			await userEvent.click(screen.getByRole('checkbox', { name: 'Two stars' }));
-			await userEvent.click(screen.getByRole('checkbox', { name: 'One star' }));
+			await press(screen.getByRole('checkbox', { name: 'Two stars' }));
+			await press(screen.getByRole('checkbox', { name: 'One star' }));
 		},
 		submits: { extras: [2, 1] },
 	},

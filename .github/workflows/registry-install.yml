@@ -69,9 +69,11 @@ jobs:
                       known-failure: false
                     - base: radix
                       known-failure: false
-                    # React Aria does not build against shadcn's React Aria components (issue 747). Set this to false in
-                    # the pull request that closes that issue; until then the "Expected failure" step turns the job red the
-                    # day the base passes.
+                    # The registry fixes of issue 747 are merged: the React Aria app passes all 19 smoke cases and its type check
+                    # fails on one file only, shadcn's own `ui/label.tsx` (an unused `React` import under the Vite template's
+                    # `noUnusedLocals`). That error breaks a real app, so the check counts it. Set this to false once shadcn's
+                    # label item is fixed, or when the check is changed on purpose to count only the files the registry
+                    # installs. Until then the "Expected failure" step turns the job red the day the base passes.
                     - base: aria
                       known-failure: true
         steps:
@@ -118,5 +120,5 @@ jobs:
             - name: Expected failure
               if: matrix.known-failure && steps.check.outcome == 'success'
               run: |
-                  echo "::error::Expected failure: ${{ matrix.base }} passes now, so remove known-failure for it from the matrix (issue 747 for aria)."
+                  echo "::error::Expected failure: ${{ matrix.base }} passes now, so remove known-failure for it from the matrix; the comment in the matrix says why it was set."
                   exit 1
