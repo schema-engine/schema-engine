@@ -234,10 +234,10 @@ function writeUndoably(
  *
  * A call whose signal is aborted before it writes changes nothing. One aborted while the form is checked gives up the
  * submission it started, without waiting for a derived default or bound options, takes its write back where it still
- * stands, so what was changed since is left alone and nothing is taken back once the form was reset, and goes back to the step the user was on, never forward, since that would
- * check the steps again; so it submits nothing. A submission or a step change the user started is left alone. Once the
- * actions and `onSubmit` of a submission have started it runs to its end, and nothing is taken back. Errors recorded
- * before the call was aborted stay.
+ * stands, so what was changed since is left alone and nothing is taken back once the form was reset, and goes back to
+ * the step the user was on, never forward, since that would check the steps again; so it submits nothing. A submission
+ * or a step change the user started is left alone. Once the actions and `onSubmit` of a submission have started it runs
+ * to its end, and nothing is taken back. Errors recorded before the call was aborted stay.
  */
 export function registerFormAgentTool(runtime: FormRuntime, options: FormAgentToolOptions): () => void {
 	if (typeof document === 'undefined') return () => {};

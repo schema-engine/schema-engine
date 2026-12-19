@@ -414,7 +414,10 @@ export interface ContainerDefaultHooks {
 	 * is given up when `signal` aborts.
 	 */
 	settle(names: readonly string[] | undefined, exact: boolean, signal?: AbortSignal): Promise<unknown> | undefined;
-	/** The fields taken over once a write from outside the form, told before it is committed, is in. */
+	/**
+	 * The fields taken over once a write from outside the form, told before it is committed, is in. A field `said` names
+	 * is taken over or not as it says.
+	 */
 	written(
 		previousValues: NullMap,
 		values: NullMap,
