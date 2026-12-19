@@ -97,8 +97,8 @@ export type ConstraintSourceKind = 'rows' | 'list' | 'text' | 'boolean' | 'scala
  * - `forms/derivation-cycle`: the inputs of derivations lead back to one of them, directly, through another derivation, through
  *   a field's `defaultValue` that reads a derivation, or through the constraints that decide whether a field takes part. `cycle`
  *   lists the nodes in order, each a `{ derivation }` id or a `{ field }` path. The issue is at the input that closes it.
- * - `forms/unknown-derivation`: a `$from` names no derivation of the form, in an input or in a bound prop of an element. `id` is the
- *   name it gave.
+ * - `forms/unknown-derivation`: a `$from` names no derivation of the form, in an input or in a bound prop of an element, and any
+ *   `defaultValue` reference on an engine with no derivation registered. `id` is the name it gave.
  * - `forms/derivation-inputs`: `inputs` misses a name the derivation's `input` declares (`reason: 'missing'`, issue at
  *   `inputs`) or names one it does not (`'extra'`, issue at that name). `declared` lists the names it declares. Skipped when
  *   the `input` schema has no JSON Schema.

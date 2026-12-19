@@ -58,11 +58,11 @@ describe('a normalized element with a bound default', () => {
 		expect(issuesOf(document())).toEqual([]);
 	});
 
-	test('is a literal default to an engine that registers no derivation', () => {
+	test('is refused by an engine that registers no derivation, instead of read as a literal default', () => {
 		const plain = createFormEngine({ elements: documentElements });
-		const literal = { $type: 'input', name: 'a', label: 'A', defaultValue: { $from: 'x' } };
-		const config = plain.validateForm({ id: 'plain', steps: [{ id: 'a', title: 'A', elements: [literal] }] });
-		expect((config.steps[0]!.elements[0] as { defaultValue?: unknown }).defaultValue).toEqual({ $from: 'x' });
+		const bound = { $type: 'input', name: 'a', label: 'A', defaultValue: { $from: 'x' } };
+		const result = plain.safeValidateForm({ id: 'plain', steps: [{ id: 'a', title: 'A', elements: [bound] }] });
+		expect(result.success).toBe(false);
 	});
 });
 
