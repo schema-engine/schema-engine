@@ -158,11 +158,13 @@ Standard Schema`). Later duplicates replace earlier registrations without a
 warning, unless `duplicates: 'error'` is passed: `createFormEngine({ duplicates })` and `extend({ duplicates })`
 hand it to the element, recipe, action and derivation registries (`createFormRecipeRegistry` forwards it), which throw
 `'duplicate-type'`. The option applies to its call only: the engine does not store it and `extend` does not inherit it,
-so under `'error'` `extend` checks the base registrations followed by the new ones. Validation rules are not checked. A registration overridden later in the list is skipped by every build
-check (schema, recipe slots, declared axes). The registries and the copies they
-store are frozen and the registration objects you pass stay untouched, so
-`FormEngine` shares its registries with engines built by `extend` without copying. It exposes them as the
-readonly properties `elements`, `recipes`, `actions`, `derivations` and `validations`, which serve renderers and action
+so under `'error'` `extend` checks the base registrations followed by the new ones. Validation rules are not
+checked. A registration overridden later in the list is skipped by the schema, recipe slot and axis checks, but not by
+the element declaration checks (`kind`, `childPaths`, `value`, `falseIsUnanswered`, `bindable`), which read every
+element listed. The registries and the copies they store are frozen and the registration objects you pass stay
+untouched. `extend` builds an engine with registries of its own from this engine's registrations and the new ones. A
+`FormEngine` exposes its registries as the readonly properties `elements`, `recipes`, `actions`, `derivations` and
+`validations`, which serve renderers and action
 dispatch (`new ActionDispatcher(engine.actions)`). Their `all()` and `keys()` return frozen arrays.
 
 The validation registry is built from the built-in rules, then the `validations` of each winning

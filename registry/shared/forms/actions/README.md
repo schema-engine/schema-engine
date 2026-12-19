@@ -18,15 +18,20 @@ The submit button that `shadcn add` copies into your app, shared by the Base UI,
 }
 ```
 
-The schema also accepts `style` and `grid`, which the button does not apply.
-
 ### Usage Example
 
+Install `schema-form`, or the two items this example uses:
+
+```bash
+pnpm dlx shadcn@latest add schema-engine/schema-engine/schema-engine-form-submit-button schema-engine/schema-engine/schema-engine-form-input
+```
+
 ```typescript
-import { SubmitButtonElementRegistration } from '@/components/schema-engine/forms/actions';
+import { SubmitButtonElementRegistration } from '@/components/schema-engine/forms/actions/submit-button.registration';
+import { InputElementRegistration } from '@/components/schema-engine/forms/inputs/form-input.registration';
 import { createFormEngine } from '@schema-engine/forms';
 
-const engine = createFormEngine({ elements: [SubmitButtonElementRegistration] });
+const engine = createFormEngine({ elements: [InputElementRegistration, SubmitButtonElementRegistration] });
 
 // In your form config
 const formConfig = {
@@ -78,7 +83,7 @@ Show submit button based on conditions:
 
 ```tsx
 import { FormRenderer } from '@schema-engine/forms-react';
-import { SubmitButton } from '@/components/schema-engine/forms/actions';
+import { SubmitButton } from '@/components/schema-engine/forms/actions/submit-button';
 import { engine, formConfig } from './form';
 
 export function MyForm() {

@@ -25,8 +25,9 @@ interface CreateFormEngineOptions<TElements, TRecipes, TActions, TLayout> {
 	/** Extra schema metadata entries; copied, with every registration's entry written over it. */
 	catalog?: SchemaMetadataCatalog;
 	/**
-	 * The wizard recipe written as `view` for a multi-step form that omits one; `'bare-controls'` by default. It must
-	 * name a registered `wizard` recipe. Inherited by `extend()`.
+	 * The wizard recipe written as `view` for a multi-step form that omits one. By default `'bare-controls'`, when
+	 * registered: without it no `view` is written and `validateForm` warns. A recipe named here must be a registered
+	 * `wizard` recipe. Inherited by `extend()`.
 	 */
 	defaultWizardRecipe?: string;
 	/**

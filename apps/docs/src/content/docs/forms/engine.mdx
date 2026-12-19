@@ -529,7 +529,7 @@ A native post cannot carry what `formDataEntries` cannot write. A cleared list o
 
 ## The catalog
 
-The engine records a metadata entry for every element, recipe, action, derivation and axis it builds. An entry is `{ id, title, description, componentType, category }`, and its `id` is `<componentType>:<$type>`. `engine.getSchemaCatalog()` returns these entries: they are the metadata the JSON Schema export and the authoring catalog read, so an editor completes a registration you added. They are not the registrations. To list what the engine has registered, use `engine.elements.all()`, `engine.recipes.all()` and `engine.actions.all()`, and `engine.validations` for the rules.
+The engine records a metadata entry for every element, recipe, action, derivation and axis it builds. An entry is `{ id, title, description, componentType, category }`, and its `id` is `<componentType>:<$type>`. `engine.getSchemaCatalog()` returns these entries: they are the metadata the JSON Schema export and the authoring catalog read, so an editor completes a registration you added. They are not the registrations. To list what the engine has registered, use `engine.elements.all()`, `engine.recipes.all()`, `engine.actions.all()` and `engine.derivations.all()`, and `engine.validations` for the rules.
 
 ```ts
 import { engine } from './engine';

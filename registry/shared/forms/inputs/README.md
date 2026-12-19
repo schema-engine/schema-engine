@@ -62,7 +62,7 @@ A multiple `select` and a multiple `combobox` say which options are chosen. The 
 ### Import Elements
 
 ```typescript
-// Install `schema-form` or an individual item first, then import locally.
+// `schema-form` installs this barrel. A single item has none: import from its `form-<name>.registration` file.
 import {
 	InputElementRegistration,
 	TextareaElementRegistration,

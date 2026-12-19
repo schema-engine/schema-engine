@@ -55,5 +55,6 @@ the rendered paths to check again, one step only: a dependent of a dependent is 
 decides for both renderers whether that check shows its error.
 
 A debounce is owned by the caller: `createDebounceScope()` makes the state, one per form or rendered field, and
-`createValidationContext({ debounceScope })` hands it to the `async` rule. A pending call is replaced only by one of
-the same scope, field path and request.
+`createValidationContext({ debounceScope })` hands it to the `async` rule. A pending call is replaced by a later one of
+the same scope, field path and request, whatever the value. The replaced call shares the new call's outcome when the
+value is the same, and resolves `skipped` when it differs.

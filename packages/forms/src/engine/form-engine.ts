@@ -141,9 +141,8 @@ export class FormEngine<
 
 	/**
 	 * @remarks
-	 * Shares the registries it receives instead of copying them. They are
-	 * read-only, so engines built by `extend` can share them safely. Construct
-	 * engines with `createFormEngine`; passing a registry that changes later is
+	 * Holds the registries it receives instead of copying them. Construct engines
+	 * with `createFormEngine`; passing a registry that changes later is
 	 * unsupported.
 	 */
 	constructor(registries: EngineRegistries) {
