@@ -44,22 +44,13 @@ async function reactDemoDependencies({ slug }: DocsEntry) {
 }
 
 /**
- * The site config of the docs pages: the header's Docs link is left out, since the reader is already in the docs.
- *
- * @remarks
- * Only the site header reads `site.nav`, so the copy changes nothing else: the content, the sidebar and the URLs
- * come from the same config. The home page and the other pages keep the link.
- */
-const docsPageSite = { ...docs, site: { ...docs.site, nav: [] } };
-
-/**
  * @remarks
  * The table of contents leaves out the headings of the live form demos: every engine form root carries
  * `data-se-theme`, and listing a heading inside one would also make `RuiToc` give it an `id` at runtime, before React
  * hydrates the island, so the server-rendered heading would mismatch in dev.
  */
 export default eco.page(
-	docsPage(docsPageSite, content, server, {
+	docsPage(docs, content, server, {
 		layout: { ...siteLayout, toc: { exclude: '[data-se-theme]' } },
 		title: (entry) => `Docs | ${entry.title}`,
 		dependencies: reactDemoDependencies,
