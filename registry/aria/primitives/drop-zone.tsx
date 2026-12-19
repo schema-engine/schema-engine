@@ -50,7 +50,7 @@ const DropzoneContext = createContext<DropzoneContextType | undefined>(undefined
  *
  * @remarks
  * The label's `for` binds the button by `id`, the form registers and focuses it by `ref`, and the field's state reaches
- * assistive technology through `aria-invalid` and `aria-describedby`. The label names the button, which hides the text it shows (the instructions or the chosen files), so a button with an `id` (one a label binds) is also described by that text, after the field's own description reference. Without an `id` that text is the button's name and is not repeated as its description. The file input inside takes none of them.
+ * assistive technology through `aria-describedby`, and shows as `data-invalid`: React Aria's `Button` drops `aria-invalid` (it keeps `id`, `data-*` and the labelling attributes), so the zone reads it and sets the marker its destructive border matches. The label names the button, which hides the text it shows (the instructions or the chosen files), so a button with an `id` (one a label binds) is also described by that text, after the field's own description reference. Without an `id` that text is the button's name and is not repeated as its description. The file input inside takes none of them.
  */
 type DropzoneControlProps = Pick<ComponentProps<'button'>, 'id' | 'ref' | 'aria-invalid' | 'aria-describedby'>;
 
@@ -123,16 +123,16 @@ export const Dropzone = ({
 		<Button
 			id={id}
 			ref={ref}
-			aria-invalid={ariaInvalid}
+			data-invalid={ariaInvalid && ariaInvalid !== 'false' ? '' : undefined}
 			aria-describedby={[ariaDescribedBy, id ? contentId : undefined].filter(Boolean).join(' ') || undefined}
 			data-slot="dropzone"
 			className={cn(
 				'relative h-auto w-full flex-col overflow-hidden p-8 text-foreground hover:no-underline border-dashed border-2 border-input text-center justify-center transition-colors hover:bg-muted/50',
 				'group-data-[drop-target]:outline-none group-data-[drop-target]:ring-1 group-data-[drop-target]:ring-ring',
+				'data-invalid:border-destructive data-invalid:ring-destructive/20 dark:data-invalid:border-destructive/50 dark:data-invalid:ring-destructive/40',
 				className,
 			)}
-			disabled={disabled}
-			type="button"
+			isDisabled={disabled}
 			variant="link"
 		>
 			<span id={contentId} className="contents">

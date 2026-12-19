@@ -9,7 +9,6 @@ import { PhoneInputElementRegistration } from '@/components/schema-engine/forms/
 import { ComboboxElementRegistration } from '@/components/schema-engine/forms/inputs/form-combobox.registration';
 import { FormRenderer } from '@/components/internals/form-renderer';
 import { PhoneInput } from '../../../../registry/shared/primitives/phone-input';
-import { PhoneInput as AriaPhoneInput } from '../../../../registry/aria/primitives/phone-input';
 
 /** A popup needs the app's real `popover` and `button`, so the ones the Storybook project uses stand in for the stubs. */
 vi.mock('@/components/ui/popover', () => import('../../.storybook/ui/popover'));
@@ -53,11 +52,8 @@ describe('popover names', () => {
 		expect(await screen.findByRole('dialog')).toHaveAccessibleName('Reisedatum');
 	});
 
-	test.each([
-		['shared', PhoneInput],
-		['React Aria', AriaPhoneInput],
-	])("the %s country button and list take the phone library's labels", async (_, Input) => {
-		render(<Input defaultCountry="DE" labels={de} />);
+	test("the country button and list take the phone library's labels", async () => {
+		render(<PhoneInput defaultCountry="DE" labels={de} />);
 
 		const button = screen.getByRole('button', { name: `${de.country}: ${de.DE}` });
 		await userEvent.click(button);
@@ -65,23 +61,17 @@ describe('popover names', () => {
 		expect(await screen.findByRole('dialog')).toHaveAccessibleName(de.country);
 	});
 
-	test.each([
-		['shared', PhoneInput],
-		['React Aria', AriaPhoneInput],
-	])("the %s country list is named by the phone library's labels", async (_, Input) => {
-		render(<Input defaultCountry="DE" labels={de} />);
+	test("the country list is named by the phone library's labels", async () => {
+		render(<PhoneInput defaultCountry="DE" labels={de} />);
 
 		await userEvent.click(screen.getByRole('button', { name: `${de.country}: ${de.DE}` }));
 
 		expect(await screen.findByRole('listbox')).toHaveAccessibleName(de.country);
 	});
 
-	test.each([
-		['shared', PhoneInput],
-		['React Aria', AriaPhoneInput],
-	])('the %s country button, popover and list fall back to the field label', async (_, Input) => {
+	test('the country button, popover and list fall back to the field label', async () => {
 		const labels = { ...de, country: undefined } as unknown as typeof de;
-		render(<Input defaultCountry="DE" labels={labels} fieldLabel="Telefon" />);
+		render(<PhoneInput defaultCountry="DE" labels={labels} fieldLabel="Telefon" />);
 
 		await userEvent.click(screen.getByRole('button', { name: `Telefon: ${de.DE}` }));
 

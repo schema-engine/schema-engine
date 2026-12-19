@@ -4,7 +4,7 @@ import flags from 'react-phone-number-input/flags';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Popover, PopoverTrigger } from '@/components/ui/popover';
 import { ListBox, ListBoxItem } from 'react-aria-components';
 
 import { cn } from '@/lib/utils';
@@ -72,7 +72,7 @@ function PhoneInput({
 				className={cn(
 					'flex',
 					props['aria-invalid'] &&
-						'[&_*[data-slot=popover-trigger]]:border-destructive [&_*[data-slot=popover-trigger]]:ring-destructive/50',
+						'[&_*[data-slot=button]]:border-destructive [&_*[data-slot=button]]:ring-destructive/50',
 					className,
 				)}
 				flagComponent={FlagComponent}
@@ -179,9 +179,8 @@ function CountrySelect({
 	};
 
 	return (
-		<Popover
-			open={isOpen}
-			modal
+		<PopoverTrigger
+			isOpen={isOpen}
 			onOpenChange={(open) => {
 				if (open && readOnly) return;
 				setIsOpen(open);
@@ -191,24 +190,18 @@ function CountrySelect({
 				}
 			}}
 		>
-			<PopoverTrigger
-				render={(props) => (
-					<Button
-						data-se-control
-						{...props}
-						type="button"
-						variant="outline"
-						className="flex gap-1 rounded-s-md rounded-e-none border-r-0 px-3 focus:z-10"
-						disabled={disabled}
-						data-country={selectedCountry || undefined}
-						aria-label={[name, selectedName].filter(Boolean).join(': ')}
-					>
-						<FlagComponent country={selectedCountry} countryName={selectedCountry} />
-						<ChevronsUpDown className={cn('-mr-1', disabled && 'hidden')} />
-					</Button>
-				)}
-			/>
-			<PopoverContent aria-label={name ?? selectedName} className="w-[300px] p-0">
+			<Button
+				data-se-control
+				variant="outline"
+				className="flex gap-1 rounded-s-md rounded-e-none border-r-0 px-3 focus:z-10"
+				isDisabled={disabled}
+				data-country={selectedCountry || undefined}
+				aria-label={[name, selectedName].filter(Boolean).join(': ')}
+			>
+				<FlagComponent country={selectedCountry} countryName={selectedCountry} />
+				<ChevronsUpDown className={cn('-mr-1', disabled && 'hidden')} />
+			</Button>
+			<Popover className="w-[300px] p-0">
 				<div className="border-b border-border p-2">
 					<Input
 						autoFocus
@@ -252,8 +245,8 @@ function CountrySelect({
 						) : null,
 					)}
 				</ListBox>
-			</PopoverContent>
-		</Popover>
+			</Popover>
+		</PopoverTrigger>
 	);
 }
 

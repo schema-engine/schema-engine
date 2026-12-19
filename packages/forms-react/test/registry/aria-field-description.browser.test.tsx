@@ -26,7 +26,7 @@ import { FormSelect } from '../../../../registry/aria/overlays/forms/inputs/form
 import { FormSlider } from '../../../../registry/aria/overlays/forms/inputs/form-slider';
 import { FormSwitch } from '../../../../registry/aria/overlays/forms/inputs/form-switch';
 import { FormNumber } from '@/components/schema-engine/forms/inputs/form-number';
-import { FormArrayElements } from '@/components/schema-engine/forms/inputs/form-array-elements';
+import { FormArrayElements } from '../../../../registry/aria/overlays/forms/inputs/form-array-elements';
 import { FormInput } from '@/components/schema-engine/forms/inputs/form-input';
 
 /**
@@ -113,6 +113,7 @@ describeFieldDescription('Forms React, React Aria port', mount, {
 	invalidByLibrary: {
 		select: 'a Select marks its root data-invalid, and its trigger Button passes no aria-invalid (react-aria useButton, filterDOMProps)',
 		slider: 'a Slider has no invalid state (no isInvalid on Slider; isInvalid on SliderThumb is deprecated in react-aria useSliderThumb)',
+		switch: "a Switch has no invalid state (react-aria-components omits isInvalid and validate from SwitchProps, as shadcn's switch types it)",
 	},
 });
 

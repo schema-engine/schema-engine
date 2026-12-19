@@ -12,6 +12,9 @@ import { findChoiceOption } from '@schema-engine/forms';
 import type { RadioFieldProps } from '@/components/schema-engine/forms/inputs/form-radio.types';
 import { Label } from '@/components/ui/label';
 
+/**
+ * @remarks `autoFocus` goes to the chosen option, or to the first when none is chosen, since React Aria's `RadioGroup` takes none itself.
+ */
 export function FormRadio({
 	onChange: propsOnChange,
 	onBlur: propsOnBlur,
@@ -26,6 +29,10 @@ export function FormRadio({
 			onBlur: propsOnBlur,
 		});
 
+	const focusIndex = Math.max(
+		0,
+		config.options.findIndex((option) => option === findChoiceOption(config.options, value)),
+	);
 	const labelId = config.label ? `${config.id}-label` : undefined;
 
 	return (
@@ -44,7 +51,6 @@ export function FormRadio({
 					isInvalid={fieldProps['aria-invalid']}
 					onChange={(key: string) => onChange(findChoiceOption(config.options, key)?.value ?? key)}
 					className={config.orientation === 'horizontal' ? 'flex space-x-4' : 'space-y-2'}
-					autoFocus={config.autoFocus}
 				>
 					{config.options.map((option, index) => {
 						const descriptionId = option.description
@@ -59,6 +65,7 @@ export function FormRadio({
 									value={String(option.value)}
 									isDisabled={fieldProps.disabled || option.disabled}
 									id={`${config.id}-${option.value}`}
+									autoFocus={config.autoFocus && index === focusIndex}
 									aria-describedby={descriptionId}
 								/>
 								<div className="grid gap-0.5">

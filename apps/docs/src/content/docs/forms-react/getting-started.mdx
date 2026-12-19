@@ -136,7 +136,7 @@ A project that already uses shadcn can copy ready-made fields and view recipes i
 pnpm dlx shadcn@latest add schema-engine/schema-engine/schema-form schema-engine/schema-engine/schema-engine-form-recipes
 ```
 
-The shadcn registry has one aggregate per component base: `schema-form` for Base UI, `schema-form-radix` for Radix UI and `schema-form-aria` for React Aria, with matching `schema-engine-form-recipes-radix` and `-aria` recipe items. Install one base per app. The React Aria port currently does not type-check or build against shadcn's current React Aria components; a fix is planned, so use the Base UI or Radix port until then. The [shadcn registry README](https://github.com/schema-engine/schema-engine/blob/main/registry/README.md) lists every item.
+The shadcn registry has one aggregate per component base: `schema-form` for Base UI, `schema-form-radix` for Radix UI and `schema-form-aria` for React Aria, with matching `schema-engine-form-recipes-radix` and `-aria` recipe items. Install one base per app. The React Aria port is written against shadcn's React Aria components (`isDisabled` and `onPress` on a button, a `PopoverTrigger` around the trigger and the popover, a calendar of calendar dates). The [shadcn registry README](https://github.com/schema-engine/schema-engine/blob/main/registry/README.md) lists every item.
 
 ### What you own
 
