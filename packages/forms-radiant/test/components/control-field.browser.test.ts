@@ -429,4 +429,22 @@ describe('the tag of a control field', () => {
 	test.each(['acme-select', 'se-field'] as const)('cannot be taken twice: %s', (tag) => {
 		expect(() => defineControlField(tag, { control: 'radio', render: () => null })).toThrow(tag);
 	});
+
+	test.each(['se-mine', 'rui-mine'] as const)('leaves the reserved prefix of %s to its library', (tag) => {
+		expect(() => defineControlField(tag, { control: 'radio', render: () => null })).toThrow(`'${tag}'`);
+
+		expect(customElements.get(tag)).toBeUndefined();
+		expect(findFieldControl(field(tag))).toBeNull();
+	});
+
+	test.each(['acme-bad]', 'acme-Field', 'acme-v1.2', 'font-face'] as const)(
+		'refuses %s before the field can look for it, so other lookups keep working',
+		(tag) => {
+			expect(() => defineControlField(tag, { control: 'radio', render: () => null })).toThrow(`'${tag}'`);
+
+			expect(() => findFieldControl(field('div'))).not.toThrow();
+			expect(findFieldControl(field('acme-field'))).toBeNull();
+			expect(findFieldControl(field('font-face'))).toBeNull();
+		},
+	);
 });

@@ -3,6 +3,8 @@ export interface ControlOption {
 	value: string;
 	label: string;
 	disabled?: boolean;
+	/** Text about the option, read after its label: the control describes the option with it and leaves it out of the name. */
+	description?: string;
 }
 
 interface NamedControlProps {

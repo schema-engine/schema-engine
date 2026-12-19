@@ -3,8 +3,8 @@ import { renderControlFieldSsrHtml } from './render-control-field-ssr-html';
 
 const html = renderControlFieldSsrHtml();
 
-const hostMarkup = (tag: string, name: string) =>
-	new RegExp(`<${tag}\\b[^>]*name="${name}"[\\s\\S]*?</${tag}>`).exec(html)?.[0] ?? '';
+const hostMarkup = (tag: string, name: string, markup = html) =>
+	new RegExp(`<${tag}\\b[^>]*name="${name}"[\\s\\S]*?</${tag}>`).exec(markup)?.[0] ?? '';
 
 test('a server render prints the custom markup and the chosen option of an outside select', () => {
 	const select = hostMarkup('acme-select', 'one');
@@ -14,11 +14,24 @@ test('a server render prints the custom markup and the chosen option of an outsi
 	expect(select).toMatch(/data-select-value="true">Two<\/span>/);
 });
 
-test('a server render prints the chips of an outside multiple select', () => {
-	const select = hostMarkup('acme-select', 'many');
+const chips = (markup: string) =>
+	[...markup.matchAll(/<span\b[^>]*\bdata-tag="true"[^>]*\bdata-value="([^"]*)"/g)].map((chip) => chip[1]);
 
-	expect(select.match(/data-tag\b/g)?.length).toBeGreaterThanOrEqual(2);
-	expect(select).toContain('Three');
+const removeButtons = (markup: string) => markup.match(/<button\b[^>]*data-tag-remove[^>]*>/g) ?? [];
+
+test('a server render prints a chip for each chosen option of an outside multiple select, in value order', () => {
+	expect(chips(hostMarkup('acme-select', 'many'))).toEqual(['3', '1']);
+});
+
+test('a server render prints the chips of a disabled outside select with disabled remove buttons', () => {
+	const disabled = renderControlFieldSsrHtml({ disabled: true });
+	const buttons = removeButtons(hostMarkup('acme-select', 'many', disabled));
+
+	expect(buttons).toHaveLength(2);
+	for (const button of buttons) expect(button).toMatch(/\sdisabled[\s=>]/);
+	for (const button of removeButtons(hostMarkup('acme-select', 'many'))) {
+		expect(button).not.toMatch(/\sdisabled[\s=>]/);
+	}
 });
 
 test('a server render prints the label of the chosen option in an outside combobox', () => {

@@ -125,7 +125,14 @@ export const AcmeSelectRegistration = {
 							<RuiSelectValue>
 								{selectionMode === 'multiple' ? (
 									<RuiEmbeddedTagGroup
-										tags={options.filter((option) => value.includes(option.value))}
+										tags={value.flatMap((key) =>
+											options
+												.filter((option) => option.value === key)
+												.map((option) => ({
+													...option,
+													disabled: disabled || option.disabled,
+												})),
+										)}
 									/>
 								) : null}
 							</RuiSelectValue>
@@ -169,7 +176,7 @@ export const engine = createRadiantFormEngine({
 });
 ```
 
-Each element spreads its contract and binds `render`, so it keeps the built-in `$type`, schema and value. Listed after `schemaFormRegistrations`, it replaces the built-in element of its `$type`, and the same form config renders it. Call `defineControlField` once for a tag, at module scope, in a module the server and the client both import: a tag that is already defined throws.
+Each element spreads its contract and binds `render`, so it keeps the built-in `$type`, schema and value. Listed after `schemaFormRegistrations`, it replaces the built-in element of its `$type`, and the same form config renders it. Call `defineControlField` once for a tag, at module scope, in a module the server and the client both import. It throws, naming the tag, for a tag that is already defined, that is not a custom element name (or holds a `.`), or that starts with `se-` or `rui-`, the prefixes of Schema Engine and Radiant UI.
 
 `render` returns the Radiant UI control of its `control` and receives what that control holds. Every kind receives `name` and `disabled`. Forward `disabled` to the control; a `radio` has none to take it, so each of its `options` carries it instead.
 
@@ -181,7 +188,7 @@ Each element spreads its contract and binds `render`, so it keeps the built-in `
 | `checkbox-group` | `rui-checkbox-group` | `value: string[]`, `options`, `orientation`                        |
 | `slider`         | `rui-slider`         | `value: number[]`, `min`, `max`, `step`, `orientation`, `readOnly` |
 
-`options` are `{ value, label, disabled }` with `value` as text, the key the control holds. An option's `description` is passed along with it, so give `options` to the control's listbox or group as it is. A multiple `select` or `combobox` passes the chosen options to `RuiEmbeddedTagGroup`, which prints their chips before the scripts load.
+`options` are `{ value, label, disabled, description }` with `value` as text, the key the control holds, so give them to the control's listbox or group as they are. A multiple `select` or `combobox` also gives `RuiEmbeddedTagGroup` the chosen ones, which prints their chips before the scripts load. It prints them as given: take them in the order of `value`, the order the control paints, and mark each `disabled` while the field is.
 
 A field whose control is none of these, or keeps a value of its own, is a custom control:
 

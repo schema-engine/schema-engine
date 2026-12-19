@@ -47,7 +47,12 @@ expectTypeOf(select).parameter(0).toEqualTypeOf<SelectFieldConfig>();
 	render: defineControlField('types-slider', { control: 'slider', render: () => null }),
 }) satisfies ElementBinding<typeof SliderElementContract>;
 
-expectTypeOf<ControlOption>().toEqualTypeOf<{ value: string; label: string; disabled?: boolean }>();
+expectTypeOf<ControlOption>().toEqualTypeOf<{
+	value: string;
+	label: string;
+	disabled?: boolean;
+	description?: string;
+}>();
 expectTypeOf<ControlFieldProps['slider']['value']>().toEqualTypeOf<number[]>();
 expectTypeOf<ControlFieldProps['radio']['value']>().toEqualTypeOf<string>();
 expectTypeOf<ControlFieldProps['combobox']['selectedLabel']>().toEqualTypeOf<string | undefined>();
@@ -58,3 +63,9 @@ defineControlField('select', { control: 'select', render: () => null });
 defineControlField('types-switch', { control: 'switch', render: () => null });
 // @ts-expect-error a slider takes no options
 defineControlField('types-options', { control: 'slider', render: (props) => props.options });
+
+declare const either: 'radio' | 'slider';
+// @ts-expect-error one field renders one control: which of the two this takes is only known at run time
+defineControlField('types-either', { control: either, render: () => null });
+// @ts-expect-error a union passed as the type argument is refused too
+defineControlField<'radio' | 'slider'>('types-union', { control: 'radio', render: () => null });

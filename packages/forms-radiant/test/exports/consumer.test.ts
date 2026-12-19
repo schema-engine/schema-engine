@@ -139,16 +139,22 @@ describe('a bundle of the published package', () => {
 	});
 
 	test('defineControlField holds the hosts and no Radiant UI control or built-in element', async () => {
-		const bundle = await bundlePublishedEntry(
-			packageDir,
-			`import { defineControlField } from '@schema-engine/forms-radiant/primitives'; console.log(defineControlField);`,
+		const radiantUi = (inputs: readonly string[]) => inputs.filter((file) => file.includes('radiant-ui/dist/'));
+		const [defining, field] = await Promise.all(
+			[
+				`import { defineControlField } from '@schema-engine/forms-radiant/primitives'; console.log(defineControlField);`,
+				`import { FieldGroup, defineRecipe } from '@schema-engine/forms-radiant/primitives'; console.log(FieldGroup, defineRecipe);`,
+			].map((source) => bundlePublishedEntry(packageDir, source, { bundleDependencies: true })),
 		);
-		expect(bundle.inputs.filter((file) => CONTROL_HOST_MODULE.test(file))).toHaveLength(5);
+		expect(defining!.inputs.filter((file) => CONTROL_HOST_MODULE.test(file))).toHaveLength(5);
 		expect(
-			bundle.inputs.filter(
+			defining!.inputs.filter(
 				(file) => /dist\/elements\/inputs\/form-[a-z-]+\.js$/.test(file) && !/\.(host|view)\.js$/.test(file),
 			),
 		).toEqual([]);
+		const needed = new Set(radiantUi(field!.inputs));
+		expect(needed.size).toBeGreaterThan(0);
+		expect(radiantUi(defining!.inputs).filter((file) => !needed.has(file))).toEqual([]);
 	});
 
 	test('the built-in recipes do hold their blocks, so the check above can fail', async () => {

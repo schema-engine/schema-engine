@@ -53,7 +53,14 @@ export const acmeSelect = defineControlField('acme-select', {
 							<RuiSelectValue>
 								{selectionMode === 'multiple' ? (
 									<RuiEmbeddedTagGroup
-										tags={options.filter((option) => value.includes(option.value))}
+										tags={value.flatMap((key) =>
+											options
+												.filter((option) => option.value === key)
+												.map((option) => ({
+													...option,
+													disabled: disabled || option.disabled,
+												})),
+										)}
 									/>
 								) : null}
 							</RuiSelectValue>
