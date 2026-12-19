@@ -1,3 +1,4 @@
+import { renderReadOnlySsrHtml } from './render-read-only-ssr-html';
 import { renderEarlyChangesSsrHtml } from './render-early-changes-ssr-html';
 import { renderHydrationHtml } from './render-hydration-html';
 import { refusedErrors, renderServerErrorsHtml } from './render-server-errors-ssr-html';
@@ -63,6 +64,7 @@ declare module 'vitest' {
 		ssrSliderHtml: string;
 		ssrControlValuesHtml: string;
 		ssrMessagesHtml: string;
+		ssrReadOnlyHtml: string;
 		ssrEarlyChangesHtml: string;
 	}
 }
@@ -135,4 +137,5 @@ export default function setup(project: TestProject): void {
 	project.provide('ssrControlValuesHtml', renderControlValuesSsrHtml());
 	project.provide('ssrMessagesHtml', renderMessagesSsrHtml(germanMessages));
 	project.provide('ssrEarlyChangesHtml', renderEarlyChangesSsrHtml());
+	project.provide('ssrReadOnlyHtml', renderReadOnlySsrHtml());
 }

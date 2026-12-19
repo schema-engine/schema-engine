@@ -140,7 +140,7 @@ A form with a list needs the row ids of its rows in `snapshot.rowIds`, or a cont
 
 ## Text typed before hydration
 
-A visitor can type into server-rendered markup before the scripts load. The form keeps that text and publishes it as the visitor's change, so the field is dirty and the value reaches `onSubmit`, instead of overwriting it with the server's value. A control the visitor did not edit is seeded as before. A masked input reads the text through its mask first. It reaches the form whether the engine is bound before or after the elements upgrade. What the visitor changes after the elements upgrade, while the form still waits for its engine, is kept the same way; a field they left alone takes its default.
+A visitor can type into server-rendered markup before the scripts load. The form keeps that text and publishes it as the visitor's change, so the field is dirty and the value reaches `onSubmit`, instead of overwriting it with the server's value. A control the visitor did not edit is seeded as before, and so is a read-only one: a checkbox or switch of a read-only field, which HTML cannot lock before the scripts load, goes back to what the server printed if it was pressed. A masked input reads the text through its mask first. It reaches the form whether the engine is bound before or after the elements upgrade. What the visitor changes after the elements upgrade, while the form still waits for its engine, is kept the same way; a field they left alone takes its default.
 
 ## Layout stylesheet per form
 

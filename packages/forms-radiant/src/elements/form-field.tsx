@@ -5,12 +5,13 @@ import {
 	findFieldControl,
 	formContext,
 	readControlName,
+	readControlValue,
 	RUI_CONTROL_CONNECT_EVENT,
 	writeControlValue,
 } from '@ecopages/radiant-ui/form';
 import type { JsxCustomElementAttributes } from '@ecopages/jsx';
 import { mergeFieldGridHost } from '../hooks/grid-styles.js';
-import { bindTo, customElement, onEvent, onUpdated, prop, state } from '@ecopages/radiant';
+import { bindTo, customElement, onEvent, onUpdated, prop, RadiantElement, state } from '@ecopages/radiant';
 import { onContextUpdate } from '@ecopages/radiant/context';
 import { selectFieldState, selectValue, type FormStateContainer } from '@schema-engine/forms/state-container';
 import { formInstanceContext, type FormInstanceContextValue } from '../contexts/form-instance-context.js';
@@ -58,6 +59,12 @@ export class FormFieldElement extends RuiFieldElement {
 	private sawControl = false;
 
 	/**
+	 * Whether the field is a server's markup that has not connected yet, so its inputs hold what the server printed or
+	 * what a visitor made of it. Read at construction, as hydration takes the marker off.
+	 */
+	private unadopted = false;
+
+	/**
 	 * Whether the config authors the field required. `required` follows it and the constraints around the field,
 	 * so this keeps what the config said.
 	 */
@@ -86,12 +93,20 @@ export class FormFieldElement extends RuiFieldElement {
 
 	constructor() {
 		super();
+		this.unadopted = this.hasAttribute('data-radiant-ssr');
 		createEventListenerController(this, {
 			getTarget: () => this,
 			type: ['click', 'keydown', 'beforeinput', 'input', 'change'],
 			options: { capture: true },
 			listener: (event) => this.guardReadOnly(event),
 		});
+	}
+
+	/** A parent connects before its children, so what a server printed is put back before they read it. */
+	override connectedCallback(): void {
+		if (this.unadopted) this.restorePrintedChoices();
+		this.unadopted = false;
+		super.connectedCallback();
 	}
 
 	protected override onConnected(): void {
@@ -138,6 +153,34 @@ export class FormFieldElement extends RuiFieldElement {
 		event.stopImmediatePropagation();
 		const name = readControlName(control);
 		if (this.container && name) writeControlValue(control, selectValue(this.container.getSnapshot(), name));
+	}
+
+	/**
+	 * Puts the checkboxes and radios of a server-rendered read-only field back to what the server printed.
+	 *
+	 * @remarks
+	 * HTML has no `readonly` for a checkbox or a radio, so until the scripts load a press changes one, and Radiant UI
+	 * takes an input that differs from its printed state as the visitor's change. The markup cannot refuse the press
+	 * without a worse cost: a disabled input is left out of a native post, and `inert` hides the value from assistive
+	 * technology. So the field undoes the press, from `connectedCallback`, before it registers its control and, where
+	 * the field upgrades first, before the control reads its inputs. A control that upgraded before the field, as
+	 * Radiant UI's do in an application, has taken the press as its value already: it is given the printed one with
+	 * `writeControlValue`, which the form does not read as an edit, once its own update is through, as the reflection
+	 * that update queued would otherwise put the press back.
+	 */
+	private restorePrintedChoices(): void {
+		if (!this.hasAttribute('data-se-read-only')) return;
+		const inputs = [...this.querySelectorAll<HTMLInputElement>('input[type="checkbox"], input[type="radio"]')];
+		if (inputs.every((input) => input.checked === input.defaultChecked)) return;
+		const printed = inputs.filter((input) => input.defaultChecked).map((input) => input.value);
+		for (const input of inputs) input.checked = input.defaultChecked;
+		const control = findFieldControl(this);
+		if (!(control instanceof RadiantElement)) return;
+		const held = readControlValue(control);
+		let value: unknown = printed[0] ?? '';
+		if (typeof held === 'boolean') value = printed.length > 0;
+		else if (Array.isArray(held)) value = printed;
+		void control.updateComplete.then(() => writeControlValue(control, value));
 	}
 
 	@onContextUpdate({
