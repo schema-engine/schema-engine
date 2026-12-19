@@ -13,3 +13,6 @@ does this because its wrappers pass `isSelected` / `selectedKey` instead of `che
 not stubs but shadcn's own `popover`, `button`, `checkbox`, `select` and `command`, since a stub that accepts every
 base's props hides a prop Radix does not have. The Base UI port is type-checked against Storybook's copy of shadcn's
 `select` for the same reason.
+
+The `calendar` is no stub: a stand-in would hide what an app gets, so the type-check of the shared and Radix sources, the browser tests and the docs resolve `@/components/ui/calendar` to
+Storybook's copy of shadcn's calendar (`packages/forms-react/.storybook/ui/calendar.tsx`), as the Base UI port does for `select`.

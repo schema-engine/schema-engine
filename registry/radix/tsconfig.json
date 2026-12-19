@@ -13,6 +13,7 @@
 			"@/*": ["../../packages/forms-react/src/*"],
 			"@/components/schema-engine/forms/*": ["../shared/forms/*"],
 			"@/components/ui/schema-engine/components/*": ["./primitives/*", "../shared/primitives/*"],
+			"@/components/ui/calendar": ["../../packages/forms-react/.storybook/ui/calendar.tsx"],
 			"@/components/ui/*": ["./ui-stubs/*", "../ui-stubs/*"],
 			"@/lib/utils": ["../ui-stubs/lib/utils.ts"]
 		}

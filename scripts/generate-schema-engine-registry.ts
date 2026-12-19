@@ -472,11 +472,6 @@ function primitiveFiles(base: Base, name: PrimitiveName): CatalogFile[] {
 	if (name === 'date-picker') {
 		files.push(
 			{
-				path: `${SHARED_PRIMITIVES_ROOT}/calendar.tsx`,
-				type: 'registry:ui',
-				target: '@ui/schema-engine/components/calendar.tsx',
-			},
-			{
 				path: `${SHARED_PRIMITIVES_ROOT}/date-input.tsx`,
 				type: 'registry:ui',
 				target: '@ui/schema-engine/components/date-input.tsx',

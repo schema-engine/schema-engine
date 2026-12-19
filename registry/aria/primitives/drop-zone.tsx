@@ -26,6 +26,23 @@ const renderBytes = (bytes: number) => {
 	return `${size.toFixed(2)}${units[unitIndex]}`;
 };
 
+/**
+ * Whether `file` matches an entry of `accept`: a MIME type (`image/png`), a wildcard of one (`image/*`) or an extension
+ * (`.pdf`, listed under a type), as `attr-accept` reads them for react-dropzone in the shared zone.
+ */
+const matchesAccept = (file: File, accept: Record<string, string[]>) => {
+	const name = file.name.toLowerCase();
+	const type = file.type.toLowerCase();
+	return Object.entries(accept)
+		.flatMap(([mime, extensions]) => [mime, ...extensions])
+		.some((entry) => {
+			const pattern = entry.trim().toLowerCase();
+			if (pattern.startsWith('.')) return name.endsWith(pattern);
+			if (pattern.endsWith('/*')) return type.startsWith(pattern.slice(0, -1));
+			return type === pattern;
+		});
+};
+
 const DropzoneContext = createContext<DropzoneContextType | undefined>(undefined);
 
 /**
@@ -71,6 +88,37 @@ export const Dropzone = ({
 }: DropzoneProps) => {
 	const contentId = useId();
 	const acceptString = accept ? Object.keys(accept).join(',') : undefined;
+	/**
+	 * Hands the files the zone takes to `onDrop` and the reason of the first it refuses to `onError`.
+	 *
+	 * @remarks
+	 * More files than `maxFiles` are all refused. A file outside the `accept` list or the size bounds is refused alone, so the others of the
+	 * selection still arrive, and a selection of refused files only reaches `onError`. It serves a drop and the file chooser
+	 * alike, which both take the list and the bounds.
+	 */
+	const take = (files: File[]) => {
+		if (files.length > maxFiles) {
+			onError?.(new Error(`Maximum ${maxFiles} file(s) allowed`));
+			return;
+		}
+		let reason: string | undefined;
+		const accepted = files.filter((file) => {
+			const refusal =
+				accept && !matchesAccept(file, accept)
+					? `File type must be ${Object.entries(accept)
+							.flatMap(([mime, extensions]) => [mime, ...extensions])
+							.join(', ')}`
+					: minSize && file.size < minSize
+						? `File must be at least ${renderBytes(minSize)}`
+						: maxSize && file.size > maxSize
+							? `File must be less than ${renderBytes(maxSize)}`
+							: undefined;
+			reason ??= refusal;
+			return !refusal;
+		});
+		if (accepted.length > 0 || !reason) onDrop?.(accepted);
+		if (reason) onError?.(new Error(reason));
+	};
 	const surface = (
 		<Button
 			id={id}
@@ -113,24 +161,7 @@ export const Dropzone = ({
 							files.push(await item.getFile());
 						}
 					}
-
-					if (files.length > maxFiles) {
-						onError?.(new Error(`Maximum ${maxFiles} file(s) allowed`));
-						return;
-					}
-
-					for (const file of files) {
-						if (minSize && file.size < minSize) {
-							onError?.(new Error(`File must be at least ${renderBytes(minSize)}`));
-							return;
-						}
-						if (maxSize && file.size > maxSize) {
-							onError?.(new Error(`File must be less than ${renderBytes(maxSize)}`));
-							return;
-						}
-					}
-
-					onDrop?.(files);
+					take(files);
 				}}
 			>
 				{readOnly ? (
@@ -141,12 +172,7 @@ export const Dropzone = ({
 						acceptedFileTypes={acceptString?.split(',')}
 						onSelect={(fileList) => {
 							if (!fileList) return;
-							const files = Array.from(fileList);
-							if (files.length > maxFiles) {
-								onError?.(new Error(`Maximum ${maxFiles} file(s) allowed`));
-								return;
-							}
-							onDrop?.(files);
+							take(Array.from(fileList));
 						}}
 					>
 						{surface}

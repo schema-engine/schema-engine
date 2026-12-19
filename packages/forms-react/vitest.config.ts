@@ -61,6 +61,10 @@ const alias = [
 		replacement: `${formsPackageRoot}/lib/normalized-form-config.ts`,
 	},
 	{
+		find: '@/components/ui/calendar',
+		replacement: path.resolve(dirname, '.storybook/ui/calendar.tsx'),
+	},
+	{
 		find: '@/components/ui',
 		replacement: path.resolve(dirname, '../../registry/ui-stubs'),
 	},

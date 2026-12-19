@@ -185,11 +185,6 @@
           "target": "@ui/schema-engine/components/popover-button.tsx"
         },
         {
-          "path": "registry/shared/primitives/calendar.tsx",
-          "type": "registry:ui",
-          "target": "@ui/schema-engine/components/calendar.tsx"
-        },
-        {
           "path": "registry/shared/primitives/date-input.tsx",
           "type": "registry:ui",
           "target": "@ui/schema-engine/components/date-input.tsx"
@@ -1343,11 +1338,6 @@
           "target": "@ui/schema-engine/components/popover-button.tsx"
         },
         {
-          "path": "registry/shared/primitives/calendar.tsx",
-          "type": "registry:ui",
-          "target": "@ui/schema-engine/components/calendar.tsx"
-        },
-        {
           "path": "registry/shared/primitives/date-input.tsx",
           "type": "registry:ui",
           "target": "@ui/schema-engine/components/date-input.tsx"
@@ -2492,11 +2482,6 @@
           "path": "registry/shared/primitives/popover-button.tsx",
           "type": "registry:ui",
           "target": "@ui/schema-engine/components/popover-button.tsx"
-        },
-        {
-          "path": "registry/shared/primitives/calendar.tsx",
-          "type": "registry:ui",
-          "target": "@ui/schema-engine/components/calendar.tsx"
         },
         {
           "path": "registry/shared/primitives/date-input.tsx",
