@@ -46,14 +46,14 @@ The inner array is a group: its entries run together. A failure with `shouldCont
 
 A form is a document too. Constraints are data: this field shows only when `country` is `US`.
 
-```ts
+```json
 {
-	$type: 'select',
-	id: 'state',
-	name: 'state',
-	label: 'State',
-	options: [{ label: 'California', value: 'CA' }],
-	constraints: [{ field: 'country', operator: 'equals', value: 'US', $type: 'show' }],
+	"$type": "select",
+	"id": "state",
+	"name": "state",
+	"label": "State",
+	"options": [{ "label": "California", "value": "CA" }],
+	"constraints": [{ "field": "country", "operator": "equals", "value": "US", "$type": "show" }]
 }
 ```
 
