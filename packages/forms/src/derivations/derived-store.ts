@@ -174,6 +174,8 @@ interface Pass {
 	readonly visiting: Set<string>;
 	/** A pass that only reads: it holds nothing, releases nothing, logs nothing and starts nothing, so it tells what the inputs are now. */
 	readonly dry: boolean;
+	/** Whether something that takes part reads `id`, so a run of it is worth asking for. */
+	readonly wanted: (id: string) => boolean;
 }
 
 /** What the log says of an issue: the kind of failure and where, never a value. */
@@ -208,6 +210,9 @@ const describe = (issue: DerivationIssue): string => {
 /** The result of an asynchronous derivation read before the form is mounted. */
 const UNMOUNTED: DerivedResult = Object.freeze({ status: 'idle', reason: 'unmounted' });
 
+/** The result of an asynchronous derivation that nothing taking part reads, and that holds no answer. */
+const HIDDEN: DerivedResult = Object.freeze({ status: 'idle', reason: 'hidden' });
+
 const sameAs = (previous: DerivedResult, next: DerivedResult): boolean => sameContent(previous, next);
 
 /** A result with no inputs it was computed from, because something it reads decided it before it could run. */
@@ -217,7 +222,9 @@ const blocked = (result: DerivedResult): Held => ({ inputs: undefined, result })
  * Holds the results of a form's derivations, computed when they are asked for and not before.
  *
  * @remarks
- * Nothing runs until `get` is called, so a derivation nobody reads is never called. One `get` resolves the derivations it
+ * Nothing runs until `get` is called, so a derivation nobody reads is never called. A derivation that runs over time is
+ * not asked either while the elements that bind it, and the derivations that read it, are all hidden: a read then gives
+ * what is held. One `get` resolves the derivations it
  * reads first, over the values and participation current then, and each is computed once per change of either. The
  * inputs of a derivation are read from fields that take part (a hidden or disabled field, or one in a skipped step, reads
  * as absent) and from the results of others. A derivation is run again only when its resolved inputs differ from the ones
@@ -299,6 +306,21 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 					false)) ||
 			reading.some((reader) => isWanted(reader, fields, livePaths, visited))
 		);
+	};
+
+	/** {@link isWanted} over `values` and `fields`, decided once for each derivation. */
+	const wantedOver = (values: unknown, fields: DerivedStoreSource['participation']['fields']): Pass['wanted'] => {
+		let live: ReadonlyMap<string, readonly string[]> | undefined;
+		const livePaths = (): ReadonlyMap<string, readonly string[]> =>
+			(live ??= options.elements
+				? boundReaderPaths(options.elements.steps, values as Record<string, unknown>, options.elements.registry)
+				: new Map());
+		const known = new Map<string, boolean>();
+		return (id) => {
+			let wanted = known.get(id);
+			if (wanted === undefined) known.set(id, (wanted = isWanted(id, fields, livePaths)));
+			return wanted;
+		};
 	};
 
 	const lanes = new Map<string, Lane>();
@@ -401,6 +423,7 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 			results: new Map(),
 			visiting: new Set([id]),
 			dry: true,
+			wanted: wantedOver(source.values, source.participation.fields),
 		};
 		return plan(entry, dry).inputs;
 	};
@@ -497,6 +520,9 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 	 * Its own field inputs are read first, and one that is absent decides the result before any derivation it reads is
 	 * resolved, so an asynchronous upstream is not started for a dependent that cannot run. A dry pass changes nothing the
 	 * store holds, and answers an asynchronous derivation with `pending` where a read would start its run.
+	 *
+	 * A run nothing wants is not started: the read gives the result held, and no inputs with it, so a later read that
+	 * wants it compares nothing and asks. A held `pending` result has no run behind it by then, and reads as `hidden`.
 	 */
 	const plan = (entry: FormDerivationInput, current: Pass): Computation => {
 		const registration = options.registry.get(entry.$type);
@@ -586,7 +612,9 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 						]
 					: [],
 			);
-			return blocked(refused.length > 0 ? { status: 'idle', reason: 'invalid', issues: refused } : ABSENT);
+			if (refused.length > 0) return blocked({ status: 'idle', reason: 'invalid', issues: refused });
+			const hidden = upstream.some((result) => result.status === 'idle' && result.reason === 'hidden');
+			return blocked(hidden ? HIDDEN : ABSENT);
 		}
 
 		const before = held.get(entry.id);
@@ -620,6 +648,10 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 			return { inputs, result: UNMOUNTED };
 		}
 		if (current.dry) return { inputs, result: withLastValue(entry.id, { status: 'pending', value: undefined }) };
+		if (!current.wanted(entry.id)) {
+			const last = held.get(entry.id)?.result;
+			return blocked(last && last.status !== 'pending' ? last : HIDDEN);
+		}
 		return schedule(laneOf(entry.id), { entry, registration, inputs, parsed: prepared.inputs, key });
 	};
 
@@ -669,7 +701,8 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		const source = options.read();
 		const { fields } = source.participation;
 		if (!pass || pass.values !== source.values || pass.fields !== fields) {
-			pass = { values: source.values, fields, results: new Map(), visiting: new Set(), dry: false };
+			const wanted = wantedOver(source.values, fields);
+			pass = { values: source.values, fields, results: new Map(), visiting: new Set(), dry: false, wanted };
 		}
 		return resolve(id, pass);
 	};
@@ -793,20 +826,11 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		invalidate() {
 			sync();
 			const { values, participation } = options.read();
-			const { fields } = participation;
-			let live: ReadonlyMap<string, readonly string[]> | undefined;
-			const livePaths = () =>
-				(live ??= options.elements
-					? boundReaderPaths(
-							options.elements.steps,
-							values as Record<string, unknown>,
-							options.elements.registry,
-						)
-					: new Map());
+			const wanted = wantedOver(values, participation.fields);
 			for (const [id, lane] of lanes) {
 				const running = lane.running?.controller.signal.aborted ? undefined : lane.running;
 				if (!lane.wanted && !running) continue;
-				const now = isWanted(id, fields, livePaths) ? inputsNow(id) : undefined;
+				const now = wanted(id) ? inputsNow(id) : undefined;
 				if (now === undefined) {
 					release(id);
 				} else if (running && !sameContent(now, running.inputs)) {

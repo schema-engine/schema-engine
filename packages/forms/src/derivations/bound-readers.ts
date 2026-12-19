@@ -1,6 +1,7 @@
 import { fieldElementPathsFor } from '../engine/value-validation.js';
 import { boundDefaultOf } from '../lib/bound-default.js';
 import { getElementChildren } from '../lib/element-children.js';
+import { getElementId, getElementName } from '../lib/field-scope.js';
 import type { ElementRegistry } from '../registries/index.js';
 import { isDerivedReference } from './reference.js';
 
@@ -33,7 +34,8 @@ const readIds = (element: object, registry: Pick<ElementRegistry, 'get'>): strin
  * @remarks
  * Whether a path takes part is the container's to say ({@link foldFieldParticipation}), so a bound element that is hidden,
  * is inside a hidden container or is in a skipped step reads nothing. A bound element has a name or an id, which
- * `validateForm` requires, so it has a path.
+ * `validateForm` requires. One below a container with neither has no path, so nothing can hide it: it reads at the form
+ * itself, `''`.
  */
 export function boundReaderPaths(
 	steps: BoundReaderSteps,
@@ -41,10 +43,21 @@ export function boundReaderPaths(
 	registry: Pick<ElementRegistry, 'get'>,
 ): ReadonlyMap<string, readonly string[]> {
 	const readers = new Map<string, string[]>();
+	const reads = (element: object, path: string): void => {
+		for (const id of readIds(element, registry)) readers.set(id, [...(readers.get(id) ?? []), path]);
+	};
+	const unplaced = (elements: readonly object[], below: boolean): void => {
+		for (const element of elements) {
+			if (below) reads(element, '');
+			const children = getElementChildren(element) as readonly object[] | undefined;
+			if (children) unplaced(children, below || !(getElementName(element) ?? getElementId(element)));
+		}
+	};
 	for (const step of steps) {
 		for (const { element, fieldPath } of fieldElementPathsFor(step.elements as never, values, true)) {
-			for (const id of readIds(element, registry)) readers.set(id, [...(readers.get(id) ?? []), fieldPath]);
+			reads(element, fieldPath);
 		}
+		unplaced(step.elements, false);
 	}
 	return readers;
 }
