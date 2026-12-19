@@ -103,4 +103,30 @@ describe('React Aria drop zone refusals', () => {
 		expect(onDrop).toHaveBeenCalledWith([expect.objectContaining({ name: 'small.txt' })]);
 		expect(onError).toHaveBeenCalledOnce();
 	});
+
+	test.each([
+		['a type the zone does not list', file('notes.txt', 2), false],
+		['a type its wildcard covers', new File(['x'], 'photo.png', { type: 'image/png' }), true],
+		['an extension it lists', new File(['x'], 'scan.PDF'), true],
+	])('applies accept to %s', async (_, upload, taken) => {
+		const onDrop = vi.fn();
+		const onError = vi.fn();
+		const view = render(
+			<Dropzone accept={{ 'image/*': [], 'application/pdf': ['.pdf'] }} onDrop={onDrop} onError={onError}>
+				<DropzoneEmptyState />
+			</Dropzone>,
+		);
+
+		await userEvent.upload(view.container.querySelector<HTMLInputElement>('input[type="file"]')!, upload);
+
+		if (taken) {
+			expect(onDrop).toHaveBeenCalledWith([upload]);
+			expect(onError).not.toHaveBeenCalled();
+		} else {
+			expect(onDrop).not.toHaveBeenCalled();
+			expect(onError).toHaveBeenCalledWith(
+				expect.objectContaining({ message: expect.stringMatching(/type must be/i) }),
+			);
+		}
+	});
 });

@@ -2,10 +2,26 @@ import { render, screen } from '@testing-library/react';
 import { userEvent } from 'vitest/browser';
 import { describe, expect, test, vi } from 'vitest';
 import { createFormEngine } from '@schema-engine/forms';
+import { useFormContext } from '@/hooks';
 import { FormRenderer } from '@/components/internals/form-renderer';
 import { schemaFormRegistrations } from '@/components/schema-engine/forms/registrations';
 
 const engine = createFormEngine({ elements: schemaFormRegistrations });
+
+/** Writes the field from code, as an application does. */
+function Controls() {
+	const { reset, setValue } = useFormContext();
+	return (
+		<>
+			<button type="button" onClick={() => reset()}>
+				Reset form
+			</button>
+			<button type="button" onClick={() => setValue('files', [new File(['x'], 'from-code.txt')])}>
+				Set from code
+			</button>
+		</>
+	);
+}
 
 function renderZone(dropZone: Record<string, unknown>) {
 	const onSubmit = vi.fn();
@@ -26,10 +42,12 @@ function renderZone(dropZone: Record<string, unknown>) {
 					},
 				],
 			})}
-		/>,
+		>
+			<Controls />
+		</FormRenderer>,
 	);
 	const input = () => view.container.querySelector<HTMLInputElement>('input[type="file"]')!;
-	const zone = () => screen.getByRole('button', { name: 'Files' });
+	const zone = () => view.container.querySelector<HTMLElement>('[data-slot="dropzone"]')!;
 	return { input, zone, onSubmit };
 }
 
@@ -70,5 +88,40 @@ describe('Drop zone field', () => {
 
 		expect(await screen.findByText('ok.txt')).toBeInTheDocument();
 		expect(screen.queryByRole('alert')).toBeNull();
+	});
+
+	test('drops the message when the form is reset', async () => {
+		const { input } = renderZone({ maxSize: 4 });
+		await userEvent.upload(input(), file('ok.txt', 2));
+		await screen.findByText('ok.txt');
+		await userEvent.upload(input(), file('big.txt', 10));
+		await screen.findByRole('alert');
+
+		await userEvent.click(screen.getByRole('button', { name: 'Reset form' }));
+
+		await vi.waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+	});
+
+	test('drops the message when the value is set from code', async () => {
+		const { input } = renderZone({ maxSize: 4 });
+		await userEvent.upload(input(), file('big.txt', 10));
+		await screen.findByRole('alert');
+
+		await userEvent.click(screen.getByRole('button', { name: 'Set from code' }));
+
+		expect(await screen.findByText('from-code.txt')).toBeInTheDocument();
+		expect(screen.queryByRole('alert')).toBeNull();
+	});
+
+	test('shows the required error of a failed submit, not the message of a refusal before it', async () => {
+		const { input, zone } = renderZone({ maxSize: 4, rules: [{ $type: 'required', message: 'Required' }] });
+		await userEvent.upload(input(), file('big.txt', 10));
+		await screen.findByText(/larger than 4 bytes/i);
+
+		await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+		expect(await screen.findByText('Required')).toBeInTheDocument();
+		expect(screen.queryByText(/larger than 4 bytes/i)).toBeNull();
+		expect(zone().getAttribute('aria-describedby')?.split(' ')).toContain('files-error');
 	});
 });

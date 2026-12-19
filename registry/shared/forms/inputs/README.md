@@ -59,9 +59,9 @@ A multiple `select` and a multiple `combobox` say which options are chosen. The 
 
 ## Dates and files
 
-`DatePicker` and `DateRangePicker` import the `calendar` of the app's own shadcn install (`@/components/ui/calendar`); the date picker item lists it as a registry dependency and ships no calendar of its own. The repository type-checks them against, and its browser tests and Storybook render, the copy in `packages/forms-react/.storybook/ui/calendar.tsx`, which is shadcn's. The segments of the range's From and To are empty while the field has no value.
+`DatePicker` and `DateRangePicker` import the `calendar` of the app's own shadcn install (`@/components/ui/calendar`); the date picker item lists it as a registry dependency and ships no calendar of its own. The repository type-checks them against, and its browser tests and Storybook render, the copy in `packages/forms-react/.storybook/ui/calendar.tsx`, which is shadcn's. The segments of the range's From and To are empty while the field has no value, and a date can be typed into them one segment at a time.
 
-`FormDropZone` shows the reason of a file its zone refuses (`maxSize`, `minSize`, `accept`, `maxFiles`) as the field's error, with `aria-invalid` and `aria-describedby` on the zone, until a later selection takes a file. A refusal is not a validation error: the value stays as it was and nothing blocks a submit. Of a selection with some refused files the zone still takes the others, except when it holds more files than `maxFiles`, which are all refused.
+`FormDropZone` shows the reason of a file its zone refuses (`maxSize`, `minSize`, `accept`, `maxFiles`) as the field's error, with `aria-invalid` and `aria-describedby` on the zone, for as long as the field holds the value it was refused against: a later selection, a reset to another value or a value set from code ends it (a reset of an empty field to empty does not). A form error of the field, such as a required file after a failed submit, shows instead. A refusal is not a validation error: the value stays as it was and nothing blocks a submit. Of a selection with some refused files the zone still takes the others, except when it holds more files than `maxFiles`, which are all refused. The React Aria zone checks `accept` and the size bounds in code, for a drop and for the file chooser.
 
 ## Quick Start
 

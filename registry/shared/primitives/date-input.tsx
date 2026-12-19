@@ -48,7 +48,9 @@ function isValidParts(parts: DateParts): parts is { day: number; month: number; 
  * A new `value` is adopted during render rather than from an effect, so the
  * inputs never paint one frame of the previous date. The comparison is by
  * timestamp, so a fresh `Date` for the same instant cannot reset the draft
- * mid-edit. `committed` holds the last valid parts to revert to on blur.
+ * mid-edit. `committed` holds the last valid parts to revert to on blur. A date still
+ * missing a part stays as typed on blur, so it can be entered one part at a time; a
+ * complete date that does not exist reverts.
  */
 function DateInput({ value, onChange, className, disabled }: DateInputProps) {
 	const [parts, setParts] = useState<DateParts>(() => toParts(value));
@@ -83,11 +85,15 @@ function DateInput({ value, onChange, className, disabled }: DateInputProps) {
 
 	const handleBlur = (field: keyof DateParts, raw: string) => {
 		if (!raw) {
-			setParts(committed);
+			if (committed.day !== '') setParts(committed);
 			return;
 		}
 
 		const next = { ...parts, [field]: Number(raw) };
+		if (next.day === '' || next.month === '' || next.year === '') {
+			setParts(next);
+			return;
+		}
 		if (!isValidParts(next)) {
 			setParts(committed);
 			return;
