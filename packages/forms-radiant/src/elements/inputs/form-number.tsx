@@ -61,11 +61,16 @@ export class SeNumber extends ControlHost<number | undefined> {
 		return this.control ? this.fromControl(this.control.value) : this.pending?.value;
 	}
 
-	/** @remarks A value the control already holds is not written again, which would clear text that is not a number. */
+	/**
+	 * @remarks
+	 * A value the control already holds is not written again, which would clear text that is not a number. The form
+	 * writes an empty number as `''`, which is the `undefined` the control holds for such text.
+	 */
 	set value(value: number | undefined) {
 		const { control } = this;
-		if (!control) this.pending = { value };
-		else if (control.value !== value) control.value = value;
+		const next = this.fromControl(value);
+		if (!control) this.pending = { value: next };
+		else if (control.value !== next) control.value = next;
 	}
 
 	protected get controlTag(): string {

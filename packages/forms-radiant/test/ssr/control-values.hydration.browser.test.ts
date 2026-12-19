@@ -288,6 +288,23 @@ test.each(earlyChanges)(
 	},
 );
 
+test('text that is not a number yet stays in its input when the app assigns the engine', async () => {
+	const { app, connect, assignEngine } = mountServedControls();
+	connect();
+	await hydrated();
+	const number = input(app, 'se-number input');
+	await userEvent.clear(number);
+	await userEvent.type(number, '1e');
+	await hydrated();
+	expect(number.validity.badInput).toBe(true);
+
+	const container = await assignEngine();
+	await hydrated();
+
+	expect(container.getValue('number') ?? '').toBe('');
+	expect(number.validity.badInput).toBe(true);
+});
+
 test('what the user typed before the hosts upgraded stays when the app assigns the engine later', async () => {
 	const { app, connect, assignEngine } = mountServedControls();
 	input(app, 'input[name="input"]').value = 'Early';
