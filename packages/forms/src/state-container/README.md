@@ -62,7 +62,7 @@ message? }`: `type` is the rule type (`'minLength'`), `'valueMismatch'` for a va
   absent: a rule never shows the schema library's generic text, and a `valueMismatch` never carries the value
   declaration's text. `errors[path]`
   is the issue to show with `all`, the full, never empty list: what the server said, then each rule the value
-  fails in authored order (whatever order the checks finished in), then what a host holds for a control it cannot read yet, then what the platform's control reports.
+  fails in authored order (whatever order the checks finished in), then what the platform's control reports.
   The shown fields equal `all[0]`, and the same object comes back while none of it changes. A rule reports
   one issue however many checks its schema runs. Each validation registration declares the `params` of
   its rule (`params(rule)`): `minLength`, `maxLength`, `min`, `max`, `step`, `minItems`, `maxItems` and `pattern`
@@ -136,9 +136,6 @@ channel for it: a record by path, `null` for a control that reports itself valid
 path is a record of one. Nothing else carries a fact: not `setValue`, not `blur`, and not `validate`,
 `checkValidity` or `submit`, which count the facts held.
 
-- A host that withdraws its own fact without its control's say, such as a widget that is still loading, reports it
-  with `reportNative(facts, { held: true })`. A held fact is kept apart from the ones the control reports: it counts, shows and
-  moves like any other, but a control's `null` does not withdraw it, only a held report of the same path or a change of the value.
 - A fact binds to the value held now and is stored with it, in the same shaped trees as the rest, so it moves
   with its row. Once the value at its path changes it is dropped, so a write, a programmatic `setValue` too,
   never reuses an old one: a host reports again after it writes a control.
@@ -302,17 +299,17 @@ it is a programming error, nothing to catch and match on.
 
 ### Naming, after React Hook Form
 
-| Here                                 | React Hook Form             | Difference                                                                                                                                                 |
-| ------------------------------------ | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `selectFieldState(snapshot, path)`   | `getFieldState`             | `{ error, warning, invalid, isTouched, isDirty, isValidating }`; an error is never inherited                                                               |
-| `submit()` and its `setServerErrors` | `setError`/`clearErrors`    | Errors are tied to the submission they answer, resolved to rows and applied only to unchanged targets                                                      |
-| `reportNative(facts, options?)`      | `shouldUseNativeValidation` | Native validity is reported on its own, is tied to the value, and has the timing of rules; `{ held: true }` keeps a host's fact out of the control's reach |
-| `validate(paths?)`                   | `trigger`                   | Says `passed`, `invalid` or `overtaken`; `checkValidity(paths?)` is the silent one, a boolean for the form or for `paths` and what is below them           |
-| `snapshot.validating`                | `validatingFields`          | Superseded checks do not keep a path pending                                                                                                               |
-| `snapshot.warnings`                  | none                        | A separate, never blocking channel with the shape of errors                                                                                                |
-| `fieldArray(path)` and `rowIds`      | `useFieldArray`             | The same operations and `fields` with stable ids; falsy rows are kept, and row state travels with rows                                                     |
-| `subscribe` and selectors            | `watch`/`useWatch`          | The reader names what it reads through a pure selector; no proxy tracking                                                                                  |
-| `reset(values?)`                     | `reset`                     | Default values are copied, never aliased with the live values                                                                                              |
+| Here                                 | React Hook Form             | Difference                                                                                                                                       |
+| ------------------------------------ | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `selectFieldState(snapshot, path)`   | `getFieldState`             | `{ error, warning, invalid, isTouched, isDirty, isValidating }`; an error is never inherited                                                     |
+| `submit()` and its `setServerErrors` | `setError`/`clearErrors`    | Errors are tied to the submission they answer, resolved to rows and applied only to unchanged targets                                            |
+| `reportNative(facts)`                | `shouldUseNativeValidation` | Native validity is reported on its own, is tied to the value, and has the timing of rules                                                        |
+| `validate(paths?)`                   | `trigger`                   | Says `passed`, `invalid` or `overtaken`; `checkValidity(paths?)` is the silent one, a boolean for the form or for `paths` and what is below them |
+| `snapshot.validating`                | `validatingFields`          | Superseded checks do not keep a path pending                                                                                                     |
+| `snapshot.warnings`                  | none                        | A separate, never blocking channel with the shape of errors                                                                                      |
+| `fieldArray(path)` and `rowIds`      | `useFieldArray`             | The same operations and `fields` with stable ids; falsy rows are kept, and row state travels with rows                                           |
+| `subscribe` and selectors            | `watch`/`useWatch`          | The reader names what it reads through a pure selector; no proxy tracking                                                                        |
+| `reset(values?)`                     | `reset`                     | Default values are copied, never aliased with the live values                                                                                    |
 
 ### Rules a container must keep
 
@@ -337,9 +334,8 @@ it is a programming error, nothing to catch and match on.
   other state (see Hydration).
 - A row operation validates the array's own rules, not its rows, and `reset` gives every row a new id.
 - A command notifies subscribers once, including when it starts a validation.
-- A fact a host reports with `{ held: true }` is kept apart from the control's: the control's `null` does not withdraw
-  it, only a held report of its path does, withdrawing either reveals the other, and the host's shows first.
 - A write over a whole array takes the facts of the rows it removes with it, even for a field that held no value.
+- A fact reported while a check of its path is running keeps that check from passing the path.
 - A visit commits only when it ends with a value other than the one at its `focus`; a write that is no visit is
   never a focus or a commit, and `getFocusedPath()` follows the visit's row (see Field visits and commits).
 

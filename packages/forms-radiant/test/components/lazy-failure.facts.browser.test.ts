@@ -101,15 +101,8 @@ test('a widget that is not defined when the form binds is reported as loadPendin
 
 	await failToLoad(container);
 
-	expect(container.reportNative).toHaveBeenNthCalledWith(
-		1,
-		{ probe: { type: 'loadPending', params: { tag: TAG } } },
-		{ held: true },
-	);
-	expect(container.reportNative).toHaveBeenLastCalledWith(
-		{ probe: { type: 'loadFailed', params: { tag: TAG } } },
-		{ held: true },
-	);
+	expect(container.reportNative).toHaveBeenNthCalledWith(1, { probe: { type: 'loadPending', params: { tag: TAG } } });
+	expect(container.reportNative).toHaveBeenLastCalledWith({ probe: { type: 'loadFailed', params: { tag: TAG } } });
 });
 
 test.each(['pointerdown', 'focusin', 'click', 'submit'])(
@@ -129,13 +122,10 @@ test.each(['pointerdown', 'focusin', 'click', 'submit'])(
 
 		late.dispatchEvent(new Event(type, { bubbles: true, cancelable: true }));
 
-		expect(container.reportNative).toHaveBeenLastCalledWith(
-			{
-				probe: { type: 'loadPending', params: { tag: TAG } },
-				late: { type: 'loadPending', params: { tag: TAG } },
-			},
-			{ held: true },
-		);
+		expect(container.reportNative).toHaveBeenLastCalledWith({
+			probe: { type: 'loadPending', params: { tag: TAG } },
+			late: { type: 'loadPending', params: { tag: TAG } },
+		});
 	},
 );
 
@@ -158,10 +148,7 @@ test('a widget defined by some other import releases its hold, with no load of o
 	bind(container);
 	await expect
 		.poll(() => container.reportNative)
-		.toHaveBeenCalledWith(
-			expect.objectContaining({ elsewhere: expect.objectContaining({ type: 'loadPending' }) }),
-			{ held: true },
-		);
+		.toHaveBeenCalledWith(expect.objectContaining({ elsewhere: expect.objectContaining({ type: 'loadPending' }) }));
 
 	customElements.define(tag, class extends HTMLElement {});
 
@@ -208,10 +195,7 @@ test('a widget that fails to load is reported to the form as a loadFailed fact f
 
 	await failToLoad(container);
 
-	expect(container.reportNative).toHaveBeenCalledWith(
-		{ probe: { type: 'loadFailed', params: { tag: TAG } } },
-		{ held: true },
-	);
+	expect(container.reportNative).toHaveBeenCalledWith({ probe: { type: 'loadFailed', params: { tag: TAG } } });
 	expect(host.getAttribute('aria-disabled')).toBe('true');
 });
 
@@ -222,18 +206,12 @@ test('a form that clears its facts is told again, and a form bound anew is told 
 
 	first.notify();
 
-	expect(first.reportNative).toHaveBeenCalledWith(
-		{ probe: { type: 'loadFailed', params: { tag: TAG } } },
-		{ held: true },
-	);
+	expect(first.reportNative).toHaveBeenCalledWith({ probe: { type: 'loadFailed', params: { tag: TAG } } });
 
 	const second = createContainer();
 	bind(second);
 
-	expect(second.reportNative).toHaveBeenCalledWith(
-		{ probe: { type: 'loadFailed', params: { tag: TAG } } },
-		{ held: true },
-	);
+	expect(second.reportNative).toHaveBeenCalledWith({ probe: { type: 'loadFailed', params: { tag: TAG } } });
 	expect(first.listeners.size).toBe(0);
 	expect(second.listeners.size).toBe(1);
 });
@@ -245,7 +223,7 @@ test('a host renamed before the form binds anew leaves nothing at its old path i
 	host.setAttribute('name', 'renamed');
 	bind(createContainer());
 
-	expect(first.reportNative).toHaveBeenLastCalledWith({ probe: null }, { held: true });
+	expect(first.reportNative).toHaveBeenLastCalledWith({ probe: null });
 });
 
 test('two hosts that claim one path keep its fact until the last of them goes', async () => {
@@ -259,11 +237,11 @@ test('two hosts that claim one path keep its fact until the last of them goes', 
 
 	host.closest('se-field')!.remove();
 	await new Promise((resolve) => setTimeout(resolve, 20));
-	expect(container.reportNative).not.toHaveBeenLastCalledWith({ probe: null }, { held: true });
+	expect(container.reportNative).not.toHaveBeenLastCalledWith({ probe: null });
 
 	twin.closest('se-field')!.remove();
 
-	await expect.poll(() => container.reportNative).toHaveBeenLastCalledWith({ probe: null }, { held: true });
+	await expect.poll(() => container.reportNative).toHaveBeenLastCalledWith({ probe: null });
 });
 
 test('a hold released while a Radiant UI element inside it never defines leaves no callback waiting for it', () => {
@@ -284,11 +262,37 @@ test('a form bound anew is no longer held by the container it replaces, whose fa
 
 	bind(createContainer());
 
-	expect(first.reportNative).toHaveBeenLastCalledWith({ probe: null }, { held: true });
+	expect(first.reportNative).toHaveBeenLastCalledWith({ probe: null });
+});
+
+test('a loaded widget has its load fact withdrawn first and is then asked to report its control', async () => {
+	const tag = 'x-lazy-takeover';
+	lazyRender(
+		tag,
+		() => new Promise<void>(() => undefined),
+		() => null,
+	);
+	const other = document.createElement(tag);
+	other.setAttribute('name', 'taken');
+	const field = document.createElement('se-field');
+	field.append(other);
+	instance.append(field);
+	const container = createContainer();
+	bind(container);
+	await expect.poll(() => other.getAttribute('role')).toBe('group');
+	const order: string[] = [];
+	container.reportNative.mockImplementation((facts: Record<string, unknown>) => {
+		if (facts['taken'] === null) order.push('withdrawn');
+	});
+	other.addEventListener('rui-control-connect', () => order.push('asked'));
+
+	customElements.define(tag, class extends HTMLElement {});
+
+	await expect.poll(() => order).toEqual(['withdrawn', 'asked']);
 });
 
 /**
- * A container that keeps the held facts by path and renames them with the rows, as the state container does, and
+ * A container that keeps the facts by path and renames them with the rows, as the state container does, and
  * records what it held after each report.
  */
 function createRowContainer() {
@@ -354,7 +358,7 @@ test('a failed host that leaves the page withdraws its fact, and the form is no 
 
 	host.remove();
 
-	await expect.poll(() => container.reportNative).toHaveBeenLastCalledWith({ probe: null }, { held: true });
+	await expect.poll(() => container.reportNative).toHaveBeenLastCalledWith({ probe: null });
 	expect(container.listeners.size).toBe(0);
 });
 
@@ -367,7 +371,7 @@ test('a whole form instance that leaves the page with its failed host is release
 	instance.remove();
 
 	await expect.poll(() => container.listeners.size).toBe(0);
-	expect(container.reportNative).toHaveBeenLastCalledWith({ probe: null }, { held: true });
+	expect(container.reportNative).toHaveBeenLastCalledWith({ probe: null });
 	expect(pageObservers.size).toBe(0);
 });
 
@@ -402,9 +406,9 @@ test('a failed host with no field around it is left as printed, with no fact', a
 	for (const name of ['data-load-failed', 'data-rui-control', 'aria-disabled', 'tabindex', 'role']) {
 		expect(bare.hasAttribute(name), name).toBe(false);
 	}
-	for (const [facts, options] of container.reportNative.mock.calls) {
+	for (const [facts, ...rest] of container.reportNative.mock.calls) {
 		expect(Object.keys(facts)).toEqual(['probe']);
-		expect(options).toEqual({ held: true });
+		expect(rest).toEqual([]);
 	}
 });
 
@@ -440,7 +444,7 @@ test('a load that succeeds, whoever started it, withdraws the fact and gives the
 	await loadLazyElements([probe]);
 	expect(pageObservers.size).toBe(0);
 
-	expect(container.reportNative).toHaveBeenLastCalledWith({ probe: null }, { held: true });
+	expect(container.reportNative).toHaveBeenLastCalledWith({ probe: null });
 	expect(host.hasAttribute('data-load-failed')).toBe(false);
 	expect(host.hasAttribute('aria-disabled')).toBe(false);
 	expect(host.getAttribute('tabindex')).toBe('-1');

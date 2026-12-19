@@ -1,6 +1,6 @@
 import type { JsxRenderable } from '@ecopages/jsx';
 import { isServer } from '@ecopages/radiant/is-server';
-import { readControlName } from '@ecopages/radiant-ui/form';
+import { announceControlConnect, readControlName } from '@ecopages/radiant-ui/form';
 import type { FormStateContainer } from '@schema-engine/forms/state-container';
 import { formHooks } from './form-hooks.js';
 import { holdUnavailable, LOAD_FAILED_ATTRIBUTE, markLoadFailed } from './lazy-failure.js';
@@ -99,16 +99,16 @@ function holdsOf(instance: Element): FormHolds {
 }
 
 /**
- * Makes the form's held facts say what the held hosts say now: a fact for the path of each host, and none for a path
+ * Makes the form's load facts say what the held hosts say now: a fact for the path of each host, and none for a path
  * this instance reported before and no host claims any more.
  *
  * @remarks
- * The fact is the one a platform control reports about its own value (`reportNative`), reported as held: the field
+ * The fact is the one a platform control reports about its own value (`reportNative`), on the same channel: the field
  * shows it as any other error, it blocks submitting, and a formatter words it by its type, `loadPending` while the
- * widget's module is on its way and `loadFailed` once it did not load, with the host's tag in `params`. It is held
- * because `rui-field` reports `null` for every control it finds valid, which the undefined host is, at registration
- * and at every sync, and that would withdraw a fact of the same channel. A fact that is already held is a no-op, so
- * this runs whenever the form may have dropped one, as a reset does.
+ * widget's module is on its way and `loadFailed` once it did not load, with the host's tag in `params`. It stands
+ * because `rui-form` reports nothing for a control whose custom element is not defined, and withdraws no path it did not
+ * report when such a field moves or goes. A fact that is already recorded is a no-op, so this runs whenever the form may
+ * have dropped one, as a reset does.
  *
  * The state container's contract has a host withdraw its fact when its control goes. The paths come from the hosts as
  * they are named when this runs, not as they were when they reported, because the facts of a container follow their
@@ -129,20 +129,30 @@ function report(known: FormHolds, leaving: readonly string[] = []): void {
 	for (const path of [...known.reported, ...leaving]) if (!wanted.has(path)) facts[path] = null;
 	for (const [path, fact] of wanted) facts[path] = fact;
 	known.reported = new Set(wanted.keys());
-	if (Object.keys(facts).length > 0) container.reportNative(facts, { held: true });
+	if (Object.keys(facts).length > 0) container.reportNative(facts);
 }
 
-/** Takes back the unavailable state of the hosts that loaded since, or left the page with their form, and withdraws their facts. */
+/**
+ * Takes back the unavailable state of the hosts that loaded since, or left the page with their form, withdraws their
+ * facts and hands each path of a loaded one to its control.
+ *
+ * @remarks
+ * A loaded host is asked to be read after its fact is withdrawn, never before: its control may have reported already,
+ * and the withdrawal would have taken that report with it.
+ */
 function settle(instance: Element, known: FormHolds): void {
 	const leaving: string[] = [];
+	const loaded: HTMLElement[] = [];
 	for (const [host, held] of known.hosts) {
 		if (host.isConnected && customElements.get(host.localName) === undefined) continue;
 		known.hosts.delete(host);
 		held.unmarkFailed?.();
 		held.release();
 		leaving.push(readControlName(host));
+		if (host.isConnected) loaded.push(host);
 	}
 	if (leaving.length > 0) report(known, leaving);
+	for (const host of loaded) announceControlConnect(host);
 	if (known.hosts.size === 0) {
 		known.stop?.();
 		known.stop = undefined;
@@ -203,7 +213,7 @@ function observeRemovals(): MutationObserver {
 	return observer;
 }
 
-/** Follows the state of a form with a held host, which a reset clears the facts of. */
+/** Follows the state of a form with a held host, which a reset and a new value clear the facts of. */
 function watch(known: FormHolds): void {
 	if (known.stop) return;
 	known.stop = known.container?.subscribe(() => report(known));
@@ -241,7 +251,7 @@ function onBound(instance: Element, container: FormStateContainer): void {
 	if (known.container && known.container !== container) {
 		const withdrawn: Record<string, null> = {};
 		for (const path of known.reported) withdrawn[path] = null;
-		if (known.reported.size > 0) known.container.reportNative(withdrawn, { held: true });
+		if (known.reported.size > 0) known.container.reportNative(withdrawn);
 		known.reported = new Set();
 	}
 	known.container = container;
