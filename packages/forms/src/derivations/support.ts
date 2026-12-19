@@ -25,6 +25,16 @@ import type { AnyDerivationRegistration, DerivedResult } from './types.js';
  */
 export const derivationSupport: unique symbol = Symbol.for('@schema-engine/forms.derivation-support');
 
+/** What the export reads of an element's registration to say where it takes a reference. */
+export interface ExportedElement {
+	readonly $type: string;
+	readonly schema: StandardSchemaV1;
+	readonly bindable?: readonly string[];
+	readonly kind: string;
+	readonly containerKind?: string;
+	readonly childPaths?: readonly unknown[];
+}
+
 /** What the engine does with derivations, which only a `defineDerivation` result brings along. */
 export interface DerivationSupport {
 	readonly parse: (items: unknown, options: Pick<ValidateFormOptions, 'derivations'>) => ParsedDerivations;
@@ -55,11 +65,16 @@ export interface DerivationSupport {
 		},
 		validate: StandardSchemaV1['~standard']['validate'],
 	) => StandardSchemaV1['~standard']['validate'];
-	/** Widens the schema the JSON Schema export lists an element by, so each `bindable` key is `anyOf` its schema and a reference. */
-	readonly widenExport: (keys: readonly string[], schema: z.ZodMiniType) => z.ZodMiniType;
-	/** Composes the JSON Schema a non-Zod library wrote for an element, so each `bindable` key is `anyOf` what it wrote and a reference. */
-	readonly widenJson: (type: string, keys: readonly string[]) => ComposeExport;
-	/** The props an element renders with, and the result each bound key got. */
+	/**
+	 * Widens the schema the JSON Schema export lists an element by, so each `bindable` key, and a typed `defaultValue`, is
+	 * `anyOf` its schema and a reference.
+	 */
+	readonly widenExport: (registration: ExportedElement) => z.ZodMiniType;
+	/** Composes the JSON Schema a non-Zod library wrote for an element, so the same keys are `anyOf` what it wrote and a reference. */
+	readonly widenJson: (registration: ExportedElement) => ComposeExport;
+	/** Moves a `defaultValue` that reads a derivation out of the keys of a normalized field element, into its mark. */
+	readonly moveBoundDefault: (snapshot: object) => void;
+	/** The props an element renders with, and the result each bound key and its bound default got. */
 	readonly bindProps: (
 		registration: {
 			readonly $type: string;

@@ -5,6 +5,8 @@ import type { BoundValueSchemas } from '../state-container/types.js';
 import type { DerivationRegistry, ElementRegistry } from '../registries/index.js';
 import { boundIds, boundIdsOf, boundReaderPaths } from './bound-readers.js';
 import { boundFields, boundValueProps } from './bound-values.js';
+import { createBoundDefaults, type BoundDefaults, type BoundDefaultsStart } from './bound-defaults.js';
+import type { ContainerInternals } from '../state-container/create-form-state-container.js';
 import type { FormFetch } from '../lib/form-fetch.js';
 import { resolveFieldRef } from '../lib/field-ref.js';
 import { logger, loggableError } from '../lib/logger.js';
@@ -104,6 +106,16 @@ export interface DerivedStore {
 	 * error of a value declaration that throws.
 	 */
 	readonly valueSchema: BoundValueSchemas;
+	/**
+	 * Keeps the fields of the form with a bound default at what their derivations answer, and makes the checks of the
+	 * container wait for those a field they judge is still waiting for: see {@link createBoundDefaults}.
+	 *
+	 * @remarks
+	 * A form with no such field is left as it is. A check of a field waits while the derivation that writes it is `pending`,
+	 * its debounce included, unless the user has changed the field, and is given up when the form is reset or unmounted
+	 * meanwhile, or before it is mounted.
+	 */
+	bindDefaults(container: ContainerInternals, start: BoundDefaultsStart): void;
 }
 
 /**
@@ -328,11 +340,25 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		pass = undefined;
 	};
 
-	/** The checks waiting in {@link DerivedStore.valueSchema}: each is asked again whenever a result may have settled, and told when it is given up. */
+	/** The checks waiting for a result: each is asked again whenever a result may have settled, and told when it is given up. */
 	const waiting = new Set<(givenUp?: boolean) => void>();
 	const wake = (givenUp?: boolean): void => {
 		for (const check of waiting) check(givenUp);
 	};
+
+	/** Settles once `pending` says no, and rejects with `ValidationSuperseded` when the wait is given up. */
+	const until = (pending: () => boolean): Promise<void> =>
+		new Promise<void>((settle, giveUp) => {
+			const check = (givenUp?: boolean): void => {
+				if (!givenUp && pending()) return;
+				waiting.delete(check);
+				if (givenUp) giveUp(new ValidationSuperseded());
+				else settle();
+			};
+			waiting.add(check);
+		});
+
+	let defaults: BoundDefaults | undefined;
 
 	const reset = (): void => {
 		held = new Map();
@@ -402,6 +428,7 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 				}
 				logFailure(entry, settled, thrown);
 				pass = undefined;
+				defaults?.follow();
 				options.onChange();
 				recheck();
 			}
@@ -711,16 +738,36 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 			if (reading().some(awaitsMount)) return Promise.reject(new ValidationSuperseded());
 			const pending = (): boolean => reading().some((id) => get(id)?.status === 'pending');
 			const schemaNow = () => boundValueSchema(element, props(element)!);
-			if (!pending()) return schemaNow();
-			return new Promise<void>((settle, giveUp) => {
-				const check = (givenUp?: boolean): void => {
-					if (!givenUp && pending()) return;
-					waiting.delete(check);
-					if (givenUp) giveUp(new ValidationSuperseded());
-					else settle();
-				};
-				waiting.add(check);
-			}).then(schemaNow);
+			return pending() ? until(pending).then(schemaNow) : schemaNow();
+		},
+		bindDefaults(container, start) {
+			if (!options.elements) return;
+			const followed = createBoundDefaults(
+				{
+					steps: options.elements.steps,
+					registry: options.elements.registry,
+					entries,
+					get,
+					sync,
+					read: options.read,
+					awaitsMount,
+				},
+				container,
+				start,
+			);
+			if (!followed) return;
+			defaults = followed;
+			container.bind({
+				follow: followed.follow,
+				reset: followed.reset,
+				settle(names, exact) {
+					sync();
+					const writers = () => followed.writers(names, exact);
+					if (writers().some(awaitsMount)) return Promise.reject(new ValidationSuperseded());
+					const pending = () => writers().some((id) => get(id)?.status === 'pending');
+					return pending() ? until(pending) : undefined;
+				},
+			});
 		},
 		sync,
 		invalidate() {
@@ -756,6 +803,7 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		mount() {
 			mounted = true;
 			forgetUnfinished();
+			defaults?.follow();
 			recheck();
 			return () => {
 				mounted = false;

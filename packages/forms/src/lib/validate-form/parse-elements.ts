@@ -4,6 +4,7 @@ import { safeParseTree, type NodeLookup, type ParsedNode, type PartialNode } fro
 import { mergeDerivedRules } from '../../schemas/validation/utils.js';
 import type { BaseValidationRule } from '../../schemas/validation/types.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
+import { authoredElement } from '../bound-default.js';
 import { markNormalizedElementConfig, type NormalizedElementConfig } from '../normalized-form-config.js';
 import {
 	ELEMENT_CHILDREN_KEY,
@@ -211,7 +212,8 @@ function elementSchema(registration: AnyElementRegistration, support: Derivation
 		'~standard': {
 			version: 1,
 			vendor: standard.vendor,
-			validate: (value, options) => {
+			validate: (node, options) => {
+				const value = typeof node === 'object' && node !== null ? authoredElement(node) : node;
 				const input =
 					typeof value === 'object' && value !== null && engineKeys.some((key) => key in value)
 						? Object.fromEntries(Object.entries(value).filter(([key]) => !engineKeys.includes(key)))
@@ -461,12 +463,13 @@ const declaresValue = (
 export function brandElementTree(
 	config: FormTaggedConfig,
 	elementRegistry: ValidateFormOptions['elements'],
+	support?: DerivationSupport,
 ): NormalizedElementConfig {
 	const children = getElementChildren(config);
 	const next = children
 		? withElementChildren(
 				config,
-				children.map((child) => brandElementTree(child as FormTaggedConfig, elementRegistry)),
+				children.map((child) => brandElementTree(child as FormTaggedConfig, elementRegistry, support)),
 			)
 		: config;
 	const registration = elementRegistry.get(config.$type);
@@ -475,5 +478,6 @@ export function brandElementTree(
 		containerKindOf(registration),
 		declaresValue(registration) && registration.value,
 		declaresValue(registration) && registration.falseIsUnanswered === true,
+		support?.moveBoundDefault,
 	);
 }

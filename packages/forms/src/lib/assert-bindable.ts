@@ -1,8 +1,11 @@
 import { RegistryError } from '@schema-engine/registry';
 import { ELEMENT_CHILDREN_KEY } from './element-children.js';
 
-/** The keys of an element that a document never binds: the engine owns them, and `render` holds the held results at `derived`. */
-const RESERVED_KEYS: readonly string[] = ['$type', 'appearance', ELEMENT_CHILDREN_KEY, 'derived'];
+/**
+ * The keys of an element that no registration lists as `bindable`: the engine owns them, `render` holds the held results at
+ * `derived`, and every field's `defaultValue` takes a reference without being listed.
+ */
+const RESERVED_KEYS: readonly string[] = ['$type', 'appearance', ELEMENT_CHILDREN_KEY, 'derived', 'defaultValue'];
 
 /**
  * Rejects a `bindable` key the engine owns.

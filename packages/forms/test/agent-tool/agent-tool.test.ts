@@ -118,6 +118,67 @@ function setup(
 
 const said = (result: FormAgentToolResult) => result.content[0].text;
 
+describe('registerFormAgentTool over read-only fields', () => {
+	const form = {
+		id: 'quote',
+		steps: [
+			{
+				id: 'main',
+				title: 'Main',
+				elements: [
+					{ $type: 'text', name: 'name', label: 'Name' },
+					{ $type: 'text', name: 'code', label: 'Code', readOnly: true, defaultValue: 'A1' },
+					{
+						$type: 'rows',
+						name: 'locked',
+						readOnly: true,
+						elements: [{ $type: 'text', name: 'tag' }],
+					},
+					{
+						$type: 'rows',
+						name: 'lines',
+						defaultValue: [{ item: 'pen', price: '2' }],
+						elements: [
+							{ $type: 'text', name: 'item' },
+							{ $type: 'text', name: 'price', readOnly: true },
+						],
+					},
+				],
+			},
+		],
+	};
+
+	test('says so in the schema it registers', () => {
+		const { tool } = setup({ form });
+
+		expect(tool.inputSchema.properties.code.readOnly).toBe(true);
+		expect(tool.inputSchema.properties.locked.readOnly).toBe(true);
+		expect(JSON.stringify(tool.inputSchema.properties.lines)).toContain('"readOnly":true');
+		expect(tool.inputSchema.properties.name.readOnly).toBeUndefined();
+	});
+
+	test('writes none of them, in a list too, and leaves them clean', async () => {
+		const { run, runtime } = setup({ form });
+		const locked = runtime.container.getValue('locked');
+
+		await run({
+			name: 'Ada',
+			code: 'B2',
+			locked: ['x'],
+			lines: [
+				{ item: 'ink', price: '9' },
+				{ item: 'pad', price: '9' },
+			],
+		});
+
+		expect(runtime.container.getValue('name')).toBe('Ada');
+		expect(runtime.container.getValue('code')).toBe('A1');
+		expect(runtime.container.getValue('locked')).toEqual(locked);
+		expect(runtime.container.getValue('lines')).toEqual([{ item: 'ink', price: '2' }, { item: 'pad' }]);
+		expect(runtime.container.getSnapshot().dirty.code).toBeUndefined();
+	});
+});
+
 describe('registerFormAgentTool', () => {
 	test('registers the submission schema with the labels and help text of the fields as descriptions', () => {
 		const { tool, registerTool } = setup();

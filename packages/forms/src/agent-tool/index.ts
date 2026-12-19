@@ -60,11 +60,14 @@ const text = (value: string): FormAgentToolResult => ({ content: [{ type: 'text'
 
 interface Write {
 	readonly path: string;
-	readonly kind: 'value' | 'rows';
+	readonly shape: SubmissionShape;
 	readonly value: unknown;
 }
 
-/** The writes that put `value` into the container: a leaf field takes its whole value, a list its whole rows. */
+/** Whether the user cannot change what a field or a list holds, so an agent does not either. */
+const isReadOnly = (shape: SubmissionShape): boolean => shape.kind !== 'object' && shape.element.readOnly === true;
+
+/** The writes that put `value` into the container: a leaf field takes its whole value, a list its whole rows, a read-only one nothing. */
 function collectWrites(shape: SubmissionShape, value: unknown, path: string, writes: Write[]): void {
 	if (shape.kind === 'object') {
 		if (!isPlainObject(value)) return;
@@ -75,13 +78,33 @@ function collectWrites(shape: SubmissionShape, value: unknown, path: string, wri
 		}
 		return;
 	}
-	writes.push({ path, kind: shape.kind === 'array' ? 'rows' : 'value', value });
+	if (!isReadOnly(shape)) writes.push({ path, shape, value });
+}
+
+/** `next` with what `current` holds in the read-only fields of a row, so a list written whole leaves them as they were. */
+function keepReadOnly(shape: SubmissionShape, next: unknown, current: unknown): unknown {
+	if (isReadOnly(shape)) return current;
+	if (shape.kind === 'field') return next;
+	if (shape.kind === 'array') {
+		return Array.isArray(next)
+			? next.map((row, index) => keepReadOnly(shape.row, row, (current as unknown[] | undefined)?.[index]))
+			: next;
+	}
+	if (!isPlainObject(next)) return next;
+	const kept = Object.entries(shape.fields).map(([key, child]) => [
+		key,
+		keepReadOnly(child, next[key], isPlainObject(current) ? current[key] : undefined),
+	]);
+	return Object.fromEntries(
+		Object.entries({ ...next, ...Object.fromEntries(kept) }).filter(([, value]) => value !== undefined),
+	);
 }
 
 /** Puts `value` at the path: a list writes its rows, and a value that is no list, as `undefined` for a list the form never had, is written as it is. */
-function writeTo(container: FormRuntime['container'], { path, kind, value }: Write): void {
-	if (kind === 'rows' && Array.isArray(value)) container.fieldArray(path).replace([...value]);
-	else container.setValue(path, value);
+function writeTo(container: FormRuntime['container'], { path, shape, value }: Write): void {
+	if (shape.kind === 'array' && Array.isArray(value)) {
+		container.fieldArray(path).replace(keepReadOnly(shape, value, container.getValue(path)) as unknown[]);
+	} else container.setValue(path, value);
 }
 
 /** The text of one issue: what {@link issueText} gives, else the issue's type and params, which an agent can still act on. */
@@ -140,6 +163,9 @@ function reportOutcome(
  * @remarks
  * WebMCP is an Origin Trial and its API may change. Nothing else in the package imports this entry.
  * It does nothing on the server and where the browser has no `document.modelContext`.
+ *
+ * A field or a list that is `readOnly` is marked so in that schema and is never written, in the rows of a list too, so
+ * an agent cannot change what the user cannot, nor make a field that follows a derivation dirty.
  *
  * The input schema is the JSON Schema of the runtime's `submissionSchema`, which describes each field by its label and
  * help text, and it throws when a value schema has no JSON Schema. `execute` first checks the input

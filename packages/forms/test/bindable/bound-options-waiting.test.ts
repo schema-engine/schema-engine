@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import * as z from 'zod/mini';
 import { createFormEngine } from '@/engine/create-form-engine';
 import { createFormRuntime } from '@/runtime';
-import { createFormStateContainer, recheckFields } from '@/state-container/create-form-state-container';
+import { containerInternals, createFormStateContainer } from '@/state-container/create-form-state-container';
 import { BaseFieldSchema } from '@/schemas/base-field';
 import { FormValidationFailure } from '@/engine/value-validation';
 import { defineInput } from '@/types';
@@ -276,7 +276,7 @@ describe('a list that changes while a check runs', () => {
 			defaults: { first: 'a', second: 'b' },
 			bound: (_, path) => (path === 'first' ? first : (second ?? answered.promise)),
 		});
-		const checked = recheckFields(container, ['first', 'second']);
+		const checked = containerInternals(container).recheck(['first', 'second']);
 		await flush();
 		first = z.literal('z');
 		second = z.string();

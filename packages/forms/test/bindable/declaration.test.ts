@@ -47,7 +47,7 @@ describe('a bindable key is checked when an engine is built', () => {
 		},
 	);
 
-	test.each(['$type', 'elements', 'appearance', 'derived'])(
+	test.each(['$type', 'elements', 'appearance', 'derived', 'defaultValue'])(
 		'the key %s, which the engine or render owns, is refused',
 		(key) => {
 			expect(note([key])).toThrow(RegistryError);

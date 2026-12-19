@@ -6,7 +6,10 @@ import { resolveFieldRef } from '../field-ref.js';
 import { getElementId, walkNamedElements } from '../field-scope.js';
 import { findCycles, type GraphEdge } from './derivation-graph.js';
 import { acceptsTypes, declaredInputs, outputMember } from './derivation-schema.js';
+import { getElementChildren } from '../element-children.js';
+import { getElementContainerKind } from '../normalized-form-config.js';
 import { codedIssue, type DerivationCycleNode, type FormValidationIssue, type Path } from './issues.js';
+import { unbindableIssue } from './unbindable.js';
 import type { ValidateFormOptions } from './options.js';
 import type { ParsedDerivationEntry } from './parse-derivations.js';
 import { valueTypesOf, withoutRowIndexes, type SourceFields } from './source-fields.js';
@@ -44,12 +47,15 @@ export interface BoundReference {
 	readonly reference: DerivedReference;
 }
 
-/** The bound props of every element of the form, in document order, read from the keys each registration lists as `bindable`. */
+/**
+ * The bound props of every element of the form, in document order: the keys each registration lists as `bindable`, and
+ * the `defaultValue` of a field.
+ */
 export function boundReferences(source: SourceFields, registry: DerivationCheckOptions['elements']): BoundReference[] {
 	return [...source.documentPaths].flatMap(([element, path]) => {
 		const config = element as Readonly<Record<string, unknown>>;
 		const keys = typeof config.$type === 'string' ? (registry.get(config.$type)?.bindable ?? []) : [];
-		return keys.flatMap((key) => {
+		return [...keys, 'defaultValue'].flatMap((key) => {
 			const reference = config[key];
 			return isDerivedReference(reference) ? [{ element: config, path: [...path, key], key, reference }] : [];
 		});
@@ -355,17 +361,33 @@ function unreadIssues(form: DerivationForm, options: DerivationCheckOptions): Fo
 	});
 }
 
+/** The elements inside the rows of a list, at any depth. */
+function rowElements(elements: readonly object[], inRow = false, found = new Set<object>()): ReadonlySet<object> {
+	for (const element of elements) {
+		if (inRow) found.add(element);
+		const children = getElementChildren(element) as readonly object[] | undefined;
+		if (children) rowElements(children, inRow || getElementContainerKind(element) === 'array', found);
+	}
+	return found;
+}
+
 /**
  * The issues of the bound props of a form: an element that binds a key and has no `id` (a `name` does not stand in for it, and an empty `id` is none) is
  * `forms/bound-without-key`, a reference that names no derivation of the form is `forms/unknown-derivation` at
  * its `$from`, and a `path` the answer has no member for is `forms/derivation-path` at its `path`, as they are for an input.
+ * A bound `defaultValue` needs no `id`, since no renderer looks its element up by the binding, and is
+ * `forms/unbindable-key` inside the rows of a list, where one reference would have a value for no row in particular.
  */
 function boundIssues(form: DerivationForm, options: DerivationCheckOptions): FormValidationIssue[] {
 	const byId = new Map(form.entries.map((entry) => [entry.item.id, entry]));
 	const issues: FormValidationIssue[] = [];
 	const bound = boundReferences(form.source, options.elements);
+	const inRows = rowElements(form.source.steps.flatMap(({ configs }) => configs));
 	for (const { element, path, key, reference } of bound) {
-		if (!getElementId(element)) {
+		if (key === 'defaultValue' && inRows.has(element)) {
+			issues.push({ ...unbindableIssue(String(element.$type), key, 'row'), path });
+		}
+		if (key !== 'defaultValue' && !getElementId(element)) {
 			issues.push(
 				codedIssue(
 					path,

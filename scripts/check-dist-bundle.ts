@@ -33,8 +33,8 @@ interface Budget {
 
 const BUDGETS: ReadonlyMap<string, Budget> = new Map([
 	['@schema-engine/forms { createFormEngine } (no derivations)', { minified: 213_100, gzip: 69_800, brotli: 60_600 }],
-	['@schema-engine/forms { createFormRuntime } (no derivations)', { minified: 91_700, gzip: 32_000, brotli: 29_000 }],
-	['@schema-engine/forms/state-container (all)', { minified: 57_400, gzip: 20_300, brotli: 18_500 }],
+	['@schema-engine/forms { createFormRuntime } (no derivations)', { minified: 92_900, gzip: 32_500, brotli: 29_400 }],
+	['@schema-engine/forms/state-container (all)', { minified: 58_400, gzip: 20_700, brotli: 18_900 }],
 	['@schema-engine/forms/browser (all)', { minified: 29_400, gzip: 9_600, brotli: 8_700 }],
 	[
 		'@schema-engine/forms/default-elements { InputElementContract }',
@@ -42,18 +42,18 @@ const BUDGETS: ReadonlyMap<string, Budget> = new Map([
 	],
 	[
 		'react app: input, select, submit (engine and renderer, no widget code)',
-		{ minified: 314_300, gzip: 105_300, brotli: 91_000 },
+		{ minified: 316_500, gzip: 106_200, brotli: 91_800 },
 	],
-	['react app: FormDebugger behind a production check', { minified: 314_400, gzip: 105_300, brotli: 91_100 }],
+	['react app: FormDebugger behind a production check', { minified: 316_700, gzip: 106_200, brotli: 91_900 }],
 	[
 		'react app: FormDebugger loaded with import()',
 		{
-			minified: 318_400,
-			gzip: 108_800,
-			brotli: 95_100,
-			totalMinified: 325_000,
-			totalGzip: 110_800,
-			totalBrotli: 96_900,
+			minified: 320_700,
+			gzip: 109_600,
+			brotli: 95_900,
+			totalMinified: 327_300,
+			totalGzip: 111_700,
+			totalBrotli: 97_700,
 		},
 	],
 	[
@@ -62,9 +62,9 @@ const BUDGETS: ReadonlyMap<string, Budget> = new Map([
 			minified: 592_300,
 			gzip: 188_600,
 			brotli: 161_000,
-			totalMinified: 592_300,
-			totalGzip: 188_600,
-			totalBrotli: 161_200,
+			totalMinified: 595_600,
+			totalGzip: 190_300,
+			totalBrotli: 162_400,
 		},
 	],
 	[
@@ -75,7 +75,7 @@ const BUDGETS: ReadonlyMap<string, Budget> = new Map([
 			brotli: 179_100,
 			totalMinified: 740_800,
 			totalGzip: 228_100,
-			totalBrotli: 195_000,
+			totalBrotli: 196_200,
 		},
 	],
 	[
@@ -85,8 +85,8 @@ const BUDGETS: ReadonlyMap<string, Budget> = new Map([
 			gzip: 219_600,
 			brotli: 182_800,
 			totalMinified: 728_700,
-			totalGzip: 219_600,
-			totalBrotli: 183_000,
+			totalGzip: 221_000,
+			totalBrotli: 184_100,
 		},
 	],
 ]);

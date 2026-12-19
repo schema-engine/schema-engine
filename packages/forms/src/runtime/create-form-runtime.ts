@@ -18,7 +18,8 @@ import { collectStepFieldPaths } from '../engine/value-validation.js';
 import { loggableError, logger } from '../lib/logger.js';
 import { issuePath } from '../engine/submission-schema.js';
 import { matchesFields } from '../lib/field-pattern.js';
-import { carryValues, collectStartValues } from './start-values.js';
+import { carryValues, checkStartValues, collectStartValues } from './start-values.js';
+import { getValueAtPath } from '../lib/path-values.js';
 import { carryHydration } from '../state-container/hydration.js';
 import {
 	getDerivationConfigs,
@@ -29,7 +30,7 @@ import type { FormDerivationInput } from '../derivations/reference.js';
 import { supportOf } from '../derivations/support.js';
 import { isOnePage } from '../lib/form-view.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
-import { createFormStateContainer, recheckFields } from '../state-container/create-form-state-container.js';
+import { containerInternals, createFormStateContainer } from '../state-container/create-form-state-container.js';
 import { changedPaths } from '../state-container/value-tree.js';
 import {
 	FORM_ROOT,
@@ -256,7 +257,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 					onChange: () => publish(),
 					unverified: getUnverifiedDerivations(config),
 					configs: getDerivationConfigs(config),
-					validate: (paths) => recheckFields(container, paths),
+					validate: (paths) => containerInternals(container).recheck(paths),
 				})
 			: undefined;
 	/**
@@ -276,6 +277,13 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			: options.snapshot,
 		serverErrors: replaced ? undefined : options.serverErrors,
 		bound: derivedResults?.valueSchema,
+	});
+	let configOnly: Readonly<Record<string, unknown>> | undefined;
+	derivedResults?.bindDefaults(containerInternals(container), {
+		given: options.defaults,
+		start: defaults,
+		previous: replaced?.snapshot.values,
+		fallback: (path) => getValueAtPath((configOnly ??= checkStartValues(engine, config).values), path),
 	});
 	async function reportResults(
 		results: readonly SubmissionActionResult[],
