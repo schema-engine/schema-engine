@@ -164,7 +164,7 @@ export async function expectRecovered(
 	await expect.poll(() => host.hasAttribute('data-load-failed')).toBe(false);
 	expect(host.hasAttribute('aria-disabled')).toBe(false);
 	expect(fieldOf(host).readOnly).toBe(false);
-	expect(facts).toHaveBeenCalledWith({ team: null }, { held: true });
+	expect(facts).toHaveBeenCalledWith({ team: null });
 	await expect(form.container!.validate()).resolves.toMatchObject({ outcome: 'passed' });
 	expect(form.container!.getSnapshot().errors['team']).toBeUndefined();
 }
