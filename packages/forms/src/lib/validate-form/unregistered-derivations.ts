@@ -35,8 +35,9 @@ export function unregisteredDerivations(
  * @remarks
  * Without derivations nothing reads a reference, so it would be taken for a literal object default that no field's value
  * accepts, and dropped without a word. It stands in for the bound-prop checks, which only a registered derivation brings
- * along, and it matches any object with a string `$from` so a misspelled reference is refused too. Every other bound key
- * is refused by the element's own schema.
+ * along, and it matches an object with a string `$from`, whatever else it holds. An object with another `$` key is not read on an
+ * engine without derivations, and every other bound key is refused by the element's own schema. A registered engine
+ * refuses such an object as `forms/malformed-reference`.
  */
 export function unregisteredBoundDefaults(
 	source: Pick<SourceFields, 'documentPaths'>,
