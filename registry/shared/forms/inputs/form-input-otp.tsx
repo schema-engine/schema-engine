@@ -1,5 +1,5 @@
 import { FieldGroup } from '@/components/ui/schema-engine/components/field';
-import { useFormField, combineHandlers, fieldText } from '@schema-engine/forms-react/hooks';
+import { useFormField, fieldText } from '@schema-engine/forms-react/hooks';
 import { InputOTP, InputOTPGroup, InputOTPSeparator, InputOTPSlot } from '@/components/ui/input-otp';
 import type { InputOTPFieldProps } from './form-input-otp.types';
 
@@ -15,6 +15,7 @@ export function FormInputOTP({
 	const { focusProps, value, error, errorProps, descriptionProps, onChange, fieldProps, required, containerStyles } =
 		useFormField(config, {
 			controlled: true,
+			onChange: propsOnChange,
 			onFocus: propsOnFocus,
 			onBlur: propsOnBlur,
 		});
@@ -42,7 +43,7 @@ export function FormInputOTP({
 				{...fieldProps}
 				maxLength={length}
 				value={otpValue}
-				onChange={combineHandlers(onChange, propsOnChange)}
+				onChange={onChange}
 				disabled={fieldProps.disabled}
 				autoFocus={config.autoFocus}
 				pattern={SLOT_PATTERN[allowedCharacters]}

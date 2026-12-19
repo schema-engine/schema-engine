@@ -6,8 +6,8 @@ import {
 	FieldDescription,
 	FieldHint,
 } from '@/components/ui/schema-engine/components/field';
-import { useFormField, combineHandlers } from '@schema-engine/forms-react/hooks';
-import { mergeControlProps, type BoundProps } from '@schema-engine/forms';
+import { useFormField } from '@schema-engine/forms-react/hooks';
+import { hasSettledOptions, isSameChoice, mergeControlProps, pickChoiceValues } from '@schema-engine/forms';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import type { CheckboxGroupFieldProps } from './form-checkbox-group.types';
@@ -21,6 +21,7 @@ export function FormCheckboxGroup({
 	const { focusProps, value, error, errorProps, descriptionProps, onChange, fieldProps, required, containerStyles } =
 		useFormField(config, {
 			controlled: true,
+			onChange: propsOnChange,
 			onFocus: propsOnFocus,
 			onBlur: propsOnBlur,
 		});
@@ -28,28 +29,17 @@ export function FormCheckboxGroup({
 	const selectedValues = Array.isArray(value) ? value : [];
 	const isHorizontal = config.orientation === 'horizontal';
 	const labelId = config.label ? `${config.id}-label` : undefined;
-	/** Spread, not named: Base UI's checkbox takes `readOnly`, Radix's has none, so the change handler refuses the write. */
+	/** Spread, not named: Base UI's checkbox takes `readOnly`, Radix's has none, so `onChange` ignores the write. */
 	const readOnlyProps = { readOnly: fieldProps.readOnly, 'aria-readonly': fieldProps['aria-readonly'] };
 
-	/**
-	 * What a pick writes for the choices it holds: the value each one's option declares. Once the list is the one the
-	 * form checks against, a choice no enabled option is spelled like is left out, since it cannot be unchosen; until
-	 * then the list that follows may offer it.
-	 */
-	const current = ((config as Partial<BoundProps<'options'>>).derived?.options?.status ?? 'ready') === 'ready';
-	const written = (items: Array<string | number>) =>
-		items.flatMap((item) => {
-			const picked = config.options.find((option) => !option.disabled && String(option.value) === String(item));
-			return picked ? [picked.value] : current ? [] : [item];
-		});
 	/** A value shows the option spelled like it as chosen, as a native control does, whatever type each is. */
-	const isChosen = (itemValue: string | number) => selectedValues.some((item) => String(item) === String(itemValue));
+	const isChosen = (itemValue: string | number) => selectedValues.some((item) => isSameChoice(item, itemValue));
 
 	const handleChange = (itemValue: string | number, checked: boolean) => {
-		if (fieldProps.disabled || fieldProps.readOnly) return;
-		const held = written(selectedValues);
-		const newValues = checked ? [...held, itemValue] : held.filter((item) => String(item) !== String(itemValue));
-		combineHandlers(onChange, propsOnChange)(newValues);
+		const picks = checked
+			? [...selectedValues, itemValue]
+			: selectedValues.filter((item) => !isSameChoice(item, itemValue));
+		onChange(pickChoiceValues(config.options, selectedValues, picks, hasSettledOptions(config)));
 	};
 
 	return (

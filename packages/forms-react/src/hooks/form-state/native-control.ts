@@ -1,3 +1,4 @@
+import { choiceValueOf } from '@schema-engine/forms';
 import type { NativeValidity } from '@schema-engine/forms/state-container';
 import { fieldText } from '../field-text.js';
 
@@ -42,8 +43,7 @@ const isEmptyFiles = (value: unknown): boolean => value === undefined || value =
  * checkbox is read as the value the option of that text declares, and a number stays a number.
  */
 export function readControl(control: NativeControl, current: unknown, options?: unknown): unknown {
-	const declared = (text: string): unknown =>
-		(Array.isArray(options) ? options.find((option) => String(option?.value) === text)?.value : undefined) ?? text;
+	const declared = (text: string): unknown => (Array.isArray(options) ? choiceValueOf(options, text) : text);
 	if (isInput(control, 'checkbox')) {
 		if (!hasValueAttribute(control)) return control.checked;
 		const others = asList(current).filter((item) => item !== control.value);

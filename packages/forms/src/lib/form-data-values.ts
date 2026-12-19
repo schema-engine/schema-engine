@@ -5,6 +5,7 @@ import { buildSubmissionShape, type ObjectShape, type SubmissionShape } from './
 import type { JSONSchemaObject } from './standard-json-schema.js';
 import { valueJsonSchema, valueSchemaOf } from './value-json-schema.js';
 import { isDerivedReference } from '../derivations/reference.js';
+import { isSameChoice } from '../default-elements/choice-rule.js';
 
 /**
  * What {@link formDataValues} reads of an engine: its element registrations, whose `value` each field declares, and
@@ -201,7 +202,7 @@ function decodeOne(wire: Wire, entry: Entry): Decoded {
 			return numeric ? { value: number } : { expected: 'number' };
 		case 'options': {
 			if (entry === '') return { value: '' };
-			const option = wire.values.find((value) => String(value) === entry);
+			const option = wire.values.find((value) => isSameChoice(value, entry));
 			return option === undefined ? { expected: 'option' } : { value: option };
 		}
 		case 'list':

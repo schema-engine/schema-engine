@@ -1,8 +1,8 @@
 import type * as React from 'react';
 import { Text } from 'react-aria-components';
 import { FieldGroup } from '@/components/ui/schema-engine/components/field';
-import { combineHandlers, useFormField } from '@schema-engine/forms-react/hooks';
-import type { BoundProps } from '@schema-engine/forms';
+import { useFormField } from '@schema-engine/forms-react/hooks';
+import { choiceValueOf, findChoiceOption, hasSettledOptions, pickChoiceValues } from '@schema-engine/forms';
 import {
 	Combobox,
 	ComboboxChips,
@@ -18,11 +18,6 @@ import {
 } from '@/components/ui/schema-engine/components/combobox';
 import type { ComboboxFieldProps, ComboboxOption } from '@/components/schema-engine/forms/inputs/form-combobox.types';
 
-/** The value of the option a key stands for, as the option declares it: a number stays a number. */
-function optionValueOf(options: readonly { value: string | number }[], key: string) {
-	return options.find((option) => String(option.value) === key)?.value ?? key;
-}
-
 export function FormCombobox({
 	onChange: propsOnChange,
 	onBlur: propsOnBlur,
@@ -32,36 +27,25 @@ export function FormCombobox({
 	const { focusProps, value, error, errorProps, descriptionProps, onChange, fieldProps, required, containerStyles } =
 		useFormField(config, {
 			controlled: true,
+			onChange: propsOnChange,
 			onFocus: propsOnFocus,
 			onBlur: propsOnBlur,
 		});
 	const isMultiple = Boolean(config.multiple);
 	const values = isMultiple ? (Array.isArray(value) ? value : []) : value == null || value === '' ? [] : [value];
 	/** A value shows the option spelled like it as chosen, as a native select does, whatever type each is. */
-	const isOption = (item: unknown) => config.options.some((option) => String(option.value) === String(item));
-	const selectedKeys = values.filter(isOption).map(String);
+	const isListed = (item: unknown) => findChoiceOption(config.options, item) !== undefined;
+	const selectedKeys = values.filter(isListed).map(String);
 	const anchor = useComboboxAnchor();
 
-	/**
-	 * What a pick writes for the choices it holds: the value each one's option declares. Once the list is the one the
-	 * form checks against, a choice no enabled option is spelled like is left out, since it cannot be unchosen; until
-	 * then the list that follows may offer it.
-	 */
-	const current = ((config as Partial<BoundProps<'options'>>).derived?.options?.status ?? 'ready') === 'ready';
-	const written = (items: Array<string | number>) =>
-		items.flatMap((item) => {
-			const picked = config.options.find((option) => !option.disabled && String(option.value) === String(item));
-			return picked ? [picked.value] : current ? [] : [item];
-		});
-
 	const handleChange = (next: React.Key | null | React.Key[]) => {
-		const keys = next == null ? [] : Array.isArray(next) ? next : [next];
-		const nextValues = keys.map((key) => optionValueOf(config.options, String(key)));
-		const unlisted = values.filter((item) => !isOption(item));
-		combineHandlers(
-			onChange,
-			propsOnChange,
-		)(isMultiple ? written([...unlisted, ...nextValues]) : (nextValues[0] ?? ''));
+		const keys = (next == null ? [] : Array.isArray(next) ? next : [next]).map(String);
+		if (isMultiple) {
+			const picks = [...values.filter((item) => !isListed(item)), ...keys];
+			onChange(pickChoiceValues(config.options, values, picks, hasSettledOptions(config)));
+			return;
+		}
+		onChange(keys[0] === undefined ? '' : choiceValueOf(config.options, keys[0]));
 	};
 
 	return (

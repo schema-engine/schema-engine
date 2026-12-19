@@ -1,5 +1,6 @@
 import { prop } from '@ecopages/radiant';
-import { choiceKeys, choiceValueOf, type ChoiceOption } from './choice-value.js';
+import { choiceValueOf, findChoiceOption, pickChoiceValues } from '@schema-engine/forms';
+import { choiceKeys, type ChoiceOption } from './choice-value.js';
 import { ControlHost } from './control-host.js';
 
 /** The value a choice element declares: an option's own value, or a list of them with `multiple`. */
@@ -38,20 +39,18 @@ export abstract class ChoiceHost<THeld extends string | string[]> extends Contro
 	 * The value of each option the control holds the key of: a list when `many`, else the first, or `''` when nothing is chosen.
 	 *
 	 * @remarks
-	 * A list the user picks from holds only what can be chosen from it: a value a new list dropped, or whose option it
-	 * disables, cannot be unchosen, so it would be refused for as long as the form is open. While the options are
-	 * `unsettled`, the list that follows may offer it, so it stays.
+	 * A list is what {@link pickChoiceValues} writes of the control's picks. A value no enabled option is spelled like
+	 * cannot be unchosen in the control, so the form's such values are picks beside the keys it can choose.
 	 */
 	protected chosen(held: unknown, many: boolean): ChoiceValue {
 		const keys = choiceKeys(held);
 		if (!many) return keys.length > 0 ? choiceValueOf(this.options, keys[0]!) : '';
-		const picked = keys.flatMap(
-			(key) => this.options.find((option) => !option.disabled && String(option.value) === key)?.value ?? [],
-		);
-		if (!this.unsettled || !Array.isArray(this.value)) return picked;
-		const kept = this.value.filter((item) =>
-			this.options.every((option) => option.disabled || String(option.value) !== String(item)),
-		);
-		return [...kept, ...picked];
+		const enabled = (item: string | number) => {
+			const option = findChoiceOption(this.options, item);
+			return option !== undefined && !option.disabled;
+		};
+		const values = Array.isArray(this.value) ? this.value : [];
+		const picks = [...values.filter((item) => !enabled(item)), ...keys.filter(enabled)];
+		return pickChoiceValues(this.options, values, picks, !this.unsettled);
 	}
 }

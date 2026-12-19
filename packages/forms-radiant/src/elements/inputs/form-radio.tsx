@@ -4,7 +4,8 @@ import { fieldAriaBindings, fieldContext, type FieldContextValue } from '@ecopag
 import type { JSX_PROPS, JsxRenderable } from '@ecopages/jsx';
 import { RuiRadioGroup } from '@ecopages/radiant-ui/radio-group';
 import { ChoiceHost, type ChoiceValue } from '../../lib/choice-host.js';
-import { choiceControlOptions, choiceKeys, choiceValueOf } from '../../lib/choice-value.js';
+import { choiceValueOf } from '@schema-engine/forms';
+import { choiceControlOptions, choiceKeys } from '../../lib/choice-value.js';
 import { registerHostControl } from '../../lib/control-host.js';
 import { RADIO_GROUP_TAG } from './form-radio.view.js';
 

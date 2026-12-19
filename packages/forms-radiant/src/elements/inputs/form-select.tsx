@@ -14,7 +14,8 @@ import {
 } from '@ecopages/radiant-ui/select';
 import { ChoiceHost, type ChoiceValue } from '../../lib/choice-host.js';
 import { ChipContainer } from './chip-container.js';
-import { choiceControlOptions, choiceKeys, hasUnsettledOptions, serializeChoiceValue } from '../../lib/choice-value.js';
+import { hasSettledOptions } from '@schema-engine/forms';
+import { choiceControlOptions, choiceKeys, serializeChoiceValue } from '../../lib/choice-value.js';
 import { registerHostControl } from '../../lib/control-host.js';
 import { FieldGroup } from '../field-group.js';
 import type { SelectFieldProps } from './form-select.types.js';
@@ -89,7 +90,7 @@ export function FormSelect(config: SelectFieldProps) {
 				name={config.name}
 				disabled={config.disabled}
 				options={config.options}
-				unsettled={hasUnsettledOptions(config)}
+				unsettled={!hasSettledOptions(config)}
 				multiple={Boolean(config.multiple)}
 				placeholder={config.placeholder}
 				value={config.defaultValue}

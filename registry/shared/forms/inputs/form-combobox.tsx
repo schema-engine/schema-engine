@@ -1,6 +1,6 @@
 import { FieldGroup } from '@/components/ui/schema-engine/components/field';
-import { combineHandlers, useFormField } from '@schema-engine/forms-react/hooks';
-import type { BoundProps } from '@schema-engine/forms';
+import { useFormField } from '@schema-engine/forms-react/hooks';
+import { findChoiceOption, hasSettledOptions, pickChoiceValues } from '@schema-engine/forms';
 import {
 	Combobox,
 	ComboboxChips,
@@ -29,37 +29,28 @@ export function FormCombobox({
 	const { focusProps, value, error, errorProps, descriptionProps, onChange, fieldProps, required, containerStyles } =
 		useFormField(config, {
 			controlled: true,
+			onChange: propsOnChange,
 			onFocus: propsOnFocus,
 			onBlur: propsOnBlur,
 		});
 	const isMultiple = Boolean(config.multiple);
 	const values = isMultiple ? (Array.isArray(value) ? value : []) : value == null || value === '' ? [] : [value];
-	/** The option a value shows as chosen: the one spelled like it, as a native select picks it. */
-	const optionOf = (item: unknown) => config.options.find((option) => String(option.value) === String(item));
-	const selected = values.map(optionOf).filter((item): item is ComboboxOption => item !== undefined);
+	/** A value shows the option spelled like it as chosen, as a native select does. */
+	const selected = values
+		.map((item) => findChoiceOption(config.options, item))
+		.filter((option) => option !== undefined);
 	const anchor = useComboboxAnchor();
 	const fieldLabelId = `${config.id}-label`;
-
-	/**
-	 * What a pick writes for the choices it holds: the value each one's option declares. Once the list is the one the
-	 * form checks against, a choice no enabled option is spelled like is left out, since it cannot be unchosen; until
-	 * then the list that follows may offer it.
-	 */
-	const current = ((config as Partial<BoundProps<'options'>>).derived?.options?.status ?? 'ready') === 'ready';
-	const written = (items: Array<string | number>) =>
-		items.flatMap((item) => {
-			const picked = config.options.find((option) => !option.disabled && String(option.value) === String(item));
-			return picked ? [picked.value] : current ? [] : [item];
-		});
 
 	const handleValueChange = (nextValue: ComboboxOption | ComboboxOption[] | null) => {
 		if (isMultiple) {
 			const items = Array.isArray(nextValue) ? nextValue : nextValue ? [nextValue] : [];
-			const unlisted = values.filter((item) => !optionOf(item));
-			combineHandlers(onChange, propsOnChange)(written([...unlisted, ...items.map(optionValue)]));
+			const unlisted = values.filter((item) => !findChoiceOption(config.options, item));
+			const picks = [...unlisted, ...items.map(optionValue)];
+			onChange(pickChoiceValues(config.options, values, picks, hasSettledOptions(config)));
 			return;
 		}
-		combineHandlers(onChange, propsOnChange)(optionValue(Array.isArray(nextValue) ? nextValue[0] : nextValue));
+		onChange(optionValue(Array.isArray(nextValue) ? nextValue[0] : nextValue));
 	};
 
 	return (

@@ -1,5 +1,5 @@
 import { FieldGroup } from '@/components/ui/schema-engine/components/field';
-import { useFormField, combineHandlers } from '@schema-engine/forms-react/hooks';
+import { useFormField } from '@schema-engine/forms-react/hooks';
 import { Slider } from '@/components/ui/slider';
 import type { SliderFieldProps } from './form-slider.types';
 
@@ -12,6 +12,7 @@ export function FormSlider({
 	const { focusProps, value, error, errorProps, descriptionProps, onChange, fieldProps, required, containerStyles } =
 		useFormField(config, {
 			controlled: true,
+			onChange: propsOnChange,
 			onFocus: propsOnFocus,
 			onBlur: propsOnBlur,
 		});
@@ -43,7 +44,7 @@ export function FormSlider({
 					value={sliderValue}
 					onValueChange={(values: number | readonly number[]) => {
 						const val = Array.isArray(values) ? values[0] : values;
-						if (!fieldProps.readOnly) combineHandlers(onChange, propsOnChange)(val);
+						onChange(val);
 					}}
 					orientation={config.orientation}
 					autoFocus={config.autoFocus}

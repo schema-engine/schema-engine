@@ -1,6 +1,6 @@
 import { Slider } from 'radix-ui';
 import { FieldGroup } from '@/components/ui/schema-engine/components/field';
-import { useFormField, combineHandlers } from '@schema-engine/forms-react/hooks';
+import { useFormField } from '@schema-engine/forms-react/hooks';
 import type { SliderFieldProps } from '@/components/schema-engine/forms/inputs/form-slider.types';
 
 /**
@@ -21,6 +21,7 @@ export function FormSlider({
 	const { focusProps, value, error, errorProps, descriptionProps, onChange, fieldProps, required, containerStyles } =
 		useFormField(config, {
 			controlled: true,
+			onChange: propsOnChange,
 			onFocus: propsOnFocus,
 			onBlur: propsOnBlur,
 		});
@@ -55,7 +56,7 @@ export function FormSlider({
 					max={config.max || 100}
 					step={config.step || 1}
 					value={[sliderValue]}
-					onValueChange={([next]) => combineHandlers(onChange, propsOnChange)(next as number)}
+					onValueChange={([next]) => onChange(next as number)}
 					orientation={config.orientation}
 					autoFocus={config.autoFocus}
 					className="relative flex w-full flex-1 touch-none items-center select-none data-[disabled]:opacity-50 data-[orientation=vertical]:h-full data-[orientation=vertical]:min-h-44 data-[orientation=vertical]:w-auto data-[orientation=vertical]:flex-col"

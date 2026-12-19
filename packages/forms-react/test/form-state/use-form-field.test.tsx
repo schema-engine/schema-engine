@@ -371,6 +371,50 @@ describe('useFormField with a config', () => {
 		expect(screen.getByTestId('control')).toHaveAttribute('readonly');
 	});
 
+	/** A controlled widget whose button writes `'B2'`, with what the element's own `onChange` hears. */
+	function renderControlled(lock: { readonly readOnly?: true; readonly disabled?: true }) {
+		const container = createTestContainer({ defaults: { code: 'A1' } });
+		const heard = vi.fn((value: string) => expect(container.getSnapshot().values.code).toBe(value));
+		function ControlledWidget() {
+			const { onChange, value } = useFormField(
+				{ $type: 'input', name: 'code', id: 'code-id', ...lock },
+				{ controlled: true, onChange: heard },
+			);
+			return (
+				<button type="button" onClick={() => onChange('B2')}>
+					{String(value)}
+				</button>
+			);
+		}
+		render(
+			<ContainerHarness container={container}>
+				<ControlledWidget />
+			</ContainerHarness>,
+		);
+		return { container, heard };
+	}
+
+	test('writes a controlled value and then tells the onChange option', () => {
+		const { container, heard } = renderControlled({});
+
+		fireEvent.click(screen.getByRole('button'));
+
+		expect(container.getSnapshot().values.code).toBe('B2');
+		expect(heard).toHaveBeenCalledExactlyOnceWith('B2');
+	});
+
+	test.each([{ readOnly: true as const }, { disabled: true as const }])(
+		'neither writes nor tells the onChange option while %o',
+		(lock) => {
+			const { container, heard } = renderControlled(lock);
+
+			fireEvent.click(screen.getByRole('button'));
+
+			expect(container.getSnapshot().values.code).toBe('A1');
+			expect(heard).not.toHaveBeenCalled();
+		},
+	);
+
 	test('throws for a config with no name', () => {
 		const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 		function Nameless() {
