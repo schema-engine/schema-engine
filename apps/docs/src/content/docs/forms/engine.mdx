@@ -529,7 +529,7 @@ An indexed list that would require filling more than 1,000 missing rows across t
 
 A choice whose `options` are bound to a derivation has no list the post can be read against, so its values are read as the `output` schema of the derivation declares an option's `value` (a number option arrives as a number, a text one as text) and are not checked for membership: the server asks the same source and checks that itself.
 
-A native post cannot carry what `formDataEntries` cannot write. A cleared list or group arrives as a missing name and has no key, as an untouched one does. An unchecked or untouched checkbox is `false`. Whether the values pass the field rules is for `validateFormValues` and `submissionSchema`, which take the decoded values as they take those of `onSubmit`.
+A native post cannot carry what `formDataEntries` cannot write. A cleared list or group arrives as a missing name and has no key, as an untouched one does. An unchecked or untouched checkbox is `false`. Whether the values pass the field rules is for `validateFormValues`, which takes the decoded values as it takes those of `onSubmit`; `submissionSchema` checks their shape and none of the rules ([what it guarantees](/docs/forms/form-state#what-the-json-schema-of-a-submission-guarantees)).
 
 ## The catalog
 

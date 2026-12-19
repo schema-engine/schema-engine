@@ -1,4 +1,3 @@
-import '@ecopages/radiant-ui/checkbox-group';
 import { RuiCheckbox } from '@ecopages/radiant-ui/checkbox';
 import { FieldGroup, RequiredMarker, fieldRequired } from '../field-group.js';
 import type { CheckboxFieldProps } from './form-checkbox.types.js';

@@ -354,6 +354,8 @@ export function entryFixtures(): EntryFixture[] {
  */
 export function appFixtures(): EntryFixture[] {
 	const radiant = path.join(packagesDirectory, 'forms-radiant/dist');
+	const radiantUi = (entry: string): string =>
+		path.join(root, 'node_modules/@ecopages/radiant-ui/dist/components/ui', entry, 'index.js');
 	const react = path.join(packagesDirectory, 'forms-react');
 	const radiantApp = (label: string, imports: string, elements: string, splitting = true): EntryFixture => ({
 		label,
@@ -414,6 +416,15 @@ console.log(${uses});`,
 			`import { InputElementRegistration, SelectElementRegistration, SubmitButtonElementRegistration } from ${registrations};`,
 			'[InputElementRegistration, SelectElementRegistration, SubmitButtonElementRegistration]',
 		),
+		{
+			label: 'radiant app: checkbox without a group',
+			contents: `import { createFormEngine } from '@schema-engine/forms';\nimport { CheckboxElementRegistration } from ${JSON.stringify(`${radiant}/elements/inputs/form-checkbox.registration.js`)};\nconsole.log(createFormEngine({ elements: [CheckboxElementRegistration] }));`,
+			resolveDir: radiant,
+			reachesZod: true,
+			modules: {
+				absent: [radiantUi('checkbox-group'), path.join(radiant, 'elements/inputs/form-checkbox-group.js')],
+			},
+		},
 		radiantApp(
 			'radiant app: lazySchemaFormRegistrations',
 			`import { lazySchemaFormRegistrations } from ${JSON.stringify(`${radiant}/registrations/lazy.js`)};`,

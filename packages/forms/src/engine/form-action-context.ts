@@ -36,6 +36,8 @@ interface BuildFormActionContextOptions<TForm extends BuilderActionBaseContext['
 	detail?: Pick<BuilderActionBaseContext, 'changed' | 'invalid' | 'field'>;
 	config: { id?: string };
 	values: Record<string, unknown>;
+	/** Drops the values the config marks as secret, which the context hands to actions as `omitSensitive`. */
+	omitSensitive: BuilderActionBaseContext['omitSensitive'];
 	formState: FormActionContextFormState;
 	/**
 	 * The current step: its id, its position among the steps that are not skipped, how many there are and when it became
@@ -60,6 +62,7 @@ const countTouched = (touched: Readonly<Partial<Record<string, boolean>>>): numb
 export function buildFormActionContext<TForm extends BuilderActionBaseContext['form']>({
 	config,
 	values,
+	omitSensitive,
 	formState,
 	step,
 	mountedAt,
@@ -72,6 +75,7 @@ export function buildFormActionContext<TForm extends BuilderActionBaseContext['f
 	return {
 		formId: config.id || 'unnamed-form',
 		formData: values,
+		omitSensitive,
 		stepId: step.id,
 		currentStep: step.position,
 		totalSteps: step.total,

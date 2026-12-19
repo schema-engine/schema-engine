@@ -29,6 +29,8 @@ import {
 import type { FormDerivationInput } from '../derivations/reference.js';
 import { supportOf } from '../derivations/support.js';
 import { isOnePage } from '../lib/form-view.js';
+import { omitSensitive } from '../lib/omit-sensitive.js';
+import { buildSubmissionShape } from '../lib/submission-shape.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { createRuntimeContainer } from '../state-container/create-form-state-container.js';
 import { changedPaths } from '../state-container/value-tree.js';
@@ -232,6 +234,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 ): FormRuntime {
 	const { engine, config, host, onSubmit, onChange, onAction, onActionResults, navigate = defaultNavigate } = options;
 	const derivedSchema = engine.submissionSchema(config);
+	const submissionShape = buildSubmissionShape(config.steps);
 	const appSchema = getNormalizedFormValues(config);
 	const defaults = collectStartValues(engine, config, options.defaults);
 	const owned = readOwned(options.owned);
@@ -515,6 +518,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			detail,
 			config,
 			values: { ...(values ?? snapshot.values) },
+			omitSensitive: (input) => omitSensitive(submissionShape, input) as Record<string, unknown>,
 			formState: {
 				isValid: snapshot.isValid,
 				errors: snapshot.errors,

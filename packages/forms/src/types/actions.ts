@@ -41,6 +41,14 @@ export interface BuilderActionBaseContext {
 	formId: string;
 	/** Current form data (all fields) */
 	formData: Record<string, unknown>;
+	/**
+	 * `values` without what the form's config marks as secret: a password input or an element with `sensitive: true`, at any depth.
+	 *
+	 * @remarks
+	 * Pass it values of the form's own shape, such as `formData`. It decides by the elements, never by the names of the keys, so a nested
+	 * password or a password input under another name is left out, and a field named `token` is kept.
+	 */
+	omitSensitive: (values: Record<string, unknown>) => Record<string, unknown>;
 	/** The id of the current step. */
 	stepId: string;
 	/** The 0-based position of the current step among the steps that are not skipped. */

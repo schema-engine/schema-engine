@@ -12,7 +12,7 @@ describe('the pages show the guide sources they run', () => {
 
 	/** The guide sources each page shows, which the tests of the guide sources run. */
 	const shown: Record<string, string[]> = {
-		'forms/form-state': ['react-form-status.react.tsx', 'react-typed-values.react.tsx'],
+		'forms/form-state': ['react-form-status.react.tsx', 'react-typed-values.react.tsx', 'submission-schema.ts'],
 		'forms/issue-text': ['format-issue.ts'],
 		'forms/server-errors': ['server-errors.ts'],
 		'forms/csrf': ['csrf.ts'],

@@ -59,7 +59,11 @@ export interface AutoSavePluginConfig {
 export const AutoSaveActionSchema = z.object({
 	/** Optional description for documentation and debugging purposes */
 	description: z.optional(z.string()),
-	/** Whether to include sensitive fields in auto-save */
+	/**
+	 * Whether to store the values the config marks as secret: a password input or an element with `sensitive: true`.
+	 *
+	 * @remarks The config decides, never the name of a field. A secret is left out at any depth, in a group and in every row of a list.
+	 */
 	includeSensitive: z.optional(z._default(z.boolean(), false)),
 });
 
@@ -147,16 +151,7 @@ export function autoSavePlugin(
 					};
 				}
 
-				const saved = action.includeSensitive
-					? formData
-					: Object.fromEntries(
-							Object.entries(formData).filter(
-								([key]) =>
-									!key.toLowerCase().includes('password') &&
-									!key.toLowerCase().includes('secret') &&
-									!key.toLowerCase().includes('token'),
-							),
-						);
+				const saved = action.includeSensitive ? formData : context.omitSensitive(formData);
 
 				await storage.save(storageKey, saved, { signal: context.signal });
 				return { saved };
