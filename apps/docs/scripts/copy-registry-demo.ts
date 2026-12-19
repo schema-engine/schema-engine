@@ -16,6 +16,7 @@ const REGISTRY_ITEMS = [
 	'schema-engine-form-switch',
 	'schema-engine-form-submit-button',
 	'schema-engine-form-field-primitive',
+	'schema-engine-form-multiple-select-primitive',
 	'schema-engine-form-utils',
 	'schema-engine-form-recipes',
 ] as const;

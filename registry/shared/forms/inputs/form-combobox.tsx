@@ -94,6 +94,7 @@ export function FormCombobox({
 								</ComboboxChip>
 							))}
 							<ComboboxChipsInput
+								aria-labelledby={fieldLabelId}
 								aria-describedby={fieldProps['aria-describedby']}
 								aria-invalid={fieldProps['aria-invalid']}
 								placeholder={config.placeholder}
@@ -108,7 +109,7 @@ export function FormCombobox({
 						placeholder={config.placeholder || 'Select an option...'}
 					/>
 				)}
-				<ComboboxContent anchor={anchor}>
+				<ComboboxContent anchor={anchor} labelId={fieldLabelId}>
 					<ComboboxEmpty>No options found.</ComboboxEmpty>
 					<ComboboxList>
 						{(item: ComboboxOption, index: number) => {

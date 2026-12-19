@@ -10,7 +10,14 @@ const SHARED_PRIMITIVES_ROOT = 'registry/shared/primitives';
 
 type BaseId = 'base-ui' | 'radix' | 'aria';
 type PrimitiveName =
-	'field' | 'combobox' | 'phone-input' | 'drop-zone' | 'masked-input' | 'number-field' | 'date-picker';
+	| 'field'
+	| 'combobox'
+	| 'phone-input'
+	| 'drop-zone'
+	| 'masked-input'
+	| 'number-field'
+	| 'date-picker'
+	| 'multiple-select';
 type ItemType = 'registry:lib' | 'registry:ui' | 'registry:item' | 'registry:component' | 'registry:file';
 
 interface CatalogFile {
@@ -67,6 +74,7 @@ const PRIMITIVE_ITEM: Record<PrimitiveName, string> = {
 	'masked-input': 'schema-engine-form-masked-input-primitive',
 	'number-field': 'schema-engine-form-number-field-primitive',
 	'date-picker': 'schema-engine-form-date-picker-primitive',
+	'multiple-select': 'schema-engine-form-multiple-select-primitive',
 };
 
 interface PrimitiveSpec {
@@ -74,6 +82,8 @@ interface PrimitiveSpec {
 	description: string;
 	registryDependencies: string[];
 	dependencies: string[];
+	/** The bases that install it; every base when it says nothing. */
+	bases?: BaseId[];
 }
 
 const PRIMITIVES: Record<PrimitiveName, PrimitiveSpec> = {
@@ -119,6 +129,13 @@ const PRIMITIVES: Record<PrimitiveName, PrimitiveSpec> = {
 		description: 'Calendar popover primitives for single dates and date ranges used by FormDate and FormDateRange.',
 		registryDependencies: ['button', 'calendar', 'popover'],
 		dependencies: ['date-fns', 'lucide-react', 'react-day-picker'],
+	},
+	'multiple-select': {
+		title: 'Schema Engine multiple select',
+		description: 'A select of several options over ui/select, used by FormSelect.',
+		registryDependencies: ['select'],
+		dependencies: [],
+		bases: ['base-ui', 'radix'],
 	},
 };
 
@@ -197,6 +214,9 @@ const BASES: Base[] = [
 		elementDependencies: {
 			'inputs/form-select': ['react-aria-components'],
 			'inputs/form-combobox': ['react-aria-components'],
+		},
+		elementRegistryDependencies: {
+			'inputs/form-select': ['select', PRIMITIVE_ITEM.field],
 		},
 	},
 ];
@@ -339,7 +359,7 @@ const ELEMENTS: ElementSpec[] = [
 		title: 'Select',
 		description: 'Schema Engine select form element. Supports multiple selection with chips.',
 		ident: 'SelectElementRegistration',
-		registryDependencies: ['select', PRIMITIVE_ITEM.field],
+		registryDependencies: ['select', PRIMITIVE_ITEM['multiple-select'], PRIMITIVE_ITEM.field],
 		dependencies: ['lucide-react'],
 	},
 	{
@@ -597,7 +617,9 @@ function buildItems(base: Base): CatalogItem[] {
 			dependencies: ['clsx', 'tailwind-merge'],
 			files: [formFile(base, 'lib/utils.ts')],
 		},
-		...(Object.keys(PRIMITIVES) as PrimitiveName[]).map((name) => buildPrimitiveItem(base, name)),
+		...(Object.keys(PRIMITIVES) as PrimitiveName[])
+			.filter((name) => PRIMITIVES[name].bases?.includes(base.id) ?? true)
+			.map((name) => buildPrimitiveItem(base, name)),
 		...ELEMENTS.map((spec) => buildElementItem(base, spec)),
 	];
 }
@@ -646,6 +668,7 @@ const REGISTRY_DEP_BY_IMPORT: Array<[string, string]> = [
 	['@/components/ui/schema-engine/components/combobox', PRIMITIVE_ITEM.combobox],
 	['@/components/ui/schema-engine/components/masked-input', PRIMITIVE_ITEM['masked-input']],
 	['@/components/ui/schema-engine/components/number-field', PRIMITIVE_ITEM['number-field']],
+	['@/components/ui/schema-engine/components/multiple-select', PRIMITIVE_ITEM['multiple-select']],
 	['@/components/schema-engine/forms/lib/utils', UTILS],
 ];
 

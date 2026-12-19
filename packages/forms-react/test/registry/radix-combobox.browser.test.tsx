@@ -18,23 +18,13 @@ import { FormRenderer } from '@/components/internals/form-renderer';
 /**
  * The Radix port ships the shared combobox with its own primitive, over the app's shadcn `command`, which wraps cmdk.
  *
- * @remarks The config alias resolves the primitive to the Base UI port, whose export names the Radix one shares, and `@/components/ui/command` to a stub that does not filter, so a browser-mode `vi.mock` stands in for both.
+ * @remarks The config alias resolves the primitive to the Base UI port, whose export names the Radix one shares, and `@/components/ui/command` to a stub that does not filter, so a browser-mode `vi.mock` stands in for both, the second with shadcn's Radix `command`.
  */
 vi.mock(
 	'@/components/ui/schema-engine/components/combobox',
 	async () => await import('../../../../registry/radix/primitives/combobox'),
 );
-vi.mock('@/components/ui/command', async () => {
-	const { Command } = await import('cmdk');
-	return {
-		Command,
-		CommandInput: Command.Input,
-		CommandList: Command.List,
-		CommandEmpty: Command.Empty,
-		CommandGroup: Command.Group,
-		CommandItem: Command.Item,
-	};
-});
+vi.mock('@/components/ui/command', () => import('../../../../registry/radix/ui-stubs/command'));
 
 /** The popup needs Radix's own positioning, so shadcn's Radix `popover` stands in for the Base UI shaped stub. */
 vi.mock('@/components/ui/popover', () => import('../../../../registry/radix/ui-stubs/popover'));
@@ -65,6 +55,41 @@ function renderCombobox(onSubmit = vi.fn(), extra: Record<string, unknown> = {},
 }
 
 describe('the Radix combobox', () => {
+	test.each([
+		['single', false],
+		['multiple', true],
+	])('names the popup of the %s combobox and its list by the field', async (_, multiple) => {
+		renderCombobox(vi.fn(), { multiple, label: 'Sorte' });
+
+		await userEvent.click(screen.getByRole(multiple ? 'button' : 'combobox', { name: 'Sorte' }));
+
+		expect(await screen.findByRole('dialog', { name: 'Sorte' })).toBeVisible();
+		expect(screen.getByRole('listbox', { name: 'Sorte' })).toBeVisible();
+		expect(document.body.innerHTML).not.toContain('Suggestions');
+	});
+
+	test('marks the chosen options of its multiple list as checked', async () => {
+		renderCombobox(vi.fn(), { multiple: true }, { flavour: [2] });
+
+		await userEvent.click(screen.getByRole('button', { name: 'Flavour' }));
+
+		const one = await screen.findByRole('option', { name: 'One star' });
+		expect(one).toHaveAttribute('aria-checked', 'false');
+		expect(screen.getByRole('option', { name: 'Two stars' })).toHaveAttribute('aria-checked', 'true');
+
+		await userEvent.click(one);
+
+		await expect.poll(() => one.getAttribute('aria-checked')).toBe('true');
+	});
+
+	test('leaves the options of its single list without a checked state', async () => {
+		renderCombobox(vi.fn(), {}, { flavour: 2 });
+
+		await userEvent.click(screen.getByRole('combobox'));
+
+		expect(await screen.findByRole('option', { name: 'Two stars' })).not.toHaveAttribute('aria-checked');
+	});
+
 	test('names the button of the multiple combobox by the field label, and adds no second combobox', () => {
 		renderCombobox(vi.fn(), { multiple: true, label: 'Sorte' });
 

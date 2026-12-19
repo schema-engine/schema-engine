@@ -16,17 +16,7 @@ vi.mock(
 	'@/components/ui/schema-engine/components/popover-button',
 	async () => await import('../../../../registry/radix/primitives/popover-button'),
 );
-vi.mock('@/components/ui/command', async () => {
-	const { Command } = await import('cmdk');
-	return {
-		Command,
-		CommandInput: Command.Input,
-		CommandList: Command.List,
-		CommandEmpty: Command.Empty,
-		CommandGroup: Command.Group,
-		CommandItem: Command.Item,
-	};
-});
+vi.mock('@/components/ui/command', () => import('../../../../registry/radix/ui-stubs/command'));
 
 describe('the popovers of a Radix install', () => {
 	test.each([

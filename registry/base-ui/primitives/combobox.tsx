@@ -40,15 +40,19 @@ function Combobox<Value, Multiple extends boolean | undefined = false, Item = Va
 
 /** What a part that renders the button of the list takes to name it. */
 type TriggerLabelProps = {
-	/** The id of the field's label, which names the button that opens the list in the app's own language. */
+	/** The id of the field's label, which names the button that opens the list, and its input, in the app's own language. */
 	labelId?: string;
 };
+
+/** The id of the field's label, from {@link ComboboxContent} to its list. */
+const ListLabelContext = React.createContext<string | undefined>(undefined);
 
 function ComboboxInput({ className, labelId, ...props }: ComboboxPrimitive.Input.Props & TriggerLabelProps) {
 	return (
 		<div className="relative flex items-center">
 			<ComboboxPrimitive.Input
 				data-se-control
+				aria-labelledby={labelId}
 				className={cn(
 					'border-input bg-background h-8 w-full rounded-lg border px-2.5 pr-9 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50',
 					className,
@@ -87,8 +91,11 @@ function ComboboxContent({
 	className,
 	...props
 }: ComboboxPrimitive.Popup.Props &
-	Pick<ComboboxPrimitive.Positioner.Props, 'anchor' | 'side' | 'sideOffset' | 'align'>) {
-	const { anchor, side = 'bottom', sideOffset = 4, align = 'start', ...popupProps } = props;
+	Pick<ComboboxPrimitive.Positioner.Props, 'anchor' | 'side' | 'sideOffset' | 'align'> & {
+		/** The id of the field's label, which names the list in the app's own language. */
+		labelId?: string;
+	}) {
+	const { anchor, side = 'bottom', sideOffset = 4, align = 'start', labelId, ...popupProps } = props;
 	return (
 		<ComboboxPrimitive.Portal>
 			<ComboboxPrimitive.Positioner
@@ -98,20 +105,30 @@ function ComboboxContent({
 				align={align}
 				className="isolate z-50"
 			>
-				<ComboboxPrimitive.Popup
-					className={cn(
-						'bg-popover text-popover-foreground min-w-(--anchor-width) rounded-md border p-1 shadow-md',
-						className,
-					)}
-					{...popupProps}
-				/>
+				<ListLabelContext.Provider value={labelId}>
+					<ComboboxPrimitive.Popup
+						className={cn(
+							'bg-popover text-popover-foreground min-w-(--anchor-width) rounded-md border p-1 shadow-md',
+							className,
+						)}
+						{...popupProps}
+					/>
+				</ListLabelContext.Provider>
 			</ComboboxPrimitive.Positioner>
 		</ComboboxPrimitive.Portal>
 	);
 }
 
 function ComboboxList({ className, ...props }: ComboboxPrimitive.List.Props) {
-	return <ComboboxPrimitive.List className={cn('max-h-60 overflow-y-auto', className)} {...props} />;
+	const labelId = React.useContext(ListLabelContext);
+
+	return (
+		<ComboboxPrimitive.List
+			aria-labelledby={labelId}
+			className={cn('max-h-60 overflow-y-auto', className)}
+			{...props}
+		/>
+	);
 }
 
 function ComboboxItem({ className, children, ...props }: ComboboxPrimitive.Item.Props) {

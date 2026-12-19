@@ -53,6 +53,10 @@ const config: StorybookConfig = {
 						replacement: resolve(__dirname, '../../../registry/base-ui/primitives/number-field.tsx'),
 					},
 					{
+						find: '@/components/ui/schema-engine/components/multiple-select',
+						replacement: resolve(__dirname, '../../../registry/base-ui/primitives/multiple-select.tsx'),
+					},
+					{
 						find: '@/components/ui/calendar',
 						replacement: resolve(__dirname, '../../../registry/shared/primitives/calendar.tsx'),
 					},

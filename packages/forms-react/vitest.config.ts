@@ -15,10 +15,10 @@ const formsPackageRoot = path.resolve(dirname, '../forms/src');
  *
  * @remarks
  * `registry/shared/primitives` holds the shared implementations, and `registry/base-ui/primitives` the ones the
- * default (Base UI) port replaces, so a test that renders the registry's combobox or number field resolves them
+ * default (Base UI) port replaces, so a test that renders the registry's combobox, multiple select or number field resolves them
  * from there, as the Storybook project does.
  */
-const baseUiPrimitives = ['combobox', 'number-field'].map((name) => ({
+const baseUiPrimitives = ['combobox', 'multiple-select', 'number-field'].map((name) => ({
 	find: `@/components/ui/schema-engine/components/${name}`,
 	replacement: path.resolve(dirname, `../../registry/base-ui/primitives/${name}.tsx`),
 }));

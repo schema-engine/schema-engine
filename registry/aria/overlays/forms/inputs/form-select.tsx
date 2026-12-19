@@ -1,4 +1,3 @@
-import * as React from 'react';
 import { Check, X } from 'lucide-react';
 import { Text } from 'react-aria-components';
 import { FieldGroup } from '@/components/ui/schema-engine/components/field';
@@ -29,9 +28,6 @@ export function FormSelect({
 			onBlur: propsOnBlur,
 		});
 	const isMultiple = Boolean(config.multiple);
-	const [open, setOpen] = React.useState(false);
-	const selectingRef = React.useRef(false);
-
 	/** A value shows the option spelled like it as chosen, as a native select does, whatever type each is. */
 	const isOption = (item: unknown) => config.options.some((option) => optionKey(option) === String(item));
 	const held: Array<string | number> = isMultiple && Array.isArray(value) ? value : [];
@@ -57,10 +53,6 @@ export function FormSelect({
 		combineHandlers(onChange, propsOnChange)(written(next));
 	};
 
-	const toggleValue = (key: string) => {
-		commitMultiple(isHeld(key) ? held.filter((item) => String(item) !== key) : [...held, key]);
-	};
-
 	return (
 		<FieldGroup
 			focusProps={focusProps}
@@ -79,26 +71,21 @@ export function FormSelect({
 				aria-labelledby={labelId}
 				{...(isMultiple
 					? {
-							isOpen: open,
-							onOpenChange: (nextOpen: boolean) => {
-								if (!nextOpen && selectingRef.current) return;
-								setOpen(nextOpen);
-							},
-							selectedKey: null,
+							selectionMode: 'multiple' as const,
+							value: held.map(String),
+							onChange: (keys: Array<string | number>) =>
+								commitMultiple(
+									keys.map((key) => held.find((item) => String(item) === String(key)) ?? key),
+								),
 						}
-					: { selectedKey: selectValue || null })}
-				onSelectionChange={(key: string | number | null) => {
-					if (isMultiple) {
-						selectingRef.current = true;
-						toggleValue(String(key ?? ''));
-						requestAnimationFrame(() => {
-							selectingRef.current = false;
-							setOpen(true);
-						});
-						return;
-					}
-					combineHandlers(onChange, propsOnChange)(optionValueOf(config.options, String(key ?? '')));
-				}}
+					: {
+							selectedKey: selectValue || null,
+							onSelectionChange: (key: string | number | null) =>
+								combineHandlers(
+									onChange,
+									propsOnChange,
+								)(optionValueOf(config.options, String(key ?? ''))),
+						})}
 				isDisabled={fieldProps.disabled}
 				isInvalid={fieldProps['aria-invalid']}
 			>
