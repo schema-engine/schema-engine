@@ -2,7 +2,7 @@ import { createRoot } from '@ecopages/jsx/client';
 import { afterEach, expect, test } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import { lazySchemaFormRegistrations } from '@/registrations/lazy';
 
@@ -26,7 +26,7 @@ test.each([
 ])(
 	'a number cleared by the user is submitted as an empty text, not left out, with %s registrations',
 	async (_, registrations) => {
-		const engine = createRadiantFormEngine({ elements: registrations });
+		const engine = createFormEngine({ elements: registrations });
 		const host = document.createElement('div');
 		document.body.append(host);
 		let submitted: unknown;

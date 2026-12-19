@@ -2,11 +2,11 @@ import { createRoot } from '@ecopages/jsx/client';
 import { expect, onTestFinished, test } from 'vitest';
 import { FormController } from '@/adapters/radiant/controller';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import { containerOf, fieldOf, isFieldDisabled } from './mount-field';
 
-const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+const engine = createFormEngine({ elements: schemaFormRegistrations });
 
 const when = ($type: string, value: string) => [{ field: 'kind', operator: 'equals', value, $type }];
 

@@ -1,12 +1,10 @@
-export {
-	CardRecipe,
-	SplitScreenRecipe,
-	HeroBackgroundRecipe,
-	BareControlsRecipe,
-	WizardRecipe,
-	SidebarWizardRecipe,
-	CardWizardRecipe,
-	HeroWizardRecipe,
-	SplitScreenWizardRecipe,
-	radiantRecipes,
-} from './bind-recipes.js';
+export { CardRecipe } from './card.js';
+export { SplitScreenRecipe } from './split-screen.js';
+export { HeroBackgroundRecipe } from './hero-background.js';
+export { BareControlsRecipe } from './bare-controls.js';
+export { WizardRecipe } from './wizard.js';
+export { SidebarWizardRecipe } from './sidebar-wizard.js';
+export { CardWizardRecipe } from './card-wizard.js';
+export { HeroWizardRecipe } from './hero-wizard.js';
+export { SplitScreenWizardRecipe } from './split-screen-wizard.js';
+export { radiantRecipes } from './bind-recipes.js';

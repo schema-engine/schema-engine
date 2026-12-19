@@ -1,6 +1,5 @@
 import * as z from 'zod/mini';
-import { defineDerivation } from '@schema-engine/forms';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { defineDerivation, createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 
 const yearsLeft = defineDerivation({
@@ -14,7 +13,7 @@ const yearsLeft = defineDerivation({
 
 /** The engine of the bound default fixture, which the server renders and the client binds again. */
 export const createBoundDefaultEngine = () =>
-	createRadiantFormEngine({ elements: schemaFormRegistrations, derivations: [yearsLeft] });
+	createFormEngine({ elements: schemaFormRegistrations, derivations: [yearsLeft] });
 
 /** The document of the fixture: an age that starts at 40, and the years left, prefilled from it. */
 export const boundDefaultDocument = () => ({

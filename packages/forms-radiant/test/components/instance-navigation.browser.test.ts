@@ -2,9 +2,9 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { FormInstanceElement } from '@/components/form-instance.script';
 import { FormStepElement } from '@/components/form-step';
 import { FormController } from '@/adapters/radiant/controller';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
-import { WizardRecipe } from '@/recipes';
+import { CardRecipe, WizardRecipe } from '@/recipes';
 
 afterEach(() => document.body.replaceChildren());
 
@@ -26,7 +26,7 @@ const wizardConfig = (email: Record<string, unknown> = {}) => ({
 /** An instance over a wizard with one `se-form-step` per step, and the steps it hosts. */
 function mountWizard(email: Record<string, unknown> = {}) {
 	const instance = new FormInstanceElement();
-	instance.engine = createRadiantFormEngine({ elements: schemaFormRegistrations, recipes: [WizardRecipe] });
+	instance.engine = createFormEngine({ elements: schemaFormRegistrations, recipes: [WizardRecipe] });
 	instance.config = instance.engine.validateForm(wizardConfig(email));
 	const host = document.createElement('rui-form');
 	const steps = ['first', 'second'].map((stepId) => {
@@ -76,7 +76,7 @@ test('a step is judged against the current step by its id, not its position', as
 
 test('a hidden step unhides when the config changes from a wizard to a non-wizard view', async () => {
 	const instance = new FormInstanceElement();
-	const engine = createRadiantFormEngine({ elements: schemaFormRegistrations, recipes: [WizardRecipe] });
+	const engine = createFormEngine({ elements: schemaFormRegistrations, recipes: [WizardRecipe, CardRecipe] });
 	instance.engine = engine;
 	instance.config = engine.validateForm({
 		id: 'wizard',
@@ -107,7 +107,7 @@ test('a hidden step unhides when the config changes from a wizard to a non-wizar
 
 test('Next on the last step is refused and validates nothing', async () => {
 	const instance = new FormInstanceElement();
-	instance.engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+	instance.engine = createFormEngine({ elements: schemaFormRegistrations });
 	instance.config = instance.engine.validateForm({
 		id: 'wizard',
 		steps: [{ id: 'only', title: 'Only', elements: [{ $type: 'input', id: 'email', name: 'email' }] }],

@@ -1,3 +1,4 @@
+import { createFormEngine } from '@schema-engine/forms';
 import { createRoot } from '@ecopages/jsx/client';
 import { RUI_CONTROL_CONNECT_EVENT } from '@ecopages/radiant-ui/form';
 import { createFormStateContainer } from '@schema-engine/forms/state-container';
@@ -6,12 +7,7 @@ import {
 	phoneInputFieldExample,
 	type PhoneInputFieldConfig,
 } from '@schema-engine/forms/default-elements';
-import {
-	createRadiantFormEngine,
-	FormController,
-	FormRenderer,
-	schemaFormRegistrations,
-} from '@schema-engine/forms-radiant';
+import { FormController, FormRenderer, schemaFormRegistrations } from '@schema-engine/forms-radiant';
 import { afterEach, describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { PhoneInputElementRegistration, SePhoneInput } from './radiant-phone-input';
@@ -19,7 +15,7 @@ import { createPhoneValidationRegistration } from './radiant-phone-number';
 
 afterEach(() => document.body.replaceChildren());
 
-const engine = createRadiantFormEngine({ elements: [...schemaFormRegistrations, PhoneInputElementRegistration] });
+const engine = createFormEngine({ elements: [...schemaFormRegistrations, PhoneInputElementRegistration] });
 const phone = { $type: 'phone-input', id: 'contact', name: 'contact', label: 'Contact' } as const;
 
 /** Renders one element in a one-step form that validates on blur, and waits for its field to be ready. */
@@ -205,7 +201,7 @@ describe('the phone-input contract', () => {
 
 describe('which phone check runs', () => {
 	async function check(withCopy: boolean): Promise<string> {
-		const checking = createRadiantFormEngine({
+		const checking = createFormEngine({
 			elements: schemaFormRegistrations,
 			validations: withCopy ? [createPhoneValidationRegistration()] : [],
 		});

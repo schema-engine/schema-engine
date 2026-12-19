@@ -2,7 +2,7 @@ import { afterEach, expect, test } from 'vitest';
 import { createRoot } from '@ecopages/jsx/client';
 import type { LayoutInput } from '@schema-engine/layout';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import '@/styles/hosts.css';
 import '@/elements/inputs/form-fieldset.css';
@@ -40,7 +40,7 @@ async function boxes(layout?: LayoutInput): Promise<string[]> {
 	const host = document.createElement('div');
 	host.style.width = '600px';
 	document.body.append(host);
-	const engine = createRadiantFormEngine({ elements: schemaFormRegistrations, layout });
+	const engine = createFormEngine({ elements: schemaFormRegistrations, layout });
 	createRoot(host).render(FormRenderer({ config: engine.validateForm(form), engine, defaultValues: { rows: [{}] } }));
 	await expect.poll(() => host.querySelector('.se-form-array__fields .se-grid-item')).toBeTruthy();
 	const origin = host.getBoundingClientRect();

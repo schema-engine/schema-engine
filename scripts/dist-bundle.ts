@@ -65,13 +65,19 @@ export interface EntryFixture extends BundleFixture {
 		readonly reached?: readonly string[];
 		/** None may be reached. */
 		readonly absent?: readonly string[];
+		/**
+		 * None may add a byte to the output, though the bundler may have read it.
+		 *
+		 * @remarks A module a barrel re-exports is read and then dropped when nothing uses it, so only this tells a module that tree shaking removed from one the bundle holds.
+		 */
+		readonly shakenOut?: readonly string[];
 	};
 }
 
 /** What is wrong when the modules a bundle reached differ from the fixture's {@link EntryFixture.modules}. */
 export function moduleProblems(
 	fixture: Pick<EntryFixture, 'label' | 'modules'>,
-	report: Pick<BundleReport, 'reached' | 'lazyEntries'>,
+	report: Pick<BundleReport, 'reached' | 'lazyEntries' | 'modules'>,
 ): string[] {
 	const { label, modules } = fixture;
 	return [
@@ -84,6 +90,9 @@ export function moduleProblems(
 		...(modules?.absent ?? [])
 			.filter((suffix) => report.reached.includes(suffix))
 			.map((suffix) => `${label}: '${suffix}' is reached, so a production build still holds it`),
+		...(modules?.shakenOut ?? [])
+			.filter((suffix) => suffix in report.modules)
+			.map((suffix) => `${label}: '${suffix}' adds bytes to the bundle, so it was not shaken out`),
 	];
 }
 
@@ -357,13 +366,35 @@ export function appFixtures(): EntryFixture[] {
 	const radiantUi = (entry: string): string =>
 		path.join(root, 'node_modules/@ecopages/radiant-ui/dist/components/ui', entry, 'index.js');
 	const react = path.join(packagesDirectory, 'forms-react');
-	const radiantApp = (label: string, imports: string, elements: string, splitting = true): EntryFixture => ({
+	const radiantApp = (
+		label: string,
+		imports: string,
+		elements: string,
+		{ recipes, modules }: { readonly recipes?: string; readonly modules?: EntryFixture['modules'] } = {},
+	): EntryFixture => ({
 		label,
-		contents: `import { createRadiantFormEngine, FormRenderer } from ${JSON.stringify(`${radiant}/index.js`)};\n${imports}\nconsole.log(createRadiantFormEngine({ elements: ${elements} }), FormRenderer);`,
+		contents: `import { createFormEngine } from '@schema-engine/forms';\nimport { FormRenderer${recipes === undefined ? '' : `, ${recipes}`} } from ${JSON.stringify(`${radiant}/index.js`)};\n${imports}\nconsole.log(createFormEngine({ elements: ${elements}${recipes === undefined ? '' : `, recipes: [${recipes}]`} }), FormRenderer);`,
 		resolveDir: radiant,
-		splitting,
+		splitting: true,
 		reachesZod: true,
+		modules,
 	});
+	const recipeModules = (...names: readonly string[]): string[] =>
+		names.map((name) => path.join(radiant, `${name}.js`));
+	const blocks = ['step-header', 'minimal-progress', 'step-indicators', 'wizard-actions', 'form-actions'].map(
+		(block) => `components/blocks/${block}`,
+	);
+	const recipeFiles = [
+		'card',
+		'split-screen',
+		'hero-background',
+		'bare-controls',
+		'wizard',
+		'sidebar-wizard',
+		'card-wizard',
+		'hero-wizard',
+		'split-screen-wizard',
+	].map((recipe) => `recipes/${recipe}`);
 	const reactApp = (
 		label: string,
 		uses: string,
@@ -415,6 +446,31 @@ console.log(${uses});`,
 			'radiant app: input, select, submit',
 			`import { InputElementRegistration, SelectElementRegistration, SubmitButtonElementRegistration } from ${registrations};`,
 			'[InputElementRegistration, SelectElementRegistration, SubmitButtonElementRegistration]',
+			{
+				modules: {
+					shakenOut: recipeModules(
+						'components/shells/shells',
+						...blocks,
+						'recipes/define-recipe',
+						...recipeFiles,
+					),
+				},
+			},
+		),
+		radiantApp(
+			'radiant app: input, select, submit, wizard recipe',
+			`import { InputElementRegistration, SelectElementRegistration, SubmitButtonElementRegistration } from ${registrations};`,
+			'[InputElementRegistration, SelectElementRegistration, SubmitButtonElementRegistration]',
+			{
+				recipes: 'WizardRecipe',
+				modules: {
+					shakenOut: recipeModules(
+						'components/blocks/minimal-progress',
+						'components/blocks/form-actions',
+						...recipeFiles.filter((recipe) => recipe !== 'recipes/wizard'),
+					),
+				},
+			},
 		),
 		{
 			label: 'radiant app: checkbox without a group',

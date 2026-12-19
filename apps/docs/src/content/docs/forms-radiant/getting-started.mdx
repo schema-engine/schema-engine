@@ -51,13 +51,13 @@ Import one theme, never two. Radiant UI's themes follow the visitor's system col
 
 ## 4. Render a form
 
-One file holds the engine, the form config and a component that renders it. `createRadiantFormEngine` registers the elements of the package and binds the canonical view recipes:
+One file holds the engine, the form config and a component that renders it. `createFormEngine` takes the elements of the package; a form with a `view` also passes the recipe that draws it, as [Layouts](/docs/forms-radiant/layouts) shows:
 
 ```tsx title="radiant-quick-start.tsx"
-import type { FormConfig, FormValues } from '@schema-engine/forms';
-import { createRadiantFormEngine, FormRenderer, schemaFormRegistrations } from '@schema-engine/forms-radiant';
+import { createFormEngine, type FormConfig, type FormValues } from '@schema-engine/forms';
+import { FormRenderer, schemaFormRegistrations } from '@schema-engine/forms-radiant';
 
-export const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+export const engine = createFormEngine({ elements: schemaFormRegistrations });
 
 export const contactConfig: FormConfig = {
 	id: 'contact',
@@ -102,10 +102,10 @@ export function ContactForm({ onSubmit }: { onSubmit: (values: FormValues) => vo
 `schemaFormRegistrations` loads all 17 elements. An app that uses a few imports them by name from `@schema-engine/forms-radiant/registrations`, and only those widgets reach its bundle:
 
 ```tsx
-import { createRadiantFormEngine } from '@schema-engine/forms-radiant';
+import { createFormEngine } from '@schema-engine/forms';
 import { InputElementRegistration, SelectElementRegistration } from '@schema-engine/forms-radiant/registrations';
 
-export const engine = createRadiantFormEngine({
+export const engine = createFormEngine({
 	elements: [InputElementRegistration, SelectElementRegistration],
 });
 ```
@@ -117,10 +117,10 @@ A form config that names a `$type` the engine does not register fails validation
 The way to ship less is to register only the elements your forms use, as above: a named registration is code the app bundles once, with no second request, and a form that never uses the combobox never has it. Use that whenever you know the set of elements. `@schema-engine/forms-radiant/registrations/lazy` is for an app that registers everything, such as one of several pages or one that builds forms from configs it does not know in advance. It exports `lazySchemaFormRegistrations`, the 17 registrations of `schemaFormRegistrations` in the same order, with the nine that have a host element of their own (the number input, combobox, slider, checkbox group, radio group, drop zone, masked input, one-time code and submission alert) loading on first use. A lazy registration has the `$type`, schema and metadata of the eager one, so a form config validates the same. The nine widgets load with one dynamic `import()` the first time a form renders any of them, as one chunk your bundler puts in a file of its own:
 
 ```tsx
-import { createRadiantFormEngine } from '@schema-engine/forms-radiant';
+import { createFormEngine } from '@schema-engine/forms';
 import { lazySchemaFormRegistrations } from '@schema-engine/forms-radiant/registrations/lazy';
 
-export const engine = createRadiantFormEngine({ elements: lazySchemaFormRegistrations });
+export const engine = createFormEngine({ elements: lazySchemaFormRegistrations });
 ```
 
 The widgets are one chunk, not nine: a bundler that splits at each `import()` cuts the code the first load shares with each widget into pieces that compress worse, and a chunk for each widget made the first load bigger on Brotli than the eager one. On the app of this page, the lazy list leaves about 75 KiB of minified JavaScript out of the first load, but that is only about 6 KiB of Brotli (13 KiB of gzip) on the wire. A form that renders one lazy widget downloads all nine, 7 to 12 KiB more in all than the eager app, so the lazy list fits an app whose pages mostly use none of them. It is not a way to lazy-load a single widget: an app that uses the combobox and little else registers `InputElementRegistration`, `SelectElementRegistration`, `ComboboxElementRegistration` and the others it needs by name instead.
@@ -148,8 +148,8 @@ import * as z from 'zod/mini';
 import { RuiFieldError } from '@ecopages/radiant-ui/field';
 import { RuiInput } from '@ecopages/radiant-ui/input';
 import { RuiLabel } from '@ecopages/radiant-ui/label';
-import { defineInput } from '@schema-engine/forms';
-import { createRadiantFormEngine, schemaFormRegistrations } from '@schema-engine/forms-radiant';
+import { defineInput, createFormEngine } from '@schema-engine/forms';
+import { schemaFormRegistrations } from '@schema-engine/forms-radiant';
 import { InputElementRegistration } from '@schema-engine/forms-radiant/registrations';
 import { FormField } from '@schema-engine/forms-radiant/primitives';
 
@@ -167,7 +167,7 @@ const myInput = defineInput({
 	),
 });
 
-export const engine = createRadiantFormEngine({ elements: [...schemaFormRegistrations, myInput] });
+export const engine = createFormEngine({ elements: [...schemaFormRegistrations, myInput] });
 ```
 
 ## Translate the built-in text

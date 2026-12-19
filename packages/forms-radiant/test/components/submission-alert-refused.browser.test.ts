@@ -5,7 +5,7 @@ import { SubmitButtonElementRegistration } from '@/elements/actions/submit-butto
 import { SubmissionAlertElementRegistration } from '@/elements/content/form-submission-alert.registration';
 import { SUBMISSION_ALERT_TAG } from '@/elements/content/form-submission-alert.view';
 import { InputElementRegistration } from '@/elements/inputs/form-input.registration';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { hosts } from './lazy-failure.support';
 
 /**
@@ -33,7 +33,7 @@ const alert = {
 	successMessage: 'Sent',
 };
 
-const liveEngine = createRadiantFormEngine({
+const liveEngine = createFormEngine({
 	elements: [InputElementRegistration, SubmitButtonElementRegistration, SubmissionAlertElementRegistration],
 });
 

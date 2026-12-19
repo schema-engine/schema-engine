@@ -11,7 +11,11 @@ import { survey } from '@/lib/examples/branching-survey/config';
 
 # Radiant layouts
 
-The Radiant renderer ships its own shells and wizard blocks. These live
+The Radiant renderer ships its own shells and wizard blocks, and an engine holds
+only the recipes you pass it: `createFormEngine({ elements, recipes: [WizardRecipe] })`,
+with the recipes imported from `@schema-engine/forms-radiant`. A form whose `view.$type`
+names a recipe the engine does not hold fails validation, and a multi-step form with
+no `view` needs `BareControlsRecipe` for its default navigation. These live
 previews use the same `FormConfig` JSON as the React renderer while rendering
 with Ecopages and Radiant UI elements.
 

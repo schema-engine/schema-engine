@@ -10,7 +10,7 @@ import './styles/hosts.css';
  *
  * @remarks
  * Only `FormRenderer` reaches these modules. A page rendered on the server binds its engine on the client with
- * `createRadiantFormEngine` and never names `FormRenderer` there, so without these imports a bundler that drops
+ * `createFormEngine` and never names `FormRenderer` there, so without these imports a bundler that drops
  * unused re-exports would leave the server-rendered hosts undefined. `package.json` lists these modules in
  * `sideEffects`.
  */
@@ -23,6 +23,5 @@ import './components/internals/bound-element.js';
 
 export * from './components/index.js';
 export * from './adapters/index.js';
-export * from './registries/index.js';
 export * from './recipes/index.js';
 export { schemaFormRegistrations } from './registrations/index.js';

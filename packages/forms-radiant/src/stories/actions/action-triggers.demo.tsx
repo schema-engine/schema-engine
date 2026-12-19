@@ -12,12 +12,12 @@ import {
 	type BuilderActionRuntimeContext,
 	type BuilderActionRegistration,
 	type FormConfig,
+	createFormEngine,
 } from '@schema-engine/forms';
 import * as z from 'zod/mini';
 import { FormRenderer } from '@/components/internals/form-renderer.js';
 import { FormController } from '@/adapters/radiant/controller/index.js';
 import { schemaFormRegistrations } from '@/registrations/index.js';
-import { createRadiantFormEngine } from '@/registries/builder-registry.js';
 import { ValidationPresets } from '@/stories/shared/form-builder.js';
 
 export interface ActionLogEntry {
@@ -86,7 +86,7 @@ function loggerPlugin(): BuilderActionRegistration<'event_logger', typeof Logger
 }
 
 const demoLoggerPlugin = loggerPlugin();
-const demoEngine = createRadiantFormEngine({
+const demoEngine = createFormEngine({
 	elements: schemaFormRegistrations,
 	actions: [
 		demoLoggerPlugin,

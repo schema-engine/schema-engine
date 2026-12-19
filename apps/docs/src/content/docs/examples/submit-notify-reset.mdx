@@ -178,11 +178,12 @@ export function Newsletter() {
 <div data-renderer="radiant">
 
 ```tsx title="submit-notify-reset.radiant.tsx"
-import { createRadiantFormEngine, FormRenderer, schemaFormRegistrations } from '@schema-engine/forms-radiant';
+import { createFormEngine } from '@schema-engine/forms';
+import { FormRenderer, schemaFormRegistrations } from '@schema-engine/forms-radiant';
 import { actions, notices, type Notice } from './actions';
 import { newsletter } from './config';
 
-export const engine = createRadiantFormEngine({ elements: schemaFormRegistrations, actions });
+export const engine = createFormEngine({ elements: schemaFormRegistrations, actions });
 
 /** The form, and a status line that {@link showNotices} fills. */
 export function Newsletter() {

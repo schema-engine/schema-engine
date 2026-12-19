@@ -1,9 +1,10 @@
-import { createRadiantFormEngine, FormRenderer, schemaFormRegistrations } from '@schema-engine/forms-radiant';
+import { createFormEngine } from '@schema-engine/forms';
+import { FormRenderer, schemaFormRegistrations } from '@schema-engine/forms-radiant';
 import { breeds, fetchedBreedsForm, writtenBreedsForm } from './config';
 import { breedsOf, fetchedBreeds, optionsBy } from './derivations';
 import { BREEDS_ORIGIN, breedsServer } from './breeds-server.helper';
 
-export const engine = createRadiantFormEngine({
+export const engine = createFormEngine({
 	elements: schemaFormRegistrations,
 	derivations: [breedsOf, fetchedBreeds, optionsBy],
 	fetch: breedsServer.fetch,

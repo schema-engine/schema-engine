@@ -204,7 +204,7 @@ describe('a bundle of the published package', () => {
 	test('an engine of a few registrations from the root factory loads only those elements', async () => {
 		const bundle = await bundlePublishedEntry(
 			packageDir,
-			`import { createRadiantFormEngine } from '@schema-engine/forms-radiant'; import { InputElementRegistration, SelectElementRegistration } from '@schema-engine/forms-radiant/registrations'; console.log(createRadiantFormEngine({ elements: [InputElementRegistration, SelectElementRegistration] }));`,
+			`import { createFormEngine } from '@schema-engine/forms'; import { FormRenderer } from '@schema-engine/forms-radiant'; import { InputElementRegistration, SelectElementRegistration } from '@schema-engine/forms-radiant/registrations'; console.log(createFormEngine({ elements: [InputElementRegistration, SelectElementRegistration] }), FormRenderer);`,
 		);
 		expect(bundle.inputs).toContain('dist/elements/inputs/form-select.js');
 		expect(bundle.inputs.filter((file) => /mask|drop-zone|imask/.test(file))).toEqual([]);
@@ -219,7 +219,7 @@ describe('a bundle of the published package', () => {
 	test('a clean consumer of every element installs and bundles no phone, mask or flag library', async () => {
 		const bundle = await bundlePublishedEntry(
 			packageDir,
-			`import { createRadiantFormEngine, schemaFormRegistrations } from '@schema-engine/forms-radiant'; console.log(createRadiantFormEngine({ elements: schemaFormRegistrations }));`,
+			`import { createFormEngine } from '@schema-engine/forms'; import { schemaFormRegistrations } from '@schema-engine/forms-radiant'; console.log(createFormEngine({ elements: schemaFormRegistrations }));`,
 			{ bundleDependencies: true },
 		);
 

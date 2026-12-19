@@ -92,7 +92,7 @@ export const engine = createFormEngine({
 });
 ```
 
-The engine binds no application field components or visual recipes: a renderer package or your own code supplies them. [Forms React](/docs/forms-react/getting-started) writes the first React element and registers it, and [Forms Radiant](/docs/forms-radiant/getting-started) uses `createRadiantFormEngine`, which registers the Radiant elements and binds the canonical view recipes.
+The engine binds no application field components or visual recipes: a renderer package or your own code supplies them. [Forms React](/docs/forms-react/getting-started) writes the first React element and registers it, and [Forms Radiant](/docs/forms-radiant/getting-started) ships its elements (`schemaFormRegistrations`) and its view recipes (`WizardRecipe` and the others), which you pass to `createFormEngine` when a form uses them.
 
 ## Register a custom field
 

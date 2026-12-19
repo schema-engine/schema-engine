@@ -1,8 +1,8 @@
 import { ContextSubscriptionRequestEvent } from '@ecopages/radiant/context';
 import { FormController } from '@/adapters/radiant/controller';
 import { createTestRuntime, provideTestRuntime } from '../adapters/test-form';
-import { gtmPlugin } from '@schema-engine/forms';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { gtmPlugin, createFormEngine } from '@schema-engine/forms';
+import { BareControlsRecipe } from '@/recipes';
 import { formEngineContext } from '@/components/provider';
 import { formInstanceContext } from '@/contexts/form-instance-context';
 import { FormRendererElement } from '@/components/internals/form-renderer.script';
@@ -20,7 +20,12 @@ function defineLateRenderer(): void {
 	void LateRenderer;
 }
 
-function twoStepForm(engine: ReturnType<typeof createRadiantFormEngine>) {
+/** An engine with the recipe a multi-step form without a `view` falls back to. */
+function createWizardEngine() {
+	return createFormEngine({ recipes: [BareControlsRecipe] });
+}
+
+function twoStepForm(engine: ReturnType<typeof createWizardEngine>) {
 	return engine.defineForm({
 		id: 'engine-context-wizard',
 		steps: [
@@ -75,7 +80,7 @@ function contactsArray(engine: ReturnType<typeof createArrayEngine>): ArrayEleme
 }
 
 function createArrayEngine() {
-	return createRadiantFormEngine({ elements: [InputElementRegistration, ArrayElementRegistration] });
+	return createFormEngine({ elements: [InputElementRegistration, ArrayElementRegistration] });
 }
 
 describe('Radiant form engine resolution', () => {
@@ -85,8 +90,8 @@ describe('Radiant form engine resolution', () => {
 	});
 
 	test('a form instance under the renderer resolves the renderer engine when two engines exist', async () => {
-		const engineA = createRadiantFormEngine();
-		createRadiantFormEngine();
+		const engineA = createWizardEngine();
+		createWizardEngine();
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 		const renderer = document.createElement('se-form-renderer') as FormRendererElement;
 		renderer.engine = engineA;
@@ -105,7 +110,7 @@ describe('Radiant form engine resolution', () => {
 	});
 
 	test('a form instance republishes isWizard when its engine is assigned after connect', async () => {
-		const engine = createRadiantFormEngine();
+		const engine = createWizardEngine();
 		vi.spyOn(console, 'warn').mockImplementation(() => {});
 		const instance = document.createElement('se-form-instance') as FormInstanceElement;
 		instance.config = twoStepForm(engine);
@@ -120,8 +125,8 @@ describe('Radiant form engine resolution', () => {
 	});
 
 	test('a form instance follows the engine its connected renderer is rebound to', async () => {
-		const engineA = createRadiantFormEngine();
-		const engineB = createRadiantFormEngine();
+		const engineA = createWizardEngine();
+		const engineB = createWizardEngine();
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 		const renderer = document.createElement('se-form-renderer') as FormRendererElement;
 		const instance = document.createElement('se-form-instance') as FormInstanceElement;
@@ -138,8 +143,8 @@ describe('Radiant form engine resolution', () => {
 	});
 
 	test('a form instance keeps an engine assigned to it over the renderer engine', async () => {
-		const own = createRadiantFormEngine();
-		const bound = createRadiantFormEngine();
+		const own = createWizardEngine();
+		const bound = createWizardEngine();
 		const renderer = document.createElement('se-form-renderer') as FormRendererElement;
 		const instance = document.createElement('se-form-instance') as FormInstanceElement;
 		instance.config = twoStepForm(own);
@@ -156,7 +161,7 @@ describe('Radiant form engine resolution', () => {
 	});
 
 	test('a form instance resolves an engine bound to its renderer after both connected', async () => {
-		const engine = createRadiantFormEngine();
+		const engine = createWizardEngine();
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 		const renderer = document.createElement('se-form-renderer') as FormRendererElement;
 		const instance = document.createElement('se-form-instance') as FormInstanceElement;
@@ -173,7 +178,7 @@ describe('Radiant form engine resolution', () => {
 	});
 
 	test('a renderer adopts an engine assigned before it upgrades and the hosts below resolve it', async () => {
-		const engine = createRadiantFormEngine();
+		const engine = createWizardEngine();
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 		const inert = document.implementation.createHTMLDocument('');
 		const renderer = inert.createElement('se-form-renderer');
@@ -191,7 +196,7 @@ describe('Radiant form engine resolution', () => {
 	});
 
 	test('a renderer without an engine resolves one that an ancestor answers for the context', async () => {
-		const engine = createRadiantFormEngine();
+		const engine = createWizardEngine();
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 		const provider = document.createElement('div');
 		provider.addEventListener('context-subscription-request', (event) => {
@@ -211,7 +216,7 @@ describe('Radiant form engine resolution', () => {
 	});
 
 	test('a form instance with no engine stays quiet until the form is used, then reports once', async () => {
-		const engine = createRadiantFormEngine();
+		const engine = createWizardEngine();
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 		const renderer = document.createElement('se-form-renderer') as FormRendererElement;
 		const instance = document.createElement('se-form-instance') as FormInstanceElement;
@@ -233,7 +238,7 @@ describe('Radiant form engine resolution', () => {
 	});
 
 	test('a form instance bound before use never reports a missing engine', async () => {
-		const engine = createRadiantFormEngine();
+		const engine = createWizardEngine();
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 		const renderer = document.createElement('se-form-renderer') as FormRendererElement;
 		const instance = document.createElement('se-form-instance') as FormInstanceElement;
@@ -251,7 +256,7 @@ describe('Radiant form engine resolution', () => {
 	});
 
 	test('a form instance connected before its renderer is defined still receives the engine', async () => {
-		const engine = createRadiantFormEngine();
+		const engine = createWizardEngine();
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 		const tag = 'se-late-renderer';
 		const renderer = document.createElement(tag);
@@ -270,7 +275,7 @@ describe('Radiant form engine resolution', () => {
 
 	test('a form instance dispatches its form-mount action with the engine its renderer was bound to', async () => {
 		const onPush = vi.fn();
-		const engine = createRadiantFormEngine({ actions: [gtmPlugin({ tracker: { push: vi.fn() }, onPush })] });
+		const engine = createFormEngine({ actions: [gtmPlugin({ tracker: { push: vi.fn() }, onPush })] });
 		const renderer = document.createElement('se-form-renderer') as FormRendererElement;
 		const instance = document.createElement('se-form-instance') as FormInstanceElement;
 		instance.config = engine.defineForm({

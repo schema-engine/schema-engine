@@ -3,6 +3,7 @@
  * "Show archived" switch in a list, and one beside it in the tag's markup. Neither is part of the field's value, and
  * each has the value of an option so that reading it as one shows.
  */
+import { createFormEngine } from '@schema-engine/forms';
 import { jsx, type JsxRenderable } from '@ecopages/jsx';
 import { RuiCheckbox } from '@ecopages/radiant-ui/checkbox';
 import { RuiCheckboxGroup, RuiCheckboxGroupControl } from '@ecopages/radiant-ui/checkbox-group';
@@ -23,7 +24,7 @@ import {
 	RuiSelectValue,
 } from '@ecopages/radiant-ui/select';
 import { RuiSlider } from '@ecopages/radiant-ui/slider';
-import { createRadiantFormEngine, FormRenderer, schemaFormRegistrations } from '@schema-engine/forms-radiant';
+import { FormRenderer, schemaFormRegistrations } from '@schema-engine/forms-radiant';
 import { defineControlField, FormField } from '@schema-engine/forms-radiant/primitives';
 import {
 	CheckboxGroupElementContract,
@@ -143,7 +144,7 @@ const appSlider = defineControlField('app-slider', {
 });
 
 export const createAppCheckboxEngine = () =>
-	createRadiantFormEngine({
+	createFormEngine({
 		elements: [
 			...schemaFormRegistrations,
 			{ ...SelectElementContract, render: appSelect },

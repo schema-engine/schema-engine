@@ -2,7 +2,7 @@ import { ArrayElementConfigSchema } from '@schema-engine/forms/default-elements'
 import * as z from 'zod/mini';
 import { FormArrayElements } from '@/elements/inputs/form-array-elements';
 import { ArrayElementRegistration } from '@/elements/inputs/form-array-elements.registration';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 
 /**
@@ -34,7 +34,7 @@ const taggedRegistration = {
 };
 
 export const createRosterEngine = () =>
-	createRadiantFormEngine({ elements: [...schemaFormRegistrations, rosterRegistration, taggedRegistration] });
+	createFormEngine({ elements: [...schemaFormRegistrations, rosterRegistration, taggedRegistration] });
 
 const cells = (id: string) => ({
 	$type: 'arrayElements',

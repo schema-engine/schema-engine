@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@ecopages/storybook-radiant-vite';
-import { createRadiantFormEngine } from '@/registries/builder-registry.js';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations/index.js';
 import { FormRenderer } from '@/components/internals/form-renderer.js';
 import { FormRendererElement } from '@/components/internals/form-renderer.script.js';
@@ -10,7 +10,7 @@ import { derivedDefaultPlay } from './derived-default.play.js';
 
 /** The pension plan, with the fields the visitor edited and what was last saved. */
 function renderPensionPlan() {
-	const engine = createRadiantFormEngine({
+	const engine = createFormEngine({
 		elements: schemaFormRegistrations,
 		derivations: [yearsLeft, insuredSum],
 	});

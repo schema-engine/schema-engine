@@ -2,12 +2,12 @@ import { expect } from 'vitest';
 import { findFieldControl, readControlName } from '@ecopages/radiant-ui/form';
 import { createRoot } from '@ecopages/jsx/client';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import type { FormFieldElement } from '@/elements/form-field';
 import { FormController } from '@/adapters/radiant/controller';
 
-const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+const engine = createFormEngine({ elements: schemaFormRegistrations });
 
 /** Renders one element in a one-step form that validates on blur, and waits for its field to be ready. */
 export async function mountField(element: Record<string, unknown>) {

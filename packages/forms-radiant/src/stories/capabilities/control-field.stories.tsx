@@ -1,14 +1,14 @@
 import type { Meta, StoryObj } from '@ecopages/storybook-radiant-vite';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import { FormRenderer } from '@/components/internals/form-renderer.js';
-import { createRadiantFormEngine } from '@/registries/builder-registry.js';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations/index.js';
 import { fieldFormConfig, formRendererMeta } from '@/stories/shared/form-story.js';
 import { clickSubmit, playSelectOption } from '@/stories/shared/play.js';
 import { isStaticSsrPreview } from '@/stories/shared/storybook-ssr.js';
 import { controlFieldRegistrations } from './control-field-elements.js';
 
-const engine = createRadiantFormEngine({ elements: [...schemaFormRegistrations, ...controlFieldRegistrations] });
+const engine = createFormEngine({ elements: [...schemaFormRegistrations, ...controlFieldRegistrations] });
 
 const ratings = [
 	{ value: 1, label: 'Poor' },

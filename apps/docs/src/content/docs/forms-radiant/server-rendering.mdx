@@ -29,9 +29,10 @@ arrives or changes.
 `engine` is a property only; there is no HTML attribute. The module that builds the engine:
 
 ```ts title="form-engine.ts"
-import { createRadiantFormEngine, schemaFormRegistrations } from '@schema-engine/forms-radiant';
+import { createFormEngine } from '@schema-engine/forms';
+import { schemaFormRegistrations } from '@schema-engine/forms-radiant';
 
-export const formEngine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+export const formEngine = createFormEngine({ elements: schemaFormRegistrations });
 ```
 
 Bind every renderer on the page:
@@ -95,10 +96,10 @@ A server-rendered form starts from the same checked values as the browser: a def
 With [`lazySchemaFormRegistrations`](/docs/forms-radiant/getting-started#load-widgets-on-demand), a render on the server starts no load, so a widget whose module is not loaded prints as its bare host, so the browser has nothing to adopt, and the server warns once, naming `loadLazyElements`. Await `loadLazyElements` once at boot, before the first render, and the server prints each widget in full, as it does with the eager registrations:
 
 ```ts title="form-engine.ts"
-import { createRadiantFormEngine } from '@schema-engine/forms-radiant';
+import { createFormEngine } from '@schema-engine/forms';
 import { lazySchemaFormRegistrations, loadLazyElements } from '@schema-engine/forms-radiant/registrations/lazy';
 
-export const formEngine = createRadiantFormEngine({ elements: lazySchemaFormRegistrations });
+export const formEngine = createFormEngine({ elements: lazySchemaFormRegistrations });
 
 await loadLazyElements(lazySchemaFormRegistrations);
 ```

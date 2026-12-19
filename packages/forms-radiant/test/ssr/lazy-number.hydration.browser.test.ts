@@ -9,7 +9,7 @@ import { ConstraintElement } from '@/components/internals/constraint-element';
 import { FormRenderer } from '@/components/internals/form-renderer';
 import { FormRendererElement } from '@/components/internals/form-renderer.script';
 import { FormFieldElement } from '@/elements/form-field';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { lazySchemaFormRegistrations } from '@/registrations/lazy';
 
 /** The chunk of the lazy widgets, held back until the test lets it go, by the module of the number input. */
@@ -31,7 +31,7 @@ const hosts = [FormRendererElement, FormInstanceElement, FormStepElement, Constr
 
 test('a number takes what the form holds when its chunk arrives, rendered by the server or in the browser', async () => {
 	expect(hosts.every((host) => customElements.getName(host) !== null)).toBe(true);
-	const engine = createRadiantFormEngine({ elements: lazySchemaFormRegistrations });
+	const engine = createFormEngine({ elements: lazySchemaFormRegistrations });
 	const served = document.createElement('div');
 	served.innerHTML = inject('ssrControlValuesHtml');
 	served.querySelector<FormRendererElement>('se-form-renderer')!.engine = engine;

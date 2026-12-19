@@ -293,7 +293,7 @@ describe('appearance axes page', () => {
 	});
 
 	test('a bad pick fails with the documented messages and paths', () => {
-		const engine = radiant.createRadiantFormEngine({ elements: radiant.schemaFormRegistrations });
+		const engine = forms.createFormEngine({ elements: radiant.schemaFormRegistrations });
 		const issues = (appearance: unknown, element?: Record<string, unknown>) => {
 			const result = engine.safeValidateForm({
 				id: 'f',
@@ -410,7 +410,7 @@ describe('registries page', () => {
 
 describe('core concepts page', () => {
 	test('a step with no fields under a form-level areas needs its own grid', () => {
-		const engine = radiant.createRadiantFormEngine({ elements: radiant.schemaFormRegistrations });
+		const engine = forms.createFormEngine({ elements: radiant.schemaFormRegistrations });
 		expect(engine.safeValidateForm(stepsForm()).success).toBe(false);
 		expect(engine.safeValidateForm(stepsForm({})).success).toBe(true);
 	});

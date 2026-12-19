@@ -2,10 +2,9 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import * as z from 'zod/mini';
 import { createRoot } from '@ecopages/jsx/client';
-import { defineDerivation } from '@schema-engine/forms';
+import { defineDerivation, createFormEngine } from '@schema-engine/forms';
 import { FormController } from '@/adapters/radiant/controller';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
 import { schemaFormRegistrations } from '@/registrations';
 
 afterEach(() => document.body.replaceChildren());
@@ -27,7 +26,7 @@ const later = <T extends z.ZodMiniType>($type: string, output: T) =>
 			}),
 	});
 
-const engine = createRadiantFormEngine({
+const engine = createFormEngine({
 	elements: schemaFormRegistrations,
 	derivations: [
 		later('later-text', z.string()),

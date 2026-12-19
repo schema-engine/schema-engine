@@ -1,6 +1,5 @@
 import * as z from 'zod/mini';
-import { defineDerivation } from '@schema-engine/forms';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { defineDerivation, createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 
 const BREEDS = {
@@ -25,7 +24,7 @@ const breedsOf = defineDerivation({
 
 /** The engine of the orphan fixture: the Radiant registrations and the derivation its choices are bound to. */
 export const createOrphanEngine = () =>
-	createRadiantFormEngine({ elements: schemaFormRegistrations, derivations: [breedsOf] });
+	createFormEngine({ elements: schemaFormRegistrations, derivations: [breedsOf] });
 
 /**
  * A form whose choices are bound to the breeds of the animal and hold a breed that animal has none of: what a form shows

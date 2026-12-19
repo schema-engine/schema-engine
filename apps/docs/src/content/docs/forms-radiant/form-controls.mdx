@@ -32,9 +32,9 @@ There is no `detail`: read `host.value` or `host.checked`. A value set from code
 ```tsx title="radiant-summary.tsx"
 import { effect } from '@ecopages/signals';
 import * as z from 'zod/mini';
-import { defineStatic } from '@schema-engine/forms';
+import { defineStatic, createFormEngine } from '@schema-engine/forms';
 import { selectFieldState } from '@schema-engine/forms/state-container';
-import { createRadiantFormEngine, FormController, schemaFormRegistrations } from '@schema-engine/forms-radiant';
+import { FormController, schemaFormRegistrations } from '@schema-engine/forms-radiant';
 
 /**
  * Counts the contacts and says whether the first one is invalid, from the container of the form it sits in.
@@ -70,7 +70,7 @@ const SummaryRegistration = defineStatic({
 	render: () => <contact-summary />,
 });
 
-export const engine = createRadiantFormEngine({ elements: [...schemaFormRegistrations, SummaryRegistration] });
+export const engine = createFormEngine({ elements: [...schemaFormRegistrations, SummaryRegistration] });
 ```
 
 - `form.container` is the container itself, `undefined` until the instance has one. A new config or engine builds a new container, so read it on each use and keep no copy.
@@ -109,7 +109,8 @@ import {
 } from '@ecopages/radiant-ui/select';
 import { RuiSlider } from '@ecopages/radiant-ui/slider';
 import { SelectElementContract, SliderElementContract } from '@schema-engine/forms/default-elements';
-import { createRadiantFormEngine, schemaFormRegistrations } from '@schema-engine/forms-radiant';
+import { createFormEngine } from '@schema-engine/forms';
+import { schemaFormRegistrations } from '@schema-engine/forms-radiant';
 import { defineControlField } from '@schema-engine/forms-radiant/primitives';
 
 /** The `select` of the design system: its own markup around `rui-select`, holding the value each option declares. */
@@ -179,7 +180,7 @@ export const AcmeSliderRegistration = {
 	}),
 };
 
-export const engine = createRadiantFormEngine({
+export const engine = createFormEngine({
 	elements: [...schemaFormRegistrations, AcmeSelectRegistration, AcmeSliderRegistration],
 });
 ```
@@ -223,8 +224,8 @@ import { RuiFieldError } from '@ecopages/radiant-ui/field';
 import { announceControlConnect, registerFieldControl } from '@ecopages/radiant-ui/form';
 import { RuiLabel } from '@ecopages/radiant-ui/label';
 import * as z from 'zod/mini';
-import { defineInput, BaseFieldSchema } from '@schema-engine/forms';
-import { createRadiantFormEngine, schemaFormRegistrations } from '@schema-engine/forms-radiant';
+import { defineInput, BaseFieldSchema, createFormEngine } from '@schema-engine/forms';
+import { schemaFormRegistrations } from '@schema-engine/forms-radiant';
 import { FormField } from '@schema-engine/forms-radiant/primitives';
 
 /**
@@ -282,7 +283,7 @@ export const ToneRegistration = defineInput({
 	),
 });
 
-export const engine = createRadiantFormEngine({ elements: [...schemaFormRegistrations, ToneRegistration] });
+export const engine = createFormEngine({ elements: [...schemaFormRegistrations, ToneRegistration] });
 ```
 
 `FormField` from `@schema-engine/forms-radiant/primitives` is the field host. `FieldGroup` from the same entry is `FormField` with the chrome of a built-in element around your control: the label, its required marker, the description and the error, all read from the element's `config`. Write `<FieldGroup config={config}>` and the control; pass `labelPlacement="after"` for a switch, `labelPlacement="none"` for a control that renders its own label, `labelFor={false}` for a control that is not one labelable element (a group, or the `div` trigger of a select) and `defaultValue` for a default that is not `config.defaultValue` as it is. The marker shows an authored `required` rule or a `require` constraint, and the field announces `aria-required` for the same on a control whose role takes it, such as a text input, a radio group, a select trigger or a combobox input. A checkbox group's `group` role takes none, so the field describes a required group as "Required", or with the renderer's `messages.required`. A control that renders its own label, such as a checkbox bound to `CheckboxElementContract`, prints the marker itself: put `<RequiredMarker required={fieldRequired(config)} />` from `@schema-engine/forms-radiant/primitives` in that label, and the field shows and hides it as it does the built-in checkbox's. Extend `FormAssociatedElement` for the control to take part in a native `FormData` post. For a control that is not form-associated, give `registerFieldControl` a `validity` function; for a control with a wrapper or group whose own native inputs dispatch the events, register it with `events: 'members'`. Radiant UI's Form page covers the control protocol in full.

@@ -3,7 +3,6 @@ import { createFormEngine } from '@schema-engine/forms';
 import { defineRecipeSpec } from '@schema-engine/forms/recipes';
 import { FormInstance } from '@/components/form-instance';
 import { defineRecipe } from '@/primitives';
-import { createRadiantFormEngine } from '@/registries';
 
 const ghost = defineRecipe(
 	defineRecipeSpec({
@@ -15,7 +14,7 @@ const ghost = defineRecipe(
 );
 
 test('FormInstance throws when the config view names a recipe the engine does not register', () => {
-	const config = createRadiantFormEngine({ recipes: [ghost] }).validateForm({
+	const config = createFormEngine({ recipes: [ghost] }).validateForm({
 		id: 'orphan-view',
 		steps: [{ id: 'one', title: 'One', elements: [] }],
 		view: { $type: 'ghost' },

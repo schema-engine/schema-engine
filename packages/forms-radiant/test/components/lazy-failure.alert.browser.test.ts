@@ -6,7 +6,7 @@ import { FormSubmissionAlert, SUBMISSION_ALERT_TAG } from '@/elements/content/fo
 import { InputElementRegistration } from '@/elements/inputs/form-input.registration';
 import { SubmitButtonElementRegistration } from '@/elements/actions/submit-button.registration';
 import { lazyRender } from '@/lib/lazy-element';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { hosts, watchSubmission } from './lazy-failure.support';
 
 /**
@@ -29,7 +29,7 @@ const flakyAlert = {
 	),
 };
 
-const engine = createRadiantFormEngine({
+const engine = createFormEngine({
 	elements: [InputElementRegistration, SubmitButtonElementRegistration, flakyAlert],
 });
 

@@ -1,11 +1,12 @@
-import { createRadiantFormEngine } from '@/registries/builder-registry.js';
+import { radiantRecipes } from '@/recipes/index.js';
 import { schemaFormRegistrations } from '@/registrations/index.js';
-import { ValidationPresets } from '@schema-engine/forms';
+import { ValidationPresets, createFormEngine } from '@schema-engine/forms';
 
 export { ValidationPresets };
 
-export const storyFormEngine = createRadiantFormEngine({
+export const storyFormEngine = createFormEngine({
 	elements: schemaFormRegistrations,
+	recipes: radiantRecipes,
 });
 
 export function getEngine(): typeof storyFormEngine {

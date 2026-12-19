@@ -2,9 +2,8 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import * as z from 'zod/mini';
 import { createRoot } from '@ecopages/jsx/client';
-import type { FormActionField } from '@schema-engine/forms';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine, type FormActionField } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 
 afterEach(() => document.body.replaceChildren());
@@ -23,7 +22,7 @@ const probe = {
 		return { success: true };
 	},
 };
-const engine = createRadiantFormEngine({ elements: schemaFormRegistrations, actions: [probe] });
+const engine = createFormEngine({ elements: schemaFormRegistrations, actions: [probe] });
 
 async function mount(elements: Array<Record<string, unknown>>, triggers: string[]) {
 	const host = document.createElement('div');

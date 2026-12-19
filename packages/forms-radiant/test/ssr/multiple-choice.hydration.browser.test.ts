@@ -2,7 +2,7 @@ import '@ecopages/radiant/client/install-hydrator';
 import { expect, inject, onTestFinished, test } from 'vitest';
 import { FormController } from '@/adapters/radiant/controller';
 import type { FormRendererElement } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import { containerOf } from '../components/mount-field';
 
@@ -12,7 +12,7 @@ test.each(['se-select', 'se-combobox'])(
 		const app = document.createElement('div');
 		app.innerHTML = inject('ssrMultipleChoiceHtml');
 		const renderer = app.querySelector<FormRendererElement>('se-form-renderer')!;
-		renderer.engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+		renderer.engine = createFormEngine({ elements: schemaFormRegistrations });
 		const served = app.querySelector(`${host} [data-tag-group]`);
 		expect(served).not.toBeNull();
 		const servedChips = [...served!.querySelectorAll('[data-tag]')].map((chip) => chip.getAttribute('data-value'));

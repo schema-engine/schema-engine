@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@ecopages/storybook-radiant-vite';
-import { createRadiantFormEngine } from '@/registries/builder-registry.js';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations/index.js';
 import { FormRenderer } from '@/components/internals/form-renderer.js';
 import { FormRendererElement } from '@/components/internals/form-renderer.script.js';
@@ -56,7 +56,7 @@ const countText = ({ count, aborted }: { count: number; aborted: number }) => `R
  */
 function renderDerivedOptions({ form, latency, outcome, restored }: DerivedOptionsStoryProps) {
 	const api = createOptionsApi({ latency, outcome });
-	const engine = createRadiantFormEngine({
+	const engine = createFormEngine({
 		elements: schemaFormRegistrations,
 		derivations: [breedsOf, fetchedBreeds, optionsBy, professionsOf, languagesOf],
 		fetch: api.fetch,

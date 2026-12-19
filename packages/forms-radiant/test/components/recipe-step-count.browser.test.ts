@@ -2,7 +2,6 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { createRoot } from '@ecopages/jsx/client';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
 import { schemaFormRegistrations } from '@/registrations';
 import { radiantRecipes } from '@/recipes';
 import { createFormEngine, type FormEngineRuntime } from '@schema-engine/forms';
@@ -10,7 +9,7 @@ import '@/index.css';
 
 afterEach(() => document.body.replaceChildren());
 
-const engine = createRadiantFormEngine({ elements: schemaFormRegistrations, recipes: [...radiantRecipes] });
+const engine = createFormEngine({ elements: schemaFormRegistrations, recipes: [...radiantRecipes] });
 
 const contact = {
 	id: 'contact',

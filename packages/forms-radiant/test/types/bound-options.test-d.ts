@@ -1,9 +1,8 @@
 import { expectTypeOf } from 'vitest';
 import * as z from 'zod/mini';
-import { defineDerivation } from '@schema-engine/forms';
+import { defineDerivation, createFormEngine } from '@schema-engine/forms';
 import type { SelectOption } from '@schema-engine/forms/default-elements';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
 import { schemaFormRegistrations } from '@/registrations';
 
 const listed = defineDerivation({
@@ -15,8 +14,8 @@ const listed = defineDerivation({
 	derive: () => [],
 });
 
-const plain = createRadiantFormEngine({ elements: schemaFormRegistrations });
-const deriving = createRadiantFormEngine({ elements: schemaFormRegistrations, derivations: [listed] });
+const plain = createFormEngine({ elements: schemaFormRegistrations });
+const deriving = createFormEngine({ elements: schemaFormRegistrations, derivations: [listed] });
 
 const options = [{ value: 'a', label: 'A' }];
 const literal = {

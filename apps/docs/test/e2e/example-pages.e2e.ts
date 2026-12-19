@@ -244,7 +244,7 @@ describe('the forms example pages', () => {
 		await tabs.getByRole('radio', { name: 'Radiant' }).check();
 		await pwExpect(radiantPanel).toBeVisible();
 		await pwExpect(reactPanel).toBeHidden();
-		await pwExpect(radiantPanel).toContainText('createRadiantFormEngine');
+		await pwExpect(radiantPanel).toContainText('@schema-engine/forms-radiant');
 		await pwExpect(
 			radiantPanel.locator('[data-rehype-pretty-code-title]', { hasText: 'contact-form.radiant.tsx' }),
 		).toBeVisible();

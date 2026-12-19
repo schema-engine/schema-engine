@@ -3,11 +3,16 @@ import { userEvent } from 'vitest/browser';
 import * as z from 'zod/mini';
 import { createRoot } from '@ecopages/jsx/client';
 import { jsx } from '@ecopages/jsx/jsx-runtime';
-import { BaseFieldSchema, defineDerivation, defineInput, type DerivedResult } from '@schema-engine/forms';
+import {
+	BaseFieldSchema,
+	defineDerivation,
+	defineInput,
+	type DerivedResult,
+	createFormEngine,
+} from '@schema-engine/forms';
 import { FormController } from '@/adapters/radiant/controller';
 import { FieldGroup } from '@/elements/field-group';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
 import { schemaFormRegistrations } from '@/registrations';
 
 afterEach(() => document.body.replaceChildren());
@@ -78,7 +83,7 @@ const suggested = defineInput({
 	},
 });
 
-const engine = createRadiantFormEngine({
+const engine = createFormEngine({
 	elements: [...schemaFormRegistrations, suggested],
 	derivations: [yearsLeft, nickname, slowYears],
 });

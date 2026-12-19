@@ -4,7 +4,7 @@ import {
 	withServerRadiantElementSsrRuntime,
 } from '@ecopages/radiant/server/radiant-element-ssr';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import { hiddenContainerConfig, hiddenContainerDefaults } from '../support/hidden-container-form';
 
@@ -12,7 +12,7 @@ await import('@/components/form-instance.script');
 
 /** The form of containers that are hidden at first render, as a server renders it. */
 export function renderHiddenContainerSsrHtml(): string {
-	const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+	const engine = createFormEngine({ elements: schemaFormRegistrations });
 	const config = engine.validateForm(hiddenContainerConfig);
 	return withServerRadiantElementSsrRuntime(() =>
 		withRadiantServerCustomElementRenderBridge(() =>

@@ -3,7 +3,7 @@ import { expect, inject, onTestFinished, test } from 'vitest';
 import type { FormStateContainer } from '@schema-engine/forms/state-container';
 import { FormController } from '@/adapters/radiant/controller';
 import type { FormRendererElement } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import { containerOf } from '../components/mount-field';
 
@@ -201,7 +201,7 @@ async function mountServed(html: string, before: (app: HTMLElement) => void = ()
 	const app = document.createElement('div');
 	app.innerHTML = html;
 	before(app);
-	app.querySelector<FormRendererElement>('se-form-renderer')!.engine = createRadiantFormEngine({
+	app.querySelector<FormRendererElement>('se-form-renderer')!.engine = createFormEngine({
 		elements: schemaFormRegistrations,
 	});
 	document.body.append(app);

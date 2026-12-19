@@ -4,7 +4,7 @@ import type { FormInstanceElement } from '@/components/form-instance.script';
 import { FormController } from '@/adapters/radiant/controller';
 import { createRoot } from '@ecopages/jsx/client';
 import * as z from 'zod/mini';
-import { defineInput } from '@schema-engine/forms';
+import { defineInput, createFormEngine } from '@schema-engine/forms';
 import {
 	rendererConformance,
 	conformanceAction,
@@ -15,8 +15,8 @@ import {
 import { FormArrayElements } from '@/elements/inputs/form-array-elements';
 import { ArrayElementConfigSchema, type ArrayElementsProps } from '@/elements/inputs/form-array-elements.types';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
 import { schemaFormRegistrations } from '@/registrations';
+import { radiantRecipes } from '@/recipes';
 import '@/styles/appearance.css';
 import '@/styles/hosts.css';
 import { InputElementRegistration } from '@/elements/inputs/form-input.registration';
@@ -29,12 +29,13 @@ const CustomArrayRegistration = defineInput({
 	metadata: { name: 'Repeater', category: 'input' },
 	render: FormArrayElements as (props: Omit<ArrayElementsProps, '$type'>) => ReturnType<typeof FormArrayElements>,
 });
-const engine = createRadiantFormEngine({
+const engine = createFormEngine({
 	elements: [
 		...schemaFormRegistrations,
 		{ ...InputElementRegistration, appearanceAxes: conformanceInputAxes },
 		CustomArrayRegistration,
 	],
+	recipes: radiantRecipes,
 	actions: [conformanceAction],
 	layout: conformanceLayout,
 });

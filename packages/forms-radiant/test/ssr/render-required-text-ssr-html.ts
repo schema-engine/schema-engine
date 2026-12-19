@@ -2,7 +2,7 @@ import { renderToString } from '@ecopages/jsx/server';
 import { withRadiantServerCustomElementRenderBridge } from '@ecopages/radiant/server/radiant-element-ssr';
 import type { FormMessages } from '@/components';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import { requiredGroup } from './required-group';
 
@@ -10,7 +10,7 @@ await import('@/components/form-instance.script');
 
 /** A required group with a `requiredText` of its own as a server renders it in a form with `messages`. */
 export function renderRequiredTextSsrHtml(messages?: FormMessages): string {
-	const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+	const engine = createFormEngine({ elements: schemaFormRegistrations });
 	const config = engine.validateForm({ id: 'required-text', steps: [{ id: 'main', title: 'Main', elements: [] }] });
 	return withRadiantServerCustomElementRenderBridge(() =>
 		renderToString(FormRenderer({ config, engine, messages, children: requiredGroup('Pflicht') }), {

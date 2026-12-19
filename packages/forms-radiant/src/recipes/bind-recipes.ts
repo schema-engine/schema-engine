@@ -1,61 +1,14 @@
-import {
-	bareControlsSpec,
-	cardSpec,
-	cardWizardSpec,
-	heroBackgroundSpec,
-	heroWizardSpec,
-	sidebarWizardSpec,
-	splitScreenSpec,
-	splitScreenWizardSpec,
-	wizardSpec,
-} from '@schema-engine/forms/recipes/built-in';
-import {
-	StepHeaderBlock,
-	MinimalProgressBlock,
-	StepIndicatorsBlock,
-	WizardActionsBlock,
-	FormActionsBlock,
-} from '../components/blocks/index.js';
-import { CardShell, HeroShell, SidebarShell, SplitScreenShell, StackShell } from '../components/shells/index.js';
-import { defineRecipe } from './define-recipe.js';
+import { CardRecipe } from './card.js';
+import { SplitScreenRecipe } from './split-screen.js';
+import { HeroBackgroundRecipe } from './hero-background.js';
+import { BareControlsRecipe } from './bare-controls.js';
+import { WizardRecipe } from './wizard.js';
+import { SidebarWizardRecipe } from './sidebar-wizard.js';
+import { CardWizardRecipe } from './card-wizard.js';
+import { HeroWizardRecipe } from './hero-wizard.js';
+import { SplitScreenWizardRecipe } from './split-screen-wizard.js';
 
-export const CardRecipe = defineRecipe(cardSpec, {
-	shell: CardShell,
-	slots: { header: StepHeaderBlock, actions: FormActionsBlock },
-});
-export const SplitScreenRecipe = defineRecipe(splitScreenSpec, {
-	shell: SplitScreenShell,
-	slots: { actions: FormActionsBlock },
-});
-export const HeroBackgroundRecipe = defineRecipe(heroBackgroundSpec, {
-	shell: HeroShell,
-	slots: { header: StepHeaderBlock, actions: FormActionsBlock },
-});
-export const BareControlsRecipe = defineRecipe(bareControlsSpec, {
-	shell: StackShell,
-	slots: { actions: WizardActionsBlock },
-});
-export const WizardRecipe = defineRecipe(wizardSpec, {
-	shell: StackShell,
-	slots: { header: StepHeaderBlock, progress: StepIndicatorsBlock, actions: WizardActionsBlock },
-});
-export const SidebarWizardRecipe = defineRecipe(sidebarWizardSpec, {
-	shell: SidebarShell,
-	slots: { header: StepHeaderBlock, progress: StepIndicatorsBlock, actions: WizardActionsBlock },
-});
-export const CardWizardRecipe = defineRecipe(cardWizardSpec, {
-	shell: CardShell,
-	slots: { header: StepHeaderBlock, progress: MinimalProgressBlock, actions: WizardActionsBlock },
-});
-export const HeroWizardRecipe = defineRecipe(heroWizardSpec, {
-	shell: HeroShell,
-	slots: { header: StepHeaderBlock, progress: MinimalProgressBlock, actions: WizardActionsBlock },
-});
-export const SplitScreenWizardRecipe = defineRecipe(splitScreenWizardSpec, {
-	shell: SplitScreenShell,
-	slots: { header: StepHeaderBlock, progress: StepIndicatorsBlock, actions: WizardActionsBlock },
-});
-
+/** Every built-in recipe. Passing it to `createFormEngine` bundles all their shells and blocks; pass the ones a form names instead. */
 export const radiantRecipes = [
 	CardRecipe,
 	SplitScreenRecipe,

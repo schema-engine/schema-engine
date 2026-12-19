@@ -2,7 +2,7 @@ import { renderToString } from '@ecopages/jsx/server';
 import { withRadiantServerCustomElementRenderBridge } from '@ecopages/radiant/server/radiant-element-ssr';
 import { expect, test, vi } from 'vitest';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { lazySchemaFormRegistrations, loadLazyElements } from '@/registrations/lazy';
 
 /**
@@ -33,7 +33,7 @@ const comboboxConfig = {
 };
 
 function renderForm(): string {
-	const engine = createRadiantFormEngine({ elements: lazySchemaFormRegistrations });
+	const engine = createFormEngine({ elements: lazySchemaFormRegistrations });
 	const config = engine.validateForm(comboboxConfig);
 	return withRadiantServerCustomElementRenderBridge(() =>
 		renderToString(FormRenderer({ config, engine }), { mode: 'hydrate' }),

@@ -1,6 +1,5 @@
 import * as z from 'zod/mini';
-import { defineDerivation } from '@schema-engine/forms';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { defineDerivation, createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import { testAction, type TestActionContext } from '../adapters/test-actions';
 
@@ -15,7 +14,7 @@ const yearsLeft = defineDerivation({
 
 /** The engine of the fixture, which the server renders and the client binds, with `track` run on every change. */
 export const createEarlyChangesEngine = (track: (context: TestActionContext) => void = () => {}) =>
-	createRadiantFormEngine({
+	createFormEngine({
 		elements: schemaFormRegistrations,
 		derivations: [yearsLeft],
 		actions: [

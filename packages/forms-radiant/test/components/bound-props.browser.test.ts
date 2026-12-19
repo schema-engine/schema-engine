@@ -9,6 +9,7 @@ import {
 	defineInput,
 	defineStatic,
 	type DerivedResult,
+	createFormEngine,
 } from '@schema-engine/forms';
 import { FieldSetConfigSchema } from '@schema-engine/forms/default-elements';
 import { FieldGroup } from '@/elements/field-group';
@@ -18,7 +19,6 @@ import { SeBoundElement } from '@/components/internals/bound-element';
 import { BOUND_ELEMENT_TAG } from '@/components/internals/bound-props';
 import type { FormInstanceElement } from '@/components/form-instance.script';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
 import { schemaFormRegistrations } from '@/registrations';
 
 afterEach(() => document.body.replaceChildren());
@@ -135,7 +135,7 @@ const whisper = defineDerivation({
 	derive: ({ inputs }) => inputs.word.toLowerCase(),
 });
 
-const engine = createRadiantFormEngine({
+const engine = createFormEngine({
 	elements: [...schemaFormRegistrations, readout, hinted, rich, boundFieldSet],
 	layout: { grid: { breakpoints: { md: '60rem' } } },
 	derivations: [shout, echo, counted, whisper],

@@ -10,7 +10,8 @@ import {
 } from '@ecopages/radiant-ui/select';
 import { RuiSlider } from '@ecopages/radiant-ui/slider';
 import { SelectElementContract, SliderElementContract } from '@schema-engine/forms/default-elements';
-import { createRadiantFormEngine, schemaFormRegistrations } from '@schema-engine/forms-radiant';
+import { createFormEngine } from '@schema-engine/forms';
+import { schemaFormRegistrations } from '@schema-engine/forms-radiant';
 import { defineControlField } from '@schema-engine/forms-radiant/primitives';
 
 /** The `select` of the design system: its own markup around `rui-select`, holding the value each option declares. */
@@ -80,6 +81,6 @@ export const AcmeSliderRegistration = {
 	}),
 };
 
-export const engine = createRadiantFormEngine({
+export const engine = createFormEngine({
 	elements: [...schemaFormRegistrations, AcmeSelectRegistration, AcmeSliderRegistration],
 });

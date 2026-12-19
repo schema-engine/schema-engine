@@ -4,7 +4,7 @@ import {
 	withServerRadiantElementSsrRuntime,
 } from '@ecopages/radiant/server/radiant-element-ssr';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import { ssrSubgridForm, ssrSubgridLayout, type SsrSubgridVariant } from '../../../../test-utils/ssr-grid-fixtures';
 
@@ -15,7 +15,7 @@ import { ssrSubgridForm, ssrSubgridLayout, type SsrSubgridVariant } from '../../
  * Rendered in Node, since Radiant's server renderer needs `node:async_hooks`.
  */
 export function renderSsrSubgridHtml(variant: SsrSubgridVariant): string {
-	const engine = createRadiantFormEngine({ elements: schemaFormRegistrations, layout: ssrSubgridLayout(variant) });
+	const engine = createFormEngine({ elements: schemaFormRegistrations, layout: ssrSubgridLayout(variant) });
 	const config = engine.validateForm(ssrSubgridForm(variant, 'input', { inputType: 'text' }));
 	const body = withServerRadiantElementSsrRuntime(() =>
 		withRadiantServerCustomElementRenderBridge(() =>

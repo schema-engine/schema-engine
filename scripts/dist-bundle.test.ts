@@ -24,7 +24,11 @@ describe('budgetLabelProblems', () => {
 	});
 });
 
-const report = (reached: string[], lazyEntries: string[]) => ({ reached, lazyEntries });
+const report = (reached: string[], lazyEntries: string[], held: string[] = []) => ({
+	reached,
+	lazyEntries,
+	modules: Object.fromEntries(held.map((module) => [module, 1])),
+});
 
 describe('moduleProblems', () => {
 	const expectation = {
@@ -68,6 +72,14 @@ describe('moduleProblems', () => {
 			"prod: '/pkg/src/debugger.css' is reached, so a production build still holds it",
 		]);
 		expect(moduleProblems(production, report([], []))).toEqual([]);
+	});
+
+	test('names a module that must be shaken out and adds bytes, and accepts one that is read and dropped', () => {
+		const app = { label: 'app', modules: { shakenOut: ['/pkg/dist/shell.js'] } };
+		expect(moduleProblems(app, report(['/pkg/dist/shell.js'], []))).toEqual([]);
+		expect(moduleProblems(app, report(['/pkg/dist/shell.js'], [], ['/pkg/dist/shell.js']))).toEqual([
+			"app: '/pkg/dist/shell.js' adds bytes to the bundle, so it was not shaken out",
+		]);
 	});
 
 	test('has no expectation of a fixture that states none', () => {

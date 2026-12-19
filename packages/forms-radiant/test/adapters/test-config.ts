@@ -1,8 +1,7 @@
-import type { FormConfig } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
-import { createRadiantFormEngine } from '@/registries';
+import { createFormEngine, type FormConfig } from '@schema-engine/forms';
 
-const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+const engine = createFormEngine({ elements: schemaFormRegistrations });
 
 /**
  * The normalized config of an authored one, which the Radiant engine validates, for helpers that take a normalized

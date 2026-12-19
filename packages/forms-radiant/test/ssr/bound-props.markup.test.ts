@@ -3,7 +3,7 @@ import * as z from 'zod/mini';
 import { renderToString } from '@ecopages/jsx/server';
 import { jsx } from '@ecopages/jsx/jsx-runtime';
 import { withRadiantServerCustomElementRenderBridge } from '@ecopages/radiant/server/radiant-element-ssr';
-import { BaseFieldSchema, BaseStaticSchema, defineInput, defineStatic } from '@schema-engine/forms';
+import { BaseFieldSchema, BaseStaticSchema, defineInput, defineStatic, createFormEngine } from '@schema-engine/forms';
 import { FieldGroup } from '@/elements/field-group';
 import {
 	boundServerCases,
@@ -13,7 +13,6 @@ import {
 } from '../../../../test-utils/bound-props-server';
 import { FormInstance } from '@/components/form-instance';
 import { renderRegisteredElement } from '@/components/internals/render-registered-element';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
 import { schemaFormRegistrations } from '@/registrations';
 
 await import('@/components/form-instance.script');
@@ -85,7 +84,7 @@ const tagged = defineStatic({
 	render: ({ data }) => jsx('output', { 'data-case': 'tagged', children: JSON.stringify(data ?? null) }),
 });
 
-const engine = createRadiantFormEngine({
+const engine = createFormEngine({
 	elements: [...schemaFormRegistrations, readout, rich, hinted, tagged],
 	derivations: [boundServerShout, boundServerSlow],
 });
@@ -253,7 +252,7 @@ test('the server prints a bound element in an array row with the results the for
 });
 
 test('an engine with no derivations prints a bindable element as it is, with no host and no result', () => {
-	const bare = createRadiantFormEngine({ elements: [...schemaFormRegistrations, readout] });
+	const bare = createFormEngine({ elements: [...schemaFormRegistrations, readout] });
 	const config = bare.validateForm({
 		id: 'bound-bare',
 		steps: [{ id: 'main', title: 'Main', elements: [{ $type: 'readout', id: 'literal', text: 'as written' }] }],

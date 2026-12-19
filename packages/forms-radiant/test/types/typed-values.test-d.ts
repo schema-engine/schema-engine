@@ -1,11 +1,10 @@
 import { expectTypeOf } from 'vitest';
 import * as z from 'zod/mini';
-import type { FormValues } from '@schema-engine/forms';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine, type FormValues } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 
-const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+const engine = createFormEngine({ elements: schemaFormRegistrations });
 
 const profile = engine.defineForm({
 	id: 'profile',

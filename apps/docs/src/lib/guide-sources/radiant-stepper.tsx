@@ -1,12 +1,7 @@
 import { customElement, RadiantElement } from '@ecopages/radiant';
 import type { JsxRenderable } from '@ecopages/jsx';
-import type { FormValues } from '@schema-engine/forms';
-import {
-	createRadiantFormEngine,
-	FormController,
-	FormRenderer,
-	schemaFormRegistrations,
-} from '@schema-engine/forms-radiant';
+import { createFormEngine, type FormValues } from '@schema-engine/forms';
+import { FormController, FormRenderer, WizardRecipe, schemaFormRegistrations } from '@schema-engine/forms-radiant';
 import { checkout } from './checkout';
 
 /**
@@ -56,7 +51,7 @@ export class CheckoutStepper extends RadiantElement {
 	}
 }
 
-export const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+export const engine = createFormEngine({ elements: schemaFormRegistrations, recipes: [WizardRecipe] });
 
 /** The checkout with a stepper of its own beside the wizard's Previous and Next. */
 export function Checkout({ onSubmit }: { onSubmit: (values: FormValues) => void }) {

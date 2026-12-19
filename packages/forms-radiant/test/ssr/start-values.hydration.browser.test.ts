@@ -3,7 +3,7 @@ import { userEvent } from 'vitest/browser';
 import { expect, inject, onTestFinished, test } from 'vitest';
 import { FormController } from '@/adapters/radiant/controller';
 import type { FormRendererElement } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import { containerOf } from '../components/mount-field';
 
@@ -17,7 +17,7 @@ function mountServerMarkup(html = inject('ssrStartValuesHtml')) {
 	const app = document.createElement('div');
 	app.innerHTML = html;
 	const renderer = app.querySelector<FormRendererElement>('se-form-renderer')!;
-	renderer.engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+	renderer.engine = createFormEngine({ elements: schemaFormRegistrations });
 	const server = {
 		checkbox: app.querySelector<HTMLInputElement>('input[type="checkbox"][name="terms"]')!,
 		switch: app.querySelector<HTMLInputElement>('input[role="switch"][name="alerts"]')!,

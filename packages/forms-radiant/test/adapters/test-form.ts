@@ -1,12 +1,11 @@
 import { ContextProvider } from '@ecopages/radiant/context';
-import { createFormRuntime, type FormRuntime } from '@schema-engine/forms';
+import { createFormRuntime, type FormRuntime, createFormEngine } from '@schema-engine/forms';
 import type { FormIssueFormatter } from '@schema-engine/forms/state-container';
 import { FormController } from '@/adapters/radiant/controller';
 import { formInstanceContext } from '@/contexts/form-instance-context';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
 import { schemaFormRegistrations } from '@/registrations';
 
-const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+const engine = createFormEngine({ elements: schemaFormRegistrations });
 
 /**
  * Publishes `formInstanceContext` with a runtime on a plain element, standing in for `se-form-instance`.

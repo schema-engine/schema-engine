@@ -1,7 +1,7 @@
 import { renderToString } from '@ecopages/jsx/server';
 import { withRadiantServerCustomElementRenderBridge } from '@ecopages/radiant/server/radiant-element-ssr';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import { orphanSsrConfig, createOrphanEngine } from './orphan-engine';
 
@@ -31,7 +31,7 @@ export const choiceSsrConfig = {
 
 /** The choice fixture as a server renders it: through Radiant's render bridge, in hydrate mode. */
 export function renderChoiceSsrHtml(): string {
-	const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+	const engine = createFormEngine({ elements: schemaFormRegistrations });
 	const config = engine.validateForm(choiceSsrConfig);
 	return withRadiantServerCustomElementRenderBridge(() =>
 		renderToString(FormRenderer({ config, engine }), { mode: 'hydrate' }),
@@ -73,7 +73,7 @@ export const sliderSsrConfig = {
 
 /** The slider fixture as a server renders it, with the eager registrations. */
 export function renderSliderSsrHtml(): string {
-	const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+	const engine = createFormEngine({ elements: schemaFormRegistrations });
 	const config = engine.validateForm(sliderSsrConfig);
 	return withRadiantServerCustomElementRenderBridge(() =>
 		renderToString(FormRenderer({ config, engine }), { mode: 'hydrate' }),
@@ -106,7 +106,7 @@ export const choiceDescriptionSsrConfig = {
 
 /** The description fixture as a server renders it. */
 export function renderChoiceDescriptionSsrHtml(): string {
-	const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+	const engine = createFormEngine({ elements: schemaFormRegistrations });
 	const config = engine.validateForm(choiceDescriptionSsrConfig);
 	return withRadiantServerCustomElementRenderBridge(() =>
 		renderToString(FormRenderer({ config, engine }), { mode: 'hydrate' }),

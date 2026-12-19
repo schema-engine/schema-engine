@@ -34,7 +34,6 @@ describe('the renderer entry layout', () => {
 		const root = entryExportNames(packageDir, '.');
 		expect(root).toEqual(
 			[
-				'createRadiantFormEngine',
 				'FormRenderer',
 				'FormRendererElement',
 				'FormController',

@@ -162,14 +162,14 @@ What a control says about its own value reaches the container as a native fact, 
 
 ## Registering the widget
 
-Register the widget with `defineInput` (`forms.md`) and pass it to the engine. A Radiant engine is `createRadiantFormEngine`, which is `createFormEngine` with the Radiant recipes bound; the packaged widgets are `schemaFormRegistrations`, or the named registrations of `@schema-engine/forms-radiant/registrations`, each of which loads only its own widget (`forms-radiant.md`). Build your own registration with `defineInput`; to bind a default element contract, spread it and add `render`, as `defineInput({ ...InputElementContract, render: TextField })` does.
+Register the widget with `defineInput` (`forms.md`) and pass it to the engine. A Radiant engine is `createFormEngine`, with no recipe until you pass one; the packaged widgets are `schemaFormRegistrations`, or the named registrations of `@schema-engine/forms-radiant/registrations`, each of which loads only its own widget (`forms-radiant.md`). Build your own registration with `defineInput`; to bind a default element contract, spread it and add `render`, as `defineInput({ ...InputElementContract, render: TextField })` does.
 
 ```ts title="radiant/engine.ts"
-import { createRadiantFormEngine } from '@schema-engine/forms-radiant';
+import { createFormEngine } from '@schema-engine/forms';
 import { starsFieldRegistration } from './stars-field';
 import { textFieldRegistration } from './text-field';
 
-export const engine = createRadiantFormEngine({ elements: [textFieldRegistration, starsFieldRegistration] });
+export const engine = createFormEngine({ elements: [textFieldRegistration, starsFieldRegistration] });
 ```
 
 Replacing a packaged widget is the same registration under the same `$type`, listed after it: the last one wins.

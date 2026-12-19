@@ -3,7 +3,7 @@ import { expect, inject, onTestFinished, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { FormController } from '@/adapters/radiant/controller';
 import type { FormRendererElement } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import { containerOf } from '../components/mount-field';
 import { createOrphanEngine } from './orphan-engine';
@@ -15,7 +15,7 @@ function mountServerMarkup() {
 	const app = document.createElement('div');
 	app.innerHTML = inject('ssrChoiceHtml');
 	const renderer = app.querySelector<FormRendererElement>('se-form-renderer')!;
-	renderer.engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+	renderer.engine = createFormEngine({ elements: schemaFormRegistrations });
 	const server = {
 		selectRoot: app.querySelector('se-select .rui-select')!,
 		selectTrigger: app.querySelector('se-select [data-select-trigger]')!,

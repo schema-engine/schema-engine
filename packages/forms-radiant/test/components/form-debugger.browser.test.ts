@@ -1,16 +1,15 @@
 import { afterEach, expect, test } from 'vitest';
 import * as z from 'zod/mini';
-import { defineDerivation } from '@schema-engine/forms';
+import { defineDerivation, createFormEngine } from '@schema-engine/forms';
 import { createRoot } from '@ecopages/jsx/client';
 import { FormRenderer } from '@/components/internals/form-renderer';
 import { FormDebugger } from '@/debugger';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
 import { schemaFormRegistrations } from '@/registrations';
 import { CardRecipe, WizardRecipe } from '@/recipes';
 
 afterEach(() => document.body.replaceChildren());
 
-const engine = createRadiantFormEngine({
+const engine = createFormEngine({
 	elements: schemaFormRegistrations,
 	recipes: [CardRecipe, WizardRecipe],
 });
@@ -48,7 +47,7 @@ const shout = defineDerivation({
 	},
 });
 
-const derivedEngine = createRadiantFormEngine({
+const derivedEngine = createFormEngine({
 	elements: schemaFormRegistrations,
 	recipes: [CardRecipe, WizardRecipe],
 	derivations: [shout],
@@ -99,7 +98,7 @@ test('the debugger follows an asynchronous derivation from pending to ready, wit
 				calls.push({ text: inputs.text, resolve });
 			}),
 	});
-	const slowEngine = createRadiantFormEngine({
+	const slowEngine = createFormEngine({
 		elements: schemaFormRegistrations,
 		recipes: [CardRecipe, WizardRecipe],
 		derivations: [slow],

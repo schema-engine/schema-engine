@@ -4,10 +4,11 @@
  * it, and {@link assignEngine} last.
  */
 import '@ecopages/radiant/client/install-hydrator';
-import { FormController, type createRadiantFormEngine } from '@schema-engine/forms-radiant';
+import type { createFormEngine } from '@schema-engine/forms';
+import { FormController } from '@schema-engine/forms-radiant';
 
 /** Assigns `engine` to the form in `root`, and returns a reader of its state container. */
-export function assignEngine(root: ParentNode, engine: ReturnType<typeof createRadiantFormEngine>) {
+export function assignEngine(root: ParentNode, engine: ReturnType<typeof createFormEngine>) {
 	root.querySelector('se-form-renderer')!.engine = engine;
 	const form = new FormController(root.querySelector('rui-form')!);
 	return () => form.container;

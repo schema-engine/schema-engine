@@ -5,12 +5,12 @@ import { FormController } from '@/adapters/radiant/controller';
 import { containerOf } from './mount-field';
 import type { FormSubmitContext } from '@/adapters/types';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import { FORM_ROOT, type FormIssueFormatter } from '@schema-engine/forms/state-container';
 
 const engineText: FormIssueFormatter = (issue, { path }) => `engine:${path}:${issue.source}:${issue.type}`;
-const engine = createRadiantFormEngine({ elements: schemaFormRegistrations, formatIssue: engineText });
+const engine = createFormEngine({ elements: schemaFormRegistrations, formatIssue: engineText });
 const gate = { hold: false, pending: [] as Array<() => void>, status: 200 };
 
 beforeEach(() => {
@@ -455,7 +455,7 @@ test('onSubmit receives the values that passed, the server-errors setter and the
 
 describe('a native post and the CSRF field of the engine policy', () => {
 	let token: string | undefined = 'first';
-	const csrfEngine = createRadiantFormEngine({
+	const csrfEngine = createFormEngine({
 		elements: schemaFormRegistrations,
 		csrf: { token: () => token, header: 'x-csrf', field: '_csrf' },
 	});

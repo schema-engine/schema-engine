@@ -2,12 +2,12 @@ import { createRoot } from '@ecopages/jsx/client';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { FormController } from '@/adapters/radiant/controller';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import { addressControls, hiddenContainerConfig, hiddenContainerDefaults } from '../support/hidden-container-form';
 import { containerOf } from './mount-field';
 
-const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+const engine = createFormEngine({ elements: schemaFormRegistrations });
 
 const controlOf = (root: ParentNode, name: string) => root.querySelector<HTMLInputElement>(`input[name="${name}"]`);
 

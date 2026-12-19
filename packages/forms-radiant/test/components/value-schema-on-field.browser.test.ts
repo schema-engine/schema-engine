@@ -3,12 +3,12 @@ import { userEvent } from 'vitest/browser';
 import { createRoot } from '@ecopages/jsx/client';
 import type { FormIssueFormatter } from '@schema-engine/forms/state-container';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 
 afterEach(() => document.body.replaceChildren());
 
-const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+const engine = createFormEngine({ elements: schemaFormRegistrations });
 const MESSAGE = 'Vollständig ausfüllen: 00/00';
 
 /** A host's catalog entry for the value schema's issue, which carries no message of its own to win over it. */
