@@ -1,6 +1,12 @@
 import { describe, expectTypeOf, test } from 'vitest';
 import * as z from 'zod/mini';
-import { optionList, optionValue, SelectElementContract, type SelectOption } from '@/default-elements';
+import {
+	optionList,
+	optionValue,
+	SelectElementContract,
+	SelectOptionSchema,
+	type SelectOption,
+} from '@/default-elements';
 import { createFormEngine } from '@/engine/create-form-engine';
 import { BaseStaticSchema } from '@/schemas/base-field';
 import { defineInput, defineStatic, type StaticRegistration } from '@/types';
@@ -59,39 +65,58 @@ describe('a registration that lists no bindable key', () => {
 });
 
 describe('a key an element lists as bindable', () => {
-	test('is refused at compile time when the schema requires it', () => {
+	test('renders no derived result when the schema requires it, or does not declare it', () => {
 		defineStatic({
 			$type: 'required',
 			metadata: { name: 'Required', category: 'content' },
 			schema: z.extend(BaseStaticSchema, { $type: z.literal('required'), text: z.string() }),
-			// @ts-expect-error `text` is required
-			bindable: ['text'],
-			render: () => null,
+			bindable: ['text', 'colour'],
+			render: (props) => {
+				expectTypeOf(props).not.toHaveProperty('derived');
+				return null;
+			},
 		});
 		defineInput({
-			$type: 'required-input',
-			metadata: { name: 'Required input', category: 'input' },
+			$type: 'mixed',
+			metadata: { name: 'Mixed', category: 'input' },
 			schema: z.extend(BaseStaticSchema, {
-				$type: z.literal('required-input'),
+				$type: z.literal('mixed'),
 				name: z.string(),
 				text: z.string(),
+				hint: z.optional(z.string()),
 			}),
 			value: () => z.string(),
-			// @ts-expect-error `text` is required
-			bindable: ['text'],
-			render: () => null,
+			bindable: ['text', 'hint'],
+			render: (props) => {
+				expectTypeOf<keyof typeof props.derived>().toEqualTypeOf<'hint'>();
+				return null;
+			},
 		});
 	});
 
-	test('is refused when it is the key derived, which holds the held results', () => {
-		defineStatic({
-			$type: 'clash',
-			metadata: { name: 'Clash', category: 'content' },
-			schema: z.extend(BaseStaticSchema, { $type: z.literal('clash'), derived: z.optional(z.string()) }),
-			// @ts-expect-error `derived` is the key of the held results
-			bindable: ['derived'],
-			render: () => null,
+	test('accepts a contract spread with a schema that requires the key, or lacks it', () => {
+		const required = defineInput({
+			...SelectElementContract,
+			schema: z.extend(SelectElementContract.schema, { options: z.array(SelectOptionSchema) }),
+			render: (props) => {
+				expectTypeOf(props).not.toHaveProperty('derived');
+				return null;
+			},
 		});
+		const lacking = defineInput({
+			...SelectElementContract,
+			schema: z.omit(SelectElementContract.schema, { options: true }),
+			value: () => z.string(),
+			derivedRules: undefined,
+			render: (props) => {
+				expectTypeOf(props).not.toHaveProperty('derived');
+				return null;
+			},
+		});
+		const strict = createFormEngine({ elements: [required] });
+		// @ts-expect-error `options` is not bindable by this schema
+		strict.defineForm(form([{ $type: 'select', name: 'plan', options: { $from: 'x' } }]));
+		createFormEngine({ elements: [lacking] });
 	});
 
 	test('may be defaulted or optional', () => {

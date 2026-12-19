@@ -43,7 +43,7 @@ export type DefineElementRegistration<
 	appearanceAxes?: AppearanceAxisList;
 	/** The keys a document may bind to a derivation result: see {@link StaticRegistration.bindable}. */
 	bindable?: readonly TBindable[];
-	render: (props: TProps & BoundProps<TBindable>) => unknown;
+	render: (props: TProps & BoundProps<Extract<TBindable, BindableKey<TSchema>>>) => unknown;
 };
 
 /** The declarations of a container: where its children are, and how they make its value. It declares no `value`. */
@@ -142,7 +142,7 @@ type DefineElementArg<
 	TSchema extends StandardSchemaV1,
 	TProps,
 	TBindable extends string,
-> = WithNormalizedChildren<InferOutput<TSchema>> & BoundProps<TBindable> extends TProps
+> = WithNormalizedChildren<InferOutput<TSchema>> & BoundProps<Extract<TBindable, BindableKey<TSchema>>> extends TProps
 	? DefineElementRegistration<TType, TSchema, TProps, TBindable> &
 			(DeclaresChildren<InferOutput<TSchema>> extends true
 				? { readonly elementsWithoutChildPaths: TType }
@@ -167,7 +167,7 @@ type DefineInputArg<
 	TKind extends ContainerKind | undefined,
 	TChildPaths extends ElementChildPaths | undefined,
 	TBindable extends string,
-> = WithNormalizedChildren<InferOutput<TSchema>> & BoundProps<TBindable> extends TProps
+> = WithNormalizedChildren<InferOutput<TSchema>> & BoundProps<Extract<TBindable, BindableKey<TSchema>>> extends TProps
 	? DefineInputRegistration<TType, TSchema, TProps, TValue, TKind, TChildPaths, TBindable>
 	: never;
 
@@ -187,7 +187,8 @@ type DefineInputArg<
  * `bindable` lists the keys of the schema's output that a document may bind to a derivation result (see
  * {@link StaticRegistration.bindable}); `render` then also receives `derived`.
  *
- * The keys are checked when an engine is built (see {@link StaticRegistration.bindable}), so a registration written by hand is checked as well.
+ * A listed key the schema cannot take is not bindable: `render` gets no `derived` entry for it (see
+ * {@link StaticRegistration.bindable}).
  */
 export function defineInput<
 	const TType extends string,
@@ -196,7 +197,7 @@ export function defineInput<
 	TValue extends StandardSchemaV1 = never,
 	const TKind extends ContainerKind | undefined = undefined,
 	const TChildPaths extends ElementChildPaths | undefined = undefined,
-	const TBindable extends BindableKey<TSchema> = never,
+	const TBindable extends string = never,
 >(
 	registration: DefineInputArg<TType, TSchema, TProps, TValue, TKind, TChildPaths, TBindable> &
 		CheckedChildPaths<TType, TSchema, TChildPaths>,
@@ -220,13 +221,14 @@ export function defineInput<
  * `bindable` lists the keys of the schema's output that a document may bind to a derivation result (see
  * {@link StaticRegistration.bindable}); `render` then also receives `derived`.
  *
- * The keys are checked when an engine is built (see {@link StaticRegistration.bindable}), so a registration written by hand is checked as well.
+ * A listed key the schema cannot take is not bindable: `render` gets no `derived` entry for it (see
+ * {@link StaticRegistration.bindable}).
  */
 export function defineStatic<
 	const TType extends string,
 	TSchema extends StandardSchemaV1,
 	TProps = WithNormalizedChildren<InferOutput<TSchema>>,
-	const TBindable extends BindableKey<TSchema> = never,
+	const TBindable extends string = never,
 >(
 	registration: DefineElementArg<TType, TSchema, TProps, TBindable>,
 ): StaticRegistration<TType, TSchema, TProps, TBindable> {

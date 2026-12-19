@@ -6,6 +6,7 @@ import type { ComposeExport } from '../lib/export-schema.js';
 import { logger } from '../lib/logger.js';
 import type { JSONSchemaObject } from '../lib/standard-json-schema.js';
 import { zodObjectOf } from '../lib/zod-object-shape.js';
+import { schemaIssuePath } from '../lib/validate-form/schema-issues.js';
 import { ELEMENT_CHILDREN_KEY } from '../lib/element-children.js';
 import { ABSENT, pathText } from './evaluate.js';
 import { DerivedReferenceSchema, isDerivedReference, readReferencePath, type DerivedReference } from './reference.js';
@@ -22,11 +23,30 @@ export interface BoundRender {
 	readonly [prop: string]: unknown;
 }
 
+/** On the registration the engine keeps, the keys it lists as `bindable` that its schema cannot take. */
+const REFUSED = Symbol('refusedBindableKeys');
+
 /** The registration fields these functions read. */
 interface Bindable {
 	readonly $type: string;
 	readonly schema: StandardSchemaV1;
 	readonly bindable?: readonly string[];
+	readonly [REFUSED]?: readonly string[];
+}
+
+/**
+ * Why a schema cannot take `key` as a bound prop, which is what it makes of an absent value until the derivation has a
+ * result. `undefined` for a key it can take.
+ *
+ * @remarks
+ * Only an object Zod schema (or one piped from an object) says which keys it declares and which it requires, so any other
+ * schema takes every key.
+ */
+function unbindableReason(schema: unknown, key: string): 'missing' | 'required' | undefined {
+	const shape = zodObjectOf(schema)?._zod.def.shape;
+	if (!shape) return undefined;
+	if (!Object.hasOwn(shape, key)) return 'missing';
+	return shape[key]?._zod.optin ? undefined : 'required';
 }
 
 /** A registration's own functions that read the element: its `value` declaration and its derived rules. */
@@ -51,18 +71,25 @@ function withoutReferences<TElement extends object>(element: TElement, keys: rea
  * The registration an engine that registers derivations keeps for an element that lists `bindable` keys.
  *
  * @remarks
+ * A key the schema cannot take ({@link unbindableReason}) is left out of `bindable`, so no part of the engine or a
+ * renderer binds it; it is kept aside for {@link widenValidate}, which says why a document cannot bind it.
+ *
  * `value` and `derivedRules` are written for the props of their element, not for a reference to one, so they are called with the
  * element without the keys that hold a reference. They read such a key as `undefined`, even where the schema defaults it,
  * and their static types do not say so: a callback that declares the key `| undefined` in its parameter has the compiler
  * hold it to that. A bound key of an input feeds its derived rules never, and its `value` only where a runtime resolves
- * the key (the form state container does, through `DerivedStore.valueSchema`). A registration that has neither, or lists
- * no key, is kept as it is.
+ * the key (the form state container does, through `DerivedStore.valueSchema`). A registration that has neither, or binds
+ * no key, needs no such wrapping.
  */
 export function prepareElement<TRegistration extends object>(registration: TRegistration): TRegistration {
-	const { bindable, value, derivedRules } = registration as ReadsElement;
-	if (!bindable?.length || (!value && !derivedRules)) return registration;
+	const { bindable: listed, schema } = registration as unknown as Bindable;
+	const refused = listed?.filter((key) => unbindableReason(schema, key)) ?? [];
+	const bindable = refused.length ? listed?.filter((key) => !refused.includes(key)) : listed;
+	const kept = refused.length ? { ...registration, bindable, [REFUSED]: refused } : registration;
+	const { value, derivedRules } = kept as ReadsElement;
+	if (!bindable?.length || (!value && !derivedRules)) return kept;
 	return {
-		...registration,
+		...kept,
 		...(value && { value: (config: never) => value(withoutReferences(config, bindable)) }),
 		...(derivedRules && { derivedRules: (config: never) => derivedRules(withoutReferences(config, bindable)) }),
 	};
@@ -76,16 +103,28 @@ export function prepareElement<TRegistration extends object>(registration: TRegi
  * the schema's own default applies; the reference is put back in its place in the output, which is what the normalized
  * element carries. Any other key still goes through the schema untouched, so a reference at a key that is not bindable
  * fails the element's schema there. A literal that is itself shaped like a reference (`$from` as its only key) is read as one.
+ *
+ * A reference at a key the element lists but its schema cannot take is refused at that key with the reason, in place of
+ * what the schema would say there.
  */
-export function widenValidate(keys: readonly string[], validate: Validate): Validate {
+export function widenValidate(registration: Bindable, validate: Validate): Validate {
+	const { $type, schema, bindable = [], [REFUSED]: refused = [] } = registration;
+	if (bindable.length === 0 && refused.length === 0) return validate;
 	return (value, options) => {
 		if (typeof value !== 'object' || value === null) return validate(value, options);
 		const record = value as Record<string, unknown>;
-		const bound = keys.filter((key) => Object.hasOwn(record, key) && isDerivedReference(record[key]));
-		if (bound.length === 0) return validate(value, options);
-		const rest = Object.fromEntries(Object.entries(record).filter(([key]) => !bound.includes(key)));
-		const restore = (result: StandardSchemaV1.Result<unknown>): StandardSchemaV1.Result<unknown> =>
-			result.issues
+		const referenced = (key: string) => Object.hasOwn(record, key) && isDerivedReference(record[key]);
+		const bound = bindable.filter(referenced);
+		const issues = refused.filter(referenced).flatMap((key) => unbindableIssues($type, schema, key));
+		if (bound.length === 0 && issues.length === 0) return validate(value, options);
+		const left: readonly PropertyKey[] = [...bound, ...issues.map(({ params }) => params.key)];
+		const rest = Object.fromEntries(Object.entries(record).filter(([key]) => !left.includes(key)));
+		const restore = (result: StandardSchemaV1.Result<unknown>): StandardSchemaV1.Result<unknown> => {
+			if (issues.length) {
+				const others = result.issues?.filter((issue) => !left.includes(schemaIssuePath(issue.path)[0]!)) ?? [];
+				return { issues: [...issues, ...others] };
+			}
+			return result.issues
 				? result
 				: {
 						value: {
@@ -93,9 +132,25 @@ export function widenValidate(keys: readonly string[], validate: Validate): Vali
 							...Object.fromEntries(bound.map((key) => [key, record[key]])),
 						},
 					};
+		};
 		const result = validate(rest, options);
 		return result instanceof Promise ? result.then(restore) : restore(result);
 	};
+}
+
+/** The `forms/unbindable-key` issue of a document that binds `key`, and none for a key the schema can take. */
+function unbindableIssues($type: string, schema: unknown, key: string) {
+	const reason = unbindableReason(schema, key);
+	if (!reason) return [];
+	const why = reason === 'missing' ? `has no key \`${key}\`` : `requires \`${key}\``;
+	return [
+		{
+			path: [key],
+			message: `A form cannot bind '${key}' to a derivation: the schema of \`${$type}\` ${why}.`,
+			code: 'forms/unbindable-key' as const,
+			params: { type: $type, key, reason },
+		},
+	];
 }
 
 /**

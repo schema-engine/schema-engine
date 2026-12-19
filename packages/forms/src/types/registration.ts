@@ -11,7 +11,7 @@ import type {
 } from '@schema-engine/actions';
 import type { ValidationRegistrationConstraint } from '../schemas/validation/types.js';
 import type { DerivedRule } from '../schemas/validation/utils.js';
-import type { BoundProps } from './bound-props.js';
+import type { BindableKey, BoundProps } from './bound-props.js';
 import type { AppearanceAxisList, RecipeMetadata, SlotAppearanceAxes } from '@schema-engine/layout';
 
 /**
@@ -65,7 +65,7 @@ export type InputRegistration<
 	 * @remarks See {@link StaticRegistration.bindable}.
 	 */
 	bindable?: readonly TBindable[];
-	render: (props: TProps & BoundProps<TBindable>) => unknown;
+	render: (props: TProps & BoundProps<Extract<TBindable, BindableKey<TSchema>>>) => unknown;
 	validations?: readonly ValidationRegistrationConstraint[];
 	/**
 	 * The value this element's control writes, as a schema of its configured instance.
@@ -159,13 +159,15 @@ export type StaticRegistration<
 	 * @remarks
 	 * `schema` stays the resolved shape, which is what `render` receives, so any Standard Schema works. The engine widens the
 	 * authored shape at these keys, exports it as `anyOf` in the JSON Schema, and checks the resolved value against the
-	 * key's own schema for each element that binds it. A key must accept an absent value (optional or defaulted), since a
-	 * bound prop is what the schema makes of an absent value until the derivation has a result: building an engine
-	 * throws a `RegistryError` with code `invalid-bindable` for a key a Zod object schema lacks or requires, or `$type`,
-	 * `elements`, `appearance` and `derived`, for every registration, written with `defineStatic` and `defineInput` or by hand. `render` also receives `derived`, the held result of each bound key.
+	 * key's own schema for each element that binds it. A key is bindable only when it accepts an absent value (optional or
+	 * defaulted), since a bound prop is what the schema makes of an absent value until the derivation has a result. A key a
+	 * Zod object schema lacks or requires is not bindable, so a registration that changes the schema of a contract still
+	 * builds, and a document that binds the key is `forms/unbindable-key`. Building an engine throws a `RegistryError`
+	 * with code `invalid-bindable` for `$type`, `elements`, `appearance` and `derived`, which the engine owns. `render`
+	 * also receives `derived`, the held result of each bound key.
 	 */
 	bindable?: readonly TBindable[];
-	render: (props: TProps & BoundProps<TBindable>) => unknown;
+	render: (props: TProps & BoundProps<Extract<TBindable, BindableKey<TSchema>>>) => unknown;
 };
 
 /**

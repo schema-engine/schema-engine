@@ -110,6 +110,8 @@ export type ConstraintSourceKind = 'rows' | 'list' | 'text' | 'boolean' | 'scala
  *   is the derivation whose input reads it, and `key` is the bound key of an element when a bound prop reads it instead.
  * - `forms/bound-without-key`: an element binds a key to a derivation (`key`) and has no `id` (a `name` does not stand in for
  *   it, and an empty `id` is none), so a renderer could not find it again to render it with the result. `type` is the element's `$type`.
+ * - `forms/unbindable-key`: an element of `type` binds `key`, which its registration lists as `bindable` but its schema
+ *   cannot take: the schema has no such key (`reason: 'missing'`) or requires it (`'required'`).
  * - `forms/unread-derivation`: under `strict`, a derivation that no other derivation and no bound element reads; `getDerived`, an
  *   action and the debugger read a result too, so without `strict` it is a warning logged once. `derivation` is its id.
  * - `forms/derivation-row`: an input reads a field inside an array row, which has no single value to read.
@@ -176,6 +178,7 @@ export interface FormConfigIssueParams {
 		{ derivation: string; from: string; path: string } | { key: string; from: string; path: string };
 	'forms/unread-derivation': { derivation: string };
 	'forms/bound-without-key': { type: string; key: string };
+	'forms/unbindable-key': { type: string; key: string; reason: 'missing' | 'required' };
 	'forms/derivation-row': { derivation: string; input: string; field: string };
 	'forms/derivation-empty-source': { derivation: string; input: string; field: string };
 	'forms/schema-failed': Record<string, never>;

@@ -20,9 +20,10 @@ derivations) and holds the answer. See the [guide](https://schema-engine.com/doc
 - `derived-store.ts` holds the results of one form (see below).
 - `bound-props.ts` binds an element's props to results: the widening of the element's schema (a reference or a literal
   at a bindable key, `anyOf` in the JSON Schema, for a Zod schema and for a Standard JSON Schema provider), and the
-  resolution of a bound key per destination (`pathMissing`, `outputMismatch`), memoized per config and reader. The
-  `bindable` declaration check, `lib/assert-bindable.ts`, is not here: it runs whether or not derivations are
-  registered. `bound-readers.ts` lists the concrete paths the bound elements of a form take part at (rows expanded over
+  resolution of a bound key per destination (`pathMissing`, `outputMismatch`), memoized per config and reader. It
+  also leaves out of an element's `bindable` a key its schema cannot take (missing or required), and words the refusal of
+  a document that binds one. The check of the keys the engine owns, `lib/assert-bindable.ts`, is not here: it runs
+  whether or not derivations are registered. `bound-readers.ts` lists the concrete paths the bound elements of a form take part at (rows expanded over
   the live values), which the store uses to abort a request nothing that takes part reads any more. `lib/bound-props.ts` is
   `resolveBoundProps`, which both renderers call. Like the rest, this code is reached only through a registered
   derivation, so an engine with none holds none of it.

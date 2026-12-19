@@ -22,14 +22,16 @@ describe('what a render of a bindable element receives', () => {
 		expectTypeOf<Parameters<typeof plain.render>[0]>().not.toHaveProperty('derived');
 	});
 
-	test('a key the schema lacks is a type error', () => {
+	test('a key the schema lacks gets render no derived results', () => {
 		defineStatic({
 			$type: 'plain',
 			metadata: { name: 'Plain', category: 'content' },
 			schema: z.extend(BaseStaticSchema, { $type: z.literal('plain') }),
-			// @ts-expect-error `colour` is no key of the schema
 			bindable: ['colour'],
-			render: () => null,
+			render: (props) => {
+				expectTypeOf(props).not.toHaveProperty('derived');
+				return null;
+			},
 		});
 	});
 });
