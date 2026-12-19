@@ -35,6 +35,7 @@ import { formInstanceContext, type FormInstanceContextValue } from '../contexts/
 import { resolveFormEngine } from '../contexts/resolve-form-engine.js';
 import { formEngineContext } from './provider.js';
 import { FormStore, type RuiFormElement, type RuiFormSubmitContext } from '@ecopages/radiant-ui/form';
+import { focusStep } from '../lib/focus-step.js';
 import { formHooks } from '../lib/form-hooks.js';
 import { createFormMeta, initialSteps, type FormMeta } from '../lib/instance-view.js';
 import { logger } from '../lib/logger.js';
@@ -335,6 +336,7 @@ export class FormInstanceElement extends RadiantElement {
 			previous: last && last.defaultValues === defaultValues ? last.runtime : undefined,
 			host: {
 				focus: (paths) => ruiForm.focusField(paths),
+				focusStep: (id) => focusStep(this, id),
 				sync: () => {
 					formHooks.sync?.(this);
 					ruiForm.sync();

@@ -165,7 +165,7 @@ export async function submitContact(name: string, email: string) {
 
 ## Runtime (for renderer authors)
 
-An app does not create a runtime: a renderer creates one for each form it draws, and an app reaches it with a hook or a controller (`useFormRuntime`, `FormController`). `createFormRuntime({ engine, config, host, onSubmit, ... })` wraps a container with the submission, the wizard and the actions. `host.focus(paths)` is the only required host member; a renderer adds `sync` and `submitNatively` when it needs them.
+An app does not create a runtime: a renderer creates one for each form it draws, and an app reaches it with a hook or a controller (`useFormRuntime`, `FormController`). `createFormRuntime({ engine, config, host, onSubmit, ... })` wraps a container with the submission, the wizard and the actions. `host.focus(paths)` is the only required host member; a renderer adds `sync`, `submitNatively` and `focusStep(id)` (focus the step the user arrived on after a `moved` Next, Previous or jump) when it needs them.
 
 ```ts title="forms/runtime.ts"
 import { createFormRuntime, type FormValues } from '@schema-engine/forms';

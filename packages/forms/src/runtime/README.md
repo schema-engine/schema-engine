@@ -89,6 +89,10 @@ There is no `runtime.reset()` and no `dispose()`: `container.reset()` is the onl
 - `focus(paths)`: focuses the first control with an error among `paths` (the paths of the step's fields that
   have an error); the host picks the first in its document. React gives the field registry's `focusFirst`;
   Radiant the first invalid `se-field` / `rui-field` in document order.
+- `focusStep(id)` (optional): focuses the step the user arrived on, called after `next`, `back`, `goTo` or a submit
+  that acts as `next` ended `moved`, so a keyboard or screen reader user keeps their place. It is not called for a
+  step left because it became skipped, nor when errors take focus. Both renderers wait for the step to be shown, then
+  focus its container.
 - `sync()`: writes the controls' values into the container and reports their native validity, as a submit
   does. The runtime calls it before it validates for `next`, `goTo` and `submit`, and before an action's
   `form.validate()` or `form.checkValidity()`. React has none: its controls write as the user types.
