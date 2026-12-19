@@ -70,9 +70,9 @@ const BUDGETS: ReadonlyMap<string, Budget> = new Map([
 	[
 		'radiant app: lazySchemaFormRegistrations',
 		{
-			minified: 668_500,
-			gzip: 212_100,
-			brotli: 182_200,
+			minified: 661_600,
+			gzip: 211_400,
+			brotli: 181_500,
 			totalMinified: 759_400,
 			totalGzip: 234_700,
 			totalBrotli: 202_100,

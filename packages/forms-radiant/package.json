@@ -39,7 +39,6 @@
 		"./dist/elements/form-field.js",
 		"./dist/elements/inputs/form-array-elements.js",
 		"./dist/elements/inputs/form-checkbox-group.js",
-		"./dist/elements/inputs/form-checkbox.js",
 		"./dist/elements/inputs/form-combobox.js",
 		"./dist/elements/inputs/form-drop-zone.js",
 		"./dist/elements/inputs/form-input-otp.js",
