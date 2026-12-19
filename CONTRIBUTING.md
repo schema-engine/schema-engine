@@ -117,6 +117,17 @@ The stories double as browser tests: `pnpm turbo test:all --filter=@schema-engin
 - **Every TypeScript fence of a page is type-checked** by `apps/docs/test/docs-snippets.test.ts`. A fence with `title="name.ts"` is a file that later fences of its page can import, and a fragment that cannot compile goes in its allow-list with the reason.
 - **The skill and the `llms` exports are generated** from the packages and the pages, so they are never edited in the docs app: the skill is gathered into `apps/docs/src/skills/schema-engine`, which the site serves at `/skill/` and under `/.well-known/agent-skills/`.
 
+## The registry install check
+
+The type check and browser tests of `registry/` run over stand-in components (`registry/ui-stubs`), so they cannot see what an app gets. [`registry-install.yml`](./.github/workflows/registry-install.yml) does: for each base (Base UI, Radix, React Aria) it creates a fresh shadcn app, adds the aggregate and the recipes, type-checks the app, and runs a Vitest browser test that fills and submits every input `$type` ([`scripts/registry-install/app-smoke.tsx`](./scripts/registry-install/app-smoke.tsx)). It runs on a pull request that touches `registry/**`, the packages it consumes or the workflow, installing the checkout (the registry built from your working tree, the workspace packages packed), and every Monday against the real address and the packages on npm, which is what a user installs. Run one base yourself:
+
+```sh
+pnpm check:registry-install -- --base radix
+pnpm check:registry-install -- --base radix --source published
+```
+
+It needs network and takes a few minutes. The shadcn CLI is pinned in `SHADCN_VERSION` of [`scripts/registry-install.ts`](./scripts/registry-install.ts); to move it, change the constant and run the check for each base. A new input in the catalog needs a case in the smoke test, or `pnpm --filter @schema-engine/scripts test:all` fails. A base that is known to fail is marked `known-failure` in the matrix of the workflow with the issue that removes the mark.
+
 ## Browser tests
 
 - In `forms-react` and `forms-radiant`, each browser project runs at most two test files at a time, and a package's projects run one after another (`unit`, then `browser`, then `storybook`), set by `browserProjectLimits` in [`scripts/vitest-browser-limits.ts`](./scripts/vitest-browser-limits.ts). `forms-react`'s `test:all` includes its storybook project; `forms-radiant`'s does not (`pnpm turbo test:storybook --filter=@schema-engine/forms-radiant` runs it). `docs` runs its files one at a time (`fileParallelism: false`) and starts after both packages finish. Turbo runs `forms-react` and `forms-radiant` in parallel, so up to four browser files can run together. A project that ran a file per core made tests time out whenever the machine was busy.

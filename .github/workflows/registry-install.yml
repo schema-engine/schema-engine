@@ -1,0 +1,100 @@
+name: Registry install
+
+# Installs the shadcn registry into a fresh shadcn app of each base, type-checks the app, and fills and submits every input
+# in a browser (scripts/check-registry-install.ts; locally `pnpm check:registry-install -- --base radix`).
+#
+# - A pull request that touches the registry or the packages it consumes installs the checkout: the registry is built from
+#   the working tree and the workspace packages are packed.
+# - The weekly run installs what a user installs: the real address (the registry on `main`) and the packages on npm.
+#   shadcn changes without this repository, so this run is what notices it. It is red until the next release brings the
+#   registry fixes of `next` to `main`.
+# - The shadcn CLI is pinned in SHADCN_VERSION of scripts/registry-install.ts. To bump it, change that constant and run
+#   the check for each base.
+on:
+    pull_request:
+        paths:
+            - 'registry/**'
+            - 'registry.json'
+            - 'packages/actions/**'
+            - 'packages/forms/**'
+            - 'packages/forms-react/**'
+            - 'packages/layout/**'
+            - 'packages/registry/**'
+            - 'scripts/check-registry-install.ts'
+            - 'scripts/registry-install.ts'
+            - 'scripts/registry-install/**'
+            - '.github/workflows/registry-install.yml'
+    schedule:
+        - cron: '23 5 * * 1'
+    workflow_dispatch:
+        inputs:
+            source:
+                description: 'Where the registry and the packages come from'
+                type: choice
+                options: [checkout, published]
+                default: checkout
+
+concurrency:
+    group: registry-install-${{ github.ref }}
+    cancel-in-progress: true
+
+permissions:
+    contents: read
+
+jobs:
+    install:
+        name: Install (${{ matrix.base }})
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        # A base that fails today does not fail the workflow, and its row says why. The job still runs and its summary
+        # still says [fail]: the mark only keeps a known failure from hiding the others.
+        continue-on-error: ${{ matrix.known-failure }}
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - base: base
+                      known-failure: false
+                    - base: radix
+                      known-failure: false
+                    # React Aria does not build against shadcn's React Aria components (issue 747). Set this to false in
+                    # the pull request that closes that issue.
+                    - base: aria
+                      known-failure: true
+        steps:
+            - uses: actions/checkout@v5
+
+            - uses: pnpm/action-setup@v6
+
+            - uses: actions/setup-node@v5
+              with:
+                  node-version: '24'
+
+            - name: Install
+              run: pnpm install --frozen-lockfile
+
+            - name: Read the pinned shadcn version
+              id: shadcn
+              run: echo "version=$(node scripts/check-registry-install.ts --print-shadcn-version)" >> "$GITHUB_OUTPUT"
+
+            - name: Find the pnpm store
+              id: store
+              run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+            # The app installs shadcn's dependencies, which the repository's lockfile does not hold. The key holds the shadcn
+            # version, so a bump starts a fresh store.
+            - name: Cache the pnpm store
+              uses: actions/cache@v4
+              with:
+                  path: ${{ steps.store.outputs.path }}
+                  key: registry-install-store-${{ runner.os }}-${{ steps.shadcn.outputs.version }}-${{ hashFiles('pnpm-lock.yaml') }}
+                  restore-keys: registry-install-store-${{ runner.os }}-${{ steps.shadcn.outputs.version }}-
+
+            - name: Cache the browsers
+              uses: actions/cache@v4
+              with:
+                  path: ~/.cache/ms-playwright
+                  key: registry-install-browsers-${{ runner.os }}-${{ hashFiles('pnpm-workspace.yaml') }}
+
+            - name: Install the registry into a shadcn app
+              run: pnpm check:registry-install -- --base ${{ matrix.base }} --source ${{ github.event_name == 'schedule' && 'published' || inputs.source || 'checkout' }} --dir "$RUNNER_TEMP/registry-install"
