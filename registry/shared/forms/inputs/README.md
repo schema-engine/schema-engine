@@ -39,7 +39,7 @@ What opens a popup is named from the app's own text. The Base UI and Radix combo
 
 ## Several choices in a list
 
-A multiple `select` and a multiple `combobox` say which options are chosen. The multiple select is a multiselectable listbox whose chosen options are `aria-selected`, and it stays open over picks: Base UI's and React Aria's selects do it themselves, and the Radix `multiple-select` primitive does it over Radix's single-choice select. In the Radix combobox the list is `aria-multiselectable` and a chosen option is `aria-checked`: cmdk keeps `aria-selected` for the highlighted option and reads it back to move and pick by keyboard, so it cannot mean chosen there. Base UI's select does not name its list, and `ui/select` passes it no props, so that list is named in the Radix and React Aria ports only.
+A multiple `select` and a multiple `combobox` say which options are chosen. The multiple select is a multiselectable listbox whose chosen options are `aria-selected`, and it stays open over picks: Base UI's and React Aria's selects do it themselves, and the Radix `multiple-select` primitive does it over Radix's single-choice select. In the Radix combobox a chosen option is `aria-checked`: cmdk keeps `aria-selected` for the highlighted option and reads it back to move and pick by keyboard, so it cannot mean chosen there, and the list is not `aria-multiselectable`, which would have the highlighted option announced as chosen and the chosen ones as not. Base UI's select does not name its list, and `ui/select` passes it no props, so that list is named in the Radix and React Aria ports only.
 
 ## Read-only fields
 

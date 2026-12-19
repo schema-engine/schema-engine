@@ -203,8 +203,6 @@ function ComboboxContent({
 	labelId,
 	...props
 }: React.ComponentProps<'div'> & PopupLabelProps & { anchor?: React.RefObject<HTMLDivElement | null> }) {
-	const { multiple } = useComboboxContext();
-
 	return (
 		<PopoverContent
 			aria-labelledby={labelId}
@@ -214,11 +212,7 @@ function ComboboxContent({
 		>
 			<Command shouldFilter>
 				<CommandInput placeholder="Search..." />
-				<CommandList
-					aria-labelledby={labelId}
-					label={labelId ? '' : undefined}
-					aria-multiselectable={multiple || undefined}
-				>
+				<CommandList aria-labelledby={labelId} label={labelId ? '' : undefined}>
 					{children}
 				</CommandList>
 			</Command>
@@ -255,7 +249,7 @@ function ComboboxList<T = unknown>({
 /**
  * The option of the item `value`, which selects it and marks it selected.
  *
- * @remarks Its props, such as `aria-labelledby` and `aria-describedby`, go on the element with the `option` role. The search matches the item's label, whatever else the option shows. A locked combobox's option selects nothing: it stays mounted while the popup that locking closed leaves the screen. cmdk's `aria-selected` marks the highlighted option and cmdk reads it back to move and pick by keyboard, so it cannot mean chosen: in a multiple combobox `aria-checked` does.
+ * @remarks Its props, such as `aria-labelledby` and `aria-describedby`, go on the element with the `option` role. The search matches the item's label, whatever else the option shows. A locked combobox's option selects nothing: it stays mounted while the popup that locking closed leaves the screen. cmdk's `aria-selected` marks the highlighted option and cmdk reads it back to move and pick by keyboard, so it cannot mean chosen: in a multiple combobox `aria-checked` does, and the list is not `aria-multiselectable`, which would have the highlighted option announced as chosen and the chosen ones as not.
  */
 function ComboboxItem({
 	className,

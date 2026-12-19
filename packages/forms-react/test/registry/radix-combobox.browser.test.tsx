@@ -77,7 +77,7 @@ describe('the Radix combobox', () => {
 
 		await userEvent.click(screen.getByRole('button', { name: 'Flavour' }));
 
-		expect(await screen.findByRole('listbox')).toHaveAttribute('aria-multiselectable', 'true');
+		expect(await screen.findByRole('listbox')).not.toHaveAttribute('aria-multiselectable');
 		const one = await screen.findByRole('option', { name: 'One star' });
 		expect(one).toHaveAttribute('aria-checked', 'false');
 		expect(screen.getByRole('option', { name: 'Two stars' })).toHaveAttribute('aria-checked', 'true');
@@ -93,7 +93,6 @@ describe('the Radix combobox', () => {
 		await userEvent.click(screen.getByRole('combobox'));
 
 		expect(await screen.findByRole('option', { name: 'Two stars' })).not.toHaveAttribute('aria-checked');
-		expect(screen.getByRole('listbox')).not.toHaveAttribute('aria-multiselectable');
 	});
 
 	test('names the button of the multiple combobox by the field label, and adds no second combobox', () => {
