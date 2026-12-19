@@ -35,7 +35,7 @@ import { ELEMENT_CHILDREN_KEY, getElementChildren, withElementChildren } from '.
 import { constraintSourceIssues } from './validate-form/constraint-checks.js';
 import { parseOwnerActions } from './validate-form/parse-owner-actions.js';
 import { indexSourceFields } from './validate-form/source-fields.js';
-import { unregisteredDerivations } from './validate-form/unregistered-derivations.js';
+import { unregisteredBoundDefaults, unregisteredDerivations } from './validate-form/unregistered-derivations.js';
 import { supportOf } from '../derivations/support.js';
 import { parseView } from './validate-form/parse-view.js';
 import { elementIdIssues, stepStructureIssues } from './validate-form/step-checks.js';
@@ -190,7 +190,7 @@ export function safeValidateFormConfig(
 				options,
 			)
 		: undefined;
-	issues.push(...(derivationChecks?.issues ?? []));
+	issues.push(...(derivationChecks?.issues ?? unregisteredBoundDefaults(source, options)));
 	issues.push(
 		...payloadIssues(
 			envelope.payload,
