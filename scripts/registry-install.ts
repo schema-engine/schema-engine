@@ -1,16 +1,25 @@
-import { join } from 'node:path';
+import { isAbsolute, join, relative, sep } from 'node:path';
 
 /**
  * The version of the shadcn CLI every run of the registry install check uses, for the app it creates and for the
  * registry it builds.
  *
  * @remarks
- * It is pinned so that a run changes only when a pull request does. shadcn changes without this repository, so the
- * scheduled run moves it on purpose: bump it here (the workflow reads it from the script), run
- * `pnpm check:registry-install -- --base <base>` for each base, and record in the pull request what the new CLI
- * broke. The cache keys of the workflow include it.
+ * It pins the CLI, not what the CLI fetches: the app's base components (`button`, `popover`, `calendar`) come live from
+ * shadcn's registry, so a run can turn red with no change here, and that means shadcn changed. To move the CLI, bump it
+ * here (the workflow reads it from the script), run `pnpm check:registry-install -- --base <base>` for each base, and
+ * record in the pull request what the new CLI broke. The cache keys of the workflow include it.
  */
 export const SHADCN_VERSION = '4.24.1';
+
+/**
+ * The version of Playwright the smoke test installs, so a browser the cache holds stays the one the run asks for.
+ *
+ * @remarks
+ * `@vitest/browser-playwright` only peers `playwright`, so left alone the app takes the newest. Bump it with the Vitest
+ * versions of the workspace; the browser cache of the workflow is keyed on it.
+ */
+export const PLAYWRIGHT_VERSION = '1.66.1';
 
 /** The shadcn preset the app is created with; any preset works, this one only has to exist in {@link SHADCN_VERSION}. */
 export const SHADCN_PRESET = 'nova';
@@ -156,7 +165,7 @@ export interface Result {
 	base: Base;
 	source: Source;
 	typeErrors: number;
-	smokeFailed: number | 'did not run';
+	smokeFailed: number | 'did not run' | 'unhandled errors';
 	smokePassed: number;
 }
 
@@ -170,7 +179,9 @@ export function summarize(result: Result): string {
 	const smoke =
 		result.smokeFailed === 'did not run'
 			? 'smoke did not run (the test file failed to load)'
-			: `smoke ${result.smokePassed} passed, ${result.smokeFailed} failed`;
+			: result.smokeFailed === 'unhandled errors'
+				? `smoke ${result.smokePassed} passed, but Vitest reported errors outside the cases`
+				: `smoke ${result.smokePassed} passed, ${result.smokeFailed} failed`;
 	return `${passed(result) ? '[pass]' : '[fail]'} ${result.base.id} (${result.source}): ${result.typeErrors} type errors, ${smoke}`;
 }
 
@@ -204,4 +215,50 @@ export function inputTypes(catalog: { items: { name: string; registryDependencie
 /** The distinct `$type` literals a source text spells, in order of first appearance. */
 export function typesInSource(source: string): string[] {
 	return [...new Set([...source.matchAll(/\$type: '([a-z-]+)'/gu)].map((match) => match[1]!))];
+}
+
+/**
+ * What a Vitest run says about the smoke test, from its exit status and its output.
+ *
+ * @remarks
+ * The counts alone are not enough: a control that throws in an event handler or leaves a rejected promise makes Vitest
+ * report unhandled errors and exit 1 while every case passes, so a non-zero status with no failed case is a failure of
+ * its own.
+ */
+export function smokeOutcome(status: number, output: string): Pick<Result, 'smokeFailed' | 'smokePassed'> {
+	const counts = readVitestCounts(output);
+	if (!counts) return { smokeFailed: 'did not run', smokePassed: 0 };
+	if (status !== 0 && counts.failed === 0) return { smokeFailed: 'unhandled errors', smokePassed: counts.passed };
+	return { smokeFailed: counts.failed, smokePassed: counts.passed };
+}
+
+/**
+ * Why a folder cannot hold a run, or undefined when it can.
+ *
+ * @remarks
+ * A run deletes what it wrote under the folder, including `<folder>/registry`, so the folder must not be the checkout,
+ * inside it, or one of its parents. Both paths are expected resolved (`realpathSync`), so a link cannot hide it.
+ */
+export function dirProblem(dir: string, repoRoot: string): string | undefined {
+	if (isInside(dir, repoRoot)) {
+		return `--dir ${dir} is the repository or inside it; a run deletes under it. Use a folder outside the checkout.`;
+	}
+	if (isInside(repoRoot, dir)) {
+		return `--dir ${dir} holds the repository; a run deletes under it. Use a folder outside the checkout.`;
+	}
+	return undefined;
+}
+
+/** True when `child` is `parent` or below it. */
+function isInside(child: string, parent: string): boolean {
+	const path = relative(parent, child);
+	return path === '' || (path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path));
+}
+
+/** The path of the tarball `pnpm pack --json` wrote, read from its standard output alone. */
+export function packedFile(stdout: string): string {
+	const start = stdout.indexOf('{');
+	const filename = start === -1 ? undefined : (JSON.parse(stdout.slice(start)) as { filename?: unknown }).filename;
+	if (typeof filename !== 'string') throw new Error(`pnpm pack --json printed no filename: ${stdout}`);
+	return filename;
 }

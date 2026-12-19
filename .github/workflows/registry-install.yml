@@ -6,10 +6,13 @@ name: Registry install
 # - A pull request that touches the registry or the packages it consumes installs the checkout: the registry is built from
 #   the working tree and the workspace packages are packed.
 # - The weekly run installs what a user installs: the real address (the registry on `main`) and the packages on npm.
-#   shadcn changes without this repository, so this run is what notices it. It is red until the next release brings the
-#   registry fixes of `next` to `main`.
-# - The shadcn CLI is pinned in SHADCN_VERSION of scripts/registry-install.ts. To bump it, change that constant and run
-#   the check for each base.
+#   shadcn changes without this repository, so this run is what notices it. GitHub starts a schedule, and lists
+#   `workflow_dispatch`, only from the default branch (`main`), so both begin when this file reaches `main` with the next
+#   release; until then the job runs on registry pull requests only. The first weekly run is red for Radix until a release
+#   brings the registry fixes of `next` to `main`. A red scheduled run notifies only whoever last edited the cron line.
+# - The shadcn CLI and Playwright are pinned in scripts/registry-install.ts. To bump one, change its constant there and run
+#   the check for each base. The base components of the app come live from shadcn, so a red run with no change here means
+#   shadcn changed.
 on:
     pull_request:
         paths:
@@ -23,7 +26,17 @@ on:
             - 'scripts/check-registry-install.ts'
             - 'scripts/registry-install.ts'
             - 'scripts/registry-install/**'
+            - 'scripts/esbuild-lib.ts'
+            - 'package.json'
+            - 'pnpm-workspace.yaml'
+            - 'pnpm-lock.yaml'
+            - 'tsconfig.json'
+            - 'turbo.json'
             - '.github/workflows/registry-install.yml'
+            - '!**/*.md'
+            - '!packages/**/test/**'
+            - '!packages/**/*.test.*'
+            - '!packages/**/*.stories.*'
     schedule:
         - cron: '23 5 * * 1'
     workflow_dispatch:
@@ -46,9 +59,8 @@ jobs:
         name: Install (${{ matrix.base }})
         runs-on: ubuntu-latest
         timeout-minutes: 30
-        # A base that fails today does not fail the workflow, and its row says why. The job still runs and its summary
-        # still says [fail]: the mark only keeps a known failure from hiding the others.
-        continue-on-error: ${{ matrix.known-failure }}
+        env:
+            SOURCE: ${{ github.event_name == 'schedule' && 'published' || inputs.source || 'checkout' }}
         strategy:
             fail-fast: false
             matrix:
@@ -58,7 +70,8 @@ jobs:
                     - base: radix
                       known-failure: false
                     # React Aria does not build against shadcn's React Aria components (issue 747). Set this to false in
-                    # the pull request that closes that issue.
+                    # the pull request that closes that issue; until then the "Expected failure" step turns the job red the
+                    # day the base passes.
                     - base: aria
                       known-failure: true
         steps:
@@ -70,31 +83,40 @@ jobs:
               with:
                   node-version: '24'
 
-            - name: Install
-              run: pnpm install --frozen-lockfile
-
-            - name: Read the pinned shadcn version
-              id: shadcn
-              run: echo "version=$(node scripts/check-registry-install.ts --print-shadcn-version)" >> "$GITHUB_OUTPUT"
-
-            - name: Find the pnpm store
-              id: store
-              run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+            - name: Read the pinned versions
+              id: pins
+              run: |
+                  echo "shadcn=$(node scripts/check-registry-install.ts --print-version shadcn)" >> "$GITHUB_OUTPUT"
+                  echo "playwright=$(node scripts/check-registry-install.ts --print-version playwright)" >> "$GITHUB_OUTPUT"
+                  echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
 
             # The app installs shadcn's dependencies, which the repository's lockfile does not hold. The key holds the shadcn
             # version, so a bump starts a fresh store.
             - name: Cache the pnpm store
               uses: actions/cache@v4
               with:
-                  path: ${{ steps.store.outputs.path }}
-                  key: registry-install-store-${{ runner.os }}-${{ steps.shadcn.outputs.version }}-${{ hashFiles('pnpm-lock.yaml') }}
-                  restore-keys: registry-install-store-${{ runner.os }}-${{ steps.shadcn.outputs.version }}-
+                  path: ${{ steps.pins.outputs.store }}
+                  key: registry-install-store-${{ runner.os }}-${{ steps.pins.outputs.shadcn }}-${{ hashFiles('pnpm-lock.yaml') }}
+                  restore-keys: registry-install-store-${{ runner.os }}-${{ steps.pins.outputs.shadcn }}-
 
             - name: Cache the browsers
               uses: actions/cache@v4
               with:
                   path: ~/.cache/ms-playwright
-                  key: registry-install-browsers-${{ runner.os }}-${{ hashFiles('pnpm-workspace.yaml') }}
+                  key: registry-install-browsers-${{ runner.os }}-${{ steps.pins.outputs.playwright }}
+
+            # The published run reads nothing of the workspace but the files of the script, so it needs no install.
+            - name: Install
+              if: env.SOURCE == 'checkout'
+              run: pnpm install --frozen-lockfile
 
             - name: Install the registry into a shadcn app
-              run: pnpm check:registry-install -- --base ${{ matrix.base }} --source ${{ github.event_name == 'schedule' && 'published' || inputs.source || 'checkout' }} --dir "$RUNNER_TEMP/registry-install"
+              id: check
+              continue-on-error: ${{ matrix.known-failure }}
+              run: node scripts/check-registry-install.ts --base ${{ matrix.base }} --source "$SOURCE" --dir "$RUNNER_TEMP/registry-install"
+
+            - name: Expected failure
+              if: matrix.known-failure && steps.check.outcome == 'success'
+              run: |
+                  echo "::error::Expected failure: ${{ matrix.base }} passes now, so remove known-failure for it from the matrix (issue 747 for aria)."
+                  exit 1

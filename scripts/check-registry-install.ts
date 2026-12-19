@@ -1,8 +1,18 @@
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+	appendFileSync,
+	copyFileSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+	writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import {
+	PLAYWRIGHT_VERSION,
 	SHADCN_PRESET,
 	SHADCN_VERSION,
 	PACKED_PACKAGES,
@@ -11,11 +21,13 @@ import {
 	appDir,
 	catalogVersion,
 	countTypeErrors,
+	dirProblem,
 	overridesYaml,
+	packedFile,
 	parseArgs,
 	passed,
 	pointDependenciesAtFiles,
-	readVitestCounts,
+	smokeOutcome,
 	summarize,
 	type Options,
 	type Result,
@@ -43,17 +55,22 @@ export default mergeConfig(viteConfig, {
 });
 `;
 
-/** Loads the app's stylesheet, so the components render with the styles an app has, and unmounts after each case. */
+/** Loads the app's stylesheet, so the components render with the styles an app has, and unmounts and unmocks after each case. */
 const SMOKE_SETUP = `import '../index.css';
-import { afterEach } from 'vitest';
+import { afterEach, vi } from 'vitest';
 import { cleanup } from '@testing-library/react';
 
-afterEach(() => cleanup());
+afterEach(() => {
+	cleanup();
+	vi.restoreAllMocks();
+});
 `;
 
 interface Run {
 	status: number;
 	output: string;
+	/** The standard output alone, for a command whose output is read as data. */
+	stdout: string;
 }
 
 /**
@@ -71,7 +88,7 @@ function run(command: string, args: readonly string[], cwd: string, env: NodeJS.
 	});
 	const output = `${result.stdout ?? ''}${result.stderr ?? ''}`;
 	process.stdout.write(output);
-	return { status: result.status ?? 1, output };
+	return { status: result.status ?? 1, output, stdout: result.stdout ?? '' };
 }
 
 /** Runs a command that has to succeed; the run stops with its failure. */
@@ -97,8 +114,8 @@ function buildCheckout(options: Options): Record<string, string> {
 	mkdirSync(packs, { recursive: true });
 	const tarballs: Record<string, string> = {};
 	for (const name of PACKED_PACKAGES) {
-		const packed = must('pnpm', ['pack', '--pack-destination', packs], join(root, 'packages', name));
-		tarballs[`@schema-engine/${name}`] = packed.output.trim().split(/\r?\n/u).at(-1)!;
+		const packed = must('pnpm', ['pack', '--json', '--pack-destination', packs], join(root, 'packages', name));
+		tarballs[`@schema-engine/${name}`] = packedFile(packed.stdout);
 	}
 
 	const registryDir = join(options.dir, 'registry');
@@ -123,8 +140,8 @@ function usePackedPackages(app: string, tarballs: Record<string, string>): void 
 	must('pnpm', ['add', ...Object.values(tarballs)], app);
 }
 
-/** Adds Vitest browser mode and the smoke test to the app, and runs it; returns the counts of the run. */
-function runSmoke(app: string): { failed: number | 'did not run'; passed: number } {
+/** Adds Vitest browser mode and the smoke test to the app, and runs it; returns what the run says of it. */
+function runSmoke(app: string): Pick<Result, 'smokeFailed' | 'smokePassed'> {
 	const workspace = readFileSync(join(root, 'pnpm-workspace.yaml'), 'utf8');
 	const rootManifest = readJson(join(root, 'package.json')).devDependencies as Record<string, string>;
 	const versions = SMOKE_PACKAGES.map((name) => {
@@ -132,7 +149,7 @@ function runSmoke(app: string): { failed: number | 'did not run'; passed: number
 		if (!version) throw new Error(`No version of ${name} in the catalog or the root manifest.`);
 		return `${name}@${version}`;
 	});
-	must('pnpm', ['add', '-D', ...versions], app);
+	must('pnpm', ['add', '-D', ...versions, `playwright@${PLAYWRIGHT_VERSION}`], app);
 	must('pnpm', ['exec', 'playwright', 'install', ...(process.env.CI ? ['--with-deps'] : []), 'chromium'], app);
 
 	mkdirSync(join(app, 'src', 'smoke'), { recursive: true });
@@ -143,8 +160,7 @@ function runSmoke(app: string): { failed: number | 'did not run'; passed: number
 		join(app, 'src', 'smoke', 'registry.browser.test.tsx'),
 	);
 	const result = run('pnpm', ['exec', 'vitest', 'run'], app);
-	const counts = readVitestCounts(result.output);
-	return counts ? { failed: counts.failed, passed: counts.passed } : { failed: 'did not run', passed: 0 };
+	return smokeOutcome(result.status, result.output);
 }
 
 /**
@@ -157,13 +173,19 @@ function runSmoke(app: string): { failed: number | 'did not run'; passed: number
  * installed, and the smoke test runs even when it fails, so one run reports both. The exit status is 1 when either fails.
  */
 function main(): number {
-	if (process.argv.includes('--print-shadcn-version')) {
-		process.stdout.write(`${SHADCN_VERSION}\n`);
+	const print = process.argv.indexOf('--print-version');
+	if (print !== -1) {
+		const versions: Record<string, string> = { shadcn: SHADCN_VERSION, playwright: PLAYWRIGHT_VERSION };
+		const version = versions[process.argv[print + 1] ?? ''];
+		if (!version) throw new Error(`--print-version takes ${Object.keys(versions).join(' or ')}.`);
+		process.stdout.write(`${version}\n`);
 		return 0;
 	}
 	const options = parseArgs(process.argv.slice(2), join(tmpdir(), 'schema-engine-registry-install'));
-	const app = appDir(options);
 	mkdirSync(options.dir, { recursive: true });
+	const refused = dirProblem(realpathSync(options.dir), realpathSync(root));
+	if (refused) throw new Error(refused);
+	const app = appDir(options);
 	rmSync(app, { recursive: true, force: true });
 
 	const tarballs = options.source === 'checkout' ? buildCheckout(options) : undefined;
@@ -177,8 +199,7 @@ function main(): number {
 		base: options.base,
 		source: options.source,
 		typeErrors: types.status === 0 ? 0 : Math.max(countTypeErrors(types.output), 1),
-		smokeFailed: smoke.failed,
-		smokePassed: smoke.passed,
+		...smoke,
 	};
 
 	const line = summarize(result);

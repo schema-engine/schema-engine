@@ -8,14 +8,18 @@ import {
 	addTargets,
 	appDir,
 	catalogVersion,
+	PLAYWRIGHT_VERSION,
 	countTypeErrors,
+	dirProblem,
 	inputTypes,
 	itemsOf,
 	overridesYaml,
+	packedFile,
 	parseArgs,
 	passed,
 	pointDependenciesAtFiles,
 	readVitestCounts,
+	smokeOutcome,
 	summarize,
 	typesInSource,
 	type Options,
@@ -123,8 +127,9 @@ describe('the versions the smoke test installs', () => {
 		expect(catalogVersion(yaml, 'zod')).toBeUndefined();
 	});
 
-	test('pins the shadcn CLI to one exact version', () => {
+	test('pins the shadcn CLI and Playwright to one exact version each', () => {
 		expect(SHADCN_VERSION).toMatch(/^\d+\.\d+\.\d+$/u);
+		expect(PLAYWRIGHT_VERSION).toMatch(/^\d+\.\d+\.\d+$/u);
 	});
 });
 
@@ -190,5 +195,63 @@ describe('the smoke test', () => {
 		expect(inputTypes(catalog)).toContain('date-range');
 		expect(inputTypes(catalog)).not.toContain('field');
 		expect(inputTypes(catalog)).not.toContain('submit-button');
+	});
+});
+
+describe('smokeOutcome', () => {
+	const allPassed = '      Tests  19 passed (19)\n';
+
+	test('reads the counts of a clean run', () => {
+		expect(smokeOutcome(0, allPassed)).toEqual({ smokeFailed: 0, smokePassed: 19 });
+		expect(smokeOutcome(1, '      Tests  4 failed | 15 passed (19)\n')).toEqual({
+			smokeFailed: 4,
+			smokePassed: 15,
+		});
+	});
+
+	test('fails a run that exits non-zero with every case passed, as Vitest does for an unhandled error', () => {
+		const outcome = smokeOutcome(1, `${allPassed} Errors  1 error\n`);
+
+		expect(outcome).toEqual({ smokeFailed: 'unhandled errors', smokePassed: 19 });
+		expect(passed({ base: BASES[1]!, source: 'checkout', typeErrors: 0, ...outcome })).toBe(false);
+		expect(summarize({ base: BASES[1]!, source: 'checkout', typeErrors: 0, ...outcome })).toBe(
+			'[fail] radix (checkout): 0 type errors, smoke 19 passed, but Vitest reported errors outside the cases',
+		);
+	});
+
+	test('says the smoke test did not run when there are no counts', () => {
+		expect(smokeOutcome(1, '      Tests  no tests\n')).toEqual({ smokeFailed: 'did not run', smokePassed: 0 });
+	});
+});
+
+describe('dirProblem', () => {
+	const repo = '/home/work/schema-engine';
+
+	test.each([
+		['the repository', repo],
+		['a folder in it', `${repo}/registry`],
+		['a folder below it', `${repo}/a/b`],
+		['its parent', '/home/work'],
+		['the root', '/'],
+	])('refuses %s, since a run deletes under its folder', (_, dir) => {
+		expect(dirProblem(dir, repo)).toMatch(/--dir/u);
+	});
+
+	test.each([['/tmp/run'], ['/home/work/_temp/registry-install'], ['/home/work/schema-engine-two']])(
+		'accepts %s, a sibling of the repository',
+		(dir) => {
+			expect(dirProblem(dir, repo)).toBeUndefined();
+		},
+	);
+});
+
+describe('packedFile', () => {
+	test('reads the tarball from the JSON pnpm prints, ignoring text before it', () => {
+		expect(packedFile('npm warn x\n{"name":"a","filename":"/p/a-1.tgz","files":[]}\n')).toBe('/p/a-1.tgz');
+	});
+
+	test('refuses output with no filename', () => {
+		expect(() => packedFile('nothing')).toThrow(/no filename/u);
+		expect(() => packedFile('{"name":"a"}')).toThrow(/no filename/u);
 	});
 });
