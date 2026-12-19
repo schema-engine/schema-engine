@@ -1,24 +1,10 @@
-# Base UI Form Action Elements
+# Form action elements
 
-This directory contains form action components built using [Base UI](https://base-ui.com/) components.
-
-## Available Action Elements
-
-- **Submit Button** (`submit`) - Form submission button that handles submitting state
-
-## Component Structure
-
-Each action follows a consistent 3-file pattern:
-
-- `[name].types.ts` - the props type of the component, and a re-export of its schema and types from `@schema-engine/forms/default-elements`
-- `[name].tsx` - React component implementation
-- `[name].registration.ts` - Element registration (`defineStatic`)
+The submit button that `shadcn add` copies into your app, shared by the Base UI, Radix and React Aria ports. It is three files: `submit-button.types.ts` (re-exports the element contract's schema and type from `@schema-engine/forms/default-elements`), `submit-button.tsx` and `submit-button.registration.ts`.
 
 ## Submit Button
 
-### Overview
-
-The submit button component provides a button that submits the form while displaying a loading state during submission.
+`$type: 'submit'` submits the form. While the form validates or submits, it is disabled, sets `aria-busy="true"` and reads "Submitting...".
 
 ### Configuration
 
@@ -28,10 +14,11 @@ The submit button component provides a button that submits the form while displa
 	name: 'submitBtn', // Optional: the button's HTML name; a static element holds no value, so it is not submitted
 	label: 'Submit Form', // Button text
 	disabled: false, // Optional: disable button
-	className: 'custom-class', // Optional: custom CSS classes
-	style: { '--button-margin': '1rem' }, // Optional: CSS custom properties only, read by your own CSS
+	className: 'custom-class', // Optional: classes on the button
 }
 ```
+
+The schema also accepts `style` and `grid`, which the button does not apply.
 
 ### Usage Example
 
@@ -63,46 +50,6 @@ const formConfig = {
 		},
 	],
 };
-```
-
-### Features
-
-- Automatic loading state during form submission
-- Disabled when form is submitting
-- Customizable button text via `label`
-- Optional `onClick` handler for additional actions
-- Support for custom styling and CSS classes
-- Proper ARIA attributes for accessibility
-
-### Button States
-
-**Default State:**
-
-- Shows the configured label text
-- Enabled and clickable
-
-**Submitting State:**
-
-- Displays "Submitting..."
-- Disabled to prevent multiple submissions
-- Sets `aria-busy="true"` for screen readers
-
-**Error/Completion:**
-
-- Returns to default state after submission completes
-
-### Styling
-
-```typescript
-{
-	$type: 'submit',
-	name: 'submit',
-	label: 'Submit',
-	className: 'btn-large btn-primary',
-	style: {
-		'--button-margin': '1.5rem',
-	},
-}
 ```
 
 ### Conditional Display
@@ -145,5 +92,5 @@ export function MyForm() {
 
 ## See Also
 
-- [Base UI Form Elements Overview](../README.md)
+- [Form elements](../README.md)
 - [Input Elements](../inputs/README.md)
