@@ -42,7 +42,9 @@ export function FormRadio({
 				<RadioGroup
 					{...fieldProps}
 					aria-labelledby={labelId}
-					value={config.options.some((option) => option.value === value) ? String(value) : null}
+					value={
+						config.options.some((option) => String(option.value) === String(value)) ? String(value) : null
+					}
 					isReadOnly={fieldProps.readOnly}
 					isInvalid={fieldProps['aria-invalid']}
 					onChange={(key: string) =>

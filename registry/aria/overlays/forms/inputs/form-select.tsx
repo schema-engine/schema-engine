@@ -32,28 +32,33 @@ export function FormSelect({
 	const [open, setOpen] = React.useState(false);
 	const selectingRef = React.useRef(false);
 
-	const isOption = (item: unknown) => config.options.some((option) => option.value === item);
+	/** A value shows the option spelled like it as chosen, as a native select does, whatever type each is. */
+	const isOption = (item: unknown) => config.options.some((option) => optionKey(option) === String(item));
 	const held: Array<string | number> = isMultiple && Array.isArray(value) ? value : [];
-	const selectedOptions = config.options.filter((option) => held.includes(option.value));
+	const isHeld = (key: string) => held.some((item) => String(item) === key);
+	const selectedOptions = config.options.filter((option) => isHeld(optionKey(option)));
 	const selectValue = isOption(value) ? String(value) : '';
 	const labelId = `${config.id}-label`;
-	const selectedLabel = config.options.find((option) => option.value === value)?.label;
+	const selectedLabel = config.options.find((option) => optionKey(option) === selectValue)?.label;
 
 	/**
-	 * Whether a pick may hold `item`: once the list is the one the form checks against, only what can be chosen from it,
-	 * since a value it lacks or disables cannot be unchosen. Until then the list that follows may offer it.
+	 * What a pick writes for the choices it holds: the value each one's option declares. Once the list is the one the
+	 * form checks against, a choice no enabled option is spelled like is left out, since it cannot be unchosen; until
+	 * then the list that follows may offer it.
 	 */
 	const current = ((config as Partial<BoundProps<'options'>>).derived?.options?.status ?? 'ready') === 'ready';
-	const keeps = (item: unknown) =>
-		!current || config.options.some((option) => option.value === item && !option.disabled);
+	const written = (items: Array<string | number>) =>
+		items.flatMap((item) => {
+			const picked = config.options.find((option) => !option.disabled && String(option.value) === String(item));
+			return picked ? [picked.value] : current ? [] : [item];
+		});
 
 	const commitMultiple = (next: Array<string | number>) => {
-		combineHandlers(onChange, propsOnChange)(next.filter(keeps));
+		combineHandlers(onChange, propsOnChange)(written(next));
 	};
 
 	const toggleValue = (key: string) => {
-		const nextValue = optionValueOf(config.options, key);
-		commitMultiple(held.includes(nextValue) ? held.filter((item) => item !== nextValue) : [...held, nextValue]);
+		commitMultiple(isHeld(key) ? held.filter((item) => String(item) !== key) : [...held, key]);
 	};
 
 	return (
@@ -123,7 +128,9 @@ export function FormSelect({
 											onClick={(event) => {
 												event.preventDefault();
 												event.stopPropagation();
-												commitMultiple(held.filter((item) => item !== option.value));
+												commitMultiple(
+													held.filter((item) => String(item) !== optionKey(option)),
+												);
 											}}
 										>
 											<X className="size-3" />
@@ -143,7 +150,7 @@ export function FormSelect({
 				<SelectContent>
 					{config.options.map((option) => {
 						const key = optionKey(option);
-						const isSelected = held.includes(option.value);
+						const isSelected = isHeld(key);
 						const text = (
 							<span className="grid">
 								<Text slot="label">{option.label}</Text>

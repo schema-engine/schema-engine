@@ -14,7 +14,7 @@ import {
 } from '@ecopages/radiant-ui/select';
 import { ChoiceHost, type ChoiceValue } from '../../lib/choice-host.js';
 import { ChipContainer } from './chip-container.js';
-import { choiceControlOptions, hasUnsettledOptions, serializeChoiceValue } from '../../lib/choice-value.js';
+import { choiceControlOptions, choiceKeys, hasUnsettledOptions, serializeChoiceValue } from '../../lib/choice-value.js';
 import { registerHostControl } from '../../lib/control-host.js';
 import { FieldGroup } from '../field-group.js';
 import type { SelectFieldProps } from './form-select.types.js';
@@ -49,7 +49,7 @@ export class SeSelect extends ChoiceHost<string[]> {
 	}
 
 	protected override toControl(value: ChoiceValue): string[] {
-		return this.keysOf(value);
+		return choiceKeys(value);
 	}
 
 	protected override fromControl(held: unknown): ChoiceValue {

@@ -37,7 +37,7 @@ export function FormRadio({
 				<RadioGroup
 					{...fieldProps}
 					aria-labelledby={labelId}
-					value={config.options.some((option) => option.value === value) ? String(value) : ''}
+					value={config.options.some((option) => String(option.value) === String(value)) ? String(value) : ''}
 					onValueChange={(val: unknown) =>
 						combineHandlers(
 							onChange,

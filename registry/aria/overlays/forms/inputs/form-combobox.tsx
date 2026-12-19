@@ -37,25 +37,31 @@ export function FormCombobox({
 		});
 	const isMultiple = Boolean(config.multiple);
 	const values = isMultiple ? (Array.isArray(value) ? value : []) : value == null || value === '' ? [] : [value];
-	const selectedKeys = values.filter((item) => config.options.some((option) => option.value === item)).map(String);
+	/** A value shows the option spelled like it as chosen, as a native select does, whatever type each is. */
+	const isOption = (item: unknown) => config.options.some((option) => String(option.value) === String(item));
+	const selectedKeys = values.filter(isOption).map(String);
 	const anchor = useComboboxAnchor();
 
 	/**
-	 * Whether a pick may hold `item`: once the list is the one the form checks against, only what can be chosen from it,
-	 * since a value it lacks or disables cannot be unchosen. Until then the list that follows may offer it.
+	 * What a pick writes for the choices it holds: the value each one's option declares. Once the list is the one the
+	 * form checks against, a choice no enabled option is spelled like is left out, since it cannot be unchosen; until
+	 * then the list that follows may offer it.
 	 */
 	const current = ((config as Partial<BoundProps<'options'>>).derived?.options?.status ?? 'ready') === 'ready';
-	const keeps = (item: unknown) =>
-		!current || config.options.some((option) => option.value === item && !option.disabled);
+	const written = (items: Array<string | number>) =>
+		items.flatMap((item) => {
+			const picked = config.options.find((option) => !option.disabled && String(option.value) === String(item));
+			return picked ? [picked.value] : current ? [] : [item];
+		});
 
 	const handleChange = (next: React.Key | null | React.Key[]) => {
 		const keys = next == null ? [] : Array.isArray(next) ? next : [next];
 		const nextValues = keys.map((key) => optionValueOf(config.options, String(key)));
-		const unlisted = values.filter((item) => !config.options.some((option) => option.value === item));
+		const unlisted = values.filter((item) => !isOption(item));
 		combineHandlers(
 			onChange,
 			propsOnChange,
-		)(isMultiple ? [...unlisted, ...nextValues].filter(keeps) : (nextValues[0] ?? ''));
+		)(isMultiple ? written([...unlisted, ...nextValues]) : (nextValues[0] ?? ''));
 	};
 
 	return (

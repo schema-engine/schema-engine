@@ -30,16 +30,22 @@ export function FormCheckboxGroup({
 	const labelId = config.label ? `${config.id}-label` : undefined;
 
 	/**
-	 * Whether a pick may hold `item`: once the list is the one the form checks against, only what can be chosen from it,
-	 * since a value it lacks or disables cannot be unchosen. Until then the list that follows may offer it.
+	 * What a pick writes for the choices it holds: the value each one's option declares. Once the list is the one the
+	 * form checks against, a choice no enabled option is spelled like is left out, since it cannot be unchosen; until
+	 * then the list that follows may offer it.
 	 */
 	const current = ((config as Partial<BoundProps<'options'>>).derived?.options?.status ?? 'ready') === 'ready';
-	const keeps = (item: unknown) =>
-		!current || config.options.some((option) => option.value === item && !option.disabled);
+	const written = (items: Array<string | number>) =>
+		items.flatMap((item) => {
+			const picked = config.options.find((option) => !option.disabled && String(option.value) === String(item));
+			return picked ? [picked.value] : current ? [] : [item];
+		});
+	/** A value shows the option spelled like it as chosen, as a native control does, whatever type each is. */
+	const isChosen = (itemValue: string | number) => selectedValues.some((item) => String(item) === String(itemValue));
 
 	const handleChange = (itemValue: string | number, checked: boolean) => {
-		const held = selectedValues.filter(keeps);
-		const newValues = checked ? [...held, itemValue] : held.filter((v) => v !== itemValue);
+		const held = written(selectedValues);
+		const newValues = checked ? [...held, itemValue] : held.filter((item) => String(item) !== String(itemValue));
 		combineHandlers(onChange, propsOnChange)(newValues);
 	};
 
@@ -68,7 +74,7 @@ export function FormCheckboxGroup({
 							>
 								<Checkbox
 									id={`${config.id}-${option.value}`}
-									isSelected={selectedValues.includes(option.value)}
+									isSelected={isChosen(option.value)}
 									onChange={(checked: boolean) => handleChange(option.value, Boolean(checked))}
 									isDisabled={fieldProps.disabled || option.disabled}
 									isReadOnly={fieldProps.readOnly}

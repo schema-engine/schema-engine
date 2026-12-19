@@ -50,7 +50,15 @@ const codesOf = defineDerivation({
 		}),
 	),
 	derive: ({ inputs }) =>
-		inputs.animal === 'dog' ? [{ value: 1, label: 'One' }] : [{ value: '1', label: 'Uno', description: 'As text' }],
+		inputs.animal === 'dog'
+			? [
+					{ value: 1, label: 'One' },
+					{ value: 2, label: 'Two' },
+				]
+			: [
+					{ value: '1', label: 'Uno', description: 'As text' },
+					{ value: '2', label: 'Dos' },
+				],
 });
 
 /** The breeds of a dog, the first of which cannot be chosen for a cat. */
@@ -102,7 +110,8 @@ async function mount(
 		multiple,
 		from = engine,
 		animal: first = 'dog',
-	}: { source?: string; multiple?: true; from?: typeof engine; animal?: string } = {},
+		disabled,
+	}: { source?: string; multiple?: true; from?: typeof engine; animal?: string; disabled?: true } = {},
 	onSubmit = vi.fn(),
 ) {
 	const config = from.validateForm({
@@ -121,6 +130,7 @@ async function mount(
 						label: 'Breed',
 						options: { $from: 'breeds' },
 						...(multiple && { multiple }),
+						...(disabled && { disabled }),
 					},
 					{ $type: 'submit', id: 'send', name: 'send', label: 'Send' },
 				],
@@ -250,17 +260,29 @@ describe.each([
 	['radio', 1],
 	['checkbox-group', [1]],
 ] as const)('%s whose next list spells a chosen value with another type', ($type, chosen) => {
-	test('shows nothing as chosen, since the form refuses the value, and keeps it', async () => {
-		const { host, container, animal } = await mount($type, chosen, { source: 'codes-of' });
+	test('shows the option spelled like the value as chosen, keeps the value and has the form refuse it', async () => {
+		const { host, container, animal, onSubmit } = await mount($type, chosen, { source: 'codes-of' });
 		await expect.poll(() => selected(host)).toEqual(['1']);
 
 		await animal('cat');
 		await expect.poll(() => fieldOf(host, 'breed').textContent).toContain('Uno');
+		await new Promise((resolve) => setTimeout(resolve, 50));
 
-		await expect.poll(() => selected(host)).toEqual([]);
-		const input = fieldOf(host, 'breed').querySelector<HTMLInputElement>('[data-combobox-input]');
-		if (input) expect(input.value).toBe('');
+		expect(selected(host)).toEqual(['1']);
 		expect(container.getSnapshot().values.breed).toEqual(chosen);
+		submit(host);
+		await new Promise((resolve) => setTimeout(resolve, 150));
+		expect(onSubmit).not.toHaveBeenCalled();
+	});
+
+	test('shows it on a disabled control as well', async () => {
+		const { host } = await mount($type, chosen, { source: 'codes-of', animal: 'cat', disabled: true });
+
+		await expect.poll(() => selected(host)).toEqual(['1']);
+		if ($type === 'combobox') {
+			const input = fieldOf(host, 'breed').querySelector<HTMLInputElement>('[data-combobox-input]')!;
+			await expect.poll(() => input.value).toBe('Uno');
+		}
 	});
 
 	test('shows the description of an option of a list that arrives', async () => {
@@ -270,6 +292,29 @@ describe.each([
 		await expect
 			.poll(() => fieldOf(host, 'breed').querySelector('[data-option-description]')?.textContent)
 			.toBe('As text');
+	});
+});
+
+describe.each([
+	['select', true],
+	['combobox', true],
+	['checkbox-group', undefined],
+] as const)('%s holding a choice its list declares with another type', ($type, multiple) => {
+	test('writes the value the option declares with the next pick, so the form can be sent', async () => {
+		const { host, container, onSubmit } = await mount($type, [1], {
+			source: 'codes-of',
+			animal: 'cat',
+			multiple,
+		});
+		await expect.poll(() => selected(host)).toEqual(['1']);
+
+		await pick($type, host, '2');
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		expect(container.getSnapshot().values.breed).toEqual(['1', '2']);
+		submit(host);
+
+		await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
+		expect(onSubmit.mock.calls[0]?.[0]).toEqual({ animal: 'cat', breed: ['1', '2'] });
 	});
 });
 
