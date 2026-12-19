@@ -1,7 +1,8 @@
 import * as React from 'react';
 import { Check, X } from 'lucide-react';
 import { FieldGroup } from '@/components/ui/schema-engine/components/field';
-import { combineHandlers, fieldText, useFormField } from '@schema-engine/forms-react/hooks';
+import { combineHandlers, useFormField } from '@schema-engine/forms-react/hooks';
+import type { BoundProps } from '@schema-engine/forms';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { SelectFieldProps, SelectOption } from './form-select.types';
 
@@ -30,18 +31,32 @@ export function FormSelect({
 	const [open, setOpen] = React.useState(false);
 	const selectingRef = React.useRef(false);
 
-	const selectedValues = isMultiple ? (Array.isArray(value) ? value : []).map(String) : [];
-	const selectedOptions = config.options.filter((option) => selectedValues.includes(optionKey(option)));
-	const selectValue = fieldText(value);
+	/** A value shows the option spelled like it as chosen, as a native select does, whatever type each is. */
+	const isOption = (item: unknown) => config.options.some((option) => optionKey(option) === String(item));
+	const held: Array<string | number> = isMultiple && Array.isArray(value) ? value : [];
+	const isHeld = (key: string) => held.some((item) => String(item) === key);
+	const selectedOptions = config.options.filter((option) => isHeld(optionKey(option)));
+	const selectValue = isOption(value) ? String(value) : '';
 	const selectedLabel = config.options.find((option) => optionKey(option) === selectValue)?.label;
 
-	const commitMultiple = (next: string[]) => {
-		combineHandlers(onChange, propsOnChange)(next.map((key) => optionValueOf(config.options, key)));
+	/**
+	 * What a pick writes for the choices it holds: the value each one's option declares. Once the list is the one the
+	 * form checks against, a choice no enabled option is spelled like is left out, since it cannot be unchosen; until
+	 * then the list that follows may offer it.
+	 */
+	const current = ((config as Partial<BoundProps<'options'>>).derived?.options?.status ?? 'ready') === 'ready';
+	const written = (items: Array<string | number>) =>
+		items.flatMap((item) => {
+			const picked = config.options.find((option) => !option.disabled && String(option.value) === String(item));
+			return picked ? [picked.value] : current ? [] : [item];
+		});
+
+	const commitMultiple = (next: Array<string | number>) => {
+		combineHandlers(onChange, propsOnChange)(written(next));
 	};
 
-	const toggleValue = (nextValue: string) => {
-		const exists = selectedValues.includes(nextValue);
-		commitMultiple(exists ? selectedValues.filter((item) => item !== nextValue) : [...selectedValues, nextValue]);
+	const toggleValue = (key: string) => {
+		commitMultiple(isHeld(key) ? held.filter((item) => String(item) !== key) : [...held, key]);
 	};
 
 	return (
@@ -109,7 +124,7 @@ export function FormSelect({
 												event.preventDefault();
 												event.stopPropagation();
 												commitMultiple(
-													selectedValues.filter((item) => item !== optionKey(option)),
+													held.filter((item) => String(item) !== optionKey(option)),
 												);
 											}}
 										>
@@ -128,7 +143,7 @@ export function FormSelect({
 				<SelectContent>
 					{config.options.map((option, index) => {
 						const key = optionKey(option);
-						const isSelected = selectedValues.includes(key);
+						const isSelected = isHeld(key);
 						const labelId = option.description ? `${config.id}-option-${index}-label` : undefined;
 						const descriptionId = option.description
 							? `${config.id}-option-${index}-description`

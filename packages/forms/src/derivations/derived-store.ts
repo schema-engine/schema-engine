@@ -1,10 +1,15 @@
 import { debounceDelay, type Debounce } from '@schema-engine/actions';
 import { foldFieldParticipation, type Participation } from '../engine/value-validation.js';
+import { boundValueSchema } from '../lib/normalized-form-config.js';
+import type { BoundValueSchemas } from '../state-container/types.js';
 import type { DerivationRegistry, ElementRegistry } from '../registries/index.js';
-import { boundIdsOf, boundReaderPaths } from './bound-readers.js';
+import { boundIds, boundIdsOf, boundReaderPaths } from './bound-readers.js';
+import { boundFields, boundValueProps } from './bound-values.js';
 import type { FormFetch } from '../lib/form-fetch.js';
 import { resolveFieldRef } from '../lib/field-ref.js';
 import { logger, loggableError } from '../lib/logger.js';
+import { ValidationSuperseded } from '../schemas/validation/errors.js';
+import { isMarked } from '../state-container/selectors.js';
 import { getValueAtPath } from '../lib/path-values.js';
 import { ABSENT, answerDerivation, derivationIssue, isAbsent, prepareInputs } from './evaluate.js';
 import { createDerivationCache, inputsKey } from './derivation-cache.js';
@@ -18,6 +23,9 @@ export interface DerivedStoreSource {
 	readonly generation: number;
 	readonly values: unknown;
 	readonly participation: Pick<Participation, 'fields'>;
+	/** The paths the user has been in and the paths with an error, which decide whether a field whose bound props changed is checked again. */
+	readonly touched?: Readonly<Record<string, unknown>>;
+	readonly errors?: Readonly<Record<string, unknown>>;
 }
 
 /** What {@link createDerivedStore} needs. */
@@ -44,6 +52,8 @@ export interface DerivedStoreOptions {
 	readonly onChange: () => void;
 	/** The ids whose inputs `validateForm` could not compare with the fields they read, which the store warns about when one is invalid. */
 	readonly unverified: ReadonlySet<string>;
+	/** Checks `paths` and shows what is wrong, which the store asks for a field whose bound props changed: see {@link DerivedStore.props}. */
+	readonly validate?: (paths: readonly string[]) => Promise<unknown>;
 }
 
 /**
@@ -54,7 +64,7 @@ export interface DerivedStoreOptions {
  */
 export interface DerivedStore {
 	/** The result of the derivation `id`, or `undefined` when the form lists none. */
-	get(id: string): DerivedResult | undefined;
+	readonly get: (id: string) => DerivedResult | undefined;
 	/** Forgets what was held and aborts what runs when the form was reset since the store last looked, so a reset needs no reader to take effect. */
 	sync(): void;
 	/**
@@ -71,14 +81,29 @@ export interface DerivedStore {
 	 * once instead of at the next read.
 	 *
 	 * @remarks
-	 * It starts nothing and computes no derivation nobody was running: only a run in flight or waiting is compared with the
-	 * inputs it would have now. What only a read decides is left to the next `get`.
+	 * It computes no derivation nobody was running: only a run in flight or waiting is compared with the inputs it would
+	 * have now. What only a read decides is left to the next `get`, but for the fields that take part, hold a value and
+	 * bind a key (see {@link DerivedStore.valueSchema}): it reads what they bind, as their renderer does, to check them again when it
+	 * changed and the user has been in them or they show an error.
 	 *
 	 * A run is also aborted when the form knows who reads its derivation and none of them takes part: the elements that bind a
 	 * prop to it are all hidden (or in a skipped step), and so are the derivations that read it through them. A derivation
 	 * nobody in the form reads, which an action or the debugger may, is never aborted this way.
 	 */
 	invalidate(): void;
+	/**
+	 * The value schema of the field at `fieldPath` with the keys `element` binds to derivations resolved (see {@link boundValueProps}), or `undefined` for an element that binds none.
+	 *
+	 * @returns A promise while a derivation the field reads is `pending`, which settles when none is, so a check never judges a value by a list that is still arriving.
+	 *
+	 * @remarks
+	 * Only a field that holds a value, takes part and binds a key waits: a chart bound to a result never delays a check. A
+	 * field that is hidden or disabled while it waits stops waiting. The promise rejects with `ValidationSuperseded` when
+	 * the form is reset or unmounted meanwhile, and so does a read before the store is mounted of a derivation that runs
+	 * over time, whose list is unknown: the check is overtaken rather than judged by an empty list. It rejects with the
+	 * error of a value declaration that throws.
+	 */
+	readonly valueSchema: BoundValueSchemas;
 }
 
 /**
@@ -303,12 +328,19 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		pass = undefined;
 	};
 
+	/** The checks waiting in {@link DerivedStore.valueSchema}: each is asked again whenever a result may have settled, and told when it is given up. */
+	const waiting = new Set<(givenUp?: boolean) => void>();
+	const wake = (givenUp?: boolean): void => {
+		for (const check of waiting) check(givenUp);
+	};
+
 	const reset = (): void => {
 		held = new Map();
 		lastValues = new Map();
 		pass = undefined;
 		cache.clear();
 		releaseAll();
+		wake(true);
 	};
 
 	const callDerive = <TRegistration extends AnyDerivationRegistration>(
@@ -371,8 +403,10 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 				logFailure(entry, settled, thrown);
 				pass = undefined;
 				options.onChange();
+				recheck();
 			}
 			pump(lane);
+			wake();
 		});
 	};
 
@@ -592,19 +626,101 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 
 	const sync = (): void => {
 		const { generation } = options.read();
-		if (seen !== undefined && seen !== generation) reset();
+		const last = seen;
 		seen = generation;
+		if (last !== undefined && last !== generation) reset();
+	};
+
+	const get = (id: string): DerivedResult | undefined => {
+		sync();
+		const source = options.read();
+		const { fields } = source.participation;
+		if (!pass || pass.values !== source.values || pass.fields !== fields) {
+			pass = { values: source.values, fields, results: new Map(), visiting: new Set(), dry: false };
+		}
+		return resolve(id, pass);
+	};
+
+	const props = (element: object): Readonly<Record<string, unknown>> | undefined => {
+		const registration = options.elements?.registry.get(String((element as { $type?: unknown }).$type));
+		return registration?.bindable?.length
+			? boundValueProps(registration, element as Readonly<Record<string, unknown>>, get)
+			: undefined;
+	};
+
+	/** Whether `id` is unanswered only because the store is not mounted, so its list is unknown rather than empty. */
+	const awaitsMount = (id: string): boolean => {
+		const result = mounted ? undefined : get(id);
+		if (result?.status !== 'idle') return false;
+		return (
+			result.reason === 'unmounted' ||
+			Object.values(entries.get(id)!.inputs).some(
+				(source) => isDerivedReference(source) && awaitsMount(source.$from),
+			)
+		);
+	};
+
+	/** The fields that hold a value, take part and bind a key, at the paths the form's values have now. */
+	const boundFieldsNow = (source: DerivedStoreSource) =>
+		options.elements && bound?.size
+			? boundFields(
+					options.elements.steps,
+					source.values as Record<string, unknown>,
+					options.elements.registry,
+				).filter(({ path }) => {
+					const state = foldFieldParticipation(source.participation.fields, path);
+					return !state.hidden && !state.disabled;
+				})
+			: [];
+
+	const resolvedProps = new Map<string, object>();
+
+	/**
+	 * Asks for a check of the fields whose bound props changed, when the user has been in them or they show an error.
+	 *
+	 * @remarks
+	 * A field that was never in focus shows nothing yet, as a dependent field of a rule does not: it is checked when the user
+	 * gets there or submits. The first time a field is seen only records what it holds.
+	 */
+	const recheck = (): void => {
+		const source = options.read();
+		const changed: string[] = [];
+		for (const { element, path } of boundFieldsNow(source)) {
+			const now = props(element);
+			const before = resolvedProps.get(path);
+			if (now) resolvedProps.set(path, now);
+			if (before && now !== before && (source.errors?.[path] || isMarked(source.touched ?? {}, path))) {
+				changed.push(path);
+			}
+		}
+		const { validate } = options;
+		if (validate && changed.length > 0) {
+			validate(changed).catch(() => logger.error('Checking a field again after its options changed failed.'));
+		}
 	};
 
 	return {
-		get(id) {
+		get,
+		valueSchema(element, fieldPath) {
+			if (!props(element)) return undefined;
 			sync();
-			const source = options.read();
-			const { fields } = source.participation;
-			if (!pass || pass.values !== source.values || pass.fields !== fields) {
-				pass = { values: source.values, fields, results: new Map(), visiting: new Set(), dry: false };
-			}
-			return resolve(id, pass);
+			const reading = (): readonly string[] => {
+				const { hidden, disabled } = foldFieldParticipation(options.read().participation.fields, fieldPath);
+				return hidden || disabled ? [] : boundIds(element, options.elements!.registry);
+			};
+			if (reading().some(awaitsMount)) return Promise.reject(new ValidationSuperseded());
+			const pending = (): boolean => reading().some((id) => get(id)?.status === 'pending');
+			const schemaNow = () => boundValueSchema(element, props(element)!);
+			if (!pending()) return schemaNow();
+			return new Promise<void>((settle, giveUp) => {
+				const check = (givenUp?: boolean): void => {
+					if (!givenUp && pending()) return;
+					waiting.delete(check);
+					if (givenUp) giveUp(new ValidationSuperseded());
+					else settle();
+				};
+				waiting.add(check);
+			}).then(schemaNow);
 		},
 		sync,
 		invalidate() {
@@ -634,14 +750,18 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 				held.delete(id);
 				pass = undefined;
 			}
+			recheck();
+			wake();
 		},
 		mount() {
 			mounted = true;
 			forgetUnfinished();
+			recheck();
 			return () => {
 				mounted = false;
 				releaseAll();
 				forgetUnfinished();
+				wake(true);
 			};
 		},
 	};

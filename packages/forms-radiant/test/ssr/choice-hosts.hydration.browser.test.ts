@@ -1,10 +1,11 @@
 import '@ecopages/radiant/client/install-hydrator';
-import { expect, inject, onTestFinished, test } from 'vitest';
+import { expect, inject, onTestFinished, test, vi } from 'vitest';
 import { FormController } from '@/adapters/radiant/controller';
 import type { FormRendererElement } from '@/components/internals/form-renderer';
 import { createRadiantFormEngine } from '@/registries/builder-registry';
 import { schemaFormRegistrations } from '@/registrations';
 import { containerOf } from '../components/mount-field';
+import { createOrphanEngine } from './orphan-engine';
 
 /** The defaults of `renderChoiceSsrHtml`, which runs on the server only. */
 const choiceSsrValues = { topic: 'sales', team: 'support', channel: 'sales' };
@@ -49,4 +50,26 @@ test('a hydrated combobox shows the label of a value set from code', async () =>
 
 	await expect.poll(() => server.comboboxInput.value).toBe('News');
 	expect(app.querySelector('se-combobox [data-combobox-input]')).toBe(server.comboboxInput);
+});
+
+test('bound choices that hold a value no option has hydrate without writing another value for them', async () => {
+	const app = document.createElement('div');
+	app.innerHTML = inject('ssrOrphanHtml');
+	const renderer = app.querySelector<FormRendererElement>('se-form-renderer')!;
+	renderer.engine = createOrphanEngine();
+	document.body.append(app);
+	onTestFinished(() => app.remove());
+	const form = new FormController(app.querySelector('rui-form')!);
+	const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+	await expect.poll(() => form.container).toBeTruthy();
+	await new Promise((resolve) => setTimeout(resolve, 200));
+
+	expect(containerOf(app.querySelector('rui-form')!).getSnapshot().values).toEqual({
+		animal: 'cat',
+		one: 'lab',
+		two: 'lab',
+		three: 'lab',
+	});
+	expect(logged).not.toHaveBeenCalled();
 });

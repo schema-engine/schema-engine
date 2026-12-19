@@ -7,7 +7,7 @@ import { ChoiceOptionSchema, ChoiceOptionsSchema, optionList } from './option-va
 export const CheckboxGroupOptionSchema = ChoiceOptionSchema;
 
 export const CheckboxGroupFieldExtensionSchema = z.object({
-	options: ChoiceOptionsSchema.check(z.describe('Available options for the checkbox group')),
+	options: z._default(ChoiceOptionsSchema.check(z.describe('Available options for the checkbox group')), []),
 	autoFocus: z.optional(z.boolean()),
 	orientation: z.optional(z._default(z.enum(['horizontal', 'vertical']), 'vertical')),
 });
@@ -30,6 +30,7 @@ export const CheckboxGroupElementContract = defineInputContract({
 	$type: 'checkbox-group',
 	appearanceAxes: ['size'],
 	schema: CheckboxGroupFieldConfigSchema,
+	bindable: ['options'],
 	value: checkboxGroupFieldValue,
 	metadata: {
 		name: 'Checkbox Group Field',

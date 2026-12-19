@@ -13,8 +13,9 @@ type ReservedKey = '$type' | 'appearance' | 'elements' | 'derived';
 type OptionalKeys<T> = { [K in keyof T & string]-?: {} extends Pick<T, K> ? K : never }[keyof T & string];
 
 /**
- * The keys of a schema that an element may declare `bindable`: the ones its authored shape may leave out, since a bound
- * prop is what the schema makes of an absent value until the derivation has a result.
+ * The keys of a schema that a bound prop can take: the ones its authored shape may leave out, since a bound prop is what
+ * the schema makes of an absent value until the derivation has a result. An element binds those of its `bindable` keys
+ * that are among them.
  */
 export type BindableKey<TSchema> = TSchema extends StandardSchemaV1
 	? Exclude<OptionalKeys<StandardSchemaV1.InferInput<TSchema>>, ReservedKey>
@@ -30,12 +31,15 @@ export type BoundProps<TKey extends string> = [TKey] extends [never]
 	? unknown
 	: { readonly derived: { readonly [K in TKey]?: DerivedResult } };
 
-/** The keys a registration lists as `bindable`, or `never` when it lists none or its keys are only known as strings. */
+/**
+ * The keys a registration lists as `bindable` that its schema can take, or `never` when it lists none or its keys are
+ * only known as strings.
+ */
 export type BindableKeysOf<TRegistration> = 'bindable' extends keyof TRegistration
 	? NonNullable<TRegistration['bindable' & keyof TRegistration]> extends readonly (infer TKey extends string)[]
 		? string extends TKey
 			? never
-			: TKey
+			: Extract<TKey, BindableKey<TRegistration['schema' & keyof TRegistration]>>
 		: never
 	: never;
 

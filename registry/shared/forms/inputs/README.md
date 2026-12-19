@@ -192,6 +192,12 @@ const formConfig = {
 
 The options of `radio`, `checkbox-group`, `select` and `combobox` take `value`, `label`, an optional `disabled` and an optional `description`. The description renders after the label, linked by `aria-describedby` to the option (its radio or checkbox, or its listbox option in a `select` or `combobox`, whose trigger or input shows the label only), so the label alone stays the option's name. The Radix port's combobox primitive renders its own option list, which leaves the description out.
 
+A control shows as chosen the option spelled like the value, `1` beside an option of `'1'`, as a native control does,
+while the form takes only the value an option declares. Options bound to a derivation change under a value. In
+`checkbox-group`, and `select` and `combobox` with `multiple`, a pick writes each choice as its option declares it.
+Made while the list is `ready`, as a list written in the document always is, it also leaves out a value no enabled
+option is spelled like. While the list is `pending`, `idle` or an `error`, a pick keeps those values.
+
 ### Select Field
 
 ```typescript

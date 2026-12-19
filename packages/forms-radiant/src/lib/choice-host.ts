@@ -23,16 +23,35 @@ const choiceValueTransform = {
  *
  * @remarks
  * The control keys its options by the text of their values, so each element maps the declared value to those
- * keys and back to the value its option declares. A single choice that is cleared is `''`, the empty value the
- * form holds for a field nothing was chosen in.
+ * keys and back to the value its option declares, so a value of another type, `1` beside an option of `'1'`, shows
+ * that option as chosen, as a native control does. A single choice that is cleared is `''`, the empty value the
+ * form holds for a field nothing was chosen in. The options may change under a value, as those bound to a
+ * derivation do: the form keeps the value, and the control writes over it only when the user chooses.
  */
 export abstract class ChoiceHost<THeld extends string | string[]> extends ControlHost<ChoiceValue, THeld> {
 	@prop({ type: Array }) options: readonly ChoiceOption[] = [];
 	@prop({ type: Object, transform: choiceValueTransform }) value: ChoiceValue = '';
+	/** Whether the options may not be the list the form checks a pick against, so a pick leaves the other choices alone. */
+	@prop({ type: Boolean, defaultValue: false }) unsettled = false;
 
-	/** The value of each option the control holds the key of: a list when `many`, else the first, or `''` when nothing is chosen. */
+	/**
+	 * The value of each option the control holds the key of: a list when `many`, else the first, or `''` when nothing is chosen.
+	 *
+	 * @remarks
+	 * A list the user picks from holds only what can be chosen from it: a value a new list dropped, or whose option it
+	 * disables, cannot be unchosen, so it would be refused for as long as the form is open. While the options are
+	 * `unsettled`, the list that follows may offer it, so it stays.
+	 */
 	protected chosen(held: unknown, many: boolean): ChoiceValue {
-		const values = choiceKeys(held).map((key) => choiceValueOf(this.options, key));
-		return many ? values : (values[0] ?? '');
+		const keys = choiceKeys(held);
+		if (!many) return keys.length > 0 ? choiceValueOf(this.options, keys[0]!) : '';
+		const picked = keys.flatMap(
+			(key) => this.options.find((option) => !option.disabled && String(option.value) === key)?.value ?? [],
+		);
+		if (!this.unsettled || !Array.isArray(this.value)) return picked;
+		const kept = this.value.filter((item) =>
+			this.options.every((option) => option.disabled || String(option.value) !== String(item)),
+		);
+		return [...kept, ...picked];
 	}
 }

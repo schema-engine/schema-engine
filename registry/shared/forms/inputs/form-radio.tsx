@@ -7,7 +7,7 @@ import {
 	FieldDescription,
 	FieldHint,
 } from '@/components/ui/schema-engine/components/field';
-import { useFormField, combineHandlers, fieldText } from '@schema-engine/forms-react/hooks';
+import { useFormField, combineHandlers } from '@schema-engine/forms-react/hooks';
 import type { RadioFieldProps } from './form-radio.types';
 import { Label } from '@/components/ui/label';
 
@@ -37,7 +37,7 @@ export function FormRadio({
 				<RadioGroup
 					{...fieldProps}
 					aria-labelledby={labelId}
-					value={fieldText(value)}
+					value={config.options.some((option) => String(option.value) === String(value)) ? String(value) : ''}
 					onValueChange={(val: unknown) =>
 						combineHandlers(
 							onChange,

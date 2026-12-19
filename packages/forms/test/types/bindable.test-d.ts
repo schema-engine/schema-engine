@@ -1,5 +1,12 @@
 import { describe, expectTypeOf, test } from 'vitest';
 import * as z from 'zod/mini';
+import {
+	optionList,
+	optionValue,
+	SelectElementContract,
+	SelectOptionSchema,
+	type SelectOption,
+} from '@/default-elements';
 import { createFormEngine } from '@/engine/create-form-engine';
 import { BaseStaticSchema } from '@/schemas/base-field';
 import { defineInput, defineStatic, type StaticRegistration } from '@/types';
@@ -58,44 +65,142 @@ describe('a registration that lists no bindable key', () => {
 });
 
 describe('a key an element lists as bindable', () => {
-	test('is refused at compile time when the schema requires it', () => {
+	test('renders no derived result when the schema requires it, or does not declare it', () => {
 		defineStatic({
 			$type: 'required',
 			metadata: { name: 'Required', category: 'content' },
 			schema: z.extend(BaseStaticSchema, { $type: z.literal('required'), text: z.string() }),
-			// @ts-expect-error `text` is required
-			bindable: ['text'],
-			render: () => null,
+			bindable: ['text', 'colour'],
+			render: (props) => {
+				expectTypeOf(props).not.toHaveProperty('derived');
+				return null;
+			},
 		});
 		defineInput({
-			$type: 'required-input',
-			metadata: { name: 'Required input', category: 'input' },
+			$type: 'mixed',
+			metadata: { name: 'Mixed', category: 'input' },
 			schema: z.extend(BaseStaticSchema, {
-				$type: z.literal('required-input'),
+				$type: z.literal('mixed'),
 				name: z.string(),
 				text: z.string(),
+				hint: z.optional(z.string()),
 			}),
 			value: () => z.string(),
-			// @ts-expect-error `text` is required
-			bindable: ['text'],
-			render: () => null,
+			bindable: ['text', 'hint'],
+			render: (props) => {
+				expectTypeOf<keyof typeof props.derived>().toEqualTypeOf<'hint'>();
+				return null;
+			},
 		});
 	});
 
-	test('is refused when it is the key derived, which holds the held results', () => {
-		defineStatic({
-			$type: 'clash',
-			metadata: { name: 'Clash', category: 'content' },
-			schema: z.extend(BaseStaticSchema, { $type: z.literal('clash'), derived: z.optional(z.string()) }),
-			// @ts-expect-error `derived` is the key of the held results
-			bindable: ['derived'],
-			render: () => null,
+	test('accepts a contract spread with a schema that requires the key, or lacks it', () => {
+		const required = defineInput({
+			...SelectElementContract,
+			schema: z.extend(SelectElementContract.schema, { options: z.array(SelectOptionSchema) }),
+			render: (props) => {
+				expectTypeOf(props).not.toHaveProperty('derived');
+				return null;
+			},
 		});
+		const lacking = defineInput({
+			...SelectElementContract,
+			schema: z.omit(SelectElementContract.schema, { options: true }),
+			value: () => z.string(),
+			derivedRules: undefined,
+			render: (props) => {
+				expectTypeOf(props).not.toHaveProperty('derived');
+				return null;
+			},
+		});
+		const strict = createFormEngine({ elements: [required] });
+		// @ts-expect-error `options` is not bindable by this schema
+		strict.defineForm(form([{ $type: 'select', name: 'plan', options: { $from: 'x' } }]));
+		createFormEngine({ elements: [lacking] });
 	});
 
 	test('may be defaulted or optional', () => {
 		expectTypeOf<Parameters<typeof figure.render>[0]['derived']>().toEqualTypeOf<{
 			readonly value?: DerivedResult;
 		}>();
+	});
+});
+
+describe('the callbacks of an input with bindable keys', () => {
+	const schema = z.extend(BaseStaticSchema, {
+		$type: z.literal('picker'),
+		name: z.string(),
+		choices: z._default(z.array(z.string()), []),
+	});
+
+	test('read a defaulted key as the schema declares it, as those of an input that binds nothing do', () => {
+		defineInput({
+			$type: 'picker',
+			metadata: { name: 'Picker', category: 'input' },
+			schema,
+			bindable: ['choices'],
+			value: (config) => {
+				expectTypeOf(config.choices).toEqualTypeOf<string[]>();
+				return z.string();
+			},
+			derivedRules: (config) => {
+				expectTypeOf(config.choices).toEqualTypeOf<string[]>();
+				return [];
+			},
+			render: () => null,
+		});
+	});
+
+	test('may declare a bindable key as possibly undefined, which is how a view with no result reads it', () => {
+		defineInput({
+			$type: 'picker',
+			metadata: { name: 'Picker', category: 'input' },
+			schema,
+			bindable: ['choices'],
+			value: (config: { readonly choices: string[] | undefined }) =>
+				config.choices ? z.literal(config.choices) : z.string(),
+			render: () => null,
+		});
+	});
+
+	test('of a built-in choice contract give an override its options as a list', () => {
+		defineInput({
+			...SelectElementContract,
+			value: (config) => {
+				expectTypeOf(config.options).toEqualTypeOf<SelectOption[]>();
+				return optionValue(config.options);
+			},
+			render: () => null,
+		});
+	});
+});
+
+describe('the value of a choice', () => {
+	const known: SelectOption[] = [{ value: 'a', label: 'A' }];
+
+	test('of a known list is typed by its options, as in the releases before a list could be unknown', () => {
+		expectTypeOf(optionValue(known)).toEqualTypeOf<z.ZodMiniLiteral<string | number>>();
+		expectTypeOf(optionValue(known).def.values).toEqualTypeOf<Array<string | number>>();
+		expectTypeOf(optionList(known)).toEqualTypeOf<z.ZodMiniArray<z.ZodMiniLiteral<string | number>>>();
+		expectTypeOf(optionList(known).def.element.def.values).toEqualTypeOf<Array<string | number>>();
+	});
+
+	test('is what ReturnType and Parameters read from the functions, the known list', () => {
+		expectTypeOf<ReturnType<typeof optionValue>>().toEqualTypeOf<z.ZodMiniLiteral<string | number>>();
+		expectTypeOf<ReturnType<typeof optionValue>['def']['values']>().toEqualTypeOf<Array<string | number>>();
+		expectTypeOf<ReturnType<typeof optionList>>().toEqualTypeOf<
+			z.ZodMiniArray<z.ZodMiniLiteral<string | number>>
+		>();
+		expectTypeOf<ReturnType<typeof optionList>['def']['element']['def']['values']>().toEqualTypeOf<
+			Array<string | number>
+		>();
+		expectTypeOf<undefined>().not.toExtend<Parameters<typeof optionValue>[0]>();
+		expectTypeOf<undefined>().not.toExtend<Parameters<typeof optionList>[0]>();
+	});
+
+	test('of a list that may be unknown is typed by the type of a value alone', () => {
+		const maybe = known as SelectOption[] | undefined;
+		expectTypeOf(optionValue(maybe)).toEqualTypeOf<z.ZodMiniType<string | number>>();
+		expectTypeOf(optionList(maybe)).toEqualTypeOf<z.ZodMiniArray<z.ZodMiniType<string | number>>>();
 	});
 });

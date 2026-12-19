@@ -1,4 +1,4 @@
-import { serializeChoiceValue } from '../../lib/choice-value.js';
+import { hasUnsettledOptions, serializeChoiceValue } from '../../lib/choice-value.js';
 import { FieldGroup } from '../field-group.js';
 import type { CheckboxGroupFieldProps } from './form-checkbox-group.types.js';
 
@@ -15,6 +15,7 @@ export function FormCheckboxGroup(config: CheckboxGroupFieldProps) {
 				disabled={config.disabled}
 				orientation={config.orientation}
 				options={config.options}
+				unsettled={hasUnsettledOptions(config)}
 				value={config.defaultValue}
 			/>
 		</FieldGroup>

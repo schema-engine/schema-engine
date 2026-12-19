@@ -202,10 +202,8 @@ const bindableLookupRegistrations = new WeakMap<AnyElementRegistration, AnyEleme
  */
 function elementSchema(registration: AnyElementRegistration, support: DerivationSupport | undefined): StandardSchemaV1 {
 	const standard = registration.schema['~standard'];
-	const widened =
-		support && registration.bindable?.length
-			? support.widenValidate(registration.bindable, (value, options) => standard.validate(value, options))
-			: undefined;
+	const own: StandardSchemaV1['~standard']['validate'] = (value, options) => standard.validate(value, options);
+	const validate = support ? support.widenValidate(registration, own) : own;
 	const engineKeys = registration.childPaths === undefined ? ['appearance', ELEMENT_CHILDREN_KEY] : ['appearance'];
 	const reword = (result: StandardSchemaV1.Result<unknown>): StandardSchemaV1.Result<unknown> =>
 		result.issues ? { issues: unknownElementKeyIssues(result.issues, registration.$type) } : result;
@@ -218,7 +216,7 @@ function elementSchema(registration: AnyElementRegistration, support: Derivation
 					typeof value === 'object' && value !== null && engineKeys.some((key) => key in value)
 						? Object.fromEntries(Object.entries(value).filter(([key]) => !engineKeys.includes(key)))
 						: value;
-				const result = widened ? widened(input, options) : standard.validate(input, options);
+				const result = validate(input, options);
 				return result instanceof Promise ? result.then(reword) : reword(result);
 			},
 		},

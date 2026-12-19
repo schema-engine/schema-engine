@@ -29,7 +29,7 @@ import type { FormDerivationInput } from '../derivations/reference.js';
 import { supportOf } from '../derivations/support.js';
 import { isOnePage } from '../lib/form-view.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
-import { createFormStateContainer } from '../state-container/create-form-state-container.js';
+import { createFormStateContainer, recheckFields } from '../state-container/create-form-state-container.js';
 import { changedPaths } from '../state-container/value-tree.js';
 import {
 	FORM_ROOT,
@@ -237,33 +237,6 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		snapshot: options.previous.container.getSnapshot(),
 		runtime: options.previous.getSnapshot(),
 	};
-	const container = createFormStateContainer({
-		config,
-		registry: engine.validations,
-		defaults,
-		snapshot: replaced
-			? carryHydration(carryValues(engine, config, defaults, replaced), replaced.snapshot.rowIds)
-			: options.snapshot,
-		serverErrors: replaced ? undefined : options.serverErrors,
-	});
-	async function reportResults(
-		results: readonly SubmissionActionResult[],
-		trigger: FormActionTrigger,
-	): Promise<void> {
-		try {
-			await onActionResults?.(results, trigger);
-		} catch (error) {
-			logger.error('Action results callback failed:', loggableError(error));
-		}
-	}
-
-	const dispatcher = new ActionDispatcher<BuilderActionBaseContext, FormActionTrigger>(engine.actions, {
-		onResults: (results, trigger) => reportResults(results, trigger),
-		mergeContext: (pending, next) =>
-			pending.changed && next.changed
-				? { ...next, changed: Array.from(new Set([...pending.changed, ...next.changed])) }
-				: next,
-	});
 	const derivationRegistry = engine.derivations;
 	const derivationSupport = config.derivations?.length ? supportOf(derivationRegistry) : undefined;
 	if (config.derivations?.length && !derivationSupport) {
@@ -283,8 +256,45 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 					onChange: () => publish(),
 					unverified: getUnverifiedDerivations(config),
 					configs: getDerivationConfigs(config),
+					validate: (paths) => recheckFields(container, paths),
 				})
 			: undefined;
+	/**
+	 * The store's own reader, which the checks of the state container read bound props by too.
+	 *
+	 * @remarks
+	 * `resolveBoundProps` keeps what an element last accepted for each reader it is given, so a renderer that reads by
+	 * another function could show a list the checks do not judge by.
+	 */
+	const getDerived = derivedResults?.get ?? (() => undefined);
+	const container = createFormStateContainer({
+		config,
+		registry: engine.validations,
+		defaults,
+		snapshot: replaced
+			? carryHydration(carryValues(engine, config, defaults, replaced), replaced.snapshot.rowIds)
+			: options.snapshot,
+		serverErrors: replaced ? undefined : options.serverErrors,
+		bound: derivedResults?.valueSchema,
+	});
+	async function reportResults(
+		results: readonly SubmissionActionResult[],
+		trigger: FormActionTrigger,
+	): Promise<void> {
+		try {
+			await onActionResults?.(results, trigger);
+		} catch (error) {
+			logger.error('Action results callback failed:', loggableError(error));
+		}
+	}
+
+	const dispatcher = new ActionDispatcher<BuilderActionBaseContext, FormActionTrigger>(engine.actions, {
+		onResults: (results, trigger) => reportResults(results, trigger),
+		mergeContext: (pending, next) =>
+			pending.changed && next.changed
+				? { ...next, changed: Array.from(new Set([...pending.changed, ...next.changed])) }
+				: next,
+	});
 	const mountedAt = Date.now();
 	const mode = config.navigation ?? 'linear';
 	const firstStep = config.steps[0]?.id ?? '';
@@ -496,7 +506,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		reset: () => container.reset(),
 		setValue: (name, value) => container.setValue(name, value),
 		getValue: (name) => container.getValue(name),
-		getDerived: (id) => derivedResults?.get(id),
+		getDerived,
 		validate: () => {
 			host.sync?.();
 			return container.validate();
@@ -1151,7 +1161,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 				publish();
 			};
 		},
-		getDerived: (id) => derivedResults?.get(id),
+		getDerived,
 		getSnapshot,
 		getServerSnapshot: () => serverSnapshot,
 		subscribe(listener) {

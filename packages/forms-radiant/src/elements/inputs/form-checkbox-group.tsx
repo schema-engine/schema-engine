@@ -21,7 +21,7 @@ const ARIA_TARGET = '[data-checkbox-group-root]';
 })
 export class SeCheckboxGroup extends ChoiceHost<string[]> {
 	declare readonly [JSX_PROPS]?: Partial<
-		Pick<SeCheckboxGroup, 'name' | 'disabled' | 'value' | 'options' | 'orientation'>
+		Pick<SeCheckboxGroup, 'name' | 'disabled' | 'value' | 'options' | 'unsettled' | 'orientation'>
 	>;
 
 	/** The field's context, painted onto the `ARIA_TARGET` by `fieldAriaBindings` (see `ControlHost`). */

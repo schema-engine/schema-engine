@@ -7,7 +7,7 @@ import { ChoiceOptionSchema, ChoiceOptionsSchema, optionList, optionValue } from
 export const SelectOptionSchema = ChoiceOptionSchema;
 
 export const SelectFieldExtensionSchema = z.object({
-	options: ChoiceOptionsSchema.check(z.describe('Available options for the select field')),
+	options: z._default(ChoiceOptionsSchema.check(z.describe('Available options for the select field')), []),
 	multiple: z.optional(z.boolean()),
 	autoComplete: z.optional(z.string()),
 	autoFocus: z.optional(z.boolean()),
@@ -34,6 +34,7 @@ export const SelectElementContract = defineInputContract({
 	$type: 'select',
 	appearanceAxes: ['size'],
 	schema: SelectFieldConfigSchema,
+	bindable: ['options'],
 	value: selectFieldValue,
 	metadata: {
 		name: 'Select Field',

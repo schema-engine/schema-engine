@@ -6,6 +6,7 @@ import type { ComposeExport } from '../lib/export-schema.js';
 import { logger } from '../lib/logger.js';
 import type { JSONSchemaObject } from '../lib/standard-json-schema.js';
 import { zodObjectOf } from '../lib/zod-object-shape.js';
+import { schemaIssuePath } from '../lib/validate-form/schema-issues.js';
 import { ELEMENT_CHILDREN_KEY } from '../lib/element-children.js';
 import { ABSENT, pathText } from './evaluate.js';
 import { DerivedReferenceSchema, isDerivedReference, readReferencePath, type DerivedReference } from './reference.js';
@@ -22,11 +23,30 @@ export interface BoundRender {
 	readonly [prop: string]: unknown;
 }
 
+/** On the registration the engine keeps, the keys it lists as `bindable` that its schema cannot take. */
+const REFUSED = Symbol('refusedBindableKeys');
+
 /** The registration fields these functions read. */
 interface Bindable {
 	readonly $type: string;
 	readonly schema: StandardSchemaV1;
 	readonly bindable?: readonly string[];
+	readonly [REFUSED]?: readonly string[];
+}
+
+/**
+ * Why a schema cannot take `key` as a bound prop, which is what it makes of an absent value until the derivation has a
+ * result. `undefined` for a key it can take.
+ *
+ * @remarks
+ * Only an object Zod schema (or one piped from an object) says which keys it declares and which it requires, so any other
+ * schema takes every key.
+ */
+function unbindableReason(schema: unknown, key: string): 'missing' | 'required' | undefined {
+	const shape = zodObjectOf(schema)?._zod.def.shape;
+	if (!shape) return undefined;
+	if (!Object.hasOwn(shape, key)) return 'missing';
+	return shape[key]?._zod.optin ? undefined : 'required';
 }
 
 /** A registration's own functions that read the element: its `value` declaration and its derived rules. */
@@ -51,16 +71,25 @@ function withoutReferences<TElement extends object>(element: TElement, keys: rea
  * The registration an engine that registers derivations keeps for an element that lists `bindable` keys.
  *
  * @remarks
+ * A key the schema cannot take ({@link unbindableReason}) is left out of `bindable`, so no part of the engine or a
+ * renderer binds it; it is kept aside for {@link widenValidate}, which says why a document cannot bind it.
+ *
  * `value` and `derivedRules` are written for the props of their element, not for a reference to one, so they are called with the
  * element without the keys that hold a reference. They read such a key as `undefined`, even where the schema defaults it,
- * and its static type does not say so: a bound key of an input feeds neither its `value` nor its derived rules. A
- * registration that has neither, or lists no key, is kept as it is.
+ * and their static types do not say so: a callback that declares the key `| undefined` in its parameter has the compiler
+ * hold it to that. A bound key of an input feeds its derived rules never, and its `value` only where a runtime resolves
+ * the key (the form state container does, through `DerivedStore.valueSchema`). A registration that has neither, or binds
+ * no key, needs no such wrapping.
  */
 export function prepareElement<TRegistration extends object>(registration: TRegistration): TRegistration {
-	const { bindable, value, derivedRules } = registration as ReadsElement;
-	if (!bindable?.length || (!value && !derivedRules)) return registration;
+	const { bindable: listed, schema } = registration as unknown as Bindable;
+	const refused = listed?.filter((key) => unbindableReason(schema, key)) ?? [];
+	const bindable = refused.length ? listed?.filter((key) => !refused.includes(key)) : listed;
+	const kept = refused.length ? { ...registration, bindable, [REFUSED]: refused } : registration;
+	const { value, derivedRules } = kept as ReadsElement;
+	if (!bindable?.length || (!value && !derivedRules)) return kept;
 	return {
-		...registration,
+		...kept,
 		...(value && { value: (config: never) => value(withoutReferences(config, bindable)) }),
 		...(derivedRules && { derivedRules: (config: never) => derivedRules(withoutReferences(config, bindable)) }),
 	};
@@ -74,16 +103,28 @@ export function prepareElement<TRegistration extends object>(registration: TRegi
  * the schema's own default applies; the reference is put back in its place in the output, which is what the normalized
  * element carries. Any other key still goes through the schema untouched, so a reference at a key that is not bindable
  * fails the element's schema there. A literal that is itself shaped like a reference (`$from` as its only key) is read as one.
+ *
+ * A reference at a key the element lists but its schema cannot take is refused at that key with the reason, in place of
+ * what the schema would say there.
  */
-export function widenValidate(keys: readonly string[], validate: Validate): Validate {
+export function widenValidate(registration: Bindable, validate: Validate): Validate {
+	const { $type, schema, bindable = [], [REFUSED]: refused = [] } = registration;
+	if (bindable.length === 0 && refused.length === 0) return validate;
 	return (value, options) => {
 		if (typeof value !== 'object' || value === null) return validate(value, options);
 		const record = value as Record<string, unknown>;
-		const bound = keys.filter((key) => Object.hasOwn(record, key) && isDerivedReference(record[key]));
-		if (bound.length === 0) return validate(value, options);
-		const rest = Object.fromEntries(Object.entries(record).filter(([key]) => !bound.includes(key)));
-		const restore = (result: StandardSchemaV1.Result<unknown>): StandardSchemaV1.Result<unknown> =>
-			result.issues
+		const referenced = (key: string) => Object.hasOwn(record, key) && isDerivedReference(record[key]);
+		const bound = bindable.filter(referenced);
+		const issues = refused.filter(referenced).flatMap((key) => unbindableIssues($type, schema, key));
+		if (bound.length === 0 && issues.length === 0) return validate(value, options);
+		const left: readonly PropertyKey[] = [...bound, ...issues.map(({ params }) => params.key)];
+		const rest = Object.fromEntries(Object.entries(record).filter(([key]) => !left.includes(key)));
+		const restore = (result: StandardSchemaV1.Result<unknown>): StandardSchemaV1.Result<unknown> => {
+			if (issues.length) {
+				const others = result.issues?.filter((issue) => !left.includes(schemaIssuePath(issue.path)[0]!)) ?? [];
+				return { issues: [...issues, ...others] };
+			}
+			return result.issues
 				? result
 				: {
 						value: {
@@ -91,9 +132,25 @@ export function widenValidate(keys: readonly string[], validate: Validate): Vali
 							...Object.fromEntries(bound.map((key) => [key, record[key]])),
 						},
 					};
+		};
 		const result = validate(rest, options);
 		return result instanceof Promise ? result.then(restore) : restore(result);
 	};
+}
+
+/** The `forms/unbindable-key` issue of a document that binds `key`, and none for a key the schema can take. */
+function unbindableIssues($type: string, schema: unknown, key: string) {
+	const reason = unbindableReason(schema, key);
+	if (!reason) return [];
+	const why = reason === 'missing' ? `has no key \`${key}\`` : `requires \`${key}\``;
+	return [
+		{
+			path: [key],
+			message: `A form cannot bind '${key}' to a derivation: the schema of \`${$type}\` ${why}.`,
+			code: 'forms/unbindable-key' as const,
+			params: { type: $type, key, reason },
+		},
+	];
 }
 
 /**
@@ -213,6 +270,8 @@ function propCheck(registration: Bindable, config: Readonly<Record<string, unkno
 interface Destination {
 	readonly prop: unknown;
 	readonly result: DerivedResult;
+	/** Whether the prop is a value of the result, which the key's schema accepted. */
+	readonly accepted?: true;
 }
 
 /** An issue of a bound key: the derivation it reads, the key, and where inside the value the key's schema refused it. */
@@ -255,7 +314,9 @@ function destination(
 	}
 	if (member === undefined) return { prop: fallback, result: { ...result, value: undefined } as DerivedResult };
 	const checked = check(member);
-	if (checked.ok) return { prop: checked.value, result: { ...result, value: checked.value } as DerivedResult };
+	if (checked.ok) {
+		return { prop: checked.value, result: { ...result, value: checked.value } as DerivedResult, accepted: true };
+	}
 	const issues = checked.reason
 		? [boundIssue('outputMismatch', reference.$from, { key, reason: checked.reason })]
 		: checked.paths.map((path) => boundIssue('outputMismatch', reference.$from, { path, key }));
@@ -265,6 +326,8 @@ function destination(
 interface Bound {
 	readonly upstream: readonly (DerivedResult | undefined)[];
 	readonly render: BoundRender;
+	/** The last prop of each key that was a value of its result, while the result has one. */
+	readonly accepted: Readonly<Record<string, unknown>>;
 }
 
 const bound = new WeakMap<object, WeakMap<object, Bound>>();
@@ -274,6 +337,10 @@ const bound = new WeakMap<object, WeakMap<object, Bound>>();
  * its schema makes of the result, and `derived` holding the result each got.
  *
  * @remarks
+ * While a result is `pending` or an `error` and what it holds is not a value the key's schema accepts, the prop is the last
+ * one that was, so a list an answer cannot replace stays the list. It is forgotten when the result is `ready` or `idle`
+ * without one, or holds no value at all.
+ *
  * The same object comes back while no result it reads has changed, which a `useSyncExternalStore` snapshot needs. It is held
  * for each element and each `read`, so the reader must be the same function on each call, as `runtime.getDerived` is, and
  * an element read through another runtime in between does not replace it. A key the document wrote as a literal is left as
@@ -299,14 +366,21 @@ export function bindProps(
 	}
 	const props: Record<string, unknown> = { ...config };
 	const derived: Record<string, DerivedResult> = {};
+	const accepted: Record<string, unknown> = {};
 	references.forEach(([key, reference], index) => {
 		const resolved = destination(registration, config, key, reference, upstream[index]);
-		props[key] = resolved.prop;
+		const { status } = resolved.result;
+		const keeps =
+			(status === 'pending' || status === 'error') &&
+			(upstream[index] as { readonly value?: unknown }).value !== undefined;
+		const last = resolved.accepted ? resolved.prop : keeps ? held?.accepted[key] : undefined;
+		if (last !== undefined) accepted[key] = last;
+		props[key] = last ?? resolved.prop;
 		derived[key] = resolved.result;
 	});
 	const render: BoundRender = { ...props, derived };
 	const byReader = bound.get(config) ?? new WeakMap<object, Bound>();
-	byReader.set(read, { upstream, render });
+	byReader.set(read, { upstream, render, accepted });
 	bound.set(config, byReader);
 	return render;
 }

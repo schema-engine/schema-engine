@@ -56,6 +56,7 @@ import {
 } from './state-tree.js';
 import {
 	FORM_ROOT,
+	type BoundValueSchemas,
 	type FormFieldEvent,
 	type FormFieldSource,
 	type FormStateContainer,
@@ -387,6 +388,12 @@ function withFact(
 	const fact = factOf(known, reported, readAt(values, path));
 	return fact === known ? tree : setSelfAt(tree, path, fact, arrayIn(values));
 }
+
+const rechecks = new WeakMap<FormStateContainer, (paths: readonly string[]) => Promise<unknown>>();
+
+/** Checks `paths` of a container {@link createFormStateContainer} made again, which its runtime asks when their bound options change. */
+export const recheckFields = (container: FormStateContainer, paths: readonly string[]): Promise<unknown> =>
+	rechecks.get(container)!(paths);
 
 /**
  * Creates the engine's reference {@link FormStateContainer}: framework-free, with the engine's validation.
@@ -760,6 +767,15 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 			exclusionVersion: state.exclusionVersion,
 		};
 		const startIndex = mode.record ? dependencyIndex() : undefined;
+		const used = new Map<string, { readonly element: object; readonly schema: unknown }>();
+		const { bound } = options;
+		const judged: BoundValueSchemas | undefined =
+			bound &&
+			(async (element, path) => {
+				const schema = await bound(element, path);
+				if (schema) used.set(path, { element, schema });
+				return schema;
+			});
 		const startValues = toPlain(start.values) as Record<string, unknown>;
 		const plan = planFormValidation({
 			steps: config.steps,
@@ -798,6 +814,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 			outcome = await runValidationPlan(plan, {
 				registry,
 				debounceScope: mode.record ? debounceScope : createDebounceScope(),
+				bound: judged,
 			});
 		} catch (error) {
 			finish();
@@ -870,7 +887,26 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 						(isStructural(readAt(start.values, above)) && !isStructural(readAt(state.values, current)))
 					);
 				});
+		/**
+		 * Whether the check's list for the field is not the one it has now.
+		 *
+		 * @remarks
+		 * A `bound` that throws for the list the field has now counts as moved: it runs where nothing clears the marks of
+		 * the check, and the check that follows runs it inside its plan, which fails that one as a rule that cannot run.
+		 */
+		const listMoved = (path: string, current: string): boolean => {
+			const before = used.get(path);
+			if (!before) return false;
+			try {
+				const schema = bound!(before.element, current);
+				if (schema instanceof Promise) schema.catch(() => undefined);
+				return schema !== before.schema;
+			} catch {
+				return true;
+			}
+		};
 		const outrun = (path: string, current: string): boolean =>
+			listMoved(path, current) ||
 			lostContainer(path) ||
 			movedSince(path) ||
 			tracker.superseded(run, current, (anchor) => resolveAnchor(anchor, state.ids)) ||
@@ -943,6 +979,12 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 				: setSelfAt(failed, '', true, isArrayNow);
 		}
 		finish({ validation, validated, failed });
+		if (run) {
+			const moved = decided.flatMap(({ path, current }) =>
+				current !== undefined && listMoved(path, current) ? [current] : [],
+			);
+			recheck(moved).catch(() => logger.error('Checking a field again after its options changed failed.'));
+		}
 		if (overtaken) return 'overtaken';
 		if (failure && mode.reject) throw failure;
 		const scopeNow = names?.flatMap((name) => now(name) ?? []);
@@ -955,6 +997,20 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 			mode.submission.excluded = start.excluded;
 		}
 		return passed ? 'passed' : 'invalid';
+	}
+
+	/**
+	 * Checks `paths` again, as the form does on its own for a field whose bound options changed.
+	 *
+	 * @remarks
+	 * A path a check is running for is left to that check, which would otherwise be overtaken: it judges by the list it
+	 * waits for, or finds at its end that the list it used was replaced and has it checked then.
+	 */
+	function recheck(paths: readonly string[]): Promise<unknown> {
+		return runValidation(
+			paths.filter((path) => !selfAt(state.validating, path)),
+			{ record: true, markFailed: false, reject: true },
+		);
 	}
 
 	let cachedIndex: { ids: State['ids']; shape: string; index: DependencyIndex } | undefined;
@@ -1527,7 +1583,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		serverSnapshot = snapshot;
 	}
 
-	return {
+	const container: FormStateContainer = {
 		subscribe(listener) {
 			listeners.add(listener);
 			return () => {
@@ -1580,4 +1636,6 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		submit,
 		fieldArray,
 	};
+	rechecks.set(container, recheck);
+	return container;
 }

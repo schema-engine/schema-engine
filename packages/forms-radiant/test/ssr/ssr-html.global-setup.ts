@@ -16,7 +16,7 @@ import { renderSsrSubgridHtml } from './render-subgrid-ssr-html';
 import { SSR_SUBGRID_VARIANTS } from '../../../../test-utils/ssr-grid-fixtures';
 import { renderArrayObjectDefaultsHtml, renderArraySsrAcceptanceHtml } from './render-form-array-ssr-html';
 import { renderBoundHydrationHtml } from './render-bound-props-hydration-html';
-import { renderChoiceSsrHtml, renderSliderSsrHtml } from './render-choice-ssr-html';
+import { renderChoiceSsrHtml, renderOrphanSsrHtml, renderSliderSsrHtml } from './render-choice-ssr-html';
 import { renderMultipleChoiceSsrHtml } from './render-multiple-choice-ssr-html';
 import { renderStartValuesSsrHtml, renderTextareaBreaksHtml, typedStartValues } from './render-start-values-ssr-html';
 import { renderControlValuesSsrHtml } from './render-control-values-ssr-html';
@@ -51,6 +51,7 @@ declare module 'vitest' {
 		ssrBoundHtml: string;
 		ssrChoiceHtml: string;
 		ssrMultipleChoiceHtml: string;
+		ssrOrphanHtml: string;
 		ssrStartValuesHtml: string;
 		ssrTypedStartValuesHtml: string;
 		ssrTextareaBreaksHtml: string;
@@ -118,6 +119,7 @@ export default function setup(project: TestProject): void {
 	project.provide('ssrBoundHtml', renderBoundHydrationHtml());
 	project.provide('ssrChoiceHtml', renderChoiceSsrHtml());
 	project.provide('ssrMultipleChoiceHtml', renderMultipleChoiceSsrHtml());
+	project.provide('ssrOrphanHtml', renderOrphanSsrHtml());
 	project.provide('ssrStartValuesHtml', renderStartValuesSsrHtml());
 	project.provide('ssrTypedStartValuesHtml', renderStartValuesSsrHtml({ values: typedStartValues, rowIds: {} }));
 	project.provide('ssrTextareaBreaksHtml', renderTextareaBreaksHtml());

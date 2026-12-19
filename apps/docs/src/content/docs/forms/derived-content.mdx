@@ -154,6 +154,7 @@ A browser hides where a redirect leads, so there any redirect is refused, as `or
 | `forms/derivation-input-kind`     | The field an input reads holds a kind of value the input cannot take, such as text for a number                          |
 | `forms/derivation-path`           | The `path` of a `$from` names no member of the answer of that derivation, in an input or in a bound prop                 |
 | `forms/bound-without-key`         | An element binds a prop and has no `id`, by which a renderer finds it again                                              |
+| `forms/unbindable-key`            | An element binds a listed key its schema lacks or requires                                                               |
 | `forms/unread-derivation`         | Under `strict` only: a derivation no other derivation and no bound element reads                                         |
 | `forms/derivation-row`            | An input reads a field inside an array row, which has no single value                                                    |
 | `forms/derivation-empty-source`   | An input is written as `$.`, which names no field: an empty path would read the whole form                               |
@@ -164,7 +165,7 @@ A check that needs the keys of `input` reads its JSON Schema, and is skipped for
 
 ## Bind a prop to a result
 
-An element shows a result by binding one of its props to it. The element's registration lists the keys a document may bind in `bindable`, on `defineStatic`, `defineInput`, `defineStaticContract` and `defineInputContract`. A key is bindable only when it is optional or has a default, since until the derivation has an answer the prop is what its schema makes of an absent value. The compiler refuses a key the schema requires or does not declare in a registration made with those functions, and building an engine throws a `RegistryError` with code `invalid-bindable` for a key that is required, that the schema does not declare, or that the engine owns (`$type`, `appearance`, `elements`, `derived`), in any registration, written by hand or not. It reads which keys a Zod object schema (or one piped from it) declares; the keys of a schema from another library are checked at compile time only. An element that binds a prop needs a non-empty `id`, which both renderers use to find it again; a `name` does not stand in for it.
+An element shows a result by binding one of its props to it. The element's registration lists the keys a document may bind in `bindable`, on `defineStatic`, `defineInput`, `defineStaticContract` and `defineInputContract`. A key is bindable only when it is optional or has a default, since until the derivation has an answer the prop is what its schema makes of an absent value. A listed key the schema requires or does not declare is not bindable: the registration still builds, `render` gets no `derived` entry for the key, and a document that binds it is `forms/unbindable-key`, with the reason. So a contract spread with a schema of your own keeps working when that schema requires `options`, say. The engine reads which keys a Zod object schema (or one piped from it) declares and requires; the types say it for a schema of another library. Building an engine throws a `RegistryError` with code `invalid-bindable` for a key the engine owns (`$type`, `appearance`, `elements`, `derived`), in any registration, written by hand or not. An element that binds a prop needs a non-empty `id`, which both renderers use to find it again; a `name` does not stand in for it.
 
 ```tsx title="capital-chart.tsx"
 import * as z from 'zod/mini';
@@ -283,11 +284,116 @@ export const figure = defineStatic({
 });
 ```
 
-The document binds it to a sum, `{ $type: 'figure', id: 'sum', label: 'Insured sum', value: { $from: 'insured-sum' } }`, or to a member of an object answer, `{ $from: 'projection', path: 'monthlyPension' }`. The default elements of this package set no `aria-busy` of their own, since none of them binds a prop: an element that does, written as above, is where it belongs, and a React Aria control keeps the output it already has.
+The document binds it to a sum, `{ $type: 'figure', id: 'sum', label: 'Insured sum', value: { $from: 'insured-sum' } }`, or to a member of an object answer, `{ $from: 'projection', path: 'monthlyPension' }`. The default elements of this package set no `aria-busy` of their own: the four choice elements, which bind their `options`, keep what their control already says, and an element of yours, written as above, is where it belongs.
 
 A renderer author who writes a host for elements calls `resolveBoundProps(engine, config, read)` with the normalized element and a reader of results, such as `runtime.getDerived`, and renders the props it returns: the config itself for an element that lists no `bindable` key, else the config with `BoundProps`. The same object comes back while no result the element reads has changed for that config and that reader, so it can be a store snapshot, as long as the reader is the same function each time. `runtime.getDerived` is. A host reads only while its element takes part, which `selectFieldTakesPart(snapshot, path)` of `@schema-engine/forms/state-container` says.
 
-A bound key of an input feeds neither the field's `value` declaration nor its derived rules: they read the key as `undefined`, whatever default the schema gives it, since they run before any result is there.
+A bound key of an input feeds no derived rule: `derivedRules` reads it as `undefined`, whatever default the schema gives it. The field's `value` declaration reads the resolved prop where the form checks a value, and `undefined` where no result can be known, as in the server's `submissionSchema`. The static types of the two callbacks say what the schema declares, so declare the key `| undefined` in a parameter to have the compiler hold a callback to that.
+
+## Bind the options of a choice
+
+The `options` of `select`, `radio`, `checkbox-group` and `combobox` are bindable, and default to `[]`. A document writes `{ $from, path? }` where it would write the list, and the control renders the list the derivation answered and renders again when it changes. The answer must be a list of options (`value`, `label`, and optionally `disabled` and `description`, with no two options of the same value, which is what a literal list must be too); an answer that is not is an `error` with `outputMismatch` for that element, and the control keeps the last list it accepted, or offers nothing before it had one.
+
+```ts title="breeds.ts"
+import * as z from 'zod/mini';
+import { defineDerivation } from '@schema-engine/forms';
+
+const BREEDS = {
+	dog: [
+		{ value: 'labrador', label: 'Labrador' },
+		{ value: 'pug', label: 'Pug' },
+	],
+	cat: [
+		{ value: 'siamese', label: 'Siamese' },
+		{ value: 'persian', label: 'Persian' },
+	],
+};
+
+export const breedsOf = defineDerivation({
+	$type: 'breeds-of',
+	metadata: { name: 'Breeds of an animal', description: 'The breeds an animal has, from a table' },
+	schema: z.strictObject({}),
+	input: z.strictObject({ animal: z.enum(['dog', 'cat']) }),
+	output: z.array(z.strictObject({ value: z.string(), label: z.string() })),
+	derive: ({ inputs }) => [...BREEDS[inputs.animal]],
+});
+```
+
+The element is the same as with a literal list, and the form names the derivation once:
+
+```ts title="breed-config.ts"
+export const elements = [
+	{
+		$type: 'select',
+		id: 'animal',
+		name: 'animal',
+		label: 'Animal',
+		options: [
+			{ value: 'dog', label: 'Dog' },
+			{ value: 'cat', label: 'Cat' },
+		],
+	},
+	{ $type: 'select', id: 'breed', name: 'breed', label: 'Breed', options: { $from: 'breeds-of' } },
+];
+
+export const derivations = [{ $type: 'breeds-of', id: 'breeds-of', inputs: { animal: 'animal' } }];
+```
+
+This is how to show an option only when another value allows it: write the options as a derivation of that value. Pair it with an asynchronous derivation and the list comes from a server, as a fetched list of the professions of a country does. The Examples [A choice that depends on another field](/docs/examples/breed-by-animal) and [A profile with lists from a server](/docs/examples/profession-by-country) run both. There is no per-option `constraints`: a derivation already decides which options exist.
+
+What the form does with the list:
+
+- **While the list is not known.** The control shows the last list it accepted while the next is `pending`, and after an `error` or an answer that is not a list of options. Before any list, and while the derivation is `idle`, it offers nothing. The form judges the field by the same list, so an `idle` derivation, or one that failed before it had a list, refuses every selected value; an empty optional field still passes. While the first answer is on its way the control offers nothing, and a check waits for it.
+- **A kept selection.** The engine never writes a value the visitor did not. A choice the new list does not hold stays what the form holds, the control shows it as chosen by nothing, and the field is refused with `valueMismatch`, as a value of a disabled option is. The visitor chooses again, or the list holds it again. A control finds the option of a value by its text, as a native select does, so `1` shows an option of `'1'` as chosen; the form still refuses it, since the type differs, and a pick among several choices writes the value the option declares. In a control that holds several choices (a checkbox group, and a `multiple` select or combobox), a pick made while the result of the list is `ready` writes only what can be chosen from it: a value the list lacks, or whose option is `disabled`, is left out, since the visitor cannot unchoose it. While the result is `pending`, `idle` or an `error`, a pick keeps those values, as the list that follows may offer them. A list written in the document is always ready. A restored or default value is kept the same way while its list is on its way.
+- **When it is judged.** A submit and the checks of a step wait for the lists that are on their way, for as long as the derivation takes, so a `derive` that fetches sets a timeout of its own (`AbortSignal.timeout`). A check whose list is replaced before it ends runs again, and one that a reset or an unmount ends is `overtaken`. Each choice is judged against its list: a single value must be an option of it, and a value of a `multiple` select or a checkbox group is refused whole when one of its values is not. A field that is touched, or already shows an error, is judged again when its list changes. A field that was never touched and never failed is not: it is judged at the next check, such as the submit.
+- **Where no list can be known.** The value schema of the field in the static views is `string` or `number`, with no `enum`: the submission schema of a server, the check of a native `FormData` post, and the agent tool accept any text or number for a bound choice, and the server that must hold the line asks the same source and checks membership itself. A native post still reads the values as the derivation declares them (a number option arrives as a number) through the `output` schema of the derivation.
+- **A custom choice element** declares `options` with `choiceOptions` as the default elements do, lists it in `bindable`, and builds its `value` declaration from the options with `optionValue` and `optionList`, which take `undefined` for a list that cannot be known and then check only the type: declare `options` `| undefined` in the declaration's parameter.
+
+### Lists written in the document
+
+To declare dependent options in plain JSON, with nothing fetched and no derivation for each pair of fields, register one derivation of your own that picks a list by the value of another field. The engine ships none: it is a few lines of your app, and each form writes its own lists.
+
+```ts title="options-by.ts"
+import * as z from 'zod/mini';
+import { defineDerivation } from '@schema-engine/forms';
+
+const OptionSchema = z.strictObject({ value: z.string(), label: z.string() });
+
+export const optionsBy = defineDerivation({
+	$type: 'options-by',
+	metadata: { name: 'Options by a value', description: 'The options the form writes for the value of a field' },
+	schema: z.strictObject({ lists: z.record(z.string(), z.array(OptionSchema)) }),
+	input: z.strictObject({ key: z.union([z.string(), z.number()]) }),
+	output: z.array(OptionSchema),
+	derive: ({ inputs, config }) => config.lists[inputs.key] ?? [],
+});
+```
+
+The form lists it as any derivation, with its lists in the entry and the field it follows as `key`, and the breed select above reads it with `options: { $from: 'breeds-of' }` as before:
+
+```ts title="written-breeds.ts"
+export const derivations = [
+	{
+		$type: 'options-by',
+		id: 'breeds-of',
+		lists: {
+			dog: [
+				{ value: 'labrador', label: 'Labrador' },
+				{ value: 'pug', label: 'Pug' },
+			],
+			cat: [
+				{ value: 'siamese', label: 'Siamese' },
+				{ value: 'persian', label: 'Persian' },
+			],
+		},
+		inputs: { key: 'animal' },
+	},
+];
+```
+
+A value the lists do not write gives no option. `key` takes a number as well as a text, since the value of an option may be either.
+
+A control of a renderer takes the resolved list like a literal one, and the renderers add no ARIA of their own to React Aria or Radiant UI controls: the control keeps the roles and states it already has.
 
 ## Read a result
 

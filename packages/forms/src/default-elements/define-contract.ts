@@ -1,5 +1,4 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
-import type { BindableKey } from '../types/bound-props.js';
 import type {
 	CheckedChildPaths,
 	DefineElementRegistration,
@@ -48,7 +47,7 @@ export function defineInputContract<
 	TValue extends StandardSchemaV1 = never,
 	const TKind extends ContainerKind | undefined = undefined,
 	const TChildPaths extends ElementChildPaths | undefined = undefined,
-	const TBindable extends BindableKey<TSchema> = never,
+	const TBindable extends string = never,
 >(
 	contract: Omit<DefineElementRegistration<TType, TSchema, never, TBindable>, 'render'> &
 		Pick<InputRegistration<TType, TSchema, never>, 'derivedRules'> &
@@ -69,7 +68,7 @@ export function defineInputContract<
 export function defineStaticContract<
 	const TType extends string,
 	TSchema extends StandardSchemaV1,
-	const TBindable extends BindableKey<TSchema> = never,
+	const TBindable extends string = never,
 >(
 	contract: Omit<DefineElementRegistration<TType, TSchema, never, TBindable>, 'render'>,
 ): StaticContract<TType, TSchema, TBindable> {

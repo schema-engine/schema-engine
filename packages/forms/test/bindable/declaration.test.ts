@@ -5,6 +5,7 @@ import { RegistryError } from '@schema-engine/registry';
 import { type } from 'arktype';
 import * as v from 'valibot';
 import { logger } from '@/lib/logger';
+import { SelectElementContract, SelectFieldConfigSchema } from '@/default-elements';
 import { createFormEngine } from '@/engine/create-form-engine';
 import { BaseStaticSchema } from '@/schemas/base-field';
 import { defineStatic } from '@/types';
@@ -39,28 +40,27 @@ describe('a bindable key is checked when an engine is built', () => {
 		expect(() => createFormEngine({ elements: [chart, figure], derivations: [projection] })).not.toThrow();
 	});
 
-	test('a required key is refused with invalid-bindable, naming the element and the key', () => {
-		expect(note(['text'])).toThrow(RegistryError);
-		expect(note(['text'])).toThrow(
-			expect.objectContaining({ code: 'invalid-bindable', kind: 'Element', $type: 'note', key: 'text' }),
-		);
-	});
-
-	test('a key the schema does not declare is refused', () => {
-		expect(note(['colour'])).toThrow(expect.objectContaining({ code: 'invalid-bindable', key: 'colour' }));
-	});
+	test.each(['text', 'colour'])(
+		'the key %s, which the schema requires or does not declare, is not bindable and builds',
+		(key) => {
+			expect(note([key])).not.toThrow();
+		},
+	);
 
 	test.each(['$type', 'elements', 'appearance', 'derived'])(
 		'the key %s, which the engine or render owns, is refused',
 		(key) => {
-			expect(note([key])).toThrow(expect.objectContaining({ code: 'invalid-bindable', key }));
+			expect(note([key])).toThrow(RegistryError);
+			expect(note([key])).toThrow(
+				expect.objectContaining({ code: 'invalid-bindable', kind: 'Element', $type: 'note', key }),
+			);
 		},
 	);
 
 	test('a registration written without defineStatic or defineInput is refused the same way, and with no derivation registered', () => {
-		const plain = { ...chart, $type: 'plain', bindable: ['text'] };
+		const plain = { ...chart, $type: 'plain', bindable: ['derived'] };
 		expect(() => createFormEngine({ elements: [plain as never] })).toThrow(
-			expect.objectContaining({ code: 'invalid-bindable', $type: 'plain', key: 'text' }),
+			expect.objectContaining({ code: 'invalid-bindable', $type: 'plain', key: 'derived' }),
 		);
 	});
 
@@ -74,6 +74,63 @@ describe('a bindable key is checked when an engine is built', () => {
 			render: () => null,
 		};
 		expect(() => createFormEngine({ elements: [opaque as never] })).not.toThrow();
+	});
+});
+
+const SelectOptions = z.array(z.strictObject({ value: z.string(), label: z.string() }));
+
+describe.each([
+	['requires it', z.extend(SelectFieldConfigSchema, { options: SelectOptions }), 'required', 'requires `options`'],
+	['has no such key', z.omit(SelectFieldConfigSchema, { options: true }), 'missing', 'has no key `options`'],
+])('a contract spread with a schema that %s', (_, own, reason, words) => {
+	const select = { ...SelectElementContract, schema: own, render: () => null };
+	const build = () =>
+		createFormEngine({
+			elements: [...documentElements.filter(({ $type }) => $type !== 'select'), select as never],
+			derivations: [projection],
+		});
+	const chosen = (extra: object) => document([{ $type: 'select', name: 'plan', label: 'Plan', ...extra }]);
+	const literal = reason === 'missing' ? {} : { options: [{ value: 'a', label: 'A' }] };
+	const bound = { options: { $from: 'projection', path: 'series' } };
+	const refusal = {
+		success: false,
+		issues: [
+			{
+				path: ['steps', 0, 'elements', 1, 'options'],
+				code: 'forms/unbindable-key',
+				params: { type: 'select', key: 'options', reason },
+				message: expect.stringContaining(`the schema of \`select\` ${words}`),
+			},
+		],
+	};
+
+	test('builds an engine, which validates a form that writes it as its schema asks', () => {
+		expect(build().safeValidateForm(chosen(literal)).success).toBe(true);
+	});
+
+	test('refuses a form that binds the key, at the key and once, with the reason', () => {
+		expect(build().safeValidateForm(chosen(bound))).toMatchObject(refusal);
+	});
+
+	test('keeps the reason in an engine extended from it', () => {
+		expect(build().extend().safeValidateForm(chosen(bound))).toMatchObject(refusal);
+		expect(
+			build()
+				.extend({ elements: [figure] })
+				.safeValidateForm(chosen(bound)),
+		).toMatchObject(refusal);
+	});
+
+	test('keeps the reason when derivations are registered by extend', () => {
+		const plain = createFormEngine({ elements: [...documentElements, select as never] });
+		expect(plain.extend({ derivations: [projection] }).safeValidateForm(chosen(bound))).toMatchObject(refusal);
+	});
+
+	test('exports no reference at the key', () => {
+		const json = build().generateFormConfigSchema({ target: 'draft-2020-12' });
+		const accepts = compileDocument(json as unknown as SchemaObject, 'draft-2020-12');
+		expect(accepts(chosen(literal))).toBe(true);
+		expect(accepts(chosen(bound))).toBe(false);
 	});
 });
 

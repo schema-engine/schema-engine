@@ -7,6 +7,7 @@ import {
 	FieldHint,
 } from '@/components/ui/schema-engine/components/field';
 import { useFormField, combineHandlers } from '@schema-engine/forms-react/hooks';
+import type { BoundProps } from '@schema-engine/forms';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import type { CheckboxGroupFieldProps } from '@/components/schema-engine/forms/inputs/form-checkbox-group.types';
@@ -28,8 +29,23 @@ export function FormCheckboxGroup({
 	const isHorizontal = config.orientation === 'horizontal';
 	const labelId = config.label ? `${config.id}-label` : undefined;
 
+	/**
+	 * What a pick writes for the choices it holds: the value each one's option declares. Once the list is the one the
+	 * form checks against, a choice no enabled option is spelled like is left out, since it cannot be unchosen; until
+	 * then the list that follows may offer it.
+	 */
+	const current = ((config as Partial<BoundProps<'options'>>).derived?.options?.status ?? 'ready') === 'ready';
+	const written = (items: Array<string | number>) =>
+		items.flatMap((item) => {
+			const picked = config.options.find((option) => !option.disabled && String(option.value) === String(item));
+			return picked ? [picked.value] : current ? [] : [item];
+		});
+	/** A value shows the option spelled like it as chosen, as a native control does, whatever type each is. */
+	const isChosen = (itemValue: string | number) => selectedValues.some((item) => String(item) === String(itemValue));
+
 	const handleChange = (itemValue: string | number, checked: boolean) => {
-		const newValues = checked ? [...selectedValues, itemValue] : selectedValues.filter((v) => v !== itemValue);
+		const held = written(selectedValues);
+		const newValues = checked ? [...held, itemValue] : held.filter((item) => String(item) !== String(itemValue));
 		combineHandlers(onChange, propsOnChange)(newValues);
 	};
 
@@ -58,7 +74,7 @@ export function FormCheckboxGroup({
 							>
 								<Checkbox
 									id={`${config.id}-${option.value}`}
-									isSelected={selectedValues.includes(option.value)}
+									isSelected={isChosen(option.value)}
 									onChange={(checked: boolean) => handleChange(option.value, Boolean(checked))}
 									isDisabled={fieldProps.disabled || option.disabled}
 									isReadOnly={fieldProps.readOnly}

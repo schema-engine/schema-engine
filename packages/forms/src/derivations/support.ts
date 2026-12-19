@@ -43,9 +43,16 @@ export interface DerivationSupport {
 	 * without the keys that hold a reference.
 	 */
 	readonly prepareElement: <TRegistration extends object>(registration: TRegistration) => TRegistration;
-	/** Widens the `validate` of an element's schema so each `bindable` key may hold a reference. */
+	/**
+	 * Widens the `validate` of an element's schema so each `bindable` key may hold a reference, and says why a reference
+	 * at a key the schema cannot take is refused.
+	 */
 	readonly widenValidate: (
-		keys: readonly string[],
+		registration: {
+			readonly $type: string;
+			readonly schema: StandardSchemaV1;
+			readonly bindable?: readonly string[];
+		},
 		validate: StandardSchemaV1['~standard']['validate'],
 	) => StandardSchemaV1['~standard']['validate'];
 	/** Widens the schema the JSON Schema export lists an element by, so each `bindable` key is `anyOf` its schema and a reference. */

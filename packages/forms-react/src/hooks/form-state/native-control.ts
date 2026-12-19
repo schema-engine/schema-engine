@@ -37,18 +37,23 @@ const isEmptyFiles = (value: unknown): boolean => value === undefined || value =
  * `current` is the container's value for the path, which a choice that does not decide the whole value keeps:
  * a checkbox with a `value` attribute adds or removes its own value in a list, and a radio that is not the
  * checked one leaves the value as it is.
+ *
+ * `options` are the field's, where its config has them. A control keeps text, so a choice in a select, a radio or a
+ * checkbox is read as the value the option of that text declares, and a number stays a number.
  */
-export function readControl(control: NativeControl, current: unknown): unknown {
+export function readControl(control: NativeControl, current: unknown, options?: unknown): unknown {
+	const declared = (text: string): unknown =>
+		(Array.isArray(options) ? options.find((option) => String(option?.value) === text)?.value : undefined) ?? text;
 	if (isInput(control, 'checkbox')) {
 		if (!hasValueAttribute(control)) return control.checked;
 		const others = asList(current).filter((item) => item !== control.value);
-		return control.checked ? [...others, control.value] : others;
+		return (control.checked ? [...others, control.value] : others).map(declared);
 	}
-	if (isInput(control, 'radio')) return control.checked ? control.value : current;
+	if (isInput(control, 'radio')) return control.checked ? declared(control.value) : current;
 	if (isInput(control, 'number')) return Number.isNaN(control.valueAsNumber) ? undefined : control.valueAsNumber;
 	if (isInput(control, 'file')) return Array.from(control.files ?? []);
-	if (isMultipleSelect(control)) return Array.from(control.selectedOptions, (option) => option.value);
-	return control.value;
+	if (isMultipleSelect(control)) return Array.from(control.selectedOptions, (option) => declared(option.value));
+	return control instanceof HTMLSelectElement ? declared(control.value) : control.value;
 }
 
 /**
@@ -77,7 +82,24 @@ export function controlMatches(control: NativeControl, value: unknown): boolean 
 		const selected = asList(value);
 		return Array.from(control.options).every((option) => option.selected === selected.includes(option.value));
 	}
-	return control.value === fieldText(value);
+	return control.value === fieldText(value) || (!control.value && lacksOption(control, value));
+}
+
+/**
+ * Whether the control is a single select with no option for `value`, which it cannot show.
+ *
+ * @remarks
+ * A select shows its first option when none is selected, which is not the value the form holds, so such a value is
+ * written as no selection at all, and a control that shows none matches it.
+ */
+export function lacksOption(control: NativeControl, value: unknown): boolean {
+	const text = fieldText(value);
+	return (
+		control instanceof HTMLSelectElement &&
+		!control.multiple &&
+		text !== '' &&
+		Array.from(control.options).every((option) => option.value !== text)
+	);
 }
 
 /** Makes the control show `value`: the counterpart of {@link readControl}, written outside React. */

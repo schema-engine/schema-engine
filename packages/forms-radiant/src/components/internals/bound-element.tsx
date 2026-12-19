@@ -1,6 +1,6 @@
 import { customElement, prop, state } from '@ecopages/radiant';
 import type { JSX_PROPS, JsxRenderable } from '@ecopages/jsx';
-import { getElementChildren, resolveBoundProps, type FormRuntime } from '@schema-engine/forms';
+import { getElementChildren, getValueAtPath, resolveBoundProps, type FormRuntime } from '@schema-engine/forms';
 import { selectFieldTakesPart } from '@schema-engine/forms/state-container';
 import { resolveFormEngine } from '../../contexts/resolve-form-engine.js';
 import { applyBoundOverlay, BOUND_ELEMENT_TAG, noDerived, type BoundOverlay } from './bound-props.js';
@@ -41,6 +41,10 @@ function findElement(elements: readonly object[], id: string): Readonly<Record<s
  * engine that owns the form, the values, the row ids and the participation, so the element finds its theme and
  * renders the children it holds as it did. It extends `se-constraint`, which every form holds, to follow the runtime
  * with it, but never hides itself: the host of the constraint around it does.
+ *
+ * A field is rendered again with the value the container holds as its `defaultValue`, not the start value the first
+ * render had: a control takes the value of each render, so the start value would replace what the user chose since, and
+ * a submission would read it back into the form.
  *
  * @element se-bound
  */
@@ -94,11 +98,17 @@ export class SeBoundElement extends ConstraintElement {
 		const registration = authored && engine?.elements.get(String(authored.$type));
 		if (props === undefined || !registration || !engine || !runtime) return this.slotted;
 		const { values, rowIds, participation } = runtime.container.getSnapshot();
+		const rendered = this.fieldPath
+			? { ...(props as object), defaultValue: getValueAtPath(values, this.fieldPath) }
+			: props;
 		return renderWithConstraintValues(values, () =>
 			renderWithInitialValues(values, () =>
 				renderWithRowIds(rowIds, () =>
 					renderWithParticipation(participation, () =>
-						renderWithOwningFormEngine(engine, () => registration.render(props as never) as JsxRenderable),
+						renderWithOwningFormEngine(
+							engine,
+							() => registration.render(rendered as never) as JsxRenderable,
+						),
 					),
 				),
 			),

@@ -1,0 +1,403 @@
+import { act, render, screen } from '@testing-library/react';
+import { renderToString } from 'react-dom/server';
+import { userEvent } from 'vitest/browser';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import * as z from 'zod/mini';
+import { createFormEngine, defineDerivation } from '@schema-engine/forms';
+import { SubmitButtonElementRegistration } from '@/components/schema-engine/forms/actions/submit-button.registration';
+import { CheckboxGroupElementRegistration } from '@/components/schema-engine/forms/inputs/form-checkbox-group.registration';
+import { ComboboxElementRegistration } from '@/components/schema-engine/forms/inputs/form-combobox.registration';
+import { InputElementRegistration } from '@/components/schema-engine/forms/inputs/form-input.registration';
+import { RadioElementRegistration } from '@/components/schema-engine/forms/inputs/form-radio.registration';
+import { SelectElementRegistration } from '@/components/schema-engine/forms/inputs/form-select.registration';
+import { FormRenderer } from '@/components/internals/form-renderer';
+
+const BREEDS = {
+	dog: [{ value: 'lab', label: 'Labrador' }],
+	cat: [{ value: 'siamese', label: 'Siamese' }],
+};
+
+const breedsOf = defineDerivation({
+	$type: 'breeds-of',
+	metadata: { name: 'Breeds of an animal' },
+	schema: z.strictObject({}),
+	input: z.strictObject({ animal: z.enum(['dog', 'cat']) }),
+	output: z.array(z.strictObject({ value: z.string(), label: z.string() })),
+	derive: ({ inputs }) => [...BREEDS[inputs.animal]],
+});
+
+/** Two lists whose options are spelled alike and hold values of different types. */
+const codesOf = defineDerivation({
+	$type: 'codes-of',
+	metadata: { name: 'Codes of an animal' },
+	schema: z.strictObject({}),
+	input: z.strictObject({ animal: z.enum(['dog', 'cat']) }),
+	output: z.array(z.strictObject({ value: z.union([z.string(), z.number()]), label: z.string() })),
+	derive: ({ inputs }) =>
+		inputs.animal === 'dog'
+			? [
+					{ value: 1, label: 'One' },
+					{ value: 2, label: 'Two' },
+				]
+			: [
+					{ value: '1', label: 'Uno' },
+					{ value: '2', label: 'Dos' },
+				],
+});
+
+/** The breeds of a dog, the first of which cannot be chosen for a cat. */
+const stockedOf = defineDerivation({
+	$type: 'stocked-of',
+	metadata: { name: 'Breeds in stock' },
+	schema: z.strictObject({}),
+	input: z.strictObject({ animal: z.enum(['dog', 'cat']) }),
+	output: z.array(z.strictObject({ value: z.string(), label: z.string(), disabled: z.boolean() })),
+	derive: ({ inputs }) => [
+		{ value: 'lab', label: 'Labrador', disabled: inputs.animal === 'cat' },
+		{ value: 'pug', label: 'Pug', disabled: false },
+	],
+});
+
+/** The breeds of an animal from a server the test answers, with `disabled` as the value of one that cannot be chosen. */
+function slowBreeds() {
+	const calls: Array<{ resolve(disabled?: string): void; reject(): void }> = [];
+	const registration = defineDerivation({
+		$type: 'slow-breeds',
+		metadata: { name: 'Breeds from a server' },
+		schema: z.strictObject({}),
+		input: z.strictObject({ animal: z.enum(['dog', 'cat']) }),
+		output: z.array(z.strictObject({ value: z.string(), label: z.string(), disabled: z.optional(z.boolean()) })),
+		async: true,
+		derive: ({ inputs }) =>
+			new Promise<Array<{ value: string; label: string; disabled?: boolean }>>((resolve, reject) => {
+				const list =
+					inputs.animal === 'cat'
+						? [
+								{ value: 'siamese', label: 'Siamese' },
+								{ value: 'persian', label: 'Persian' },
+							]
+						: BREEDS.dog;
+				calls.push({
+					resolve: (disabled) =>
+						resolve([...(disabled ? [{ value: disabled, label: disabled, disabled: true }] : []), ...list]),
+					reject: () => reject(new Error('offline')),
+				});
+			}),
+	});
+	return { calls, registration };
+}
+
+const elements = [
+	InputElementRegistration,
+	SubmitButtonElementRegistration,
+	RadioElementRegistration,
+	SelectElementRegistration,
+	ComboboxElementRegistration,
+	CheckboxGroupElementRegistration,
+];
+
+const engine = createFormEngine({ elements, derivations: [breedsOf, codesOf, stockedOf] });
+
+/** A form with one choice bound to `source`, and the field its list follows. */
+const boundForm = ($type: string, source: string, multiple?: true, from = engine, disabled?: true) =>
+	from.validateForm({
+		id: `${source}-${$type}`,
+		derivations: [{ $type: source, id: 'list', inputs: { animal: 'animal' } }],
+		steps: [
+			{
+				id: 'main',
+				title: 'Main',
+				elements: [
+					{ $type: 'input', id: 'animal', name: 'animal', label: 'Animal' },
+					{
+						$type,
+						id: 'breed',
+						name: 'breed',
+						label: 'Breed',
+						options: { $from: 'list' },
+						...(multiple && { multiple }),
+						...(disabled && { disabled }),
+					},
+					{ $type: 'submit', id: 'send', name: 'send', label: 'Send' },
+				],
+			},
+		],
+	});
+
+afterEach(() => {
+	document.body.replaceChildren();
+});
+
+describe.each([
+	['radio', 'lab'],
+	['select', 'lab'],
+	['combobox', 'lab'],
+	['checkbox-group', ['lab']],
+])('the registry %s with options bound to a derivation', ($type, chosen) => {
+	const config = engine.validateForm({
+		id: `shared-bound-${$type}`,
+		derivations: [{ $type: 'breeds-of', id: 'breeds', inputs: { animal: 'animal' } }],
+		steps: [
+			{
+				id: 'main',
+				title: 'Main',
+				elements: [
+					{ $type: 'input', id: 'animal', name: 'animal', label: 'Animal' },
+					{ $type, id: 'breed', name: 'breed', label: 'Breed', options: { $from: 'breeds' } },
+					{ $type: 'submit', id: 'send', name: 'send', label: 'Send' },
+				],
+			},
+		],
+	});
+
+	test('hydrates a choice its list does not hold without a warning, keeps it and refuses it until the list holds it', async () => {
+		const onSubmit = vi.fn();
+		const tree = (
+			<FormRenderer
+				engine={engine}
+				config={config}
+				defaultValues={{ animal: 'cat', breed: chosen }}
+				onSubmit={onSubmit}
+			/>
+		);
+		const host = document.createElement('div');
+		host.innerHTML = renderToString(tree);
+		document.body.append(host);
+		const logged = vi.spyOn(console, 'error');
+
+		await act(async () => {
+			render(tree, { container: host, hydrate: true });
+		});
+		expect(logged).not.toHaveBeenCalled();
+
+		await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		expect(onSubmit).not.toHaveBeenCalled();
+
+		await userEvent.fill(screen.getByRole('textbox', { name: 'Animal' }), 'dog');
+		await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+		await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
+		expect(onSubmit.mock.calls[0]?.[0]).toEqual({ animal: 'dog', breed: chosen });
+
+		logged.mockRestore();
+		host.remove();
+	});
+});
+
+const typeAnimal = (value: string) => userEvent.fill(screen.getByRole('textbox', { name: 'Animal' }), value);
+
+/** The labels of what the control shows as chosen. */
+const chosenIn = {
+	radio: () => screen.queryAllByRole('radio', { checked: true }).map((radio) => radio.getAttribute('value')),
+	select: () => screen.queryAllByRole('option', { selected: true }).map((option) => option.textContent),
+	combobox: () => [screen.getByRole<HTMLInputElement>('combobox', { name: 'Breed' }).value].filter(Boolean),
+	'checkbox-group': () => screen.queryAllByRole('checkbox', { checked: true }).map((box) => box.id),
+};
+
+test.each([
+	['radio', 1, ['1'], ['1']],
+	['select', 1, ['One'], ['Uno']],
+	['combobox', 1, ['One'], ['Uno']],
+	['checkbox-group', [1], ['breed-1'], ['breed-1']],
+] as const)(
+	'the registry %s shows the option spelled like its value as chosen, keeps the value and has the form refuse it',
+	async ($type, chosen, before, after) => {
+		const onSubmit = vi.fn();
+		render(
+			<FormRenderer
+				engine={engine}
+				config={boundForm($type, 'codes-of')}
+				defaultValues={{ animal: 'dog', breed: chosen }}
+				onSubmit={onSubmit}
+			/>,
+		);
+		await expect.poll(chosenIn[$type]).toEqual(before);
+
+		await typeAnimal('cat');
+		await new Promise((resolve) => setTimeout(resolve, 100));
+
+		await expect.poll(chosenIn[$type]).toEqual(after);
+		await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		expect(onSubmit).not.toHaveBeenCalled();
+		await typeAnimal('dog');
+		await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+		await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
+		expect(onSubmit.mock.calls[0]?.[0]).toEqual({ animal: 'dog', breed: chosen });
+	},
+);
+
+test.each([
+	['radio', 1, ['1']],
+	['select', 1, ['Uno']],
+	['combobox', 1, ['Uno']],
+	['checkbox-group', [1], ['breed-1']],
+] as const)('the registry %s shows it on a disabled control as well', async ($type, chosen, shown) => {
+	render(
+		<FormRenderer
+			engine={engine}
+			config={boundForm($type, 'codes-of', undefined, engine, true)}
+			defaultValues={{ animal: 'cat', breed: chosen }}
+			onSubmit={vi.fn()}
+		/>,
+	);
+
+	await expect.poll(chosenIn[$type]).toEqual(shown);
+});
+
+test('the chip of a choice of another type in the registry select removes it', async () => {
+	const onSubmit = vi.fn();
+	render(
+		<FormRenderer
+			engine={engine}
+			config={boundForm('select', 'codes-of', true)}
+			defaultValues={{ animal: 'cat', breed: [1, 2] }}
+			onSubmit={onSubmit}
+		/>,
+	);
+
+	const remove = await screen.findByRole('button', { name: 'Remove Uno' });
+	remove.closest<HTMLElement>('button:not([aria-label="Remove Uno"])')!.focus();
+	await userEvent.keyboard('{ArrowDown}');
+	const listed = await screen.findByRole('option', { name: 'Uno' });
+	expect(listed.querySelector('svg'), 'the list marks it as chosen').toBeTruthy();
+	await userEvent.keyboard('{Escape}');
+	await userEvent.click(await screen.findByRole('button', { name: 'Remove Uno' }));
+	await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+	await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
+	expect(onSubmit.mock.calls[0]?.[0]).toEqual({ animal: 'cat', breed: ['2'] });
+});
+
+test.each([
+	['select', true],
+	['combobox', true],
+	['checkbox-group', undefined],
+] as const)(
+	'a pick in the registry %s writes the value the option declares for a choice of another type',
+	async ($type, multiple) => {
+		const onSubmit = vi.fn();
+		render(
+			<FormRenderer
+				engine={engine}
+				config={boundForm($type, 'codes-of', multiple)}
+				defaultValues={{ animal: 'cat', breed: [1] }}
+				onSubmit={onSubmit}
+			/>,
+		);
+		await expect.poll(() => screen.queryAllByText('Uno').length).toBeGreaterThan(0);
+
+		await pick($type, 'Dos');
+		await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+		await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
+		expect(onSubmit.mock.calls[0]?.[0]).toEqual({ animal: 'cat', breed: ['1', '2'] });
+	},
+);
+
+test.each([
+	['select', true],
+	['combobox', true],
+	['checkbox-group', undefined],
+] as const)(
+	'a pick in the registry %s holding several choices its list dropped writes those its list has',
+	async ($type, multiple) => {
+		const onSubmit = vi.fn();
+		render(
+			<FormRenderer
+				engine={engine}
+				config={boundForm($type, 'breeds-of', multiple)}
+				defaultValues={{ animal: 'dog', breed: ['lab'] }}
+				onSubmit={onSubmit}
+			/>,
+		);
+		await typeAnimal('cat');
+
+		if ($type === 'checkbox-group') await userEvent.click(screen.getByRole('checkbox', { name: 'Siamese' }));
+		else {
+			if ($type === 'combobox') await userEvent.click(screen.getByRole('combobox', { name: 'Breed' }));
+			await userEvent.click(await screen.findByRole('option', { name: 'Siamese' }));
+			await userEvent.keyboard('{Escape}');
+		}
+		await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+		await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
+		expect(onSubmit.mock.calls[0]?.[0]).toEqual({ animal: 'cat', breed: ['siamese'] });
+	},
+);
+
+/** Picks the option of `name` as a visitor does. */
+async function pick($type: string, name: string) {
+	if ($type === 'checkbox-group') {
+		await userEvent.click(screen.getByRole('checkbox', { name }));
+		return;
+	}
+	if ($type === 'combobox') await userEvent.click(screen.getByRole('combobox', { name: 'Breed' }));
+	await userEvent.click(await screen.findByRole('option', { name }));
+	await userEvent.keyboard('{Escape}');
+}
+
+describe.each([
+	['select', true],
+	['combobox', true],
+	['checkbox-group', undefined],
+] as const)('the registry %s holding several choices', ($type, multiple) => {
+	test('keeps a choice the old list lacks or disables while the next one is coming or has failed', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const { calls, registration } = slowBreeds();
+		const from = createFormEngine({ elements, derivations: [registration] });
+		let values: Record<string, unknown> = {};
+		/** The values the form holds, in the order of their text: a control may write them in another. */
+		const chosenValues = () =>
+			[values.breed]
+				.flat()
+				.map(String)
+				.toSorted((a, b) => a.localeCompare(b));
+		render(
+			<FormRenderer
+				engine={from}
+				config={boundForm($type, 'slow-breeds', multiple, from)}
+				defaultValues={{ animal: 'cat', breed: ['lab', 'pug'] }}
+				onChange={(data) => {
+					values = data;
+				}}
+				onSubmit={vi.fn()}
+			/>,
+		);
+		await expect.poll(() => calls.length).toBe(1);
+		await act(async () => calls[0]!.resolve('lab'));
+		await typeAnimal('dog');
+		await expect.poll(() => calls.length).toBe(2);
+
+		await pick($type, 'Siamese');
+		await expect.poll(chosenValues).toEqual(['lab', 'pug', 'siamese']);
+		await act(async () => calls[1]!.reject());
+		await pick($type, 'Persian');
+		await expect.poll(chosenValues).toEqual(['lab', 'persian', 'pug', 'siamese']);
+
+		if ($type === 'select') {
+			await userEvent.click(screen.getByRole('button', { name: 'Remove Siamese' }));
+			await expect.poll(chosenValues).toEqual(['lab', 'persian', 'pug']);
+		}
+		vi.restoreAllMocks();
+	});
+
+	test('leaves out a chosen option the new list disables when the visitor picks, so the form can be sent', async () => {
+		const onSubmit = vi.fn();
+		render(
+			<FormRenderer
+				engine={engine}
+				config={boundForm($type, 'stocked-of', multiple)}
+				defaultValues={{ animal: 'dog', breed: ['lab'] }}
+				onSubmit={onSubmit}
+			/>,
+		);
+		await typeAnimal('cat');
+
+		await pick($type, 'Pug');
+		await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+		await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
+		expect(onSubmit.mock.calls[0]?.[0]).toEqual({ animal: 'cat', breed: ['pug'] });
+	});
+});

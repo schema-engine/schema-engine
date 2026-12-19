@@ -37,8 +37,8 @@
  *   combinator or `$id` of its own there, and no keyword that constrains the object as a whole), which is where the
  *   keys the engine owns are added.
  * - `'invalid-declaration'`: a domain package refuses a declaration of a registration other than its child paths.
- * - `'invalid-bindable'`: a domain package (forms) refused an element whose `bindable` names a key (`key`) that its schema
- *   does not declare, that is required (it must accept an absent value), or that the engine owns.
+ * - `'invalid-bindable'`: a domain package (forms) refused an element whose `bindable` names a key (`key`) that the engine
+ *   owns.
  */
 export type RegistryErrorCode =
 	| 'invalid-schema'

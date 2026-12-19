@@ -7,7 +7,7 @@ import { ChoiceOptionSchema, ChoiceOptionsSchema, optionList, optionValue } from
 export const ComboboxOptionSchema = ChoiceOptionSchema;
 
 export const ComboboxFieldExtensionSchema = z.object({
-	options: ChoiceOptionsSchema.check(z.describe('Available options for the combobox field')),
+	options: z._default(ChoiceOptionsSchema.check(z.describe('Available options for the combobox field')), []),
 	multiple: z.optional(z.boolean()),
 	autoComplete: z.optional(z.string()),
 	autoFocus: z.optional(z.boolean()),
@@ -33,6 +33,7 @@ export const ComboboxElementContract = defineInputContract({
 	$type: 'combobox',
 	appearanceAxes: ['size'],
 	schema: ComboboxFieldConfigSchema,
+	bindable: ['options'],
 	value: comboboxFieldValue,
 	metadata: {
 		name: 'Combobox Field',

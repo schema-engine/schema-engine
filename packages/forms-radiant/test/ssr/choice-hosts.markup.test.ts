@@ -1,5 +1,5 @@
-import { expect, test } from 'vitest';
-import { renderChoiceSsrHtml } from './render-choice-ssr-html';
+import { describe, expect, test } from 'vitest';
+import { renderChoiceSsrHtml, renderOrphanSsrHtml } from './render-choice-ssr-html';
 
 const html = renderChoiceSsrHtml();
 
@@ -30,4 +30,25 @@ test('a server-rendered radio group prints a native radio per option, the defaul
 	expect(radio.match(/<input[^>]*type="radio"[^>]*name="channel"[^>]*>/g)).toHaveLength(3);
 	expect(radio).toMatch(/<input[^>]*value="sales" name="channel" checked>/);
 	expect(radio).not.toMatch(/value="news" name="channel" checked/);
+});
+
+describe('a server-rendered bound choice that holds a value no option has', () => {
+	const orphan = renderOrphanSsrHtml();
+	const part = (tag: string) => new RegExp(`<${tag}\\b[\\s\\S]*?</${tag}>`).exec(orphan)?.[0] ?? '';
+
+	test('prints the options of the answer, none of them selected, and no label for the value', () => {
+		const select = part('se-select');
+		expect(select.match(/role="option" data-value="(siamese|persian)"/g)).toHaveLength(2);
+		expect(select).not.toMatch(/aria-selected="true"/);
+		expect(select).not.toContain('Labrador');
+		const combobox = part('se-combobox');
+		expect(combobox.match(/role="option" data-value="(siamese|persian)"/g)).toHaveLength(2);
+		expect(combobox).not.toMatch(/aria-selected="true"/);
+		const input = /<input[^>]*data-combobox-input="true"[^>]*>/.exec(combobox)?.[0];
+		expect(input).toBeDefined();
+		expect(input).not.toMatch(/ value="[^"]/);
+		const radios = part('se-radio-group').match(/<input[^>]*type="radio"[^>]*>/g);
+		expect(radios).toHaveLength(2);
+		expect(radios?.filter((radio) => / checked/.test(radio))).toEqual([]);
+	});
 });

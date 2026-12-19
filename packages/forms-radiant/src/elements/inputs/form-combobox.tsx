@@ -33,7 +33,7 @@ const ARIA_TARGET = '[data-combobox-input]';
 })
 export class SeCombobox extends ChoiceHost<string[]> {
 	declare readonly [JSX_PROPS]?: Partial<
-		Pick<SeCombobox, 'name' | 'disabled' | 'value' | 'options' | 'multiple' | 'placeholder'>
+		Pick<SeCombobox, 'name' | 'disabled' | 'value' | 'options' | 'unsettled' | 'multiple' | 'placeholder'>
 	>;
 
 	/** The field's context, painted onto the `ARIA_TARGET` by `fieldAriaBindings` (see `ControlHost`). */

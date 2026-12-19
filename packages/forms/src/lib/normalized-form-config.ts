@@ -354,6 +354,28 @@ export function elementValueSchema(element: object): StandardSchemaV1 | undefine
 	return schema;
 }
 
+const boundValueSchemas = new WeakMap<object, StandardSchemaV1>();
+
+/**
+ * The value schema an element's registration declares for it while some of its keys are bound to derivations, or `undefined` when it declares none.
+ *
+ * @param props - The bound keys, resolved, which the declaration reads in place of the references the element holds (a key that cannot be known is `undefined`). It belongs to one element and stands for the same results while it is the same object.
+ *
+ * @remarks
+ * Built once for each `props`. The declaration is the element's own and is called with a copy that carries `props`: the
+ * element itself is never copied for any other use, since a copy would lose the declaration.
+ */
+export function boundValueSchema(element: object, props: object): StandardSchemaV1 | undefined {
+	const declaration = markedValue(element);
+	if (!declaration) return undefined;
+	let schema = boundValueSchemas.get(props);
+	if (schema === undefined) {
+		schema = declaration({ ...element, ...props } as never);
+		boundValueSchemas.set(props, schema);
+	}
+	return schema;
+}
+
 /**
  * Whether an element's `false` is no answer, so `required` refuses it: its registration sets `falseIsUnanswered`.
  *

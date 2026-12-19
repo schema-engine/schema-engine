@@ -1,0 +1,293 @@
+---
+title: 'A profile with lists from a server'
+description: 'A profile form whose profession select and multiple language select take their options from asynchronous derivations that ask a server, with a list that refreshes, a saved value restored while its list is on its way, and a selection a new list no longer holds, in React and in Radiant.'
+order: 13
+---
+
+import { RendererTabs } from '@/components/renderer-tabs';
+
+# A profile with lists from a server
+
+The options of a choice are often a list somebody else owns: the professions a catalogue lists for a country, the languages spoken there. This example is a profile with a country, a catalogue edition, a profession and the languages the person speaks. The options of the profession and of the languages are not in the document: each `{ $from }` is the result of an asynchronous derivation that asks a fake server, which answers after a delay and reaches no network.
+
+Three things happen that a literal list never has to deal with. A list can refresh: the profession list depends on the country and the edition, so choosing the 2026 edition asks again, and the select keeps showing the old list while the new one is on its way. A saved value can be restored before its list is known: the form that starts from a saved profile holds `tailor` while the list that must hold it is `pending`, and judges it when the list lands. And a list can stop holding a value: the 2026 edition no longer lists a tailor, so a profession already chosen is kept, shown as chosen by nothing, and refused as `valueMismatch` until the visitor chooses again. The languages select takes several values, so the form holds the list of those chosen, and the whole list is refused when one of them is not an option.
+
+## Install
+
+For React:
+
+```bash
+pnpm add @schema-engine/forms @schema-engine/forms-react @schema-engine/layout @schema-engine/actions @schema-engine/registry react react-dom zod
+```
+
+The React file imports the fields that the shadcn registry installs. Run `pnpm dlx shadcn@latest add schema-engine/schema-engine/schema-form` once, as the [Contact form](/docs/examples/contact-form#install) explains.
+
+For Radiant:
+
+```bash
+pnpm add @schema-engine/forms @schema-engine/forms-radiant @schema-engine/layout @schema-engine/actions @schema-engine/registry @ecopages/radiant-ui @ecopages/radiant @ecopages/jsx @ecopages/signals zod
+```
+
+Copy the files below into one folder. Radiant also needs its JSX setup and stylesheets: [Forms Radiant: installation and quick start](/docs/forms-radiant/getting-started). React needs `"jsx": "react-jsx"` in `tsconfig.json`.
+
+## The derivations
+
+Both derivations are asynchronous: `derive` answers with a promise, through the `fetch` the engine gives it, and passes its `signal`, so a request the visitor overtook by choosing again is given up and its answer never arrives. `output` is a list of options, which is what a select takes for `options`. The server of this example answers from the lists the file also exports, so the tests can compare with them.
+
+```ts title="derivations.ts"
+import * as z from 'zod/mini';
+import { defineDerivation } from '@schema-engine/forms';
+
+/** An option of a choice, as a select takes it: the value the form holds when it is chosen, and its label. */
+const OptionSchema = z.strictObject({ value: z.string(), label: z.string() });
+
+/** The professions the catalogue lists for a country, by edition: what the server below answers from. */
+export const PROFESSIONS = {
+	'2025': {
+		nl: [
+			{ value: 'baker', label: 'Baker' },
+			{ value: 'tailor', label: 'Tailor' },
+		],
+		de: [
+			{ value: 'butcher', label: 'Butcher' },
+			{ value: 'tailor', label: 'Tailor' },
+		],
+	},
+	'2026': {
+		nl: [
+			{ value: 'baker', label: 'Baker' },
+			{ value: 'developer', label: 'Developer' },
+		],
+		de: [
+			{ value: 'butcher', label: 'Butcher' },
+			{ value: 'developer', label: 'Developer' },
+		],
+	},
+} as const;
+
+/** The languages of each country, which the server below answers from. */
+export const LANGUAGES = {
+	nl: [
+		{ value: 'nl', label: 'Dutch' },
+		{ value: 'en', label: 'English' },
+	],
+	de: [
+		{ value: 'de', label: 'German' },
+		{ value: 'en', label: 'English' },
+	],
+} as const;
+
+/**
+ * The professions the catalogue of an edition lists for a country, asked of a server. The list the visitor sees
+ * follows the edition too, so choosing another edition refreshes it, and a profession the new edition no longer
+ * lists is not dropped.
+ *
+ * @remarks
+ * `fetch` is the engine's, inside its origin policy: it rejects for an origin `derivationOrigins` does not list
+ * and for a response that is not 2xx, so `derive` never checks the status. `signal` ends the request when the
+ * country or the edition changes, so an answer nobody wants any more never arrives.
+ */
+export const professionsOf = defineDerivation({
+	$type: 'professions-of',
+	metadata: { name: 'Professions of a country', description: 'The professions the catalogue lists for a country' },
+	schema: z.strictObject({ url: z.string() }),
+	input: z.strictObject({ country: z.enum(['nl', 'de']), edition: z.enum(['2025', '2026']) }),
+	output: z.array(OptionSchema),
+	async: true,
+	derive: async ({ inputs, config, fetch, signal }) => {
+		const response = await fetch(`${config.url}?country=${inputs.country}&edition=${inputs.edition}`, { signal });
+		return response.json();
+	},
+});
+
+/** The languages spoken in a country, asked of a server, for a select that takes several. */
+export const languagesOf = defineDerivation({
+	$type: 'languages-of',
+	metadata: { name: 'Languages of a country', description: 'The languages spoken in a country' },
+	schema: z.strictObject({ url: z.string() }),
+	input: z.strictObject({ country: z.enum(['nl', 'de']) }),
+	output: z.array(OptionSchema),
+	async: true,
+	derive: async ({ inputs, config, fetch, signal }) => {
+		const response = await fetch(`${config.url}?country=${inputs.country}`, { signal });
+		return response.json();
+	},
+});
+```
+
+## The config
+
+Each `{ $from }` names a derivation by its id, and a derivation names the fields it reads in `inputs`. The profession list reads two fields, so it asks again when either changes; the languages list reads one. Neither select has a literal list, so before the first answer a select has nothing to offer.
+
+```ts title="config.ts"
+import type { FormConfig } from '@schema-engine/forms';
+
+/**
+ * A profile: a country, the edition of the catalogue the professions are listed from, a profession, and the
+ * languages the person speaks. The options of the last two are not written in the document: each `{ $from }` is
+ * the result of an asynchronous derivation that asks a server.
+ *
+ * @remarks
+ * Choosing another country or another edition asks again. The profession select keeps showing the list it has
+ * while the new one is on its way, and a profession the new list does not hold stays what the form holds: it is
+ * refused as a mismatch when the form is checked, and the visitor chooses again. The languages select takes
+ * several values (`multiple`), so the form holds the list of those chosen, and refuses the whole list when one of
+ * them is not an option.
+ */
+export const profile: FormConfig = {
+	id: 'profile',
+	title: 'Your profile',
+	steps: [
+		{
+			id: 'about',
+			title: 'About you',
+			elements: [
+				{
+					$type: 'select',
+					id: 'country',
+					name: 'country',
+					label: 'Country',
+					options: [
+						{ value: 'nl', label: 'Netherlands' },
+						{ value: 'de', label: 'Germany' },
+					],
+				},
+				{
+					$type: 'select',
+					id: 'edition',
+					name: 'edition',
+					label: 'List edition',
+					options: [
+						{ value: '2025', label: '2025' },
+						{ value: '2026', label: '2026' },
+					],
+				},
+				{
+					$type: 'select',
+					id: 'profession',
+					name: 'profession',
+					label: 'Profession',
+					options: { $from: 'professions' },
+				},
+				{
+					$type: 'select',
+					id: 'languages',
+					name: 'languages',
+					label: 'Languages',
+					multiple: true,
+					options: { $from: 'languages' },
+				},
+				{ $type: 'submit', id: 'save', name: 'save', label: 'Save' },
+			],
+		},
+	],
+	derivations: [
+		{
+			$type: 'professions-of',
+			id: 'professions',
+			url: 'https://api.example.com/professions',
+			inputs: { country: 'country', edition: 'edition' },
+		},
+		{
+			$type: 'languages-of',
+			id: 'languages',
+			url: 'https://api.example.com/languages',
+			inputs: { country: 'country' },
+		},
+	],
+};
+
+/** A profile saved earlier, which the form starts from: the lists are asked for it when the form opens. */
+export const savedProfile = {
+	country: 'nl',
+	edition: '2025',
+	profession: 'tailor',
+	languages: ['nl', 'en'],
+};
+```
+
+While a list is `pending` or failed, the form judges the field by the last list it had, and by an empty list when it never had one. A value is judged when the form is checked: on a submit, and on leaving the field when the field was touched or is already showing an error. A field that was never touched and never failed is not checked again when its list changes: it is checked at the next check, the submit.
+
+## The fake server
+
+`catalogue-server.helper.ts` is a helper the page does not show: a `fetch` that answers with the list the query asks for after `latency` milliseconds, or fails as `outcome` says, and gives up a request whose signal aborts. Both engines register it with `fetch` and list its origin in `derivationOrigins`. Replace both with the real API of your own.
+
+## The renderer
+
+Both files register the derivations with the engine, give it the fake server's `fetch`, list the origin and export two forms: an empty one, whose lists are asked for as the visitor chooses, and one that starts from a saved profile.
+
+<RendererTabs name="profession-by-country">
+<div data-renderer="react">
+
+```tsx title="profession-by-country.react.tsx"
+import { createFormEngine } from '@schema-engine/forms';
+import { FormRenderer } from '@schema-engine/forms-react';
+import { profile, savedProfile } from './config';
+import { languagesOf, professionsOf } from './derivations';
+import { CATALOGUE_ORIGIN, catalogueServer } from './catalogue-server.helper';
+import { schemaFormRegistrations } from '@/components/schema-engine/forms/registrations';
+
+export const engine = createFormEngine({
+	elements: schemaFormRegistrations,
+	derivations: [professionsOf, languagesOf],
+	fetch: catalogueServer.fetch,
+	derivationOrigins: [CATALOGUE_ORIGIN],
+});
+
+/** The empty form: the lists are asked for as the visitor chooses a country and an edition. */
+export function ProfileForm() {
+	return <FormRenderer engine={engine} config={profile} />;
+}
+
+/**
+ * The form started from a profile saved earlier: its profession and languages are kept while the lists are on
+ * their way.
+ */
+export function SavedProfileForm() {
+	return <FormRenderer engine={engine} config={profile} defaultValues={savedProfile} />;
+}
+```
+
+</div>
+<div data-renderer="radiant">
+
+```tsx title="profession-by-country.radiant.tsx"
+import { createRadiantFormEngine, FormRenderer, schemaFormRegistrations } from '@schema-engine/forms-radiant';
+import { profile, savedProfile } from './config';
+import { languagesOf, professionsOf } from './derivations';
+import { CATALOGUE_ORIGIN, catalogueServer } from './catalogue-server.helper';
+
+export const engine = createRadiantFormEngine({
+	elements: schemaFormRegistrations,
+	derivations: [professionsOf, languagesOf],
+	fetch: catalogueServer.fetch,
+	derivationOrigins: [CATALOGUE_ORIGIN],
+});
+
+/** The empty form: the lists are asked for as the visitor chooses a country and an edition. */
+export function ProfileForm() {
+	return <FormRenderer engine={engine} config={profile} />;
+}
+
+/**
+ * The form started from a profile saved earlier: its profession and languages are kept while the lists are on
+ * their way.
+ */
+export function SavedProfileForm() {
+	return <FormRenderer engine={engine} config={profile} defaultValues={savedProfile} />;
+}
+```
+
+</div>
+</RendererTabs>
+
+## What the tests check
+
+A unit test runs both engines with fake timers against the fake server: the two requests a form that starts from values makes, a profession a refreshed list no longer holds that is kept and refused as `valueMismatch` until it is chosen again, a restored profession that is kept while its list is `pending` and judged when it lands, the whole list of languages refused when one is not an option, a request the next edition overtook that is aborted, and a failed request that is an `error` with `derivationFailed` and no text of the engine.
+
+A browser test renders both forms in both renderers and drives the selects as a visitor does: the lists that land, the refresh that drops the profession and refuses the save, several languages chosen, the restored profile shown when its list lands, and the empty selects when the server fails.
+
+## Take it further
+
+- How to show an option only when another value allows it: [A choice that depends on another field](/docs/examples/breed-by-animal).
+- What a derivation is and how its results are held: [Derived content](/docs/forms/derived-content).
