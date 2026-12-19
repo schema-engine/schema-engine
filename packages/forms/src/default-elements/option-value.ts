@@ -94,9 +94,13 @@ interface ValueOption {
  *
  * `undefined` is a list that is bound to a derivation and has no result to read, as in the submission schema of the
  * server: membership is unknown, so only the type is checked (text or a number) and the JSON Schema lists no `enum`.
+ *
+ * The known list's signature is written twice: the first one is matched by a call, and the last one is what
+ * `ReturnType` and `Parameters` read.
  */
 export function optionValue(options: readonly ValueOption[]): z.ZodMiniLiteral<string | number>;
 export function optionValue(options: readonly ValueOption[] | undefined): z.ZodMiniType<string | number>;
+export function optionValue(options: readonly ValueOption[]): z.ZodMiniLiteral<string | number>;
 export function optionValue(options: readonly ValueOption[] | undefined): z.ZodMiniType<string | number> {
 	return options
 		? z.literal(options.flatMap((option) => (option.disabled ? [] : [option.value])))
@@ -115,6 +119,7 @@ export function optionValue(options: readonly ValueOption[] | undefined): z.ZodM
  */
 export function optionList(options: readonly ValueOption[]): z.ZodMiniArray<z.ZodMiniLiteral<string | number>>;
 export function optionList(options: readonly ValueOption[] | undefined): z.ZodMiniArray<z.ZodMiniType<string | number>>;
+export function optionList(options: readonly ValueOption[]): z.ZodMiniArray<z.ZodMiniLiteral<string | number>>;
 export function optionList(options: readonly ValueOption[] | undefined) {
 	return z.array(optionValue(options)).check(
 		z.refine((list) => new Set(list).size === list.length, 'An option can be chosen only once'),

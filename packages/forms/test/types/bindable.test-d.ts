@@ -160,6 +160,19 @@ describe('the value of a choice', () => {
 		expectTypeOf(optionList(known).def.element.def.values).toEqualTypeOf<Array<string | number>>();
 	});
 
+	test('is what ReturnType and Parameters read from the functions, the known list', () => {
+		expectTypeOf<ReturnType<typeof optionValue>>().toEqualTypeOf<z.ZodMiniLiteral<string | number>>();
+		expectTypeOf<ReturnType<typeof optionValue>['def']['values']>().toEqualTypeOf<Array<string | number>>();
+		expectTypeOf<ReturnType<typeof optionList>>().toEqualTypeOf<
+			z.ZodMiniArray<z.ZodMiniLiteral<string | number>>
+		>();
+		expectTypeOf<ReturnType<typeof optionList>['def']['element']['def']['values']>().toEqualTypeOf<
+			Array<string | number>
+		>();
+		expectTypeOf<undefined>().not.toExtend<Parameters<typeof optionValue>[0]>();
+		expectTypeOf<undefined>().not.toExtend<Parameters<typeof optionList>[0]>();
+	});
+
 	test('of a list that may be unknown is typed by the type of a value alone', () => {
 		const maybe = known as SelectOption[] | undefined;
 		expectTypeOf(optionValue(maybe)).toEqualTypeOf<z.ZodMiniType<string | number>>();
