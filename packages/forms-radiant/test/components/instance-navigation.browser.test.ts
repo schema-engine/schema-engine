@@ -49,7 +49,7 @@ test('Next syncs and validates the current step, stays when it is overtaken, and
 	await expect.poll(() => steps[1]?.hidden).toBe(true);
 	expect(await instance.next()).toBe('overtaken');
 	expect(sync).toHaveBeenCalledTimes(1);
-	expect(validate).toHaveBeenCalledWith(['email']);
+	expect(validate).toHaveBeenCalledWith(['email'], expect.any(AbortSignal));
 	expect(sync.mock.invocationCallOrder[0]).toBeLessThan(validate.mock.invocationCallOrder[0]!);
 	expect(current(instance)).toBe('first');
 	validate.mockResolvedValue({ outcome: 'passed' });

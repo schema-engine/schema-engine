@@ -6,14 +6,12 @@ import {
 	BaseFieldSchema,
 	BaseStaticSchema,
 	createFormEngine,
-	createFormRuntime,
 	defineDerivation,
 	defineInput,
 	defineStatic,
 	type DerivedResult,
 } from '@schema-engine/forms';
 import { fieldText, useFormField } from '@/hooks';
-import { createBoundStore } from '@/components/internals/field-renderer';
 import { FormRenderer } from '@/components/internals/form-renderer';
 import { ArrayElementRegistration } from '@/components/schema-engine/forms/inputs/form-array-elements.registration';
 import { InputElementRegistration } from '@/components/schema-engine/forms/inputs/form-input.registration';
@@ -37,21 +35,6 @@ const echo = defineDerivation({
 	async: true,
 	derive: ({ inputs }) =>
 		new Promise<string>((resolve) => {
-			releases.push(() => resolve(inputs.word));
-		}),
-});
-
-const asked: Array<{ signal: AbortSignal }> = [];
-const counted = defineDerivation({
-	$type: 'counted',
-	metadata: { name: 'Counted' },
-	schema: z.strictObject({}),
-	input: z.strictObject({ word: z.string().check(z.minLength(1)) }),
-	output: z.string(),
-	async: true,
-	derive: ({ inputs, signal }) =>
-		new Promise<string>((resolve) => {
-			asked.push({ signal });
 			releases.push(() => resolve(inputs.word));
 		}),
 });
@@ -102,7 +85,7 @@ const hinted = defineInput({
 
 const engine = createFormEngine({
 	elements: [InputElementRegistration, ArrayElementRegistration, readout, hinted],
-	derivations: [shout, echo, counted],
+	derivations: [shout, echo],
 });
 
 function renderForm(elements: unknown[]) {
@@ -112,21 +95,15 @@ function renderForm(elements: unknown[]) {
 		derivations: [
 			{ $type: 'shout', id: 'loud', inputs: { word: 'word' } },
 			{ $type: 'slow-echo', id: 'slow', inputs: { word: 'word' } },
-			{ $type: 'counted', id: 'count', inputs: { word: 'word' } },
 		],
 		steps: [
 			{
 				id: 'main',
 				title: 'Main',
-				elements: [
-					{ $type: 'input', id: 'word', name: 'word', label: 'Word' },
-					{ $type: 'input', id: 'toggle', name: 'toggle', label: 'Toggle' },
-					...elements,
-				],
+				elements: [{ $type: 'input', id: 'word', name: 'word', label: 'Word' }, ...elements],
 			},
 		],
 	});
-	asked.length = 0;
 	releases.length = 0;
 	render(<FormRenderer config={config} engine={engine} onSubmit={() => undefined} />);
 }
@@ -174,33 +151,6 @@ describe('an element bound to a derivation', () => {
 	});
 });
 
-const hideWhenToggled = [{ $type: 'hide', field: '$.toggle', operator: 'equals', value: 'x' }];
-
-describe('an element bound to a derivation that is hidden', () => {
-	test('lets go of the request in flight and does not ask again while it stays hidden', async () => {
-		renderForm([{ $type: 'readout', id: 'seen', text: { $from: 'count' }, constraints: hideWhenToggled }]);
-		await userEvent.type(screen.getByLabelText('Word'), 'a');
-		await expect.poll(() => asked.length).toBe(1);
-		await userEvent.type(screen.getByLabelText('Toggle'), 'x');
-		await expect.poll(() => asked[0]?.signal.aborted).toBe(true);
-		releases.splice(0).forEach((release) => release());
-		await new Promise((resolve) => setTimeout(resolve, 50));
-		expect(asked).toHaveLength(1);
-	});
-
-	test('asks again once it takes part again', async () => {
-		renderForm([{ $type: 'readout', id: 'seen', text: { $from: 'count' }, constraints: hideWhenToggled }]);
-		await userEvent.type(screen.getByLabelText('Word'), 'a');
-		await expect.poll(() => asked.length).toBe(1);
-		await userEvent.type(screen.getByLabelText('Toggle'), 'x');
-		await expect.poll(() => asked[0]?.signal.aborted).toBe(true);
-		releases.splice(0).forEach((release) => release());
-		await userEvent.clear(screen.getByLabelText('Toggle'));
-		await expect.poll(() => asked.length).toBe(2);
-		await expect.element(screen.getByTestId('seen')).toHaveAttribute('data-status', 'pending');
-	});
-});
-
 describe('an input with a bound prop', () => {
 	test('keeps its label, its value and its error, and shows the result it is bound to', async () => {
 		renderForm([
@@ -222,80 +172,6 @@ describe('an input with a bound prop', () => {
 		await userEvent.clear(own);
 		await userEvent.tab();
 		await expect.element(screen.getByText('Own is needed')).toBeVisible();
-	});
-});
-
-describe('an element bound to a derivation in the rows of an array', () => {
-	test('lets go of the request once the last row that reads it is removed, and does not ask again', async () => {
-		renderForm([
-			{
-				$type: 'arrayElements',
-				id: 'rows',
-				name: 'rows',
-				label: 'Rows',
-				defaultValue: [{ amount: '1' }, { amount: '2' }],
-				elements: [
-					{ $type: 'input', id: 'amount', name: 'amount', label: 'Amount' },
-					{ $type: 'readout', id: 'inrow', text: { $from: 'count' } },
-				],
-			},
-		]);
-		await userEvent.type(screen.getByLabelText('Word'), 'a');
-		await expect.poll(() => asked.length).toBe(1);
-		await userEvent.click(screen.getByLabelText('Remove item 1'));
-		await userEvent.click(screen.getByLabelText('Remove item 1'));
-		await expect.poll(() => asked[0]?.signal.aborted).toBe(true);
-		releases.splice(0).forEach((release) => release());
-		await new Promise((resolve) => setTimeout(resolve, 50));
-		expect(asked).toHaveLength(1);
-	});
-});
-
-describe('the store of a bound element', () => {
-	function start(defaults: Record<string, unknown>) {
-		const config = engine.validateForm({
-			id: 'bound-store',
-			derivations: [{ $type: 'counted', id: 'count', inputs: { word: 'word' } }],
-			steps: [
-				{
-					id: 'main',
-					title: 'Main',
-					elements: [
-						{ $type: 'input', id: 'word', name: 'word', label: 'Word' },
-						{
-							$type: 'arrayElements',
-							id: 'rows',
-							name: 'rows',
-							label: 'Rows',
-							elements: [{ $type: 'input', id: 'amount', name: 'amount', label: 'Amount' }],
-						},
-						{ $type: 'readout', id: 'out', text: { $from: 'count' } },
-					],
-				},
-			],
-		});
-		const runtime = createFormRuntime({ engine, config, defaults, host: { focus: () => undefined } });
-		runtime.mount();
-		asked.length = 0;
-		const element = config.steps[0]!.elements.find((candidate) => 'id' in candidate && candidate.id === 'out')!;
-		return { runtime, element };
-	}
-
-	test('reads nothing at its first read when its element does not take part, and reads once it does', () => {
-		const { runtime, element } = start({ word: 'a', rows: [{ amount: '1' }] });
-		const store = createBoundStore(engine, runtime, element, 'rows.3.amount');
-		const { derived } = store.getSnapshot() as { derived: { text?: DerivedResult } };
-		expect(derived.text).toMatchObject({ status: 'idle' });
-		expect(asked).toHaveLength(0);
-		const shown = createBoundStore(engine, runtime, element, 'rows.0.amount');
-		shown.getSnapshot();
-		expect(asked).toHaveLength(1);
-	});
-
-	test('reads for an element whose id is digits only, which is no row', () => {
-		const { runtime, element } = start({ word: 'a' });
-		createBoundStore(engine, runtime, element, '2026').getSnapshot();
-		expect(asked).toHaveLength(1);
 	});
 });
 

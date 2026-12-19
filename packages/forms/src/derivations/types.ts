@@ -117,6 +117,8 @@ export interface DerivationIssue extends Omit<FormStateIssue, 'source'> {
  *
  * @remarks
  * - `idle` with reason `unmounted`: an asynchronous derivation read before the form is mounted, which runs once it is.
+ * - `idle` with reason `hidden`: an asynchronous derivation with no settled result for its inputs of now, while every element that binds it, and
+ *   every derivation that reads it, is hidden. It runs once one of them shows and reads it.
  * - `idle` with reason `absent`: an input is `undefined`, `''` or `null`, or sits in a field that takes no part. Nothing
  *   is wrong. With reason `invalid`: every input is present and the `input` schema refused one, and `issues` hold the paths
  *   and the schema's codes, never a value; or a derivation it reads is `invalid`, and the issue names the `input` and the
@@ -129,7 +131,7 @@ export interface DerivationIssue extends Omit<FormStateIssue, 'source'> {
  * The same object comes back while nothing it depends on changes.
  */
 export type DerivedResult<TOutput = unknown> =
-	| { readonly status: 'idle'; readonly reason: 'absent' | 'unmounted' }
+	| { readonly status: 'idle'; readonly reason: 'absent' | 'unmounted' | 'hidden' }
 	| { readonly status: 'idle'; readonly reason: 'invalid'; readonly issues: readonly DerivationIssue[] }
 	| { readonly status: 'pending'; readonly value: TOutput | undefined }
 	| { readonly status: 'ready'; readonly value: TOutput }

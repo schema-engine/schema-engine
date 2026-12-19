@@ -44,7 +44,7 @@ export interface FormSubmitHelpers {
  * - `overtaken`: an edit or a row move outran the check, so there is no verdict: nothing is shown or focused.
  * - `refused`: there was nowhere to go, or the step is unknown, skipped or not reachable.
  * - `busy`: another command was running.
- * - `cancelled`: a reset or an unmount revoked the command. What it had already done, such as publishing a step
+ * - `cancelled`: a reset, an unmount or the `signal` of a submit revoked the command. What it had already done, such as publishing a step
  *   change, stays done.
  */
 export type FormRuntimeOutcome =
@@ -230,7 +230,7 @@ export interface CreateFormRuntimeOptions<TAction extends FormActionConfig = For
 /** One instance of a form's lifecycle and wizard navigation, shared by every renderer. */
 export interface FormRuntime {
 	/** The form state: values, field state, validation and the captured submission. */
-	readonly container: FormStateContainer;
+	readonly container: FormStateContainer & Pick<Required<FormStateContainer>, 'write'>;
 	/** The normalized config the runtime was created from. */
 	readonly config: FormRuntimeConfig;
 	/**
@@ -263,7 +263,8 @@ export interface FormRuntime {
 	 * `getDerived(id)` given to React's `useSyncExternalStore`, reads the settled result then: the object is the same until it
 	 * changes, and `getSnapshot` is not what changes. Before the runtime is mounted such a derivation is `idle`, so server
 	 * markup and the first client render agree and nothing is requested; mounting starts it. It is aborted when its inputs change
-	 * or stop being usable, when the form resets and when the runtime unmounts.
+	 * or stop being usable, when the form resets and when the runtime unmounts, and a call starts none while the bound
+	 * elements that read it take part nowhere (see {@link DerivedResult}).
 	 */
 	getDerived?: (id: string) => DerivedResult | undefined;
 	getSnapshot: () => FormRuntimeSnapshot;
@@ -282,8 +283,13 @@ export interface FormRuntime {
 	 * When the form's view is a single-step recipe, every step is on one page, so it submits from any step. Then each
 	 * trigger runs the form's actions and those of every active step (the action context still names the current step,
 	 * the first), and an invalid submission focuses the fields in error on every step without moving.
+	 *
+	 * Aborting `signal` gives up the command this call started, at once, without waiting for its rules, step actions, a
+	 * derived default or bound options (an action already started still finishes), and it ends `'cancelled'`: nothing else
+	 * is given up, a `'busy'` call gives up nothing, and a submission whose actions started runs to its end. Errors the
+	 * command recorded stay. A signal that is aborted already starts nothing.
 	 */
-	submit: () => Promise<SubmitOutcome>;
+	submit: (options?: { readonly signal?: AbortSignal }) => Promise<SubmitOutcome>;
 	/** Hides the outcome of the last submission: the status goes back to `idle` and the failures are dropped. */
 	clearSubmission: () => void;
 }

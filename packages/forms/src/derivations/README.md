@@ -29,16 +29,17 @@ derivations) and holds the answer. See the [guide](https://schema-engine.com/doc
   derivation, so an engine with none holds none of it.
 - `bound-values.ts` is what judges a bound choice: `boundValueSchema` (in `lib/normalized-form-config.ts`) builds the value
   schema of a field from the element's own declaration with its bound props resolved, and the store's `valueSchema` answers
-  it to the container (`bound` option of `createFormStateContainer`, wired by `createFormRuntime`): at once when every
-  result it reads has settled, or as a promise while one is `pending`, which a check awaits. A result that is `pending` or
-  `error` is read as its last good value, and an `idle` one as `[]`. A waiting check is given up (`overtaken`) by a reset
-  or an unmount, and a runtime not mounted gives up a check of a list a derivation has yet to run for. The store also has
+  it to the container (`createFormRuntime` gives it to `createRuntimeContainer`): `now`
+  answers it at once, or `'pending'` while a result it reads is on its way, and `settled` resolves it once none is, which
+  a check awaits. A result that is `pending` or `error` is read as its last good value, and an `idle` one as `[]`. A
+  waiting check is given up (`overtaken`) when its signal aborts, or by a reset or an unmount, and a runtime not mounted gives up a check of a list a derivation has yet to run for. The store also has
   a touched field, or one already showing an error, checked again when its resolved props changed; the container leaves a
   field a check is running for to that check, which has it checked again if the list it used was replaced.
 - `bound-defaults.ts` binds a field's `defaultValue`. Normalization moves the reference out of the element into a mark
   (`lib/bound-default.ts`), so every reader of values sees no default, and the runtime gives the container the hooks
-  (`ContainerInternals.bind`) that follow the derivations: after each commit, each field's default, and its value while
-  the user has not taken it over, move to what its derivation answers. A field is the user's from a write that changes it
+  (`ContainerInternals.bind`) that follow the derivations: after each commit, each field that takes part, that the user
+  has not taken over and that no given value pins holds what its derivation answers, as its default and its value,
+  whether or not the answer moved. A field is the user's from a write that changes it
   away from its default until one changes it back, or a reset; `dirty` alone would hand it back as soon as an answer
   equalled what they wrote. The container's snapshot lists those fields as `owned`, which a hydration and a runtime
   that replaces this one start from. An explicit check waits for the derivations that write what it checks and for the options
@@ -56,7 +57,8 @@ change, stop being usable, the form resets or the runtime unmounts. A `derive` t
 holds its lane until it settles. `invalidate()` (called by the runtime for each change of the container) compares each run in flight or waiting with the
 inputs it would be asked now, in a pass that holds, releases and starts nothing, and aborts the ones the change overtook;
 an answer that settles is applied only when its inputs are still the current ones, and a wait that ends over inputs nothing
-read again starts nothing. A run whose derivation is read only by bound elements, directly or through another derivation, and none of them takes part (hidden or in a skipped step), is aborted and released the same way; a derivation no bound element and no derivation reads is never aborted for that reason. The store reads lazily, so a derivation nobody reads does not run, and tells
+read again starts nothing. A run whose derivation is read only by bound elements, directly or through another derivation, and none of them takes part (hidden or in a skipped step), is aborted and released the same way; a derivation no bound element and no derivation reads is never aborted for that reason. Nor is one started while
+nothing that takes part reads it: the plan of a derivation that runs over time keeps the settled result it has for the inputs of now, an `error` included, and else answers `idle` (reason `hidden`), so any reader may ask at any time, and is never told that an answer for other inputs is `ready`. A release drops a run; the last answer is still held in `value` when it is asked again. The store reads lazily, so a derivation nobody reads does not run, and tells
 `runtime.subscribe` listeners when an answer settles, since no snapshot of the runtime changes with it. Before mount
 asynchronous derivations are `idle` (reason `unmounted`) and `derive` is not called: not before mount, not before a
 debounce wait ends, and once per run.

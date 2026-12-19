@@ -3,13 +3,12 @@ import { getElementChildren } from '../lib/element-children.js';
 import { createArrayRowDefault, usesScalarArrayItem } from '../lib/field-scope.js';
 import { loggableError, logger } from '../lib/logger.js';
 import { isPlainObject } from '../lib/is-plain-object.js';
+import { isWithin } from '../state-container/value-tree.js';
 import { sameContent } from '../lib/same-content.js';
 import { buildSubmissionShape, type ArrayShape, type SubmissionShape } from '../lib/submission-shape.js';
 import type { JSONSchemaObject } from '../lib/standard-json-schema.js';
-import { runningOperation, type RunningOperation } from '../runtime/cancellation.js';
 import type { FormRuntime, SubmitOutcome } from '../runtime/index.js';
 import { issueText } from '../state-container/issue-text.js';
-import { holdOwnership } from '../state-container/ownership.js';
 import { FORM_ROOT } from '../state-container/types.js';
 import type { FormStateIssue, FormSubmissionIssue } from '../state-container/types.js';
 
@@ -140,12 +139,6 @@ function keepReadOnly(shape: SubmissionShape, next: unknown, current: unknown): 
 	);
 }
 
-/** Puts `value` at the path: a list writes its rows, and a value that is no list, as `undefined` for a list the form never had, is written as it is. */
-function writeTo(container: FormRuntime['container'], { path, shape, value }: Write): void {
-	if (shape.kind === 'array' && Array.isArray(value)) container.fieldArray(path).replace(value);
-	else container.setValue(path, value);
-}
-
 /** The text of one issue: what {@link issueText} gives, else the issue's type and params, which an agent can still act on. */
 function agentIssueText(
 	issue: FormStateIssue | FormSubmissionIssue,
@@ -193,6 +186,64 @@ function reportOutcome(
 }
 
 /**
+ * Submits, again after each step it moves past, and says whether the submission started its actions.
+ *
+ * @remarks
+ * `'cancelled'` alone does not say so: an unmount ends a submission `'cancelled'` even while its `onSubmit` runs.
+ */
+async function submitThrough(
+	runtime: FormRuntime,
+	signal: AbortSignal,
+): Promise<{ readonly outcome: SubmitOutcome; readonly started: boolean }> {
+	let started = false;
+	const unsubscribe = runtime.subscribe(() => {
+		started ||= runtime.getSnapshot().submission.status === 'submitting';
+	});
+	try {
+		let outcome: SubmitOutcome = 'moved';
+		for (let step = 0; step <= runtime.getSnapshot().steps.length && outcome === 'moved'; step += 1) {
+			outcome = await runtime.submit({ signal });
+		}
+		return { outcome, started };
+	} finally {
+		unsubscribe();
+	}
+}
+
+/** The row ids of the list at `path` and of every list in its rows: none for a field that holds no list. */
+const rowsAt = (container: FormRuntime['container'], path: string): Record<string, unknown> =>
+	Object.fromEntries(Object.entries(container.getSnapshot().rowIds).filter(([list]) => isWithin(list, path)));
+
+/**
+ * Writes `entries` as one change and returns the function that takes it back.
+ *
+ * @remarks
+ * Taking it back writes, as one change, what a path held before and whose its field was (the snapshot's `owned`). It does
+ * so only for a path that still holds what was written here, a list in the rows it was given: one changed since is left
+ * as it is, rows made anew that read the same included. Once the form was reset it does nothing. The paths are those of {@link collectWrites}, fields and whole lists, none through a row, so no value
+ * can land in another row; a list it gives back has new rows.
+ */
+function writeUndoably(
+	container: FormRuntime['container'],
+	entries: readonly { readonly path: string; readonly value: unknown }[],
+): () => void {
+	const { generation, owned } = container.getSnapshot();
+	const before = entries.map(({ path }) => ({
+		path,
+		value: container.getValue(path),
+		owned: owned?.includes(path) === true,
+	}));
+	container.write(entries);
+	const rows = entries.map(({ path }) => rowsAt(container, path));
+	return () => {
+		if (container.getSnapshot().generation !== generation) return;
+		const stands = ({ path }: { readonly path: string }, at: number): boolean =>
+			sameContent(container.getValue(path), entries[at]!.value) && sameContent(rowsAt(container, path), rows[at]);
+		container.write(before.filter(stands));
+	};
+}
+
+/**
  * Registers a rendered form as a WebMCP tool, so a browser agent can fill it and, when the page allows, submit it.
  *
  * @param runtime - The form's runtime, which the renderer binding hands over (`useFormRuntime()` in React, `FormController` in Radiant).
@@ -209,16 +260,19 @@ function reportOutcome(
  * The input schema is the JSON Schema of the runtime's `submissionSchema`, which describes each field by its label and
  * help text, and it throws when a value schema has no JSON Schema. `execute` first checks the input
  * against the same schema without requiring any key, so a value of the wrong type is refused before it reaches the form. It then writes the values into
- * the form's container, the way a person's edits arrive, and, when `autoSubmit` is set, runs `runtime.submit()`: the same
+ * the form's container as one change, the way a person's edits arrive, and, when `autoSubmit` is set, runs `runtime.submit()`: the same
  * validation, constraints, value check, actions and `onSubmit` as a human submit. In a wizard it submits again after each
  * step it moves past, so the answers fill the steps they make active and a skipped step's values are not submitted.
  * A refused submission returns its issues as text, worded by the form's formatter, so the agent can retry.
  *
  * A call whose signal is aborted before it writes changes nothing. One aborted while the form is checked gives up the
- * submission it started, without waiting for a derived default or bound options, puts back the values the user had and
- * goes back to the step they were on, never forward, since that would check the steps again; so it submits nothing. A
- * submission or a step change the user started is left alone. Once the actions and `onSubmit` of a submission have
- * started it runs to its end. Errors the submission recorded stay.
+ * submission it started, without waiting for a derived default or bound options, takes its write back where it still
+ * stands, so what was changed since is left alone and nothing is taken back once the form was reset, and goes back to
+ * the step the user was on, never forward, since that would check the steps again; so it submits nothing. It does all of
+ * that as soon as it is aborted, however long a rule or a step action still takes. It does not wait for the actions of
+ * the step change back, so the form may still be on its way there when the call ends. A submission or a step change the
+ * user started is left alone. Once the actions and `onSubmit` of a submission have started it runs to its end, and
+ * nothing is taken back. Errors recorded before the call was aborted stay.
  */
 export function registerFormAgentTool(runtime: FormRuntime, options: FormAgentToolOptions): () => void {
 	if (typeof document === 'undefined') return () => {};
@@ -244,42 +298,28 @@ export function registerFormAgentTool(runtime: FormRuntime, options: FormAgentTo
 		const startStep = runtime.getSnapshot().current;
 		const writes: Write[] = [];
 		collectWrites(shape, checked.value, '', writes);
-		const before = writes.map((write) => ({ ...write, value: container.getValue(write.path) }));
-		const restore = holdOwnership(container);
-		for (const write of writes) {
-			const value = keepReadOnly(write.shape, write.value, container.getValue(write.path));
-			writeTo(container, { ...write, value });
-		}
+		const undo = writeUndoably(
+			container,
+			writes.map(({ path, shape: field, value }) => ({
+				path,
+				value: keepReadOnly(field, value, container.getValue(path)),
+			})),
+		);
 
 		if (!autoSubmit) {
 			return text('The form is filled in and waits for the user to review and submit it.');
 		}
 
-		let outcome: SubmitOutcome = 'refused';
-		/** What the latest submit of this call started, which is all the call may give up. */
-		let own: RunningOperation | undefined;
-		const cancel = (): void => own?.cancel();
-		signal.addEventListener('abort', cancel);
-		for (let step = 0; step <= runtime.getSnapshot().steps.length && !signal.aborted; step += 1) {
-			const running = runningOperation(container);
-			const submitting = runtime.submit();
-			const now = runningOperation(container);
-			own = now === running ? undefined : now;
-			if (signal.aborted) cancel();
-			outcome = await submitting;
-			if (outcome !== 'moved') break;
-		}
-		signal.removeEventListener('abort', cancel);
-		if (signal.aborted && outcome !== 'submitted') {
-			restore(
-				before.map(({ path }) => path),
-				() => {
-					for (const write of before.toReversed()) writeTo(container, write);
-				},
-			);
+		const { outcome, started } = await submitThrough(runtime, signal);
+		if (signal.aborted && outcome === 'cancelled' && !started) {
+			undo();
 			const order = runtime.getSnapshot().steps.map(({ id }) => id);
 			if (order.indexOf(startStep) < order.indexOf(runtime.getSnapshot().current)) {
-				await runtime.goTo(startStep);
+				runtime
+					.goTo(startStep)
+					.catch((error: unknown) =>
+						logger.error('Going back after a cancelled call failed', { error: loggableError(error) }),
+					);
 			}
 			return text('The call was cancelled, so the form was put back as the user had it.');
 		}

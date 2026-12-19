@@ -8,7 +8,7 @@ the contract is public through the package entries `@schema-engine/forms/state-c
 It is called a container, not a store, because `FormStore` is a class of Radiant UI; the engine's interface
 is `FormStateContainer`, its factory `createFormStateContainer` and its snapshot `FormStateSnapshot`.
 
-A field whose element binds a prop to a derivation, as a `select` binds its `options`, is checked against the value schema `bound` answers for it: the runtime passes it, a container built without it reads the prop as unknown. A check that judged such a field by a list that was replaced before it ended is overtaken.
+A field whose element binds a prop to a derivation, as a `select` binds its `options`, is checked against what the derivation answered only in the container of a form runtime, which gives `createRuntimeContainer` the value schema to use; one built with `createFormStateContainer` reads the prop as unknown. A check that judged such a field by a list that was replaced before it ended is overtaken.
 
 For a refused native post, pass `serverErrors` with `snapshot` to show field errors from the first render. The container ties each error to the restored values. An edit clears the affected error, and submit or reset clears them all.
 
@@ -181,11 +181,11 @@ A runtime whose form binds a `defaultValue` to a derivation gives the container 
 changes the values, the defaults or what takes part calls them, and what they write is part of the same notification:
 the default of a path, and its value while the user has not taken the field over. Such a write is no edit, so it marks
 nothing touched or dirty. The hooks are told of every write from outside before it commits, which is how the `owned` of
-the state follows whose each field is; `ownership.ts` lets the agent tool put values and ownership back in one change.
+the state follows whose each field is; a `write` entry that says `owned` decides it for its field instead.
 `reset` tells them the values it was given before it commits. `validate`, `checkValidity` and `submit` first wait until
 nothing they need is still running, asking again after each answer, and end `overtaken` when that is given up or the
 form was reset meanwhile. An explicit check that records belongs to the submission or step change of the runtime it started in,
-which can give its waits up (`cancel` of `../runtime/cancellation.ts`).
+whose signal ends it at once, `overtaken`, with nothing recorded and no field left `validating` for it.
 
 ## Reset generation
 
@@ -261,10 +261,10 @@ values` is `true`). No key can reach the prototype, since every path segment tha
 ## Entry point
 
 `@schema-engine/forms/state-container` (`src/state-container/index.ts`) exports the contract types, the factory,
-`selectFieldState`, `selectFieldTakesPart`, `selectValue`, `toFieldArrayValue`, `toHydration`, `issueText`, `FORM_ROOT`, `FormPathError` and
+`selectFieldState`, `selectValue`, `toFieldArrayValue`, `toHydration`, `issueText`, `FORM_ROOT`, `FormPathError` and
 `FormIssueFormatter`; `FormValidationFailure` comes from `@schema-engine/forms`. The conformance suite is not part of it: it has its own entry, `@schema-engine/forms/testing`.
 
-`createFormStateContainer({ config, registry, defaults?, snapshot?, serverErrors?, bound? })` is the whole option
+`createFormStateContainer({ config, registry, defaults?, snapshot?, serverErrors? })` is the whole option
 list: the elements, the validation timing and the payload come from the normalized form config.
 
 ### Hydration
@@ -287,11 +287,11 @@ defaults with new row ids. Without `snapshot` the container starts from `default
 ## Contract
 
 [types.ts](./types.ts) is the contract: `subscribe`, a stable immutable `getSnapshot`, a stable
-`getServerSnapshot`, `subscribeFieldEvents` and the commands `getValue`, `getFocusedPath`, `setValue`, `setValues`, `focus`, `blur`, `reportNative`, `reset`,
+`getServerSnapshot`, `subscribeFieldEvents` and the commands `getValue`, `getFocusedPath`, `setValue`, `setValues`, `write`, `focus`, `blur`, `reportNative`, `reset`,
 `validate`, `checkValidity`, `submit` and `fieldArray`. No member depends on how it is called.
 
 Reads are pure selectors over the snapshot, memoized per snapshot and path, so they are safe as selectors
-for `useSyncExternalStore` or an external store source: `selectFieldState`, `selectFieldTakesPart` and `selectValue`
+for `useSyncExternalStore` or an external store source: `selectFieldState` and `selectValue`
 in [selectors.ts](./selectors.ts), and `toFieldArrayValue(rowIds, commands)` in
 [field-array.ts](./field-array.ts), which builds the React Hook Form style `FieldArrayValue` both bindings
 hand to their widgets, memoized by the commands and the row ids. `fieldArray(path)` returns the same commands
@@ -319,6 +319,10 @@ it is a programming error, nothing to catch and match on.
 - Unchanged branches keep their references. Opaque values, such as an array of `File` objects, are never
   copied, frozen or diffed, and are compared by reference.
 - `setValue` replaces the whole branch, and `setValues` the whole tree.
+- `write(entries)` writes several paths as one change, each as `setValue` does, except that an array at the path of a
+  list gives it new rows as `fieldArray(path).replace` does. An entry's `owned` says whose a field with a bound default
+  is once the change is in, so what a write changed can be put back as it was. `FormRuntime.container` has it; on
+  `FormStateContainer` it is optional, for a container written against an earlier release.
 - `validate` is `invalid` while any error, from any source, or any native fact, remains at the
   validated paths that take part; `checkValidity` gives the same answer without writing. Writing identical
   errors changes nothing and notifies nobody.

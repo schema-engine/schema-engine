@@ -5,7 +5,8 @@ import type { DerivationRegistry, ElementRegistry } from '../registries/index.js
 import { boundIds, boundIdsOf, boundReaderPaths } from './bound-readers.js';
 import { boundFields, boundValueProps } from './bound-values.js';
 import { createBoundDefaults, type BoundDefaults, type BoundDefaultsStart } from './bound-defaults.js';
-import type { ContainerInternals, RuntimeBoundValueSchemas } from '../state-container/create-form-state-container.js';
+import type { ContainerInternals } from '../state-container/create-form-state-container.js';
+import type { BoundValueSchemas } from '../state-container/types.js';
 import type { FormFetch } from '../lib/form-fetch.js';
 import { resolveFieldRef } from '../lib/field-ref.js';
 import { logger, loggableError } from '../lib/logger.js';
@@ -23,7 +24,7 @@ import type { AnyDerivationRegistration, DerivationIssue, DerivationRun, Derived
 export interface DerivedStoreSource {
 	readonly generation: number;
 	readonly values: unknown;
-	readonly participation: Pick<Participation, 'fields'>;
+	readonly participation: Pick<Participation, 'fields' | 'skippedSteps'>;
 	/** The paths the user has been in and the paths with an error, which decide whether a field whose bound props changed is checked again. */
 	readonly touched?: Readonly<Record<string, unknown>>;
 	readonly errors?: Readonly<Record<string, unknown>>;
@@ -68,8 +69,6 @@ export interface DerivedStore {
 	readonly get: (id: string) => DerivedResult | undefined;
 	/** Forgets what was held and aborts what runs when the form was reset since the store last looked, so a reset needs no reader to take effect. */
 	sync(): void;
-	/** Gives up every wait of the checks `operation` owns, those still to start included; every other one waits on. */
-	giveUp(operation: object): void;
 	/**
 	 * Lets derivations that run over time run, and gives the function that stops them.
 	 *
@@ -95,18 +94,16 @@ export interface DerivedStore {
 	 */
 	invalidate(): void;
 	/**
-	 * The value schema of the field at `fieldPath` with the keys `element` binds to derivations resolved (see {@link boundValueProps}), or `undefined` for an element that binds none.
-	 *
-	 * @returns A promise while a derivation the field reads is `pending`, which settles when none is, so a check never judges a value by a list that is still arriving.
+	 * The value schema of a field with the keys its element binds to derivations resolved (see {@link boundValueProps}).
 	 *
 	 * @remarks
 	 * Only a field that holds a value, takes part and binds a key waits: a chart bound to a result never delays a check. A
-	 * field that is hidden or disabled while it waits stops waiting. The promise rejects with `ValidationSuperseded` when
+	 * field that is hidden or disabled while it waits stops waiting. `settled` also rejects with `ValidationSuperseded` when
 	 * the form is reset or unmounted meanwhile, and so does a read before the store is mounted of a derivation that runs
-	 * over time, whose list is unknown: the check is overtaken rather than judged by an empty list. It rejects with the
-	 * error of a value declaration that throws.
+	 * over time, whose list is unknown: the check is overtaken rather than judged by an empty list. Both reject or throw
+	 * with the error of a value declaration that throws.
 	 */
-	readonly valueSchema: RuntimeBoundValueSchemas;
+	readonly valueSchema: BoundValueSchemas;
 	/**
 	 * Keeps the fields of the form with a bound default at what their derivations answer, and makes the checks of the
 	 * container wait for those a field they judge is still waiting for: see {@link createBoundDefaults}.
@@ -177,6 +174,8 @@ interface Pass {
 	readonly visiting: Set<string>;
 	/** A pass that only reads: it holds nothing, releases nothing, logs nothing and starts nothing, so it tells what the inputs are now. */
 	readonly dry: boolean;
+	/** Whether something that takes part reads `id`, so a run of it is worth asking for. */
+	readonly wanted: (id: string) => boolean;
 }
 
 /** What the log says of an issue: the kind of failure and where, never a value. */
@@ -211,6 +210,9 @@ const describe = (issue: DerivationIssue): string => {
 /** The result of an asynchronous derivation read before the form is mounted. */
 const UNMOUNTED: DerivedResult = Object.freeze({ status: 'idle', reason: 'unmounted' });
 
+/** The result of an asynchronous derivation that nothing taking part reads, with no settled result for its inputs. */
+const HIDDEN: DerivedResult = Object.freeze({ status: 'idle', reason: 'hidden' });
+
 const sameAs = (previous: DerivedResult, next: DerivedResult): boolean => sameContent(previous, next);
 
 /** A result with no inputs it was computed from, because something it reads decided it before it could run. */
@@ -220,7 +222,9 @@ const blocked = (result: DerivedResult): Held => ({ inputs: undefined, result })
  * Holds the results of a form's derivations, computed when they are asked for and not before.
  *
  * @remarks
- * Nothing runs until `get` is called, so a derivation nobody reads is never called. One `get` resolves the derivations it
+ * Nothing runs until `get` is called, so a derivation nobody reads is never called. A derivation that runs over time is
+ * not asked either while the elements that bind it, and the derivations that read it, are all hidden: a read then gives
+ * the settled answer it has for the inputs of now, else `idle` (reason `hidden`). One `get` resolves the derivations it
  * reads first, over the values and participation current then, and each is computed once per change of either. The
  * inputs of a derivation are read from fields that take part (a hidden or disabled field, or one in a skipped step, reads
  * as absent) and from the results of others. A derivation is run again only when its resolved inputs differ from the ones
@@ -304,6 +308,29 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		);
 	};
 
+	/** {@link isWanted} over `values` and `fields`, decided once for each derivation. */
+	const wantedOver = (
+		values: unknown,
+		{ fields, skippedSteps }: DerivedStoreSource['participation'],
+	): Pass['wanted'] => {
+		let live: ReadonlyMap<string, readonly string[]> | undefined;
+		const livePaths = (): ReadonlyMap<string, readonly string[]> =>
+			(live ??= options.elements
+				? boundReaderPaths(
+						options.elements.steps,
+						values as Record<string, unknown>,
+						options.elements.registry,
+						skippedSteps,
+					)
+				: new Map());
+		const known = new Map<string, boolean>();
+		return (id) => {
+			let wanted = known.get(id);
+			if (wanted === undefined) known.set(id, (wanted = isWanted(id, fields, livePaths)));
+			return wanted;
+		};
+	};
+
 	const lanes = new Map<string, Lane>();
 	const cache = createDerivationCache();
 	let mounted = false;
@@ -342,29 +369,29 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		pass = undefined;
 	};
 
-	/**
-	 * The checks waiting for a result, each with the operation of the runtime that owns it: each is asked again whenever a
-	 * result may have settled, and told when it is given up.
-	 */
-	const waiting = new Map<(givenUp?: boolean) => void, object | undefined>();
+	/** The checks waiting for a result: each is asked again whenever a result may have settled, and told when it is given up. */
+	const waiting = new Set<(givenUp?: boolean) => void>();
 	const wake = (givenUp?: boolean): void => {
-		for (const check of waiting.keys()) check(givenUp);
+		for (const check of waiting) check(givenUp);
 	};
 
-	/** The operations given up, whose checks wait for nothing from then on. */
-	const cancelled = new WeakSet<object>();
-
-	/** Settles once `pending` says no, and rejects with `ValidationSuperseded` when the wait is given up. */
-	const until = (pending: () => boolean, owner: object | undefined): Promise<void> =>
+	/**
+	 * Settles when `pending` says no, which a later change may undo before the waiter resumes, so it asks again; rejects with `ValidationSuperseded` when the wait is given up: by a reset, an
+	 * unmount or `signal`, at once if it has aborted already.
+	 */
+	const until = (pending: () => boolean, signal?: AbortSignal): Promise<void> =>
 		new Promise<void>((settle, giveUp) => {
+			if (signal?.aborted) return giveUp(new ValidationSuperseded());
+			const abort = (): void => check(true);
 			const check = (givenUp?: boolean): void => {
 				if (!givenUp && pending()) return;
 				waiting.delete(check);
+				signal?.removeEventListener('abort', abort);
 				if (givenUp) giveUp(new ValidationSuperseded());
 				else settle();
 			};
-			waiting.set(check, owner);
-			if (owner && cancelled.has(owner)) check(true);
+			waiting.add(check);
+			signal?.addEventListener('abort', abort);
 		});
 
 	let defaults: BoundDefaults | undefined;
@@ -404,6 +431,7 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 			results: new Map(),
 			visiting: new Set([id]),
 			dry: true,
+			wanted: wantedOver(source.values, source.participation),
 		};
 		return plan(entry, dry).inputs;
 	};
@@ -500,6 +528,9 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 	 * Its own field inputs are read first, and one that is absent decides the result before any derivation it reads is
 	 * resolved, so an asynchronous upstream is not started for a dependent that cannot run. A dry pass changes nothing the
 	 * store holds, and answers an asynchronous derivation with `pending` where a read would start its run.
+	 *
+	 * A run nothing wants is not started: the read gives the result held, and no inputs with it, so a later read that
+	 * wants it compares nothing and asks. A held `pending` result has no run behind it by then, and reads as `hidden`.
 	 */
 	const plan = (entry: FormDerivationInput, current: Pass): Computation => {
 		const registration = options.registry.get(entry.$type);
@@ -589,7 +620,9 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 						]
 					: [],
 			);
-			return blocked(refused.length > 0 ? { status: 'idle', reason: 'invalid', issues: refused } : ABSENT);
+			if (refused.length > 0) return blocked({ status: 'idle', reason: 'invalid', issues: refused });
+			const hidden = upstream.some((result) => result.status === 'idle' && result.reason === 'hidden');
+			return blocked(hidden ? HIDDEN : ABSENT);
 		}
 
 		const before = held.get(entry.id);
@@ -623,6 +656,9 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 			return { inputs, result: UNMOUNTED };
 		}
 		if (current.dry) return { inputs, result: withLastValue(entry.id, { status: 'pending', value: undefined }) };
+		if (!current.wanted(entry.id)) {
+			return blocked(HIDDEN);
+		}
 		return schedule(laneOf(entry.id), { entry, registration, inputs, parsed: prepared.inputs, key });
 	};
 
@@ -672,7 +708,8 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		const source = options.read();
 		const { fields } = source.participation;
 		if (!pass || pass.values !== source.values || pass.fields !== fields) {
-			pass = { values: source.values, fields, results: new Map(), visiting: new Set(), dry: false };
+			const wanted = wantedOver(source.values, source.participation);
+			pass = { values: source.values, fields, results: new Map(), visiting: new Set(), dry: false, wanted };
 		}
 		return resolve(id, pass);
 	};
@@ -735,26 +772,37 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		}
 	};
 
-	return {
-		get,
-		giveUp(operation) {
-			cancelled.add(operation);
-			for (const [check, owner] of waiting) {
-				if (owner === operation) check(true);
-			}
-		},
-		valueSchema(element, fieldPath, owner) {
+	/** The derivations a check of the field waits for: those its element binds, none while the field takes no part. */
+	const awaited = (element: object, fieldPath: string): readonly string[] => {
+		const { hidden, disabled } = foldFieldParticipation(options.read().participation.fields, fieldPath);
+		return hidden || disabled ? [] : boundIds(element, options.elements!.registry);
+	};
+	const isPending = (id: string): boolean => get(id)?.status === 'pending';
+
+	const valueSchema: BoundValueSchemas = {
+		now(element, fieldPath) {
 			if (!props(element)) return undefined;
 			sync();
-			const reading = (): readonly string[] => {
-				const { hidden, disabled } = foldFieldParticipation(options.read().participation.fields, fieldPath);
-				return hidden || disabled ? [] : boundIds(element, options.elements!.registry);
-			};
-			if (reading().some(awaitsMount)) return Promise.reject(new ValidationSuperseded());
-			const pending = (): boolean => reading().some((id) => get(id)?.status === 'pending');
-			const schemaNow = () => boundValueSchema(element, props(element)!);
-			return pending() ? until(pending, owner).then(schemaNow) : schemaNow();
+			const ids = awaited(element, fieldPath);
+			return ids.some(awaitsMount) || ids.some(isPending)
+				? 'pending'
+				: boundValueSchema(element, props(element)!);
 		},
+		async settled(element, fieldPath, signal) {
+			if (!props(element)) return undefined;
+			sync();
+			const pending = (): boolean => awaited(element, fieldPath).some(isPending);
+			for (;;) {
+				if (awaited(element, fieldPath).some(awaitsMount)) throw new ValidationSuperseded();
+				if (!pending()) return boundValueSchema(element, props(element)!);
+				await until(pending, signal);
+			}
+		},
+	};
+
+	return {
+		get,
+		valueSchema,
 		bindDefaults(container, start) {
 			if (!options.elements) return;
 			const followed = createBoundDefaults(
@@ -776,11 +824,10 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 				follow: followed.follow,
 				reset: followed.reset,
 				written: followed.written,
-				hold: followed.hold,
-				settle(names, exact, owner) {
+				settle(names, exact, signal) {
 					sync();
-					const pending = () => followed.writers(names, exact).some((id) => get(id)?.status === 'pending');
-					return pending() ? until(pending, owner) : undefined;
+					const pending = () => followed.writers(names, exact).some(isPending);
+					return pending() ? until(pending, signal) : undefined;
 				},
 			});
 		},
@@ -788,20 +835,11 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		invalidate() {
 			sync();
 			const { values, participation } = options.read();
-			const { fields } = participation;
-			let live: ReadonlyMap<string, readonly string[]> | undefined;
-			const livePaths = () =>
-				(live ??= options.elements
-					? boundReaderPaths(
-							options.elements.steps,
-							values as Record<string, unknown>,
-							options.elements.registry,
-						)
-					: new Map());
+			const wanted = wantedOver(values, participation);
 			for (const [id, lane] of lanes) {
 				const running = lane.running?.controller.signal.aborted ? undefined : lane.running;
 				if (!lane.wanted && !running) continue;
-				const now = isWanted(id, fields, livePaths) ? inputsNow(id) : undefined;
+				const now = wanted(id) ? inputsNow(id) : undefined;
 				if (now === undefined) {
 					release(id);
 				} else if (running && !sameContent(now, running.inputs)) {

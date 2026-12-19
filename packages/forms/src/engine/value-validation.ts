@@ -62,7 +62,7 @@ export interface EffectiveRulesInput {
 export interface ValidateFieldValueInput extends EffectiveRulesInput {
 	value: unknown;
 	/** The derivations the element's props are bound to, which its value is checked against: see {@link BoundValueSchemas}. */
-	bound?: BoundValueSchemas;
+	bound?: Pick<BoundValueSchemas, 'settled'>;
 	/**
 	 * Keyed async validation state for this caller's form lifetime.
 	 *
@@ -300,11 +300,11 @@ async function checkValueSchema(
 	value: unknown,
 	fieldPath: string,
 	required: boolean,
-	bound?: BoundValueSchemas,
+	bound?: Pick<BoundValueSchemas, 'settled'>,
 ): Promise<ValidationIssue | FormValidationFailure | typeof SUPERSEDED | undefined> {
 	if (isUnset(value) && !required) return undefined;
 	try {
-		const schema = (await bound?.(element, fieldPath)) ?? elementValueSchema(element);
+		const schema = (await bound?.settled(element, fieldPath)) ?? elementValueSchema(element);
 		if (schema === undefined) return undefined;
 		const result = await schema['~standard'].validate(value);
 		if (result.issues === undefined) return undefined;
@@ -610,7 +610,7 @@ export async function runValidationPlan(
 		bound,
 	}: Pick<ValidateFormValuesInput, 'registry' | 'debounceScope'> & {
 		/** The derivations the form's elements bind props to, which the fields of an element that binds some are checked against. */
-		bound?: BoundValueSchemas;
+		bound?: Pick<BoundValueSchemas, 'settled'>;
 	},
 ): Promise<FormValidationOutcome> {
 	const results = await Promise.all(
