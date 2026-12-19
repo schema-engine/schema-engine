@@ -61,8 +61,7 @@ the engine a `fetch` that allowlists or refuses, or an `async` registration of y
 
 ## Submission schema
 
-`FormEngine.submissionSchema(config)` returns the Standard Schema (and Standard JSON Schema, where the value schemas
-export one) of the values a submission of `config` holds. `submission-schema.ts` reads each leaf's schema from its
+`FormEngine.submissionSchema(config)` returns the Standard Schema of the values a submission of `config` holds. `submission-schema.ts` reads each leaf's schema from its
 registration's `value(element)`, and `lib/submission-shape.ts` supplies the structure, the same walk the container prunes
 its submitted values with. A named element whose registration declares no `value` (a static one, or a container with no
 children) has no key in the schema, and neither has an object none of whose fields holds a value (the `meta` of a static
@@ -74,7 +73,7 @@ tighten but never loosen), and a list outside them is an issue at the list; its 
 the `required` rule's matter, as for any key. `partial` leaves the row count alone, since the form pads a short default
 and the user trims a long one. `builder/form-values.ts` (`ValuesOf`) is its type-level twin: it reads the literal config
 and the engine's value entries (`TOutputs['values']`), and `defineForm` returns the normalized config carrying the
-result. `ValuesOf` types a list as an array of any length. Its `~standard.jsonSchema` `input()` and `output()` throw for a value schema that has no JSON Schema. `validateForm(json, { values })` binds an application schema, which the normalized config carries for the runtime.
+result. `ValuesOf` types a list as an array of any length. `withJsonSchema(schema)` of `@schema-engine/forms/json-schema` adds a `~standard.jsonSchema` whose `input()` and `output()` throw for a value schema that has no JSON Schema. `validateForm(json, { values })` binds an application schema, which the normalized config carries for the runtime.
 
 ## Action context form state
 
@@ -108,7 +107,7 @@ is a plain validator, and `withJsonSchema` of the same entry adds its `~standard
 `createSubmissionSchema` keeps for it (`submissionTreeOf`). What the engine itself needs from a value schema's JSON Schema
 (the kind of a constraint's source field, how a native post's text becomes a value, the inputs and outputs of a derivation)
 comes from `valueShapeOf` (`lib/value-shape.ts`), which reads a Zod definition directly: `value-shape.test.ts` compares it
-with the converter on every kind of Zod schema, so a change in the converter that matters here fails there.
+with the converter on a corpus of about 80 Zod schemas (Mini and classic, both `io` sides: scalars and their checks, enums and literals, lists, tuples, objects, records, unions, intersections with their fold, wrappers, defaults and transforms), so a change in the converter that matters there fails there. It differs on purpose in one place: the items of a list are read in place where the converter writes a `$ref` to a registered or recursive schema, so such a list is `rows`, as its items are records. A schema outside the corpus is not covered.
 
 A `catalog` passed to `createFormEngine` is a base: the engine copies it, and the export writes
 every registration's entry over it, keyed `${componentType}:${$type}`

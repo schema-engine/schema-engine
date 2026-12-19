@@ -116,7 +116,7 @@ const withJson = new WeakMap<object, SubmissionSchemaWithJsonSchema>();
  * @remarks
  * `input()` and `output()` throw for a value schema that has no JSON Schema, and for a target other than
  * `'draft-2020-12'`, `'draft-07'` and `'openapi-3.0'`. The result checks exactly as `schema` does and has the same
- * `partial`; asking again for the same schema returns the same object. A schema that is only validated never loads the converter
+ * `partial`; asking again for the same schema, or for its result, returns the same object. A schema that is only validated never loads the converter
  * that writes this, which is why it is not a member of the engine's own.
  */
 export function withJsonSchema<TValues>(schema: SubmissionSchema<TValues>): SubmissionSchemaWithJsonSchema<TValues> {
@@ -133,5 +133,6 @@ export function withJsonSchema<TValues>(schema: SubmissionSchema<TValues>): Subm
 		partial: schema.partial,
 	};
 	withJson.set(schema, created as SubmissionSchemaWithJsonSchema);
+	withJson.set(created, created as SubmissionSchemaWithJsonSchema);
 	return created;
 }

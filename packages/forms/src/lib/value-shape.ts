@@ -64,6 +64,7 @@ interface ZodDefinition {
 	readonly catchall?: $ZodType;
 	readonly keyType?: $ZodType;
 	readonly valueType?: $ZodType;
+	readonly partial?: boolean;
 	readonly options?: readonly $ZodType[];
 	readonly inclusive?: boolean;
 	readonly entries?: Readonly<Record<string, string | number>>;
@@ -93,29 +94,82 @@ function anyOf(options: readonly JSONSchemaObject[]): JSONSchemaObject {
 /** The keys an object the converter closes over writes, so that two objects that share them are one object. */
 const FOLDABLE = new Set(['type', 'properties', 'required', 'additionalProperties']);
 
-/** The object two object schemas describe together, or `{ allOf }` when either holds a keyword that is not about its keys. */
-function intersectionShape(left: JSONSchemaObject, right: JSONSchemaObject): JSONSchemaObject {
-	const members = [left, right];
-	if (!members.every((member) => member.type === 'object' && Object.keys(member).every((key) => FOLDABLE.has(key)))) {
-		return { allOf: members };
+const sameJson = (left: unknown, right: unknown): boolean => JSON.stringify(left) === JSON.stringify(right);
+
+/** What a member says of a key it does not declare: its `catchall`, when it has one. */
+function undeclaredConstraint(member: JSONSchemaObject): unknown {
+	const extra = member.additionalProperties;
+	return typeof extra === 'object' && extra !== null && Object.keys(extra).length > 0 ? extra : undefined;
+}
+
+/** The parts of a key that each member constrains, each written once. */
+function distinctParts(members: readonly JSONSchemaObject[], key: string): unknown[] {
+	const parts: unknown[] = [];
+	for (const member of members) {
+		const part = member.properties?.[key] ?? undeclaredConstraint(member);
+		if (part !== undefined && !parts.some((seen) => sameJson(seen, part))) parts.push(part);
+	}
+	return parts;
+}
+
+/**
+ * The one object that object members describe together, as the converter folds an intersection, or `undefined` when a
+ * member holds a keyword that is not about its keys.
+ */
+function foldObjects(members: readonly unknown[]): JSONSchemaObject | undefined {
+	const objects: JSONSchemaObject[] = [];
+	for (const member of members) {
+		if (typeof member !== 'object' || member === null) return undefined;
+		const object = member as JSONSchemaObject;
+		if (object.type !== 'object' || !Object.keys(object).every((key) => FOLDABLE.has(key))) return undefined;
+		objects.push(object);
 	}
 	const properties: Record<string, unknown> = {};
-	for (const member of members) {
-		for (const key of Object.keys(member.properties ?? {})) {
+	for (const object of objects) {
+		for (const key of Object.keys(object.properties ?? {})) {
 			if (Object.hasOwn(properties, key)) continue;
-			const parts = members.flatMap((other) =>
-				other.properties?.[key] === undefined ? [] : [other.properties[key]],
-			);
-			properties[key] = parts.length === 1 ? parts[0] : { allOf: parts };
+			const parts = distinctParts(objects, key);
+			properties[key] = parts.length === 1 ? parts[0] : (foldObjects(parts) ?? { allOf: parts });
 		}
 	}
-	const required = [...new Set(members.flatMap((member) => member.required ?? []))];
+	const required = [...new Set(objects.flatMap((object) => object.required ?? []))];
+	const constraints: unknown[] = [];
+	for (const object of objects) {
+		const constraint = undeclaredConstraint(object);
+		if (constraint !== undefined && !constraints.some((seen) => sameJson(seen, constraint)))
+			constraints.push(constraint);
+	}
+	const closed = objects.every((object) => object.additionalProperties === false);
 	return {
 		type: 'object',
 		properties,
 		...(required.length > 0 && { required }),
-		...(members.every((member) => member.additionalProperties === false) && { additionalProperties: false }),
+		...(closed
+			? { additionalProperties: false }
+			: constraints.length > 0 && {
+					additionalProperties: constraints.length === 1 ? constraints[0] : { allOf: constraints },
+				}),
 	};
+}
+
+const UNION_KEYS = ['oneOf', 'anyOf'] as const;
+
+/** The intersection of two schemas as the converter writes it: object members folded into one, else `allOf`. */
+function intersectionShape(left: JSONSchemaObject, right: JSONSchemaObject): JSONSchemaObject {
+	const simple = (value: JSONSchemaObject): boolean => 'allOf' in value && Object.keys(value).length === 1;
+	const members: JSONSchemaObject[] = [
+		...(simple(left) ? (left.allOf as JSONSchemaObject[]) : [left]),
+		...(simple(right) ? (right.allOf as JSONSchemaObject[]) : [right]),
+	];
+	const open = { allOf: members };
+	const unions = members.filter((member) => UNION_KEYS.some((key) => Array.isArray(member[key])));
+	const [union] = unions;
+	if (union === undefined) return foldObjects(members) ?? open;
+	const keyword = UNION_KEYS.find((key) => Array.isArray(union[key]));
+	if (keyword === undefined || Object.keys(union).length !== 1) return open;
+	const rest = members.filter((member) => member !== union);
+	const branches = (union[keyword] as unknown[]).map((branch) => foldObjects([...rest, branch]));
+	return branches.every((branch) => branch !== undefined) ? { [keyword]: branches } : open;
 }
 
 /** The type keyword a list of scalars shares, as Zod writes it for an `enum` or a multi-value `literal`. */
@@ -153,6 +207,51 @@ function inputOptin(schema: $ZodType): unknown {
 	if (def.type === 'pipe' && def.in?._zod.traits.has('$ZodTransform') && def.out) return inputOptin(def.out);
 	if (def.type === 'catch' && def.innerType) return inputOptin(def.innerType);
 	return schema._zod.optin;
+}
+
+/**
+ * Whether a schema transforms its input, so that a `default` or an example describes its output and the input side of
+ * the converter leaves it out.
+ */
+function isTransforming(schema: $ZodType, seen: Set<$ZodType>): boolean {
+	if (seen.has(schema)) return false;
+	seen.add(schema);
+	const def = schema._zod.def as ZodDefinition;
+	const check = (inner: $ZodType | null | undefined): boolean => inner != null && isTransforming(inner, seen);
+	switch (def.type) {
+		case 'transform':
+			return true;
+		case 'array':
+			return check(def.element);
+		case 'lazy':
+			return check((schema._zod as { readonly innerType?: $ZodType }).innerType);
+		case 'promise':
+		case 'optional':
+		case 'nonoptional':
+		case 'nullable':
+		case 'readonly':
+		case 'default':
+		case 'prefault':
+		case 'catch':
+			return check(def.innerType);
+		case 'intersection':
+			return check(def.left) || check(def.right);
+		case 'set':
+			return check(def.valueType);
+		case 'record':
+		case 'map':
+			return check(def.keyType) || check(def.valueType);
+		case 'pipe':
+			return schema._zod.traits.has('$ZodCodec') || check(def.in) || check(def.out);
+		case 'object':
+			return Object.values(def.shape ?? {}).some(check);
+		case 'union':
+			return (def.options ?? []).some(check);
+		case 'tuple':
+			return (def.items ?? []).some(check) || check(def.rest);
+		default:
+			return false;
+	}
 }
 
 /**
@@ -236,12 +335,19 @@ function readZodShape(schema: $ZodType, io: 'input' | 'output', reading: readonl
 						: io === 'output' && { additionalProperties: false }),
 				};
 			}
-			case 'record':
+			case 'record': {
+				const keys = [...(def.keyType?._zod.values ?? [])].filter(
+					(key) => typeof key === 'string' || typeof key === 'number',
+				);
+				const omittable =
+					io === 'input' && def.valueType !== undefined && inputOptin(def.valueType) !== undefined;
 				return {
 					type: 'object',
 					propertyNames: read(def.keyType),
 					additionalProperties: read(def.valueType),
+					...(keys.length > 0 && !def.partial && !omittable && { required: keys.map(String) }),
 				};
+			}
 			case 'union':
 				return def.inclusive === false
 					? { oneOf: (def.options ?? []).map(read) }
@@ -269,7 +375,10 @@ function readZodShape(schema: $ZodType, io: 'input' | 'output', reading: readonl
 				return {};
 		}
 	})();
-	return { ...json, ...globalRegistry.get(schema) };
+	const written: JSONSchemaObject = { ...json, ...globalRegistry.get(schema) };
+	if (io !== 'input' || !isTransforming(schema, new Set())) return written;
+	const { default: _default, examples: _examples, ...rest } = written;
+	return def.type === 'prefault' ? { ...rest, default: null } : rest;
 }
 
 /**

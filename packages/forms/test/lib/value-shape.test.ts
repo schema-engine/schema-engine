@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import * as z from 'zod/mini';
 import * as classic from 'zod';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
+import { valueKindOf } from '@/lib/validate-form/source-fields';
 import { valueShapeOf } from '@/lib/value-shape';
 
 type Json = Record<string, unknown>;
@@ -68,6 +69,10 @@ const corpus: Record<string, StandardSchemaV1> = {
 	looseObject: z.looseObject({ a: z.string() }),
 	catchall: z.catchall(z.object({ a: z.string() }), z.number()),
 	record,
+	'record with enum keys': z.record(z.enum(['a', 'b']), z.number()),
+	'record with numeric enum keys': z.record(z.enum({ One: 1, Two: 2 }), z.string()),
+	'record with optional values': z.record(z.enum(['a', 'b']), z.optional(z.number())),
+	'partial record': z.partialRecord(z.enum(['a', 'b']), z.number()),
 	'union of types': z.union([z.number(), z.boolean()]),
 	'union of literals': z.union([z.literal('a'), z.literal('b')]),
 	'union with a string check': z.union([z.string().check(z.minLength(2)), z.number()]),
@@ -86,6 +91,13 @@ const corpus: Record<string, StandardSchemaV1> = {
 	nonoptional: z.nonoptional(z.optional(z.string())),
 	default: z._default(z.number(), 1),
 	'union with a default': z.union([z._default(z.string(), 'x'), z.number()]),
+	'default on a transform': z._default(z.pipe(z.string(), z.transform(Number)), 1),
+	'union with a default on a transform': z.union([
+		z._default(z.pipe(z.string(), z.transform(Number)), 1),
+		z.number(),
+	]),
+	'prefault on a transform': z.prefault(z.pipe(z.string(), z.transform(Number)), '1'),
+	'object with a defaulted transform': z.object({ a: z._default(z.pipe(z.string(), z.transform(Number)), 1) }),
 	prefault: z.prefault(z.string(), 'x'),
 	catch: z.catch(z.string(), 'x'),
 	readonly: z.readonly(z.string()),
@@ -102,6 +114,26 @@ const corpus: Record<string, StandardSchemaV1> = {
 	intersection: z.intersection(z.object({ a: z.string() }), z.object({ b: z.number() })),
 	'closed intersection': z.intersection(z.strictObject({ a: z.string() }), z.strictObject({ b: z.number() })),
 	'intersection of values': z.intersection(z.string(), z.string().check(z.minLength(1))),
+	'intersection with a shared key': z.intersection(
+		z.object({ a: z.string() }),
+		z.object({ a: z.string(), b: z.number() }),
+	),
+	'intersection with a nested object': z.intersection(
+		z.object({ a: z.object({ x: z.string() }) }),
+		z.object({ a: z.object({ y: z.number() }) }),
+	),
+	'intersection of three': z.intersection(
+		z.intersection(z.object({ a: z.string() }), z.object({ b: z.string() })),
+		z.object({ c: z.string() }),
+	),
+	'intersection with a catchall': z.intersection(
+		z.catchall(z.object({ a: z.string() }), z.number()),
+		z.object({ b: z.number() }),
+	),
+	'intersection with a union': z.intersection(
+		z.object({ a: z.string() }),
+		z.union([z.object({ b: z.number() }), z.object({ c: z.number() })]),
+	),
 	date: z.date(),
 	bigint: z.bigint(),
 	custom: z.custom<File>(() => true),
@@ -141,6 +173,23 @@ describe('valueShapeOf reads the part of the JSON Schema the engine uses, as the
 	test('a schema that refers to itself is open where it repeats, which the converter writes as a reference', () => {
 		const shape = valueShapeOf(tree, 'input') as { properties: { children: { items: Json } } };
 		expect(shape.properties.children.items).toEqual({});
+	});
+});
+
+describe('where valueShapeOf answers differently from the converter, on purpose', () => {
+	const item = z.object({ name: z.string() });
+	const kindOf = (schema: StandardSchemaV1) => valueKindOf({ $type: 'x' }, { get: () => undefined } as never, schema);
+
+	test('the items of a list are read in place where the converter writes a reference to a registered or recursive schema', () => {
+		const registered = z.array(item.register(z.globalRegistry, { id: 'row-item' }));
+		expect(z.toJSONSchema(registered, { io: 'input' })).toMatchObject({ items: { $ref: expect.any(String) } });
+		expect(valueShapeOf(registered, 'input')).toMatchObject({ items: { type: 'object' } });
+	});
+
+	test('so a list of such records is rows, which is what its items are, and not a list of values', () => {
+		expect(kindOf(z.array(item.register(z.globalRegistry, { id: 'row-item-2' })))).toBe('rows');
+		expect(kindOf(z.array(item))).toBe('rows');
+		expect(kindOf(z.array(z.string()))).toBe('list');
 	});
 });
 

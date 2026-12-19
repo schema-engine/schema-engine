@@ -54,7 +54,7 @@ function widenObject(keys: readonly string[], schema: z.ZodMiniType, holdsDefaul
  * @remarks An object Zod schema is cloned with the keys widened, and a pipe is cloned with its input widened. Any other schema,
  * and one with no key to widen, is returned as it is.
  */
-export function widenExport(registration: Bindable): z.ZodMiniType {
+function widenExport(registration: Bindable): z.ZodMiniType {
 	return widenObject(registration.bindable ?? [], registration.schema as z.ZodMiniType, !valueless(registration));
 }
 
@@ -72,7 +72,7 @@ const warnedUnlisted = new Set<string>();
  * The keys are looked up in the `properties` of the object the library wrote, which is where every library that writes
  * an object puts them. A key that is not there is logged once for the element's `$type` and left as the library wrote it.
  */
-export function widenJson(registration: Bindable): ComposeExport {
+function widenJson(registration: Bindable): ComposeExport {
 	const { $type: type, bindable: keys = [] } = registration;
 	return (own, { io, target }) => {
 		const properties = (own.properties ?? {}) as Record<string, JSONSchemaObject>;

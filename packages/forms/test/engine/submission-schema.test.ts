@@ -936,6 +936,11 @@ describe('withJsonSchema', () => {
 		expect(withJsonSchema(plain)).toBe(withJsonSchema(plain));
 	});
 
+	test('is idempotent: the result of withJsonSchema is its own result', () => {
+		const exported = withJsonSchema(engine.submissionSchema(config));
+		expect(withJsonSchema(exported)).toBe(exported);
+	});
+
 	test('refuses a schema that engine.submissionSchema did not make', () => {
 		expect(() =>
 			withJsonSchema({ '~standard': { version: 1, vendor: 'x', validate: () => ({ value: 1 }) } } as never),
