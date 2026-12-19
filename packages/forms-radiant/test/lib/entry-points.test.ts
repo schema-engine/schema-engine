@@ -79,6 +79,9 @@ describe('the renderer entry layout', () => {
 				'FormEngineContextValue',
 				'combineHandlers',
 				'mergeFieldGridHost',
+				'defineControlField',
+				'ControlFieldProps',
+				'ControlOption',
 			].toSorted(),
 		);
 	});

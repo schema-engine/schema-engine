@@ -16,6 +16,7 @@ import { onContextUpdate } from '@ecopages/radiant/context';
 import { selectFieldState, selectValue, type FormStateContainer } from '@schema-engine/forms/state-container';
 import { formInstanceContext, type FormInstanceContextValue } from '../contexts/form-instance-context.js';
 import { peekOwningFieldError } from '../contexts/form-engine-owner.js';
+import { isOwnInput, ownInputs } from '../lib/own-inputs.js';
 import { followWhileConnected } from '../lib/follow-while-connected.js';
 
 /** The roles `aria-readonly` applies to, of the parts a read-only field marks. */
@@ -29,16 +30,14 @@ function isPressToChange(target: Element): boolean {
 }
 
 /**
- * The parts of a control that say it is read-only: its declared ARIA target, when its role takes `aria-readonly`, and every checkbox it holds.
+ * The parts of a control that say it is read-only: its declared ARIA target, when its role takes `aria-readonly`, and every checkbox of its own.
  *
  * @remarks A built-in text control carries its native `readonly`, so it is not looked for; a host whose declared target is an input has it marked. A checkbox group's own target is a `group`, which `aria-readonly` does not apply to, so its checkboxes say it.
  */
 function readOnlyTargets(control: HTMLElement): HTMLElement[] {
 	const selector = control.getAttribute('data-rui-aria-target');
 	const declared = selector ? control.querySelector<HTMLElement>(selector) : null;
-	const boxes = control.matches('input[type="checkbox"]')
-		? [control]
-		: Array.from(control.querySelectorAll<HTMLElement>('input[type="checkbox"]'));
+	const boxes = ownInputs(control).filter((input) => input.type === 'checkbox');
 	return [declared, ...boxes].filter(
 		(part): part is HTMLElement =>
 			part !== null && (part.localName === 'input' || READ_ONLY_ROLES.has(part.getAttribute('role') ?? '')),
@@ -127,12 +126,13 @@ export class FormFieldElement extends RuiFieldElement {
 	 * are the arrow keys that move a radio group's choice and every edit of text (`beforeinput`: a typed or pasted
 	 * query of a combobox). A control that changes some other way (a pick in a select or combobox, a dropped file)
 	 * announces the change from its host: the field stops that event before the form hears it and writes the value the
-	 * form holds back into the control.
+	 * form holds back into the control. An input the application put in or beside the control is left to it.
 	 */
 	private guardReadOnly(event: Event): void {
 		if (!this.readOnly) return;
 		const { target } = event;
-		if (!(target instanceof Element)) return;
+		const control = findFieldControl(this);
+		if (!(target instanceof Element) || !control || !isOwnInput(control, target)) return;
 		if (event.type === 'click') {
 			if (isPressToChange(target)) event.preventDefault();
 			return;
@@ -146,8 +146,7 @@ export class FormFieldElement extends RuiFieldElement {
 			event.preventDefault();
 			return;
 		}
-		const control = findFieldControl(this);
-		if (!control || target !== control) return;
+		if (target !== control) return;
 		event.stopImmediatePropagation();
 		const name = readControlName(control);
 		if (this.container && name) writeControlValue(control, selectValue(this.container.getSnapshot(), name));
@@ -168,12 +167,14 @@ export class FormFieldElement extends RuiFieldElement {
 	 */
 	private restorePrintedChoices(): void {
 		if (!this.hasAttribute('data-se-read-only')) return;
-		for (const input of this.querySelectorAll<HTMLInputElement>('input[type="file"]')) input.value = '';
-		const inputs = [...this.querySelectorAll<HTMLInputElement>('input[type="checkbox"], input[type="radio"]')];
+		const control = findFieldControl(this);
+		if (!control) return;
+		const own = ownInputs(control);
+		for (const input of own) if (input.type === 'file') input.value = '';
+		const inputs = own.filter((input) => input.type === 'checkbox' || input.type === 'radio');
 		if (inputs.every((input) => input.checked === input.defaultChecked)) return;
 		const printed = inputs.filter((input) => input.defaultChecked).map((input) => input.value);
 		for (const input of inputs) input.checked = input.defaultChecked;
-		const control = findFieldControl(this);
 		if (!(control instanceof RadiantElement)) return;
 		const held = readControlValue(control);
 		let value: unknown = printed[0] ?? '';

@@ -5,5 +5,9 @@
 import '@ecopages/radiant/client/install-hydrator';
 import '@ecopages/radiant-ui/checkbox';
 import '@ecopages/radiant-ui/checkbox-group';
+import '@ecopages/radiant-ui/combobox';
+import '@ecopages/radiant-ui/number-field';
 import '@ecopages/radiant-ui/radio-group';
+import '@ecopages/radiant-ui/select';
+import '@ecopages/radiant-ui/slider';
 import '@ecopages/radiant-ui/switch';

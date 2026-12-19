@@ -55,8 +55,8 @@ export function waitersForUpgrade(tag: string): number {
  * no input that the form would never read. A Radiant UI element inside it that has a `readOnly` of its own, as the slider has, is
  * made read-only too, when the page defines it if it has not yet, because it takes a drag or an arrow key the field's
  * guard does not cancel, and is given back its own value only if the widget left the hold's. The choice, text and file controls need no such step: the field's guard cancels their
- * clicks, keys and edits, and what a Radiant UI combobox, select, radio or checkbox group shows when picked never
- * reaches the form, which hears only the host. That control is what assistive technology meets, read-only, invalid and
+ * clicks, keys and edits, and what a Radiant UI combobox, select, radio or checkbox group shows when picked does not
+ * reach the form, which hears only the host: the widget, once defined, takes it as the visitor's change. That control is what assistive technology meets, read-only, invalid and
  * described by the field's error, so the host carries no `aria-disabled`: on a host with no role it is ignored.
  *
  * A host that is still empty, as one the client rendered, has nothing to focus, so it becomes the field's control:

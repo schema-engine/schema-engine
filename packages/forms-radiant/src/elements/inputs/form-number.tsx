@@ -11,7 +11,8 @@ import {
 	RuiNumberFieldSteppers,
 } from '@ecopages/radiant-ui/number-field';
 import { formEngineContext, type FormMessages } from '../../components/provider.js';
-import { ControlHost, registerHostControl } from '../../lib/control-host.js';
+import { ControlHost, controlHostOptions, registerHostControl } from '../../lib/control-host.js';
+import { isOwnInput } from '../../lib/own-inputs.js';
 import { NUMBER_TAG } from './form-number.view.js';
 
 /** The selector of the control's own ARIA target: where the field paints its label, description and state. */
@@ -29,9 +30,7 @@ const ARIA_TARGET = '[data-number-field-input]';
  * input's step base when there is no `min`, so without it a default off the step grid (1.5 with step 1) is a native
  * `stepMismatch` that blocks submitting the untouched field, on the server and after hydration alike.
  */
-@customElement(NUMBER_TAG, {
-	hostAttributes: { 'data-rui-control': '', 'data-rui-aria-target': ARIA_TARGET },
-})
+@customElement(NUMBER_TAG, controlHostOptions(ARIA_TARGET, 'rui-number-field'))
 export class SeNumber extends ControlHost<number | undefined> {
 	declare readonly [JSX_PROPS]?: Partial<
 		Pick<SeNumber, 'name' | 'min' | 'max' | 'step' | 'disabled' | 'readOnly' | 'placeholder' | 'defaultValue'>
@@ -73,16 +72,12 @@ export class SeNumber extends ControlHost<number | undefined> {
 		else if (control.value !== next) control.value = next;
 	}
 
-	protected get controlTag(): string {
-		return 'rui-number-field';
-	}
-
 	protected override get validitySource(): Element | null {
 		return this.querySelector(ARIA_TARGET);
 	}
 
 	protected override isValueEvent(target: Element): boolean {
-		return target.matches(ARIA_TARGET) && this.control?.contains(target) === true;
+		return target instanceof HTMLInputElement && isOwnInput(this, target);
 	}
 
 	protected override toControl(value: number | undefined): number | undefined {
