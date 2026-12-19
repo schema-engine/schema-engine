@@ -108,6 +108,21 @@ describe('path-values', () => {
 	});
 });
 
+test('a row index in a path addresses that row only, as a rendered path does', () => {
+	const values = { orders: [{ items: [{ qty: 1 }, { qty: 2 }] }, { items: [] }] };
+	const lists = new Set(['orders', 'orders.items']);
+
+	expect(expandFieldTemplatePaths(values, 'orders.0.items.qty', lists)).toEqual([
+		'orders.0.items.0.qty',
+		'orders.0.items.1.qty',
+	]);
+	expect(expandFieldTemplatePaths(values, 'orders.0.items.1.qty', lists)).toEqual(['orders.0.items.1.qty']);
+	expect(expandFieldTemplatePaths(values, 'orders.1.items', lists)).toEqual(['orders.1.items']);
+	expect(expandContainerParentPaths(values, 'orders.1', lists)).toEqual(['orders.1']);
+	expect(expandFieldTemplatePaths({ tags: ['a', 'b'] }, 'tags.1', new Set())).toEqual(['tags.1']);
+	expect(expandFieldTemplatePaths({ orders: [] }, 'orders.0.ref', new Set())).toEqual(['orders.0.ref']);
+});
+
 test('deep merges preserve non-plain values by reference', () => {
 	class Model {
 		constructor(readonly value: string) {}

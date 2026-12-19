@@ -17,6 +17,7 @@ import { selectFieldState, selectValue, type FormStateContainer } from '@schema-
 import { formInstanceContext, type FormInstanceContextValue } from '../contexts/form-instance-context.js';
 import { peekOwningFieldError } from '../contexts/form-engine-owner.js';
 import { isOwnInput, ownInputs } from '../lib/own-inputs.js';
+import { followWhileConnected } from '../lib/follow-while-connected.js';
 
 /** The roles `aria-readonly` applies to, of the parts a read-only field marks. */
 const READ_ONLY_ROLES = new Set(['checkbox', 'combobox', 'listbox', 'radiogroup', 'slider', 'spinbutton', 'switch']);
@@ -47,7 +48,13 @@ function readOnlyTargets(control: HTMLElement): HTMLElement[] {
 @customElement('se-field')
 export class FormFieldElement extends RuiFieldElement {
 	private container?: FormStateContainer;
-	private stopObserving?: () => void;
+
+	private readonly followContainer = followWhileConnected<FormStateContainer>(this, (container) => {
+		this.releaseServerError();
+		const stop = container.subscribe(() => this.applyConstraint());
+		this.applyConstraint();
+		return stop;
+	});
 
 	/** Whether each control carries a `disabled` of its own, which the form's state does not hold. */
 	private readonly ownDisabled = new WeakMap<HTMLElement, boolean>();
@@ -182,15 +189,8 @@ export class FormFieldElement extends RuiFieldElement {
 		requestUpdate: false,
 	})
 	onContainer(container: FormStateContainer | undefined): void {
-		if (container === this.container) return;
-		this.stopObserving?.();
-		this.stopObserving = undefined;
 		this.container = container;
-		if (container) {
-			this.releaseServerError();
-			this.stopObserving = container.subscribe(() => this.applyConstraint());
-		}
-		this.applyConstraint();
+		this.followContainer(container);
 	}
 
 	/**
@@ -215,13 +215,6 @@ export class FormFieldElement extends RuiFieldElement {
 		this.applyConstraint();
 	}
 
-	override disconnectedCallback(): void {
-		this.stopObserving?.();
-		this.stopObserving = undefined;
-		this.container = undefined;
-		super.disconnectedCallback();
-	}
-
 	@onEvent({ selector: '*', type: RUI_CONTROL_CONNECT_EVENT })
 	onControlAnnounced(): void {
 		this.applyConstraint();
@@ -241,6 +234,9 @@ export class FormFieldElement extends RuiFieldElement {
 	 * does, which applies the state of the new path. A control that loses its name is released from the state of its old
 	 * path: it keeps only its own `disabled`, and the field shows only its authored requirement.
 	 *
+	 * A control is left as it is until it has a name, since only then is there a state to compare its `disabled` with:
+	 * one that is being rendered can hold its `disabled` before its `name`.
+	 *
 	 * The render writes `disabled` for a constraint that is active when it renders, so the first control of a field
 	 * carries its own `disabled` only when the state does not hold it. Any control that replaces it later was not
 	 * rendered by the field, so a `disabled` it carries when the field first sees it is its own.
@@ -253,11 +249,13 @@ export class FormFieldElement extends RuiFieldElement {
 		const name = readControlName(control);
 		const state = name ? selectFieldState(container.getSnapshot(), name) : undefined;
 		const disabled = state?.disabled ?? false;
-		if (!this.ownDisabled.has(control)) {
+		if (name && !this.ownDisabled.has(control)) {
 			this.ownDisabled.set(control, control.hasAttribute('disabled') && !(!this.sawControl && disabled));
+			this.sawControl = true;
 		}
-		this.sawControl = true;
-		control.toggleAttribute('disabled', disabled || this.ownDisabled.get(control) === true);
+		if (this.ownDisabled.has(control)) {
+			control.toggleAttribute('disabled', disabled || this.ownDisabled.get(control) === true);
+		}
 		this.showRequired((state?.required ?? false) || this.authoredRequired);
 		for (const part of readOnlyTargets(control)) {
 			if (this.readOnly) {
