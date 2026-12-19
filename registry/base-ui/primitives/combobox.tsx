@@ -6,23 +6,33 @@ import { Check, ChevronDown, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 /**
- * Base UI's combobox root, which does not open while read-only.
+ * Base UI's combobox root, never open while read-only or disabled.
  *
- * @remarks Base UI's `readOnly` keeps the value, but a press on the chips or the input still opens the list.
+ * @remarks
+ * Base UI's `readOnly` keeps the value, but a press still opens the list, and an open one stays open when the field
+ * locks, so the open state is held here and Base UI's is controlled by it.
  */
-function Combobox<Value, Multiple extends boolean | undefined = false>({
+function Combobox<Value, Multiple extends boolean | undefined = false, Item = Value>({
+	open,
+	defaultOpen = false,
 	onOpenChange,
 	...props
-}: ComboboxPrimitive.Root.Props<Value, Multiple>) {
+}: ComboboxPrimitive.Root.Props<Value, Multiple, Item>) {
+	const [ownOpen, setOwnOpen] = React.useState(defaultOpen);
+	const locked = Boolean(props.readOnly || props.disabled);
+	if (locked && ownOpen) setOwnOpen(false);
+
 	return (
 		<ComboboxPrimitive.Root
 			{...props}
-			onOpenChange={(open, details) => {
-				if (open && props.readOnly) {
+			open={!locked && (open ?? ownOpen)}
+			onOpenChange={(next, details) => {
+				if (next && locked) {
 					details.cancel();
 					return;
 				}
-				onOpenChange?.(open, details);
+				onOpenChange?.(next, details);
+				if (!details.isCanceled) setOwnOpen(next);
 			}}
 		/>
 	);

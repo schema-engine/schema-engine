@@ -8,10 +8,12 @@ import {
 	ComboboxChips,
 	ComboboxChipsInput,
 	ComboboxContent,
+	ComboboxInput,
 	ComboboxItem,
 	ComboboxList,
 	ComboboxTrigger,
 } from '../../../../registry/aria/primitives/combobox';
+import { keepClosedPopupsMounted } from '../helpers/keep-closed-popups-mounted';
 
 const items = [
 	{ id: '1', label: 'One star' },
@@ -105,5 +107,38 @@ describe("the React Aria combobox's open button", () => {
 
 		for (const button of screen.getAllByRole('button', { hidden: true })) expect(button).toBeDisabled();
 		expect(screen.getAllByRole('button', { hidden: true })).toHaveLength(2);
+	});
+});
+
+describe.each([
+	['read-only', { isReadOnly: true }],
+	['disabled', { isDisabled: true }],
+])('a React Aria combobox locked %s while open', (_, state) => {
+	test('closes its list and selects nothing as the list leaves the screen', async () => {
+		keepClosedPopupsMounted();
+		const onChange = vi.fn();
+		const tree = (locked: object) => (
+			<Combobox {...locked} aria-label="Stars" onChange={onChange}>
+				<ComboboxInput />
+				<ComboboxContent>
+					<ComboboxList items={items}>
+						{(item: Item) => <ComboboxItem id={item.id}>{item.label}</ComboboxItem>}
+					</ComboboxList>
+				</ComboboxContent>
+			</Combobox>
+		);
+		const view = render(tree({}));
+		screen.getByRole('combobox').focus();
+		await userEvent.keyboard('{ArrowDown}');
+		await screen.findByRole('option', { name: 'One star' });
+
+		view.rerender(tree(state));
+		await userEvent.keyboard('{Enter}');
+		screen.queryByRole('option', { name: 'Two stars', hidden: true })?.click();
+
+		await expect
+			.poll(() => screen.getByRole('combobox', { hidden: true }).getAttribute('aria-expanded'))
+			.toBe('false');
+		expect(onChange).not.toHaveBeenCalled();
 	});
 });

@@ -69,6 +69,7 @@ function Combobox<Value = unknown, Item = unknown>({
 }: ComboboxRootProps<Value, Item>) {
 	const [isOpen, setIsOpen] = React.useState(false);
 	const locked = Boolean(disabled || readOnly);
+	if (locked && isOpen) setIsOpen(false);
 	const open = isOpen && !locked;
 	const setOpen = (next: boolean) => setIsOpen(next && !locked);
 
@@ -234,7 +235,7 @@ function ComboboxList<T = unknown>({
 /**
  * The option of the item `value`, which selects it and marks it selected.
  *
- * @remarks Its props, such as `aria-labelledby` and `aria-describedby`, go on the element with the `option` role. The search matches the item's label, whatever else the option shows.
+ * @remarks Its props, such as `aria-labelledby` and `aria-describedby`, go on the element with the `option` role. The search matches the item's label, whatever else the option shows. A locked combobox's option selects nothing: it stays mounted while the popup that locking closed leaves the screen.
  */
 function ComboboxItem({
 	className,
@@ -242,7 +243,8 @@ function ComboboxItem({
 	value: item,
 	...props
 }: Omit<React.ComponentProps<typeof CommandItem>, 'value' | 'onSelect' | 'keywords'> & { value: unknown }) {
-	const { multiple, value, onValueChange, itemToStringValue, itemToStringLabel, setOpen } = useComboboxContext();
+	const { multiple, value, onValueChange, itemToStringValue, itemToStringLabel, setOpen, disabled, readOnly } =
+		useComboboxContext();
 	const keyOf = (entry: unknown) => (itemToStringValue ? itemToStringValue(entry) : String(entry));
 	const itemKey = keyOf(item);
 	const label = itemToStringLabel?.(item);
@@ -257,6 +259,7 @@ function ComboboxItem({
 			value={itemKey}
 			keywords={label === undefined ? undefined : [label]}
 			onSelect={() => {
+				if (disabled || readOnly) return;
 				if (multiple) {
 					const current = (value as unknown[]) ?? [];
 					onValueChange(
@@ -304,6 +307,7 @@ function ComboboxChips({ className, children, labelId, ...props }: React.Compone
 						className,
 					)}
 					onClick={() => setOpen(true)}
+					data-slot="combobox-chips"
 					{...props}
 					data-combobox-chips=""
 				>
@@ -357,6 +361,7 @@ function ComboboxChip({
 	return (
 		<span
 			className={cn('bg-muted inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs', className)}
+			data-slot="combobox-chip"
 			{...props}
 			data-combobox-chip=""
 		>

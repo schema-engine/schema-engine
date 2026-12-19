@@ -2,4 +2,4 @@
 '@schema-engine/forms-react': patch
 ---
 
-A read-only Base UI combobox and a disabled Radix one in the registry no longer open their list, and a read-only Radix chip's Remove button is disabled.
+The registry's combobox is never open while read-only or disabled and selects nothing then, including from a popup that was open when the field locked. A read-only chip's Remove button is disabled.

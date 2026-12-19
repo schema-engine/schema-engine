@@ -5,6 +5,14 @@ import { createFormEngine } from '@schema-engine/forms';
 import { ComboboxElementRegistration } from '@/components/schema-engine/forms/inputs/form-combobox.registration';
 import { SubmitButtonElementRegistration } from '@/components/schema-engine/forms/actions/submit-button.registration';
 import { FormRenderer } from '@/components/internals/form-renderer';
+import {
+	Combobox,
+	ComboboxContent,
+	ComboboxInput,
+	ComboboxItem,
+	ComboboxList,
+} from '../../../../registry/base-ui/primitives/combobox';
+import { keepClosedPopupsMounted } from '../helpers/keep-closed-popups-mounted';
 
 const engine = createFormEngine({ elements: [ComboboxElementRegistration, SubmitButtonElementRegistration] });
 
@@ -84,5 +92,70 @@ describe('the Base UI combobox that takes no change', () => {
 		await userEvent.keyboard('{ArrowDown}{Enter}');
 
 		expect(screen.queryByRole('listbox')).toBeNull();
+	});
+});
+
+const fruits = ['apple', 'pear'];
+
+function Fruits(props: {
+	readOnly?: boolean;
+	disabled?: boolean;
+	defaultOpen?: boolean;
+	onValueChange?: (next: string | null) => void;
+}) {
+	return (
+		<Combobox items={fruits} {...props}>
+			<ComboboxInput aria-label="Fruit" />
+			<ComboboxContent>
+				<ComboboxList>
+					{(item: string) => (
+						<ComboboxItem key={item} value={item}>
+							{item}
+						</ComboboxItem>
+					)}
+				</ComboboxList>
+			</ComboboxContent>
+		</Combobox>
+	);
+}
+
+const input = () => screen.getByRole('combobox', { hidden: true });
+
+describe.each([
+	['read-only', { readOnly: true }],
+	['disabled', { disabled: true }],
+])('a Base UI combobox that is %s is never open', (_, state) => {
+	test('it closes its open list when it locks, and stays closed when it unlocks', async () => {
+		const view = render(<Fruits />);
+		await userEvent.click(input());
+		await screen.findByRole('listbox');
+
+		view.rerender(<Fruits {...state} />);
+
+		await expect.poll(() => screen.queryByRole('listbox')).toBeNull();
+		expect(input()).toHaveAttribute('aria-expanded', 'false');
+		view.rerender(<Fruits />);
+		expect(input()).toHaveAttribute('aria-expanded', 'false');
+	});
+
+	test('it starts closed despite defaultOpen', () => {
+		render(<Fruits {...state} defaultOpen />);
+
+		expect(input()).toHaveAttribute('aria-expanded', 'false');
+		expect(screen.queryByRole('listbox')).toBeNull();
+	});
+
+	test('it selects nothing while its list leaves the screen', async () => {
+		keepClosedPopupsMounted();
+		const onValueChange = vi.fn();
+		const view = render(<Fruits onValueChange={onValueChange} />);
+		await userEvent.click(input());
+		await userEvent.keyboard('{ArrowDown}');
+
+		view.rerender(<Fruits {...state} onValueChange={onValueChange} />);
+		await userEvent.keyboard('{Enter}');
+		screen.queryByRole('option', { name: 'pear', hidden: true })?.click();
+
+		expect(onValueChange).not.toHaveBeenCalled();
 	});
 });

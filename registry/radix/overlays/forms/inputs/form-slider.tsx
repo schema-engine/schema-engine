@@ -49,8 +49,8 @@ export function FormSlider({
 		>
 			<div className="flex items-center gap-4">
 				<Slider.Root
-					{...rootProps}
 					data-slot="slider"
+					{...rootProps}
 					min={config.min || 0}
 					max={config.max || 100}
 					step={config.step || 1}

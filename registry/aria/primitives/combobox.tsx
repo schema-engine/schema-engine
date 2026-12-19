@@ -29,7 +29,24 @@ import {
 import { Check, ChevronDown, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-const Combobox = ComboBoxPrimitive;
+/**
+ * React Aria's `ComboBox`, which tells its caller of no selection while disabled or read-only.
+ *
+ * @remarks
+ * A popup that locking closed stays on screen while it leaves, and React Aria keeps the options it had, so one can
+ * still be pressed. An uncontrolled combobox keeps such a pick itself: pass `value` where that matters.
+ */
+const Combobox = (({ onChange, onSelectionChange, ...props }: React.ComponentProps<typeof ComboBoxPrimitive>) => {
+	const locked = Boolean(props.isDisabled || props.isReadOnly);
+
+	return (
+		<ComboBoxPrimitive
+			{...props}
+			onChange={locked ? undefined : onChange}
+			onSelectionChange={locked ? undefined : onSelectionChange}
+		/>
+	);
+}) as typeof ComboBoxPrimitive;
 
 function ComboboxValue({ ...props }: ComboBoxValueProps<object>) {
 	return <ComboBoxValuePrimitive {...props} />;

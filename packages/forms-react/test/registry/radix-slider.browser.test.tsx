@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { userEvent } from 'vitest/browser';
 import { describe, expect, test, vi } from 'vitest';
 import { useFormContext } from '@/hooks';
@@ -59,6 +59,16 @@ describe('the Radix slider', () => {
 		renderSlider({ label: undefined });
 
 		expect(screen.getByRole('slider')).toHaveAccessibleName('volume');
+	});
+
+	test("marks its root with a default data-slot the field's htmlAttributes override", () => {
+		renderSlider();
+		expect(document.querySelector('[data-slot="slider"]')).toBeInTheDocument();
+		cleanup();
+
+		renderSlider({ htmlAttributes: { 'data-slot': 'mine' } });
+
+		expect(document.querySelector('[data-slot="mine"]')).toBeInTheDocument();
 	});
 
 	test('submits the value the keyboard sets', async () => {

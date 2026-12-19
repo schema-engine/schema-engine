@@ -7,8 +7,11 @@ import {
 	ComboboxChip,
 	ComboboxChips,
 	ComboboxClear,
+	ComboboxContent,
 	ComboboxInput,
+	ComboboxList,
 } from '../../../../registry/radix/primitives/combobox';
+import { keepClosedPopupsMounted } from '../helpers/keep-closed-popups-mounted';
 import { schemaFormRegistrations } from '@/components/schema-engine/forms/registrations';
 import { FormRenderer } from '@/components/internals/form-renderer';
 
@@ -134,6 +137,35 @@ describe('the Radix combobox', () => {
 		expect(screen.getByRole('button', { name: 'Remove' })).toBeDisabled();
 	});
 
+	test.each([
+		['disabled', { disabled: true }],
+		['read-only', { readOnly: true }],
+	])('locked %s while open, it selects nothing as its list leaves the screen', async (_, state) => {
+		keepClosedPopupsMounted();
+		const onValueChange = vi.fn();
+		const tree = (locked: object) => (
+			<Combobox {...locked} items={['apple', 'pear']} onValueChange={onValueChange}>
+				<ComboboxInput />
+				<ComboboxContent>
+					<ComboboxList />
+				</ComboboxContent>
+			</Combobox>
+		);
+		const view = render(tree({}));
+		const trigger = screen.getByRole('combobox');
+		await userEvent.click(trigger);
+		await screen.findByRole('option', { name: 'apple' });
+
+		view.rerender(tree(state));
+		expect(screen.getByRole('option', { name: 'apple', hidden: true })).toBeInTheDocument();
+		await userEvent.keyboard('{Enter}');
+		screen.getByRole('option', { name: 'pear', hidden: true }).click();
+
+		expect(onValueChange).not.toHaveBeenCalled();
+		view.rerender(tree({}));
+		expect(trigger).toHaveAttribute('aria-expanded', 'false');
+	});
+
 	test('the single combobox is named by the labelId it takes', () => {
 		render(
 			<>
@@ -243,6 +275,14 @@ describe("the Radix combobox's chips", () => {
 		await userEvent.click(screen.getAllByRole('button', { name: 'Remove' })[0]!);
 
 		expect(onValueChange).toHaveBeenCalledExactlyOnceWith([items[0]]);
+	});
+
+	test('marks its chips and their box with their default data-slot', () => {
+		renderChips(<ComboboxChip>One star</ComboboxChip>);
+
+		expect(document.querySelector<HTMLElement>('[data-slot="combobox-chips"]')).toContainElement(
+			document.querySelector<HTMLElement>('[data-slot="combobox-chip"]'),
+		);
 	});
 
 	test("keeps the caller's data-slot on its parts, calls onRemove and still removes", async () => {
