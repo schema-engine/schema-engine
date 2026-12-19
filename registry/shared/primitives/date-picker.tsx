@@ -2,11 +2,11 @@
 
 import { format } from 'date-fns';
 import { CalendarIcon } from 'lucide-react';
-import { useState, type ComponentProps } from 'react';
+import { useId, useState, type ComponentProps } from 'react';
 
-import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Popover, PopoverContent } from '@/components/ui/popover';
+import { PopoverButton } from '@/components/ui/schema-engine/components/popover-button';
 import { cn } from '@/lib/utils';
 import { parseISODate, toISODate } from './date-utils';
 
@@ -25,6 +25,11 @@ type DatePickerProps = Omit<ComponentProps<'button'>, 'onChange' | 'value'> & {
 	readOnly?: boolean;
 };
 
+/**
+ * A button that opens a calendar in a popover.
+ *
+ * @remarks The popover is named by the button, so by the field's label, which the config already holds in the app's language.
+ */
 function DatePicker({
 	className,
 	value,
@@ -40,34 +45,31 @@ function DatePicker({
 	...props
 }: DatePickerProps) {
 	const [open, setOpen] = useState(false);
+	const generatedId = useId();
+	const triggerId = id ?? generatedId;
 	const selected = parseISODate(value);
 	const minDate = parseISODate(min);
 	const maxDate = parseISODate(max);
 
 	return (
 		<Popover open={open} onOpenChange={(next: boolean) => setOpen(next && !readOnly)}>
-			<PopoverTrigger
-				render={(triggerProps) => (
-					<Button
-						data-se-control
-						{...triggerProps}
-						{...props}
-						id={id}
-						type="button"
-						variant="outline"
-						disabled={disabled}
-						data-empty={!selected}
-						className={cn(
-							'w-full justify-start gap-2 px-2.5 text-left font-normal data-[empty=true]:text-muted-foreground',
-							className,
-						)}
-					>
-						<CalendarIcon />
-						{selected ? format(selected, dateFormat) : <span>{placeholder}</span>}
-					</Button>
+			<PopoverButton
+				data-se-control
+				{...props}
+				id={triggerId}
+				type="button"
+				variant="outline"
+				disabled={disabled}
+				data-empty={!selected}
+				className={cn(
+					'w-full justify-start gap-2 px-2.5 text-left font-normal data-[empty=true]:text-muted-foreground',
+					className,
 				)}
-			/>
-			<PopoverContent className="w-auto p-0" align="start">
+			>
+				<CalendarIcon />
+				{selected ? format(selected, dateFormat) : <span>{placeholder}</span>}
+			</PopoverButton>
+			<PopoverContent aria-labelledby={triggerId} className="w-auto p-0" align="start">
 				<Calendar
 					mode="single"
 					selected={selected}

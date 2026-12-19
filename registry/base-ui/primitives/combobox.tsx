@@ -5,9 +5,46 @@ import { Combobox as ComboboxPrimitive } from '@base-ui/react';
 import { Check, ChevronDown, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-const Combobox = ComboboxPrimitive.Root;
+/**
+ * Base UI's combobox root, never open while read-only or disabled.
+ *
+ * @remarks
+ * Base UI's `readOnly` keeps the value, but a press still opens the list, and an open one stays open when the field
+ * locks, so the open state is held here and Base UI's is controlled by it.
+ */
+function Combobox<Value, Multiple extends boolean | undefined = false, Item = Value>({
+	open,
+	defaultOpen = false,
+	onOpenChange,
+	...props
+}: ComboboxPrimitive.Root.Props<Value, Multiple, Item>) {
+	const [ownOpen, setOwnOpen] = React.useState(defaultOpen);
+	const locked = Boolean(props.readOnly || props.disabled);
+	if (locked && ownOpen) setOwnOpen(false);
 
-function ComboboxInput({ className, ...props }: ComboboxPrimitive.Input.Props) {
+	return (
+		<ComboboxPrimitive.Root
+			{...props}
+			open={!locked && (open ?? ownOpen)}
+			onOpenChange={(next, details) => {
+				if (next && locked) {
+					details.cancel();
+					return;
+				}
+				onOpenChange?.(next, details);
+				if (!details.isCanceled) setOwnOpen(next);
+			}}
+		/>
+	);
+}
+
+/** What a part that renders the button of the list takes to name it. */
+type TriggerLabelProps = {
+	/** The id of the field's label, which names the button that opens the list in the app's own language. */
+	labelId?: string;
+};
+
+function ComboboxInput({ className, labelId, ...props }: ComboboxPrimitive.Input.Props & TriggerLabelProps) {
 	return (
 		<div className="relative flex items-center">
 			<ComboboxPrimitive.Input
@@ -18,7 +55,7 @@ function ComboboxInput({ className, ...props }: ComboboxPrimitive.Input.Props) {
 				)}
 				{...props}
 			/>
-			<ComboboxTrigger className="absolute right-1" />
+			<ComboboxTrigger className="absolute right-1" aria-labelledby={labelId} />
 		</div>
 	);
 }
@@ -34,6 +71,7 @@ function ComboboxTrigger({ className, ...props }: ComboboxPrimitive.Trigger.Prop
 	);
 }
 
+/** Clears the value. It has no name of its own: the caller gives it one in the app's language, as `aria-label`. */
 function ComboboxClear({ className, ...props }: ComboboxPrimitive.Clear.Props) {
 	return (
 		<ComboboxPrimitive.Clear
@@ -103,7 +141,12 @@ function ComboboxValue({ ...props }: ComboboxPrimitive.Value.Props) {
 	return <ComboboxPrimitive.Value {...props} />;
 }
 
-function ComboboxChips({ className, children, ...props }: React.ComponentPropsWithRef<typeof ComboboxPrimitive.Chips>) {
+function ComboboxChips({
+	className,
+	children,
+	labelId,
+	...props
+}: React.ComponentPropsWithRef<typeof ComboboxPrimitive.Chips> & TriggerLabelProps) {
 	return (
 		<div className="relative flex items-center">
 			<ComboboxPrimitive.Chips
@@ -115,12 +158,22 @@ function ComboboxChips({ className, children, ...props }: React.ComponentPropsWi
 			>
 				{children}
 			</ComboboxPrimitive.Chips>
-			<ComboboxTrigger className="absolute right-1" />
+			<ComboboxTrigger className="absolute right-1" aria-labelledby={labelId} />
 		</div>
 	);
 }
 
-function ComboboxChip({ className, children, ...props }: ComboboxPrimitive.Chip.Props) {
+/**
+ * The chip of one chosen value, with its remove button.
+ *
+ * @remarks Base UI removes by the chip's place, so `value`, which the field passes for the Radix port, is not used.
+ */
+function ComboboxChip({
+	className,
+	children,
+	value: _value,
+	...props
+}: ComboboxPrimitive.Chip.Props & { value?: unknown }) {
 	return (
 		<ComboboxPrimitive.Chip
 			className={cn('bg-muted inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs', className)}

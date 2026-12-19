@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { FormRenderer } from '@/components/internals/form-renderer.js';
 import { StoryWrapper } from '@/stories/shared/story-wrapper.js';
+import { openPopupPlay } from '@/stories/shared/open-popup.play.js';
 import { defineStoryForm, getEngine, ValidationPresets } from '@/stories/shared/form-builder.ui.js';
 
 const baseUIEngine = getEngine();
@@ -330,4 +331,9 @@ export const MixedStates: Story = {
 			],
 		}),
 	},
+};
+
+export const OpenCountryList: Story = {
+	args: Default.args,
+	play: openPopupPlay(/^Phone number country/),
 };

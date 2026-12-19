@@ -63,6 +63,17 @@ describe('Drop zone label', () => {
 	});
 });
 
+describe('Drop zone file input', () => {
+	test('stays outside the button and out of the accessibility tree, so the zone is its one control', () => {
+		const { view, zone } = renderForm();
+		const input = view.container.querySelector('input[type="file"]');
+
+		expect(input).not.toBeNull();
+		expect(zone?.querySelector('input'), 'a button holds no control').toBeNull();
+		expect(input).toHaveAttribute('aria-hidden', 'true');
+	});
+});
+
 describe('Drop zone state', () => {
 	test("a failed submit focuses the zone, which says it is invalid and carries the field's description reference", async () => {
 		const { zone, onSubmit } = renderForm({ rules: [{ $type: 'required', message: 'Required' }] });

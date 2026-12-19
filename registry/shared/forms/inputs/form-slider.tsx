@@ -17,12 +17,14 @@ export function FormSlider({
 		});
 
 	const sliderValue = typeof value === 'number' ? [value] : [config.min || 0];
+	const labelId = `${config.id}-label`;
 
 	return (
 		<FieldGroup
 			focusProps={focusProps}
 			label={config.label || config.name}
 			htmlFor={config.id}
+			labelId={labelId}
 			hiddenLabel={!config.label}
 			required={required}
 			description={config.description}
@@ -34,6 +36,7 @@ export function FormSlider({
 			<div className="flex items-center gap-4">
 				<Slider
 					{...fieldProps}
+					aria-labelledby={labelId}
 					min={config.min || 0}
 					max={config.max || 100}
 					step={config.step || 1}

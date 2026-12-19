@@ -2,6 +2,16 @@ import { render, screen } from '@testing-library/react';
 import { userEvent } from 'vitest/browser';
 import { describe, expect, test, vi } from 'vitest';
 import { createFormEngine } from '@schema-engine/forms';
+import {
+	Combobox,
+	ComboboxChip,
+	ComboboxChips,
+	ComboboxClear,
+	ComboboxContent,
+	ComboboxInput,
+	ComboboxList,
+} from '../../../../registry/radix/primitives/combobox';
+import { keepClosedPopupsMounted } from '../helpers/keep-closed-popups-mounted';
 import { schemaFormRegistrations } from '@/components/schema-engine/forms/registrations';
 import { FormRenderer } from '@/components/internals/form-renderer';
 
@@ -25,6 +35,9 @@ vi.mock('@/components/ui/command', async () => {
 		CommandItem: Command.Item,
 	};
 });
+
+/** The popup needs Radix's own positioning, so shadcn's Radix `popover` stands in for the Base UI shaped stub. */
+vi.mock('@/components/ui/popover', () => import('../../../../registry/radix/ui-stubs/popover'));
 
 const engine = createFormEngine({ elements: schemaFormRegistrations });
 
@@ -52,6 +65,136 @@ function renderCombobox(onSubmit = vi.fn(), extra: Record<string, unknown> = {},
 }
 
 describe('the Radix combobox', () => {
+	test('names the button of the multiple combobox by the field label, and adds no second combobox', () => {
+		renderCombobox(vi.fn(), { multiple: true, label: 'Sorte' });
+
+		expect(screen.getByRole('button', { name: 'Sorte' })).toHaveAttribute('aria-expanded', 'false');
+		expect(screen.queryByRole('combobox')).toBeNull();
+	});
+
+	test('opens the multiple list in view from its button, and Escape returns focus there', async () => {
+		renderCombobox(vi.fn(), { multiple: true });
+		const trigger = screen.getByRole('button', { name: 'Flavour' });
+
+		await userEvent.click(trigger);
+		const popup = await screen.findByRole('dialog');
+
+		await expect.poll(() => popup.getBoundingClientRect().top).toBeGreaterThan(trigger.getBoundingClientRect().top);
+		await userEvent.keyboard('{Escape}');
+		await expect.poll(() => screen.queryByRole('dialog')).toBeNull();
+		expect(trigger).toHaveFocus();
+	});
+
+	test('a keyboard user opens the multiple list, picks an option and leaves it', async () => {
+		const onSubmit = renderCombobox(vi.fn(), { multiple: true });
+
+		await userEvent.tab();
+		await expect.poll(() => document.activeElement).toBe(screen.getByPlaceholderText('Search...'));
+		await userEvent.keyboard('{ArrowDown}{Enter}{Escape}');
+		await expect.poll(() => screen.queryByRole('dialog')).toBeNull();
+		expect(screen.getByRole('button', { name: 'Flavour' })).toHaveFocus();
+		await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+		await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
+		expect(onSubmit.mock.calls[0]?.[0]).toEqual({ flavour: [2] });
+	});
+
+	test('removing a chip leaves the list closed', async () => {
+		renderCombobox(vi.fn(), { multiple: true }, { flavour: [1] });
+
+		await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
+
+		await expect.poll(() => screen.queryByRole('button', { name: 'Remove' })).toBeNull();
+		expect(screen.queryByRole('dialog')).toBeNull();
+	});
+
+	test('a chip removes its own option, whose value differs from its label', async () => {
+		const onSubmit = renderCombobox(vi.fn(), { multiple: true }, { flavour: [1, 2] });
+
+		await userEvent.click(screen.getAllByRole('button', { name: 'Remove' })[1]!);
+		await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+		await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
+		expect(onSubmit.mock.calls[0]?.[0]).toEqual({ flavour: [1] });
+	});
+
+	test('the chips of a disabled combobox remove nothing', async () => {
+		renderCombobox(vi.fn(), { multiple: true, disabled: true }, { flavour: [1] });
+
+		expect(screen.getByRole('button', { name: 'Remove' })).toBeDisabled();
+	});
+
+	test.each([
+		['disabled', { disabled: true }],
+		['read-only', { readOnly: true }],
+	])('%s, a press on the box of its chips opens no list and its chip cannot be removed', async (_, state) => {
+		renderCombobox(vi.fn(), { multiple: true, ...state }, { flavour: [1] });
+
+		await userEvent.click(screen.getByText('One star'));
+
+		expect(screen.queryByRole('dialog')).toBeNull();
+		expect(screen.queryByRole('option')).toBeNull();
+		expect(screen.getByRole('button', { name: 'Remove' })).toBeDisabled();
+	});
+
+	test.each([
+		['disabled', { disabled: true }],
+		['read-only', { readOnly: true }],
+	])('locked %s while open, it selects nothing as its list leaves the screen', async (_, state) => {
+		keepClosedPopupsMounted();
+		const onValueChange = vi.fn();
+		const tree = (locked: object) => (
+			<Combobox {...locked} items={['apple', 'pear']} onValueChange={onValueChange}>
+				<ComboboxInput />
+				<ComboboxContent>
+					<ComboboxList />
+				</ComboboxContent>
+			</Combobox>
+		);
+		const view = render(tree({}));
+		const trigger = screen.getByRole('combobox');
+		await userEvent.click(trigger);
+		await screen.findByRole('option', { name: 'apple' });
+
+		view.rerender(tree(state));
+		expect(screen.getByRole('option', { name: 'apple', hidden: true })).toBeInTheDocument();
+		await userEvent.keyboard('{Enter}');
+		screen.getByRole('option', { name: 'pear', hidden: true }).click();
+
+		expect(onValueChange).not.toHaveBeenCalled();
+		view.rerender(tree({}));
+		expect(trigger).toHaveAttribute('aria-expanded', 'false');
+	});
+
+	test('the single combobox is named by the labelId it takes', () => {
+		render(
+			<>
+				<span id="flavour-label">Sorte</span>
+				<Combobox>
+					<ComboboxInput labelId="flavour-label" />
+				</Combobox>
+			</>,
+		);
+
+		expect(screen.getByRole('combobox')).toHaveAccessibleName('Sorte');
+	});
+
+	test.each([
+		['disabled', { disabled: true }],
+		['read-only', { readOnly: true }],
+	])('%s, a clear button writes nothing', async (_, state) => {
+		const onValueChange = vi.fn();
+		render(
+			<Combobox {...state} multiple value={[1]} onValueChange={onValueChange}>
+				<ComboboxClear aria-label="Reset" />
+			</Combobox>,
+		);
+
+		await userEvent.click(screen.getByRole('button', { name: 'Reset' }), { force: true });
+
+		expect(onValueChange).not.toHaveBeenCalled();
+	});
+
 	test('filters the options by the label typed in its search', async () => {
 		renderCombobox();
 
@@ -97,5 +240,65 @@ describe('the Radix combobox', () => {
 
 		await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
 		expect(onSubmit.mock.calls[0]?.[0]).toEqual({ flavour: 1 });
+	});
+});
+
+describe("the Radix combobox's chips", () => {
+	const items = [
+		{ value: 1, label: 'One star' },
+		{ value: 2, label: 'Two stars' },
+	];
+
+	function renderChips(chips: React.ReactNode, onValueChange = vi.fn(), group: Record<string, unknown> = {}) {
+		render(
+			<Combobox
+				multiple
+				value={items}
+				onValueChange={onValueChange}
+				itemToStringValue={(item: (typeof items)[number]) => String(item.value)}
+			>
+				<ComboboxChips {...group}>{chips}</ComboboxChips>
+			</Combobox>,
+		);
+		return onValueChange;
+	}
+
+	test('a chip given its value removes that value, in whatever order the chips render', async () => {
+		const onValueChange = renderChips(
+			items.toReversed().map((item) => (
+				<ComboboxChip key={item.value} value={item}>
+					{item.label}
+				</ComboboxChip>
+			)),
+		);
+
+		await userEvent.click(screen.getAllByRole('button', { name: 'Remove' })[0]!);
+
+		expect(onValueChange).toHaveBeenCalledExactlyOnceWith([items[0]]);
+	});
+
+	test('marks its chips and their box with their default data-slot', () => {
+		renderChips(<ComboboxChip>One star</ComboboxChip>);
+
+		expect(document.querySelector<HTMLElement>('[data-slot="combobox-chips"]')).toContainElement(
+			document.querySelector<HTMLElement>('[data-slot="combobox-chip"]'),
+		);
+	});
+
+	test("keeps the caller's data-slot on its parts, calls onRemove and still removes", async () => {
+		const onRemove = vi.fn();
+		const onValueChange = renderChips(
+			<ComboboxChip data-slot="mine" onRemove={onRemove}>
+				One star
+			</ComboboxChip>,
+			vi.fn(),
+			{ 'data-slot': 'mine' },
+		);
+
+		expect(document.querySelectorAll('[data-slot="mine"]')).toHaveLength(2);
+		await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
+
+		expect(onValueChange).toHaveBeenCalledExactlyOnceWith([items[1]]);
+		expect(onRemove).toHaveBeenCalledOnce();
 	});
 });

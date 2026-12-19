@@ -85,12 +85,12 @@
 	--secondary: hsl(0 0% 92%); /* Light secondary background */
 	--secondary-foreground: hsl(264 8% 15%); /* Deep space blue secondary text */
 	--muted: hsl(0 0% 95%); /* Muted light background */
-	--muted-foreground: hsl(264 4% 45%); /* Muted deep space blue text */
-	--accent: hsl(280 15% 70%); /* Nebula purple accent */
-	--accent-foreground: hsl(0 0% 98%); /* Light text on accent */
+	--muted-foreground: hsl(264 4% 43%); /* Muted deep space blue text */
+	--accent: hsl(280 20% 94%); /* Nebula purple accent */
+	--accent-foreground: hsl(264 8% 15%); /* Deep space blue text on accent */
 	--background-accent: hsl(280 20% 95%); /* Light accent background */
 	--foreground-accent: hsl(280 15% 40%); /* Dark accent foreground */
-	--destructive: hsl(0 84% 60%); /* Red for errors */
+	--destructive: hsl(0 72% 45%); /* Red for errors */
 	--destructive-foreground: hsl(0 0% 100%); /* White text on destructive */
 	/* Improved border visibility for better accessibility */
 	--border: hsl(264 8% 75%); /* More visible light border */
@@ -312,6 +312,12 @@
 	[data-slot='table'] th {
 		@apply bg-secondary pt-3 pb-3.5 font-medium text-secondary-foreground;
 	}
+}
+
+/* react-day-picker fades weekday names and days outside the month below a readable contrast; unlayered, to outrank its stylesheet. */
+[data-slot='calendar'] {
+	--rdp-weekday-opacity: 1;
+	--rdp-outside-opacity: 1;
 }
 
 @layer components {

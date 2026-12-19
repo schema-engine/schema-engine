@@ -2,10 +2,10 @@ import { ChevronsUpDown } from 'lucide-react';
 import * as BasePhoneInput from 'react-phone-number-input';
 import flags from 'react-phone-number-input/flags';
 
-import { Button } from '@/components/ui/button';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Input } from '@/components/ui/input';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Popover, PopoverContent } from '@/components/ui/popover';
+import { PopoverButton } from '@/components/ui/schema-engine/components/popover-button';
 
 import { cn } from '@/lib/utils';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ComponentProps } from 'react';
@@ -14,6 +14,8 @@ import { detectCountryFromInput, formatPhoneInputValue } from './phone-country';
 type PhoneInputProps = Omit<ComponentProps<'input'>, 'onChange' | 'value' | 'ref'> &
 	Omit<BasePhoneInput.Props<typeof BasePhoneInput.default>, 'onChange'> & {
 		onChange?: (value: BasePhoneInput.Value) => void;
+		/** The field's label, which names the country button and list when `labels` names no `country`. */
+		fieldLabel?: string;
 	};
 
 type PhoneInputApi = {
@@ -21,6 +23,7 @@ type PhoneInputApi = {
 	international: boolean;
 	selectCountry: (country: BasePhoneInput.Country) => void;
 	registerCountrySelector: (selector: (country: BasePhoneInput.Country) => void) => void;
+	fieldLabel: string | undefined;
 };
 
 const PhoneInputApiContext = createContext<PhoneInputApi | null>(null);
@@ -32,6 +35,7 @@ function PhoneInput({
 	value,
 	defaultCountry,
 	international,
+	fieldLabel,
 	...props
 }: PhoneInputProps) {
 	const [country, setCountry] = useState<BasePhoneInput.Country | undefined>(defaultCountry);
@@ -47,8 +51,9 @@ function PhoneInput({
 			international: useInternationalFormat,
 			selectCountry,
 			registerCountrySelector,
+			fieldLabel,
 		}),
-		[country, useInternationalFormat, selectCountry, registerCountrySelector],
+		[country, useInternationalFormat, selectCountry, registerCountrySelector, fieldLabel],
 	);
 
 	return (
@@ -110,6 +115,8 @@ type CountrySelectProps = {
 	/** Keeps the country list closed, as the phone input's `readOnly` asks. */
 	readOnly?: boolean;
 	value: BasePhoneInput.Country;
+	/** The library's own name for this control, from its `labels`: `labels.country`, which custom labels may omit. */
+	'aria-label'?: string;
 	options: CountryEntry[];
 	onChange: (country: BasePhoneInput.Country) => void;
 };
@@ -118,6 +125,7 @@ function CountrySelect({
 	disabled,
 	readOnly,
 	value: selectedCountry,
+	'aria-label': libraryLabel,
 	options: countryList,
 	onChange,
 }: CountrySelectProps) {
@@ -125,6 +133,9 @@ function CountrySelect({
 	const [searchValue, setSearchValue] = useState('');
 	const [isOpen, setIsOpen] = useState(false);
 	const registerCountrySelector = api?.registerCountrySelector;
+
+	const selectedName = countryList.find(({ value }) => value === selectedCountry)?.label;
+	const name = libraryLabel ?? api?.fieldLabel;
 
 	useEffect(() => registerCountrySelector?.(onChange), [onChange, registerCountrySelector]);
 
@@ -140,23 +151,19 @@ function CountrySelect({
 				}
 			}}
 		>
-			<PopoverTrigger
-				render={(props) => (
-					<Button
-						data-se-control
-						{...props}
-						type="button"
-						variant="outline"
-						className="flex gap-1 rounded-s-md rounded-e-none border-r-0 px-3 focus:z-10"
-						disabled={disabled}
-						data-country={selectedCountry || undefined}
-					>
-						<FlagComponent country={selectedCountry} countryName={selectedCountry} />
-						<ChevronsUpDown className={cn('-mr-1', disabled && 'hidden')} />
-					</Button>
-				)}
-			/>
-			<PopoverContent className="w-[300px] p-0">
+			<PopoverButton
+				data-se-control
+				type="button"
+				variant="outline"
+				className="flex gap-1 rounded-s-md rounded-e-none border-r-0 px-3 focus:z-10"
+				disabled={disabled}
+				data-country={selectedCountry || undefined}
+				aria-label={[name, selectedName].filter(Boolean).join(': ')}
+			>
+				<FlagComponent country={selectedCountry} countryName={selectedCountry} />
+				<ChevronsUpDown className={cn('-mr-1', disabled && 'hidden')} />
+			</PopoverButton>
+			<PopoverContent aria-label={name ?? selectedName} className="w-[300px] p-0">
 				<Command>
 					<CommandInput
 						autoFocus
@@ -164,7 +171,7 @@ function CountrySelect({
 						onValueChange={setSearchValue}
 						placeholder="Search country..."
 					/>
-					<CommandList className="max-h-72">
+					<CommandList label={name ?? selectedName} className="max-h-72">
 						<CommandEmpty>No country found.</CommandEmpty>
 						<CommandGroup>
 							{countryList.map(({ value, label }) =>
@@ -214,7 +221,7 @@ function CountrySelectOption({
 		>
 			<FlagComponent country={country} countryName={countryName} />
 			<span className="flex-1 text-sm">{countryName}</span>
-			<span className="text-foreground/50 text-sm">{`+${BasePhoneInput.getCountryCallingCode(country)}`}</span>
+			<span className="text-muted-foreground text-sm">{`+${BasePhoneInput.getCountryCallingCode(country)}`}</span>
 		</CommandItem>
 	);
 }

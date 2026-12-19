@@ -23,6 +23,8 @@ import { detectCountryFromInput, formatPhoneInputValue } from '@/components/ui/s
 type PhoneInputProps = Omit<ComponentProps<'input'>, 'onChange' | 'value' | 'ref'> &
 	Omit<BasePhoneInput.Props<typeof BasePhoneInput.default>, 'onChange'> & {
 		onChange?: (value: BasePhoneInput.Value) => void;
+		/** The field's label, which names the country button and list when `labels` names no `country`. */
+		fieldLabel?: string;
 	};
 
 type PhoneInputApi = {
@@ -30,6 +32,7 @@ type PhoneInputApi = {
 	international: boolean;
 	selectCountry: (country: BasePhoneInput.Country) => void;
 	registerCountrySelector: (selector: (country: BasePhoneInput.Country) => void) => void;
+	fieldLabel: string | undefined;
 };
 
 const PhoneInputApiContext = createContext<PhoneInputApi | null>(null);
@@ -41,6 +44,7 @@ function PhoneInput({
 	value,
 	defaultCountry,
 	international,
+	fieldLabel,
 	...props
 }: PhoneInputProps) {
 	const [country, setCountry] = useState<BasePhoneInput.Country | undefined>(defaultCountry);
@@ -56,8 +60,9 @@ function PhoneInput({
 			international: useInternationalFormat,
 			selectCountry,
 			registerCountrySelector,
+			fieldLabel,
 		}),
-		[country, useInternationalFormat, selectCountry, registerCountrySelector],
+		[country, useInternationalFormat, selectCountry, registerCountrySelector, fieldLabel],
 	);
 
 	return (
@@ -119,6 +124,8 @@ type CountrySelectProps = {
 	/** Keeps the country list closed, as the phone input's `readOnly` asks. */
 	readOnly?: boolean;
 	value: BasePhoneInput.Country;
+	/** The library's own name for this control, from its `labels`: `labels.country`, which custom labels may omit. */
+	'aria-label'?: string;
 	options: CountryEntry[];
 	onChange: (country: BasePhoneInput.Country) => void;
 };
@@ -127,6 +134,7 @@ function CountrySelect({
 	disabled,
 	readOnly,
 	value: selectedCountry,
+	'aria-label': libraryLabel,
 	options: countryList,
 	onChange,
 }: CountrySelectProps) {
@@ -141,6 +149,9 @@ function CountrySelect({
 			(label.toLowerCase().includes(searchValue.toLowerCase()) ||
 				value.toLowerCase().includes(searchValue.toLowerCase())),
 	);
+
+	const selectedName = countryList.find(({ value }) => value === selectedCountry)?.label;
+	const name = libraryLabel ?? api?.fieldLabel;
 
 	useEffect(() => registerCountrySelector?.(onChange), [onChange, registerCountrySelector]);
 
@@ -190,13 +201,14 @@ function CountrySelect({
 						className="flex gap-1 rounded-s-md rounded-e-none border-r-0 px-3 focus:z-10"
 						disabled={disabled}
 						data-country={selectedCountry || undefined}
+						aria-label={[name, selectedName].filter(Boolean).join(': ')}
 					>
 						<FlagComponent country={selectedCountry} countryName={selectedCountry} />
 						<ChevronsUpDown className={cn('-mr-1', disabled && 'hidden')} />
 					</Button>
 				)}
 			/>
-			<PopoverContent className="w-[300px] p-0">
+			<PopoverContent aria-label={name ?? selectedName} className="w-[300px] p-0">
 				<div className="border-b border-border p-2">
 					<Input
 						autoFocus
@@ -210,7 +222,7 @@ function CountrySelect({
 					/>
 				</div>
 				<ListBox
-					aria-label="Countries"
+					aria-label={name ?? selectedName}
 					selectionMode="single"
 					selectedKeys={selectedCountry ? [selectedCountry] : []}
 					onSelectionChange={(keys) => {
@@ -232,7 +244,7 @@ function CountrySelect({
 							>
 								<FlagComponent country={value} countryName={label} />
 								<span className="flex-1 text-sm">{label}</span>
-								<span className="text-foreground/50 text-sm">{`+${BasePhoneInput.getCountryCallingCode(value)}`}</span>
+								<span className="text-muted-foreground text-sm">{`+${BasePhoneInput.getCountryCallingCode(value)}`}</span>
 								<CheckIcon
 									className={`ml-auto size-4 shrink-0 ${value === selectedCountry ? 'opacity-100' : 'opacity-0'}`}
 								/>

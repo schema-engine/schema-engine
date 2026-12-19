@@ -23,6 +23,15 @@ describe('hero shell', () => {
 		expect(getComputedStyle(content).zIndex).toBe('2');
 	});
 
+	test('puts light text on a dark backdrop, with or without media', () => {
+		for (const shell of [{}, { backgroundImage: '/hero.jpg' }]) {
+			const style = getComputedStyle(renderHero(shell));
+
+			expect(style.backgroundColor).toBe('rgb(28, 25, 23)');
+			expect(style.color).toBe('rgb(255, 255, 255)');
+		}
+	});
+
 	test('plays the video inline from its src without a declared type', () => {
 		const video = renderHero({ backgroundVideo: '/hero.webm' }).querySelector('video') as HTMLVideoElement;
 

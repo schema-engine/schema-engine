@@ -3,11 +3,12 @@
 import { format, subMonths } from 'date-fns';
 import { CalendarIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon } from 'lucide-react';
 import type { DateRange } from 'react-day-picker';
-import { useRef, useState, useSyncExternalStore, type ComponentProps } from 'react';
+import { useRef, useState, useSyncExternalStore, type ComponentProps, useId } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Popover, PopoverContent } from '@/components/ui/popover';
+import { PopoverButton } from '@/components/ui/schema-engine/components/popover-button';
 import { cn } from '@/lib/utils';
 import { DateInput } from './date-input';
 import { DATE_RANGE_PRESETS, getDateRangePreset, matchDateRangePreset } from './date-range-presets';
@@ -116,6 +117,8 @@ function DateRangePicker({
 	...props
 }: DateRangePickerProps) {
 	const [open, setOpen] = useState(false);
+	const generatedId = useId();
+	const triggerId = id ?? generatedId;
 	const [draft, setDraft] = useState<DraftRange | undefined>(() => toDraftRange(value));
 	const [syncedValue, setSyncedValue] = useState(() => rangeKey(value, false));
 	const openedDraftRef = useRef<DraftRange | undefined>(undefined);
@@ -171,33 +174,28 @@ function DateRangePicker({
 
 	return (
 		<Popover open={open} onOpenChange={openPopover}>
-			<PopoverTrigger
-				render={(triggerProps) => (
-					<Button
-						data-se-control
-						{...triggerProps}
-						{...props}
-						id={id}
-						type="button"
-						variant="outline"
-						disabled={disabled}
-						data-empty={!label}
-						className={cn(
-							'w-full justify-start gap-2 px-2.5 text-left font-normal data-[empty=true]:text-muted-foreground',
-							className,
-						)}
-					>
-						<CalendarIcon />
-						<span className="truncate">{label || placeholder}</span>
-						{open ? (
-							<ChevronUpIcon className="ml-auto size-4 opacity-60" />
-						) : (
-							<ChevronDownIcon className="ml-auto size-4 opacity-60" />
-						)}
-					</Button>
+			<PopoverButton
+				data-se-control
+				{...props}
+				id={triggerId}
+				type="button"
+				variant="outline"
+				disabled={disabled}
+				data-empty={!label}
+				className={cn(
+					'w-full justify-start gap-2 px-2.5 text-left font-normal data-[empty=true]:text-muted-foreground',
+					className,
 				)}
-			/>
-			<PopoverContent className="w-auto p-0" align="start">
+			>
+				<CalendarIcon />
+				<span className="truncate">{label || placeholder}</span>
+				{open ? (
+					<ChevronUpIcon className="ml-auto size-4 opacity-60" />
+				) : (
+					<ChevronDownIcon className="ml-auto size-4 opacity-60" />
+				)}
+			</PopoverButton>
+			<PopoverContent aria-labelledby={triggerId} className="w-auto p-0" align="start">
 				<div className="flex flex-col gap-3 p-3">
 					<div className="flex flex-wrap items-center gap-2">
 						<DateInput

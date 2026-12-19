@@ -14,5 +14,5 @@
 			"@/lib/utils": ["../ui-stubs/lib/utils.ts"]
 		}
 	},
-	"include": ["./primitives/**/*.tsx"]
+	"include": ["./primitives/**/*.tsx", "./type-tests/**/*.tsx"]
 }

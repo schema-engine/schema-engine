@@ -4,7 +4,7 @@ The registry ships three component-base ports. Pick the aggregate that matches y
 
 Registry field and recipe components are plain React TSX; consumers compile them with their app `jsx` settings (typically `react-jsx`). Shared registry imports resolve `@schema-engine/forms-react` through its package exports, keeping providers and hooks on the same runtime instance.
 
-Form elements and view recipes live in `registry/shared/forms`. Each base only owns Schema Engine primitives (and React Aria wrapper overlays).
+Form elements and view recipes live in `registry/shared/forms`. Each base only owns Schema Engine primitives and the wrappers it has to override: the Radix slider and seven React Aria overlays.
 The generated root `registry.json` lists all three ports and resolves each source path from the repository root. Shared implementations remain in `registry/shared`; the catalog selects a base-specific override where one exists. This keeps every source path inside the registry root for the shadcn CLI.
 
 ## Base UI (default)
@@ -69,7 +69,7 @@ used. Wrappers and primitives each have their own pair of directories.
 | Base       | Overrides                                                       | Aggregate item      |
 | ---------- | --------------------------------------------------------------- | ------------------- |
 | Base UI    | combobox, number field                                          | `schema-form`       |
-| Radix UI   | combobox, number field                                          | `schema-form-radix` |
+| Radix UI   | combobox, number field, popover button + the slider overlay     | `schema-form-radix` |
 | React Aria | combobox, number field, phone input, drop zone + 7 RAC overlays | `schema-form-aria`  |
 
 An override must genuinely differ from the shared file it shadows. `pnpm run registry:check` fails on any override that
@@ -77,7 +77,8 @@ is byte-identical to its shared original, so a base cannot accumulate copies tha
 
 All four trees typecheck here. The shadcn primitives these sources import (`@/components/ui/*`, `@/lib/utils`) belong to
 the consumer's install, so `registry/ui-stubs` stands in for them — see its README. A base can override a stub in
-`registry/<base>/ui-stubs` when its wrappers expect a different prop shape, which is why React Aria has its own.
+`registry/<base>/ui-stubs` when its wrappers expect a different prop shape, which is why React Aria and Radix have their
+own. `registry/<base>/type-tests` holds callers written against an earlier primitive, which have to keep typechecking.
 
 Run `pnpm --filter @schema-engine/registry-files check-types` to check all four
 registry source configurations; Turbo includes this workspace in `check-types`.

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, userEvent, within } from 'storybook/test';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { FormRenderer } from '@/components/internals/form-renderer.js';
 import { getEngine } from '@/stories/shared/form-builder.ui.js';
 import { StoryWrapper } from '@/stories/shared/story-wrapper.js';
@@ -60,6 +60,7 @@ export const ShowsDependentField: Story = {
 		await userEvent.click(canvas.getByRole('combobox', { name: /subject/i }));
 		const option = await within(document.body).findByRole('option', { name: /technical support/i });
 		await userEvent.click(option);
+		await waitFor(() => expect(within(document.body).queryByRole('listbox')).toBeNull());
 		await expect(await canvas.findByLabelText(/support ticket number/i)).toBeInTheDocument();
 	},
 };

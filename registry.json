@@ -92,6 +92,11 @@
           "path": "registry/shared/primitives/phone-country.ts",
           "type": "registry:lib",
           "target": "@ui/schema-engine/components/phone-country.ts"
+        },
+        {
+          "path": "registry/shared/primitives/popover-button.tsx",
+          "type": "registry:ui",
+          "target": "@ui/schema-engine/components/popover-button.tsx"
         }
       ]
     },
@@ -173,6 +178,11 @@
           "path": "registry/shared/primitives/date-picker.tsx",
           "type": "registry:ui",
           "target": "@ui/schema-engine/components/date-picker.tsx"
+        },
+        {
+          "path": "registry/shared/primitives/popover-button.tsx",
+          "type": "registry:ui",
+          "target": "@ui/schema-engine/components/popover-button.tsx"
         },
         {
           "path": "registry/shared/primitives/calendar.tsx",
@@ -1221,6 +1231,11 @@
           "path": "registry/shared/primitives/phone-country.ts",
           "type": "registry:lib",
           "target": "@ui/schema-engine/components/phone-country.ts"
+        },
+        {
+          "path": "registry/radix/primitives/popover-button.tsx",
+          "type": "registry:ui",
+          "target": "@ui/schema-engine/components/popover-button.tsx"
         }
       ]
     },
@@ -1302,6 +1317,11 @@
           "path": "registry/shared/primitives/date-picker.tsx",
           "type": "registry:ui",
           "target": "@ui/schema-engine/components/date-picker.tsx"
+        },
+        {
+          "path": "registry/radix/primitives/popover-button.tsx",
+          "type": "registry:ui",
+          "target": "@ui/schema-engine/components/popover-button.tsx"
         },
         {
           "path": "registry/shared/primitives/calendar.tsx",
@@ -1880,10 +1900,10 @@
       "title": "Slider",
       "description": "Schema Engine slider form element.",
       "registryDependencies": [
-        "slider",
         "schema-engine/schema-engine/schema-engine-form-field-primitive-radix"
       ],
       "dependencies": [
+        "radix-ui",
         "@schema-engine/forms-react",
         "@schema-engine/forms",
         "@schema-engine/layout",
@@ -1891,7 +1911,7 @@
       ],
       "files": [
         {
-          "path": "registry/shared/forms/inputs/form-slider.tsx",
+          "path": "registry/radix/overlays/forms/inputs/form-slider.tsx",
           "type": "registry:component",
           "target": "@components/schema-engine/forms/inputs/form-slider.tsx"
         },
@@ -2429,6 +2449,11 @@
           "path": "registry/shared/primitives/date-picker.tsx",
           "type": "registry:ui",
           "target": "@ui/schema-engine/components/date-picker.tsx"
+        },
+        {
+          "path": "registry/shared/primitives/popover-button.tsx",
+          "type": "registry:ui",
+          "target": "@ui/schema-engine/components/popover-button.tsx"
         },
         {
           "path": "registry/shared/primitives/calendar.tsx",

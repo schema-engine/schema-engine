@@ -179,7 +179,7 @@ export const fieldFocusBehaviour: readonly FieldFocusCase[] = [
 				{ press: '1' },
 			],
 			pointer: [
-				{ click: { role: 'button', name: 'US' } },
+				{ click: { role: 'button', name: /^Phone number country/ } },
 				{ click: { role: 'option', name: /France/ } },
 				{ press: '1' },
 			],
