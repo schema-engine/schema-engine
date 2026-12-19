@@ -59,6 +59,10 @@ const suggested = defineInput({
 		return FieldGroup({
 			config,
 			children: [
+				jsx('output', {
+					'data-testid': `state-${config.name}`,
+					children: `${'disabled' in config && config.disabled === true},${'required' in config && config.required === true}`,
+				}),
 				jsx('input', {
 					id: config.id ?? config.name,
 					name: config.name,
@@ -303,4 +307,112 @@ describe('a field whose default a derivation answers', () => {
 		await settle();
 		expect(await value()).toBe('Gus');
 	});
+});
+
+describe('a bound default inside a fieldset that passes its state down', () => {
+	const pick = { $type: 'suggested', id: 'pick', name: 'pick', label: 'Pick', defaultValue: { $from: 'nick' } };
+	const locked = [{ $type: 'disable', field: 'name', operator: 'equals', value: 'Augusta' }];
+	const demanded = [{ $type: 'require', field: 'name', operator: 'equals', value: 'Augusta' }];
+	const boxed = (extra: Record<string, unknown>) => [
+		name,
+		{ $type: 'fieldSet', id: 'box', name: 'box', legend: 'Box', elements: [pick], ...extra },
+	];
+
+	test.each([
+		['disabled', { disabled: true }, true],
+		['disabled by a constraint', { constraints: locked }, true],
+		['required by a constraint', { constraints: demanded }, false],
+	])('says what became of its answer in one that is %s', async (_, state, disabled) => {
+		const { host, control, release } = await renderForm(boxed(state), { name: 'Augusta' });
+		await control('box.pick');
+		const input = () => host.querySelector<HTMLInputElement>('input[name="box.pick"]')!;
+		const status = () => host.querySelector('[data-testid="status-box.pick"]')!.textContent;
+
+		await expect
+			.poll(() => {
+				release();
+				return status();
+			})
+			.toBe('ready');
+
+		await expect.poll(() => input().value).toBe('Aug');
+		expect(input().disabled).toBe(disabled);
+	});
+
+	test('is usable once the constraint that disabled its fieldset clears, after its answer rendered it again', async () => {
+		const { host, type, release } = await renderForm(boxed({ constraints: locked }), { name: 'Augusta' });
+		const input = () => host.querySelector<HTMLInputElement>('input[name="box.pick"]');
+		await expect
+			.poll(() => {
+				release();
+				return input()?.value;
+			})
+			.toBe('Aug');
+		expect(input()!.disabled).toBe(true);
+
+		await type('name', 'Grace');
+
+		await expect.poll(() => input()!.disabled).toBe(false);
+		await expect
+			.poll(() => {
+				release();
+				return input()!.value;
+			})
+			.toBe('Gra');
+		expect(input()!.disabled).toBe(false);
+	});
+});
+
+describe('a bound field a constraint disables or requires when it is first rendered', () => {
+	const pick = { $type: 'suggested', id: 'pick', name: 'pick', label: 'Pick', defaultValue: { $from: 'nick' } };
+	const boxed = (elements: object, extra: Record<string, unknown>) => ({
+		$type: 'fieldSet',
+		id: 'box',
+		name: 'box',
+		legend: 'Box',
+		elements: [elements],
+		...extra,
+	});
+	const when = ($type: string) => [{ $type, field: 'name', operator: 'equals', value: 'Augusta' }];
+
+	test.each([
+		['disabled on itself', 'pick', { ...pick, constraints: when('disable') }, 'true,false'],
+		['disabled on its fieldset', 'box.pick', boxed(pick, { constraints: when('disable') }), 'true,false'],
+		['required on itself', 'pick', { ...pick, constraints: when('require') }, 'false,true'],
+		['required on its fieldset', 'box.pick', boxed(pick, { constraints: when('require') }), 'false,true'],
+	])('is released when the constraint clears, %s', async (_, path, element, atFirst) => {
+		const { host, control, type, release } = await renderForm([name, element], { name: 'Augusta' });
+		const input = () => control(path);
+		const state = () => host.querySelector(`[data-testid="state-${path}"]`)!.textContent;
+		const marked = () =>
+			!host.querySelector<HTMLElement>(`se-field:has([name="${path}"]) [data-se-required-marker]`)!.hidden;
+		const answered = async (value: string) =>
+			expect
+				.poll(async () => {
+					release();
+					return (await input()).value;
+				})
+				.toBe(value);
+		await answered('Aug');
+		expect(state()).toBe(atFirst);
+
+		await type('name', 'Grace');
+
+		await answered('Gra');
+		expect((await input()).disabled).toBe(false);
+		expect(state()).toBe('false,false');
+		expect(marked()).toBe(false);
+	});
+});
+
+test('a bound number field disabled when it is first rendered is released, as its control gets its name last', async () => {
+	const constraints = [{ $type: 'disable', field: 'name', operator: 'equals', value: 'Augusta' }];
+	const { control, type } = await renderForm([age, name, { ...years, constraints }], { name: 'Augusta', age: 40 });
+	const field = () => control('years');
+	await expect.poll(async () => (await field()).value).toBe('25');
+	expect((await field()).disabled).toBe(true);
+
+	await type('name', 'Grace');
+
+	await expect.poll(async () => (await field()).disabled).toBe(false);
 });

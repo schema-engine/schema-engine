@@ -5,7 +5,8 @@ import { ChildGrid } from '../../components/internals/child-grid.js';
 import { resolveFormEngine } from '../../contexts/resolve-form-engine.js';
 import type { FieldSetProps } from './form-fieldset.types.js';
 import { objectFieldScope } from '@schema-engine/forms';
-import { withContainerState } from '../../lib/field-rules.js';
+import { renderWithContainerState } from '../../contexts/form-engine-owner.js';
+import { containerState } from '../../lib/field-rules.js';
 import './form-fieldset.css';
 
 /**
@@ -43,15 +44,14 @@ function idToken(identity: string): string {
 export function FormFieldSet(config: FieldSetProps) {
 	const scope = objectFieldScope(config.name, config);
 	const fieldHost = mergeFieldGridHost(config.grid, config.style);
-	const elements = withContainerState(config, config.elements);
-	const fields = (
+	const fields = renderWithContainerState(containerState(config), () => (
 		<FormElements
-			elements={elements}
+			elements={config.elements}
 			engine={resolveFormEngine()}
 			namePrefix={scope.namePrefix}
 			instanceId={scope.instanceId}
 		/>
-	);
+	));
 	const description = config.description ? <p class="se-fieldset__description">{config.description}</p> : null;
 
 	if (elementIsSubgrid(config)) {
