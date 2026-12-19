@@ -59,23 +59,23 @@ const BUDGETS: ReadonlyMap<string, Budget> = new Map([
 	[
 		'radiant app: input, select, submit',
 		{
-			minified: 601_700,
+			minified: 601_600,
 			gzip: 192_000,
-			brotli: 163_800,
+			brotli: 163_700,
 			totalMinified: 605_900,
-			totalGzip: 193_600,
-			totalBrotli: 165_200,
+			totalGzip: 193_500,
+			totalBrotli: 165_000,
 		},
 	],
 	[
 		'radiant app: lazySchemaFormRegistrations',
 		{
-			minified: 664_900,
-			gzip: 210_700,
-			brotli: 181_000,
-			totalMinified: 756_100,
-			totalGzip: 233_200,
-			totalBrotli: 200_700,
+			minified: 664_500,
+			gzip: 210_500,
+			brotli: 180_800,
+			totalMinified: 755_700,
+			totalGzip: 233_100,
+			totalBrotli: 200_600,
 		},
 	],
 	[
@@ -83,10 +83,10 @@ const BUDGETS: ReadonlyMap<string, Budget> = new Map([
 		{
 			minified: 743_400,
 			gzip: 224_600,
-			brotli: 186_900,
-			totalMinified: 747_700,
+			brotli: 187_100,
+			totalMinified: 747_600,
 			totalGzip: 226_100,
-			totalBrotli: 188_300,
+			totalBrotli: 188_400,
 		},
 	],
 ]);

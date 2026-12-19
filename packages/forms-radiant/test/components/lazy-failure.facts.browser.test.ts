@@ -265,61 +265,30 @@ test('a form bound anew is no longer held by the container it replaces, whose fa
 	expect(first.reportNative).toHaveBeenLastCalledWith({ probe: null });
 });
 
-/** What `container` hears when the controls of the instance report `facts` to the store the form is connected to. */
-function heard(container: ReturnType<typeof createContainer>, facts: Record<string, unknown>): unknown {
-	const store = formHooks.store?.(instance, container as unknown as FormStateContainer);
-	store?.reportNative(facts as never);
-	return lastFacts(container);
-}
-
-const pending = (tag: string) => ({ type: 'loadPending', params: { tag } });
-
-test('what the controls report for the path of a held host is answered with its load fact, and other paths pass', () => {
-	const container = createContainer();
-	bind(container);
-	const late = document.createElement(TAG);
-	late.setAttribute('name', 'late');
-	const field = document.createElement('se-field');
-	field.append(late);
-	instance.append(field);
-	late.dispatchEvent(new Event('pointerdown', { bubbles: true }));
-
-	const facts = { probe: null, late: { type: 'valueMissing' }, other: null };
-
-	expect(heard(container, facts)).toEqual({ probe: pending(TAG), late: pending(TAG), other: null });
-	expect(heard(createContainer(), facts)).toEqual(facts);
-});
-
-/** A host of a tag of its own, held in the instance, whose module never arrives by the registration's load. */
-function holdElsewhere(tag: string, name: string): HTMLElement {
+test('a loaded widget has its load fact withdrawn first and is then asked to report its control', async () => {
+	const tag = 'x-lazy-takeover';
 	lazyRender(
 		tag,
 		() => new Promise<void>(() => undefined),
 		() => null,
 	);
 	const other = document.createElement(tag);
-	other.setAttribute('name', name);
+	other.setAttribute('name', 'taken');
 	const field = document.createElement('se-field');
 	field.append(other);
 	instance.append(field);
-	return other;
-}
-
-test('a control that reports once its widget is defined is heard as it is, and the release does not withdraw it', async () => {
-	const tag = 'x-lazy-takeover';
-	const other = holdElsewhere(tag, 'taken');
 	const container = createContainer();
 	bind(container);
 	await expect.poll(() => other.getAttribute('role')).toBe('group');
-	const verdict = { taken: { type: 'badInput' } };
-	expect(heard(container, verdict)).toEqual({ taken: pending(tag) });
-	container.reportNative.mockClear();
+	const order: string[] = [];
+	container.reportNative.mockImplementation((facts: Record<string, unknown>) => {
+		if (facts['taken'] === null) order.push('withdrawn');
+	});
+	other.addEventListener('rui-control-connect', () => order.push('asked'));
 
 	customElements.define(tag, class extends HTMLElement {});
-	expect(heard(container, verdict)).toEqual(verdict);
 
-	await expect.poll(() => other.hasAttribute('role')).toBe(false);
-	for (const [facts] of container.reportNative.mock.calls.slice(1)) expect(facts).not.toHaveProperty('taken');
+	await expect.poll(() => order).toEqual(['withdrawn', 'asked']);
 });
 
 /**

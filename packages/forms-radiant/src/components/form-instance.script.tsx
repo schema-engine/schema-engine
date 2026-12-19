@@ -117,8 +117,6 @@ interface BoundForm {
 	readonly runtime: FormRuntime;
 	/** The `rui-form` submit of this form in flight: a form replaced meanwhile keeps its own, so an old one that hangs holds back nothing. */
 	readonly inFlight: InFlightSubmit;
-	/** What `rui-form` is connected to: the runtime's container, or the store {@link formHooks} puts over it. The same object each time, which keeps the controls registered. */
-	readonly store: FormStateContainer;
 }
 
 /** What one form's submission in flight holds: the `rui-form` context whose `submitNatively` the runtime's host reaches, and the results of the submit actions, which `se-action-submit-complete` carries. */
@@ -349,8 +347,7 @@ export class FormInstanceElement extends RadiantElement {
 			onActionResults: (results, trigger) => this.reportActionResults(ruiForm, inFlight, results, trigger),
 			navigate: (url) => (instanceCallbacks(this).navigate ?? defaultNavigate)(url),
 		});
-		const store = formHooks.store?.(this, runtime.container) ?? runtime.container;
-		const bound: BoundForm = { config, engine, host: ruiForm, defaultValues, runtime, inFlight, store };
+		const bound: BoundForm = { config, engine, host: ruiForm, defaultValues, runtime, inFlight };
 		this.lastForm = bound;
 		this.bound = bound;
 		if (!last) this.keepEarlierChanges(ruiForm, runtime.container);
@@ -395,10 +392,10 @@ export class FormInstanceElement extends RadiantElement {
 	/**
 	 * Injects the container into the `rui-form`, replacing the earlier binding, with the handlers of this instance.
 	 *
-	 * @remarks The `rui-form` is connected to the form's own {@link BoundForm.store}, so connecting again, as a new formatter does, swaps the handlers and leaves the controls registered.
+	 * @remarks The `rui-form` is connected to the container itself, so connecting again, as a new formatter does, swaps the handlers and leaves the controls registered.
 	 */
-	private attachForm({ host, runtime, store }: BoundForm): void {
-		this.releaseForm = host.connect(store, {
+	private attachForm({ host, runtime }: BoundForm): void {
+		this.releaseForm = host.connect(runtime.container, {
 			formatError: (issue, field) => this.issueFormatter()?.(issue, field) ?? '',
 			submitHandler: (context) => this.submitForm(context),
 			resetHandler: () => runtime.container.reset(),

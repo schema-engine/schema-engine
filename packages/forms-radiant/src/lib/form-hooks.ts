@@ -16,8 +16,6 @@ export interface FormHooks {
 	release?: (instance: Element) => void;
 	/** The instance's runtime is about to sync the controls into the container, as every validation, submit and step change that validates does first. */
 	sync?: (instance: Element) => void;
-	/** What the controls of the instance write to in place of `container`, whose native facts the hooks answer for a host they hold. */
-	store?: (instance: Element, container: FormStateContainer) => FormStateContainer;
 }
 
 export const formHooks: FormHooks = {};

@@ -35,6 +35,21 @@ test('removing the first row leaves the second row held, where the engine moved 
 	release();
 });
 
+test('rows of equal values that swap places both keep blocking a check, with no value change to restore a fact', async () => {
+	const { root, form, release } = await mount(single([]));
+	form.container!.fieldArray('members').append('support');
+	form.container!.fieldArray('members').append('support');
+	await expect.poll(() => hostsOf(root).length).toBe(2);
+	await new Promise((resolve) => setTimeout(resolve, 20));
+
+	form.container!.fieldArray('members').swap(0, 1);
+
+	await new Promise((resolve) => setTimeout(resolve, 20));
+	await expect(form.container!.checkValidity(['members.0'])).resolves.toBe(false);
+	await expect(form.container!.checkValidity(['members.1'])).resolves.toBe(false);
+	release();
+});
+
 test('a submit made in code holds a lazy field a render added since, with no event of the page before it', async () => {
 	const { root, form, runtime, release } = await mount(single([]));
 	form.container!.fieldArray('members').append('support');

@@ -1,7 +1,7 @@
 import type { JsxRenderable } from '@ecopages/jsx';
 import { isServer } from '@ecopages/radiant/is-server';
-import { readControlName } from '@ecopages/radiant-ui/form';
-import type { FormStateContainer, NativeValidity } from '@schema-engine/forms/state-container';
+import { announceControlConnect, readControlName } from '@ecopages/radiant-ui/form';
+import type { FormStateContainer } from '@schema-engine/forms/state-container';
 import { formHooks } from './form-hooks.js';
 import { holdUnavailable, LOAD_FAILED_ATTRIBUTE, markLoadFailed } from './lazy-failure.js';
 import { loggableError, logger } from './logger.js';
@@ -31,10 +31,7 @@ interface HeldHost {
 interface FormHolds {
 	container?: FormStateContainer;
 	readonly hosts: Map<HTMLElement, HeldHost>;
-	/**
-	 * The paths of `container` whose native fact is a load fact of this instance, which is what a later report may
-	 * withdraw: a control's report heard since takes its path out.
-	 */
+	/** The paths this instance has reported a fact for to `container`, which a later report withdraws once no host claims them. */
 	reported: Set<string>;
 	stop?: () => void;
 }
@@ -102,89 +99,60 @@ function holdsOf(instance: Element): FormHolds {
 }
 
 /**
- * The load fact of each path a held host claims: the path the host is named for now, while it is on the page and its
- * widget is not defined.
+ * Makes the form's load facts say what the held hosts say now: a fact for the path of each host, and none for a path
+ * this instance reported before and no host claims any more.
  *
  * @remarks
- * The fact is one a platform control reports about its own value, so the field shows it as any other error, it blocks
- * submitting, and a formatter words it by its type, `loadPending` while the widget's module is on its way and
- * `loadFailed` once it did not load, with the host's tag in `params`. A claim ends the moment the tag is defined, not
- * when the hold is released, so what the widget says of itself is never answered over.
- */
-function claims(known: FormHolds): Map<string, NativeValidity> {
-	const claimed = new Map<string, NativeValidity>();
-	for (const [host, held] of known.hosts) {
-		if (!host.isConnected || customElements.get(host.localName) !== undefined) continue;
-		const type = held.unmarkFailed ? 'loadFailed' : 'loadPending';
-		claimed.set(readControlName(host), { type, params: { tag: host.localName } });
-	}
-	return claimed;
-}
-
-/**
- * `container` as the controls of `instance` write to it: what they report about a claimed path is answered with its load
- * fact, and everything else is the container's own.
+ * The fact is the one a platform control reports about its own value (`reportNative`), on the same channel: the field
+ * shows it as any other error, it blocks submitting, and a formatter words it by its type, `loadPending` while the
+ * widget's module is on its way and `loadFailed` once it did not load, with the host's tag in `params`. It stands
+ * because `rui-form` reports nothing for a control whose custom element is not defined, and withdraws no path it did not
+ * report when such a field moves or goes. A fact that is already recorded is a no-op, so this runs whenever the form may
+ * have dropped one, as a reset does.
  *
- * @remarks
- * A control whose widget is not defined cannot be read, so `rui-field` reports it valid, at registration and at every
- * sync, which would withdraw the load fact. Only while the instance is bound to `container` is anything answered: what a
- * replaced one hears, such as the withdrawals of the binding it loses, passes as it is. The other members are reached
- * through the prototype.
+ * The state container's contract has a host withdraw its fact when its control goes. The paths come from the hosts as
+ * they are named when this runs, not as they were when they reported, because the facts of a container follow their
+ * row and a row that moved renames the control: a path a surviving host claims is written, never withdrawn, so the
+ * second of two rows keeps its fact when the first is removed, and a host that goes withdraws both the path it reported
+ * and the one it is named for then, so a host that was renamed leaves nothing behind at either. A form instance that left the page, as a whole page of a single-page app does, is settled the same
+ * way, so nothing here keeps it.
  */
-function answeringStore(instance: Element, container: FormStateContainer): FormStateContainer {
-	const reportNative: FormStateContainer['reportNative'] = (facts) => {
-		const known = holdsOf(instance);
-		if (known.container !== container) return container.reportNative(facts);
-		const claimed = claims(known);
-		const answered = Object.entries(facts).map(([path, fact]) => {
-			const load = claimed.get(path);
-			if (load) known.reported.add(path);
-			else known.reported.delete(path);
-			return [path, load ?? fact] as const;
-		});
-		container.reportNative(Object.fromEntries(answered));
-	};
-	return Object.create(container, { reportNative: { value: reportNative } }) as FormStateContainer;
-}
-
-/**
- * Makes the form's facts say what the held hosts say now: the load fact of each claimed path, and none for a path that
- * still has one of this instance's which no host claims any more.
- *
- * @remarks
- * A fact that is already recorded is a no-op, so this runs whenever the form may have dropped one, as a reset does. The
- * state container's contract has a host withdraw its fact when its control goes. The paths come from the hosts as they
- * are named when this runs, not as they were when they reported, because the facts of a container follow their row and
- * a row that moved renames the control: a path a surviving host claims is written, never withdrawn, so the second of two
- * rows keeps its fact when the first is removed, and a host that goes withdraws both the path it reported and the one it
- * is named for then (`gone`), so a host that was renamed leaves nothing behind at either. A host released because its
- * widget is defined is not among `gone`: its control takes its path over with its own report. A form instance that left
- * the page, as a whole page of a single-page app does, is settled the same way, so nothing here keeps it.
- */
-function report(known: FormHolds, gone: readonly string[] = []): void {
+function report(known: FormHolds, leaving: readonly string[] = []): void {
 	const { container } = known;
 	if (!container) return;
-	const claimed = claims(known);
-	const facts: Record<string, NativeValidity | null> = {};
-	for (const path of [...known.reported, ...gone]) if (!claimed.has(path)) facts[path] = null;
-	for (const [path, fact] of claimed) facts[path] = fact;
-	known.reported = new Set(claimed.keys());
+	const wanted = new Map<string, { type: string; params: { tag: string } }>();
+	for (const [host, held] of known.hosts) {
+		const type = held.unmarkFailed ? 'loadFailed' : 'loadPending';
+		wanted.set(readControlName(host), { type, params: { tag: host.localName } });
+	}
+	const facts: Record<string, { type: string; params: { tag: string } } | null> = {};
+	for (const path of [...known.reported, ...leaving]) if (!wanted.has(path)) facts[path] = null;
+	for (const [path, fact] of wanted) facts[path] = fact;
+	known.reported = new Set(wanted.keys());
 	if (Object.keys(facts).length > 0) container.reportNative(facts);
 }
 
-/** Takes back the unavailable state of the hosts that loaded since, or left the page with their form, and withdraws their facts. */
+/**
+ * Takes back the unavailable state of the hosts that loaded since, or left the page with their form, withdraws their
+ * facts and hands each path of a loaded one to its control.
+ *
+ * @remarks
+ * A loaded host is asked to be read after its fact is withdrawn, never before: its control may have reported already,
+ * and the withdrawal would have taken that report with it.
+ */
 function settle(instance: Element, known: FormHolds): void {
-	const gone: string[] = [];
-	let released = false;
+	const leaving: string[] = [];
+	const loaded: HTMLElement[] = [];
 	for (const [host, held] of known.hosts) {
 		if (host.isConnected && customElements.get(host.localName) === undefined) continue;
 		known.hosts.delete(host);
 		held.unmarkFailed?.();
 		held.release();
-		released = true;
-		if (!host.isConnected) gone.push(readControlName(host));
+		leaving.push(readControlName(host));
+		if (host.isConnected) loaded.push(host);
 	}
-	if (released) report(known, gone);
+	if (leaving.length > 0) report(known, leaving);
+	for (const host of loaded) announceControlConnect(host);
 	if (known.hosts.size === 0) {
 		known.stop?.();
 		known.stop = undefined;
@@ -351,7 +319,6 @@ function followForms(): void {
 	if (isServer || typeof document === 'undefined') return;
 	formHooks.bind = onBound;
 	formHooks.sync = discover;
-	formHooks.store = answeringStore;
 	formHooks.release = (instance) => {
 		bound.delete(instance);
 	};

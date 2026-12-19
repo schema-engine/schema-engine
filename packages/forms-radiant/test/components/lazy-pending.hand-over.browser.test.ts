@@ -68,6 +68,12 @@ test('the load fact stands while the form reports its controls and after a reset
 	const valid = () => container.checkValidity(['age']);
 	await expect.poll(valid).toBe(false);
 
+	/** Takes the field off the page and puts it back, which registers it with `rui-form` anew. */
+	const field = root.querySelector(NUMBER_TAG)!.closest('se-field')!;
+	field.parentElement!.append(field);
+	await new Promise((resolve) => setTimeout(resolve, 20));
+	await expect(valid()).resolves.toBe(false);
+
 	ruiForm.sync();
 	await expect(valid()).resolves.toBe(false);
 
@@ -78,14 +84,17 @@ test('the load fact stands while the form reports its controls and after a reset
 	await new Promise((resolve) => setTimeout(resolve, 20));
 	await expect(valid()).resolves.toBe(false);
 
+	arrival.resolve();
+
+	await customElements.whenDefined(NUMBER_TAG);
+	await new Promise((resolve) => setTimeout(resolve, 20));
+	/** Still asked without recording: a recorded check would have the form report its controls again on any change. */
+	await expect(valid()).resolves.toBe(false);
+
 	const age = async () => {
 		await container.validate();
 		return container.getSnapshot().errors['age'];
 	};
-	await expect(age()).resolves.toMatchObject({ type: 'loadPending', params: { tag: NUMBER_TAG } });
-
-	arrival.resolve();
-
 	await expect.poll(age).toMatchObject({ type: 'rangeUnderflow', params: { min: 5 } });
 	await new Promise((resolve) => setTimeout(resolve, 20));
 	const error = await age();
