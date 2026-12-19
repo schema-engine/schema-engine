@@ -2,7 +2,7 @@ import type * as React from 'react';
 import { Text } from 'react-aria-components';
 import { FieldGroup } from '@/components/ui/schema-engine/components/field';
 import { useFormField } from '@schema-engine/forms-react/hooks';
-import { choiceValueOf, findChoiceOption, hasSettledOptions, pickChoiceValues } from '@schema-engine/forms';
+import { findChoiceOption, hasSettledOptions, pickChoiceValues } from '@schema-engine/forms';
 import {
 	Combobox,
 	ComboboxChips,
@@ -34,18 +34,16 @@ export function FormCombobox({
 	const isMultiple = Boolean(config.multiple);
 	const values = isMultiple ? (Array.isArray(value) ? value : []) : value == null || value === '' ? [] : [value];
 	/** A value shows the option spelled like it as chosen, as a native select does, whatever type each is. */
-	const isListed = (item: unknown) => findChoiceOption(config.options, item) !== undefined;
-	const selectedKeys = values.filter(isListed).map(String);
+	const selectedKeys = values.filter((item) => findChoiceOption(config.options, item) !== undefined).map(String);
 	const anchor = useComboboxAnchor();
 
 	const handleChange = (next: React.Key | null | React.Key[]) => {
 		const keys = (next == null ? [] : Array.isArray(next) ? next : [next]).map(String);
 		if (isMultiple) {
-			const picks = [...values.filter((item) => !isListed(item)), ...keys];
-			onChange(pickChoiceValues(config.options, values, picks, hasSettledOptions(config)));
+			onChange(pickChoiceValues(config.options, values, keys, hasSettledOptions(config)));
 			return;
 		}
-		onChange(keys[0] === undefined ? '' : choiceValueOf(config.options, keys[0]));
+		onChange(keys[0] === undefined ? '' : (findChoiceOption(config.options, keys[0])?.value ?? keys[0]));
 	};
 
 	return (

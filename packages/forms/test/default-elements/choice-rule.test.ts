@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { choiceValueOf, findChoiceOption, hasSettledOptions, isSameChoice, pickChoiceValues } from '@/index';
+import { findChoiceOption, hasSettledOptions, isSameChoice, pickChoiceValues } from '@/index';
 
 const options = [
 	{ value: 1, label: 'One' },
@@ -28,47 +28,40 @@ describe('findChoiceOption', () => {
 	});
 });
 
-describe('choiceValueOf', () => {
-	test('is the value the option of a key declares, so a number stays a number', () => {
-		expect(choiceValueOf(options, '1')).toBe(1);
-		expect(choiceValueOf(options, 'two')).toBe('two');
-	});
-
-	test('leaves a key no option has as it is', () => {
-		expect(choiceValueOf(options, 'four')).toBe('four');
-	});
-
-	test('reads a value of any type an option declares', () => {
-		expect(choiceValueOf([{ value: false }], 'false')).toBe(false);
-	});
-});
-
 describe('pickChoiceValues', () => {
-	test.each([true, false])('writes each pick as its option declares it (settled: %s)', (settled) => {
+	test.each([true, false])('writes each key as its option declares it (settled: %s)', (settled) => {
 		expect(pickChoiceValues(options, ['1'], ['1', 'two'], settled)).toEqual([1, 'two']);
 	});
 
-	test('leaves out what a settled list lacks or disables', () => {
-		expect(pickChoiceValues(options, [3, 'gone'], [3, 'gone', 'two'], true)).toEqual(['two']);
+	test('leaves out what a settled list lacks or disables, held or reported', () => {
+		expect(pickChoiceValues(options, [3, 'gone'], ['3', 'gone', 'two'], true)).toEqual(['two']);
 	});
 
-	test('keeps, while the list is not settled, what it lacks or disables as the form holds it', () => {
-		expect(pickChoiceValues(options, ['3', 7], ['3', '7', 'two'], false)).toEqual(['3', 7, 'two']);
+	test('keeps, while the list is not settled, the held values no enabled option holds, as the form holds them', () => {
+		expect(pickChoiceValues(options, ['3', 7, 1], ['two'], false)).toEqual(['3', 7, 'two']);
 	});
 
-	test('writes nothing the control no longer holds', () => {
-		expect(pickChoiceValues(options, [3, 'gone', 1], ['1'], false)).toEqual([1]);
+	test('writes no key that no enabled option holds', () => {
+		expect(pickChoiceValues(options, [], ['3', 'gone'], false)).toEqual([]);
+	});
+
+	test('writes nothing the control could unchoose and no longer holds', () => {
+		expect(pickChoiceValues(options, [1, 'two'], [], false)).toEqual([]);
 	});
 });
 
 describe('hasSettledOptions', () => {
 	test('is true for options written in the config and for a derivation whose result is ready', () => {
-		expect(hasSettledOptions({ options })).toBe(true);
-		expect(hasSettledOptions({ options, derived: {} })).toBe(true);
-		expect(hasSettledOptions({ options, derived: { options: { status: 'ready' } } })).toBe(true);
+		expect(hasSettledOptions({})).toBe(true);
+		expect(hasSettledOptions({ derived: {} })).toBe(true);
+		expect(hasSettledOptions({ derived: { options: { status: 'ready', value: options } } })).toBe(true);
 	});
 
-	test.each(['idle', 'pending', 'error'])('is false for a derivation whose result is %s', (status) => {
-		expect(hasSettledOptions({ options: [], derived: { options: { status } } })).toBe(false);
+	test.each([
+		{ status: 'idle', reason: 'absent' },
+		{ status: 'pending', value: undefined },
+		{ status: 'error', value: undefined, issues: [] },
+	] as const)('is false for a derivation whose result is $status', (result) => {
+		expect(hasSettledOptions({ derived: { options: result } })).toBe(false);
 	});
 });

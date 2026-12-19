@@ -8,7 +8,7 @@ import {
 	FieldHint,
 } from '@/components/ui/schema-engine/components/field';
 import { useFormField } from '@schema-engine/forms-react/hooks';
-import { choiceValueOf, findChoiceOption } from '@schema-engine/forms';
+import { findChoiceOption } from '@schema-engine/forms';
 import type { RadioFieldProps } from './form-radio.types';
 import { Label } from '@/components/ui/label';
 
@@ -40,7 +40,9 @@ export function FormRadio({
 					{...fieldProps}
 					aria-labelledby={labelId}
 					value={findChoiceOption(config.options, value) ? String(value) : ''}
-					onValueChange={(val: unknown) => onChange(choiceValueOf(config.options, String(val)))}
+					onValueChange={(val: unknown) =>
+						onChange(findChoiceOption(config.options, val)?.value ?? String(val))
+					}
 					className={config.orientation === 'horizontal' ? 'flex space-x-4' : 'space-y-2'}
 					autoFocus={config.autoFocus}
 				>

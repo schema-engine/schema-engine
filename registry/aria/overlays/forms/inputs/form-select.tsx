@@ -3,13 +3,7 @@ import { Check, X } from 'lucide-react';
 import { Text } from 'react-aria-components';
 import { FieldGroup } from '@/components/ui/schema-engine/components/field';
 import { useFormField } from '@schema-engine/forms-react/hooks';
-import {
-	choiceValueOf,
-	findChoiceOption,
-	hasSettledOptions,
-	isSameChoice,
-	pickChoiceValues,
-} from '@schema-engine/forms';
+import { findChoiceOption, hasSettledOptions, isSameChoice, pickChoiceValues } from '@schema-engine/forms';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { SelectFieldProps, SelectOption } from '@/components/schema-engine/forms/inputs/form-select.types';
 
@@ -48,8 +42,9 @@ export function FormSelect({
 	const selectedLabel = selected?.label;
 	const labelId = `${config.id}-label`;
 
-	const commitMultiple = (picks: Array<string | number>) =>
-		onChange(pickChoiceValues(config.options, held, picks, hasSettledOptions(config)));
+	const settled = hasSettledOptions(config);
+	const commitMultiple = (keys: Array<string | number>) =>
+		onChange(pickChoiceValues(config.options, held, keys, settled));
 
 	return (
 		<FieldGroup
@@ -76,7 +71,7 @@ export function FormSelect({
 					: {
 							selectedKey: selectValue || null,
 							onSelectionChange: (key: string | number | null) =>
-								onChange(choiceValueOf(config.options, String(key ?? ''))),
+								onChange(findChoiceOption(config.options, key ?? '')?.value ?? String(key ?? '')),
 						})}
 				isOpen={open}
 				onOpenChange={setOpen}
@@ -101,7 +96,7 @@ export function FormSelect({
 											role="button"
 											tabIndex={-1}
 											aria-label={`Remove ${option.label}`}
-											aria-disabled={locked || undefined}
+											aria-disabled={locked || (option.disabled && !settled) || undefined}
 											className="text-muted-foreground hover:text-foreground aria-disabled:opacity-50"
 											onPointerDown={(event) => {
 												event.preventDefault();

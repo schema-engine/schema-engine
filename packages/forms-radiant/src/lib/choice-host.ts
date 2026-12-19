@@ -1,5 +1,5 @@
 import { prop } from '@ecopages/radiant';
-import { choiceValueOf, findChoiceOption, pickChoiceValues } from '@schema-engine/forms';
+import { findChoiceOption, pickChoiceValues } from '@schema-engine/forms';
 import { choiceKeys, type ChoiceOption } from './choice-value.js';
 import { ControlHost } from './control-host.js';
 
@@ -38,19 +38,11 @@ export abstract class ChoiceHost<THeld extends string | string[]> extends Contro
 	/**
 	 * The value of each option the control holds the key of: a list when `many`, else the first, or `''` when nothing is chosen.
 	 *
-	 * @remarks
-	 * A list is what {@link pickChoiceValues} writes of the control's picks. A value no enabled option is spelled like
-	 * cannot be unchosen in the control, so the form's such values are picks beside the keys it can choose.
+	 * @remarks A list is what {@link pickChoiceValues} writes of the keys the control holds.
 	 */
 	protected chosen(held: unknown, many: boolean): ChoiceValue {
 		const keys = choiceKeys(held);
-		if (!many) return keys.length > 0 ? choiceValueOf(this.options, keys[0]!) : '';
-		const enabled = (item: string | number) => {
-			const option = findChoiceOption(this.options, item);
-			return option !== undefined && !option.disabled;
-		};
-		const values = Array.isArray(this.value) ? this.value : [];
-		const picks = [...values.filter((item) => !enabled(item)), ...keys.filter(enabled)];
-		return pickChoiceValues(this.options, values, picks, !this.unsettled);
+		if (!many) return keys.length > 0 ? (findChoiceOption(this.options, keys[0])?.value ?? keys[0]!) : '';
+		return pickChoiceValues(this.options, Array.isArray(this.value) ? this.value : [], keys, !this.unsettled);
 	}
 }

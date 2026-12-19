@@ -38,16 +38,14 @@ export function FormCombobox({
 	/** A value shows the option spelled like it as chosen, as a native select does. */
 	const selected = values
 		.map((item) => findChoiceOption(config.options, item))
-		.filter((option) => option !== undefined);
+		.filter((option): option is ComboboxOption => option !== undefined);
 	const anchor = useComboboxAnchor();
 	const fieldLabelId = `${config.id}-label`;
 
 	const handleValueChange = (nextValue: ComboboxOption | ComboboxOption[] | null) => {
 		if (isMultiple) {
 			const items = Array.isArray(nextValue) ? nextValue : nextValue ? [nextValue] : [];
-			const unlisted = values.filter((item) => !findChoiceOption(config.options, item));
-			const picks = [...unlisted, ...items.map(optionValue)];
-			onChange(pickChoiceValues(config.options, values, picks, hasSettledOptions(config)));
+			onChange(pickChoiceValues(config.options, values, items.map(optionValue), hasSettledOptions(config)));
 			return;
 		}
 		onChange(optionValue(Array.isArray(nextValue) ? nextValue[0] : nextValue));

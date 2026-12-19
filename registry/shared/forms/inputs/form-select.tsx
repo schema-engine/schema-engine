@@ -2,13 +2,7 @@ import { useState } from 'react';
 import { Check, X } from 'lucide-react';
 import { FieldGroup } from '@/components/ui/schema-engine/components/field';
 import { useFormField } from '@schema-engine/forms-react/hooks';
-import {
-	choiceValueOf,
-	findChoiceOption,
-	hasSettledOptions,
-	isSameChoice,
-	pickChoiceValues,
-} from '@schema-engine/forms';
+import { findChoiceOption, hasSettledOptions, isSameChoice, pickChoiceValues } from '@schema-engine/forms';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
 	MultipleSelect,
@@ -53,8 +47,9 @@ export function FormSelect({
 	const fieldLabelId = `${config.id}-label`;
 	const Item = isMultiple ? MultipleSelectItem : SelectItem;
 
-	const commitMultiple = (picks: Array<string | number>) =>
-		onChange(pickChoiceValues(config.options, held, picks, hasSettledOptions(config)));
+	const settled = hasSettledOptions(config);
+	const commitMultiple = (keys: Array<string | number>) =>
+		onChange(pickChoiceValues(config.options, held, keys, settled));
 
 	const trigger = (
 		<SelectTrigger
@@ -75,7 +70,7 @@ export function FormSelect({
 									role="button"
 									tabIndex={-1}
 									aria-label={`Remove ${option.label}`}
-									aria-disabled={locked || undefined}
+									aria-disabled={locked || (option.disabled && !settled) || undefined}
 									className="text-muted-foreground hover:text-foreground aria-disabled:opacity-50"
 									onPointerDown={(event) => {
 										event.preventDefault();
@@ -171,7 +166,9 @@ export function FormSelect({
 			) : (
 				<Select
 					value={selectValue}
-					onValueChange={(nextValue) => onChange(choiceValueOf(config.options, String(nextValue)))}
+					onValueChange={(nextValue) =>
+						onChange(findChoiceOption(config.options, nextValue)?.value ?? String(nextValue))
+					}
 					open={open}
 					onOpenChange={setOpen}
 					disabled={fieldProps.disabled}

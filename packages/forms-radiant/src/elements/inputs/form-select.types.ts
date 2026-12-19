@@ -1,3 +1,4 @@
+import type { BoundProps } from '@schema-engine/forms';
 import type { SelectFieldConfig } from '@schema-engine/forms/default-elements';
 
 export {
@@ -8,4 +9,4 @@ export {
 } from '@schema-engine/forms/default-elements';
 export type { SelectOption, SelectFieldExtension, SelectFieldConfig } from '@schema-engine/forms/default-elements';
 
-export type SelectFieldProps = SelectFieldConfig;
+export type SelectFieldProps = SelectFieldConfig & Partial<BoundProps<'options'>>;

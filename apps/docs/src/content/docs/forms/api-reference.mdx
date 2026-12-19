@@ -143,13 +143,12 @@ A count in a contract is a whole number: `input-otp` `length`, `arrayElements` `
 
 A control keys an option by the text of its value, and the form holds the value the option declares. The root `@schema-engine/forms` exports the rule every renderer applies, for a choice widget of your own:
 
-| Export                                            | Gives                                                                                                                                                                            |
-| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `isSameChoice(left, right)`                       | Whether two values are spelled alike, as `1` and `'1'` are                                                                                                                       |
-| `findChoiceOption(options, value)`                | The option a value shows as chosen, disabled or not, or `undefined`                                                                                                              |
-| `choiceValueOf(options, key)`                     | The value the option of a key declares, so a number stays a number; a key no option has as it is                                                                                 |
-| `pickChoiceValues(options, held, picks, settled)` | The list a pick writes among several choices: `picks` is every choice the control then holds. A settled list leaves out what it lacks or disables, and an unsettled one keeps it |
-| `hasSettledOptions(config)`                       | Whether the config's options are the list the form checks: written in the document, or bound to a derivation whose result is `ready`                                             |
+| Export                                                  | Gives                                                                                                                                                                                                   |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `isSameChoice(left, right)`                             | Whether two values are spelled alike, as `1` and `'1'` are                                                                                                                                              |
+| `findChoiceOption(options, value)`                      | The option a value shows as chosen, disabled or not, or `undefined`. `findChoiceOption(options, key)?.value ?? key` is what a single pick writes, so a number stays a number                            |
+| `pickChoiceValues(options, held, controlKeys, settled)` | The list a pick writes among several choices: `controlKeys` is what the control then reports as chosen. A held value no enabled option holds is left out by a settled list and kept by an unsettled one |
+| `hasSettledOptions(config)`                             | Whether the config's options are the list the form checks: written in the document, or bound to a derivation whose result is `ready`                                                                    |
 
 A renderer binds `render` to a contract. For one element, spread the contract into `defineInput`, which checks `render` against the schema output as it does for any element:
 

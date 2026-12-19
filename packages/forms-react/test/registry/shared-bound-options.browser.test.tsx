@@ -376,6 +376,10 @@ describe.each([
 		await expect.poll(chosenValues).toEqual(['lab', 'persian', 'pug', 'siamese']);
 
 		if ($type === 'select') {
+			const kept = screen.getByRole('button', { name: 'Remove lab' });
+			expect(kept).toHaveAttribute('aria-disabled', 'true');
+			await userEvent.click(kept, { force: true });
+			await expect.poll(chosenValues).toEqual(['lab', 'persian', 'pug', 'siamese']);
 			await userEvent.click(screen.getByRole('button', { name: 'Remove Siamese' }));
 			await expect.poll(chosenValues).toEqual(['lab', 'persian', 'pug']);
 		}

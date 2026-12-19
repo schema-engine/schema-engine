@@ -8,7 +8,7 @@ import {
 	FieldHint,
 } from '@/components/ui/schema-engine/components/field';
 import { useFormField } from '@schema-engine/forms-react/hooks';
-import { choiceValueOf, findChoiceOption } from '@schema-engine/forms';
+import { findChoiceOption } from '@schema-engine/forms';
 import type { RadioFieldProps } from '@/components/schema-engine/forms/inputs/form-radio.types';
 import { Label } from '@/components/ui/label';
 
@@ -42,7 +42,7 @@ export function FormRadio({
 					value={findChoiceOption(config.options, value) ? String(value) : null}
 					isReadOnly={fieldProps.readOnly}
 					isInvalid={fieldProps['aria-invalid']}
-					onChange={(key: string) => onChange(choiceValueOf(config.options, key))}
+					onChange={(key: string) => onChange(findChoiceOption(config.options, key)?.value ?? key)}
 					className={config.orientation === 'horizontal' ? 'flex space-x-4' : 'space-y-2'}
 					autoFocus={config.autoFocus}
 				>

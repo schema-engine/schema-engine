@@ -36,10 +36,9 @@ export function FormCheckboxGroup({
 	const isChosen = (itemValue: string | number) => selectedValues.some((item) => isSameChoice(item, itemValue));
 
 	const handleChange = (itemValue: string | number, checked: boolean) => {
-		const picks = checked
-			? [...selectedValues, itemValue]
-			: selectedValues.filter((item) => !isSameChoice(item, itemValue));
-		onChange(pickChoiceValues(config.options, selectedValues, picks, hasSettledOptions(config)));
+		const others = selectedValues.filter((item) => !isSameChoice(item, itemValue));
+		const keys = checked ? [...others, itemValue] : others;
+		onChange(pickChoiceValues(config.options, selectedValues, keys, hasSettledOptions(config)));
 	};
 
 	return (

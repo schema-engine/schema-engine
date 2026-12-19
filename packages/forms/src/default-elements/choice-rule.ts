@@ -23,41 +23,31 @@ export function findChoiceOption<TOption extends { readonly value: unknown }>(
 }
 
 /**
- * The value the option of a key declares, so a number stays a number.
- *
- * @remarks A key no option has is returned as it is.
- */
-export function choiceValueOf<TOption extends { readonly value: unknown }>(
-	options: readonly TOption[],
-	key: string,
-): TOption['value'] | string {
-	return findChoiceOption(options, key)?.value ?? key;
-}
-
-/**
  * The list a pick among several choices writes.
  *
  * @param options - The options of the field
  * @param held - The values the form holds
- * @param picks - Every choice the control holds after the pick, as values or as their keys
+ * @param controlKeys - The keys, or values, the control reports as chosen after the pick
  * @param settled - Whether `options` are the list the form checks a pick against ({@link hasSettledOptions})
  *
  * @remarks
- * A pick is written as the value its option declares. A choice the list lacks, or whose option it disables, cannot be
- * unchosen, so a settled list leaves it out: it would be refused for as long as the form is open. While the list is not
- * settled, the one that follows may offer it, so it stays, as the form holds it.
+ * A reported choice is written as the value its option declares. A held value that no enabled option holds, because the
+ * list lacks or disables it, cannot be unchosen, whatever the control reports of it. A settled list leaves it out, as it
+ * would be refused for as long as the form is open. While the list is not settled, the one that follows may offer it, so
+ * it stays, as the form holds it.
  */
 export function pickChoiceValues(
 	options: readonly Pick<ChoiceOption, 'value' | 'disabled'>[],
 	held: readonly ChoiceOption['value'][],
-	picks: readonly ChoiceOption['value'][],
+	controlKeys: readonly ChoiceOption['value'][],
 	settled: boolean,
 ): ChoiceOption['value'][] {
-	return picks.flatMap((pick) => {
-		const option = findChoiceOption(options, pick);
-		if (option && !option.disabled) return [option.value];
-		return settled ? [] : [held.find((item) => isSameChoice(item, pick)) ?? pick];
-	});
+	const enabledOption = (choice: ChoiceOption['value']) => {
+		const option = findChoiceOption(options, choice);
+		return option?.disabled ? undefined : option;
+	};
+	const kept = settled ? [] : held.filter((value) => !enabledOption(value));
+	return [...kept, ...controlKeys.flatMap((key) => enabledOption(key)?.value ?? [])];
 }
 
 /**
@@ -66,7 +56,7 @@ export function pickChoiceValues(
  *
  * @param config - The config a renderer's element receives, which holds `derived` where its options are bound
  */
-export function hasSettledOptions(config: object): boolean {
-	const status = (config as Partial<BoundProps<'options'>>).derived?.options?.status;
+export function hasSettledOptions(config: Partial<BoundProps<'options'>>): boolean {
+	const status = config.derived?.options?.status;
 	return status === undefined || status === 'ready';
 }

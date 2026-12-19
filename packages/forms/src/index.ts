@@ -248,13 +248,7 @@ export type {
 	ValidationRegistry,
 	ValidationRegistryOptions,
 } from './schemas/validation/validation-registry.js';
-export {
-	choiceValueOf,
-	findChoiceOption,
-	hasSettledOptions,
-	isSameChoice,
-	pickChoiceValues,
-} from './default-elements/choice-rule.js';
+export { findChoiceOption, hasSettledOptions, isSameChoice, pickChoiceValues } from './default-elements/choice-rule.js';
 export type { BuilderActionBaseContext, BuilderActionRuntimeContext, FormActionField } from './types/actions.js';
 export { defineInput, defineStatic } from './types/define-element.js';
 export type { ElementRenderProps } from './types/define-element.js';
