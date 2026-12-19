@@ -40,6 +40,61 @@ const wizard = (): ValidationStep[] => [
 ];
 
 describe('resolveParticipation', () => {
+	test('a field of a skipped step is hidden, and disabled and required as it is when the step is resolved as shown', () => {
+		const disabled = {
+			field: 'mode',
+			operator: 'equals' as const,
+			value: 'lock',
+			$type: 'disable' as const,
+		};
+		const steps: ValidationStep[] = [
+			{ id: 'first', elements: [input('mode')] },
+			{
+				id: 'second',
+				constraints: [when('mode', 'open', 'show')],
+				elements: [
+					input('code', { constraints: [disabled] }),
+					input('note', { constraints: [when('mode', 'lock', 'require')] }),
+					input('fixed', { disabled: true }),
+					input('after', { constraints: [when('code', 'x', 'show')] }),
+				],
+			},
+		];
+		const values = { mode: 'lock', code: 'x' };
+
+		const skipped = resolveParticipation(steps, values);
+		const shown = resolveParticipation(steps, values, { shownStep: 'second' });
+
+		expect(skipped.excluded).toEqual(['code', 'note', 'fixed', 'after']);
+		for (const path of ['code', 'note', 'fixed', 'after']) {
+			expect(skipped.fields[path], path).toEqual({
+				...(shown.fields[path] ?? { disabled: false, required: false }),
+				hidden: true,
+			});
+		}
+		expect(skipped.fields.code).toMatchObject({ disabled: true });
+	});
+
+	test.each([{}, { elements: [input('vat')] }])(
+		'an element named like a row path is that row, whether or not it holds fields: %o',
+		(children) => {
+			const company = element({
+				$type: 'input',
+				name: 'people.0.company',
+				constraints: [when('kind', 'org', 'show')],
+				...children,
+			});
+
+			const result = resolveParticipation([{ id: 'main', elements: [company] }], {
+				people: [{ kind: 'person' }, { kind: 'org' }],
+			});
+
+			expect(result.excluded).toEqual(['people.0.company']);
+			expect(result.fields['people.0.company']).toMatchObject({ hidden: true });
+			expect(Object.keys(result.fields).filter((path) => path.includes('.0.0'))).toEqual([]);
+		},
+	);
+
 	test('a step its constraints hide is skipped, and its fields take no part', () => {
 		const result = resolveParticipation(wizard(), { hasCompany: false, wantsInvoice: '', company: '' });
 		expect(result.skippedSteps).toEqual(['company']);

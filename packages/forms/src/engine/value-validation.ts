@@ -464,7 +464,9 @@ export function foldFieldParticipation(
  *
  * @remarks
  * One rule for every consumer of "does this field count", and the only place constraints are evaluated for a
- * form. A step a `show` or `hide` constraint hides is skipped and excludes everything it holds. A field a
+ * form. A step a `show` or `hide` constraint hides is skipped and excludes everything it holds: its fields are hidden,
+ * and disabled and required as they are when the step is resolved as shown, so what a renderer printed for them holds
+ * until a value changes it. A field a
  * `show` or `hide` constraint hides, and a field that is disabled, whether authored (`disabled`) or by a
  * constraint (`disable`, `enable`), is excluded together with everything below it. Show, disable and require
  * are all read in one ordered pass, against the values with whatever was excluded before absent, so a field
@@ -493,25 +495,14 @@ export function resolveParticipation(
 		if (isRecord(without)) visible = without;
 	};
 	for (const step of steps) {
-		if (
-			step.constraints?.length &&
+		const skipped =
+			Boolean(step.constraints?.length) &&
 			step.id !== shownStep &&
-			!evaluateConstraints({ constraints: step.constraints, values: visible }).shouldShow
-		) {
-			if (step.id !== undefined) skippedSteps.push(step.id);
-			for (const element of step.elements) {
-				const name = getElementName(element);
-				if (!name) continue;
-				fields[name] = { hidden: true, disabled: false, required: false };
-				visibleBefore.set(name, visible);
-				exclude(name);
-			}
-			for (const { fieldPath } of fieldElementPathsFor(step.elements, values, true)) {
-				fields[fieldPath] ??= { hidden: true, disabled: false, required: false };
-			}
-			continue;
-		}
-		for (const { element, fieldPath } of fieldElementPathsFor(step.elements, values, true)) {
+			!evaluateConstraints({ constraints: step.constraints, values: visible }).shouldShow;
+		const beforeStep = visible;
+		const excludedBeforeStep = excluded.length;
+		const paths = fieldElementPathsFor(step.elements, values, true);
+		for (const { element, fieldPath } of paths) {
 			const authored = element.disabled === true;
 			const root = excluded.find((around) => isPathExcluded([around], fieldPath));
 			if (root !== undefined) {
@@ -540,6 +531,21 @@ export function resolveParticipation(
 				exclude(fieldPath);
 			}
 		}
+		if (!skipped) continue;
+		if (step.id !== undefined) skippedSteps.push(step.id);
+		visible = beforeStep;
+		excluded.length = excludedBeforeStep;
+		const hide = (path: string) => {
+			fields[path] = { ...(fields[path] ?? NO_FIELD), hidden: true };
+		};
+		for (const element of step.elements) {
+			const name = getElementName(element);
+			if (!name) continue;
+			hide(name);
+			visibleBefore.set(name, visible);
+			exclude(name);
+		}
+		for (const { fieldPath } of paths) hide(fieldPath);
 	}
 	return { excluded: [...new Set(excluded)], skippedSteps, fields };
 }
