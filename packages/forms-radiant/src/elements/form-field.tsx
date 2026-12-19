@@ -15,7 +15,6 @@ import { onContextUpdate } from '@ecopages/radiant/context';
 import { selectFieldState, selectValue, type FormStateContainer } from '@schema-engine/forms/state-container';
 import { formInstanceContext, type FormInstanceContextValue } from '../contexts/form-instance-context.js';
 import { peekOwningFieldError } from '../contexts/form-engine-owner.js';
-import { formEngineContext } from '../components/provider.js';
 
 /** The roles `aria-readonly` applies to, of the parts a read-only field marks. */
 const READ_ONLY_ROLES = new Set(['checkbox', 'combobox', 'listbox', 'radiogroup', 'slider', 'spinbutton', 'switch']);
@@ -58,12 +57,6 @@ export class FormFieldElement extends RuiFieldElement {
 
 	private sawControl = false;
 
-	/** Radiant UI's own `requiredText`, which a removed `messages.required` gives back. */
-	private readonly defaultRequiredText: string;
-
-	/** Whether the field was passed a `requiredText`, which `messages.required` leaves alone; unknown until a message arrives. */
-	private keepsRequiredText?: boolean;
-
 	/**
 	 * Whether the config authors the field required. `required` follows it and the constraints around the field,
 	 * so this keeps what the config said.
@@ -93,7 +86,6 @@ export class FormFieldElement extends RuiFieldElement {
 
 	constructor() {
 		super();
-		this.defaultRequiredText = this.requiredText;
 		createEventListenerController(this, {
 			getTarget: () => this,
 			type: ['click', 'keydown', 'beforeinput', 'input', 'change'],
@@ -179,24 +171,6 @@ export class FormFieldElement extends RuiFieldElement {
 		this.removeAttribute('data-se-server-error');
 		this.error = '';
 		this.invalid = false;
-	}
-
-	/**
-	 * Words the hidden text of a required group with the renderer's `messages.required`.
-	 *
-	 * @remarks A `requiredText` passed to the field wins over the message.
-	 */
-	@onContextUpdate({
-		context: formEngineContext,
-		select: (context) => context?.messages?.required,
-		requestUpdate: false,
-	})
-	onRequiredMessage(required: string | undefined): void {
-		if (required !== undefined) {
-			this.keepsRequiredText ??=
-				this.hasAttribute('data-rui-required-text') || this.requiredText !== this.defaultRequiredText;
-		}
-		if (this.keepsRequiredText === false) this.requiredText = required ?? this.defaultRequiredText;
 	}
 
 	/** Follows a rename: the form publishes when RuiField moves the registration to the control's new name. */
@@ -330,7 +304,6 @@ export function FormField({
 			{...getAppearanceAttributes(appearance)}
 			required={required}
 			data-se-required={required ? '' : undefined}
-			data-rui-required-text={props.requiredText === undefined ? undefined : ''}
 			data-se-read-only={readOnly ? '' : undefined}
 			defaultValue={defaultValue}
 			data={{

@@ -1,7 +1,8 @@
 /**
- * Defines the hosts of all eight lazy widgets, for `lazySchemaFormRegistrations` to load as one chunk.
+ * Defines the hosts of all nine lazy widgets, for `lazySchemaFormRegistrations` to load as one chunk.
  */
 import '../../elements/inputs/form-combobox.js';
+import '../../elements/inputs/form-number.js';
 import '../../elements/inputs/form-slider.js';
 import '../../elements/inputs/form-checkbox-group.js';
 import '../../elements/inputs/form-radio.js';

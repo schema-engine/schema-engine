@@ -42,12 +42,13 @@ test('the lazy list is the eager one in the same order, with the same type, sche
 	}
 });
 
-test('eight elements load on first use and nine are the eager registrations themselves', () => {
+test('nine elements load on first use and eight are the eager registrations themselves', () => {
 	const lazy = lazySchemaFormRegistrations.filter(
 		(registration, index) => registration !== schemaFormRegistrations[index],
 	);
 
 	expect(lazy.map(({ $type }) => $type)).toEqual([
+		'number',
 		'checkbox-group',
 		'radio',
 		'slider',
@@ -71,7 +72,7 @@ test.each(factoryModules)(
 	},
 );
 
-test('the eight widgets load as one chunk: a dynamic import of one module that names them all, and no other dynamic import', () => {
+test('the nine widgets load as one chunk: a dynamic import of one module that names them all, and no other dynamic import', () => {
 	const sources = [
 		path.resolve(import.meta.dirname, '../../src/registrations/lazy.ts'),
 		...readdirSync(lazyDir).map((file) => path.join(lazyDir, file)),

@@ -12,10 +12,7 @@ import {
 } from '@ecopages/radiant-ui/number-field';
 import { formEngineContext, type FormMessages } from '../../components/provider.js';
 import { ControlHost, registerHostControl } from '../../lib/control-host.js';
-import { FieldGroup } from '../field-group.js';
-import type { NumberFieldProps } from './form-number.types.js';
-
-const NUMBER_TAG = 'se-number';
+import { NUMBER_TAG } from './form-number.view.js';
 
 /** The selector of the control's own ARIA target: where the field paints its label, description and state. */
 const ARIA_TARGET = '[data-number-field-input]';
@@ -126,22 +123,7 @@ export class SeNumber extends ControlHost<number | undefined> {
 
 registerHostControl(NUMBER_TAG, { mode: 'wraps' });
 
-export function FormNumber(config: NumberFieldProps) {
-	return (
-		<FieldGroup config={config}>
-			<SeNumber
-				name={config.name}
-				min={config.min}
-				max={config.max}
-				step={config.step}
-				disabled={config.disabled}
-				readOnly={Boolean(config.readOnly)}
-				placeholder={config.placeholder}
-				defaultValue={typeof config.defaultValue === 'number' ? config.defaultValue : undefined}
-			/>
-		</FieldGroup>
-	);
-}
+export { FormNumber } from './form-number.view.js';
 
 declare global {
 	interface HTMLElementTagNameMap {

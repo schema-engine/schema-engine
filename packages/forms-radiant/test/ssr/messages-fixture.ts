@@ -1,6 +1,5 @@
 /** The translations the server renders the fixture with, and the form that shows each string they replace. */
 export const germanMessages = {
-	required: 'Pflichtfeld',
 	selectedOptions: 'Ausgewählte Optionen',
 	clearSelection: 'Auswahl löschen',
 	showOptions: 'Optionen anzeigen',
@@ -18,11 +17,6 @@ export const germanMessages = {
 	dropZoneSizeMin: 'mindestens {min}',
 	dropZoneSizeMax: 'weniger als {max}',
 	dropZoneMoreFiles: '{files} und {count} weitere',
-	byteSize: '{size} B',
-	kilobyteSize: '{size} KB',
-	megabyteSize: '{size} MB',
-	gigabyteSize: '{size} GB',
-	terabyteSize: '{size} TB',
 	locale: 'de',
 };
 

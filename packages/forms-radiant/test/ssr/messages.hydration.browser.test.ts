@@ -37,7 +37,7 @@ function expectGermanNames(app: HTMLElement) {
 	expect(dropZoneText(app)).toEqual([
 		expect.stringContaining(`${germanMessages.dropZoneTitle}${germanMessages.dropZoneUpload}`),
 		expect.stringContaining(`${germanMessages.dropZoneTitleMultiple}${germanMessages.dropZoneUpload}`),
-		expect.stringContaining('mindestens 1,50 KB.'),
+		expect.stringContaining('mindestens 1,50 kB.'),
 	]);
 }
 
@@ -48,7 +48,8 @@ const stepperNames = (app: HTMLElement, action: 'increment' | 'decrement') =>
 
 const dropZoneText = (app: HTMLElement) => [...app.querySelectorAll('se-drop-zone')].map((host) => host.textContent);
 
-const channelsText = (app: HTMLElement) => app.querySelector('se-checkbox-group')!.closest('se-field')!.textContent;
+/** Lets the hosts upgrade and register their controls with the form's own store. */
+const hydrated = () => new Promise((resolve) => setTimeout(resolve, 300));
 
 test('server markup hydrates with its messages when the app assigns only the engine', async () => {
 	const { app, renderer } = mountServerMarkup();
@@ -61,7 +62,6 @@ test('server markup hydrates with its messages when the app assigns only the eng
 		.toEqual([germanMessages.selectedOptions, germanMessages.selectedOptions]);
 	expectGermanNames(app);
 	expect(renderer.messages).toEqual(germanMessages);
-	await expect.poll(() => channelsText(app)).toContain(germanMessages.required);
 });
 
 test('the number input the server printed is the one the hydrated host keeps', async () => {
@@ -99,13 +99,13 @@ test('a number typed before the hosts upgrade is kept while the app has not assi
 	document.body.append(app);
 	onTestFinished(() => app.remove());
 
-	await expect.poll(() => channelsText(app)).toContain(germanMessages.required);
+	await hydrated();
 	expect(app.querySelector<HTMLInputElement>('se-number input')!.value).toBe('9');
 });
 
 test('server markup keeps its names while the app has not assigned the engine', async () => {
 	const { app } = mountServerMarkup();
 
-	await expect.poll(() => channelsText(app)).toContain(germanMessages.required);
+	await hydrated();
 	expectGermanNames(app);
 });

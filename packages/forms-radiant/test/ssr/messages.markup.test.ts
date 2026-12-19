@@ -42,8 +42,8 @@ describe('messages in the server markup', () => {
 		const text = textOf(html);
 
 		expect(text).toContain('>weniger als 512,00 B.<');
-		expect(text).toContain('>Akzeptiert image/png und application/pdf zwischen 1,00 KB und 2,00 MB.<');
-		expect(text).toContain('>mindestens 1,50 KB.<');
+		expect(text).toContain('>Akzeptiert image/png und application/pdf zwischen 1,00 kB und 2,00 MB.<');
+		expect(text).toContain('>mindestens 1,50 kB.<');
 	});
 
 	it('writes them on the renderer, so the client hydrates with them alone', () => {
@@ -66,8 +66,8 @@ describe('messages in the server markup', () => {
 		expect(plain).toContain('>Upload files<');
 		expect(plain).toContain('>Drag and drop or click to upload<');
 		expect(textOf(plain)).toContain('>less than 512.00B.<');
-		expect(textOf(plain)).toContain('>Accepts image/png and application/pdf between 1.00KB and 2.00MB.<');
-		expect(textOf(plain)).toContain('>at least 1.50KB.<');
+		expect(textOf(plain)).toContain('>Accepts image/png and application/pdf between 1.00kB and 2.00MB.<');
+		expect(textOf(plain)).toContain('>at least 1.50kB.<');
 		expect(plain).not.toMatch(/<se-form-renderer[^>]*\smessages=/);
 	});
 });

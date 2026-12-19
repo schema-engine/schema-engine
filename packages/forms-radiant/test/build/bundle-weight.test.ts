@@ -44,6 +44,7 @@ describe('what a Radiant app bundles from dist', () => {
 
 		for (const widget of [
 			'form-combobox',
+			'form-number',
 			'form-slider',
 			'form-drop-zone',
 			'form-masked-input',

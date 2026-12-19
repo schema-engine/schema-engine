@@ -12,14 +12,8 @@ import { formEngineContext, type FormMessages } from '../../components/provider.
 
 type AcceptMap = Record<string, string[]>;
 
-/** Each size unit, smallest first, as the message that words it and its English default. */
-const SIZE_UNITS = [
-	['byteSize', '{size}B'],
-	['kilobyteSize', '{size}KB'],
-	['megabyteSize', '{size}MB'],
-	['gigabyteSize', '{size}GB'],
-	['terabyteSize', '{size}TB'],
-] as const satisfies readonly (readonly [keyof FormMessages, string])[];
+/** The units a file size is written in, smallest first, each 1024 of the one before. */
+const SIZE_UNITS = ['byte', 'kilobyte', 'megabyte', 'gigabyte', 'terabyte'] as const;
 
 function formatBytes(bytes: number, messages: FormMessages | undefined): string {
 	let size = bytes;
@@ -28,13 +22,14 @@ function formatBytes(bytes: number, messages: FormMessages | undefined): string 
 		size /= 1024;
 		unit += 1;
 	}
-	const [key, fallback] = SIZE_UNITS[unit];
-	const number = new Intl.NumberFormat(messages?.locale ?? 'en', {
+	return new Intl.NumberFormat(messages?.locale ?? 'en', {
+		style: 'unit',
+		unit: SIZE_UNITS[unit],
+		unitDisplay: 'narrow',
 		minimumFractionDigits: 2,
 		maximumFractionDigits: 2,
 		useGrouping: false,
 	}).format(size);
-	return fillMessage(messages?.[key] ?? fallback, { size: number });
 }
 
 function formatList(items: readonly string[], messages: FormMessages | undefined): string {

@@ -1,3 +1,4 @@
+import { renderEarlyChangesSsrHtml } from './render-early-changes-ssr-html';
 import { renderHydrationHtml } from './render-hydration-html';
 import { refusedErrors, renderServerErrorsHtml } from './render-server-errors-ssr-html';
 import { AUTHORED_ERROR } from './server-errors-engine';
@@ -62,6 +63,7 @@ declare module 'vitest' {
 		ssrSliderHtml: string;
 		ssrControlValuesHtml: string;
 		ssrMessagesHtml: string;
+		ssrEarlyChangesHtml: string;
 	}
 }
 
@@ -132,4 +134,5 @@ export default function setup(project: TestProject): void {
 	project.provide('ssrSliderHtml', renderSliderSsrHtml());
 	project.provide('ssrControlValuesHtml', renderControlValuesSsrHtml());
 	project.provide('ssrMessagesHtml', renderMessagesSsrHtml(germanMessages));
+	project.provide('ssrEarlyChangesHtml', renderEarlyChangesSsrHtml());
 }

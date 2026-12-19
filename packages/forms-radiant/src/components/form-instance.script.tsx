@@ -23,12 +23,13 @@ import {
 	resolveParticipation,
 	type SubmissionActionResult,
 } from '@schema-engine/forms';
-import type {
-	FormIssueFormatter,
-	FormStateContainer,
-	FormStateErrorsInput,
-	FormStateHydration,
-	FormSubmissionIssue,
+import {
+	FormPathError,
+	type FormIssueFormatter,
+	type FormStateContainer,
+	type FormStateErrorsInput,
+	type FormStateHydration,
+	type FormSubmissionIssue,
 } from '@schema-engine/forms/state-container';
 import { formInstanceContext, type FormInstanceContextValue } from '../contexts/form-instance-context.js';
 import { resolveFormEngine } from '../contexts/resolve-form-engine.js';
@@ -362,13 +363,23 @@ export class FormInstanceElement extends RadiantElement {
 	 * @remarks
 	 * Until the engine arrives `rui-form` holds the values in its own store, and `connect` writes the new store's values
 	 * over the controls, so a change the container is not given is replaced by the config's default. A field the user
-	 * left alone is not dirty there and takes that default.
+	 * left alone is not dirty there and takes that default. The runtime is not mounted yet, so its mount reports these
+	 * writes to `onChange` and `form_change`, as it reports any value written before it.
+	 *
+	 * A control can name a path the container takes no write for, as a field of the application's own in a row its list
+	 * does not have. That change is dropped with a warning, so it does not keep the form from binding.
 	 */
 	private keepEarlierChanges(host: RuiFormElement, container: FormStateContainer): void {
 		const own = host.formProvider.getContext()?.store;
 		if (!(own instanceof FormStore)) return;
 		for (const [name, changed] of Object.entries(own.dirty)) {
-			if (changed) container.setValue(name, own.getValue(name));
+			if (!changed) continue;
+			try {
+				container.setValue(name, own.getValue(name));
+			} catch (error) {
+				if (!(error instanceof FormPathError)) throw error;
+				logger.warn(`A change made before the engine was assigned is dropped: ${error.message}`);
+			}
 		}
 	}
 

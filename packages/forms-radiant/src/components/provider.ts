@@ -8,8 +8,6 @@ import type { FormEngineRuntime as CoreFormEngine } from '@schema-engine/forms';
  * @remarks Each key is optional, and a part keeps its default, in English, for a key that is absent.
  */
 export interface FormMessages {
-	/** The hidden text that says a required checkbox group is required. */
-	required?: string;
 	/** Names the chip list of a multiple select or combobox. */
 	selectedOptions?: string;
 	/** The button that clears a select or combobox. */
@@ -44,17 +42,11 @@ export interface FormMessages {
 	dropZoneSizeMax?: string;
 	/** The files a drop zone holds past those it names: `{files}` lists those and `{count}` counts the rest. */
 	dropZoneMoreFiles?: string;
-	/** A file size under 1024 bytes: `{size}` is the number. */
-	byteSize?: string;
-	/** A file size in units of 1024 bytes: `{size}` is the number. */
-	kilobyteSize?: string;
-	/** A file size in units of 1024 kilobytes: `{size}` is the number. */
-	megabyteSize?: string;
-	/** A file size in units of 1024 megabytes: `{size}` is the number. */
-	gigabyteSize?: string;
-	/** A file size in units of 1024 gigabytes: `{size}` is the number. */
-	terabyteSize?: string;
-	/** The language tag the lists and numbers inside these messages are written in. `'en'` for a key that is absent. */
+	/**
+	 * The language tag a drop zone writes its lists and file sizes in. `'en'` for a key that is absent.
+	 *
+	 * @remarks A key rather than the page's `lang`: a server render has no ancestors to read one from.
+	 */
 	locale?: string;
 }
 
