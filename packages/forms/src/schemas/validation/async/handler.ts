@@ -5,7 +5,8 @@ import { fetchUntil, unbound } from '../../../lib/form-fetch.js';
 import { asyncRequestKey, asyncValidationCacheFor, type AsyncValidationRequest } from './cache.js';
 import { isOwnAsyncPayloadKey, type AsyncRule, type ValidationContext } from '../types.js';
 import { isEmpty } from '../empty.js';
-import { REPORTED_TEXT, ValidationSuperseded, ValidationUnavailable } from '../errors.js';
+import { isPlainObject } from '../../../lib/is-plain-object.js';
+import { REPORTED_PARAMS, REPORTED_TEXT, ValidationSuperseded, ValidationUnavailable } from '../errors.js';
 
 /**
  * Expected response format for validation success determination
@@ -100,13 +101,18 @@ function getErrorMessage(data: unknown, fallbackMessage?: string): string | unde
 }
 
 /**
- * Handles validation failure by adding an issue to the Zod Mini context.
+ * Handles validation failure by adding an issue to the Zod Mini context, with the text and params the service reported.
  */
-function handleValidationFailure(ctx: z.core.$RefinementCtx, text: string | undefined): void {
-	ctx.addIssue({
-		code: 'custom',
-		...(text === undefined ? {} : { params: { [REPORTED_TEXT]: text } }),
-	});
+function handleValidationFailure(
+	ctx: z.core.$RefinementCtx,
+	text: string | undefined,
+	params?: Readonly<Record<string, unknown>>,
+): void {
+	const reported = {
+		...(text === undefined ? {} : { [REPORTED_TEXT]: text }),
+		...(params === undefined ? {} : { [REPORTED_PARAMS]: params }),
+	};
+	ctx.addIssue({ code: 'custom', ...(Object.keys(reported).length === 0 ? {} : { params: reported }) });
 }
 
 /**
@@ -280,8 +286,15 @@ export function createAsyncValidationHandler(rule: AsyncRule, context: Validatio
 	);
 }
 
-/** What a check of {@link createAsyncRuleHandler} answers: whether the value is valid, and the text to report when it is not. */
-export type AsyncCheckAnswer = boolean | { readonly valid: boolean; readonly message?: string };
+/**
+ * What a check of {@link createAsyncRuleHandler} answers: whether the value is valid, and when it is not, the text and the
+ * params to report.
+ *
+ * @remarks `params` reach the issue after the registration's own `params` (an answer's key replaces the rule's of the same name), so a formatter keyed by the rule's `$type` can read a sub-case such as `reason`. Values must be serializable.
+ */
+export type AsyncCheckAnswer =
+	| boolean
+	| { readonly valid: boolean; readonly message?: string; readonly params?: Readonly<Record<string, unknown>> };
 
 /** What a check of {@link createAsyncRuleHandler} receives besides the value. */
 export interface AsyncCheckContext<TRule extends { $type: string }> {
@@ -291,8 +304,16 @@ export interface AsyncCheckContext<TRule extends { $type: string }> {
 	readonly fetch: FormFetch;
 	/** Aborts when the check is overtaken. Pass it on to anything that waits other than `fetch`. */
 	readonly signal?: AbortSignal;
+	/**
+	 * The current value of each reference the registration declares through `dependsOn`, by the reference as authored.
+	 *
+	 * @remarks
+	 * The only way a check reads another field, and the whole of what the answer cache is keyed by besides the rule and
+	 * the value. A dependency that is not plain JSON data (a `File`, a `Set`, a `Date`, a `BigInt`, a `NaN`) has no safe
+	 * key, so a check that has one always asks: no cached answer is read or written and no debounced request is shared.
+	 */
+	readonly dependsOn: Readonly<Record<string, unknown>>;
 }
-
 /** How {@link createAsyncRuleHandler} runs a check. */
 export interface AsyncRuleOptions {
 	/** Milliseconds to wait for a newer check of the same field and rule before asking; no wait when absent or 0. */
@@ -312,15 +333,32 @@ export interface AsyncRuleOptions {
 let handlerCount = 0;
 
 /**
+ * Whether `JSON.stringify` tells `value` from every other value: `undefined` (an empty dependency), `null`, a string, a
+ * boolean, a finite number, or an array or plain object of those.
+ *
+ * @remarks Anything else is conflated (a `Set` or `File` is `{}`, `NaN` is `null`, a `Date` is its text) or throws (a `BigInt`).
+ */
+function isJsonData(value: unknown, nested = false): boolean {
+	if (value === undefined) return !nested;
+	if (value === null || typeof value === 'string' || typeof value === 'boolean') return true;
+	if (typeof value === 'number') return Number.isFinite(value);
+	if (Array.isArray(value)) return value.every((item) => isJsonData(item, true));
+	return isPlainObject(value) && Object.values(value).every((item) => isJsonData(item, true));
+}
+
+/**
  * Builds the `handler` of a custom async rule from a function that checks one value.
  *
  * @remarks
  * The rule shares the built-in `async` rule's debounce, overtaken handling and answer cache. An empty value passes, as
- * `required` is what rejects it. `check` answers `true`, `false` or `{ valid, message }`, and throws
+ * `required` is what rejects it. `check` answers `true`, `false` or `{ valid, message, params }`, and throws
  * `ValidationUnavailable` when the service cannot answer; any other throw is a failure to run.
  *
- * The cache key is the rule and the value, so `check` must be a function of those and of the network: one that reads
- * another field would be answered from a stale entry. Each handler has its own entries.
+ * The cache key is the rule, the value and the values of the references the registration declares through `dependsOn`,
+ * so `check` must be a function of those and of the network. It has no other way to read a field, and is called even when
+ * a dependency is empty: it decides what that means. Dependencies should be JSON data; a check with one that is not
+ * always asks. A change of a declared field is also what re-validates the field. Each handler
+ * has its own entries, and a check that answers with `params` reports them on the issue.
  */
 export function createAsyncRuleHandler<TRule extends { $type: string }>(
 	check: (value: unknown, context: AsyncCheckContext<TRule>) => Promise<AsyncCheckAnswer> | AsyncCheckAnswer,
@@ -331,24 +369,34 @@ export function createAsyncRuleHandler<TRule extends { $type: string }>(
 		z.unknown().check(
 			z.superRefine(async (value: unknown, ctx) => {
 				if (isEmpty(value)) return;
-				const ruleKey = `async-rule:${id}:${JSON.stringify(rule)}`;
-				let verdict: { readonly valid: boolean; readonly message?: string };
+				const dependsOn = Object.fromEntries(
+					(context.dependsOn ?? []).map((reference) => [reference, context.resolve(reference)] as const),
+				);
+				const keyed = Object.values(dependsOn).every((dependency) => isJsonData(dependency));
+				const ruleKey = `async-rule:${id}:${JSON.stringify(rule)}:${keyed ? JSON.stringify(dependsOn) : ''}`;
+				let verdict: Exclude<AsyncCheckAnswer, boolean>;
 				try {
 					verdict = await answered(context, {
 						cacheKey: `${ruleKey}:${JSON.stringify(value)}`,
 						cacheTTL,
-						disableCache,
-						debounce,
+						disableCache: disableCache || !keyed,
+						debounce: keyed ? debounce : undefined,
 						debounceKey: `${ruleKey}:${context.fieldPath}`,
 						debounceInput: JSON.stringify(value),
-						ask: async (fetch, signal) => check(value, { rule, fetch, signal }),
+						ask: async (fetch, signal) =>
+							check(value, {
+								rule,
+								fetch,
+								signal,
+								dependsOn,
+							}),
 						read: (answer: AsyncCheckAnswer) => (typeof answer === 'boolean' ? { valid: answer } : answer),
 					});
 				} catch (error) {
 					if (onUnavailable === 'pass' && error instanceof ValidationUnavailable) return;
 					throw error;
 				}
-				if (!verdict.valid) handleValidationFailure(ctx, verdict.message);
+				if (!verdict.valid) handleValidationFailure(ctx, verdict.message, verdict.params);
 			}),
 		);
 }

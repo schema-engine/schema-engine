@@ -32,13 +32,19 @@ import { createValidationContext } from './utils.js';
  * The context's own properties are copied as they are defined, so a `signal` that is made when first read stays
  * unmade, and `fetch` is bound only when a handler reads it: a rule that reads neither never joins any signals.
  */
-function withBoundFetch(context: ValidationScope, fetch: FormFetch): ValidationContext {
+function withBoundFetch(context: ValidationScope, fetch: FormFetch, dependsOn: readonly string[]): ValidationContext {
 	let bound: FormFetch | undefined;
-	return Object.defineProperty(Object.defineProperties({}, Object.getOwnPropertyDescriptors(context)), 'fetch', {
-		enumerable: true,
-		configurable: true,
-		get: () => (bound ??= context.signal ? fetchUntil(fetch, context.signal) : fetch),
-	}) as ValidationContext;
+	return Object.defineProperties(
+		{},
+		{
+			...Object.getOwnPropertyDescriptors(context),
+			fetch: {
+				enumerable: true,
+				get: () => (bound ??= context.signal ? fetchUntil(fetch, context.signal) : fetch),
+			},
+			dependsOn: { enumerable: true, value: dependsOn },
+		},
+	) as ValidationContext;
 }
 
 /** @remarks Rule-specific handlers are checked where a registration is defined, then stored together by rule type. */
@@ -266,7 +272,7 @@ export function createValidationRegistry(
 			}
 
 			try {
-				return registration.handler(rule, withBoundFetch(context, fetch));
+				return registration.handler(rule, withBoundFetch(context, fetch, registration.dependsOn?.(rule) ?? []));
 			} catch (cause) {
 				throw new ValidationRuleError(rule.$type, `Validation rule '${rule.$type}' could not be built.`, {
 					cause,
