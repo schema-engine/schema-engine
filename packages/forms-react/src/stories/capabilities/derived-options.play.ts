@@ -14,10 +14,14 @@ type Canvas = ReturnType<typeof within>;
 
 const trigger = (canvas: Canvas, name: RegExp) => canvas.getByRole('combobox', { name });
 
+/** A list that is closing is still in the page, where the accessibility check at the end of a play would read it. */
+const listGone = () => waitFor(() => expect(within(document.body).queryByRole('listbox')).toBeNull());
+
 /** Chooses an option of a select by its label: opens the select, clicks the option of the open list. */
 async function choose(canvas: Canvas, name: RegExp, option: string): Promise<void> {
 	await userEvent.click(trigger(canvas, name));
 	await userEvent.click(await within(document.body).findByRole('option', { name: option }));
+	await listGone();
 }
 
 /** The labels of the options a select offers now: opens it, reads the list, closes it. */
@@ -30,6 +34,7 @@ async function optionsOf(canvas: Canvas, name: RegExp): Promise<string[]> {
 		.map((option) => option.textContent?.trim() ?? '');
 	await userEvent.keyboard('{Escape}');
 	await waitFor(() => expect(select).toHaveAttribute('aria-expanded', 'false'));
+	await listGone();
 	return labels;
 }
 
@@ -152,6 +157,7 @@ export async function professionMultiplePlay({ canvasElement }: StoryContext): P
 	await userEvent.click(await within(document.body).findByRole('option', { name: 'German' }));
 	await userEvent.click(await within(document.body).findByRole('option', { name: 'English' }));
 	await userEvent.keyboard('{Escape}');
+	await listGone();
 	await waitFor(() => expect(trigger(canvas, /languages/i)).toHaveTextContent('German'));
 	await expect(trigger(canvas, /languages/i)).toHaveTextContent('English');
 }
