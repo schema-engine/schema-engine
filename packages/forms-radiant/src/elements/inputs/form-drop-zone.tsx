@@ -1,9 +1,10 @@
 import './form-drop-zone.css';
-import { customElement, onUpdated, prop, RadiantElement, state, ref } from '@ecopages/radiant';
+import { customElement, onUpdated, prop, state, ref } from '@ecopages/radiant';
 import { announceControlConnect } from '@ecopages/radiant-ui/form';
 import { contextSelector } from '@ecopages/radiant/context';
 import { fieldAria, fieldContext, type FieldContextValue } from '@ecopages/radiant-ui/field';
 import { registerHostControl } from '../../lib/control-host.js';
+import { ServerPrintedHost } from '../../lib/server-printed-host.js';
 import type { JSX_PROPS, JsxRenderable } from '@ecopages/jsx';
 import { emitControlChange } from '../../lib/field-control.js';
 import { fillMessage } from '../../lib/fill-message.js';
@@ -90,7 +91,7 @@ function formatFileNames(files: File[], messages: FormMessages | undefined): str
 @customElement(DROP_ZONE_TAG, {
 	hostAttributes: { 'data-rui-control': '', 'data-rui-aria-target': '[data-ref="input"]' },
 })
-export class SeDropZone extends RadiantElement {
+export class SeDropZone extends ServerPrintedHost {
 	declare readonly [JSX_PROPS]?: Partial<
 		Pick<SeDropZone, 'name' | 'maxFiles' | 'maxSize' | 'minSize' | 'disabled' | 'accept'>
 	>;
@@ -100,6 +101,11 @@ export class SeDropZone extends RadiantElement {
 	@contextSelector({ context: fieldContext })
 	@state
 	protected field?: FieldContextValue = undefined;
+
+	protected override takeEarlierChange(): (() => void) | undefined {
+		const files = Array.from(this.querySelector<HTMLInputElement>('input[type="file"]')?.files ?? []);
+		return files.length > 0 ? () => this.applyFiles(files) : undefined;
+	}
 
 	protected override onConnected(): void {
 		super.onConnected();

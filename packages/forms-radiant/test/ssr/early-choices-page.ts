@@ -6,11 +6,11 @@
 import '@ecopages/radiant/client/install-hydrator';
 import { createRadiantFormEngine, FormController, schemaFormRegistrations } from '@/index';
 
-/** Assigns the engine to the form of the page, and returns a reader of its values, `undefined` until it has them. */
-export function assignEngine(): () => Readonly<Record<string, unknown>> | undefined {
+/** Assigns the engine to the form of the page, and returns a reader of its state, `undefined` until it has one. */
+export function assignEngine() {
 	for (const renderer of document.querySelectorAll('se-form-renderer')) {
 		renderer.engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
 	}
 	const form = new FormController(document.querySelector('rui-form')!);
-	return () => form.container?.getSnapshot().values;
+	return () => form.container?.getSnapshot();
 }

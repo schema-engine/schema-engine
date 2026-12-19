@@ -25,20 +25,27 @@ const elements = [
 	{ $type: 'radio', name: 'unpicked', options },
 	{ $type: 'combobox', name: 'combobox', options, defaultValue: 'a' },
 	{ $type: 'drop-zone', name: 'files' },
+	{
+		$type: 'checkbox-group',
+		name: 'odd',
+		options: [...options, { value: 1, label: 'One' }],
+		defaultValue: [1],
+	},
+	{ $type: 'radio', name: 'off', options, defaultValue: 'b', disabled: true },
 ];
 
-/** Read-only fields of the application's own, around Radiant UI controls that no host of the form wraps. */
-const ownFields = () => [
-	jsx(FormField, { readOnly: true, children: jsx(RuiRadioGroup, { name: 'own-radio', options, value: 'a' }) }),
-	jsx(FormField, { readOnly: true, children: jsx(RuiCheckboxGroup, { name: 'own-group', options, value: ['a'] }) }),
-	jsx(FormField, { readOnly: true, children: jsx(RuiCheckbox, { name: 'own-checkbox', checked: true }) }),
+/** Fields of the application's own, around Radiant UI controls that no host of the form wraps. */
+const ownFields = (readOnly: boolean) => [
+	jsx(FormField, { readOnly, children: jsx(RuiRadioGroup, { name: 'own-radio', options, value: 'a' }) }),
+	jsx(FormField, { readOnly, children: jsx(RuiCheckboxGroup, { name: 'own-group', options, value: ['a'] }) }),
+	jsx(FormField, { readOnly, children: jsx(RuiCheckbox, { name: 'own-checkbox', checked: true }) }),
 ];
 
-/** A form whose every control a browser lets a visitor change before the scripts load, each read-only. */
-export function renderReadOnlySsrHtml(): string {
+/** A form whose every control a browser lets a visitor change before the scripts load, editable or each read-only. */
+export function renderEarlyChoicesSsrHtml(readOnly: boolean): string {
 	const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
 	const config = engine.validateForm({
-		id: 'read-only-ssr',
+		id: 'early-choices-ssr',
 		steps: [
 			{
 				id: 'main',
@@ -47,7 +54,7 @@ export function renderReadOnlySsrHtml(): string {
 					...element,
 					id: element.name,
 					label: element.name,
-					readOnly: true,
+					readOnly,
 				})),
 			},
 		],
@@ -58,7 +65,7 @@ export function renderReadOnlySsrHtml(): string {
 				config,
 				engine,
 				defaultValues: { 'own-radio': 'a', 'own-group': ['a'], 'own-checkbox': true },
-				children: ownFields(),
+				children: ownFields(readOnly),
 			}),
 			{ mode: 'hydrate' },
 		),

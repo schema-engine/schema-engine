@@ -13,6 +13,7 @@ export function FormCombobox(config: ComboboxFieldProps) {
 			<Host
 				name={config.name}
 				disabled={config.disabled}
+				readOnly={Boolean(config.readOnly)}
 				options={config.options}
 				unsettled={!hasSettledOptions(config)}
 				multiple={Boolean(config.multiple)}

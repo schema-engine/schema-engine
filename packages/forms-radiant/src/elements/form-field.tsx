@@ -59,12 +59,6 @@ export class FormFieldElement extends RuiFieldElement {
 	private sawControl = false;
 
 	/**
-	 * Whether the field is a server's markup that has not connected yet, so its inputs hold what the server printed or
-	 * what a visitor made of it. Read at construction, as hydration takes the marker off.
-	 */
-	private unadopted = false;
-
-	/**
 	 * Whether the config authors the field required. `required` follows it and the constraints around the field,
 	 * so this keeps what the config said.
 	 */
@@ -93,7 +87,6 @@ export class FormFieldElement extends RuiFieldElement {
 
 	constructor() {
 		super();
-		this.unadopted = this.hasAttribute('data-radiant-ssr');
 		createEventListenerController(this, {
 			getTarget: () => this,
 			type: ['click', 'keydown', 'beforeinput', 'input', 'change'],
@@ -104,8 +97,7 @@ export class FormFieldElement extends RuiFieldElement {
 
 	/** A parent connects before its children, so what a server printed is put back before they read it. */
 	override connectedCallback(): void {
-		if (this.unadopted) this.restorePrintedChoices();
-		this.unadopted = false;
+		if (this.hasAttribute('data-radiant-ssr')) this.restorePrintedChoices();
 		super.connectedCallback();
 	}
 
@@ -156,10 +148,10 @@ export class FormFieldElement extends RuiFieldElement {
 	}
 
 	/**
-	 * Puts the checkboxes and radios of a server-rendered read-only field back to what the server printed.
+	 * Puts the checkboxes, radios and file inputs of a server-rendered read-only field back to what the server printed.
 	 *
 	 * @remarks
-	 * HTML has no `readonly` for a checkbox or a radio, so until the scripts load a press changes one, and Radiant UI
+	 * HTML has no `readonly` for a checkbox, a radio or a file input, so until the scripts load a press or a drop changes one, and Radiant UI
 	 * takes an input that differs from its printed state as the visitor's change. The markup cannot refuse the press
 	 * without a worse cost: a disabled input is left out of a native post, and `inert` hides the value from assistive
 	 * technology. So the field undoes the press, from `connectedCallback`, before it registers its control and, where
@@ -170,6 +162,7 @@ export class FormFieldElement extends RuiFieldElement {
 	 */
 	private restorePrintedChoices(): void {
 		if (!this.hasAttribute('data-se-read-only')) return;
+		for (const input of this.querySelectorAll<HTMLInputElement>('input[type="file"]')) input.value = '';
 		const inputs = [...this.querySelectorAll<HTMLInputElement>('input[type="checkbox"], input[type="radio"]')];
 		if (inputs.every((input) => input.checked === input.defaultChecked)) return;
 		const printed = inputs.filter((input) => input.defaultChecked).map((input) => input.value);

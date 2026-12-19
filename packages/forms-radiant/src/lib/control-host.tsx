@@ -1,8 +1,10 @@
-import { onUpdated, prop, RadiantElement } from '@ecopages/radiant';
+import { onUpdated, prop } from '@ecopages/radiant';
 import type { JsxRenderable } from '@ecopages/jsx';
 import { createEventListenerController } from '@ecopages/radiant-ui/controllers';
 import { announceControlConnect, registerFieldControl, type FieldControlAdapter } from '@ecopages/radiant-ui/form';
+import { choiceKeys } from './choice-value.js';
 import { emitControlChange, emitControlCommit } from './field-control.js';
+import { ServerPrintedHost } from './server-printed-host.js';
 
 type ControlValidity = ReturnType<NonNullable<FieldControlAdapter['validity']>>;
 
@@ -45,7 +47,7 @@ const sameControlValue = (a: unknown, b: unknown): boolean =>
  *
  * Register the tag with {@link registerHostControl}, in `wraps` mode.
  */
-export abstract class ControlHost<TValue, THeld = unknown> extends RadiantElement {
+export abstract class ControlHost<TValue, THeld = unknown> extends ServerPrintedHost {
 	@prop({ type: String }) name = '';
 	@prop({ type: Boolean, defaultValue: false }) disabled = false;
 
@@ -84,6 +86,23 @@ export abstract class ControlHost<TValue, THeld = unknown> extends RadiantElemen
 			type: ['input', 'change'],
 			listener: (event) => this.relayValueEvent(event),
 		});
+	}
+
+	/**
+	 * @remarks
+	 * The visitor changed a checkbox or a radio when it disagrees with the value the server printed. `defaultChecked`
+	 * cannot tell: a Radiant UI group that upgraded first rewrites it to the pick.
+	 */
+	protected override takeEarlierChange(): (() => void) | undefined {
+		const inputs = [...this.querySelectorAll<HTMLInputElement>('input[type="checkbox"], input[type="radio"]')];
+		if (inputs.length === 0) return undefined;
+		const keys = choiceKeys(this.toControl(this.value));
+		if (inputs.every((input) => input.checked === keys.includes(input.value))) return undefined;
+		const picked = inputs.filter((input) => input.checked).map((input) => input.value);
+		return () => {
+			this.value = this.fromControl(picked);
+			emitControlChange(this, { commit: true });
+		};
 	}
 
 	protected override onConnected(): void {

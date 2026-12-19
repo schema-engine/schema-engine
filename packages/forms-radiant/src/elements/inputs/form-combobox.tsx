@@ -34,7 +34,10 @@ const ARIA_TARGET = '[data-combobox-input]';
 })
 export class SeCombobox extends ChoiceHost<string[]> {
 	declare readonly [JSX_PROPS]?: Partial<
-		Pick<SeCombobox, 'name' | 'disabled' | 'value' | 'options' | 'unsettled' | 'multiple' | 'placeholder'>
+		Pick<
+			SeCombobox,
+			'name' | 'disabled' | 'readOnly' | 'value' | 'options' | 'unsettled' | 'multiple' | 'placeholder'
+		>
 	>;
 
 	/** The field's context, painted onto the `ARIA_TARGET` by `fieldAriaBindings` (see `ControlHost`). */
@@ -45,6 +48,8 @@ export class SeCombobox extends ChoiceHost<string[]> {
 
 	@prop({ type: Boolean, defaultValue: false }) multiple = false;
 	@prop({ type: String }) placeholder = '';
+	/** Printed on the text input, so it takes no typing before the scripts load; `se-field` refuses the picks. */
+	@prop({ type: Boolean, defaultValue: false, attribute: 'readonly' }) readOnly = false;
 
 	protected get controlTag(): string {
 		return 'rui-combobox';
@@ -89,6 +94,7 @@ export class SeCombobox extends ChoiceHost<string[]> {
 					<RuiComboboxInput
 						placeholder={this.placeholder}
 						disabled={this.disabled}
+						readonly={this.readOnly}
 						value={this.chosenText()}
 					/>
 					<RuiComboboxClear disabled={this.disabled} aria={{ label: this.messages?.clearSelection }} />

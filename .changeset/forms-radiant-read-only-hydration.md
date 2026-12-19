@@ -2,4 +2,4 @@
 '@schema-engine/forms-radiant': patch
 ---
 
-A read-only checkbox or switch pressed on server-rendered markup before the scripts load no longer changes the form's value.
+A server-rendered form keeps the checkbox group and radio picks and the dropped files made before the scripts load, and puts a read-only field back to what the server printed. A read-only combobox now prints `readonly` on its input.
