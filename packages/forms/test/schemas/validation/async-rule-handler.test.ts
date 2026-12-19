@@ -9,6 +9,8 @@ import {
 } from '@/schemas/validation/async/handler';
 import { REPORTED_TEXT, ValidationSuperseded, ValidationUnavailable } from '@/schemas/validation/errors';
 import { createValidationRegistry } from '@/schemas/validation/validation-registry';
+import { validateFieldValue } from '@/engine/value-validation';
+import { markNormalizedElementConfig } from '@/lib/normalized-form-config';
 import { createValidationContext } from '@/schemas/validation/utils';
 import type { ValidationRegistration } from '@/schemas/validation/types';
 
@@ -71,7 +73,14 @@ describe('createAsyncRuleHandler', () => {
 
 		await parse(check, {}, { fetch })('ada');
 
-		expect(check).toHaveBeenCalledWith('ada', { rule: { $type: 'username' }, fetch, signal: undefined });
+		expect(check).toHaveBeenCalledWith('ada', {
+			rule: { $type: 'username' },
+			fetch,
+			signal: undefined,
+			values: {},
+			resolve: expect.any(Function),
+			dependsOn: {},
+		});
 	});
 
 	test('can be a registration handler', async () => {
@@ -277,5 +286,149 @@ describe('createAsyncRuleHandler', () => {
 			expect(check).toHaveBeenCalledOnce();
 			expect(received?.aborted).toBe(false);
 		});
+	});
+});
+
+type PostcodeRule = { $type: 'postcode'; message?: string };
+
+const country = (code: string) => ({ country: code, postcode: '10115' });
+
+/** A `postcode` registration whose check reads the `country` field, which it declares through `dependsOn`. */
+const postcodeRegistry = (
+	check: (value: unknown, context: AsyncCheckContext<PostcodeRule>) => Promise<AsyncCheckAnswer> | AsyncCheckAnswer,
+	options: Parameters<typeof createAsyncRuleHandler>[1] = {},
+	dependsOn: readonly string[] = ['country'],
+) => {
+	const registration: ValidationRegistration<PostcodeRule> = {
+		$type: 'postcode',
+		schema: z.looseObject({ $type: z.literal('postcode') }),
+		metadata: { name: 'Postcode' },
+		category: 'cross-field',
+		handler: createAsyncRuleHandler<PostcodeRule>(check, options),
+		dependsOn: () => dependsOn,
+	};
+	return createValidationRegistry([registration], { fetch: freshFetch() });
+};
+
+const validatePostcode = (registry: ReturnType<typeof postcodeRegistry>, values: Record<string, unknown>) =>
+	validateFieldValue({
+		element: markNormalizedElementConfig({ $type: 'input', name: 'postcode', rules: [{ $type: 'postcode' }] }),
+		value: values.postcode,
+		values,
+		fieldPath: 'postcode',
+		registry,
+		debounceScope: createDebounceScope(),
+	});
+
+describe('a check that reads another field', () => {
+	test('reads the declared field, by its reference, from dependsOn, resolve and values', async () => {
+		const seen = vi.fn();
+		const registry = postcodeRegistry(async (_value, { dependsOn, resolve, values }) => {
+			seen({ dependsOn, resolved: resolve('country'), values });
+			return true;
+		});
+
+		await validatePostcode(registry, country('DE'));
+
+		expect(seen).toHaveBeenCalledWith({
+			dependsOn: { country: 'DE' },
+			resolved: 'DE',
+			values: country('DE'),
+		});
+	});
+
+	test('misses the cache when a declared field changes, and hits it when none does', async () => {
+		const check = vi.fn(async (value: unknown, { dependsOn }: AsyncCheckContext<PostcodeRule>) =>
+			dependsOn.country === 'DE' ? value === '10115' : value === '75001',
+		);
+		const registry = postcodeRegistry(check);
+
+		const german = await validatePostcode(registry, country('DE'));
+		await validatePostcode(registry, country('DE'));
+		const french = await validatePostcode(registry, country('FR'));
+		const back = await validatePostcode(registry, country('DE'));
+
+		expect(check).toHaveBeenCalledTimes(2);
+		expect(german.issues).toEqual([]);
+		expect(french.issues).toHaveLength(1);
+		expect(back.issues).toEqual([]);
+	});
+
+	test('does not key the cache by a field the registration does not declare', async () => {
+		const check = vi.fn(async () => true);
+		const registry = postcodeRegistry(check, {}, []);
+
+		await validatePostcode(registry, country('DE'));
+		await validatePostcode(registry, country('FR'));
+
+		expect(check).toHaveBeenCalledOnce();
+	});
+
+	test('resolves a declared sibling inside its own array row', async () => {
+		const seen = vi.fn();
+		const registry = postcodeRegistry(async (_value, { dependsOn, resolve }) => {
+			seen({ dependsOn, resolved: resolve('country') });
+			return true;
+		});
+
+		await validateFieldValue({
+			element: markNormalizedElementConfig({ $type: 'input', name: 'postcode', rules: [{ $type: 'postcode' }] }),
+			value: '75001',
+			values: { rows: [{ country: 'DE' }, { country: 'FR', postcode: '75001' }] },
+			fieldPath: 'rows.1.postcode',
+			registry,
+			debounceScope: createDebounceScope(),
+		});
+
+		expect(seen).toHaveBeenCalledWith({ dependsOn: { country: 'FR' }, resolved: 'FR' });
+	});
+});
+
+describe('the params of an answer', () => {
+	test('reach the issue after the params of the registration, with the text', async () => {
+		const registration: ValidationRegistration<PostcodeRule> = {
+			$type: 'postcode',
+			schema: z.looseObject({ $type: z.literal('postcode') }),
+			metadata: { name: 'Postcode' },
+			category: 'generic',
+			handler: createAsyncRuleHandler<PostcodeRule>(async () => ({
+				valid: false,
+				message: 'Unknown region',
+				params: { reason: 'unknownRegion', region: 'XX' },
+			})),
+			params: () => ({ region: 'rule', format: '#####' }),
+			message: (_rule, reported) => reported,
+		};
+		const registry = createValidationRegistry([registration], { fetch: freshFetch() });
+
+		const { issues } = await validatePostcode(registry, country('DE'));
+
+		expect(issues).toEqual([
+			{
+				type: 'postcode',
+				params: { region: 'XX', format: '#####', reason: 'unknownRegion' },
+				message: 'Unknown region',
+				severity: 'error',
+			},
+		]);
+	});
+
+	test('survive the cache: a repeated refusal reports them again', async () => {
+		const check = vi.fn(async () => ({ valid: false, params: { reason: 'badChecksum' } }));
+		const registry = postcodeRegistry(check);
+
+		await validatePostcode(registry, country('DE'));
+		const { issues } = await validatePostcode(registry, country('DE'));
+
+		expect(check).toHaveBeenCalledOnce();
+		expect(issues).toEqual([{ type: 'postcode', params: { reason: 'badChecksum' }, severity: 'error' }]);
+	});
+
+	test('are absent from an answer that gives none, as before', async () => {
+		const registry = postcodeRegistry(async () => ({ valid: false, message: 'No' }));
+
+		const { issues } = await validatePostcode(registry, country('DE'));
+
+		expect(issues).toEqual([{ type: 'postcode', severity: 'error' }]);
 	});
 });

@@ -21,7 +21,12 @@ import {
 import type { BaseValidationRule, CheckSignal, RequiredRule } from '../schemas/validation/types.js';
 import type { ValidationRegistry } from '../schemas/validation/validation-registry.js';
 import type { DebounceScope } from '../lib/debounce.js';
-import { REPORTED_TEXT, ValidationSuperseded, ValidationUnavailable } from '../schemas/validation/errors.js';
+import {
+	REPORTED_PARAMS,
+	REPORTED_TEXT,
+	ValidationSuperseded,
+	ValidationUnavailable,
+} from '../schemas/validation/errors.js';
 import * as z from 'zod/mini';
 
 /** The read-only element shape used to resolve participation and validate values. */
@@ -380,9 +385,13 @@ export async function validateFieldValue({
 					value,
 				);
 				if (result.success) return undefined;
-				const params = registry.getRuleParams(rule);
 				const first = result.error.issues[0];
-				const reported = first?.code === 'custom' ? first.params?.[REPORTED_TEXT] : undefined;
+				const given = first?.code === 'custom' ? first.params : undefined;
+				const reported = given?.[REPORTED_TEXT];
+				const ruleParams = registry.getRuleParams(rule);
+				const params = isPlainObject(given?.[REPORTED_PARAMS])
+					? { ...ruleParams, ...given[REPORTED_PARAMS] }
+					: ruleParams;
 				const message = registry.getRuleMessage(rule, typeof reported === 'string' ? reported : undefined);
 				return Object.freeze({
 					type: rule.$type,

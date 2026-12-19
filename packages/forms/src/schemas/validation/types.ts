@@ -445,6 +445,14 @@ export interface ValidationContext {
 	 * dotted name is absolute from the form root.
 	 */
 	readonly resolve: (fieldRef: string) => unknown;
+	/**
+	 * The references the rule's registration declares through its `dependsOn`, as authored.
+	 *
+	 * @remarks
+	 * Set by the registry for the rule being built; absent on a context made by hand. Resolve them with
+	 * {@link ValidationContext.resolve}.
+	 */
+	readonly dependsOn?: readonly string[];
 	/** Debounced work shared by parses that receive this scope. */
 	readonly debounceScope: DebounceScope;
 	/**
@@ -475,8 +483,8 @@ export interface ValidationContext {
  */
 export type CheckSignal = AbortSignal | (() => AbortSignal | undefined);
 
-/** What a caller of `createSchema` gives: a {@link ValidationContext} without `fetch`, which the registry supplies. */
-export type ValidationScope = Omit<ValidationContext, 'fetch'>;
+/** What a caller of `createSchema` gives: a {@link ValidationContext} without `fetch` and `dependsOn`, which the registry supplies. */
+export type ValidationScope = Omit<ValidationContext, 'fetch' | 'dependsOn'>;
 
 /**
  * Validation rule registration: the shared registration shape plus the handler that builds the rule's schema.

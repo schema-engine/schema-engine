@@ -194,7 +194,7 @@ For example, a rule with `url: '/api/check-username?lang=en'`, `dependencies: ['
 
 ## A custom async rule
 
-Use `createAsyncRuleHandler` when the check is not a request and a response the built-in rule can describe. It builds the registration's `handler` from a function that checks one value, and shares the built-in rule's debounce, handling of overtaken checks and answer cache. The function answers `true`, `false` or `{ valid, message }`. Answer "taken" only when the server says so. A request that fails is not an answer, so throw `ValidationUnavailable`, as the built-in rule does:
+Use `createAsyncRuleHandler` when the check is not a request and a response the built-in rule can describe. It builds the registration's `handler` from a function that checks one value, and shares the built-in rule's debounce, handling of overtaken checks and answer cache. The function answers `true`, `false` or `{ valid, message, params }`. Answer "taken" only when the server says so. A request that fails is not an answer, so throw `ValidationUnavailable`, as the built-in rule does:
 
 ```ts title="unique-username.ts"
 import * as z from 'zod/mini';
@@ -236,7 +236,7 @@ const uniqueUsername: ValidationRegistration<UniqueUsernameRule> = {
 export const engine = createFormEngine({ validations: [uniqueUsername] });
 ```
 
-The check's second argument holds the `rule`, the `fetch` and the `signal`. `fetch` is the engine's, so a CSRF policy and a test double apply to this request too, and it is already bound to `signal`: it ends the request when the check is overtaken, so the `signal` in the example is only there to show it. Pass `signal` on to anything else the check waits for. The signal aborts when a newer check of the same field replaces this one, when the form resets and when the runtime unmounts. With `debounce`, a replaced check of the same value shares the request, which ends only once every check waiting for it is overtaken. A scope built by hand, such as `createValidationContext()` in a test, has no `signal`. The signal is made only when a rule reads it (an `async` rule or a custom rule that uses `signal` or `fetch`), so a form with only built-in synchronous rules never needs `AbortSignal.any`. Where one is made, it needs Chrome 116, Firefox 124 or Safari 17.4, or Node 20.3 or later; derivations need it too.
+The check's second argument holds the `rule`, the `fetch` and the `signal`, and the form's `values`, `resolve` and `dependsOn` (see [A check that reads another field](#a-check-that-reads-another-field)). `fetch` is the engine's, so a CSRF policy and a test double apply to this request too, and it is already bound to `signal`: it ends the request when the check is overtaken, so the `signal` in the example is only there to show it. Pass `signal` on to anything else the check waits for. The signal aborts when a newer check of the same field replaces this one, when the form resets and when the runtime unmounts. With `debounce`, a replaced check of the same value shares the request, which ends only once every check waiting for it is overtaken. A scope built by hand, such as `createValidationContext()` in a test, has no `signal`. The signal is made only when a rule reads it (an `async` rule or a custom rule that uses `signal` or `fetch`), so a form with only built-in synchronous rules never needs `AbortSignal.any`. Where one is made, it needs Chrome 116, Firefox 124 or Safari 17.4, or Node 20.3 or later; derivations need it too.
 
 | Option          | Description                                                                                                                                                                                     |
 | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -245,7 +245,39 @@ The check's second argument holds the `rule`, the `fetch` and the `signal`. `fet
 | `disableCache`  | Turn the cache off                                                                                                                                                                              |
 | `onUnavailable` | What a check that throws `ValidationUnavailable` does: `'block'` (default) reports that the rule could not run, so a submit fails; `'pass'` lets the value through and does not cache that pass |
 
-Pass `onUnavailable: 'pass'` for a live check that only advises because the server checks the value again on submit. The cache key is the rule and the value, so the check must not depend on another field: a rule that does needs its own handler. An empty value passes without a call, as `required` is what rejects it.
+Pass `onUnavailable: 'pass'` for a live check that only advises because the server checks the value again on submit. The cache key is the rule, the value and the declared dependencies (below). An empty value passes without a call, as `required` is what rejects it.
+
+### A check that reads another field
+
+A postal code is valid for a country, so its check needs the country. Declare the field in the registration's `dependsOn`, as for any rule that reads another field. The registry then re-validates the field when it changes, and the check reads it:
+
+```ts title="postcode.ts"
+import * as z from 'zod/mini';
+import { createAsyncRuleHandler, ValidationUnavailable, type ValidationRegistration } from '@schema-engine/forms';
+
+type PostcodeRule = { $type: 'postcode'; message?: string };
+
+const postcode: ValidationRegistration<PostcodeRule> = {
+	$type: 'postcode',
+	schema: z.looseObject({ $type: z.literal('postcode') }),
+	metadata: { name: 'Postcode' },
+	category: 'cross-field',
+	dependsOn: () => ['country'],
+	message: (_rule, reported) => reported,
+	handler: createAsyncRuleHandler<PostcodeRule>(async (code, { fetch, dependsOn }) => {
+		const response = await fetch(`/api/postcode?country=${dependsOn.country}&code=${code}`);
+		if (!response.ok) throw new ValidationUnavailable();
+		const { valid, reason } = (await response.json()) as { valid: boolean; reason?: string };
+		return { valid, params: reason ? { reason } : undefined };
+	}),
+};
+```
+
+The check's context has three readers. `dependsOn` is the current value of each declared reference, by the reference as authored. `resolve(ref)` reads any field by the same rule as `context.resolve`, so a bare name is a sibling inside its own array row. `values` is the whole form, read-only. The cache key holds the rule, the value and the `dependsOn` values, so an answer for one country is never served for another. A field the check reads but the registration does not declare is not in the key: a stale answer would be served when only that field changes, so declare every field the check reads. A rule with no `dependsOn` is keyed by the rule and the value alone.
+
+### Report params
+
+`params` on a refusal reach the issue the form reports, after the registration's own `params` (a key of the answer replaces the rule's key of the same name), so a formatter keyed by the rule's `$type` can read a sub-case such as `reason` and choose a localized sentence. The `message` is the fallback text, and reaches the issue only through the registration's `message` hook, as above. Params are cached with the answer. Values must be serializable.
 
 A handler written without the helper reads the same `signal` and `fetch` from its context, and its `fetch` is bound to the signal too, so a request it makes ends with the check, with no code of its own.
 
