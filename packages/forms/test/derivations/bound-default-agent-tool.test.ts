@@ -32,6 +32,23 @@ function agentTool(runtime: ReturnType<typeof startBound>['runtime']) {
 	return { call, abort };
 }
 
+/** A required field whose rule asks a server, which answers only when the test says so: a call stays in its checks. */
+function heldCheck() {
+	const answers: Array<() => void> = [];
+	vi.spyOn(globalThis, 'fetch').mockImplementation(
+		() =>
+			new Promise<Response>((resolve) => {
+				answers.push(() => resolve(new Response(JSON.stringify({ valid: true }))));
+			}),
+	);
+	const checked = {
+		$type: 'input',
+		name: 'note',
+		rules: [{ $type: 'async', url: '/api/check', disableCache: true }],
+	};
+	return { checked, answers };
+}
+
 test('a cancelled agent call leaves a field that followed its derivation following it', async () => {
 	const form = startBound({ elements: [age, prefilled(), note], defaults: { age: 40 } });
 	const { call, abort } = agentTool(form.runtime);
@@ -173,6 +190,40 @@ test('a cancelled call gives a field that followed its derivation the default of
 	expect(form.dirty('years')).toBe(false);
 });
 
+test.each([
+	['is on its way', async () => {}],
+	[
+		'failed',
+		async (form: AsyncForm) => {
+			vi.spyOn(console, 'error').mockImplementation(() => {});
+			form.calls[2]!.reject(new Error('down'));
+			await flush();
+		},
+	],
+])('a cancelled call gives a field that followed the default it has while the next one %s', async (_, settle) => {
+	const { checked, answers } = heldCheck();
+	const form = startAsyncBound({ elements: [age, prefilled(), checked], defaults: { age: 40 } });
+	await flush();
+	form.calls[0]!.resolve(25);
+	await flush();
+	const { call, abort } = agentTool(form.runtime);
+
+	const pending = call({ years: 10, note: 'x' });
+	await flush();
+	form.set('age', 45);
+	await flush();
+	form.calls[1]!.resolve(20);
+	await flush();
+	form.set('age', 50);
+	await flush();
+	await settle(form);
+	abort.abort();
+	for (const answer of answers) answer();
+	await pending;
+
+	expect([form.value('years'), form.dirty('years')]).toEqual([20, false]);
+});
+
 const validated = (form: AsyncForm) => form.runtime.container.validate(['years']).then(({ outcome }) => outcome);
 
 test.each([
@@ -242,18 +293,7 @@ test('a cancelled call goes back to the step the user had', async () => {
 });
 
 test('a call cancelled while a rule runs does not then wait for a default asked meanwhile', async () => {
-	const answers: Array<() => void> = [];
-	vi.spyOn(globalThis, 'fetch').mockImplementation(
-		() =>
-			new Promise<Response>((resolve) => {
-				answers.push(() => resolve(new Response(JSON.stringify({ valid: true }))));
-			}),
-	);
-	const checked = {
-		$type: 'input',
-		name: 'note',
-		rules: [{ $type: 'async', url: '/api/check', disableCache: true }],
-	};
+	const { checked, answers } = heldCheck();
 	const form = startAsyncBound({ elements: [age, prefilled(), checked], defaults: { age: 40 } });
 	await flush();
 	form.calls[0]!.resolve(25);
