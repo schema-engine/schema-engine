@@ -14,6 +14,15 @@ test.each([
 	expect(markup).toMatch(new RegExp(`${value}[^>]*>\\s*<div class="rui-tag-group" data-tag-group`));
 });
 
+test.each(['se-select', 'se-combobox'])(
+	'a server-rendered multiple %s prints a chip for each chosen option',
+	(host) => {
+		const chips = [...hostMarkup(host).matchAll(/data-tag\b[^>]*data-value="([^"]*)"/g)].map((chip) => chip[1]);
+
+		expect(chips).toEqual(['news', 'support']);
+	},
+);
+
 test('no host of a multiple select or combobox is a rui-tag-group', () => {
 	expect(html).not.toContain('<rui-tag-group');
 });

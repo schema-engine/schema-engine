@@ -1,6 +1,6 @@
 import { prop } from '@ecopages/radiant';
 import { findChoiceOption, pickChoiceValues } from '@schema-engine/forms';
-import { choiceKeys, type ChoiceOption } from './choice-value.js';
+import { choiceControlOptions, choiceKeys, type ChoiceOption } from './choice-value.js';
 import { ControlHost } from './control-host.js';
 
 /** The value a choice element declares: an option's own value, or a list of them with `multiple`. */
@@ -34,6 +34,19 @@ export abstract class ChoiceHost<THeld extends string | string[]> extends Contro
 	@prop({ type: Object, transform: choiceValueTransform }) value: ChoiceValue = '';
 	/** Whether the options may not be the list the form checks a pick against, so a pick leaves the other choices alone. */
 	@prop({ type: Boolean, defaultValue: false }) unsettled = false;
+
+	/**
+	 * The chips of the chosen options, as a multiple select or combobox passes them to `RuiEmbeddedTagGroup`.
+	 *
+	 * @remarks
+	 * A server render prints them, so the choices show before the scripts load, and the control hides them once it
+	 * paints its own. They are also what keeps the painted chips, and the focus on them, through a re-render: without
+	 * them Radiant UI 0.8.11's wrapper renders an empty child slot, whose update removes what the control appended.
+	 */
+	protected chosenChips() {
+		const keys = choiceKeys(this.value);
+		return choiceControlOptions(this.options).filter((option) => keys.includes(option.value));
+	}
 
 	/**
 	 * The value of each option the control holds the key of: a list when `many`, else the first, or `''` when nothing is chosen.

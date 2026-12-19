@@ -3,6 +3,7 @@ import { contextSelector } from '@ecopages/radiant/context';
 import { fieldAriaBindings, fieldContext, type FieldContextValue } from '@ecopages/radiant-ui/field';
 import type { JSX_PROPS, JsxRenderable } from '@ecopages/jsx';
 import {
+	RuiEmbeddedTagGroup,
 	RuiListbox,
 	RuiSelect,
 	RuiSelectClear,
@@ -13,7 +14,6 @@ import {
 	RuiSelectValue,
 } from '@ecopages/radiant-ui/select';
 import { ChoiceHost, type ChoiceValue } from '../../lib/choice-host.js';
-import { ChipContainer } from './chip-container.js';
 import { hasSettledOptions } from '@schema-engine/forms';
 import { choiceControlOptions, choiceKeys, serializeChoiceValue } from '../../lib/choice-value.js';
 import { registerHostControl } from '../../lib/control-host.js';
@@ -68,7 +68,9 @@ export class SeSelect extends ChoiceHost<string[]> {
 			>
 				<RuiSelectControl>
 					<RuiSelectTrigger disabled={this.disabled}>
-						<RuiSelectValue>{this.multiple ? <ChipContainer /> : null}</RuiSelectValue>
+						<RuiSelectValue>
+							{this.multiple ? <RuiEmbeddedTagGroup tags={this.chosenChips()} /> : null}
+						</RuiSelectValue>
 					</RuiSelectTrigger>
 					<RuiSelectClear disabled={this.disabled} />
 					<RuiSelectToggle disabled={this.disabled} />

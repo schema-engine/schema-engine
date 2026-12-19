@@ -10,7 +10,7 @@ const options = [
 ];
 const required = [{ $type: 'required', message: 'Choose one' }];
 
-test('a required checkbox group puts no aria-required on its group, whose role takes none, and says it in its name', async () => {
+test('a required checkbox group puts no aria-required on its group, whose role takes none, and is described as required', async () => {
 	const { host } = await mountField({
 		$type: 'checkbox-group',
 		id: 'contact',
@@ -21,9 +21,32 @@ test('a required checkbox group puts no aria-required on its group, whose role t
 	});
 
 	const group = page.getByRole('group', { name: 'Contact *' });
-	await expect.element(group).toBeInTheDocument();
+	await expect.element(group).toHaveAccessibleDescription('Required');
 	expect(group.element().hasAttribute('aria-required')).toBe(false);
 	expect(host.querySelectorAll('[aria-required]')).toHaveLength(0);
+});
+
+test('a required checkbox group with a description and an error is described by all three', async () => {
+	const { field } = await mountField({
+		$type: 'checkbox-group',
+		id: 'contact',
+		name: 'contact',
+		label: 'Contact',
+		description: 'How to reach you',
+		options,
+		rules: required,
+	});
+	const group = page.getByRole('group', { name: 'Contact *' });
+
+	await containerOf(field).validate();
+
+	await expect.element(group).toHaveAccessibleDescription('How to reach you Choose one Required');
+});
+
+test('a checkbox group that is not required is not described as required', async () => {
+	await mountField({ $type: 'checkbox-group', id: 'contact', name: 'contact', label: 'Contact', options });
+
+	await expect.element(page.getByRole('group', { name: 'Contact' })).not.toHaveAccessibleDescription();
 });
 
 test('a required radio group announces aria-required on its radiogroup', async () => {

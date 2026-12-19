@@ -21,7 +21,7 @@ test.each(['se-select', 'se-combobox'])(
 		await expect.poll(() => new FormController(app.querySelector('rui-form')!).container).toBeTruthy();
 
 		const chips = () =>
-			[...app.querySelectorAll(`${host} [data-tag-group] [data-tag]`)].map((chip) =>
+			[...app.querySelectorAll(`${host} [data-tag-group] [data-rui-managed-list] [data-tag]`)].map((chip) =>
 				chip.getAttribute('data-value'),
 			);
 		await expect.poll(chips).toEqual(['news', 'support']);

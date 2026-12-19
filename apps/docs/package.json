@@ -30,7 +30,7 @@
 		"@ecopages/lightningcss-processor": "^0.13.1",
 		"@ecopages/mdx": "^0.13.1",
 		"@ecopages/radiant": "^0.15.3",
-		"@ecopages/radiant-ui": "0.8.10",
+		"@ecopages/radiant-ui": "0.8.11",
 		"@ecopages/react": "^0.13.1",
 		"@ecopages/scripts-injector": "^0.1.5",
 		"@ecopages/signals": "^0.15.3",

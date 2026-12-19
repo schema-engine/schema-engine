@@ -135,13 +135,19 @@ test('a drop zone stores its files and a reset clears them and the file input', 
 	expect(containerOf(field).getValue('upload') ?? []).toEqual([]);
 });
 
-test('a field observes only the name attribute of its control and leaves every custom control host free of ARIA', async () => {
-	const observed: Array<{ target: Node; options?: MutationObserverInit }> = [];
+test('a field keeps observing only the name attribute of its control and leaves every custom control host free of ARIA', async () => {
+	const observed: Array<{ observer: MutationObserver; target: Node; options?: MutationObserverInit }> = [];
+	const disconnected = new Set<MutationObserver>();
 	const NativeObserver = window.MutationObserver;
 	window.MutationObserver = class extends NativeObserver {
 		override observe(target: Node, options?: MutationObserverInit) {
-			observed.push({ target, options });
+			observed.push({ observer: this, target, options });
+			disconnected.delete(this);
 			super.observe(target, options);
+		}
+		override disconnect() {
+			disconnected.add(this);
+			super.disconnect();
 		}
 	};
 	try {
@@ -150,7 +156,10 @@ test('a field observes only the name attribute of its control and leaves every c
 		await expect.poll(() => group()?.getAttribute('aria-labelledby')).toBeTruthy();
 		await userEvent.type(host.querySelector<HTMLInputElement>('se-input-otp input')!, '1');
 
-		const inField = observed.filter(({ target }) => target instanceof Element && target.closest('se-field'));
+		const inField = observed.filter(
+			({ observer, target }) =>
+				!disconnected.has(observer) && target instanceof Element && target.closest('se-field'),
+		);
 		expect(inField.length).toBeGreaterThan(0);
 		for (const { target, options } of inField) {
 			expect(target).toBe(host.querySelector('se-input-otp'));
