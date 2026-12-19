@@ -1,5 +1,17 @@
 # @schema-engine/layout
 
+## 0.10.0
+
+### Minor Changes
+
+- `gridElement` takes `placementOnly` for an `item`, which leaves out the block margins of its `grid`: for a box around an element whose own host takes the same `grid`. ([#729](https://github.com/schema-engine/schema-engine/pull/729))
+
+### Patch Changes
+
+- The registry README, the registry and layout agent skills and the `resolve` option documented in the registry's types no longer read zod's `core` or `locales` namespace as a value: they import `$ZodType` from `zod/v4/core`, so an app that copies them does not bundle every zod locale. ([#695](https://github.com/schema-engine/schema-engine/pull/695))
+- Updated dependencies [[`a4fa07f`](https://github.com/schema-engine/schema-engine/commit/a4fa07fbe64155a33d526d0e6038c16e2c9ad29e), [`b6cd20d`](https://github.com/schema-engine/schema-engine/commit/b6cd20d6359d84d0d03a8b92a7d2247fa93da201), [`76160ac`](https://github.com/schema-engine/schema-engine/commit/76160ac80e7282bd373e21225f9e44cb420d9211)]:
+    - @schema-engine/registry@0.10.0
+
 ## 0.9.1
 
 ### Patch Changes

@@ -1,5 +1,14 @@
 # @schema-engine/actions
 
+## 0.10.0
+
+### Patch Changes
+
+- `debounceDelay(debounce, firstAt, now)` is exported: how long a debounced run waits for quiet, capped by `maxWait` from the first change of a burst. ([#713](https://github.com/schema-engine/schema-engine/pull/713))
+- An app that does not import `debounceSchema` no longer bundles it. The package is now published unminified, which your bundler minifies with the rest. ([#709](https://github.com/schema-engine/schema-engine/pull/709))
+- Updated dependencies [[`a4fa07f`](https://github.com/schema-engine/schema-engine/commit/a4fa07fbe64155a33d526d0e6038c16e2c9ad29e), [`b6cd20d`](https://github.com/schema-engine/schema-engine/commit/b6cd20d6359d84d0d03a8b92a7d2247fa93da201), [`76160ac`](https://github.com/schema-engine/schema-engine/commit/76160ac80e7282bd373e21225f9e44cb420d9211)]:
+    - @schema-engine/registry@0.10.0
+
 ## 0.9.1
 
 ### Patch Changes
