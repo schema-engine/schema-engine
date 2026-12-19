@@ -15,6 +15,8 @@ import {
 	TagGroup as TagGroupPrimitive,
 	TagList as TagListPrimitive,
 	composeRenderProps,
+	InputContext,
+	useSlottedContext,
 	type ButtonProps,
 	type ComboBoxValueProps,
 	type GroupProps,
@@ -33,14 +35,28 @@ function ComboboxValue({ ...props }: ComboBoxValueProps<object>) {
 	return <ComboBoxValuePrimitive {...props} />;
 }
 
+/** Whether the combobox around the caller is disabled or read-only, as it tells its input. */
+function useComboboxLock() {
+	const input = useSlottedContext(InputContext);
+	return { disabled: Boolean(input?.disabled), readOnly: Boolean(input?.readOnly) };
+}
+
 /** A React Aria `Button`, which the combobox around it wires to its list and names. */
 function ComboboxTrigger({
 	className,
 	children,
+	disabled,
+	isDisabled,
 	...props
-}: Omit<ButtonProps, 'className' | 'children'> & { className?: string; children?: React.ReactNode }) {
+}: Omit<ButtonProps, 'className' | 'children'> & {
+	className?: string;
+	children?: React.ReactNode;
+	/** The same as `isDisabled`, as a `button` spells it. */
+	disabled?: boolean;
+}) {
 	return (
 		<ButtonPrimitive
+			isDisabled={disabled || isDisabled || undefined}
 			className={cn('text-muted-foreground inline-flex size-7 items-center justify-center rounded', className)}
 			{...props}
 		>
@@ -52,6 +68,7 @@ function ComboboxTrigger({
 
 function ComboboxClear({ className, ...props }: React.ComponentProps<'button'>) {
 	const state = React.useContext(ComboBoxStateContext);
+	const { disabled, readOnly } = useComboboxLock();
 	if (state?.inputValue === '') {
 		return null;
 	}
@@ -59,9 +76,11 @@ function ComboboxClear({ className, ...props }: React.ComponentProps<'button'>) 
 	return (
 		<button
 			type="button"
-			aria-label="Clear"
 			className={cn('text-muted-foreground inline-flex size-7 items-center justify-center', className)}
-			onClick={() => state?.setValue(null)}
+			disabled={disabled}
+			onClick={() => {
+				if (!readOnly) state?.setValue(null);
+			}}
 			{...props}
 		>
 			<X className="size-4" />
@@ -172,15 +191,21 @@ function ComboboxChipList<T extends object>({
 	className,
 	...props
 }: Omit<TagListProps<T>, 'className'> & { className?: string }) {
+	const { disabled, readOnly } = useComboboxLock();
+
 	return (
 		<ComboBoxValuePrimitive className="contents">
 			{({ selectedItems, state }) => (
 				<TagGroupPrimitive
-					onRemove={(keys) => {
-						if (Array.isArray(state.value)) {
-							state.setValue(state.value.filter((key) => !keys.has(key)));
-						}
-					}}
+					onRemove={
+						disabled || readOnly
+							? undefined
+							: (keys) => {
+									if (Array.isArray(state.value)) {
+										state.setValue(state.value.filter((key) => !keys.has(key)));
+									}
+								}
+					}
 				>
 					<TagListPrimitive
 						className={cn('flex flex-wrap gap-1', className)}
@@ -202,6 +227,8 @@ function ComboboxChip({
 	showRemove?: boolean;
 	children?: React.ReactNode;
 }) {
+	const { disabled } = useComboboxLock();
+
 	return (
 		<TagPrimitive
 			className={cn('bg-muted inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs', className)}
@@ -209,7 +236,11 @@ function ComboboxChip({
 		>
 			{children}
 			{showRemove ? (
-				<ButtonPrimitive slot="remove" className="text-muted-foreground hover:text-foreground">
+				<ButtonPrimitive
+					slot="remove"
+					isDisabled={disabled || undefined}
+					className="text-muted-foreground hover:text-foreground"
+				>
 					<X className="size-3" />
 				</ButtonPrimitive>
 			) : null}
@@ -219,6 +250,7 @@ function ComboboxChip({
 
 function ComboboxChipsInput({ className, ...props }: InputProps) {
 	const state = React.useContext(ComboBoxStateContext);
+	const { readOnly } = useComboboxLock();
 	return (
 		<InputPrimitive
 			className={cn(
@@ -228,6 +260,7 @@ function ComboboxChipsInput({ className, ...props }: InputProps) {
 			onKeyDown={(event) => {
 				if (
 					event.key === 'Backspace' &&
+					!readOnly &&
 					event.currentTarget.value === '' &&
 					Array.isArray(state?.value) &&
 					state.value.length > 0

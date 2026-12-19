@@ -1,0 +1,94 @@
+import { render, screen, within } from '@testing-library/react';
+import { userEvent } from 'vitest/browser';
+import { describe, expect, test, vi } from 'vitest';
+import {
+	Combobox,
+	ComboboxChip,
+	ComboboxChipList,
+	ComboboxChips,
+	ComboboxChipsInput,
+	ComboboxContent,
+	ComboboxItem,
+	ComboboxList,
+	ComboboxTrigger,
+} from '../../../../registry/aria/primitives/combobox';
+
+const items = [
+	{ id: '1', label: 'One star' },
+	{ id: '2', label: 'Two stars' },
+];
+
+type Item = (typeof items)[number];
+
+function renderCombobox(state: { isDisabled?: boolean; isReadOnly?: boolean }, onChange = vi.fn()) {
+	render(
+		<Combobox {...state} aria-label="Stars" selectionMode="multiple" value={['2']} onChange={onChange}>
+			<ComboboxChips>
+				<ComboboxChipList<Item>>
+					{(item) => <ComboboxChip id={item.id}>{item.label}</ComboboxChip>}
+				</ComboboxChipList>
+				<ComboboxChipsInput />
+			</ComboboxChips>
+			<ComboboxContent>
+				<ComboboxList items={items}>
+					{(item: Item) => <ComboboxItem id={item.id}>{item.label}</ComboboxItem>}
+				</ComboboxList>
+			</ComboboxContent>
+		</Combobox>,
+	);
+	return onChange;
+}
+
+const chip = () => screen.getByRole('row', { name: /Two stars/ });
+const remove = () => within(chip()).getByRole('button');
+
+describe('the React Aria combobox that takes no change', () => {
+	test('disabled, its chip removes nothing and says so', () => {
+		const onChange = renderCombobox({ isDisabled: true });
+
+		expect(remove()).toBeDisabled();
+		remove().click();
+
+		expect(onChange).not.toHaveBeenCalled();
+		expect(chip()).toBeInTheDocument();
+	});
+
+	test('read-only, its chip removes nothing', async () => {
+		const onChange = renderCombobox({ isReadOnly: true });
+
+		await userEvent.click(remove(), { force: true });
+
+		expect(onChange).not.toHaveBeenCalled();
+		expect(chip()).toBeInTheDocument();
+	});
+
+	test('read-only, Delete on a chip and Backspace in the input remove nothing', async () => {
+		const onChange = renderCombobox({ isReadOnly: true });
+
+		chip().focus();
+		await userEvent.keyboard('{Delete}');
+		screen.getByRole('combobox').focus();
+		await userEvent.keyboard('{Backspace}');
+
+		expect(onChange).not.toHaveBeenCalled();
+		expect(chip()).toBeInTheDocument();
+	});
+});
+
+describe("the React Aria combobox's open button", () => {
+	test('takes the disabled prop of a button, and stays disabled in a disabled combobox', () => {
+		render(
+			<>
+				<Combobox aria-label="Open one">
+					<ComboboxTrigger disabled />
+				</Combobox>
+				<Combobox aria-label="Open two" isDisabled>
+					<ComboboxTrigger disabled={false} />
+				</Combobox>
+			</>,
+		);
+
+		for (const button of screen.getAllByRole('button', { hidden: true })) expect(button).toBeDisabled();
+		expect(screen.getAllByRole('button', { hidden: true })).toHaveLength(2);
+	});
+});

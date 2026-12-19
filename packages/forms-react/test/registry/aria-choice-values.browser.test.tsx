@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { userEvent } from 'vitest/browser';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { ReactNode } from 'react';
@@ -258,20 +258,33 @@ describe('the React Aria combobox', () => {
 	});
 
 	test('removes a chosen option from its chip', async () => {
+		const onSubmit = vi.fn();
 		render(
 			<FormRenderer
 				engine={engine}
 				config={engine.validateForm({
 					id: 'chips',
-					steps: [{ id: 'main', title: 'Main', elements: [{ ...combobox, multiple: true }] }],
+					steps: [
+						{
+							id: 'main',
+							title: 'Main',
+							elements: [
+								{ ...combobox, multiple: true },
+								{ $type: 'submit', id: 'send', name: 'send', label: 'Send' },
+							],
+						},
+					],
 				})}
-				defaultValues={{ extras: [2] }}
+				defaultValues={{ extras: [1, 2] }}
+				onSubmit={onSubmit}
 			/>,
 		);
 
-		await userEvent.click(screen.getByRole('button', { name: /Remove/ }));
+		await userEvent.click(within(screen.getByRole('row', { name: /Two stars/ })).getByRole('button'));
+		await userEvent.click(screen.getByRole('button', { name: 'Send' }));
 
-		await expect.poll(() => screen.queryByRole('row', { name: /Two stars/ })).toBeNull();
+		await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
+		expect(onSubmit.mock.calls[0]?.[0]).toEqual({ extras: [1] });
 	});
 });
 
