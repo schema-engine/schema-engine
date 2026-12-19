@@ -41,7 +41,7 @@ export interface FieldGroupProps {
 	 */
 	labelFor?: boolean;
 	/**
-	 * The default the field seeds, when it is not `config.defaultValue` as it is (a serialized choice value, the drop zone's `[]`).
+	 * The default the field seeds, when it is not `config.defaultValue` as it is (the drop zone's `[]`).
 	 *
 	 * @remarks
 	 * It overrides `config.defaultValue` by key presence, not by value: passing `defaultValue: undefined` means the

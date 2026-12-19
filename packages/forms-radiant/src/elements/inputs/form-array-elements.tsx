@@ -382,8 +382,8 @@ export class SeFormArray extends RadiantElement {
 	 * A row whose id, index, config and engine are unchanged keeps its object, so `MapItems` skips it. The first
 	 * hydrated render places the server rows through `this.slotted` and has no list mounted, so the first
 	 * change of the ids after it renders the host once to mount the list in their place. An engine arriving
-	 * alone leaves the server rows in place; a config change re-runs `render`, which reads `config`, so the
-	 * list is mounted with the new config.
+	 * alone leaves the server rows in place, and with no engine they stay too, as no list could render in their
+	 * place; a config change re-runs `render`, which reads `config`, so the list is mounted with the new config.
 	 */
 	private setRows(ids: readonly string[]): void {
 		const { config } = this;
@@ -399,7 +399,7 @@ export class SeFormArray extends RadiantElement {
 		if (next.length === current.length && next.every((row, index) => row === current[index])) return;
 		this.rows.set(next);
 		const sameShape = next.length === current.length && next.every((row, index) => row.id === current[index]?.id);
-		if (this.viewHoldsServerRows && !sameShape) {
+		if (engine && this.viewHoldsServerRows && !sameShape) {
 			this.viewHoldsServerRows = false;
 			this.requestUpdate();
 		}

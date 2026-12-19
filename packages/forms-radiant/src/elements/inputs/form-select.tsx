@@ -15,7 +15,7 @@ import {
 } from '@ecopages/radiant-ui/select';
 import { ChoiceHost, type ChoiceValue } from '../../lib/choice-host.js';
 import { hasSettledOptions } from '@schema-engine/forms';
-import { choiceControlOptions, choiceKeys, serializeChoiceValue } from '../../lib/choice-value.js';
+import { choiceControlOptions, choiceKeys } from '../../lib/choice-value.js';
 import { registerHostControl } from '../../lib/control-host.js';
 import { FieldGroup } from '../field-group.js';
 import type { SelectFieldProps } from './form-select.types.js';
@@ -89,7 +89,7 @@ registerHostControl('se-select', { mode: 'wraps' });
 
 export function FormSelect(config: SelectFieldProps) {
 	return (
-		<FieldGroup config={config} labelFor={false} defaultValue={serializeChoiceValue(config.defaultValue)}>
+		<FieldGroup config={config} labelFor={false}>
 			<SeSelect
 				name={config.name}
 				disabled={config.disabled}

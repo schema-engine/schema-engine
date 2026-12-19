@@ -1,5 +1,4 @@
 import { hasSettledOptions } from '@schema-engine/forms';
-import { serializeChoiceValue } from '../../lib/choice-value.js';
 import { FieldGroup } from '../field-group.js';
 import type { ComboboxFieldProps } from './form-combobox.types.js';
 
@@ -10,7 +9,7 @@ const Host = COMBOBOX_TAG;
 
 export function FormCombobox(config: ComboboxFieldProps) {
 	return (
-		<FieldGroup config={config} defaultValue={serializeChoiceValue(config.defaultValue)}>
+		<FieldGroup config={config}>
 			<Host
 				name={config.name}
 				disabled={config.disabled}

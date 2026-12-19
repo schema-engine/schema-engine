@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { renderChoiceDescriptionSsrHtml } from './render-choice-ssr-html';
 import { renderMultipleChoiceSsrHtml } from './render-multiple-choice-ssr-html';
 
 const html = renderMultipleChoiceSsrHtml();
@@ -38,4 +39,13 @@ test.each(['se-select', 'se-combobox'])(
 
 test('no host of a multiple select or combobox is a rui-tag-group', () => {
 	expect(html).not.toContain('<rui-tag-group');
+});
+
+test.each([
+	['select and combobox', () => html, '["support","news"]', 2],
+	['checkbox group', () => renderChoiceDescriptionSsrHtml(), '["email"]', 1],
+])('a multiple %s field seeds the list its value is, not the list joined into one text', (_, markup, list, count) => {
+	const seeded = `data-default-value="${list.replaceAll('"', '&quot;')}"`;
+
+	expect(markup().split(seeded)).toHaveLength(count + 1);
 });
