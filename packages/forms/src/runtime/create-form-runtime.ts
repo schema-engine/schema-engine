@@ -30,7 +30,8 @@ import type { FormDerivationInput } from '../derivations/reference.js';
 import { supportOf } from '../derivations/support.js';
 import { isOnePage } from '../lib/form-view.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
-import { containerInternals, createFormStateContainer } from '../state-container/create-form-state-container.js';
+import { createRuntimeContainer } from '../state-container/create-form-state-container.js';
+import { ownedFields } from '../state-container/ownership.js';
 import { changedPaths } from '../state-container/value-tree.js';
 import {
 	FORM_ROOT,
@@ -237,6 +238,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		config: options.previous.config,
 		snapshot: options.previous.container.getSnapshot(),
 		runtime: options.previous.getSnapshot(),
+		owned: ownedFields(options.previous.container),
 	};
 	const derivationRegistry = engine.derivations;
 	const derivationSupport = config.derivations?.length ? supportOf(derivationRegistry) : undefined;
@@ -257,7 +259,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 					onChange: () => publish(),
 					unverified: getUnverifiedDerivations(config),
 					configs: getDerivationConfigs(config),
-					validate: (paths) => containerInternals(container).recheck(paths),
+					validate: (paths) => internals.recheck(paths),
 				})
 			: undefined;
 	/**
@@ -268,7 +270,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	 * another function could show a list the checks do not judge by.
 	 */
 	const getDerived = derivedResults?.get ?? (() => undefined);
-	const container = createFormStateContainer({
+	const { container, internals } = createRuntimeContainer({
 		config,
 		registry: engine.validations,
 		defaults,
@@ -279,10 +281,11 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		bound: derivedResults?.valueSchema,
 	});
 	let configOnly: Readonly<Record<string, unknown>> | undefined;
-	derivedResults?.bindDefaults(containerInternals(container), {
+	derivedResults?.bindDefaults(internals, {
 		given: options.defaults,
 		start: defaults,
 		previous: replaced?.snapshot.values,
+		owned: replaced?.owned,
 		fallback: (path) => getValueAtPath((configOnly ??= checkStartValues(engine, config).values), path),
 	});
 	async function reportResults(

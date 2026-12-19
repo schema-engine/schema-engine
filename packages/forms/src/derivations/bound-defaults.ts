@@ -2,21 +2,23 @@ import { safeParseStandardSchema } from '@schema-engine/registry';
 import { foldFieldParticipation } from '../engine/value-validation.js';
 import { isUnset } from '../engine/submission-schema.js';
 import { BOUND_DEFAULT, boundDefaultOf } from '../lib/bound-default.js';
+import { resolveFieldRef } from '../lib/field-ref.js';
 import { walkNamedElements } from '../lib/field-scope.js';
 import { logger } from '../lib/logger.js';
 import { boundValueSchema, elementValueSchema } from '../lib/normalized-form-config.js';
 import { getValueAtPath } from '../lib/path-values.js';
 import type { ElementRegistry } from '../registries/index.js';
 import type { ContainerInternals } from '../state-container/create-form-state-container.js';
+import { dirtyTree } from '../state-container/dirty.js';
 import { nodeAt } from '../state-container/state-tree.js';
-import { isWithin, reconcile, setIn, toInternal } from '../state-container/value-tree.js';
+import { isWithin, reconcile, setIn, toInternal, type NullMap } from '../state-container/value-tree.js';
 import { bindProps, destination, type BoundRender, type Destination, type PropCheck } from './bound-props.js';
-import type { BoundReaderSteps } from './bound-readers.js';
+import { boundIds, type BoundReaderSteps } from './bound-readers.js';
 import { boundValueProps } from './bound-values.js';
 import { pathText } from './evaluate.js';
 import type { DerivedStoreSource } from './derived-store.js';
 import { isDerivedReference, type DerivedReference, type FormDerivationInput } from './reference.js';
-import { sameContent } from './same-content.js';
+import { sameContent } from '../lib/same-content.js';
 import type { DerivedResult } from './types.js';
 
 type Registration = Parameters<typeof bindProps>[0];
@@ -129,8 +131,16 @@ export interface BoundDefaultsStart {
 	readonly start: Readonly<Record<string, unknown>>;
 	/** The values of the runtime this one replaces. */
 	readonly previous?: Readonly<Record<string, unknown>>;
+	/** The paths the user had taken over in the runtime this one replaces. */
+	readonly owned?: ReadonlySet<string>;
 	/** The default of a path once its derivation has none to give: what the config alone gives it. */
 	readonly fallback: (path: string) => unknown;
+}
+
+/** The default a field was given for the results of its derivation and of the options that judge it. */
+interface Judged {
+	readonly results: readonly (DerivedResult | undefined)[];
+	readonly found: { readonly value: unknown };
 }
 
 /** What {@link createBoundDefaults} reads of the store. */
@@ -148,8 +158,15 @@ export interface BoundDefaultsSource {
 
 /** The bound defaults of one form over its container. */
 export interface BoundDefaults {
-	/** Moves each default, and the value of a field the user has not changed, to what its derivation answers now. */
+	/** Moves each default, and the value of a field the user has not taken over, to what its derivation answers now. */
 	readonly follow: () => void;
+	/**
+	 * Takes note of a write from outside the form, before it is committed: a field whose value it changes is the user's,
+	 * unless it writes the current default.
+	 */
+	readonly written: (previousValues: NullMap, values: NullMap) => void;
+	/** The paths of the fields the user has taken over. */
+	readonly owned: Set<string>;
 	/**
 	 * The derivations a check of `names` (every field when omitted) has to wait for: those that write a field it checks, and
 	 * those that write a field one of them reads.
@@ -164,9 +181,15 @@ export interface BoundDefaults {
  *
  * @remarks
  * A field is followed by the state it is in, not by the changes of a result: whatever its derivation answers is its
- * default, and its value while it is not dirty. A result that is `pending`, failed or waits for a mount leaves the field
- * as it is; one with no answer, or one the field refuses, gives it the default the config alone gives it. A hidden field
- * is left as it is and reads no derivation.
+ * default, and its value while the user has not taken it over. A result that is `pending`, failed or waits for a mount
+ * leaves the field as it is, as do options it is judged by that are still to come; a result with no answer, or one the
+ * field refuses, gives it the default the config alone gives it. A hidden field is left as it is and reads no derivation.
+ *
+ * A field is the user's once a write from outside changes its value to one that is not its default, and until such a
+ * write changes it back to its default, or the form is reset. A derivation never says whose a field is: an answer that
+ * is the value the user wrote leaves it theirs, though `dirty`, which compares the value with the default, says no more.
+ * A runtime that replaces another takes the fields over with the values it carries, and a form that starts from the
+ * snapshot of a server render takes those that are still not at their default after the first answers.
  *
  * A value given for a bound path (by the application's `defaults` or by `reset(values)`) is pinned: it stays the default
  * until the values the derivation reads, through other derivations too, differ from those of the moment it was given.
@@ -174,13 +197,15 @@ export interface BoundDefaults {
 export function createBoundDefaults(
 	source: BoundDefaultsSource,
 	container: ContainerInternals,
-	{ given, start, previous, fallback }: BoundDefaultsStart,
+	{ given, start, previous, owned: taken, fallback }: BoundDefaultsStart,
 ): BoundDefaults | undefined {
 	const fields = boundDefaultFields(source.steps);
 	if (fields.size === 0) return undefined;
-	/** The values each pinned path's derivation read when it was pinned. */
-	const pins = new Map<string, unknown[]>();
+	/** Each pinned field, with the values its derivation read when it was pinned. */
+	const pins = new Map<string, { readonly field: BoundDefaultField; readonly was: unknown[] }>();
 	const warned = new Set<string>();
+	/** What each field was last given, for the results it was judged from. */
+	const judged = new Map<string, Judged>();
 	let following = false;
 
 	/** The values of the fields a derivation reads, itself or through the derivations it reads. */
@@ -189,13 +214,13 @@ export function createBoundDefaults(
 		seen.add(id);
 		return Object.values(source.entries.get(id)?.inputs ?? {}).flatMap((input) => {
 			if (isDerivedReference(input)) return reads(input.$from, state, seen);
-			const path = input.replace(/^\$\./, '');
+			const path = resolveFieldRef(input);
 			const taking = foldFieldParticipation(state.participation.fields, path);
 			return [taking.hidden || taking.disabled ? undefined : getValueAtPath(state.values, path)];
 		});
 	};
 
-	let pinning: Iterable<string> | undefined = [...fields.keys()].filter((path) => {
+	let pinning: readonly BoundDefaultField[] | undefined = [...fields.values()].filter(({ path }) => {
 		const value = getValueAtPath(given ?? {}, path);
 		return (
 			value !== undefined &&
@@ -204,60 +229,95 @@ export function createBoundDefaults(
 		);
 	});
 
+	const dirtyNow = (path: string): boolean => nodeAt(container.state().dirty, path) !== undefined;
+	/** The fields taken over in the replaced runtime whose value this one carries. */
+	const carried = new Set(
+		[...(taken ?? [])].filter(
+			(path) =>
+				fields.has(path) &&
+				sameContent(getValueAtPath(previous, path), getValueAtPath(container.state().values, path)),
+		),
+	);
+	const owned = new Set([...fields.keys()].filter((path) => carried.has(path) || dirtyNow(path)));
+	let started = false;
+
 	/** Pins the paths waiting to be, against the values the form holds now, and lets go of those whose inputs moved. */
 	const updatePins = (state: DerivedStoreSource): void => {
 		if (pinning) {
 			pins.clear();
-			for (const path of pinning) pins.set(path, reads(fields.get(path)!.reference.$from, state));
+			for (const field of pinning) {
+				pins.set(field.path, { field, was: reads(field.reference.$from, state) });
+			}
 			pinning = undefined;
 		}
-		for (const [path, was] of pins) {
-			if (!sameContent(was, reads(fields.get(path)!.reference.$from, state))) pins.delete(path);
+		for (const [path, { field, was }] of pins) {
+			if (!sameContent(was, reads(field.reference.$from, state))) pins.delete(path);
 		}
 	};
 
-	const hidden = (path: string): boolean => foldFieldParticipation(source.read().participation.fields, path).hidden;
-
 	const registrationOf = (field: BoundDefaultField): Registration =>
 		source.registry.get(String(field.element.$type)) as Registration;
+
+	const unanswered = (id: string): boolean => {
+		const status = source.get(id)?.status;
+		return status === 'pending' || (status === 'idle' && source.awaitsMount(id));
+	};
 
 	/** The default the field should have now, or `undefined` to leave it as it is. */
 	const target = (field: BoundDefaultField): { readonly value: unknown } | undefined => {
 		const { reference, element, path } = field;
 		const upstream = source.get(reference.$from);
-		if (upstream?.status === 'pending' || upstream?.status === 'error') return undefined;
-		if (upstream?.status === 'idle' && source.awaitsMount(reference.$from)) return undefined;
-		const registration = registrationOf(field);
-		const options = (registration.bindable ?? []).flatMap((key) => {
-			const bound = element[key];
-			return isDerivedReference(bound) ? [bound.$from] : [];
-		});
-		if (options.some((id) => source.get(id)?.status === 'pending')) return undefined;
-		const answered = defaultDestination(registration, element, reference, source.get);
-		if (answered.accepted) return { value: answered.prop };
-		const issue = answered.result.status === 'error' ? answered.result.issues[0] : undefined;
+		const options = boundIds(element, source.registry);
+		if (upstream?.status === 'error' || unanswered(reference.$from) || options.some(unanswered)) return undefined;
+		const results = [upstream, ...options.map(source.get)];
+		const held = judged.get(path);
+		if (held && held.results.every((result, index) => result === results[index])) return held.found;
+		const answered = defaultDestination(registrationOf(field), element, reference, source.get);
+		const issue = !answered.accepted && answered.result.status === 'error' ? answered.result.issues[0] : undefined;
 		if (issue && !warned.has(path)) {
 			warned.add(path);
 			logger.warn(`Field '${path}' drops the default derivation '${reference.$from}' answered: ${issue.type}.`);
 		}
-		return { value: fallback(path) };
+		const found = { value: answered.accepted ? answered.prop : fallback(path) };
+		judged.set(path, { results, found });
+		return found;
 	};
 
-	/** Moves the defaults of `moves`, and the values of the paths the user has not changed; `false` when nothing moved. */
+	/**
+	 * Moves the defaults of `moves`, and the values of the paths the user has not taken over; `false` when nothing moved.
+	 */
 	const move = (moves: ReadonlyArray<readonly [string, unknown]>): boolean => {
 		let moved = false;
 		for (const [path, value] of moves) {
-			const { defaults, dirty } = container.state();
+			const { defaults } = container.state();
 			const before = getValueAtPath(defaults, path);
 			const next = reconcile(before, toInternal(value));
 			if (Object.is(before, next)) continue;
 			const after = setIn(defaults, path, next);
 			moved = true;
-			const previousValues = nodeAt(dirty, path) === undefined ? container.write(path, next, after) : undefined;
+			const previousValues = owned.has(path) ? undefined : container.write(path, next, after);
 			if (previousValues) container.moved(path, previousValues);
 			else container.commit({ defaults: after });
 		}
 		return moved;
+	};
+
+	/**
+	 * Moves every default to what its derivation answers.
+	 *
+	 * @remarks A derivation may read a field another one writes, so one round may give the next new answers.
+	 */
+	const moveAll = (): void => {
+		for (let round = 0; round <= fields.size; round += 1) {
+			updatePins(source.read());
+			const { participation } = source.read();
+			const moves = [...fields.values()].flatMap((field): Array<[string, unknown]> => {
+				if (pins.has(field.path) || foldFieldParticipation(participation.fields, field.path).hidden) return [];
+				const found = target(field);
+				return found ? [[field.path, found.value]] : [];
+			});
+			if (!move(moves)) return;
+		}
 	};
 
 	return {
@@ -266,27 +326,33 @@ export function createBoundDefaults(
 			following = true;
 			try {
 				source.sync();
-				container.batch(() => {
-					// A derivation may read a field another one writes, so one round may give the next new answers.
-					for (let round = 0; round <= fields.size; round += 1) {
-						updatePins(source.read());
-						const moves = [...fields.values()].flatMap((field): Array<[string, unknown]> => {
-							if (pins.has(field.path) || hidden(field.path)) return [];
-							const found = target(field);
-							return found ? [[field.path, found.value]] : [];
-						});
-						if (!move(moves)) return;
-					}
-				});
+				container.batch(moveAll);
+				if (started) return;
+				started = true;
+				for (const path of owned) {
+					if (!carried.has(path) && !dirtyNow(path)) owned.delete(path);
+				}
 			} finally {
 				following = false;
 			}
 		},
+		written(previousValues, values) {
+			const { defaults } = container.state();
+			for (const path of fields.keys()) {
+				const value = getValueAtPath(values, path);
+				if (Object.is(getValueAtPath(previousValues, path), value)) continue;
+				if (dirtyTree(value, getValueAtPath(defaults, path)) === undefined) owned.delete(path);
+				else owned.add(path);
+			}
+		},
+		owned,
 		writers(names, exact) {
 			const state = source.read();
 			updatePins(state);
-			const { dirty } = container.state();
-			const unsettled = (path: string): boolean => !pins.has(path) && nodeAt(dirty, path) === undefined;
+			const participates = (path: string): boolean => {
+				const taking = foldFieldParticipation(state.participation.fields, path);
+				return !taking.hidden && !taking.disabled;
+			};
 			const ids = new Set<string>();
 			const visit = (id: string): void => {
 				if (ids.has(id)) return;
@@ -296,22 +362,33 @@ export function createBoundDefaults(
 						visit(input.$from);
 						continue;
 					}
-					const field = fields.get(input.replace(/^\$\./, ''));
-					if (field && unsettled(field.path) && !hidden(field.path)) visit(field.reference.$from);
+					const read = resolveFieldRef(input);
+					for (const field of fields.values()) {
+						if (isWithin(field.path, read)) waitFor(field);
+					}
 				}
 			};
-			for (const { path, reference } of fields.values()) {
+			/** A field still to be written waits for its default and for the options that judge it. */
+			const waitFor = ({ path, element, reference }: BoundDefaultField): void => {
+				if (pins.has(path) || owned.has(path) || !participates(path)) return;
+				visit(reference.$from);
+				boundIds(element, source.registry).forEach(visit);
+			};
+			for (const field of fields.values()) {
+				const { path } = field;
 				const checked =
 					!names ||
 					names.some((name) => (exact ? name === path : isWithin(path, name) || isWithin(name, path)));
-				if (!checked || !unsettled(path)) continue;
-				const taking = foldFieldParticipation(state.participation.fields, path);
-				if (!taking.hidden && !taking.disabled) visit(reference.$from);
+				if (checked) waitFor(field);
 			}
 			return [...ids];
 		},
 		reset(values) {
-			if (values) pinning = [...fields.keys()].filter((path) => getValueAtPath(values, path) !== undefined);
+			owned.clear();
+			carried.clear();
+			if (values) {
+				pinning = [...fields.values()].filter(({ path }) => getValueAtPath(values, path) !== undefined);
+			}
 		},
 	};
 }

@@ -265,21 +265,23 @@ function exportSchemaOf(
 			element.childPaths !== undefined,
 		);
 	};
-	const element = componentType === ComponentType.Element ? (registration as AnyElementRegistration) : undefined;
 	const source = resolveExportSchema(
 		registration.schema,
 		openEnvelope,
 		componentType === ComponentType.Action
 			? (own, options) => composeActionEnvelope(own, registration.$type, options)
-			: element && support?.widenJson(element),
+			: componentType === ComponentType.Element
+				? support?.widenJson(registration as AnyElementRegistration)
+				: undefined,
 	);
 	if (source.kind === 'standard') return source.schema;
 	if (source.kind === 'open') return openEnvelope();
 	if (componentType !== ComponentType.Element) return withActionEnvelope(registration.schema, registration.$type);
+	const element = registration as AnyElementRegistration;
 	const withAppearance = withAppearanceAxes(
-		support ? support.widenExport(element!) : registration.schema,
+		support ? support.widenExport(element) : registration.schema,
 		layout.appearance,
-		element!.appearanceAxes,
+		element.appearanceAxes,
 	);
 	return ruleSchema ? withExportedRules(withAppearance, ruleSchema) : withAppearance;
 }

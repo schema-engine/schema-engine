@@ -4,6 +4,8 @@ import { createFormEngine } from '@/engine/create-form-engine';
 import { createFormRuntime } from '@/runtime';
 import { controlled, flush, spyOnWarnings } from './async-fixtures';
 import { age, documentElements, salary } from './document-engine';
+import { defineDerivation } from '@/derivations/define-derivation';
+import { animal, BREEDS, choiceElements, controlledBreeds } from '../bindable/options';
 import { prefilled, startAsyncBound } from './bound-default-fixtures';
 
 const { warn } = spyOnWarnings();
@@ -28,6 +30,8 @@ const settled = async (promise: Promise<unknown>): Promise<boolean> => {
 };
 
 const note = { $type: 'input', name: 'note', label: 'Note' };
+
+let choiceNumber = 0;
 
 const start = (entry: Record<string, unknown> = {}, elements: unknown[] = [age, prefilled(), note]) =>
 	startAsyncBound({ elements, defaults: { age: 40 } }, entry);
@@ -143,9 +147,82 @@ describe('a check of a field a pending derivation writes', () => {
 		expect(validatingPaths(form)).toEqual([]);
 	});
 
-	test('is given up in a runtime that is not mounted, whose answer it cannot ask for', async () => {
-		const form = startAsyncBound({ elements: [age, prefilled()], defaults: { age: 40 }, mounted: false });
-		expect((await form.runtime.container.validate(['years'])).outcome).toBe('overtaken');
+	test('judges the value the field holds in a runtime that is not mounted, which asks for no answer', async () => {
+		const form = startAsyncBound({
+			elements: [age, prefilled({ rules: [{ $type: 'required' }] })],
+			defaults: { age: 40 },
+			mounted: false,
+		});
+		expect((await form.runtime.container.validate(['years'])).outcome).toBe('invalid');
+		expect(await form.runtime.submit()).toBe('invalid');
+		form.set('years', 3);
+		expect(await form.runtime.submit()).toBe('submitted');
+		expect(form.calls).toHaveLength(0);
+	});
+
+	test('does not check the form a reset started in the same turn', async () => {
+		const form = start({}, [age, prefilled({ rules: [{ $type: 'required' }] })]);
+		const validating = form.runtime.container.validate(['years']);
+		const checking = form.runtime.container.checkValidity(['years']);
+		await flush();
+		form.set('age', '');
+		form.runtime.container.reset();
+		expect((await validating).outcome).toBe('overtaken');
+		expect(await checking).toBe(false);
+		expect(form.runtime.container.getSnapshot().errors).toEqual({});
+		expect(validatingPaths(form)).toEqual([]);
+	});
+
+	test('does not wait for the default of a field the derivation reads as absent', async () => {
+		const sum = { $type: 'number', name: 'sum', label: 'Sum', defaultValue: { $from: 'sum' } };
+		const form = startAsyncBound(
+			{ elements: [age, salary, prefilled({ disabled: true }), sum], defaults: { age: 40, salary: 10 } },
+			{},
+			[{ $type: 'insured-sum', id: 'sum', inputs: { salary: 'salary', years: 'years' } }],
+		);
+		const submitting = form.runtime.submit();
+		expect(await settled(submitting)).toBe(true);
+		expect(await submitting).toBe('submitted');
+	});
+
+	test('waits for a bound field inside a group its derivation reads whole', async () => {
+		const total = defineDerivation({
+			$type: 'house-total',
+			metadata: { name: 'House total' },
+			schema: z.strictObject({}),
+			input: z.strictObject({ house: z.looseObject({ years: z.number() }) }),
+			output: z.number(),
+			derive: ({ inputs }) => inputs.house.years * 2,
+		});
+		const slow = controlled('slow-years-in-group');
+		const engine = createFormEngine({ elements: documentElements, derivations: [slow.registration, total] });
+		const config = engine.validateForm({
+			id: 'grouped',
+			derivations: [slow.entry, { $type: 'house-total', id: 'total', inputs: { house: 'house' } }],
+			steps: [
+				{
+					id: 'one',
+					title: 'One',
+					elements: [
+						age,
+						{ $type: 'fieldSet', name: 'house', elements: [prefilled()] },
+						{ $type: 'number', name: 'total', label: 'Total', defaultValue: { $from: 'total' } },
+					],
+				},
+			],
+		});
+		const runtime = createFormRuntime({
+			engine,
+			config,
+			defaults: { age: 40 },
+			host: { focus: vi.fn() },
+		});
+		runtime.mount();
+		const validating = runtime.container.validate(['total']);
+		expect(await settled(validating)).toBe(false);
+		slow.calls[0]!.resolve(25);
+		expect((await validating).outcome).toBe('passed');
+		expect(runtime.container.getValue('total')).toBe(50);
 	});
 
 	test('of another field does not wait, and neither does the field_commit of it', async () => {
@@ -222,7 +299,7 @@ describe('a field whose derived default arrives', () => {
 	test('loses the error a check of the empty field left', async () => {
 		const form = required();
 		const container = form.runtime.container;
-		container.reportNative({ years: { valueMissing: true } as never });
+		container.reportNative({ years: { type: 'valueMissing' } });
 		await flush();
 		expect(errorsOf(form)).toBeUndefined();
 		form.set('years', '');
@@ -266,6 +343,77 @@ describe('a field whose derived default arrives', () => {
 		form.calls[1]!.resolve(15);
 		await flush();
 		expect(errorsOf(form)).toBeUndefined();
+	});
+});
+
+describe('a derived default of a field whose options are still to come', () => {
+	const firstBreed = defineDerivation({
+		$type: 'first-breed',
+		metadata: { name: 'First breed' },
+		schema: z.strictObject({}),
+		input: z.strictObject({ animal: z.enum(['dog', 'cat']) }),
+		output: z.string(),
+		derive: ({ inputs }) => BREEDS[inputs.animal][0].value,
+	});
+
+	const startChoice = () => {
+		const fetched = controlledBreeds(`fetched-breeds-default-${++choiceNumber}`);
+		const engine = createFormEngine({ elements: choiceElements, derivations: [fetched.registration, firstBreed] });
+		const config = engine.validateForm({
+			id: `choice-default-${choiceNumber}`,
+			derivations: [fetched.entry, { $type: 'first-breed', id: 'first', inputs: { animal: 'animal' } }],
+			steps: [
+				{
+					id: 'one',
+					title: 'One',
+					elements: [
+						animal,
+						{
+							$type: 'select',
+							id: 'breed',
+							name: 'breed',
+							label: 'Breed',
+							options: { $from: 'breeds' },
+							defaultValue: { $from: 'first' },
+							rules: [{ $type: 'required' }],
+						},
+					],
+				},
+			],
+		});
+		const onSubmit = vi.fn((_values: unknown) => undefined);
+		const runtime = createFormRuntime({
+			engine,
+			config,
+			defaults: { animal: 'dog' },
+			host: { focus: vi.fn() },
+			onSubmit,
+		});
+		runtime.mount();
+		return { runtime, onSubmit, calls: fetched.calls };
+	};
+
+	test('is waited for by a submit, which then submits it', async () => {
+		const form = startChoice();
+		const submitting = form.runtime.submit();
+		expect(await settled(submitting)).toBe(false);
+		form.calls[0]!.resolve();
+		expect(await submitting).toBe('submitted');
+		expect(form.onSubmit).toHaveBeenCalledWith({ animal: 'dog', breed: 'lab' }, expect.anything());
+	});
+
+	test('keeps the value it holds while the options it is judged by are pending', async () => {
+		const form = startChoice();
+		form.calls[0]!.resolve();
+		await flush();
+		form.runtime.container.setValue('animal', 'cat');
+		expect(form.runtime.container.getValue('breed')).toBe('lab');
+		expect(warn).not.toHaveBeenCalled();
+		await flush();
+		form.calls[1]!.resolve();
+		await flush();
+		expect(form.runtime.container.getValue('breed')).toBe('siamese');
+		expect(warn).not.toHaveBeenCalled();
 	});
 });
 

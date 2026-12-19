@@ -20,6 +20,7 @@ import {
 	type DependencyIndex,
 } from '../schemas/validation/dependencies.js';
 import { dirtyTree } from './dirty.js';
+import { registerOwnership } from './ownership.js';
 import { readHydration } from './hydration.js';
 import type { FieldArrayCommands } from './field-array.js';
 import {
@@ -397,15 +398,19 @@ export interface ContainerDefaultHooks {
 	reset(values: Readonly<Record<string, unknown>> | undefined): void;
 	/** What an explicit check of `names` waits for before it reads the values, or `undefined` to read them at once. */
 	settle(names: readonly string[] | undefined, exact: boolean): Promise<unknown> | undefined;
+	/** Told of a write from outside the form before it is committed. */
+	written(previousValues: NullMap, values: NullMap): void;
+	/** The paths of the fields whose values writes from outside the form have taken over. */
+	readonly owned: Set<string>;
 }
 
-/** What the runtime reads and writes of a container {@link createFormStateContainer} made, besides its public commands. */
+/** What the runtime reads and writes of a container it made with {@link createRuntimeContainer}, besides its public commands. */
 export interface ContainerInternals {
 	/** Checks `paths` again, which the runtime asks when their bound options change. */
 	recheck(paths: readonly string[]): Promise<unknown>;
 	/** Runs `hooks`, at once and as long as the container lives, and takes what they write as the server snapshot. */
 	bind(hooks: ContainerDefaultHooks): void;
-	state(): { readonly defaults: NullMap; readonly dirty: Tree<true> };
+	state(): { readonly values: NullMap; readonly defaults: NullMap; readonly dirty: Tree<true> };
 	/** Writes a value and replaces the defaults in one commit, with no validation; `undefined` when the value was already there. */
 	write(path: string, value: unknown, defaults: NullMap): NullMap | undefined;
 	/** What follows a write of the form's own: the open visit starts over, and what was checked is checked again. */
@@ -413,11 +418,6 @@ export interface ContainerInternals {
 	commit(change: { readonly defaults: NullMap }): void;
 	batch<T>(work: () => T): T;
 }
-
-const internals = new WeakMap<FormStateContainer, ContainerInternals>();
-
-/** The {@link ContainerInternals} of a container {@link createFormStateContainer} made. */
-export const containerInternals = (container: FormStateContainer): ContainerInternals => internals.get(container)!;
 
 /**
  * Creates the engine's reference {@link FormStateContainer}: framework-free, with the engine's validation.
@@ -435,6 +435,14 @@ export const containerInternals = (container: FormStateContainer): ContainerInte
  * row id, not by index, and is applied only while the scope it covered is current.
  */
 export function createFormStateContainer(options: FormStateContainerOptions): FormStateContainer {
+	return createRuntimeContainer(options).container;
+}
+
+/** {@link createFormStateContainer}, with what the runtime that makes the container reads and writes of it. */
+export function createRuntimeContainer(options: FormStateContainerOptions): {
+	readonly container: FormStateContainer;
+	readonly internals: ContainerInternals;
+} {
 	const { config, registry } = options;
 	const { validationMode, reValidateMode } = config;
 	const elements = config.steps.flatMap((step) => step.elements);
@@ -686,7 +694,8 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 	 * @remarks With bound defaults, what an update makes of them is part of the same notification.
 	 */
 	function commit(change: Partial<State>): void {
-		if (!defaultHooks) return apply(change);
+		const hooks = defaultHooks;
+		if (!hooks) return apply(change);
 		batch(() => {
 			const { values, defaults, participation, generation } = state;
 			apply(change);
@@ -696,7 +705,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 				state.participation !== participation ||
 				state.generation !== generation
 			) {
-				defaultHooks!.follow();
+				hooks.follow();
 			}
 		});
 	}
@@ -804,11 +813,12 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		if (names?.length === 0) return 'passed';
 		const settling = mode.settle ? defaultHooks?.settle(names, mode.exact === true) : undefined;
 		if (settling) {
+			const { generation } = state;
 			const settled = await settling.then(
 				() => true,
 				() => false,
 			);
-			if (!settled) return 'overtaken';
+			if (!settled || state.generation !== generation) return 'overtaken';
 		}
 		const start = {
 			values: state.values,
@@ -1193,13 +1203,14 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 	/**
 	 * Replaces the branch at a path already checked, `''` being the whole tree, and returns the values it replaced.
 	 *
-	 * @remarks Returns `undefined`, and commits nothing, when the branch already holds the value. A write that removes the row of the open visit, or of a queued command, ends it with no commit, as a row operation does.
+	 * @remarks Returns `undefined`, and commits nothing, when the branch already holds the value. A write that removes the row of the open visit, or of a queued command, ends it with no commit, as a row operation does. A write with no `defaults` is one from outside the form.
 	 */
 	function write(path: string, value: unknown, defaults?: NullMap): NullMap | undefined {
 		const previousValues = state.values;
 		const branch = reconcile(readAt(previousValues, path), toInternal(value));
 		const values = setIn(previousValues, path, branch);
 		if (values === previousValues) return undefined;
+		if (!defaults) defaultHooks?.written(previousValues, values);
 		const root = path.split('.')[0];
 		commit({
 			values,
@@ -1421,6 +1432,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 			path,
 			rows.map((row) => row.node),
 		);
+		defaultHooks?.written(previousValues, values);
 		batch(() => {
 			commit({
 				values,
@@ -1700,7 +1712,8 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		submit,
 		fieldArray,
 	};
-	internals.set(container, {
+	registerOwnership(container, () => defaultHooks?.owned);
+	const internals: ContainerInternals = {
 		recheck,
 		bind(hooks) {
 			defaultHooks = hooks;
@@ -1719,6 +1732,6 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		},
 		commit,
 		batch,
-	});
-	return container;
+	};
+	return { container, internals };
 }

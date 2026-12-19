@@ -208,4 +208,42 @@ describe('a bound default the document gets wrong', () => {
 		expect(exported).toContain('$from');
 		expect(exported).toContain('"defaultValue":{"anyOf"');
 	});
+
+	const amount = z.number();
+	const library = {
+		'~standard': {
+			version: 1,
+			vendor: 'test',
+			validate: (value: unknown) => ({ value }),
+			jsonSchema: {
+				input: () => ({
+					type: 'object',
+					properties: { defaultValue: { type: 'number' } },
+					required: ['defaultValue'],
+				}),
+				output: () => ({
+					type: 'object',
+					properties: { defaultValue: { type: 'number' } },
+					required: ['defaultValue'],
+				}),
+			},
+		},
+	};
+
+	test.each([
+		['a Zod schema', z.strictObject({ $type: z.literal('requires'), name: z.string(), defaultValue: amount })],
+		['a schema of another library', library],
+	])('exports a required defaultValue of %s as it is, since it takes no reference', (_, schema) => {
+		const requires = defineInput({
+			$type: 'requires',
+			schema: schema as z.ZodMiniType,
+			metadata: { name: 'Requires', category: 'input' },
+			value: () => z.number(),
+			render: () => null,
+		});
+		const exportOf = (derivations: NonNullable<Parameters<typeof createFormEngine>[0]>['derivations']) =>
+			JSON.stringify(createFormEngine({ elements: [requires], derivations }).generateFormConfigSchema());
+		const elementOf = (exported: string) => exported.match(/"defaultValue":\{.{0,40}/g);
+		expect(elementOf(exportOf([yearsToRetirement]))).toEqual(elementOf(exportOf([])));
+	});
 });

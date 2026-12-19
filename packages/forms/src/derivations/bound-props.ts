@@ -151,13 +151,15 @@ export function widenValidate(registration: Bindable, validate: Validate): Valid
 		const referenced = (key: string) => Object.hasOwn(record, key) && isDerivedReference(record[key]);
 		const fallback = boundDefault(registration, record.defaultValue);
 		const bound = bindable.filter(referenced);
-		const issues = [
-			...refused.filter(referenced).flatMap((key) => unbindableIssues($type, schema, key)),
-			...(fallback?.issues ?? []),
-		];
+		const untaken = refused.filter(referenced);
+		const issues = [...untaken.flatMap((key) => unbindableIssues($type, schema, key)), ...(fallback?.issues ?? [])];
 		if (fallback && fallback.issues.length === 0) bound.push('defaultValue');
 		if (bound.length === 0 && issues.length === 0) return validate(value, options);
-		const left: readonly PropertyKey[] = [...bound, ...issues.map(({ path }) => path![0] as PropertyKey)];
+		const left: readonly PropertyKey[] = [
+			...bound,
+			...untaken,
+			...(fallback?.issues.length ? ['defaultValue'] : []),
+		];
 		const rest = Object.fromEntries(Object.entries(record).filter(([key]) => !left.includes(key)));
 		const restore = (result: StandardSchemaV1.Result<unknown>): StandardSchemaV1.Result<unknown> => {
 			if (issues.length) {
@@ -204,7 +206,10 @@ function widenObject(keys: readonly string[], schema: z.ZodMiniType, holdsDefaul
 	const object = zodObjectOf(schema);
 	if (!object) return schema;
 	const { shape } = object._zod.def;
-	const typed = holdsDefault && typesDefault(shape.defaultValue as z.ZodMiniType | undefined);
+	const typed =
+		holdsDefault &&
+		!unbindableReason(schema, 'defaultValue') &&
+		typesDefault(shape.defaultValue as z.ZodMiniType | undefined);
 	const listed = [...keys, ...(typed ? ['defaultValue'] : [])].filter((key) => Object.hasOwn(shape, key));
 	if (listed.length === 0) return schema;
 	const widened = Object.fromEntries(
@@ -215,7 +220,7 @@ function widenObject(keys: readonly string[], schema: z.ZodMiniType, holdsDefaul
 
 /**
  * The schema the JSON Schema export lists an element by, with each bindable key, and the `defaultValue` a field's schema
- * types, widened to `anyOf` its own schema and a reference.
+ * types and may leave out, widened to `anyOf` its own schema and a reference.
  *
  * @remarks An object Zod schema is cloned with the keys widened, and a pipe is cloned with its input widened. Any other schema,
  * and one with no key to widen, is returned as it is.
@@ -232,7 +237,7 @@ const warnedUnlisted = new Set<string>();
 
 /**
  * What the JSON Schema export adds to the schema a non-Zod library wrote for an element: each bindable key, and the
- * `defaultValue` a field's schema types, is `anyOf` what the library wrote for it and a reference.
+ * `defaultValue` a field's schema types and does not require, is `anyOf` what the library wrote for it and a reference.
  *
  * @remarks
  * The keys are looked up in the `properties` of the object the library wrote, which is where every library that writes
@@ -244,6 +249,7 @@ export function widenJson(registration: Bindable): ComposeExport {
 		const properties = (own.properties ?? {}) as Record<string, JSONSchemaObject>;
 		const typed =
 			!valueless(registration) &&
+			!(own.required as readonly string[] | undefined)?.includes('defaultValue') &&
 			Object.keys(properties.defaultValue ?? {}).some((key) => !ANNOTATIONS.includes(key));
 		if (keys.length === 0 && !typed) return own;
 		const { $schema: _dialect, ...reference } = z.toJSONSchema(DerivedReferenceSchema, {

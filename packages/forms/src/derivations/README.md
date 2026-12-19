@@ -38,8 +38,10 @@ derivations) and holds the answer. See the [guide](https://schema-engine.com/doc
 - `bound-defaults.ts` binds a field's `defaultValue`. Normalization moves the reference out of the element into a mark
   (`lib/bound-default.ts`), so every reader of values sees no default, and the runtime gives the container the hooks
   (`ContainerInternals.bind`) that follow the derivations: after each commit, each field's default, and its value while
-  it is not dirty, move to what its derivation answers. An explicit check waits for the derivations that write what it
-  checks, and a value the application gave for a bound path is pinned until the derivation's inputs change.
+  the user has not taken it over, move to what its derivation answers. A field is the user's from a write that changes it
+  away from its default until one changes it back, or a reset; `dirty` alone would hand it back as soon as an answer
+  equalled what they wrote. An explicit check waits for the derivations that write what it checks and for the options
+  that judge it, and a value the application gave for a bound path is pinned until the derivation's inputs change.
 - The document checks (references, input names, sources, kinds, paths, cycles) live in
   [`lib/validate-form`](../engine/README.md#form-configuration-validation).
 

@@ -6,9 +6,10 @@ import type { DerivedReference } from '../derivations/reference.js';
  * @remarks
  * Normalization moves a `defaultValue` that reads a derivation out of the element, so every reader that expects a value
  * (the start values, the number step base, a widget, server markup) sees no default, and only the runtime reads the
- * binding. The mark is not enumerable, as the value declaration is not: a copy of the element does not carry it, and
- * `JSON.stringify` writes the element with the reference back at `defaultValue`, so a config that travelled as JSON
- * binds again when it is validated.
+ * binding. The mark is not enumerable, as the value declaration is not, and neither is the `toJSON` beside it: a spread
+ * copy or a `structuredClone` of the element drops the binding, with nothing to say it had one. `JSON.stringify` of the
+ * element itself writes the reference back at `defaultValue`, so a config that travelled as JSON binds again when it is
+ * validated.
  */
 export const BOUND_DEFAULT: unique symbol = Symbol.for('@schema-engine/forms.bound-default');
 

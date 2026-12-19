@@ -398,7 +398,7 @@ A control of a renderer takes the resolved list like a literal one, and the rend
 
 ## Take a field's default from a derivation
 
-A field's `defaultValue` takes `{ $from, path? }` where it takes a literal, without `bindable` and without an `id`. The field holds the answer as its value and follows the derivation until the visitor changes it. From then on the visitor's value stays and only the default moves on underneath, so `reset` gives the field the latest answer back.
+A field's `defaultValue` takes `{ $from, path? }` where it takes a literal, without `bindable` and without an `id`. The field holds the answer as its value and follows the derivation until the visitor changes it. From then on the field is the visitor's: their value stays and only the default moves on underneath, so `reset` gives the field the latest answer back.
 
 Prefill a field with a suggestion:
 
@@ -434,7 +434,7 @@ runtime.container.setValue('age', 50); // `years` stays 10
 runtime.container.reset(); // `years` follows the derivation again
 ```
 
-There is no record of who wrote last: a field is edited while its value differs from its default, which is the `dirty` of the form. So a visitor who types back exactly the current suggestion has an unedited field again, and it follows the derivation once more.
+A field is the visitor's once they change it to something other than its current default, and it stays theirs when the derivation later answers that same value: a derivation never decides whose a field is. It follows again once the visitor changes it back to the current default, or the form is reset. The `dirty` of the form says only whether the value differs from the default, so a field that is the visitor's is not dirty while the two happen to be equal. A value your code writes (`setValue`, `setValues`, `submit({ values })`, a `fieldArray` command or an action) counts as the visitor's. A new config over the same runtime keeps the fields that are theirs.
 
 **Show a computed value.** Add `readOnly: true` and the visitor cannot edit the field, so it always follows. It is validated by its rules and submitted like any field (`disabled` would leave it out). The engine does not enforce `readOnly`: the renderer sets the control to read-only, and the agent tool does not write the field. To show a value that is not submitted, bind a [static element](#bind-a-prop-to-a-result) instead.
 
@@ -456,7 +456,7 @@ What the field holds:
 - **A hidden field** is left as it is and its derivation is not read for it.
 - **A new config** keeps what the visitor edited and replaces a value they did not.
 
-**Checks wait.** A submit, a step change and `validate` or `checkValidity(paths)` wait for the derivations that write a field they check and that the visitor has not edited, their `debounce` included; `field_commit` waits only for those of the fields it checks. A check that a reset or an unmount overtakes ends `overtaken`. It waits for as long as the derivation takes, so a `derive` that fetches sets a timeout of its own (`AbortSignal.timeout`). The checks a form runs by itself while the visitor types do not wait.
+**Checks wait.** A submit, a step change and `validate` or `checkValidity(paths)` wait for a field they check that is not yet the visitor's: for the derivation that writes it, for those of the options that judge it, and for those of the bound fields these read, `debounce` included. A field that takes no part (hidden or disabled) is not waited for. `field_commit` waits only for the fields it checks. A check that a reset or an unmount overtakes ends `overtaken`. It waits for as long as a derivation takes, so a `derive` that fetches sets a timeout of its own (`AbortSignal.timeout`). The checks a form runs by itself while the visitor types do not wait, and before the form is mounted, where no asynchronous derivation is asked, a check judges what the field holds.
 
 Before the form is mounted, and on a server, a field holds the answer of a synchronous derivation and nothing for an asynchronous one, which is not called. A widget that shows that a suggestion is on its way reads `derived.defaultValue`, the held result as the field took it, from the props `resolveBoundProps` gives its `render`; the value itself is the field's.
 

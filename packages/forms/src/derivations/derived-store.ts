@@ -16,7 +16,7 @@ import { getValueAtPath } from '../lib/path-values.js';
 import { ABSENT, answerDerivation, derivationIssue, isAbsent, prepareInputs } from './evaluate.js';
 import { createDerivationCache, inputsKey } from './derivation-cache.js';
 import { derivationFetch } from './origin-fetch.js';
-import { sameContent } from './same-content.js';
+import { sameContent } from '../lib/same-content.js';
 import { isDerivedReference, ownKeysOf, readReferencePath, type FormDerivationInput } from './reference.js';
 import type { AnyDerivationRegistration, DerivationIssue, DerivationRun, DerivedResult } from './types.js';
 
@@ -111,9 +111,10 @@ export interface DerivedStore {
 	 * container wait for those a field they judge is still waiting for: see {@link createBoundDefaults}.
 	 *
 	 * @remarks
-	 * A form with no such field is left as it is. A check of a field waits while the derivation that writes it is `pending`,
-	 * its debounce included, unless the user has changed the field, and is given up when the form is reset or unmounted
-	 * meanwhile, or before it is mounted.
+	 * A form with no such field is left as it is. A check of a field waits while the derivation that writes it, or one of
+	 * the options that judge it, is `pending`, a debounce included, unless the user has taken the field over, and is given
+	 * up when the form is reset or unmounted meanwhile. Before the store is mounted nothing is `pending`, so a check judges
+	 * the value the field holds.
 	 */
 	bindDefaults(container: ContainerInternals, start: BoundDefaultsStart): void;
 }
@@ -760,11 +761,11 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 			container.bind({
 				follow: followed.follow,
 				reset: followed.reset,
+				written: followed.written,
+				owned: followed.owned,
 				settle(names, exact) {
 					sync();
-					const writers = () => followed.writers(names, exact);
-					if (writers().some(awaitsMount)) return Promise.reject(new ValidationSuperseded());
-					const pending = () => writers().some((id) => get(id)?.status === 'pending');
+					const pending = () => followed.writers(names, exact).some((id) => get(id)?.status === 'pending');
 					return pending() ? until(pending) : undefined;
 				},
 			});

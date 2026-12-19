@@ -175,12 +175,14 @@ The config's steps carry their `id` and `constraints` for this.
 
 ## Bound defaults
 
-A runtime whose form binds a `defaultValue` to a derivation gives the container hooks through `containerInternals`
-(`../derivations/bound-defaults.ts`); the container itself knows no derivation. A commit that changes the values, the
-defaults or what takes part calls them, and what they write is part of the same notification: the default of a path, and
-its value while the path is not dirty. Such a write is no edit, so it marks nothing touched or dirty. `reset` tells them
-the values it was given before it commits. `validate`, `checkValidity` and `submit` first wait for what they ask to be
-settled, and end `overtaken` when that is given up.
+A runtime whose form binds a `defaultValue` to a derivation gives the container hooks through the internals of
+`createRuntimeContainer` (`../derivations/bound-defaults.ts`); the container itself knows no derivation. A commit that
+changes the values, the defaults or what takes part calls them, and what they write is part of the same notification:
+the default of a path, and its value while the user has not taken the field over. Such a write is no edit, so it marks
+nothing touched or dirty. The hooks are told of every write from outside before it commits, which is how they know whose
+a field is; `ownership.ts` lets the runtime carry that over to the runtime that replaces it, and the agent tool put it
+back. `reset` tells them the values it was given before it commits. `validate`, `checkValidity` and `submit` first wait
+for what they ask to be settled, and end `overtaken` when that is given up or the form was reset meanwhile.
 
 ## Reset generation
 
