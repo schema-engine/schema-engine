@@ -19,7 +19,7 @@ import { contactConfig } from '@/lib/guide-sources/radiant-quick-start';
 pnpm add @schema-engine/forms @schema-engine/forms-radiant @schema-engine/layout @schema-engine/actions @schema-engine/registry @ecopages/radiant-ui @ecopages/radiant @ecopages/jsx @ecopages/signals zod
 ```
 
-The peers need `@ecopages/radiant`, `@ecopages/jsx` and `@ecopages/signals` 0.15.4 or later and `@ecopages/radiant-ui` 0.8.12 or later. See [Packages](/docs/schema-engine/packages) for every peer range.
+The peers need `@ecopages/radiant`, `@ecopages/jsx` and `@ecopages/signals` 0.15.4 or later and `@ecopages/radiant-ui` 0.8.13 or later. See [Packages](/docs/schema-engine/packages) for every peer range.
 
 ## 2. Set up JSX
 
@@ -238,7 +238,7 @@ Every key is optional, and an absent key keeps its default. The setting belongs 
 
 The keys name the parts of the shipped elements only. A drop zone writes file sizes with `Intl.NumberFormat` in `locale`; it takes the language from this key, not from the page's `lang`, which a server render cannot read.
 
-A `requiredText` you pass to a `FormField` of your own wins over `required`. Until the scripts load, a server-rendered chip's remove button is named `Remove` alone unless `removeOption` is set. The labels of wizard steps and buttons are set in the [recipe's blocks](/docs/forms-radiant/layouts), and the texts of the array rows and the submission alert in their element config.
+A `requiredText` you pass to a `FormField` of your own wins over `required`. The labels of wizard steps and buttons are set in the [recipe's blocks](/docs/forms-radiant/layouts), and the texts of the array rows and the submission alert in their element config.
 
 ## Submit and state
 
