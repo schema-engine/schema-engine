@@ -64,7 +64,7 @@ export interface DerivedStoreOptions {
  */
 export interface DerivedStore {
 	/** The result of the derivation `id`, or `undefined` when the form lists none. */
-	get(id: string): DerivedResult | undefined;
+	readonly get: (id: string) => DerivedResult | undefined;
 	/** Forgets what was held and aborts what runs when the form was reset since the store last looked, so a reset needs no reader to take effect. */
 	sync(): void;
 	/**
