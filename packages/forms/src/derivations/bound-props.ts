@@ -1,10 +1,5 @@
-import * as z from 'zod/mini';
 import { safeParseStandardSchema } from '@schema-engine/registry';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
-import { isZodType } from '../lib/is-zod-type.js';
-import type { ComposeExport } from '../lib/export-schema.js';
-import { logger } from '../lib/logger.js';
-import type { JSONSchemaObject } from '../lib/standard-json-schema.js';
 import { zodObjectOf } from '../lib/zod-object-shape.js';
 import { boundFallbackOf } from '../types/bound-fallback.js';
 import { schemaIssuePath } from '../lib/validate-form/schema-issues.js';
@@ -13,7 +8,7 @@ import { isPlainObject } from '../lib/is-plain-object.js';
 import { codedIssue, type FormValidationIssue } from '../lib/validate-form/issues.js';
 import { unbindableIssue } from '../lib/validate-form/unbindable.js';
 import { ABSENT, pathText } from './evaluate.js';
-import { DerivedReferenceSchema, isDerivedReference, readReferencePath, type DerivedReference } from './reference.js';
+import { isDerivedReference, readReferencePath, type DerivedReference } from './reference.js';
 import type { DerivationIssue, DerivedResult } from './types.js';
 
 type Validate = StandardSchemaV1['~standard']['validate'];
@@ -31,7 +26,7 @@ export interface BoundRender {
 const REFUSED = Symbol('refusedBindableKeys');
 
 /** The registration fields these functions read. */
-interface Bindable {
+export interface Bindable {
 	readonly $type: string;
 	readonly schema: StandardSchemaV1;
 	readonly bindable?: readonly string[];
@@ -49,7 +44,7 @@ interface Bindable {
  * Only an object Zod schema (or one piped from an object) says which keys it declares and which it requires, so any other
  * schema takes every key. A required key is taken when its schema carries a fallback (`withBoundFallback`).
  */
-function unbindableReason(schema: unknown, key: string): 'missing' | 'required' | undefined {
+export function unbindableReason(schema: unknown, key: string): 'missing' | 'required' | undefined {
 	const shape = zodObjectOf(schema)?._zod.def.shape;
 	if (!shape) return undefined;
 	if (!Object.hasOwn(shape, key)) return 'missing';
@@ -103,7 +98,7 @@ export function prepareElement<TRegistration extends object>(registration: TRegi
 }
 
 /** Whether the element a registration describes holds no value of its own, so no default: it is static, or it holds others. */
-const valueless = ({ kind, containerKind, childPaths }: Bindable): 'static' | 'container' | undefined => {
+export const valueless = ({ kind, containerKind, childPaths }: Bindable): 'static' | 'container' | undefined => {
 	if (kind !== 'input') return 'static';
 	return containerKind || childPaths ? 'container' : undefined;
 };
@@ -193,103 +188,6 @@ export function widenValidate(registration: Bindable, validate: Validate): Valid
 function unbindableIssues($type: string, schema: unknown, key: string): FormValidationIssue[] {
 	const reason = unbindableReason(schema, key);
 	return reason ? [unbindableIssue($type, key, reason)] : [];
-}
-
-/** Whether an object schema says what its `defaultValue` is, past the wrappers that make it optional, so a reference is not among what it takes. */
-function typesDefault(schema: z.ZodMiniType | undefined): boolean {
-	let def = schema?._zod.def as { type: string; innerType?: z.ZodMiniType } | undefined;
-	while (def?.innerType) def = def.innerType._zod.def as typeof def;
-	return def !== undefined && def.type !== 'any' && def.type !== 'unknown';
-}
-
-function widenObject(keys: readonly string[], schema: z.ZodMiniType, holdsDefault: boolean): z.ZodMiniType {
-	if (!isZodType(schema)) return schema;
-	const def = schema._zod.def;
-	if (def.type === 'pipe') {
-		const { in: input } = def as unknown as { in: z.ZodMiniType };
-		const widened = widenObject(keys, input, holdsDefault);
-		return widened === input
-			? schema
-			: (z.clone(schema, { ...def, in: widened } as never, { parent: true }) as z.ZodMiniType);
-	}
-	const object = zodObjectOf(schema);
-	if (!object) return schema;
-	const { shape } = object._zod.def;
-	const typed =
-		holdsDefault &&
-		!unbindableReason(schema, 'defaultValue') &&
-		typesDefault(shape.defaultValue as z.ZodMiniType | undefined);
-	const listed = [...keys, ...(typed ? ['defaultValue'] : [])].filter((key) => Object.hasOwn(shape, key));
-	if (listed.length === 0) return schema;
-	const widened = Object.fromEntries(
-		listed.map((key) => {
-			const own = shape[key] as z.ZodMiniType;
-			const either = z.union([own, DerivedReferenceSchema]);
-			return [key, own._zod.optin ? z.optional(either) : either];
-		}),
-	);
-	return z.clone(object, { ...object._zod.def, shape: { ...shape, ...widened } }, { parent: true });
-}
-
-/**
- * The schema the JSON Schema export lists an element by, with each bindable key, and the `defaultValue` a field's schema
- * types and may leave out, widened to `anyOf` its own schema and a reference.
- *
- * @remarks An object Zod schema is cloned with the keys widened, and a pipe is cloned with its input widened. Any other schema,
- * and one with no key to widen, is returned as it is.
- */
-export function widenExport(registration: Bindable): z.ZodMiniType {
-	return widenObject(registration.bindable ?? [], registration.schema as z.ZodMiniType, !valueless(registration));
-}
-
-/** The keys of a JSON Schema that say nothing of what a value may be. */
-const ANNOTATIONS: readonly string[] = ['title', 'description', 'default', 'examples', '$comment'];
-
-/** The warnings of keys a library's JSON Schema does not list, so each is logged once. */
-const warnedUnlisted = new Set<string>();
-
-/**
- * What the JSON Schema export adds to the schema a non-Zod library wrote for an element: each bindable key, and the
- * `defaultValue` a field's schema types and does not require, is `anyOf` what the library wrote for it and a reference.
- *
- * @remarks
- * The keys are looked up in the `properties` of the object the library wrote, which is where every library that writes
- * an object puts them. A key that is not there is logged once for the element's `$type` and left as the library wrote it.
- */
-export function widenJson(registration: Bindable): ComposeExport {
-	const { $type: type, bindable: keys = [] } = registration;
-	return (own, { io, target }) => {
-		const properties = (own.properties ?? {}) as Record<string, JSONSchemaObject>;
-		const typed =
-			!valueless(registration) &&
-			!(own.required as readonly string[] | undefined)?.includes('defaultValue') &&
-			Object.keys(properties.defaultValue ?? {}).some((key) => !ANNOTATIONS.includes(key));
-		if (keys.length === 0 && !typed) return own;
-		const { $schema: _dialect, ...reference } = z.toJSONSchema(DerivedReferenceSchema, {
-			target,
-			io,
-		}) as JSONSchemaObject;
-		const missing = keys.filter((key) => !Object.hasOwn(properties, key));
-		if (missing.length > 0) {
-			const message = `The JSON Schema of element '${type}' does not list the bindable key ${missing.map((key) => `'${key}'`).join(', ')} under its properties, so the export cannot say it accepts a reference there.`;
-			if (!warnedUnlisted.has(message)) {
-				warnedUnlisted.add(message);
-				logger.warn(message);
-			}
-		}
-		return {
-			...own,
-			properties: {
-				...properties,
-				...Object.fromEntries(
-					[...keys.filter((key) => !missing.includes(key)), ...(typed ? ['defaultValue'] : [])].map((key) => [
-						key,
-						{ anyOf: [properties[key], reference] },
-					]),
-				),
-			},
-		};
-	};
 }
 
 /** The check of one value against the schema of one prop of an element, which reads the prop's schema where it can. */

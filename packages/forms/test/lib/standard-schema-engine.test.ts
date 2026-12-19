@@ -5,6 +5,7 @@ import { createFormEngine } from '@/engine/create-form-engine';
 import { FormValidationError } from '@/lib/validate-form';
 import { safeParseStandardSchema } from '@schema-engine/registry';
 import { anyValue } from './any-value';
+import { generateFormConfigSchema, generateJSONSchemaCollection, getFormConfigStandardSchema } from '@/json-schema';
 
 type MinimalFixtureConfig = {
 	id: string;
@@ -115,8 +116,8 @@ describe('native Standard Schema engine path', () => {
 		});
 
 		expect(config.steps[0]?.elements[0]).toMatchObject({ $type: 'minimal-fixture', id: 'field-1' });
-		expect(() => engine.generateJSONSchemaCollection()).not.toThrow();
-		expect(() => engine.generateFormConfigSchema()).not.toThrow();
+		expect(() => generateJSONSchemaCollection(engine)).not.toThrow();
+		expect(() => generateFormConfigSchema(engine)).not.toThrow();
 	});
 
 	test('rejects invalid native Standard Schema configs with a registration error', () => {
@@ -222,8 +223,8 @@ describe('native Standard Schema engine path', () => {
 			],
 		});
 
-		const input = engine.generateJSONSchemaCollection({ io: 'input' });
-		const output = engine.generateJSONSchemaCollection({ io: 'output' });
+		const input = generateJSONSchemaCollection(engine, { io: 'input' });
+		const output = generateJSONSchemaCollection(engine, { io: 'output' });
 
 		expect(input.schemas['element:default-fixture']?.required).toEqual(['$type', 'id']);
 		expect(output.schemas['element:default-fixture']?.required).toEqual(['$type', 'id', 'name']);
@@ -247,7 +248,7 @@ describe('native Standard Schema engine path', () => {
 				},
 			],
 		});
-		const standardSchema = engine.getFormConfigStandardSchema()['~standard'];
+		const standardSchema = getFormConfigStandardSchema(engine)['~standard'];
 		const input = standardSchema.jsonSchema.input({ target: 'draft-07' });
 		const output = standardSchema.jsonSchema.output({ target: 'draft-07' });
 

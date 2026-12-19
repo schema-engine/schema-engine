@@ -1,4 +1,3 @@
-import type * as z from 'zod/mini';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type {
 	DerivationCheckOptions,
@@ -9,11 +8,9 @@ import type { FormValidationIssue } from '../lib/validate-form/issues.js';
 import type { ValidateFormOptions } from '../lib/validate-form/options.js';
 import type { SourceFields } from '../lib/validate-form/source-fields.js';
 import type { ParsedDerivations } from '../lib/validate-form/parse-derivations.js';
-import type { ViewCatalog } from '../recipes/types.js';
-import type { ComposeExport } from '../lib/export-schema.js';
 import type { BoundRender } from './bound-props.js';
 import type { DerivedStore, DerivedStoreOptions } from './derived-store.js';
-import type { AnyDerivationRegistration, DerivedResult } from './types.js';
+import type { DerivedResult } from './types.js';
 
 /**
  * The key `defineDerivation` hangs a derivation's {@link DerivationSupport} under.
@@ -24,16 +21,6 @@ import type { AnyDerivationRegistration, DerivedResult } from './types.js';
  * registration's own, and one a registry's copy of the registration keeps.
  */
 export const derivationSupport: unique symbol = Symbol.for('@schema-engine/forms.derivation-support');
-
-/** What the export reads of an element's registration to say where it takes a reference. */
-export interface ExportedElement {
-	readonly $type: string;
-	readonly schema: StandardSchemaV1;
-	readonly bindable?: readonly string[];
-	readonly kind: string;
-	readonly containerKind?: string;
-	readonly childPaths?: readonly unknown[];
-}
 
 /** What the engine does with derivations, which only a `defineDerivation` result brings along. */
 export interface DerivationSupport {
@@ -51,9 +38,6 @@ export interface DerivationSupport {
 	) => FormValidationIssue[];
 	readonly origins: (origins: readonly string[]) => readonly string[];
 	readonly createStore: (options: DerivedStoreOptions) => DerivedStore;
-	readonly extendCatalog: (catalog: ViewCatalog, registrations: readonly AnyDerivationRegistration[]) => ViewCatalog;
-	readonly instructions: (catalog: ViewCatalog) => { readonly rules: string[]; readonly sections: string[] };
-	readonly exportSchema: (schema: unknown, type: string) => z.ZodMiniType;
 	/**
 	 * The registration the engine keeps for an element that lists `bindable` keys: its `value` and `derivedRules` read the element
 	 * without the keys that hold a reference.
@@ -71,13 +55,6 @@ export interface DerivationSupport {
 		},
 		validate: StandardSchemaV1['~standard']['validate'],
 	) => StandardSchemaV1['~standard']['validate'];
-	/**
-	 * Widens the schema the JSON Schema export lists an element by, so each `bindable` key, and a typed `defaultValue`, is
-	 * `anyOf` its schema and a reference.
-	 */
-	readonly widenExport: (registration: ExportedElement) => z.ZodMiniType;
-	/** Composes the JSON Schema a non-Zod library wrote for an element, so the same keys are `anyOf` what it wrote and a reference. */
-	readonly widenJson: (registration: ExportedElement) => ComposeExport;
 	/** Moves a `defaultValue` that reads a derivation out of the keys of a normalized field element, into its mark. */
 	readonly moveBoundDefault: (snapshot: object) => void;
 	/** The props an element renders with, and the result each bound key and its bound default got. */

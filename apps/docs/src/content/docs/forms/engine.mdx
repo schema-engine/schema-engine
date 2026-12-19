@@ -533,17 +533,18 @@ A native post cannot carry what `formDataEntries` cannot write. A cleared list o
 
 ## The catalog
 
-The engine records a metadata entry for every element, recipe, action, derivation and axis it builds. An entry is `{ id, title, description, componentType, category }`, and its `id` is `<componentType>:<$type>`. `engine.getSchemaCatalog()` returns these entries: they are the metadata the JSON Schema export and the authoring catalog read, so an editor completes a registration you added. They are not the registrations. To list what the engine has registered, use `engine.elements.all()`, `engine.recipes.all()`, `engine.actions.all()` and `engine.derivations.all()`, and `engine.validations` for the rules.
+The engine records a metadata entry for every element, recipe, action, derivation and axis it builds. An entry is `{ id, title, description, componentType, category }`, and its `id` is `<componentType>:<$type>`. `getSchemaCatalog(engine)` of `@schema-engine/forms/json-schema` returns these entries: they are the metadata the JSON Schema export and the authoring catalog read, so an editor completes a registration you added. They are not the registrations. To list what the engine has registered, use `engine.elements.all()`, `engine.recipes.all()`, `engine.actions.all()` and `engine.derivations.all()`, and `engine.validations` for the rules.
 
 ```ts
+import { generateFormConfigSchema, getSchemaCatalog } from '@schema-engine/forms/json-schema';
 import { engine } from './engine';
 
-const catalog = engine.getSchemaCatalog();
+const catalog = getSchemaCatalog(engine);
 
 export const title = catalog.get('axis:tone')?.title; // 'Tone'
 export const registeredRecipes = engine.recipes.all().map((recipe) => recipe.$type);
 
-export const jsonSchema = engine.generateFormConfigSchema({ io: 'input' }); // lists the registered $types
+export const jsonSchema = generateFormConfigSchema(engine, { io: 'input' }); // lists the registered $types
 ```
 
 The registration's `metadata.name` is the title, and `metadata.description` and `metadata.category` follow. Validation rules are held in their own registry (`engine.validations`) and are not catalog entries.

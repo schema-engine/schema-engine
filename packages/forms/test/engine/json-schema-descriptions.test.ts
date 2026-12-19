@@ -4,6 +4,7 @@ import { createFormEngine } from '@/engine/create-form-engine';
 import { BaseFieldSchema } from '@/schemas/base-field';
 import { defineInput } from '@/types';
 import { anyValue } from '../lib/any-value';
+import { generateFormConfigSchema } from '@/json-schema';
 
 type Schema = Record<string, unknown>;
 
@@ -27,7 +28,7 @@ function elementProperties(schema: Schema): Record<string, Schema> {
 describe('generateFormConfigSchema descriptions', () => {
 	test('keeps descriptions set with describe and meta on element properties', () => {
 		const engine = createFormEngine({ elements: [described] });
-		const properties = elementProperties(engine.generateFormConfigSchema());
+		const properties = elementProperties(generateFormConfigSchema(engine));
 
 		expect(properties.maxLength.description).toBe('Longest value accepted.');
 		expect(properties.pattern.description).toBe('Regular expression the value must match.');

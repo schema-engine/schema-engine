@@ -4,6 +4,7 @@ import { createFormRuntime } from '@/runtime';
 import { compileDocument } from '../lib/compile-json-schema';
 import { animal, choiceElements, choiceEngine, choiceForm } from './options';
 import { createFormEngine } from '@/engine/create-form-engine';
+import { generateFormConfigSchema, withJsonSchema } from '@/json-schema';
 
 const breed = { $type: 'select', id: 'breed', name: 'breed', label: 'Breed', options: { $from: 'breeds' } };
 const target = { target: 'draft-2020-12' } as const;
@@ -15,7 +16,7 @@ const accepts = (config: unknown, value: Record<string, unknown>) =>
 		: !('issues' in (submission(config)['~standard'].validate(value) as object));
 
 const choiceJson = (config: unknown) => {
-	const { properties } = submission(config)['~standard'].jsonSchema.input(target) as {
+	const { properties } = withJsonSchema(submission(config))['~standard'].jsonSchema.input(target) as {
 		properties: Record<string, unknown>;
 	};
 	return JSON.stringify(properties.choice);
@@ -165,7 +166,7 @@ describe('a bound select', () => {
 });
 
 describe('the JSON Schema of the form config for a choice element', () => {
-	const json = choiceEngine.generateFormConfigSchema(target);
+	const json = generateFormConfigSchema(choiceEngine, target);
 	const select = findByType(json, 'select') as {
 		properties: { options: { anyOf?: unknown[]; default?: unknown } };
 		required?: string[];
@@ -189,7 +190,7 @@ describe('the JSON Schema of the form config for a choice element', () => {
 
 describe('the JSON Schema of the form config without derivations', () => {
 	const own = createFormEngine({ elements: choiceElements });
-	const json = own.generateFormConfigSchema(target);
+	const json = generateFormConfigSchema(own, target);
 	const select = findByType(json, 'select') as { properties: { options: object }; required?: string[] };
 
 	test('has no reference at the options, and requires them', () => {

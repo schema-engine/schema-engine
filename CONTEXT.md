@@ -288,14 +288,20 @@ heldBy }`): a list's `minItems` and `maxItems`, and what an input registration r
   merged by `mergeDerivedRules` (see **list bounds**), and an ordinary rule with no text of its own, so the issue
   formatter words it. It checks a typed value before any submission, as the value declaration checks the submitted one
   with the same logic.
+- **JSON Schema entry.** `@schema-engine/forms/json-schema`: the export (`generateFormConfigSchema(engine)`,
+  `generateActionConfigSchema`, `generateJSONSchemaCollection`, the two Standard getters), the authoring text
+  (`getAuthoringInstructions`, `describeViewCatalog`, `describeRecipe`, `getSchemaCatalog`) and `withJsonSchema`, which
+  adds `~standard.jsonSchema` to a submission schema (its `input()` and `output()` throw for a value schema that has
+  no JSON Schema). They are free functions that take the engine, not methods of it, so an app that only validates and
+  renders a form bundles none of Zod's JSON Schema converter; the engine reads a value schema's kind and wire without
+  it (`lib/value-shape.ts`).
 - **Submission schema.** `engine.submissionSchema(config)` composes the declarations along the rules the container
   submits by (`lib/submission-shape.ts`, one walk for both): dotted names nest, a named container is an object of its
   children, a container of kind `array` is a list of rows, a one-child row is a list of values (unless `initialValues`
   or the child's default is a record, or the child is a container of its own that is not an array, such as a group, which
   makes the rows objects of the array's children), and `payload` keys are added. A key no field declares is not submitted, and neither is one that holds no value: a static
   element, a container with no children or none that holds a value, and an array whose rows hold none. It
-  strips what no field declares, exports JSON Schema where the value schemas can (its `input()` and `output()` throw for
-  a value schema that has no JSON Schema), and has a `partial` that the runtime checks `defaultValues` against when it is created, and then the values the form starts with (the config's own
+  strips what no field declares, and has a `partial` that the runtime checks `defaultValues` against when it is created, and then the values the form starts with (the config's own
   defaults, each field's `defaultValue` and the rows a list starts with, merged under them): a default that does not match its field is dropped at the deepest path the check knows and nowhere above it (a leaf in a group or a cell of a row goes alone, and a row of a list of values keeps its place with `''`, the value a new row holds with no default, so the rows keep their indexes), a refused default is not a value, so the path starts from the next default in rank that matches (a field's own `defaultValue` under a group's that its field refuses, the second of two at one level, the other source's), a warning names each path (a config default once at its template path, `items.a`), and the form renders. `checkStartValues(engine, config, defaults)` is that check: it returns `{ values, dropped, conflicts }`, with config keys (`steps.0.elements.1.defaultValue`) in each conflict, and logs nothing. `collectStartValues` is its `values`, with the warnings written from it, and the Forms Radiant server render starts from it too, so its markup and hydration snapshot hold what the runtime starts with; `collectInitialValues` is the same merge without the check. Among config defaults the outer one wins: a group's record `defaultValue`, a list's own `defaultValue` rows, the rows an outer default gives a list and a list's `initialValues` (for a new row) beat a field's own `defaultValue` for what they give, and the field's own fills only what they leave out, in seeded and added rows alike. That is not a conflict. Of two defaults at the same level (one name with a default in two steps) the first in document order is used, key by key; that is a conflict, listed with the config key of both and warned about, and the config is never refused for it.
 - **Absent value.** A hidden or disabled field, a field of a skipped step and a field never written are missing keys. A
   key is required (in the schema and in the type) only when the field has a blocking `required` rule (not a `warning`) and neither it, a

@@ -15,6 +15,7 @@ import { BaseFieldSchema } from '@schema-engine/forms';
 import { slugifyHeadingText } from '@ecopages/docs-kit/mdx';
 import { anyValue } from './any-value';
 import { codeBlocks, docsRoot, readPage, run, titledRunner, tsBlock, typecheck } from './snippet-harness';
+import { getSchemaCatalog } from '@schema-engine/forms/json-schema';
 
 vi.setConfig({ testTimeout: 15_000 });
 
@@ -388,7 +389,7 @@ describe('registries page', () => {
 			elements: radiant.schemaFormRegistrations,
 			layout: { appearance: [...layout.builtInAxes, tone] },
 		});
-		const catalog = engine.getSchemaCatalog();
+		const catalog = getSchemaCatalog(engine);
 		expect(catalog.get('axis:tone')?.title).toBe('Tone');
 		expect(catalog.get('element:input')?.componentType).toBe('element');
 		expect(catalog.getAll().map((entry) => entry.id)).toContain('axis:size');

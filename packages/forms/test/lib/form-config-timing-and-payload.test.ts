@@ -3,6 +3,7 @@ import * as z from 'zod/mini';
 import { createFormEngine } from '@/engine/create-form-engine';
 import { defineInput } from '@/types';
 import { anyValue } from '../lib/any-value';
+import { getFormConfigStandardSchema } from '@/json-schema';
 
 const field = defineInput({
 	value: anyValue,
@@ -36,7 +37,7 @@ describe('validation timing of a form config', () => {
 	});
 
 	test('the JSON Schema export shows the defaults and the payload', () => {
-		const input = engine.getFormConfigStandardSchema()['~standard'].jsonSchema.input({ target: 'draft-2020-12' });
+		const input = getFormConfigStandardSchema(engine)['~standard'].jsonSchema.input({ target: 'draft-2020-12' });
 		const properties = (input.properties ?? {}) as Record<string, { default?: unknown; description?: string }>;
 
 		expect(properties.validationMode?.default).toBe('onSubmit');

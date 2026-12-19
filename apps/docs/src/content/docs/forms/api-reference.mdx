@@ -87,7 +87,7 @@ use last-wins typing; open `T[]` values use a union of configs for the same
 request function with the [CSRF policy](/docs/forms/csrf) applied, and `engine.getCsrf()` returns the policy.
 `engine.elements`, `engine.recipes`, `engine.actions`, `engine.derivations` and `engine.validations` are the engine's read-only registries: `get($type)`, `has($type)`, `all()`, `keys()`, `size` and `kind`. `engine.validations` is the registry a [state container](/docs/renderer-authors/state-container) is made with.
 
-`engine.getSchemaCatalog()` returns the metadata the JSON Schema export reads (title, description and category by id, such as
+`getSchemaCatalog(engine)` of [`@schema-engine/forms/json-schema`](#the-json-schema-entry) returns the metadata the JSON Schema export reads (title, description and category by id, such as
 `element:input`), not a list of what is registered. Read what is registered with `engine.elements.all()`,
 `engine.recipes.all()`, `engine.actions.all()` and `engine.validations` ([What the engine registers](/docs/forms/engine#what-the-engine-registers)).
 
@@ -216,18 +216,18 @@ engine.submissionSchema(config);
 engine.validateElement(field);
 engine.validateElement(field, { derivations: ['years-left'] });
 engine.extend({ actions: [extraAction] });
-engine.getFormConfigStandardSchema();
-engine.describeViewCatalog();
 ```
 
-`validateElement` cannot know which form a field will join, so on an engine with derivations registered a bound prop or a bound `defaultValue` (`{ $from }`) passes. On an engine with none, a `defaultValue` reference is refused as `forms/unknown-derivation`, and a reference at another bindable key fails the element's own schema. Pass the ids of the derivations the field will be used with as `derivations`, and a reference to any other id is refused as `forms/unknown-derivation` at its `$from`, relative to the field. The form's other bound-prop checks that need no derivation run too (`forms/bound-without-key`, `forms/unbindable-key`); `forms/derivation-path` does not, because it needs the answer of the derivation, so a field can still fail it in `validateForm`. `engine.derivations` is the read-only registry of the registered derivations, like the others. `describeViewCatalog()` and `getAuthoringInstructions()` list them, with the names of their inputs and the rule on `$from`, once the engine has one.
+The JSON Schema export and the authoring text are functions of `@schema-engine/forms/json-schema`, see [The JSON Schema entry](#the-json-schema-entry).
+
+`validateElement` cannot know which form a field will join, so on an engine with derivations registered a bound prop or a bound `defaultValue` (`{ $from }`) passes. On an engine with none, a `defaultValue` reference is refused as `forms/unknown-derivation`, and a reference at another bindable key fails the element's own schema. Pass the ids of the derivations the field will be used with as `derivations`, and a reference to any other id is refused as `forms/unknown-derivation` at its `$from`, relative to the field. The form's other bound-prop checks that need no derivation run too (`forms/bound-without-key`, `forms/unbindable-key`); `forms/derivation-path` does not, because it needs the answer of the derivation, so a field can still fail it in `validateForm`. `engine.derivations` is the read-only registry of the registered derivations, like the others. `describeViewCatalog(engine)` and `getAuthoringInstructions(engine)` list them, with the names of their inputs and the rule on `$from`, once the engine has one.
 
 `validateForm` throws a `FormValidationError` when the form is invalid.
 
 `defineForm` with a literal config returns a `NormalizedFormConfig` carrying the values type its elements declare
 (`ValuesOf`), and `FormValues` when the config is not a literal. `validateForm(json, { values })` binds the application's
 Standard Schema: the form parses every submission with it after the schema derived from the form, and the values
-type is its output. `submissionSchema(config)` is that derived schema, with `~standard.jsonSchema` (its `input()` and `output()` throw for a value schema that has no JSON Schema) and a `partial` that `defaultValues`, and then the values the form starts with, are checked against. `DefaultValuesOf<TValues>`, exported with `ValuesOf`, is the type of `defaultValues`: the values type with every key optional at every depth and an empty value allowed in place of any leaf field. The rows of a list are as the values type has them: an optional scalar row may be empty, and the rows of a field whose declared value is a list (a checkbox group) may not.
+type is its output. `submissionSchema(config)` is that derived schema, with a `partial` that `defaultValues`, and then the values the form starts with, are checked against. `DefaultValuesOf<TValues>`, exported with `ValuesOf`, is the type of `defaultValues`: the values type with every key optional at every depth and an empty value allowed in place of any leaf field. The rows of a list are as the values type has them: an optional scalar row may be empty, and the rows of a field whose declared value is a list (a checkbox group) may not. A submission schema has no `~standard.jsonSchema` of its own, so an app that only validates ships none of the converter that writes one: `withJsonSchema(schema)` of [`@schema-engine/forms/json-schema`](#the-json-schema-entry) returns the same schema with it, and its `input()` and `output()` throw for a value schema that has no JSON Schema.
 `safeValidateForm` runs the same validation and returns a result instead:
 
 ```ts
@@ -246,6 +246,30 @@ On a schema issue, `params` holds the details its code reports and only those th
 [Form configuration errors](/docs/forms/engine#form-configuration-errors)
 for the paths and a copy-pasteable example.
 
+### The JSON Schema entry
+
+The JSON Schema export and the authoring text are functions that take the engine, and not methods of it: a bundler cannot
+drop a method of a class, so an app that only validates and renders a form would otherwise ship the converter and every
+module that writes a schema. Import them from `@schema-engine/forms/json-schema`; that entry is the one place that loads
+Zod's JSON Schema converter, and nothing the engine needs to validate or render reaches it. Each returns what the
+method of the same name returned before it moved, and builds what it reads from the engine's registrations on its
+first call for that engine.
+
+```ts
+import {
+	describeRecipe,
+	describeViewCatalog,
+	generateActionConfigSchema,
+	generateFormConfigSchema,
+	generateJSONSchemaCollection,
+	getActionConfigStandardSchema,
+	getAuthoringInstructions,
+	getFormConfigStandardSchema,
+	getSchemaCatalog,
+	withJsonSchema,
+} from '@schema-engine/forms/json-schema';
+```
+
 Use `io: 'input'` for authoring input (where defaulted fields are optional) or
 `io: 'output'` for parsed output. Every generator defaults to `'input'`, since the export describes
 what authors write. An element whose schema pipes a transform has no JSON Schema for its
@@ -254,18 +278,18 @@ output side, so `io: 'output'` throws for an engine that registers one; none of 
 `target` is a Standard JSON Schema name, one of `'draft-2020-12'` (the default), `'draft-07'`, `'draft-04'` and
 `'openapi-3.0'`; the type is `JSONSchemaTarget` from `@schema-engine/registry`. Any other value, including Zod's older
 spellings of the two drafts, throws before a schema is converted. The Standard converters of
-`getFormConfigStandardSchema()` and `getActionConfigStandardSchema()` throw the same way, and a submission's
+`getFormConfigStandardSchema(engine)` and `getActionConfigStandardSchema(engine, type)` throw the same way, and a submission's
 converter writes `'draft-2020-12'`, `'draft-07'` and `'openapi-3.0'`, where it writes the empty values of an optional field and the `false` a required checkbox refuses as an `enum` (`null` as a nullable string), since OpenAPI 3.0 has no `const`. A `'draft-04'` export names its resources by `id`, not `$id`: each collection entry, and the form config document, carry `id`, which a draft-04 validator reads.
 
 The collection also holds the `validation-rule` entry: the union of every registered rule, which the form config schema defines once and each element's `rules` refers to. The subschemas every element, step or form shares are entries too, and definitions the form config schema writes once and refers to by `$ref`: `grid-item` (an element's `grid`) and `grid-item-breakpoint` (one breakpoint of its `responsive`), `grid-layout` (the `grid` of the form and of a step) and `grid-layout-breakpoint`, and `constraint` (one of an element's `constraints`). An element that declares its own grid schema in place of the shared one is written in place.
 
-Every other subschema is written in place by default. With `hoist: 'repeated'` (`libraryOptions: { hoist: 'repeated' }` for the converters of `getFormConfigStandardSchema()`), every other subschema the form config schema would write more than once (an option list, a text field, a container's child union) is defined once too, under a name of its content: `<hint>-<hash>`, the hint its `title` or `type` (`string-fq7w5uw6`, `object-5gj6djbv`, `schema-...` for one with neither), the hash that of its JSON. A definition keeps its name while its content is unchanged, whatever order the elements are registered in and whatever else the catalog adds, so a diff of two exports shows what changed. A subschema is defined only when that makes the document shorter, and the document accepts exactly what it does without the option. All 18 default elements export as 47 KB with it and 70 KB without (`draft-2020-12`, `io: 'input'`). A tool that reads the document by path follows a `$ref` almost everywhere with it, an element's `label` included, which is why it is opt-in. Any other `hoist` value throws. The collection is not changed.
+Every other subschema is written in place by default. With `hoist: 'repeated'` (`libraryOptions: { hoist: 'repeated' }` for the converters of `getFormConfigStandardSchema(engine)`), every other subschema the form config schema would write more than once (an option list, a text field, a container's child union) is defined once too, under a name of its content: `<hint>-<hash>`, the hint its `title` or `type` (`string-fq7w5uw6`, `object-5gj6djbv`, `schema-...` for one with neither), the hash that of its JSON. A definition keeps its name while its content is unchanged, whatever order the elements are registered in and whatever else the catalog adds, so a diff of two exports shows what changed. A subschema is defined only when that makes the document shorter, and the document accepts exactly what it does without the option. All 18 default elements export as 47 KB with it and 70 KB without (`draft-2020-12`, `io: 'input'`). A tool that reads the document by path follows a `$ref` almost everywhere with it, an element's `label` included, which is why it is opt-in. Any other `hoist` value throws. The collection is not changed.
 
 ```ts
-engine.generateJSONSchemaCollection(); // io: 'input'
-engine.generateFormConfigSchema(); // io: 'input'
-engine.generateFormConfigSchema({ hoist: 'repeated' }); // every repeat defined once
-engine.generateActionConfigSchema('submit', { io: 'output' });
+generateJSONSchemaCollection(engine); // io: 'input'
+generateFormConfigSchema(engine); // io: 'input'
+generateFormConfigSchema(engine, { hoist: 'repeated' }); // every repeat defined once
+generateActionConfigSchema(engine, 'submit', { io: 'output' });
 ```
 
 In these schemas an `appearance` pick is closed over the axes its owner declares. The form and
@@ -275,7 +299,7 @@ values. Any other axis is rejected, as it is by `validateForm`. The export check
 children of every container (see [How the children of a container are typed](#how-the-children-of-a-container-are-typed)) and the recipe
 slots. It does not check the `appearance` of an element whose schema is lazy; `validateForm` does.
 
-`getFormConfigStandardSchema()` and `getActionConfigStandardSchema()` expose
+`getFormConfigStandardSchema(engine)` and `getActionConfigStandardSchema(engine, type)` expose
 the same input/output converters through the Standard JSON Schema contract.
 
 ### How the children of a container are typed
@@ -283,7 +307,7 @@ the same input/output converters through the Standard JSON Schema contract.
 A container is an element that declares `childPaths: [{ keys: ['elements'], list: true }]`. The export types its `elements` the same
 way for every schema library, after the schema is converted: the items of the list become the union of what the
 container accepts, a reference to the definition of each element (`#/$defs/element:tab`, or the entry's URI in
-`generateJSONSchemaCollection()`), and every element of the engine when `accepts` is absent. A child outside `accepts`
+`generateJSONSchemaCollection(engine)`), and every element of the engine when `accepts` is absent. A child outside `accepts`
 fails the JSON Schema as it fails `validateForm`, whether the schema is Zod, a schema that exports itself or an open one:
 for a `tabs` container with `childPaths: [{ keys: ['elements'], list: true, accepts: ['tab'] }]`, the `items` of its `elements` are
 `{ anyOf: [{ $ref: '#/$defs/element:tab' }] }`.
@@ -319,9 +343,9 @@ slot.
    must be an object, see [An action's root](#an-actions-root).
 3. A schema that provides neither is listed by its shape: an element by its `$type`, its appearance axes and, for a
    container, an optional `elements` list; an action by its `$type` and the action envelope (it requires an `id` and
-   allows `enabled` and `triggers`, as every Zod action does), so `generateActionConfigSchema(type)` answers for it too; a
+   allows `enabled` and `triggers`, as every Zod action does), so `generateActionConfigSchema(engine, type)` answers for it too; a
    rule by its `$type`; a recipe slot as an open object with its appearance axes. An open element, action or recipe is a
-   definition of the form config and an entry of `generateJSONSchemaCollection()`, as one that exports itself is.
+   definition of the form config and an entry of `generateJSONSchemaCollection(engine)`, as one that exports itself is.
 
 How a rule 2 schema is embedded in the export:
 
@@ -329,7 +353,7 @@ How a rule 2 schema is embedded in the export:
 - A schema whose `$ref`s point into itself from its root (ArkType writes a recursive type as a root `$ref` with
   `$defs`; an action's root is never a `$ref`, see below) is moved to a place where those references still resolve. In a document it goes under the document's
   `$defs` (or `definitions`) as `embedded-1`, `embedded-2` and so on, with its references rewritten to that place. In
-  `generateJSONSchemaCollection()` it becomes an entry of its own, referred to by its URI. A schema that is already the
+  `generateJSONSchemaCollection(engine)` it becomes an entry of its own, referred to by its URI. A schema that is already the
   root of a collection entry, or that sets its own `$id` (`id` for draft-04), stays as it is. References stay `#/...` pointers, which AI
   tool APIs resolve, rather than `$id` URIs. Only the schema's own resource is rewritten: a subschema that sets its own
   `$id` (`id` for draft-04) is a resource of its own, so its references stay relative to it.

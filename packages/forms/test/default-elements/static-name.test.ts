@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { createFormEngine } from '@/engine/create-form-engine';
 import { defaultElementContracts } from '@/default-elements';
+import { generateJSONSchemaCollection, withJsonSchema } from '@/json-schema';
 
 const engine = createFormEngine({
 	elements: defaultElementContracts.all().map((contract) => ({ ...contract, render: () => null })),
@@ -45,7 +46,9 @@ describe('the name of an element', () => {
 
 	test('leaves a static element without one out of the submission', () => {
 		const config = engine.validateForm(form({ $type: 'input', name: 'city' }, { $type: 'submission-alert' }));
-		const schema = engine.submissionSchema(config)['~standard'].jsonSchema.input({ target: 'draft-2020-12' }) as {
+		const schema = withJsonSchema(engine.submissionSchema(config))['~standard'].jsonSchema.input({
+			target: 'draft-2020-12',
+		}) as {
 			properties: Record<string, unknown>;
 		};
 
@@ -53,7 +56,7 @@ describe('the name of an element', () => {
 	});
 
 	test('is required in the JSON Schema of an input and a container, and not of a static element', () => {
-		const { schemas } = engine.generateJSONSchemaCollection() as {
+		const { schemas } = generateJSONSchemaCollection(engine) as {
 			schemas: Record<string, { required?: string[] }>;
 		};
 

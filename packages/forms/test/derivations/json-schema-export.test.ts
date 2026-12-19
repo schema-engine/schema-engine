@@ -4,6 +4,7 @@ import { NumberElementContract } from '@/default-elements';
 import { createFormEngine } from '@/engine/create-form-engine';
 import { compileDocument } from '../lib/compile-json-schema';
 import { engine, form, age, salary, yearsLeft } from './document-engine';
+import { generateFormConfigSchema } from '@/json-schema';
 
 const insured = {
 	$type: 'insured-sum',
@@ -17,7 +18,10 @@ const document = (derivations: unknown) => ({ ...form(undefined, [age, salary]),
 describe.each(['draft-2020-12', 'draft-07'] as const)(
 	'the JSON Schema of a form that lists derivations (%s)',
 	(target) => {
-		const accepts = compileDocument(engine.generateFormConfigSchema({ target }) as unknown as SchemaObject, target);
+		const accepts = compileDocument(
+			generateFormConfigSchema(engine, { target }) as unknown as SchemaObject,
+			target,
+		);
 
 		test('accepts a document that wires a chain', () => {
 			expect(accepts(document([yearsLeft, insured]))).toBe(true);
@@ -65,7 +69,7 @@ describe('the JSON Schema of an engine with no derivation registered', () => {
 		elements: [{ ...NumberElementContract, render: () => null }],
 	});
 	const accepts = compileDocument(
-		bare.generateFormConfigSchema({ target: 'draft-2020-12' }) as unknown as SchemaObject,
+		generateFormConfigSchema(bare, { target: 'draft-2020-12' }) as unknown as SchemaObject,
 	);
 
 	test('accepts a form without derivations, and one with an empty list, and no entry', () => {

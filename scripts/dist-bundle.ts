@@ -87,6 +87,36 @@ export function moduleProblems(
 	];
 }
 
+/**
+ * The modules of zod that write a JSON Schema, which only `@schema-engine/forms/json-schema` reaches. A bundle that holds
+ * one of them has the converter; `test/lib/json-schema-bundle.test.ts` of the forms package states the modules of the
+ * package that write one.
+ */
+const JSON_SCHEMA_MODULES = ['/zod/v4/core/to-json-schema.js', '/zod/v4/core/json-schema-processors.js'];
+
+/**
+ * What is wrong when a bundle that only validates and renders a form holds a module that writes a JSON Schema. */
+export function jsonSchemaModuleProblems(label: string, report: Pick<BundleReport, 'modules'>): string[] {
+	return JSON_SCHEMA_MODULES.filter((suffix) =>
+		Object.keys(report.modules).some((module) => module.endsWith(suffix)),
+	).map(
+		(suffix) =>
+			`${label}: '${suffix}' has bytes in it, though nothing in it imports @schema-engine/forms/json-schema`,
+	);
+}
+
+/** What is wrong when the bundle of the JSON Schema entry holds none of the modules the check looks for, so it cannot see them. */
+export function jsonSchemaControlProblems(label: string, report: Pick<BundleReport, 'modules'>): string[] {
+	const seen = JSON_SCHEMA_MODULES.filter((suffix) =>
+		Object.keys(report.modules).some((module) => module.endsWith(suffix)),
+	);
+	return seen.length === JSON_SCHEMA_MODULES.length
+		? []
+		: [
+				`${label} does not reach every module the check looks for (${seen.length} of ${JSON_SCHEMA_MODULES.length}), so the check cannot see them`,
+			];
+}
+
 const DEBUGGER_PAGE = path.join(root, 'apps/docs/src/content/docs/forms-react/api-reference.mdx');
 const DEBUGGER_SPECIFIER = '@schema-engine/forms-react/debugger';
 const DEBUGGER_STYLES_SPECIFIER = `${DEBUGGER_SPECIFIER}.css`;

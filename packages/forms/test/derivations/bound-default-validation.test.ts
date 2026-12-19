@@ -7,6 +7,7 @@ import { defineInput, defineStatic } from '@/types';
 import { age, documentElements, engine, form, issuesOf, useFreshFormId, yearsLeft } from './document-engine';
 import { prefilled } from './bound-default-fixtures';
 import { yearsToRetirement } from './fixtures';
+import { generateFormConfigSchema } from '@/json-schema';
 
 const document = (elements: unknown[] = [age, prefilled()]) => {
 	useFreshFormId();
@@ -204,7 +205,7 @@ describe('a bound default the document gets wrong', () => {
 		expect(check('typed')).toEqual([]);
 		expect(reasonsOf(check('lacks'))).toEqual(['missing']);
 		expect(reasonsOf(check('requires'))).toEqual(['required']);
-		const exported = JSON.stringify(own.generateFormConfigSchema());
+		const exported = JSON.stringify(generateFormConfigSchema(own));
 		expect(exported).toContain('$from');
 		expect(exported).toContain('"defaultValue":{"anyOf"');
 	});
@@ -242,7 +243,7 @@ describe('a bound default the document gets wrong', () => {
 			render: () => null,
 		});
 		const exportOf = (derivations: NonNullable<Parameters<typeof createFormEngine>[0]>['derivations']) =>
-			JSON.stringify(createFormEngine({ elements: [requires], derivations }).generateFormConfigSchema());
+			JSON.stringify(generateFormConfigSchema(createFormEngine({ elements: [requires], derivations })));
 		const elementOf = (exported: string) => exported.match(/"defaultValue":\{.{0,40}/g);
 		expect(elementOf(exportOf([yearsToRetirement]))).toEqual(elementOf(exportOf([])));
 	});

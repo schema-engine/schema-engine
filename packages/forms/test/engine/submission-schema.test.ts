@@ -17,6 +17,7 @@ import {
 	RadioElementContract,
 	SelectElementContract,
 } from '@/default-elements';
+import { withJsonSchema } from '@/json-schema';
 
 const text = defineInput({
 	$type: 'text',
@@ -199,7 +200,9 @@ describe('engine.submissionSchema', () => {
 		const posted = { email: 'a@x.io', send: { evil: [1, 2, 3] }, profile: { first: 'Ada', hint: 'x' } };
 		expect(parse(config, posted).value).toEqual({ email: 'a@x.io', profile: { first: 'Ada' } });
 		expect((await submitted(config, posted)).values).toEqual({ email: 'a@x.io', profile: { first: 'Ada' } });
-		const schema = engine.submissionSchema(config)['~standard'].jsonSchema.input({ target: 'draft-2020-12' }) as {
+		const schema = withJsonSchema(engine.submissionSchema(config))['~standard'].jsonSchema.input({
+			target: 'draft-2020-12',
+		}) as {
 			properties: Record<string, { properties?: Record<string, unknown> }>;
 		};
 		expect(Object.keys(schema.properties)).toEqual(['email', 'profile']);
@@ -244,7 +247,9 @@ describe('engine.submissionSchema', () => {
 		expect(engine.submissionSchema(config).partial['~standard'].validate(posted)).toEqual({
 			value: { email: 'a@x.io' },
 		});
-		const schema = engine.submissionSchema(config)['~standard'].jsonSchema.input({ target: 'draft-2020-12' }) as {
+		const schema = withJsonSchema(engine.submissionSchema(config))['~standard'].jsonSchema.input({
+			target: 'draft-2020-12',
+		}) as {
 			properties: Record<string, unknown>;
 		};
 		expect(Object.keys(schema.properties)).toEqual(['email']);
@@ -265,7 +270,7 @@ describe('engine.submissionSchema', () => {
 		expect(schema['~standard'].validate({ email: 'a@x.io', aside: { hint: 'x' } })).toEqual({
 			value: { email: 'a@x.io' },
 		});
-		const json = schema['~standard'].jsonSchema.input({ target: 'draft-2020-12' }) as {
+		const json = withJsonSchema(schema)['~standard'].jsonSchema.input({ target: 'draft-2020-12' }) as {
 			properties: Record<string, unknown>;
 		};
 		expect(Object.keys(json.properties)).toEqual(['email']);
@@ -303,7 +308,9 @@ describe('engine.submissionSchema', () => {
 		};
 		expect(parse(config, posted).value).toEqual({ email: 'a@x.io' });
 		expect((await submitted(config, posted)).values).toEqual({ email: 'a@x.io' });
-		const schema = engine.submissionSchema(config)['~standard'].jsonSchema.input({ target: 'draft-2020-12' }) as {
+		const schema = withJsonSchema(engine.submissionSchema(config))['~standard'].jsonSchema.input({
+			target: 'draft-2020-12',
+		}) as {
 			properties: Record<string, unknown>;
 		};
 		expect(Object.keys(schema.properties)).toEqual(['email']);
@@ -443,7 +450,9 @@ describe('engine.submissionSchema', () => {
 			],
 			{ payload: { orderId: 7 } },
 		);
-		const schema = engine.submissionSchema(config)['~standard'].jsonSchema.input({ target: 'draft-2020-12' });
+		const schema = withJsonSchema(engine.submissionSchema(config))['~standard'].jsonSchema.input({
+			target: 'draft-2020-12',
+		});
 		expect(schema).toEqual({
 			type: 'object',
 			properties: {
@@ -455,9 +464,9 @@ describe('engine.submissionSchema', () => {
 			additionalProperties: false,
 		});
 		for (const target of ['draft-3', 'draft-7', 'draft-04']) {
-			expect(() => engine.submissionSchema(config)['~standard'].jsonSchema.input({ target })).toThrow(
-				`The JSON Schema target '${target}' is not supported for a submission.`,
-			);
+			expect(() =>
+				withJsonSchema(engine.submissionSchema(config))['~standard'].jsonSchema.input({ target }),
+			).toThrow(`The JSON Schema target '${target}' is not supported for a submission.`);
 		}
 	});
 
@@ -475,7 +484,7 @@ describe('engine.submissionSchema', () => {
 			{ $type: 'rows', name: 'tags', label: 'Tags', elements: [{ $type: 'text', name: 'tag', label: 'Tag' }] },
 		]);
 
-		const { properties } = engine.submissionSchema(config)['~standard'].jsonSchema.input({
+		const { properties } = withJsonSchema(engine.submissionSchema(config))['~standard'].jsonSchema.input({
 			target: 'draft-2020-12',
 		}) as {
 			properties: Record<
@@ -535,7 +544,9 @@ describe('engine.submissionSchema', () => {
 				},
 			],
 		});
-		const schema = mixed.submissionSchema(config)['~standard'].jsonSchema.input({ target: 'draft-2020-12' }) as {
+		const schema = withJsonSchema(mixed.submissionSchema(config))['~standard'].jsonSchema.input({
+			target: 'draft-2020-12',
+		}) as {
 			properties: Record<string, { $ref?: string }>;
 			$defs: Record<string, { $ref: string; $defs: Record<string, unknown> }>;
 		};
@@ -562,7 +573,7 @@ describe('a required rule that is only a warning', () => {
 		expect(parse(config, {}).issues).toBeUndefined();
 		expect(parse(config, { nickname: '' }).issues).toBeUndefined();
 		expect(
-			engine.submissionSchema(config)['~standard'].jsonSchema.input({ target: 'draft-2020-12' }),
+			withJsonSchema(engine.submissionSchema(config))['~standard'].jsonSchema.input({ target: 'draft-2020-12' }),
 		).not.toHaveProperty('required');
 	});
 });
@@ -640,7 +651,7 @@ describe('the value of a choice field', () => {
 
 		expect(issuesAt(schema, { plan: 'a' })).toEqual(['plan']);
 		expect(issuesAt(schema, { plan: '' })).toEqual([]);
-		expect(schema['~standard'].jsonSchema.input({ target: 'draft-2020-12' })).toMatchObject({
+		expect(withJsonSchema(schema)['~standard'].jsonSchema.input({ target: 'draft-2020-12' })).toMatchObject({
 			properties: { plan: { anyOf: expect.arrayContaining([{ not: {} }]) } },
 		});
 	});
@@ -659,7 +670,7 @@ describe('the value of a choice field', () => {
 
 		expect(issuesAt(schema, { tags: ['a', 'a'] })).toEqual(['tags']);
 		expect(issuesAt(schema, { tags: ['a', 'b'] })).toEqual([]);
-		expect(schema['~standard'].jsonSchema.input({ target: 'draft-2020-12' })).toMatchObject({
+		expect(withJsonSchema(schema)['~standard'].jsonSchema.input({ target: 'draft-2020-12' })).toMatchObject({
 			properties: { tags: { type: 'array', items: { enum: ['a', 'b'] }, uniqueItems: true } },
 		});
 	});
@@ -707,7 +718,7 @@ describe('the bounds of a list', () => {
 	});
 
 	test('its JSON Schema says minItems and maxItems', () => {
-		expect(schema['~standard'].jsonSchema.input({ target: 'draft-2020-12' })).toMatchObject({
+		expect(withJsonSchema(schema)['~standard'].jsonSchema.input({ target: 'draft-2020-12' })).toMatchObject({
 			properties: { tags: { type: 'array', minItems: 2, maxItems: 3 } },
 		});
 	});
@@ -743,7 +754,7 @@ describe('the bounds of a list', () => {
 
 		expect(issuesAt(advised['~standard'].validate, { tags: ['a', 'b'] })).toEqual(['tags']);
 		expect(issuesAt(advised['~standard'].validate, { tags: ['a', 'b', 'c'] })).toEqual([]);
-		expect(advised['~standard'].jsonSchema.input({ target: 'draft-2020-12' })).toMatchObject({
+		expect(withJsonSchema(advised)['~standard'].jsonSchema.input({ target: 'draft-2020-12' })).toMatchObject({
 			properties: { tags: { minItems: 3 } },
 		});
 		expect(issuesAt(loosened['~standard'].validate, { tags: ['a', 'b'] })).toEqual(['tags']);
@@ -784,7 +795,7 @@ describe('a checkbox that must be ticked', () => {
 	});
 
 	test('writes no const for openapi-3.0, which has none: enum and nullable say the same', () => {
-		const schema = boxes.submissionSchema(boxes.validateForm(raw))['~standard'].jsonSchema;
+		const schema = withJsonSchema(boxes.submissionSchema(boxes.validateForm(raw)))['~standard'].jsonSchema;
 		const openapi = schema.input({ target: 'openapi-3.0' }) as { properties: Record<string, unknown> };
 		expect(JSON.stringify(openapi)).not.toContain('"const"');
 		expect(openapi.properties.accept).toEqual({
@@ -899,5 +910,40 @@ describe('createFormEngine', () => {
 		expect(() => createFormEngine({ elements: [handWritten({ value: () => z.string() })] })).not.toThrow();
 		expect(() => createFormEngine({ elements: [fieldSet] })).not.toThrow();
 		expect(() => createFormEngine({ elements: [note] })).not.toThrow();
+	});
+});
+
+describe('withJsonSchema', () => {
+	const config = form([{ $type: 'text', name: 'name' } as never]);
+
+	test('a submission schema has no JSON Schema until the entry adds it', () => {
+		expect('jsonSchema' in engine.submissionSchema(config)['~standard']).toBe(false);
+	});
+
+	test('adds the JSON Schema and keeps validating and the partial schema as they were', () => {
+		const plain = engine.submissionSchema(config);
+		const exported = withJsonSchema(plain);
+		expect(exported['~standard'].jsonSchema.input({ target: 'draft-2020-12' })).toMatchObject({
+			type: 'object',
+			properties: { name: expect.anything() },
+		});
+		expect(exported['~standard'].validate({ name: 'a' })).toEqual(plain['~standard'].validate({ name: 'a' }));
+		expect(exported.partial).toBe(plain.partial);
+	});
+
+	test('is the same schema on a second call', () => {
+		const plain = engine.submissionSchema(config);
+		expect(withJsonSchema(plain)).toBe(withJsonSchema(plain));
+	});
+
+	test('is idempotent: the result of withJsonSchema is its own result', () => {
+		const exported = withJsonSchema(engine.submissionSchema(config));
+		expect(withJsonSchema(exported)).toBe(exported);
+	});
+
+	test('refuses a schema that engine.submissionSchema did not make', () => {
+		expect(() =>
+			withJsonSchema({ '~standard': { version: 1, vendor: 'x', validate: () => ({ value: 1 }) } } as never),
+		).toThrow(/engine\.submissionSchema/);
 	});
 });

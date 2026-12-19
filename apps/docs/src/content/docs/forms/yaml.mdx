@@ -75,13 +75,14 @@ The path is the form's config path. A missing required key, such as a step's `id
 
 Editors with the [YAML language server](https://github.com/redhat-developer/yaml-language-server) (VS Code's YAML
 extension, Zed, Neovim) complete keys and flag unknown values from a JSON Schema named in a header comment.
-The engine generates that schema from what it has registered:
+`generateFormConfigSchema` of `@schema-engine/forms/json-schema` generates that schema from what the engine has registered:
 
 ```typescript
 import { writeFile } from 'node:fs/promises';
+import { generateFormConfigSchema } from '@schema-engine/forms/json-schema';
 import { engine } from './engine';
 
-const schema = engine.generateFormConfigSchema({ io: 'input', target: 'draft-07' });
+const schema = generateFormConfigSchema(engine, { io: 'input', target: 'draft-07' });
 await writeFile('contact.schema.json', JSON.stringify(schema, null, 2));
 ```
 

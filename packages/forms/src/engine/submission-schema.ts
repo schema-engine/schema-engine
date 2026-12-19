@@ -1,4 +1,4 @@
-import type { StandardJSONSchemaV1, StandardSchemaV1 } from '@standard-schema/spec';
+import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { frozenCopy } from '../lib/frozen-copy.js';
 import { isPlainObject } from '../lib/is-plain-object.js';
 import {
@@ -10,17 +10,14 @@ import {
 } from '../lib/submission-shape.js';
 import type { ListBounds } from '../lib/field-scope.js';
 import { countsFalseAsUnanswered } from '../lib/normalized-form-config.js';
-import type { JSONSchemaTarget } from '@schema-engine/registry';
-import { createJSONSchemaEmbedder, type JSONSchemaEmbedder } from '@schema-engine/registry/json-schema';
-import type { JSONSchemaObject } from '../lib/standard-json-schema.js';
-import { valueJsonSchema, valueSchemaOf } from '../lib/value-json-schema.js';
+import { valueSchemaOf } from '../lib/value-shape.js';
 import type { ValidationRegistry } from '../schemas/validation/validation-registry.js';
 import { getValidationRulesForElement, isFieldRequired } from '../schemas/validation/utils.js';
 import type { BaseValidationRule } from '../schemas/validation/types.js';
 import type { ElementRegistry } from '../registries/index.js';
 
 /**
- * The submitted values of a form, as a Standard Schema, and as a Standard JSON Schema where its value schemas can say so.
+ * The submitted values of a form, as a Standard Schema.
  *
  * @remarks
  * `~standard.validate` checks a submission: the values the container submits, whose keys are the fields' names
@@ -36,10 +33,15 @@ import type { ElementRegistry } from '../registries/index.js';
  * itself changes nothing), in a row too (`tags.0.name`, or `tags.1` for a list of values), and an issue the parse raises
  * itself stays where it is raised (`Expected a list` at the list, `Expected an object` at a group or a row).
  * `createFormRuntime` drops the default at each path `partial` reports.
+ *
+ * @remarks
+ * It has no `~standard.jsonSchema`, so an app that only validates ships none of the converter that writes one:
+ * `withJsonSchema` of `@schema-engine/forms/json-schema` returns the same schema with it.
  */
-export interface SubmissionSchema<TValues = Readonly<Record<string, unknown>>>
-	extends StandardSchemaV1<unknown, TValues>, StandardJSONSchemaV1<unknown, TValues> {
-	readonly '~standard': StandardSchemaV1.Props<unknown, TValues> & StandardJSONSchemaV1.Props<unknown, TValues>;
+export interface SubmissionSchema<TValues = Readonly<Record<string, unknown>>> extends StandardSchemaV1<
+	unknown,
+	TValues
+> {
 	readonly partial: {
 		readonly '~standard': Omit<StandardSchemaV1.Props<unknown, unknown>, 'validate'> & {
 			readonly validate: (value: unknown) => StandardSchemaV1.Result<unknown>;
@@ -60,7 +62,7 @@ export interface SubmissionSchemaConfig {
 }
 
 /** The empty values of an optional leaf field, which a submission keeps so a PATCH can tell cleared from untouched. */
-const EMPTY = ['', null] as const;
+export const EMPTY = ['', null] as const;
 
 type Issues = StandardSchemaV1.Issue[];
 type Key = PropertyKey;
@@ -93,6 +95,8 @@ type Node =
 	  }
 	| { readonly kind: 'any' };
 
+export type { Node as SubmissionNode };
+
 /**
  * Whether a leaf's value is absent or one of its {@link EMPTY} values, which skip its value schema unless it is required.
  *
@@ -104,7 +108,7 @@ type Node =
  */
 export const isUnset = (value: unknown): boolean => value === undefined || EMPTY.some((empty) => empty === value);
 
-const isRequired = (node: Node): boolean => node.kind !== 'any' && node.required;
+export const isRequired = (node: Node): boolean => node.kind !== 'any' && node.required;
 
 /**
  * Whether a key is required: its field has a blocking `required` rule ({@link isFieldRequired}) and nothing can leave it out, or something inside it is required.
@@ -299,92 +303,8 @@ export function issuePath(issue: StandardSchemaV1.Issue): string {
 	return (issue.path ?? []).map((segment) => String(typeof segment === 'object' ? segment.key : segment)).join('.');
 }
 
-const SUBMISSION_TARGETS = ['draft-2020-12', 'draft-07', 'openapi-3.0'] as const satisfies readonly JSONSchemaTarget[];
-
-type SubmissionTarget = (typeof SUBMISSION_TARGETS)[number];
-
-/**
- * The target a submission's JSON Schema is written for.
- *
- * @remarks
- * A submission supports `'draft-2020-12'`, `'draft-07'` and `'openapi-3.0'`, and refuses any other target before a
- * schema is converted.
- */
-function submissionTarget(options: StandardJSONSchemaV1.Options): SubmissionTarget {
-	const supported = SUBMISSION_TARGETS.find((name) => name === options.target);
-	if (supported === undefined) {
-		throw new Error(`The JSON Schema target '${options.target}' is not supported for a submission.`);
-	}
-	return supported;
-}
-
-/** What writing the JSON Schema of a submission reads at every node. */
-interface JsonContext {
-	readonly io: 'input' | 'output';
-	readonly target: SubmissionTarget;
-	readonly options: StandardJSONSchemaV1.Options;
-	readonly embedder: JSONSchemaEmbedder;
-}
-
-/**
- * The JSON Schema of one value: `{ const }`, or for OpenAPI 3.0, which has no `const` and no `null` type, an `enum` of
- * its type (a nullable string for `null`), as Zod writes a literal there.
- */
-function constJsonSchema(value: string | boolean | null, target: SubmissionTarget): JSONSchemaObject {
-	if (target !== 'openapi-3.0') return { const: value };
-	return value === null ? { type: 'string', nullable: true, enum: [null] } : { type: typeof value, enum: [value] };
-}
-
-/** The JSON Schema of a leaf's value schema ({@link valueJsonSchema}), embedded by the export's {@link JSONSchemaEmbedder}. */
-function leafJsonSchema(name: string, schema: StandardSchemaV1, context: JsonContext): JSONSchemaObject {
-	const { io, target, options, embedder } = context;
-	const json = valueJsonSchema(schema, io, { ...options, target });
-	if (json) return embedder.embed(json);
-	throw new Error(`The value schema of '${name}' has no JSON Schema.`);
-}
-
-function toJsonSchema(node: Node, context: JsonContext): JSONSchemaObject {
-	const schema = nodeJsonSchema(node, context);
-	if (node.kind === 'any') return schema;
-	return {
-		...schema,
-		...(node.description && { description: node.description }),
-		...(node.kind !== 'object' && node.readOnly && { readOnly: true }),
-	};
-}
-
-function nodeJsonSchema(node: Node, context: JsonContext): JSONSchemaObject {
-	switch (node.kind) {
-		case 'any':
-			return {};
-		case 'leaf': {
-			const schema = leafJsonSchema(node.name, node.schema, context);
-			const { target } = context;
-			if (node.refusesFalse) return { allOf: [schema, { not: constJsonSchema(false, target) }] };
-			return node.required
-				? schema
-				: { anyOf: [schema, ...EMPTY.map((empty) => constJsonSchema(empty, target))] };
-		}
-		case 'array':
-			return { type: 'array', items: toJsonSchema(node.row, context), ...node.bounds };
-		case 'object': {
-			const required = node.fields.flatMap(([key, child]) => (isRequired(child) ? [key] : []));
-			return {
-				type: 'object',
-				properties: Object.fromEntries(node.fields.map(([key, child]) => [key, toJsonSchema(child, context)])),
-				...(required.length ? { required } : {}),
-				additionalProperties: false,
-			};
-		}
-	}
-}
-
-/** The JSON Schema of a submission tree, with the definitions its leaves hoisted at its root. */
-function treeJsonSchema(tree: Node, io: 'input' | 'output', options: StandardJSONSchemaV1.Options): JSONSchemaObject {
-	const target = submissionTarget(options);
-	const embedder = createJSONSchemaEmbedder(target, { kind: 'document' });
-	return embedder.finish({ ...toJsonSchema(tree, { io, target, options, embedder }) });
-}
+/** The tree each submission schema checks by, which `withJsonSchema` writes the JSON Schema of. */
+const trees = new WeakMap<SubmissionSchema, Node>();
 
 /**
  * Composes the submission schema of a form from its elements' value declarations.
@@ -422,12 +342,19 @@ export function createSubmissionSchema(
 		vendor: 'schema-engine',
 		validate: validator(partial),
 	});
-	const jsonSchema: StandardJSONSchemaV1.Converter = {
-		input: (options) => treeJsonSchema(tree, 'input', options),
-		output: (options) => treeJsonSchema(tree, 'output', options),
-	};
-	return {
-		'~standard': { ...props(false), jsonSchema },
+	const schema: SubmissionSchema = {
+		'~standard': props(false),
 		partial: { '~standard': props(true) },
 	};
+	trees.set(schema, tree);
+	return schema;
+}
+
+/**
+ * The tree a schema made by {@link createSubmissionSchema} checks by, or `undefined` for any other object.
+ *
+ * @remarks Only the `@schema-engine/forms/json-schema` entry reads it, so a submission schema is a plain validator until that entry is imported.
+ */
+export function submissionTreeOf(schema: object): Node | undefined {
+	return trees.get(schema as SubmissionSchema);
 }

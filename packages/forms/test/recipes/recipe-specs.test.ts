@@ -15,6 +15,7 @@ import {
 } from '@/recipes/slot-schemas';
 import { buildViewModel, createViewNavigation, getSlotConfig, projectViewSteps } from '@/recipes/view-model';
 import type { FormStepState } from '@/engine/step-machine';
+import { describeRecipe } from '@/json-schema';
 
 const accepts = (schema: StandardSchemaV1, value: unknown) => safeParseStandardSchema(schema, value).success;
 
@@ -150,7 +151,7 @@ describe('StepHeaderConfigSchema showTitle', () => {
 
 	test('is a boolean with default true in the view JSON Schema', () => {
 		const engine = createFormEngine({ recipes: [defineFormRecipe(cardSpec, {})] });
-		const viewSchema = engine.describeRecipe('card').viewSchema as {
+		const viewSchema = describeRecipe(engine, 'card').viewSchema as {
 			$defs: Record<string, { properties: { header: { properties: Record<string, unknown> } } }>;
 		};
 		expect(viewSchema.$defs['recipe:card'].properties.header.properties.showTitle).toEqual({
@@ -334,7 +335,7 @@ describe('normalized slot defaults', () => {
 	});
 
 	test('shows the defaults in the view JSON Schema', () => {
-		const viewSchema = engine.describeRecipe('card').viewSchema as {
+		const viewSchema = describeRecipe(engine, 'card').viewSchema as {
 			$defs: Record<
 				string,
 				{ properties: Record<string, { properties: Record<string, { default?: unknown }> }> }
@@ -346,7 +347,7 @@ describe('normalized slot defaults', () => {
 	});
 
 	test('lists only $type as required in the authoring view JSON Schema', () => {
-		const viewSchema = engine.describeRecipe('card').viewSchema as {
+		const viewSchema = describeRecipe(engine, 'card').viewSchema as {
 			$defs: Record<string, { required?: string[]; properties: Record<string, { required?: string[] }> }>;
 		};
 		const recipeSchema = viewSchema.$defs['recipe:card'];

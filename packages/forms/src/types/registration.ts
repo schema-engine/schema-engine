@@ -112,7 +112,7 @@ export type DerivedRules<TConfig = never> = (config: TConfig) => readonly Derive
  * `constraints` or `disabled` on it or a container around it, and no `constraints` on its step), since an optional field left empty must still submit. A
  * schema such as `z.string().check(z.minLength(1))` therefore refuses `''` only on a required field; to ask for a
  * value, add the `required` rule. An empty list or object is a value, which the schema checks. Any Standard
- * Schema works; a JSON Schema of the submission is exported only where these schemas can produce one.
+ * Schema works; `withJsonSchema` writes a JSON Schema of the submission only where these schemas can produce one.
  */
 export type ValueDeclaration<TConfig = never, TValue extends StandardSchemaV1 = StandardSchemaV1> = (
 	config: TConfig,

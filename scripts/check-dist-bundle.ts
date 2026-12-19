@@ -8,6 +8,8 @@ import {
 	moduleProblems,
 	recipeProblems,
 	entryFixtures,
+	jsonSchemaControlProblems,
+	jsonSchemaModuleProblems,
 	quickStartFixture,
 } from './dist-bundle.ts';
 
@@ -32,9 +34,9 @@ interface Budget {
 }
 
 const BUDGETS: ReadonlyMap<string, Budget> = new Map([
-	['@schema-engine/forms { createFormEngine } (no derivations)', { minified: 217_100, gzip: 71_100, brotli: 61_700 }],
-	['@schema-engine/forms { createFormRuntime } (no derivations)', { minified: 97_500, gzip: 34_100, brotli: 30_600 }],
-	['@schema-engine/forms/state-container (all)', { minified: 61_300, gzip: 21_800, brotli: 19_700 }],
+	['@schema-engine/forms { createFormEngine } (no derivations)', { minified: 170_500, gzip: 55_600, brotli: 48_600 }],
+	['@schema-engine/forms { createFormRuntime } (no derivations)', { minified: 97_500, gzip: 34_100, brotli: 31_000 }],
+	['@schema-engine/forms/state-container (all)', { minified: 61_300, gzip: 21_800, brotli: 20_000 }],
 	['@schema-engine/forms/browser (all)', { minified: 29_400, gzip: 9_600, brotli: 8_700 }],
 	[
 		'@schema-engine/forms/default-elements { InputElementContract }',
@@ -42,51 +44,51 @@ const BUDGETS: ReadonlyMap<string, Budget> = new Map([
 	],
 	[
 		'react app: input, select, submit (engine and renderer, no widget code)',
-		{ minified: 323_300, gzip: 108_700, brotli: 93_900 },
+		{ minified: 279_600, gzip: 93_900, brotli: 81_700 },
 	],
-	['react app: FormDebugger behind a production check', { minified: 323_500, gzip: 108_800, brotli: 94_000 }],
+	['react app: FormDebugger behind a production check', { minified: 279_700, gzip: 93_900, brotli: 81_700 }],
 	[
 		'react app: FormDebugger loaded with import()',
 		{
-			minified: 327_400,
-			gzip: 112_000,
-			brotli: 98_300,
-			totalMinified: 334_000,
-			totalGzip: 114_100,
-			totalBrotli: 100_100,
+			minified: 283_700,
+			gzip: 97_300,
+			brotli: 85_400,
+			totalMinified: 290_200,
+			totalGzip: 99_300,
+			totalBrotli: 87_200,
 		},
 	],
 	[
 		'radiant app: input, select, submit',
 		{
-			minified: 604_300,
-			gzip: 192_900,
-			brotli: 164_700,
-			totalMinified: 608_500,
-			totalGzip: 194_400,
-			totalBrotli: 166_100,
+			minified: 564_400,
+			gzip: 179_400,
+			brotli: 153_400,
+			totalMinified: 568_600,
+			totalGzip: 180_900,
+			totalBrotli: 154_800,
 		},
 	],
 	[
 		'radiant app: lazySchemaFormRegistrations',
 		{
-			minified: 661_600,
-			gzip: 211_400,
-			brotli: 181_500,
-			totalMinified: 759_400,
-			totalGzip: 234_700,
-			totalBrotli: 202_100,
+			minified: 621_300,
+			gzip: 197_600,
+			brotli: 170_000,
+			totalMinified: 719_600,
+			totalGzip: 221_300,
+			totalBrotli: 190_700,
 		},
 	],
 	[
 		'radiant app: schemaFormRegistrations',
 		{
-			minified: 747_000,
-			gzip: 226_200,
-			brotli: 188_100,
-			totalMinified: 751_200,
-			totalGzip: 227_800,
-			totalBrotli: 189_500,
+			minified: 707_100,
+			gzip: 212_800,
+			brotli: 177_000,
+			totalMinified: 711_400,
+			totalGzip: 214_400,
+			totalBrotli: 178_400,
 		},
 	],
 ]);
@@ -211,6 +213,36 @@ if (offenders.length > 0) {
 }
 process.stdout.write(
 	`[check-dist-bundle] ${reports.length} bundles hold no zod locale, and the control that reads z.core holds ${control.localeBytes} bytes\n`,
+);
+
+const JSON_SCHEMA_ENTRY = '@schema-engine/forms/json-schema (all)';
+const jsonSchemaProblems = [
+	...reports
+		.filter(
+			(report) =>
+				report.label !== JSON_SCHEMA_ENTRY && !report.label.endsWith(' { createFormEngine, defineDerivation }'),
+		)
+		.filter(
+			(report) =>
+				derivations.free.some((fixture) => fixture.label === report.label) ||
+				/^(radiant|react) app: /.test(report.label) ||
+				report.label.endsWith('/state-container (all)') ||
+				report.label.endsWith('/browser (all)') ||
+				report.label.startsWith('@schema-engine/forms { createFormEngine, createFormRuntime }'),
+		)
+		.flatMap((report) => jsonSchemaModuleProblems(report.label, report)),
+	...(byLabel(JSON_SCHEMA_ENTRY)
+		? jsonSchemaControlProblems(JSON_SCHEMA_ENTRY, byLabel(JSON_SCHEMA_ENTRY) as BundleReport)
+		: [`${JSON_SCHEMA_ENTRY} has no bundle, so the check has no control`]),
+];
+if (jsonSchemaProblems.length > 0) {
+	process.stderr.write(
+		`[check-dist-bundle] the JSON Schema export must reach only an app that imports @schema-engine/forms/json-schema:\n${jsonSchemaProblems.join('\n')}\n`,
+	);
+	process.exit(1);
+}
+process.stdout.write(
+	`[check-dist-bundle] an app that never imports @schema-engine/forms/json-schema holds no JSON Schema converter\n`,
 );
 
 const derivationFree = reports.filter(

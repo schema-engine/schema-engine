@@ -1,4 +1,5 @@
 import { createDebounceScope, validateFormValues } from '@schema-engine/forms';
+import { withJsonSchema } from '@schema-engine/forms/json-schema';
 import { engine } from './engine';
 
 const signup = engine.validateForm({
@@ -33,7 +34,7 @@ const signup = engine.validateForm({
 });
 
 /** What an OpenAPI document or an agent tool is given: keys and types, not the field rules. */
-export const submissionJsonSchema = engine.submissionSchema(signup)['~standard'].jsonSchema.input({
+export const submissionJsonSchema = withJsonSchema(engine.submissionSchema(signup))['~standard'].jsonSchema.input({
 	target: 'draft-2020-12',
 });
 
