@@ -104,7 +104,7 @@ function setup(
 	const config = usedEngine.validateForm(options.form ?? reviewForm);
 	const onSubmit = vi.fn();
 	const runtime = createFormRuntime({ engine: usedEngine, config, host: { focus: vi.fn() }, onSubmit });
-	runtime.mount();
+	const unmount = runtime.mount();
 	const unregister = registerFormAgentTool(runtime, {
 		name: 'submit_review',
 		description: 'Send a review',
@@ -113,7 +113,7 @@ function setup(
 	});
 	const { tool, signal } = stub.registered[0]!;
 	const run = (input: unknown, abort = new AbortController()) => tool.execute(input, { signal: abort.signal });
-	return { runtime, onSubmit, unregister, tool, signal, run, ...stub };
+	return { runtime, onSubmit, unmount, unregister, tool, signal, run, ...stub };
 }
 
 const said = (result: FormAgentToolResult) => result.content[0].text;
@@ -702,6 +702,20 @@ describe('registerFormAgentTool', () => {
 		expect(result).toContain('name says taken');
 		expect(runtime.container.getValue('name')).toBe('Ada');
 		expect(Object.keys(runtime.container.getSnapshot().errors)).toEqual(['name']);
+	});
+
+	test('a call aborted once onSubmit started puts nothing back, though the form is unmounted meanwhile', async () => {
+		const { run, runtime, onSubmit, unmount } = setup({ autoSubmit: true });
+		const abort = new AbortController();
+		onSubmit.mockImplementation(() => {
+			unmount();
+			abort.abort();
+		});
+
+		await run({ name: 'Ada', rating: 3 }, abort);
+
+		expect(onSubmit).toHaveBeenCalledOnce();
+		expect([runtime.container.getValue('name'), runtime.container.getValue('rating')]).toEqual(['Ada', 3]);
 	});
 
 	test('a call aborted while it submits puts back the values the user had', async () => {

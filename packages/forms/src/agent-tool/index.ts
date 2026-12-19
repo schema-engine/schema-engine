@@ -185,6 +185,31 @@ function reportOutcome(
 }
 
 /**
+ * Submits, again after each step it moves past, and says whether the submission started its actions.
+ *
+ * @remarks
+ * `'cancelled'` alone does not say so: an unmount ends a submission `'cancelled'` even while its `onSubmit` runs.
+ */
+async function submitThrough(
+	runtime: FormRuntime,
+	signal: AbortSignal,
+): Promise<{ readonly outcome: SubmitOutcome; readonly started: boolean }> {
+	let started = false;
+	const unsubscribe = runtime.subscribe(() => {
+		started ||= runtime.getSnapshot().submission.status === 'submitting';
+	});
+	try {
+		let outcome: SubmitOutcome = 'moved';
+		for (let step = 0; step <= runtime.getSnapshot().steps.length && outcome === 'moved'; step += 1) {
+			outcome = await runtime.submit({ signal });
+		}
+		return { outcome, started };
+	} finally {
+		unsubscribe();
+	}
+}
+
+/**
  * Writes `entries` as one change and returns the function that takes it back.
  *
  * @remarks
@@ -275,11 +300,8 @@ export function registerFormAgentTool(runtime: FormRuntime, options: FormAgentTo
 			return text('The form is filled in and waits for the user to review and submit it.');
 		}
 
-		let outcome: SubmitOutcome = 'moved';
-		for (let step = 0; step <= runtime.getSnapshot().steps.length && outcome === 'moved'; step += 1) {
-			outcome = await runtime.submit({ signal });
-		}
-		if (signal.aborted && outcome === 'cancelled') {
+		const { outcome, started } = await submitThrough(runtime, signal);
+		if (signal.aborted && outcome === 'cancelled' && !started) {
 			undo();
 			const order = runtime.getSnapshot().steps.map(({ id }) => id);
 			if (order.indexOf(startStep) < order.indexOf(runtime.getSnapshot().current)) {
