@@ -126,7 +126,7 @@ describe('registerFormAgentTool over read-only fields', () => {
 				id: 'main',
 				title: 'Main',
 				elements: [
-					{ $type: 'text', name: 'name', label: 'Name' },
+					{ $type: 'text', name: 'name', label: 'Name', rules: [{ $type: 'required' }] },
 					{ $type: 'text', name: 'code', label: 'Code', readOnly: true, defaultValue: 'A1' },
 					{
 						$type: 'rows',
@@ -157,6 +157,79 @@ describe('registerFormAgentTool over read-only fields', () => {
 		expect(tool.inputSchema.properties.name.readOnly).toBeUndefined();
 	});
 
+	const lines = (run: ReturnType<typeof setup>, rows: unknown[]) => {
+		run.runtime.container.fieldArray('lines').replace(rows);
+		return async (input: unknown[]) => {
+			await run.run({ lines: input });
+			return run.runtime.container.getValue('lines');
+		};
+	};
+	const pen = { item: 'pen', price: '2' };
+	const ink = { item: 'ink', price: '3' };
+
+	test('keeps each with its row when rows are removed, added and reordered', async () => {
+		const write = lines(setup({ form }), [pen, ink]);
+
+		expect(await write([{ item: 'ink' }, { item: 'pad', price: '9' }, { item: 'pen' }])).toEqual([
+			ink,
+			{ item: 'pad', price: '' },
+			pen,
+		]);
+		expect(await write([{ item: 'pen' }])).toEqual([pen]);
+	});
+
+	test('gives a row it cannot tell from another no value of either', async () => {
+		const dear = { item: 'pen', price: '5' };
+		const write = lines(setup({ form }), [pen, dear]);
+
+		expect(await write([{ item: 'pen' }, { item: 'pen' }])).toEqual([pen, dear]);
+		expect(await write([{ item: 'pen' }])).toEqual([{ item: 'pen', price: '' }]);
+	});
+
+	test('gives rows that hold the same read-only values any of them', async () => {
+		const write = lines(setup({ form }), [pen, pen]);
+
+		expect(await write([{ item: 'pen' }])).toEqual([pen]);
+	});
+
+	test('starts a row it does not know from the defaults of its read-only fields', async () => {
+		const priced = {
+			id: 'priced',
+			steps: [
+				{
+					id: 'main',
+					title: 'Main',
+					elements: [
+						{
+							$type: 'rows',
+							name: 'lines',
+							elements: [
+								{ $type: 'text', name: 'item' },
+								{ $type: 'text', name: 'price', readOnly: true, defaultValue: '1' },
+							],
+						},
+					],
+				},
+			],
+		};
+		const write = lines(setup({ form: priced }), [pen]);
+
+		expect(await write([{ item: 'pad' }, { item: 'pen' }])).toEqual([{ item: 'pad', price: '1' }, pen]);
+	});
+
+	test('are all put back when a call is cancelled while it submits', async () => {
+		const { run, runtime } = setup({ form, autoSubmit: true });
+		const abort = new AbortController();
+		runtime.container.setValue('name', 'Grace');
+
+		const pending = run({ name: '', lines: [] }, abort);
+		abort.abort();
+		const result = await pending;
+
+		expect(said(result)).toContain('put back');
+		expect(runtime.container.getValue('lines')).toEqual([pen]);
+	});
+
 	test('writes none of them, in a list too, and leaves them clean', async () => {
 		const { run, runtime } = setup({ form });
 		const locked = runtime.container.getValue('locked');
@@ -174,7 +247,10 @@ describe('registerFormAgentTool over read-only fields', () => {
 		expect(runtime.container.getValue('name')).toBe('Ada');
 		expect(runtime.container.getValue('code')).toBe('A1');
 		expect(runtime.container.getValue('locked')).toEqual(locked);
-		expect(runtime.container.getValue('lines')).toEqual([{ item: 'ink', price: '2' }, { item: 'pad' }]);
+		expect(runtime.container.getValue('lines')).toEqual([
+			{ item: 'ink', price: '' },
+			{ item: 'pad', price: '' },
+		]);
 		expect(runtime.container.getSnapshot().dirty.code).toBeUndefined();
 	});
 });

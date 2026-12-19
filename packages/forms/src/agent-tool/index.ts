@@ -1,10 +1,14 @@
 import { issuePath } from '../engine/submission-schema.js';
+import { getElementChildren } from '../lib/element-children.js';
+import { createArrayRowDefault, usesScalarArrayItem } from '../lib/field-scope.js';
 import { loggableError, logger } from '../lib/logger.js';
 import { isPlainObject } from '../lib/is-plain-object.js';
-import { buildSubmissionShape, type SubmissionShape } from '../lib/submission-shape.js';
+import { sameContent } from '../lib/same-content.js';
+import { buildSubmissionShape, type ArrayShape, type SubmissionShape } from '../lib/submission-shape.js';
 import type { JSONSchemaObject } from '../lib/standard-json-schema.js';
 import type { FormRuntime, SubmitOutcome } from '../runtime/index.js';
 import { issueText } from '../state-container/issue-text.js';
+import { holdOwnership } from '../state-container/ownership.js';
 import { FORM_ROOT } from '../state-container/types.js';
 import type { FormStateIssue, FormSubmissionIssue } from '../state-container/types.js';
 
@@ -81,15 +85,50 @@ function collectWrites(shape: SubmissionShape, value: unknown, path: string, wri
 	if (!isReadOnly(shape)) writes.push({ path, shape, value });
 }
 
-/** `next` with what `current` holds in the read-only fields of a row, so a list written whole leaves them as they were. */
+/** What of a value an agent can write: all but what the read-only fields in it hold. */
+function writable(shape: SubmissionShape, value: unknown): unknown {
+	if (isReadOnly(shape)) return undefined;
+	if (shape.kind === 'field') return value;
+	if (shape.kind === 'array') return Array.isArray(value) ? value.map((row) => writable(shape.row, row)) : value;
+	if (!isPlainObject(value)) return value;
+	return Object.fromEntries(
+		Object.entries(shape.fields).flatMap(([key, child]) => {
+			const own = writable(child, value[key]);
+			return own === undefined ? [] : [[key, own]];
+		}),
+	);
+}
+
+/**
+ * The rows of `next` with what the held rows they stand for have in their read-only fields.
+ *
+ * @remarks
+ * An agent sends no row id, so a row is recognised by what it can write. Held rows with those values go to the rows that
+ * have them in order, when as many are written as are held. Otherwise a row takes their read-only values only if they all
+ * hold the same ones. A row that is new, that the agent changed, or that cannot be told from one holding other read-only
+ * values starts them from the row's defaults: no row is ever given what another one holds.
+ */
+function keepRows(shape: ArrayShape, next: readonly unknown[], current: unknown): unknown[] {
+	const held: readonly unknown[] = Array.isArray(current) ? current : [];
+	const heldAs = held.map((row) => writable(shape.row, row));
+	const nextAs = next.map((row) => writable(shape.row, row));
+	const children = (getElementChildren(shape.element) ?? []) as object[];
+	const fresh = createArrayRowDefault(shape.element, usesScalarArrayItem(shape.element, children));
+	return next.map((row, index) => {
+		const alike = (other: unknown): boolean => sameContent(other, nextAs[index]);
+		const made = held.filter((_, at) => alike(heldAs[at])).map((one) => keepReadOnly(shape.row, row, one));
+		if (made.length === nextAs.filter(alike).length) return made[nextAs.slice(0, index).filter(alike).length];
+		return made.length > 0 && made.every((one) => sameContent(one, made[0]))
+			? made[0]
+			: keepReadOnly(shape.row, row, fresh);
+	});
+}
+
+/** `next` with what `current` holds in its read-only fields, so writing it leaves them as they were. */
 function keepReadOnly(shape: SubmissionShape, next: unknown, current: unknown): unknown {
 	if (isReadOnly(shape)) return current;
 	if (shape.kind === 'field') return next;
-	if (shape.kind === 'array') {
-		return Array.isArray(next)
-			? next.map((row, index) => keepReadOnly(shape.row, row, (current as unknown[] | undefined)?.[index]))
-			: next;
-	}
+	if (shape.kind === 'array') return Array.isArray(next) ? keepRows(shape, next, current) : next;
 	if (!isPlainObject(next)) return next;
 	const kept = Object.entries(shape.fields).map(([key, child]) => [
 		key,
@@ -102,9 +141,8 @@ function keepReadOnly(shape: SubmissionShape, next: unknown, current: unknown): 
 
 /** Puts `value` at the path: a list writes its rows, and a value that is no list, as `undefined` for a list the form never had, is written as it is. */
 function writeTo(container: FormRuntime['container'], { path, shape, value }: Write): void {
-	if (shape.kind === 'array' && Array.isArray(value)) {
-		container.fieldArray(path).replace(keepReadOnly(shape, value, container.getValue(path)) as unknown[]);
-	} else container.setValue(path, value);
+	if (shape.kind === 'array' && Array.isArray(value)) container.fieldArray(path).replace(value);
+	else container.setValue(path, value);
 }
 
 /** The text of one issue: what {@link issueText} gives, else the issue's type and params, which an agent can still act on. */
@@ -203,7 +241,11 @@ export function registerFormAgentTool(runtime: FormRuntime, options: FormAgentTo
 		const writes: Write[] = [];
 		collectWrites(shape, checked.value, '', writes);
 		const before = writes.map((write) => ({ ...write, value: container.getValue(write.path) }));
-		for (const write of writes) writeTo(container, write);
+		const restoreOwnership = holdOwnership(container);
+		for (const write of writes) {
+			const value = keepReadOnly(write.shape, write.value, container.getValue(write.path));
+			writeTo(container, { ...write, value });
+		}
 
 		if (!autoSubmit) {
 			return text('The form is filled in and waits for the user to review and submit it.');
@@ -217,6 +259,7 @@ export function registerFormAgentTool(runtime: FormRuntime, options: FormAgentTo
 		}
 		if (signal.aborted && outcome !== 'submitted') {
 			for (const write of before.toReversed()) writeTo(container, write);
+			restoreOwnership();
 			await runtime.goTo(startStep);
 			return text('The call was cancelled, so the form was put back as the user had it.');
 		}
