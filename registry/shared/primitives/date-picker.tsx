@@ -4,9 +4,9 @@ import { format } from 'date-fns';
 import { CalendarIcon } from 'lucide-react';
 import { useId, useState, type ComponentProps } from 'react';
 
-import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Popover, PopoverContent } from '@/components/ui/popover';
+import { PopoverButton } from '@/components/ui/schema-engine/components/popover-button';
 import { cn } from '@/lib/utils';
 import { parseISODate, toISODate } from './date-utils';
 
@@ -53,27 +53,22 @@ function DatePicker({
 
 	return (
 		<Popover open={open} onOpenChange={(next: boolean) => setOpen(next && !readOnly)}>
-			<PopoverTrigger
-				render={(triggerProps) => (
-					<Button
-						data-se-control
-						{...triggerProps}
-						{...props}
-						id={triggerId}
-						type="button"
-						variant="outline"
-						disabled={disabled}
-						data-empty={!selected}
-						className={cn(
-							'w-full justify-start gap-2 px-2.5 text-left font-normal data-[empty=true]:text-muted-foreground',
-							className,
-						)}
-					>
-						<CalendarIcon />
-						{selected ? format(selected, dateFormat) : <span>{placeholder}</span>}
-					</Button>
+			<PopoverButton
+				data-se-control
+				{...props}
+				id={triggerId}
+				type="button"
+				variant="outline"
+				disabled={disabled}
+				data-empty={!selected}
+				className={cn(
+					'w-full justify-start gap-2 px-2.5 text-left font-normal data-[empty=true]:text-muted-foreground',
+					className,
 				)}
-			/>
+			>
+				<CalendarIcon />
+				{selected ? format(selected, dateFormat) : <span>{placeholder}</span>}
+			</PopoverButton>
 			<PopoverContent aria-labelledby={triggerId} className="w-auto p-0" align="start">
 				<Calendar
 					mode="single"

@@ -7,7 +7,8 @@ import { useRef, useState, useSyncExternalStore, type ComponentProps, useId } fr
 
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Popover, PopoverContent } from '@/components/ui/popover';
+import { PopoverButton } from '@/components/ui/schema-engine/components/popover-button';
 import { cn } from '@/lib/utils';
 import { DateInput } from './date-input';
 import { DATE_RANGE_PRESETS, getDateRangePreset, matchDateRangePreset } from './date-range-presets';
@@ -173,32 +174,27 @@ function DateRangePicker({
 
 	return (
 		<Popover open={open} onOpenChange={openPopover}>
-			<PopoverTrigger
-				render={(triggerProps) => (
-					<Button
-						data-se-control
-						{...triggerProps}
-						{...props}
-						id={triggerId}
-						type="button"
-						variant="outline"
-						disabled={disabled}
-						data-empty={!label}
-						className={cn(
-							'w-full justify-start gap-2 px-2.5 text-left font-normal data-[empty=true]:text-muted-foreground',
-							className,
-						)}
-					>
-						<CalendarIcon />
-						<span className="truncate">{label || placeholder}</span>
-						{open ? (
-							<ChevronUpIcon className="ml-auto size-4 opacity-60" />
-						) : (
-							<ChevronDownIcon className="ml-auto size-4 opacity-60" />
-						)}
-					</Button>
+			<PopoverButton
+				data-se-control
+				{...props}
+				id={triggerId}
+				type="button"
+				variant="outline"
+				disabled={disabled}
+				data-empty={!label}
+				className={cn(
+					'w-full justify-start gap-2 px-2.5 text-left font-normal data-[empty=true]:text-muted-foreground',
+					className,
 				)}
-			/>
+			>
+				<CalendarIcon />
+				<span className="truncate">{label || placeholder}</span>
+				{open ? (
+					<ChevronUpIcon className="ml-auto size-4 opacity-60" />
+				) : (
+					<ChevronDownIcon className="ml-auto size-4 opacity-60" />
+				)}
+			</PopoverButton>
 			<PopoverContent aria-labelledby={triggerId} className="w-auto p-0" align="start">
 				<div className="flex flex-col gap-3 p-3">
 					<div className="flex flex-wrap items-center gap-2">

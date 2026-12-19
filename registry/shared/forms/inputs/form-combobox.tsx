@@ -37,6 +37,7 @@ export function FormCombobox({
 		.map((item) => config.options.find((option) => String(option.value) === String(item)))
 		.filter((item): item is ComboboxOption => item !== undefined);
 	const anchor = useComboboxAnchor();
+	const fieldLabelId = `${config.id}-label`;
 
 	const handleValueChange = (nextValue: ComboboxOption | ComboboxOption[] | null) => {
 		if (isMultiple) {
@@ -52,6 +53,7 @@ export function FormCombobox({
 			focusProps={focusProps}
 			label={config.label || config.name}
 			htmlFor={config.id}
+			labelId={fieldLabelId}
 			hiddenLabel={!config.label}
 			required={required}
 			description={config.description}
@@ -71,9 +73,11 @@ export function FormCombobox({
 			>
 				{isMultiple ? (
 					<div ref={anchor}>
-						<ComboboxChips>
+						<ComboboxChips labelId={fieldLabelId}>
 							{selected.map((item) => (
-								<ComboboxChip key={String(item.value)}>{item.label}</ComboboxChip>
+								<ComboboxChip key={String(item.value)} value={item}>
+									{item.label}
+								</ComboboxChip>
 							))}
 							<ComboboxChipsInput
 								aria-describedby={fieldProps['aria-describedby']}
@@ -84,6 +88,7 @@ export function FormCombobox({
 					</div>
 				) : (
 					<ComboboxInput
+						labelId={fieldLabelId}
 						aria-describedby={fieldProps['aria-describedby']}
 						aria-invalid={fieldProps['aria-invalid']}
 						placeholder={config.placeholder || 'Select an option...'}

@@ -13,6 +13,17 @@ import { PhoneInput as AriaPhoneInput } from '../../../../registry/aria/primitiv
 /** A popup needs the app's real `popover` and `button`, so the ones the Storybook project uses stand in for the stubs. */
 vi.mock('@/components/ui/popover', () => import('../../.storybook/ui/popover'));
 vi.mock('@/components/ui/button', () => import('../../.storybook/ui/button'));
+vi.mock('@/components/ui/command', async () => {
+	const { Command } = await import('cmdk');
+	return {
+		Command,
+		CommandInput: Command.Input,
+		CommandList: Command.List,
+		CommandEmpty: Command.Empty,
+		CommandGroup: Command.Group,
+		CommandItem: Command.Item,
+	};
+});
 
 const engine = createFormEngine({
 	elements: [DateElementRegistration, DateRangeElementRegistration, PhoneInputElementRegistration],
@@ -46,5 +57,29 @@ describe('popover names', () => {
 		await userEvent.click(button);
 
 		expect(await screen.findByRole('dialog')).toHaveAccessibleName(de.country);
+	});
+
+	test.each([
+		['shared', PhoneInput],
+		['React Aria', AriaPhoneInput],
+	])("the %s country list is named by the phone library's labels", async (_, Input) => {
+		render(<Input defaultCountry="DE" labels={de} />);
+
+		await userEvent.click(screen.getByRole('button', { name: `${de.country}: ${de.DE}` }));
+
+		expect(await screen.findByRole('listbox')).toHaveAccessibleName(de.country);
+	});
+
+	test.each([
+		['shared', PhoneInput],
+		['React Aria', AriaPhoneInput],
+	])('the %s country button, popover and list fall back to the field label', async (_, Input) => {
+		const labels = { ...de, country: undefined } as unknown as typeof de;
+		render(<Input defaultCountry="DE" labels={labels} fieldLabel="Telefon" />);
+
+		await userEvent.click(screen.getByRole('button', { name: `Telefon: ${de.DE}` }));
+
+		expect(await screen.findByRole('dialog')).toHaveAccessibleName('Telefon');
+		expect(screen.getByRole('listbox')).toHaveAccessibleName('Telefon');
 	});
 });

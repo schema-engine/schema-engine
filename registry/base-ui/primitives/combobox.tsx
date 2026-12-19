@@ -7,7 +7,13 @@ import { cn } from '@/lib/utils';
 
 const Combobox = ComboboxPrimitive.Root;
 
-function ComboboxInput({ className, ...props }: ComboboxPrimitive.Input.Props) {
+/** What a part that renders the button of the list takes to name it. */
+type TriggerLabelProps = {
+	/** The id of the field's label, which names the button that opens the list in the app's own language. */
+	labelId?: string;
+};
+
+function ComboboxInput({ className, labelId, ...props }: ComboboxPrimitive.Input.Props & TriggerLabelProps) {
 	return (
 		<div className="relative flex items-center">
 			<ComboboxPrimitive.Input
@@ -18,7 +24,7 @@ function ComboboxInput({ className, ...props }: ComboboxPrimitive.Input.Props) {
 				)}
 				{...props}
 			/>
-			<ComboboxTrigger className="absolute right-1" />
+			<ComboboxTrigger className="absolute right-1" aria-labelledby={labelId} />
 		</div>
 	);
 }
@@ -26,7 +32,6 @@ function ComboboxInput({ className, ...props }: ComboboxPrimitive.Input.Props) {
 function ComboboxTrigger({ className, ...props }: ComboboxPrimitive.Trigger.Props) {
 	return (
 		<ComboboxPrimitive.Trigger
-			aria-label="Show options"
 			className={cn('text-muted-foreground inline-flex size-7 items-center justify-center rounded', className)}
 			{...props}
 		>
@@ -38,7 +43,6 @@ function ComboboxTrigger({ className, ...props }: ComboboxPrimitive.Trigger.Prop
 function ComboboxClear({ className, ...props }: ComboboxPrimitive.Clear.Props) {
 	return (
 		<ComboboxPrimitive.Clear
-			aria-label="Clear"
 			className={cn('text-muted-foreground inline-flex size-7 items-center justify-center', className)}
 			{...props}
 		>
@@ -105,7 +109,12 @@ function ComboboxValue({ ...props }: ComboboxPrimitive.Value.Props) {
 	return <ComboboxPrimitive.Value {...props} />;
 }
 
-function ComboboxChips({ className, children, ...props }: React.ComponentPropsWithRef<typeof ComboboxPrimitive.Chips>) {
+function ComboboxChips({
+	className,
+	children,
+	labelId,
+	...props
+}: React.ComponentPropsWithRef<typeof ComboboxPrimitive.Chips> & TriggerLabelProps) {
 	return (
 		<div className="relative flex items-center">
 			<ComboboxPrimitive.Chips
@@ -117,12 +126,22 @@ function ComboboxChips({ className, children, ...props }: React.ComponentPropsWi
 			>
 				{children}
 			</ComboboxPrimitive.Chips>
-			<ComboboxTrigger className="absolute right-1" />
+			<ComboboxTrigger className="absolute right-1" aria-labelledby={labelId} />
 		</div>
 	);
 }
 
-function ComboboxChip({ className, children, ...props }: ComboboxPrimitive.Chip.Props) {
+/**
+ * The chip of one chosen value, with its remove button.
+ *
+ * @remarks Base UI removes by the chip's place, so `value`, which the field passes for the Radix port, is not used.
+ */
+function ComboboxChip({
+	className,
+	children,
+	value: _value,
+	...props
+}: ComboboxPrimitive.Chip.Props & { value?: unknown }) {
 	return (
 		<ComboboxPrimitive.Chip
 			className={cn('bg-muted inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs', className)}

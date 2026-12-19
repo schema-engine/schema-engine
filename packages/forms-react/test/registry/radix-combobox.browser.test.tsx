@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { userEvent } from 'vitest/browser';
 import { describe, expect, test, vi } from 'vitest';
 import { createFormEngine } from '@schema-engine/forms';
+import { Combobox, ComboboxChip, ComboboxChips } from '../../../../registry/radix/primitives/combobox';
 import { schemaFormRegistrations } from '@/components/schema-engine/forms/registrations';
 import { FormRenderer } from '@/components/internals/form-renderer';
 
@@ -25,6 +26,9 @@ vi.mock('@/components/ui/command', async () => {
 		CommandItem: Command.Item,
 	};
 });
+
+/** The popup needs Radix's own positioning, so shadcn's Radix `popover` stands in for the Base UI shaped stub. */
+vi.mock('@/components/ui/popover', () => import('../../../../registry/radix/ui-stubs/popover'));
 
 const engine = createFormEngine({ elements: schemaFormRegistrations });
 
@@ -52,17 +56,53 @@ function renderCombobox(onSubmit = vi.fn(), extra: Record<string, unknown> = {},
 }
 
 describe('the Radix combobox', () => {
-	test('names the button of the multiple combobox by what it does', () => {
-		renderCombobox(vi.fn(), { multiple: true });
+	test('names the button of the multiple combobox by the field label, and adds no second combobox', () => {
+		renderCombobox(vi.fn(), { multiple: true, label: 'Sorte' });
 
-		expect(screen.getByRole('combobox', { name: 'Show options' })).toBeVisible();
+		expect(screen.getByRole('button', { name: 'Sorte' })).toHaveAttribute('aria-expanded', 'false');
+		expect(screen.queryByRole('combobox')).toBeNull();
+	});
+
+	test('opens the multiple list in view from its button, and Escape returns focus there', async () => {
+		renderCombobox(vi.fn(), { multiple: true });
+		const trigger = screen.getByRole('button', { name: 'Flavour' });
+
+		await userEvent.click(trigger);
+		const popup = await screen.findByRole('dialog');
+
+		await expect.poll(() => popup.getBoundingClientRect().top).toBeGreaterThan(trigger.getBoundingClientRect().top);
+		await userEvent.keyboard('{Escape}');
+		await expect.poll(() => screen.queryByRole('dialog')).toBeNull();
+		expect(trigger).toHaveFocus();
+	});
+
+	test('a keyboard user opens the multiple list, picks an option and leaves it', async () => {
+		const onSubmit = renderCombobox(vi.fn(), { multiple: true });
+
+		await userEvent.tab();
+		await expect.poll(() => document.activeElement).toBe(screen.getByPlaceholderText('Search...'));
+		await userEvent.keyboard('{ArrowDown}{Enter}{Escape}');
+		await expect.poll(() => screen.queryByRole('dialog')).toBeNull();
+		expect(screen.getByRole('button', { name: 'Flavour' })).toHaveFocus();
+		await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+		await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
+		expect(onSubmit.mock.calls[0]?.[0]).toEqual({ flavour: [2] });
+	});
+
+	test('removing a chip leaves the list closed', async () => {
+		renderCombobox(vi.fn(), { multiple: true }, { flavour: [1] });
+
+		await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
+
+		await expect.poll(() => screen.queryByRole('button', { name: 'Remove' })).toBeNull();
+		expect(screen.queryByRole('dialog')).toBeNull();
 	});
 
 	test('a chip removes its own option, whose value differs from its label', async () => {
 		const onSubmit = renderCombobox(vi.fn(), { multiple: true }, { flavour: [1, 2] });
 
 		await userEvent.click(screen.getAllByRole('button', { name: 'Remove' })[1]!);
-		await userEvent.keyboard('{Escape}');
 		await userEvent.click(screen.getByRole('button', { name: 'Send' }));
 
 		await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
@@ -120,5 +160,56 @@ describe('the Radix combobox', () => {
 
 		await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
 		expect(onSubmit.mock.calls[0]?.[0]).toEqual({ flavour: 1 });
+	});
+});
+
+describe("the Radix combobox's chips", () => {
+	const items = [
+		{ value: 1, label: 'One star' },
+		{ value: 2, label: 'Two stars' },
+	];
+
+	function renderChips(chips: React.ReactNode, onValueChange = vi.fn(), group: Record<string, unknown> = {}) {
+		render(
+			<Combobox
+				multiple
+				value={items}
+				onValueChange={onValueChange}
+				itemToStringValue={(item: (typeof items)[number]) => String(item.value)}
+			>
+				<ComboboxChips {...group}>{chips}</ComboboxChips>
+			</Combobox>,
+		);
+		return onValueChange;
+	}
+
+	test('a chip given its value removes that value, in whatever order the chips render', async () => {
+		const onValueChange = renderChips(
+			items.toReversed().map((item) => (
+				<ComboboxChip key={item.value} value={item}>
+					{item.label}
+				</ComboboxChip>
+			)),
+		);
+
+		await userEvent.click(screen.getAllByRole('button', { name: 'Remove' })[0]!);
+
+		expect(onValueChange).toHaveBeenCalledExactlyOnceWith([items[0]]);
+	});
+
+	test('calls onRemove, and removes whatever data-slot the caller adds', async () => {
+		const onRemove = vi.fn();
+		const onValueChange = renderChips(
+			<ComboboxChip data-slot="mine" onRemove={onRemove}>
+				One star
+			</ComboboxChip>,
+			vi.fn(),
+			{ 'data-slot': 'mine' },
+		);
+
+		await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
+
+		expect(onValueChange).toHaveBeenCalledExactlyOnceWith([items[1]]);
+		expect(onRemove).toHaveBeenCalledOnce();
 	});
 });

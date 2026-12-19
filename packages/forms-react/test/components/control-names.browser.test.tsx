@@ -32,10 +32,10 @@ describe('control names', () => {
 	test.each([
 		['single', false],
 		['multiple', true],
-	])('the button of a %s combobox says what it does', (_, multiple) => {
-		renderElement({ $type: 'combobox', id: 'pick', name: 'pick', label: 'Pick', options, multiple });
+	])("the button of a %s combobox is named by the field label, in the app's language", (_, multiple) => {
+		renderElement({ $type: 'combobox', id: 'pick', name: 'pick', label: 'Auswahl', options, multiple });
 
-		expect(screen.getByRole('button', { name: 'Show options' })).toHaveAttribute('aria-haspopup', 'listbox');
+		expect(screen.getByRole('button', { name: 'Auswahl' })).toHaveAttribute('aria-haspopup', 'listbox');
 	});
 
 	test.each([
@@ -52,7 +52,7 @@ describe('control names', () => {
 
 	test('the remove button of a chip deselects its option, whose value differs from its label', async () => {
 		renderElement({ $type: 'combobox', id: 'pick', name: 'pick', label: 'Pick', options, multiple: true });
-		await userEvent.click(screen.getByRole('button', { name: 'Show options' }));
+		await userEvent.click(screen.getByRole('button', { name: 'Pick' }));
 		await userEvent.click(await screen.findByRole('option', { name: 'Beta' }));
 		await userEvent.keyboard('{Escape}');
 

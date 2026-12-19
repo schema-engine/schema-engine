@@ -34,6 +34,7 @@ export function FormPhoneInput({
 		>
 			<PhoneInput
 				{...fieldProps}
+				fieldLabel={config.label || config.name}
 				value={fieldText(value)}
 				defaultCountry={defaultCountry as Country | undefined}
 				international={international}

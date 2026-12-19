@@ -65,9 +65,14 @@ export function CommandInput({
 	return <input {...rest} onChange={(event) => onValueChange?.(event.target.value)} />;
 }
 
-export function CommandList({ children, ...props }: ComponentProps<'div'> & StubExtras) {
+/** `label` names the list, as cmdk's does. */
+export function CommandList({ children, label, ...props }: ComponentProps<'div'> & StubExtras & { label?: string }) {
 	const { rest } = splitExtras(props);
-	return <div {...rest}>{children}</div>;
+	return (
+		<div aria-label={label} {...rest}>
+			{children}
+		</div>
+	);
 }
 
 export function CommandEmpty({ children, ...props }: ComponentProps<'div'> & StubExtras) {

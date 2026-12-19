@@ -167,6 +167,17 @@ describe('schema-engine GitHub registry catalog', () => {
 		}
 	});
 
+	test.each([
+		['schema-engine-form-date-picker-primitive-radix', 'registry/radix/primitives/popover-button.tsx'],
+		['schema-engine-form-phone-primitive-radix', 'registry/radix/primitives/popover-button.tsx'],
+		['schema-engine-form-date-picker-primitive', 'registry/shared/primitives/popover-button.tsx'],
+		['schema-engine-form-phone-primitive', 'registry/shared/primitives/popover-button.tsx'],
+	])('%s ships the popover button of its port', (name, source) => {
+		const item = catalog.find((entry) => entry.name === name);
+
+		expect(item?.files.map((file) => file.path)).toContain(source);
+	});
+
 	test('the Radix slider is the port override, over Radix itself and not the app slider', () => {
 		const slider = catalog.find((entry) => entry.name === 'schema-engine-form-slider-radix');
 

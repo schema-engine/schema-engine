@@ -1,5 +1,6 @@
 {
 	"compilerOptions": {
+		"target": "ES2022",
 		"jsx": "react-jsx",
 		"lib": ["ES2022", "DOM"],
 		"module": "ESNext",
@@ -12,10 +13,17 @@
 			"@/*": ["../../packages/forms-react/src/*"],
 			"@/components/schema-engine/forms/*": ["../shared/forms/*"],
 			"@/components/ui/schema-engine/components/*": ["./primitives/*", "../shared/primitives/*"],
-			"@/components/ui/button": ["./ui-stubs/button.tsx"],
 			"@/components/ui/*": ["./ui-stubs/*", "../ui-stubs/*"],
 			"@/lib/utils": ["../ui-stubs/lib/utils.ts"]
 		}
 	},
-	"include": ["./overlays/**/*.tsx", "./primitives/**/*.tsx"]
+	"include": [
+		"./overlays/**/*.tsx",
+		"./primitives/**/*.tsx",
+		"../shared/forms/**/*.ts",
+		"../shared/forms/**/*.tsx",
+		"../shared/primitives/**/*.ts",
+		"../shared/primitives/**/*.tsx"
+	],
+	"exclude": ["../shared/primitives/popover-button.tsx"]
 }

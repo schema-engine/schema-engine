@@ -441,6 +441,14 @@ function primitiveFiles(base: Base, name: PrimitiveName): CatalogFile[] {
 			target: '@ui/schema-engine/components/mask-format.ts',
 		});
 	}
+	if (name === 'date-picker' || (name === 'phone-input' && files[0]?.path.startsWith(SHARED_PRIMITIVES_ROOT))) {
+		const rel = 'popover-button.tsx';
+		files.push({
+			path: preferOverride(`registry/${base.id}/primitives/${rel}`, `${SHARED_PRIMITIVES_ROOT}/${rel}`),
+			type: 'registry:ui',
+			target: `@ui/schema-engine/components/${rel}`,
+		});
+	}
 	if (name === 'date-picker') {
 		files.push(
 			{

@@ -69,7 +69,7 @@ used. Wrappers and primitives each have their own pair of directories.
 | Base       | Overrides                                                       | Aggregate item      |
 | ---------- | --------------------------------------------------------------- | ------------------- |
 | Base UI    | combobox, number field                                          | `schema-form`       |
-| Radix UI   | combobox, number field + the slider overlay                     | `schema-form-radix` |
+| Radix UI   | combobox, number field, popover button + the slider overlay     | `schema-form-radix` |
 | React Aria | combobox, number field, phone input, drop zone + 7 RAC overlays | `schema-form-aria`  |
 
 An override must genuinely differ from the shared file it shadows. `pnpm run registry:check` fails on any override that
