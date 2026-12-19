@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { userEvent } from 'vitest/browser';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { Dropzone, DropzoneEmptyState } from '../../../../registry/aria/primitives/drop-zone';
 
 describe('React Aria drop zone label', () => {
@@ -62,5 +62,45 @@ describe('React Aria drop zone without a label', () => {
 
 		expect(zone).toHaveAccessibleName(/Upload/);
 		expect(zone).not.toHaveAccessibleDescription();
+	});
+});
+
+describe('React Aria drop zone refusals', () => {
+	const file = (name: string, size: number) => new File(['x'.repeat(size)], name);
+
+	test('reports a file from the chooser that is over the maximum size, and takes none', async () => {
+		const onDrop = vi.fn();
+		const onError = vi.fn();
+		const view = render(
+			<Dropzone maxSize={4} onDrop={onDrop} onError={onError}>
+				<DropzoneEmptyState />
+			</Dropzone>,
+		);
+
+		await userEvent.upload(
+			view.container.querySelector<HTMLInputElement>('input[type="file"]')!,
+			file('big.txt', 10),
+		);
+
+		expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringMatching(/less than/) }));
+		expect(onDrop).not.toHaveBeenCalled();
+	});
+
+	test('takes the files of a selection that fit, and reports the one that does not', async () => {
+		const onDrop = vi.fn();
+		const onError = vi.fn();
+		const view = render(
+			<Dropzone maxSize={4} maxFiles={2} onDrop={onDrop} onError={onError}>
+				<DropzoneEmptyState />
+			</Dropzone>,
+		);
+
+		await userEvent.upload(view.container.querySelector<HTMLInputElement>('input[type="file"]')!, [
+			file('small.txt', 2),
+			file('big.txt', 10),
+		]);
+
+		expect(onDrop).toHaveBeenCalledWith([expect.objectContaining({ name: 'small.txt' })]);
+		expect(onError).toHaveBeenCalledOnce();
 	});
 });

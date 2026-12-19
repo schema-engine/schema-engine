@@ -59,6 +59,9 @@ export type DropzoneProps = Omit<DropzoneOptions, 'onDrop'> &
  *
  * The file input sits beside the button, because a button holds no other control, and is hidden from assistive
  * technology: the button opens the file chooser for it.
+ *
+ * A selection with a file the zone refuses (too large, too small, not accepted) still hands the others to `onDrop`,
+ * and `onError` gets the reason of the first refusal after it. A selection of refused files only reaches `onError`.
  */
 export const Dropzone = ({
 	id,
@@ -90,12 +93,12 @@ export const Dropzone = ({
 		noDrag: readOnly,
 		noKeyboard: readOnly,
 		onDrop: (acceptedFiles, fileRejections, event) => {
-			if (fileRejections.length > 0) {
-				const message = fileRejections.at(0)?.errors.at(0)?.message;
-				onError?.(new Error(message));
-				return;
+			if (fileRejections.length === 0 || acceptedFiles.length > 0) {
+				onDrop?.(acceptedFiles, fileRejections, event);
 			}
-			onDrop?.(acceptedFiles, fileRejections, event);
+			if (fileRejections.length > 0) {
+				onError?.(new Error(fileRejections[0]?.errors[0]?.message));
+			}
 		},
 		...props,
 	});

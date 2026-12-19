@@ -71,6 +71,33 @@ export const Dropzone = ({
 }: DropzoneProps) => {
 	const contentId = useId();
 	const acceptString = accept ? Object.keys(accept).join(',') : undefined;
+	/**
+	 * Hands the files the zone takes to `onDrop` and the reason of the first it refuses to `onError`.
+	 *
+	 * @remarks
+	 * More files than `maxFiles` are all refused. A file outside the size bounds is refused alone, so the others of the
+	 * selection still arrive, and a selection of refused files only reaches `onError`. It serves a drop and the file chooser
+	 * alike, which both take the bounds.
+	 */
+	const take = (files: File[]) => {
+		if (files.length > maxFiles) {
+			onError?.(new Error(`Maximum ${maxFiles} file(s) allowed`));
+			return;
+		}
+		let reason: string | undefined;
+		const accepted = files.filter((file) => {
+			const refusal =
+				minSize && file.size < minSize
+					? `File must be at least ${renderBytes(minSize)}`
+					: maxSize && file.size > maxSize
+						? `File must be less than ${renderBytes(maxSize)}`
+						: undefined;
+			reason ??= refusal;
+			return !refusal;
+		});
+		if (accepted.length > 0 || !reason) onDrop?.(accepted);
+		if (reason) onError?.(new Error(reason));
+	};
 	const surface = (
 		<Button
 			id={id}
@@ -113,24 +140,7 @@ export const Dropzone = ({
 							files.push(await item.getFile());
 						}
 					}
-
-					if (files.length > maxFiles) {
-						onError?.(new Error(`Maximum ${maxFiles} file(s) allowed`));
-						return;
-					}
-
-					for (const file of files) {
-						if (minSize && file.size < minSize) {
-							onError?.(new Error(`File must be at least ${renderBytes(minSize)}`));
-							return;
-						}
-						if (maxSize && file.size > maxSize) {
-							onError?.(new Error(`File must be less than ${renderBytes(maxSize)}`));
-							return;
-						}
-					}
-
-					onDrop?.(files);
+					take(files);
 				}}
 			>
 				{readOnly ? (
@@ -141,12 +151,7 @@ export const Dropzone = ({
 						acceptedFileTypes={acceptString?.split(',')}
 						onSelect={(fileList) => {
 							if (!fileList) return;
-							const files = Array.from(fileList);
-							if (files.length > maxFiles) {
-								onError?.(new Error(`Maximum ${maxFiles} file(s) allowed`));
-								return;
-							}
-							onDrop?.(files);
+							take(Array.from(fileList));
 						}}
 					>
 						{surface}

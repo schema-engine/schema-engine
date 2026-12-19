@@ -4,9 +4,9 @@ import { useRef, useState, type KeyboardEvent } from 'react';
 import { cn } from '@/lib/utils';
 
 type DateParts = {
-	day: number;
-	month: number;
-	year: number;
+	day: number | '';
+	month: number | '';
+	year: number | '';
 };
 
 type DateInputProps = {
@@ -16,16 +16,23 @@ type DateInputProps = {
 	disabled?: boolean;
 };
 
+/** The parts of `value`, all empty when there is no date. */
 function toParts(value?: Date): DateParts {
-	const date = value ? new Date(value) : new Date();
+	if (!value) {
+		return { day: '', month: '', year: '' };
+	}
 	return {
-		day: date.getDate(),
-		month: date.getMonth() + 1,
-		year: date.getFullYear(),
+		day: value.getDate(),
+		month: value.getMonth() + 1,
+		year: value.getFullYear(),
 	};
 }
 
-function isValidParts(parts: DateParts) {
+function isValidParts(parts: DateParts): parts is { day: number; month: number; year: number } {
+	if (parts.day === '' || parts.month === '' || parts.year === '') {
+		return false;
+	}
+
 	if (parts.month < 1 || parts.month > 12 || parts.year < 1000 || parts.year > 9999) {
 		return false;
 	}
@@ -71,8 +78,7 @@ function DateInput({ value, onChange, className, disabled }: DateInputProps) {
 			return;
 		}
 
-		const next = { ...parts, [field]: nextValue };
-		commit(next as DateParts);
+		commit({ ...parts, [field]: nextValue });
 	};
 
 	const handleBlur = (field: keyof DateParts, raw: string) => {

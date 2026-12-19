@@ -57,6 +57,12 @@ A multiple `select` and a multiple `combobox` say which options are chosen. The 
 - `DatePicker` and `DateRangePicker` keep the calendar closed, the phone input keeps its country list closed, and `Dropzone` opens no file chooser and takes no drop.
 - The React Aria overlays pass `isReadOnly` to React Aria's checkbox, switch, radio group, checkbox group and combobox. React Aria's select and slider have no read-only state, so their wrappers refuse the change: the select opens its list and a pick changes nothing.
 
+## Dates and files
+
+`DatePicker` and `DateRangePicker` import the `calendar` of the app's own shadcn install (`@/components/ui/calendar`); the date picker item lists it as a registry dependency and ships no calendar of its own. The repository type-checks them against, and its browser tests and Storybook render, the copy in `packages/forms-react/.storybook/ui/calendar.tsx`, which is shadcn's. The segments of the range's From and To are empty while the field has no value.
+
+`FormDropZone` shows the reason of a file its zone refuses (`maxSize`, `minSize`, `accept`, `maxFiles`) as the field's error, with `aria-invalid` and `aria-describedby` on the zone, until a later selection takes a file. A refusal is not a validation error: the value stays as it was and nothing blocks a submit. Of a selection with some refused files the zone still takes the others, except when it holds more files than `maxFiles`, which are all refused.
+
 ## Quick Start
 
 ### Import Elements
