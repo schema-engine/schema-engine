@@ -1,12 +1,15 @@
 import { bindTo, prop, state } from '@ecopages/radiant';
 import { contextSelector } from '@ecopages/radiant/context';
 import { fieldAriaBindings, fieldContext, type FieldContextValue } from '@ecopages/radiant-ui/field';
+import { controlHostOptions } from '../../lib/control-host.js';
 import { ChoiceHost, type ChoiceValue } from '../../lib/choice-host.js';
 import { findChoiceOption } from '@schema-engine/forms';
 import { choiceKeys } from '../../lib/choice-value.js';
 
 /** The selector of the control's own ARIA target: where the field paints its label, description and state. */
 export const COMBOBOX_ARIA_TARGET = '[data-combobox-input]';
+
+export const COMBOBOX_HOST_OPTIONS = controlHostOptions(COMBOBOX_ARIA_TARGET, 'rui-combobox');
 
 /**
  * @remarks
@@ -25,10 +28,6 @@ export abstract class ComboboxHost extends ChoiceHost<string[]> {
 	@prop({ type: String }) placeholder = '';
 	/** Printed on the text input, so it takes no typing before the scripts load; `se-field` refuses the picks. */
 	@prop({ type: Boolean, defaultValue: false, attribute: 'readonly' }) readOnly = false;
-
-	protected get controlTag(): string {
-		return 'rui-combobox';
-	}
 
 	protected override toControl(value: ChoiceValue): string[] {
 		return choiceKeys(value);

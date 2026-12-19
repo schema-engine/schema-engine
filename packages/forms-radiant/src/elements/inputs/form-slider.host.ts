@@ -1,10 +1,12 @@
 import { bindTo, prop, state } from '@ecopages/radiant';
 import { contextSelector } from '@ecopages/radiant/context';
 import { fieldAriaBindings, fieldContext, type FieldContextValue } from '@ecopages/radiant-ui/field';
-import { ControlHost } from '../../lib/control-host.js';
+import { ControlHost, controlHostOptions } from '../../lib/control-host.js';
 
 /** The selector of the control's own ARIA target: where the field paints its label, description and state. */
 export const SLIDER_ARIA_TARGET = '[data-thumb="value"]';
+
+export const SLIDER_HOST_OPTIONS = controlHostOptions(SLIDER_ARIA_TARGET, 'rui-slider');
 
 /**
  * @remarks
@@ -24,10 +26,6 @@ export abstract class SliderHost extends ControlHost<number | undefined, number[
 	@prop({ type: Number, defaultValue: 1 }) step = 1;
 	@prop({ type: String }) orientation: 'horizontal' | 'vertical' = 'horizontal';
 	@prop({ type: Boolean, defaultValue: false, attribute: 'readonly' }) readOnly = false;
-
-	protected get controlTag(): string {
-		return 'rui-slider';
-	}
 
 	protected override toControl(value: number | undefined): number[] {
 		return typeof value === 'number' ? [value] : [];

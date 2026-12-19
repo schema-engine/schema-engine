@@ -2,11 +2,11 @@ import { customElement } from '@ecopages/radiant';
 import type { JSX_PROPS, JsxRenderable } from '@ecopages/jsx';
 import { RuiRadioGroup } from '@ecopages/radiant-ui/radio-group';
 import { choiceControlOptions } from '../../lib/choice-value.js';
-import { controlHostOptions, registerHostControl } from '../../lib/control-host.js';
-import { RADIO_GROUP_ARIA_TARGET, RadioGroupHost } from './form-radio.host.js';
+import { registerHostControl } from '../../lib/control-host.js';
+import { RADIO_GROUP_HOST_OPTIONS, RadioGroupHost } from './form-radio.host.js';
 import { RADIO_GROUP_TAG } from './form-radio.view.js';
 
-@customElement(RADIO_GROUP_TAG, controlHostOptions(RADIO_GROUP_ARIA_TARGET))
+@customElement(RADIO_GROUP_TAG, RADIO_GROUP_HOST_OPTIONS)
 export class SeRadioGroup extends RadioGroupHost {
 	declare readonly [JSX_PROPS]?: Partial<Pick<SeRadioGroup, 'name' | 'disabled' | 'value' | 'options'>>;
 

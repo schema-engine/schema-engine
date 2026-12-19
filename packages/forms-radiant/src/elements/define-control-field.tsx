@@ -8,17 +8,17 @@ import type {
 	SliderFieldConfig,
 } from '@schema-engine/forms/default-elements';
 import { choiceControlOptions } from '../lib/choice-value.js';
-import { controlHostOptions, registerHostControl } from '../lib/control-host.js';
+import { registerHostControl } from '../lib/control-host.js';
 import type { ControlFieldProps } from './control-field.types.js';
-import { CHECKBOX_GROUP_ARIA_TARGET, CheckboxGroupHost } from './inputs/form-checkbox-group.host.js';
+import { CHECKBOX_GROUP_HOST_OPTIONS, CheckboxGroupHost } from './inputs/form-checkbox-group.host.js';
 import { checkboxGroupField } from './inputs/form-checkbox-group.view.js';
-import { COMBOBOX_ARIA_TARGET, ComboboxHost } from './inputs/form-combobox.host.js';
+import { COMBOBOX_HOST_OPTIONS, ComboboxHost } from './inputs/form-combobox.host.js';
 import { comboboxField } from './inputs/form-combobox.view.js';
-import { RADIO_GROUP_ARIA_TARGET, RadioGroupHost } from './inputs/form-radio.host.js';
+import { RADIO_GROUP_HOST_OPTIONS, RadioGroupHost } from './inputs/form-radio.host.js';
 import { radioField } from './inputs/form-radio.view.js';
-import { SELECT_ARIA_TARGET, SelectHost } from './inputs/form-select.host.js';
+import { SELECT_HOST_OPTIONS, SelectHost } from './inputs/form-select.host.js';
 import { selectField } from './inputs/form-select.view.js';
-import { SLIDER_ARIA_TARGET, SliderHost } from './inputs/form-slider.host.js';
+import { SLIDER_HOST_OPTIONS, SliderHost } from './inputs/form-slider.host.js';
 import { sliderField } from './inputs/form-slider.view.js';
 
 /** The element config a field of each control renders. */
@@ -140,7 +140,7 @@ const CONTROL_KINDS: { readonly [K in ControlKind]: ControlKindDefinition<K> } =
 	select: {
 		field: selectField,
 		define: (tag, definition) => {
-			@customElement(tag, controlHostOptions(SELECT_ARIA_TARGET))
+			@customElement(tag, SELECT_HOST_OPTIONS)
 			class SelectControlField extends SelectHost {
 				constructor() {
 					super();
@@ -165,7 +165,7 @@ const CONTROL_KINDS: { readonly [K in ControlKind]: ControlKindDefinition<K> } =
 	combobox: {
 		field: comboboxField,
 		define: (tag, definition) => {
-			@customElement(tag, controlHostOptions(COMBOBOX_ARIA_TARGET))
+			@customElement(tag, COMBOBOX_HOST_OPTIONS)
 			class ComboboxControlField extends ComboboxHost {
 				constructor() {
 					super();
@@ -192,7 +192,7 @@ const CONTROL_KINDS: { readonly [K in ControlKind]: ControlKindDefinition<K> } =
 	radio: {
 		field: radioField,
 		define: (tag, definition) => {
-			@customElement(tag, controlHostOptions(RADIO_GROUP_ARIA_TARGET))
+			@customElement(tag, RADIO_GROUP_HOST_OPTIONS)
 			class RadioControlField extends RadioGroupHost {
 				constructor() {
 					super();
@@ -217,7 +217,7 @@ const CONTROL_KINDS: { readonly [K in ControlKind]: ControlKindDefinition<K> } =
 	'checkbox-group': {
 		field: checkboxGroupField,
 		define: (tag, definition) => {
-			@customElement(tag, controlHostOptions(CHECKBOX_GROUP_ARIA_TARGET))
+			@customElement(tag, CHECKBOX_GROUP_HOST_OPTIONS)
 			class CheckboxGroupControlField extends CheckboxGroupHost {
 				constructor() {
 					super();
@@ -240,7 +240,7 @@ const CONTROL_KINDS: { readonly [K in ControlKind]: ControlKindDefinition<K> } =
 	slider: {
 		field: sliderField,
 		define: (tag, definition) => {
-			@customElement(tag, controlHostOptions(SLIDER_ARIA_TARGET))
+			@customElement(tag, SLIDER_HOST_OPTIONS)
 			class SliderControlField extends SliderHost {
 				constructor() {
 					super();

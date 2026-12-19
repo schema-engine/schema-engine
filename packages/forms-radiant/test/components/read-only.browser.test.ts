@@ -7,6 +7,9 @@ import '@/styles/hosts.css';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { createRoot } from '@ecopages/jsx/client';
+import { jsx } from '@ecopages/jsx';
+import { RuiSelect, RuiSelectListbox, RuiSelectSearch } from '@ecopages/radiant-ui/select';
+import { FormField } from '@/elements/form-field';
 import { FormRenderer } from '@/components/internals/form-renderer';
 import { createRadiantFormEngine } from '@/registries/builder-registry';
 import { schemaFormRegistrations } from '@/registrations';
@@ -204,6 +207,19 @@ test('a read-only drop zone opens no file chooser and keeps no file a user drops
 	expect(chooser).toHaveBeenCalledWith(true);
 	await expect.poll(() => input.files?.length ?? 0).toBe(0);
 	expect(containerOf(field).getValue('upload') ?? []).toEqual([]);
+});
+
+test('a read-only field takes no typing into the search of a select an app composes', async () => {
+	const host = document.createElement('div');
+	document.body.append(host);
+	const search = jsx(RuiSelectListbox, { children: jsx(RuiSelectSearch, {}) });
+	createRoot(host).render(jsx(FormField, { readOnly: true, children: jsx(RuiSelect, { children: search }) }));
+	await expect.poll(() => host.querySelector('.rui-select__search')).toBeTruthy();
+
+	const typing = new InputEvent('beforeinput', { bubbles: true, cancelable: true, data: '1' });
+	within(host, '.rui-select__search').dispatchEvent(typing);
+
+	expect(typing.defaultPrevented).toBe(true);
 });
 
 test('a field that stops being read-only drops its aria-readonly and takes changes', async () => {

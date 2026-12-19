@@ -26,6 +26,7 @@ import { renderControlValuesSsrHtml } from './render-control-values-ssr-html';
 import { germanMessages } from './messages-fixture';
 import { renderMessagesSsrHtml } from './render-messages-ssr-html';
 import { renderControlFieldSsrHtml } from './render-control-field-ssr-html';
+import { renderAppCheckboxSsrHtml } from './render-app-checkbox-ssr-html';
 
 declare module 'vitest' {
 	interface ProvidedContext {
@@ -72,6 +73,8 @@ declare module 'vitest' {
 		ssrReadOnlyControlFieldHtml: string;
 		ssrLockedControlFieldHtml: string;
 		ssrGermanControlFieldHtml: string;
+		ssrAppCheckboxHtml: string;
+		ssrReadOnlyAppCheckboxHtml: string;
 	}
 }
 
@@ -149,4 +152,6 @@ export default function setup(project: TestProject): void {
 	project.provide('ssrReadOnlyControlFieldHtml', renderControlFieldSsrHtml({ readOnly: true }));
 	project.provide('ssrLockedControlFieldHtml', renderControlFieldSsrHtml({ locked: true }));
 	project.provide('ssrGermanControlFieldHtml', renderControlFieldSsrHtml({ messages: germanMessages }));
+	project.provide('ssrAppCheckboxHtml', renderAppCheckboxSsrHtml(false));
+	project.provide('ssrReadOnlyAppCheckboxHtml', renderAppCheckboxSsrHtml(true));
 }

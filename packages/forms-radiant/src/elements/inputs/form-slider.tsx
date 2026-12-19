@@ -1,11 +1,11 @@
 import { customElement } from '@ecopages/radiant';
 import type { JSX_PROPS, JsxRenderable } from '@ecopages/jsx';
 import { RuiSlider } from '@ecopages/radiant-ui/slider';
-import { controlHostOptions, registerHostControl } from '../../lib/control-host.js';
-import { SLIDER_ARIA_TARGET, SliderHost } from './form-slider.host.js';
+import { registerHostControl } from '../../lib/control-host.js';
+import { SLIDER_HOST_OPTIONS, SliderHost } from './form-slider.host.js';
 import { SLIDER_TAG } from './form-slider.view.js';
 
-@customElement(SLIDER_TAG, controlHostOptions(SLIDER_ARIA_TARGET))
+@customElement(SLIDER_TAG, SLIDER_HOST_OPTIONS)
 export class SeSlider extends SliderHost {
 	declare readonly [JSX_PROPS]?: Partial<
 		Pick<SeSlider, 'name' | 'disabled' | 'readOnly' | 'value' | 'min' | 'max' | 'step' | 'orientation'>

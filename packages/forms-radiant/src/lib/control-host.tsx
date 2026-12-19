@@ -3,6 +3,7 @@ import type { JsxRenderable } from '@ecopages/jsx';
 import { createEventListenerController } from '@ecopages/radiant-ui/controllers';
 import { announceControlConnect, registerFieldControl, type FieldControlAdapter } from '@ecopages/radiant-ui/form';
 import { emitControlChange, emitControlCommit } from './field-control.js';
+import { ownInputs, WRAPPED_CONTROL_ATTRIBUTE } from './own-inputs.js';
 import { ServerPrintedHost } from './server-printed-host.js';
 
 type ControlValidity = ReturnType<NonNullable<FieldControlAdapter['validity']>>;
@@ -54,9 +55,6 @@ export abstract class ControlHost<TValue, THeld = unknown> extends ServerPrinted
 	abstract get value(): TValue;
 	abstract set value(value: TValue);
 
-	/** The tag of the Radiant UI control the host wraps. */
-	protected abstract get controlTag(): string;
-
 	/** What the control holds for the declared value. */
 	protected abstract toControl(value: TValue): THeld;
 
@@ -90,13 +88,10 @@ export abstract class ControlHost<TValue, THeld = unknown> extends ServerPrinted
 	/**
 	 * @remarks
 	 * `defaultChecked` is the `checked` the server serialised. A Radiant UI group that upgraded before the host has
-	 * taken the visitor's pick and leaves it as it was. Only the control's own inputs hold the value: markup around
-	 * the control may have a checkbox of its own.
+	 * taken the visitor's pick and leaves it as it was.
 	 */
 	protected override takeEarlierChange(): (() => void) | undefined {
-		const inputs = [
-			...(this.control?.querySelectorAll<HTMLInputElement>('input[type="checkbox"], input[type="radio"]') ?? []),
-		];
+		const inputs = ownInputs(this).filter((input) => input.type === 'checkbox' || input.type === 'radio');
 		if (inputs.every((input) => input.checked === input.defaultChecked)) return undefined;
 		const picked = inputs.filter((input) => input.checked).map((input) => input.value);
 		return () => {
@@ -112,7 +107,8 @@ export abstract class ControlHost<TValue, THeld = unknown> extends ServerPrinted
 
 	/** The wrapped Radiant UI control, once the host has rendered it. */
 	protected get control(): (HTMLElement & { value?: unknown }) | null {
-		return this.querySelector(this.controlTag);
+		const tag = this.getAttribute(WRAPPED_CONTROL_ATTRIBUTE);
+		return tag ? this.querySelector(tag) : null;
 	}
 
 	/**
@@ -120,7 +116,8 @@ export abstract class ControlHost<TValue, THeld = unknown> extends ServerPrinted
 	 *
 	 * @remarks
 	 * Radiant UI's other inner events, such as a combobox's query text, are not the value and pass through. A
-	 * group (`rui-radio-group`, `rui-checkbox-group`) announces through its native inputs, so it overrides this.
+	 * group (`rui-radio-group`, `rui-checkbox-group`) announces through its own inputs (`isOwnInput`), so it
+	 * overrides this.
 	 */
 	protected isValueEvent(target: Element): boolean {
 		return target === this.control;
@@ -185,9 +182,17 @@ export abstract class ControlHost<TValue, THeld = unknown> extends ServerPrinted
  */
 export type HostControl = { readonly mode: 'wraps' } | { readonly mode: 'owns'; readonly held?: 'text' | 'files' };
 
-/** The element options of a form host: it is a control of the field, which paints its ARIA on `ariaTarget` inside it. */
-export const controlHostOptions = (ariaTarget: string) => ({
-	hostAttributes: { 'data-rui-control': '', 'data-rui-aria-target': ariaTarget },
+/**
+ * The element options of a form host: it is a control of the field, which paints its ARIA on `ariaTarget` inside it.
+ *
+ * @param wraps - The tag of the Radiant UI control of a {@link ControlHost}; a host that owns its control passes none.
+ */
+export const controlHostOptions = (ariaTarget: string, wraps?: string) => ({
+	hostAttributes: {
+		'data-rui-control': '',
+		'data-rui-aria-target': ariaTarget,
+		...(wraps && { [WRAPPED_CONTROL_ATTRIBUTE]: wraps }),
+	},
 });
 
 /**

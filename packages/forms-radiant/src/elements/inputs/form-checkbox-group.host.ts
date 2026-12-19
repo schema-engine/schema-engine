@@ -1,11 +1,15 @@
 import { bindTo, prop, state } from '@ecopages/radiant';
 import { contextSelector } from '@ecopages/radiant/context';
 import { fieldAriaBindings, fieldContext, type FieldContextValue } from '@ecopages/radiant-ui/field';
+import { controlHostOptions } from '../../lib/control-host.js';
 import { ChoiceHost, type ChoiceValue } from '../../lib/choice-host.js';
 import { choiceKeys } from '../../lib/choice-value.js';
+import { isOwnInput, ownInputs } from '../../lib/own-inputs.js';
 
 /** The selector of the control's own ARIA target: where the field paints its label, description and state. */
 export const CHECKBOX_GROUP_ARIA_TARGET = '[data-checkbox-group-root]';
+
+export const CHECKBOX_GROUP_HOST_OPTIONS = controlHostOptions(CHECKBOX_GROUP_ARIA_TARGET, 'rui-checkbox-group');
 
 /**
  * @remarks
@@ -29,7 +33,7 @@ export abstract class CheckboxGroupHost extends ChoiceHost<string[]> {
 	protected override updated(changed: ReadonlySet<string>): void {
 		super.updated(changed);
 		const invalid = this.field?.invalid === true;
-		for (const input of this.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')) {
+		for (const input of ownInputs(this)) {
 			if (invalid) input.setAttribute('aria-invalid', 'true');
 			else input.removeAttribute('aria-invalid');
 		}
@@ -37,12 +41,8 @@ export abstract class CheckboxGroupHost extends ChoiceHost<string[]> {
 
 	@prop({ type: String }) orientation: 'horizontal' | 'vertical' = 'vertical';
 
-	protected get controlTag(): string {
-		return 'rui-checkbox-group';
-	}
-
 	protected override isValueEvent(target: Element): boolean {
-		return target.localName === 'input' && this.control?.contains(target) === true;
+		return target instanceof HTMLInputElement && isOwnInput(this, target);
 	}
 
 	protected override toControl(value: ChoiceValue): string[] {

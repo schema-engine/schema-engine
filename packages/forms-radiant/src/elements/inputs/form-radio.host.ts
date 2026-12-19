@@ -1,12 +1,16 @@
 import { bindTo, state } from '@ecopages/radiant';
 import { contextSelector } from '@ecopages/radiant/context';
 import { fieldAriaBindings, fieldContext, type FieldContextValue } from '@ecopages/radiant-ui/field';
+import { controlHostOptions } from '../../lib/control-host.js';
 import { ChoiceHost, type ChoiceValue } from '../../lib/choice-host.js';
 import { findChoiceOption } from '@schema-engine/forms';
 import { choiceKeys } from '../../lib/choice-value.js';
+import { isOwnInput } from '../../lib/own-inputs.js';
 
 /** The selector of the control's own ARIA target: where the field paints its label, description and state. */
 export const RADIO_GROUP_ARIA_TARGET = '[data-radio-group-root]';
+
+export const RADIO_GROUP_HOST_OPTIONS = controlHostOptions(RADIO_GROUP_ARIA_TARGET, 'rui-radio-group');
 
 /**
  * @remarks
@@ -20,12 +24,8 @@ export abstract class RadioGroupHost extends ChoiceHost<string> {
 	@bindTo(fieldAriaBindings(RADIO_GROUP_ARIA_TARGET))
 	protected field?: FieldContextValue = undefined;
 
-	protected get controlTag(): string {
-		return 'rui-radio-group';
-	}
-
 	protected override isValueEvent(target: Element): boolean {
-		return target.localName === 'input' && this.control?.contains(target) === true;
+		return target instanceof HTMLInputElement && isOwnInput(this, target);
 	}
 
 	protected override toControl(value: ChoiceValue): string {

@@ -200,6 +200,8 @@ A second call with the same tag and `control` replaces `render`, so saving the f
 
 `messages` are the renderer's [`messages`](/docs/forms-radiant/getting-started#translate-the-built-in-text), for the parts the control names. Put `readOnly` on a `combobox` input, which only this keeps from being typed in before the scripts load. Markup a server rendered behaves as around a built-in element: what a visitor picked before the scripts load is kept, and a read-only field keeps what the server printed.
 
+A checkbox or input you put in or beside the control, such as a "Show archived" switch in a list, is yours: it is no part of the value, and a read-only field leaves it usable. A `RuiCheckbox` inside a `rui-checkbox-group`, or a radio inside a `rui-radio-group`, is one of the options.
+
 `options` are `{ value, label, disabled, description }` with `value` as text, the key the control holds, so give them to the control's listbox or group as they are. A multiple `select` or `combobox` also gives `RuiEmbeddedTagGroup` the chosen ones, which prints their chips before the scripts load. It prints them as given: take them in the order of `value`, the order the control paints, and mark each `disabled` while the field is.
 
 A field whose control is none of these, or keeps a value of its own, is a custom control:
