@@ -275,3 +275,28 @@ describe('the client that hydrates a server render', () => {
 		expect(kept.getValue('years')).toBe(3);
 	});
 });
+
+test('the undo of a write gives back whose each field was', () => {
+	const form = startBound({ elements: [age, prefilled()], defaults: { age: 40 } });
+	const owned = () => form.runtime.container.getSnapshot().owned;
+
+	const undo = form.runtime.container.write([
+		{ path: 'age', value: 45 },
+		{ path: 'years', value: 7 },
+	]);
+	expect(owned()).toEqual(['years']);
+	undo();
+
+	expect([form.value('age'), form.value('years'), owned()]).toEqual([40, 25, undefined]);
+});
+
+test('an undo that only hands a field back lets it follow at once', () => {
+	const form = startBound({ elements: [age, prefilled()], defaults: { age: 40 } });
+	const undo = form.runtime.container.write([{ path: 'years', value: 7 }]);
+	form.set('age', 45);
+	form.set('years', 25);
+
+	undo();
+
+	expect(form.value('years')).toBe(20);
+});

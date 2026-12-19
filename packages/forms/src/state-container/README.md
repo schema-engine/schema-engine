@@ -181,7 +181,7 @@ A runtime whose form binds a `defaultValue` to a derivation gives the container 
 changes the values, the defaults or what takes part calls them, and what they write is part of the same notification:
 the default of a path, and its value while the user has not taken the field over. Such a write is no edit, so it marks
 nothing touched or dirty. The hooks are told of every write from outside before it commits, which is how the `owned` of
-the state follows whose each field is; `ownership.ts` lets the agent tool put values and ownership back in one change.
+the state follows whose each field is; the undo of a `write` puts values and ownership back in one change.
 `reset` tells them the values it was given before it commits. `validate`, `checkValidity` and `submit` first wait until
 nothing they need is still running, asking again after each answer, and end `overtaken` when that is given up or the
 form was reset meanwhile. An explicit check that records belongs to the submission or step change of the runtime it started in,
@@ -287,7 +287,7 @@ defaults with new row ids. Without `snapshot` the container starts from `default
 ## Contract
 
 [types.ts](./types.ts) is the contract: `subscribe`, a stable immutable `getSnapshot`, a stable
-`getServerSnapshot`, `subscribeFieldEvents` and the commands `getValue`, `getFocusedPath`, `setValue`, `setValues`, `focus`, `blur`, `reportNative`, `reset`,
+`getServerSnapshot`, `subscribeFieldEvents` and the commands `getValue`, `getFocusedPath`, `setValue`, `setValues`, `write`, `focus`, `blur`, `reportNative`, `reset`,
 `validate`, `checkValidity`, `submit` and `fieldArray`. No member depends on how it is called.
 
 Reads are pure selectors over the snapshot, memoized per snapshot and path, so they are safe as selectors
@@ -319,6 +319,10 @@ it is a programming error, nothing to catch and match on.
 - Unchanged branches keep their references. Opaque values, such as an array of `File` objects, are never
   copied, frozen or diffed, and are compared by reference.
 - `setValue` replaces the whole branch, and `setValues` the whole tree.
+- `write(entries)` writes several paths as one change, each as `setValue` does, except that an array at the path of a
+  list gives it new rows as `fieldArray(path).replace` does. It returns an undo, which writes back what each path held
+  and whose its fields were. `FormRuntime.container` has it; on `FormStateContainer` it is optional, for a container
+  written against an earlier release.
 - `validate` is `invalid` while any error, from any source, or any native fact, remains at the
   validated paths that take part; `checkValidity` gives the same answer without writing. Writing identical
   errors changes nothing and notifies nobody.

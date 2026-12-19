@@ -6,7 +6,6 @@ import { resolveFieldRef } from '../lib/field-ref.js';
 import { walkNamedElements } from '../lib/field-scope.js';
 import { logger } from '../lib/logger.js';
 import { boundValueSchema, elementValueSchema } from '../lib/normalized-form-config.js';
-import type { Restore } from '../state-container/ownership.js';
 import { getValueAtPath } from '../lib/path-values.js';
 import type { ElementRegistry } from '../registries/index.js';
 import type { ContainerInternals } from '../state-container/create-form-state-container.js';
@@ -164,8 +163,6 @@ export interface BoundDefaults {
 	 * field whose value it changes is the user's, unless it writes the current default.
 	 */
 	readonly written: (previousValues: NullMap, values: NullMap) => readonly string[] | undefined;
-	/** See `holdOwnership`. */
-	readonly hold: () => Restore;
 	/**
 	 * The derivations a check of `names` (every field when omitted) has to wait for: those that write a field it checks, and
 	 * those that write a field one of them reads.
@@ -256,7 +253,6 @@ export function createBoundDefaults(
 		owned: ownedWith(new Map([...fields.keys()].map((path) => [path, carried.includes(path) || dirtyNow(path)]))),
 	});
 	let started = false;
-	let restoring = false;
 
 	/** Pins the paths waiting to be, against the values the form holds now, and lets go of those whose inputs moved. */
 	const updatePins = (state: DerivedStoreSource): void => {
@@ -352,7 +348,7 @@ export function createBoundDefaults(
 	 * @remarks The guard ends before the change is announced, so a write a subscriber makes on seeing it is followed too.
 	 */
 	const follow = (): void => {
-		if (following || restoring) return;
+		if (following) return;
 		source.sync();
 		container.batch(() => {
 			following = true;
@@ -368,8 +364,7 @@ export function createBoundDefaults(
 	return {
 		follow,
 		written(previousValues, values) {
-			const { defaults, owned } = container.state();
-			if (restoring) return owned;
+			const { defaults } = container.state();
 			const changes = new Map<string, boolean>();
 			for (const path of fields.keys()) {
 				const value = getValueAtPath(values, path);
@@ -377,23 +372,6 @@ export function createBoundDefaults(
 				changes.set(path, dirtyTree(value, getValueAtPath(defaults, path)) !== undefined);
 			}
 			return ownedWith(changes);
-		},
-		hold() {
-			const held = container.state().owned ?? [];
-			return (paths, write) =>
-				container.batch(() => {
-					restoring = true;
-					try {
-						write();
-					} finally {
-						restoring = false;
-					}
-					const restored = [...fields.keys()].filter((path) => paths.some((above) => isWithin(path, above)));
-					container.commit({
-						owned: ownedWith(new Map(restored.map((path) => [path, held.includes(path)]))),
-					});
-					follow();
-				});
 		},
 		writers(names, exact) {
 			const state = source.read();

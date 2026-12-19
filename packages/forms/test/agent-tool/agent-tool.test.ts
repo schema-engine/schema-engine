@@ -379,6 +379,23 @@ describe('registerFormAgentTool', () => {
 		expect(said(result).split('\n').slice(1)).toEqual(['- tags.1: Invalid input']);
 	});
 
+	test('fills the form as one change, and a cancelled call takes it back as one', async () => {
+		const { run, runtime } = setup({ autoSubmit: true });
+		const seen: unknown[] = [runtime.container.getSnapshot().values];
+		runtime.container.subscribe(() => {
+			const { values } = runtime.container.getSnapshot();
+			if (seen.at(-1) !== values) seen.push(values);
+		});
+		const abort = new AbortController();
+
+		const pending = run({ name: 'Ada', rating: 3, tags: ['new'] }, abort);
+		abort.abort();
+		await pending;
+
+		expect(seen).toHaveLength(3);
+		expect(seen[1]).toEqual({ name: 'Ada', rating: 3, tags: ['new'] });
+	});
+
 	test('autoSubmit defaults to false: the form is filled and waits for the user', async () => {
 		const { run, runtime, onSubmit } = setup();
 

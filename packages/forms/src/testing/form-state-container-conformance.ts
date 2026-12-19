@@ -434,6 +434,34 @@ const cases: FormStateContainerCase[] = [
 		},
 	},
 	{
+		rule: 'paths of writes',
+		name: 'applies a write of several paths as one change and takes it back as one',
+		async run(createStore) {
+			const defaults = { name: 'Ada', contacts: [{ email: 'a@example.com' }] };
+			const store = createStore(fixture({ defaults }).options);
+			if (!store.write) return;
+			const rowsBefore = store.getSnapshot().rowIds.contacts;
+			let notified = 0;
+			store.subscribe(() => {
+				notified += 1;
+			});
+
+			const undo = store.write([
+				{ path: 'name', value: 'Grace' },
+				{ path: 'contacts', value: [{ email: 'b@example.com' }] },
+			]);
+
+			assertSame(notified, 1);
+			assertSame(store.getValue('name'), 'Grace');
+			assertEqual(store.getValue('contacts'), [{ email: 'b@example.com' }]);
+			assertSame(store.getSnapshot().rowIds.contacts?.[0] === rowsBefore?.[0], false);
+			undo();
+			assertSame(notified, 2);
+			assertSame(store.getValue('name'), 'Ada');
+			assertEqual(store.getValue('contacts'), [{ email: 'a@example.com' }]);
+		},
+	},
+	{
 		rule: 'immutability',
 		name: 'freezes snapshots and does not alias the values it was given',
 		async run(createStore) {

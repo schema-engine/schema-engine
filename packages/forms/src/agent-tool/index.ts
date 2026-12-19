@@ -8,7 +8,6 @@ import { buildSubmissionShape, type ArrayShape, type SubmissionShape } from '../
 import type { JSONSchemaObject } from '../lib/standard-json-schema.js';
 import type { FormRuntime, SubmitOutcome } from '../runtime/index.js';
 import { issueText } from '../state-container/issue-text.js';
-import { holdOwnership } from '../state-container/ownership.js';
 import { FORM_ROOT } from '../state-container/types.js';
 import type { FormStateIssue, FormSubmissionIssue } from '../state-container/types.js';
 
@@ -139,12 +138,6 @@ function keepReadOnly(shape: SubmissionShape, next: unknown, current: unknown): 
 	);
 }
 
-/** Puts `value` at the path: a list writes its rows, and a value that is no list, as `undefined` for a list the form never had, is written as it is. */
-function writeTo(container: FormRuntime['container'], { path, shape, value }: Write): void {
-	if (shape.kind === 'array' && Array.isArray(value)) container.fieldArray(path).replace(value);
-	else container.setValue(path, value);
-}
-
 /** The text of one issue: what {@link issueText} gives, else the issue's type and params, which an agent can still act on. */
 function agentIssueText(
 	issue: FormStateIssue | FormSubmissionIssue,
@@ -208,7 +201,7 @@ function reportOutcome(
  * The input schema is the JSON Schema of the runtime's `submissionSchema`, which describes each field by its label and
  * help text, and it throws when a value schema has no JSON Schema. `execute` first checks the input
  * against the same schema without requiring any key, so a value of the wrong type is refused before it reaches the form. It then writes the values into
- * the form's container, the way a person's edits arrive, and, when `autoSubmit` is set, runs `runtime.submit()`: the same
+ * the form's container as one change, the way a person's edits arrive, and, when `autoSubmit` is set, runs `runtime.submit()`: the same
  * validation, constraints, value check, actions and `onSubmit` as a human submit. In a wizard it submits again after each
  * step it moves past, so the answers fill the steps they make active and a skipped step's values are not submitted.
  * A refused submission returns its issues as text, worded by the form's formatter, so the agent can retry.
@@ -243,12 +236,12 @@ export function registerFormAgentTool(runtime: FormRuntime, options: FormAgentTo
 		const startStep = runtime.getSnapshot().current;
 		const writes: Write[] = [];
 		collectWrites(shape, checked.value, '', writes);
-		const before = writes.map((write) => ({ ...write, value: container.getValue(write.path) }));
-		const restore = holdOwnership(container);
-		for (const write of writes) {
-			const value = keepReadOnly(write.shape, write.value, container.getValue(write.path));
-			writeTo(container, { ...write, value });
-		}
+		const undo = container.write(
+			writes.map(({ path, shape: field, value }) => ({
+				path,
+				value: keepReadOnly(field, value, container.getValue(path)),
+			})),
+		);
 
 		if (!autoSubmit) {
 			return text('The form is filled in and waits for the user to review and submit it.');
@@ -260,12 +253,7 @@ export function registerFormAgentTool(runtime: FormRuntime, options: FormAgentTo
 			if (outcome !== 'moved') break;
 		}
 		if (signal.aborted && outcome !== 'submitted') {
-			restore(
-				before.map(({ path }) => path),
-				() => {
-					for (const write of before.toReversed()) writeTo(container, write);
-				},
-			);
+			undo();
 			const order = runtime.getSnapshot().steps.map(({ id }) => id);
 			if (order.indexOf(startStep) < order.indexOf(runtime.getSnapshot().current)) {
 				await runtime.goTo(startStep);

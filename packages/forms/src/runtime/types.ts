@@ -230,7 +230,7 @@ export interface CreateFormRuntimeOptions<TAction extends FormActionConfig = For
 /** One instance of a form's lifecycle and wizard navigation, shared by every renderer. */
 export interface FormRuntime {
 	/** The form state: values, field state, validation and the captured submission. */
-	readonly container: FormStateContainer;
+	readonly container: FormStateContainer & Pick<Required<FormStateContainer>, 'write'>;
 	/** The normalized config the runtime was created from. */
 	readonly config: FormRuntimeConfig;
 	/**
