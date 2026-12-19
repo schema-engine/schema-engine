@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import { useEffect } from 'react';
 import { userEvent } from 'vitest/browser';
 import { describe, expect, test } from 'vitest';
 import { createFormEngine } from '@schema-engine/forms';
@@ -55,17 +56,99 @@ describe('a wizard step change keeps the keyboard user in the form', () => {
 		expect(document.activeElement).toBe(document.body);
 	});
 
-	test('the step container is focusable only while it holds focus', async () => {
+	test('the step container is a focusable, labelled group only while it holds focus', async () => {
 		await renderWizard();
 		expect(step('one')?.hasAttribute('tabindex')).toBe(false);
 		await userEvent.click(screen.getByRole('button', { name: 'Next' }));
 		await expect.poll(() => document.activeElement).toBe(step('two'));
 		expect(step('two')?.getAttribute('tabindex')).toBe('-1');
+		expect(step('two')?.style.outline).toBe('none');
 
-		await userEvent.click(screen.getByRole('button', { name: 'Previous' }));
-		await expect.poll(() => document.activeElement).toBe(step('one'));
-		expect(document.querySelectorAll('[data-se-step][tabindex]')).toHaveLength(1);
-		expect(document.querySelectorAll('[data-se-step][role]')).toHaveLength(1);
+		step('two')?.blur();
+		expect(step('two')?.hasAttribute('tabindex')).toBe(false);
+		expect(step('two')?.hasAttribute('role')).toBe(false);
+		expect(step('two')?.hasAttribute('aria-label')).toBe(false);
+		expect(step('two')?.style.outline).toBe('');
+	});
+
+	test('a window that loses focus does not end the step focus', async () => {
+		await renderWizard();
+		await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+		await expect.poll(() => document.activeElement).toBe(step('two'));
+
+		step('two')?.dispatchEvent(new FocusEvent('blur'));
+		expect(step('two')?.getAttribute('tabindex')).toBe('-1');
+		expect(step('two')?.getAttribute('role')).toBe('group');
+	});
+
+	test('focus held outside the form is left alone when app code moves the wizard', async () => {
+		const wizard: { next?: () => Promise<unknown> } = {};
+		function Capture() {
+			const { next } = useFormWizard();
+			useEffect(() => {
+				wizard.next = next;
+			}, [next]);
+			return null;
+		}
+		render(
+			<>
+				<FormRenderer config={config} engine={engine}>
+					<Capture />
+				</FormRenderer>
+				<input aria-label="Elsewhere" />
+			</>,
+		);
+		await userEvent.type(screen.getByLabelText(/^Name/), 'Ada');
+		const elsewhere = screen.getByLabelText('Elsewhere');
+		elsewhere.focus();
+
+		await wizard.next?.();
+		await expect.poll(() => screen.queryByText('Step 2 of 3')).not.toBeNull();
+		await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+		expect(document.activeElement).toBe(elsewhere);
+	});
+
+	test('an empty title is named by its position', async () => {
+		const untitled = engine.defineForm({
+			id: 'untitled',
+			view: { $type: 'wizard' },
+			steps: [
+				{ id: 'one', title: 'One', elements: [] },
+				{ id: 'two', title: '', elements: [] },
+			],
+		} as Parameters<typeof engine.defineForm>[0]);
+		render(<FormRenderer config={untitled} engine={engine} />);
+		await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+
+		await expect.poll(() => document.activeElement).toBe(step('two'));
+		expect(step('two')?.getAttribute('aria-label')).toBe('Step 2');
+	});
+
+	test('a tall step that opens above the viewport is scrolled into view', async () => {
+		const tall = engine.defineForm({
+			id: 'tall',
+			view: { $type: 'wizard' },
+			steps: [
+				{ id: 'one', title: 'One', className: 'tall-step', elements: [] },
+				{ id: 'two', title: 'Two', className: 'tall-step', elements: [] },
+			],
+		} as Parameters<typeof engine.defineForm>[0]);
+		render(
+			<>
+				<style>{'.tall-step { min-height: 3000px }'}</style>
+				<FormRenderer config={tall} engine={engine} />
+			</>,
+		);
+		const next = screen.getByRole('button', { name: 'Next' });
+		next.scrollIntoView({ block: 'end' });
+		next.focus();
+		expect(window.scrollY).toBeGreaterThan(1000);
+		await userEvent.keyboard('{Enter}');
+
+		await expect.poll(() => document.activeElement).toBe(step('two'));
+		const { top } = step('two')!.getBoundingClientRect();
+		expect(top).toBeGreaterThanOrEqual(-1);
+		expect(top).toBeLessThan(innerHeight);
 	});
 
 	test('Next by keyboard moves focus to the new step, down to the last step where Next becomes Submit', async () => {

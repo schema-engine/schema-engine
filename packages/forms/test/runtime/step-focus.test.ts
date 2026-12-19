@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import { fill, setup } from './fixture';
+import { fill, gateReached, releaseGate, setup } from './fixture';
 
 describe('host.focusStep', () => {
 	test('is asked for the new step after next, back and goTo moved', async () => {
@@ -13,6 +13,19 @@ describe('host.focusStep', () => {
 		expect(await runtime.goTo('contact')).toBe('moved');
 		expect(host.focusStep).toHaveBeenLastCalledWith('contact');
 		expect(host.focusStep).toHaveBeenCalledTimes(4);
+	});
+
+	test('is asked as soon as the step is current, not after a slow step_enter action', async () => {
+		const { runtime, host, held, gate } = setup();
+		held.add('step_enter');
+		fill(runtime, { email: 'a@b.c' });
+		const moving = runtime.next();
+		await gateReached(gate);
+		expect(runtime.getSnapshot().current).toBe('address');
+		expect(host.focusStep).toHaveBeenCalledWith('address');
+		await releaseGate(gate);
+		expect(await moving).toBe('moved');
+		expect(host.focusStep).toHaveBeenCalledTimes(1);
 	});
 
 	test('is asked after a submit that acts as next', async () => {

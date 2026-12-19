@@ -70,11 +70,6 @@
 		outline-offset: 2px;
 	}
 
-	/** A step takes focus when it opens, only so a screen reader announces it: no ring around the whole step. */
-	se-form-step:focus {
-		outline: none;
-	}
-
 	.se-form-constraint[hidden],
 	se-form-step[hidden],
 	se-constraint[hidden] {

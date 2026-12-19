@@ -25,10 +25,10 @@ const config = engine.validateForm({
 	],
 });
 
-async function mountWizard() {
+async function mountWizard(formConfig: typeof config = config) {
 	const host = document.createElement('div');
 	document.body.append(host);
-	createRoot(host).render(FormRenderer({ config, engine }));
+	createRoot(host).render(FormRenderer({ config: formConfig, engine }));
 	const ruiForm = host.querySelector('rui-form')!;
 	await expect.poll(() => new FormController(ruiForm).container).toBeTruthy();
 	const instance = host.querySelector<FormInstanceElement>('se-form-instance')!;
@@ -61,6 +61,75 @@ describe('a wizard step change keeps the keyboard user in the form', () => {
 		expect(step('two').hasAttribute('tabindex')).toBe(false);
 		expect(step('two').hasAttribute('role')).toBe(false);
 		expect(step('two').hasAttribute('aria-label')).toBe(false);
+		expect(step('two').style.outline).toBe('');
+	});
+
+	test('a window that loses focus does not end the step focus', async () => {
+		const { instance, step, name } = await mountWizard();
+		name().value = 'Ada';
+		name().dispatchEvent(new Event('input', { bubbles: true }));
+		await instance.next();
+		await expect.poll(() => document.activeElement).toBe(step('two'));
+
+		step('two').dispatchEvent(new FocusEvent('blur'));
+		expect(step('two').getAttribute('tabindex')).toBe('-1');
+		expect(step('two').getAttribute('role')).toBe('group');
+	});
+
+	test('focus held outside the form is left alone when app code moves the wizard', async () => {
+		const { instance, name } = await mountWizard();
+		name().value = 'Ada';
+		name().dispatchEvent(new Event('input', { bubbles: true }));
+		const elsewhere = document.createElement('input');
+		document.body.append(elsewhere);
+		elsewhere.focus();
+
+		expect(await instance.next()).toBe('moved');
+		await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+		expect(document.activeElement).toBe(elsewhere);
+	});
+
+	test('an empty title is named by its position', async () => {
+		const { instance, step } = await mountWizard(
+			engine.validateForm({
+				id: 'untitled',
+				view: { $type: 'wizard' },
+				steps: [
+					{ id: 'one', title: 'One', elements: [] },
+					{ id: 'two', title: '', elements: [] },
+				],
+			}),
+		);
+		expect(await instance.next()).toBe('moved');
+
+		await expect.poll(() => document.activeElement).toBe(step('two'));
+		expect(step('two').getAttribute('aria-label')).toBe('Step 2');
+	});
+
+	test('a tall step that opens above the viewport is scrolled into view', async () => {
+		const tall = document.createElement('style');
+		tall.textContent = '.tall-step { display: block; min-height: 3000px }';
+		document.head.append(tall);
+		const { instance, step, button } = await mountWizard(
+			engine.validateForm({
+				id: 'tall',
+				view: { $type: 'wizard' },
+				steps: [
+					{ id: 'one', title: 'One', className: 'tall-step', elements: [] },
+					{ id: 'two', title: 'Two', className: 'tall-step', elements: [] },
+				],
+			}),
+		);
+		await expect.poll(() => button('Next')).toBeTruthy();
+		button('Next')!.scrollIntoView({ block: 'end' });
+		expect(window.scrollY).toBeGreaterThan(1000);
+		expect(await instance.next()).toBe('moved');
+
+		await expect.poll(() => document.activeElement).toBe(step('two'));
+		const { top } = step('two').getBoundingClientRect();
+		expect(top).toBeGreaterThanOrEqual(-1);
+		expect(top).toBeLessThan(innerHeight);
+		tall.remove();
 	});
 
 	test('Next by keyboard moves focus to the new step, down to the last step where Next becomes Submit', async () => {

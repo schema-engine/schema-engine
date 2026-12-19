@@ -124,7 +124,7 @@ export interface FormRuntimeHost {
 	 * Moves focus to the step the user just arrived on, so a keyboard or screen reader user keeps their place.
 	 *
 	 * @remarks
-	 * Called after `next`, `back`, `goTo` and a submit that acts as `next` ended `'moved'`, with the id of the new current step. It is not called for a step that is left because it became skipped, nor when the move is to show errors (`host.focus` runs then). The renderer may not have drawn the step yet. A host without it moves no focus.
+	 * Called as soon as `next`, `back`, `goTo` or a submit that acts as `next` makes a step current, before the `step_change` and `step_enter` actions run, with the id of the new current step. It is not called for a step that is left because it became skipped, nor when the move is to show errors (`host.focus` runs then). The renderer may not have drawn the step yet, and should leave focus alone when the user has moved it elsewhere. A host without it moves no focus.
 	 */
 	focusStep?(id: string): void;
 	/** Writes the controls' values to the container and reports their native validity, as a submit does, before a check. */

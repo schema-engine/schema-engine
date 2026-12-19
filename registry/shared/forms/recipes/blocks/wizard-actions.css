@@ -5,11 +5,6 @@
  *
  * Import this file into the `components` layer when the app uses Tailwind, as recipes.css says.
  */
-/* A step container takes focus when the step changes, only so a screen reader announces it: no ring around the whole step. */
-:where(.se-form-step):focus {
-	outline: none;
-}
-
 :where(.se-wizard-actions) {
 	display: flex;
 	min-width: 0;

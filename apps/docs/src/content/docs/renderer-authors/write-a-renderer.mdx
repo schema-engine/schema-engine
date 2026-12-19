@@ -138,9 +138,9 @@ The second argument is whatever your renderer needs: the engine stores it on the
 
 ## A renderer in one file
 
-This renderer draws a text field for each named element of the first step, the issue of each field and a submit button, in the DOM. It does five things, and every renderer does the same five:
+This renderer draws a text field for each named element of the first step, the issue of each field and a submit button, in the DOM. It does five things, and every renderer does the same five (a wizard renderer also supplies `focusStep` in the host):
 
-1. **Create the runtime** with the engine, the config and a `host`. The host is the part only the renderer can do: here, focusing the first control with an error.
+1. **Create the runtime** with the engine, the config and a `host`. The host is the part only the renderer can do: here, focusing the first control with an error. A wizard renderer also gives it `focusStep(id)`, so focus follows a step change (see [Form runtime](/docs/renderer-authors/runtime#the-host)).
 2. **Draw the elements** from `config.steps`. A real renderer looks each `$type` up in the engine and calls its `render`.
 3. **Forward what the user does** to the container: `setValue(path, value)` when a control changes, `focus(path, { source: 'user' })` when focus enters a field (`'program'` when the renderer moved focus itself, as it does to the first invalid field) and `blur(path)` when it leaves it, but not when the window loses focus. A field with several controls reports one of each per visit.
 4. **Show what the container reports.** `getSnapshot()` holds the errors, `subscribe` says when they change, and `issueText` turns an issue into the words of the form's formatter.

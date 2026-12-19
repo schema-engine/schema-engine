@@ -69,7 +69,7 @@ export function FormStep({
 	children,
 }: {
 	stepId: string;
-	/** The step's title, which names the step for a screen reader when focus moves to it. */
+	/** The step's name for a screen reader when focus moves to it: its title, or the untitled label when the title is empty. */
 	title?: string;
 	/** The server-rendered visibility: true for every step but the first unless the form is on one page. */
 	hidden?: boolean;
