@@ -182,14 +182,16 @@ describe('a field whose default a derivation answers', () => {
 	});
 
 	test('does not overwrite a number the user is typing when the answer arrives', async () => {
-		renderForm([age, { ...years, defaultValue: { $from: 'slow' } }]);
-		await userEvent.type(screen.getByLabelText('Age'), '40');
+		renderForm([age, { ...years, defaultValue: { $from: 'slow' } }], { age: 40 });
+		await expect.poll(() => releases.length).toBeGreaterThan(0);
 		await userEvent.type(screen.getByLabelText('Years left'), '7');
 		releases.splice(0).forEach((release) => release());
 		await new Promise((resolve) => setTimeout(resolve, 100));
 		await expect.element(screen.getByLabelText('Years left')).toHaveValue('7');
 		await userEvent.tab();
 		await expect.element(screen.getByLabelText('Years left')).toHaveValue('7');
+		await userEvent.click(screen.getByRole('button', { name: 'Reset' }));
+		await expect.element(screen.getByLabelText('Years left')).toHaveValue('25');
 	});
 
 	test('keeps a read-only field on the latest answer, whatever the user types into it', async () => {
