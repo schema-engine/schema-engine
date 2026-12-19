@@ -17,7 +17,7 @@ The configs and actions are renderer-neutral. They import nothing from a rendere
 ## Install
 
 ```bash
-pnpm add @schema-engine/forms @schema-engine/forms-radiant @schema-engine/layout @schema-engine/registry @schema-engine/actions @ecopages/radiant-ui @ecopages/radiant @ecopages/jsx @ecopages/signals zod
+pnpm add @schema-engine/forms @schema-engine/forms-radiant @schema-engine/layout @schema-engine/actions @schema-engine/registry @ecopages/radiant-ui @ecopages/radiant @ecopages/jsx @ecopages/signals zod
 ```
 
 Copy the files below into one folder. Radiant also needs its JSX setup and stylesheets: [Forms Radiant: installation and quick start](/docs/forms-radiant/getting-started). The page does not show `mock-server.helper.ts`, a fake server of about a hundred lines that the demos and the tests send to, nor `live-save-demo.helper.tsx` and `log.helper.ts`, which lay the log over the recipes. The engine takes the `fetch` it sends through, so your own server replaces the fake one.

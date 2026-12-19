@@ -44,7 +44,8 @@ export interface FormSubmitHelpers {
  * - `overtaken`: an edit or a row move outran the check, so there is no verdict: nothing is shown or focused.
  * - `refused`: there was nowhere to go, or the step is unknown, skipped or not reachable.
  * - `busy`: another command was running.
- * - `cancelled`: a reset or an unmount revoked the command, which then wrote nothing.
+ * - `cancelled`: a reset or an unmount revoked the command. What it had already done, such as publishing a step
+ *   change, stays done.
  */
 export type FormRuntimeOutcome =
 	'moved' | 'submitted' | 'failed' | 'invalid' | 'overtaken' | 'refused' | 'busy' | 'cancelled';

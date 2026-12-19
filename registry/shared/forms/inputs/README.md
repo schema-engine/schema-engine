@@ -1,19 +1,25 @@
-# Base UI Form Input Elements
+# Form input elements
 
-This directory contains form input field components built using [Base UI](https://base-ui.com/) components.
+The field components that `shadcn add` copies into your app, shared by the Base UI, Radix and React Aria ports. A port replaces the ones it has to wrap differently.
 
-## Available Input Elements
+## Available input elements
 
-- **Input** (`input`) - Text input field with multiple input types (text, email, password, url, tel, search, date)
-- **Textarea** (`textarea`) - Multi-line text input field
-- **Number** (`number`) - Number input field with min/max/step support
-- **Select** (`select`) - Dropdown select field for choosing from multiple options
-- **Radio** (`radio`) - Radio button group with horizontal/vertical orientation
-- **Checkbox** (`checkbox`) - Single checkbox input field for boolean values
-- **Checkbox Group** (`checkbox-group`) - Multiple checkboxes for multi-select
-- **Switch** (`switch`) - Toggle switch field for boolean values
-- **Slider** (`slider`) - Range slider input with configurable min/max/step
-- **Input OTP** (`input-otp`) - One-time password input with multiple slots
+| `$type`                     | Field                                                                                 |
+| --------------------------- | ------------------------------------------------------------------------------------- |
+| `input`                     | Text input (`inputType`: `text`, `email`, `password`, `url`, `tel`, `search`, `date`) |
+| `textarea`                  | Multi-line text                                                                       |
+| `number`                    | Number with `min`, `max` and `step`                                                   |
+| `masked-input`              | Fixed-width code formatted by a pattern                                               |
+| `input-otp`                 | One-time code                                                                         |
+| `phone-input`               | Phone number with a country picker                                                    |
+| `select`, `combobox`        | One choice, or several with `multiple`                                                |
+| `radio`                     | One choice from a group                                                               |
+| `checkbox`, `switch`        | A boolean                                                                             |
+| `checkbox-group`            | Several choices from a group                                                          |
+| `slider`                    | A number on a range                                                                   |
+| `date`, `date-range`        | A date or a range of dates from a calendar                                            |
+| `drop-zone`                 | Files                                                                                 |
+| `fieldSet`, `arrayElements` | A group of fields, or rows of them                                                    |
 
 ## Component Structure
 
@@ -56,7 +62,7 @@ A multiple `select` and a multiple `combobox` say which options are chosen. The 
 ### Import Elements
 
 ```typescript
-// Install `schema-form` or an individual item first, then import locally.
+// `schema-form` installs this barrel. A single item has none: import from its `form-<name>.registration` file.
 import {
 	InputElementRegistration,
 	TextareaElementRegistration,
@@ -218,9 +224,7 @@ option is spelled like. While the list is `pending`, `idle` or an `error`, a pic
 ```
 
 `select` takes one value, or a list of them with `multiple: true`, shown as chips in its trigger; picking a chosen
-option again in the list deselects it. Its list does not yet tell a screen reader which options are chosen, and in the
-Radix port the list of a multiple select takes no keyboard focus. Use `combobox` with `multiple: true` where either
-matters.
+option again in the list deselects it.
 
 ### Radio Field
 
@@ -280,19 +284,6 @@ matters.
 ```
 
 The element derives the rule `{ $type: 'minLength', id: 'complete-code', value: length }`, which accepts an empty code or one with every slot filled; a `minLength` rule you write at least as long replaces it, and a shorter one cannot relax it; the value holds at most `length` characters. Headless `validateFormValues` and the renderer apply the same rule.
-
-## Features
-
-All Base UI form input elements:
-
-- Integrate seamlessly with form engine validation and state management
-- Support standard field properties (name, label, description, disabled, readOnly, etc.)
-- Include proper error handling and display
-- Support custom event handlers (onChange, onBlur, onFocus)
-- Fully typed with TypeScript and Zod schemas
-- Follow the same patterns as shadcn/ui elements
-- Accessible with proper ARIA attributes
-- Support grid layout and custom styling
 
 ## Validation
 
@@ -383,5 +374,5 @@ buttons; `FormElement` disables its rows.
 
 ## See Also
 
-- [Base UI Form Elements Overview](../README.md)
-- [Submit Button Action](../actions/index.ts)
+- [Form elements](../README.md)
+- [Form action elements](../actions/README.md)

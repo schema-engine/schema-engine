@@ -46,14 +46,14 @@ The inner array is a group: its entries run together. A failure with `shouldCont
 
 A form is a document too. Constraints are data: this field shows only when `country` is `US`.
 
-```ts
+```json
 {
-	$type: 'select',
-	id: 'state',
-	name: 'state',
-	label: 'State',
-	options: [{ label: 'California', value: 'CA' }],
-	constraints: [{ field: 'country', operator: 'equals', value: 'US', $type: 'show' }],
+	"$type": "select",
+	"id": "state",
+	"name": "state",
+	"label": "State",
+	"options": [{ "label": "California", "value": "CA" }],
+	"constraints": [{ "field": "country", "operator": "equals", "value": "US", "$type": "show" }]
 }
 ```
 
@@ -126,6 +126,7 @@ The [documentation](https://schema-engine.com/docs/schema-engine/introduction) r
 - **[Forms](https://schema-engine.com/docs/forms/overview)**, **[Forms React](https://schema-engine.com/docs/forms-react/overview)** and **[Forms Radiant](https://schema-engine.com/docs/forms-radiant/overview)**
 - **[Layout](https://schema-engine.com/docs/layout/overview)**: grid, appearance axes and theming
 - **[Examples](https://schema-engine.com/docs/examples/overview)**: tested examples with the files to copy
+- **[Renderer authors](https://schema-engine.com/docs/renderer-authors/write-a-renderer)**: the form runtime, state container and native validity, for a renderer of your own
 - **[shadcn registry sources](./registry/README.md)**: the optional React fields and recipes for Forms React, including the fixed-width masked input
 - **[Contributing](./CONTRIBUTING.md)**: the pre-commit hook and how to run its checks locally
 

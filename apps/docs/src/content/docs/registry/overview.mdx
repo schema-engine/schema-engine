@@ -97,7 +97,7 @@ The first node resolves and renders. The second names a registered `$type` with 
 ```ts
 function createRegistry<const TRegistration extends BaseRegistration>(
 	kind: string,
-	registrations: readonly TRegistration[],
+	registrations: readonly TRegistration[] & CheckChildPaths<TRegistration>,
 	options?: CreateRegistryOptions,
 ): ReadOnlyRegistry<TRegistration>;
 ```

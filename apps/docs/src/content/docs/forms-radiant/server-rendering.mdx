@@ -92,7 +92,7 @@ A server-rendered form starts from the same checked values as the browser: a def
 
 ## Lazy widgets
 
-With [`lazySchemaFormRegistrations`](/docs/forms-radiant/getting-started#load-widgets-on-demand), a render on the server starts no load, so a widget whose module is not loaded prints as its bare host, and the browser has nothing to adopt, and the server warns once, naming `loadLazyElements`. Await `loadLazyElements` once at boot, before the first render, and the server prints each widget in full, as it does with the eager registrations:
+With [`lazySchemaFormRegistrations`](/docs/forms-radiant/getting-started#load-widgets-on-demand), a render on the server starts no load, so a widget whose module is not loaded prints as its bare host, so the browser has nothing to adopt, and the server warns once, naming `loadLazyElements`. Await `loadLazyElements` once at boot, before the first render, and the server prints each widget in full, as it does with the eager registrations:
 
 ```ts title="form-engine.ts"
 import { createRadiantFormEngine } from '@schema-engine/forms-radiant';
@@ -103,9 +103,9 @@ export const formEngine = createRadiantFormEngine({ elements: lazySchemaFormRegi
 await loadLazyElements(lazySchemaFormRegistrations);
 ```
 
-The browser binds the same engine as above. When the form's host finds a widget it has not loaded under it, such as the combobox the server printed, it loads the module of that widget, and the control the server printed becomes live where it stands when the chunk arrives. The page needs no other change, and the server markup stays visible and readable meanwhile.
+The browser binds the same engine as above. When the form finds a lazy widget the server printed that is not loaded yet, such as the combobox, it loads the widgets' module, and the control the server printed becomes live where it stands when the chunk arrives. The page needs no other change, and the server markup stays visible and readable meanwhile.
 
-Until the chunk arrives, the control the server printed would accept a value the form never reads, and a submit would send the value the field held when the page loaded. So the form makes the field read-only when it binds, holds a `loadPending` error for it that blocks the submit and moves focus to the field, and replaces it with `loadFailed` and a dashed host if the chunk does not arrive; a press, focus or submit in the form tries the load again. Typing or choosing before the form binds, while the scripts are still loading, is not guarded, as for any server-rendered control. See [Load widgets on demand](/docs/forms-radiant/getting-started#load-widgets-on-demand).
+Until the chunk arrives, the control the server printed would accept a value the form never reads, and a submit would send the value the field held when the page loaded. So the form makes the field read-only when it binds, holds a `loadPending` error for it that blocks the submit and moves focus to the field, and replaces it with `loadFailed` and a dashed host if the chunk does not arrive; a press, focus, click or submit in the form tries the load again. Typing or choosing before the form binds, while the scripts are still loading, is not guarded, as for any server-rendered control. See [Load widgets on demand](/docs/forms-radiant/getting-started#load-widgets-on-demand).
 
 ## Render what a visitor typed
 
@@ -144,7 +144,7 @@ A visitor can type into server-rendered markup before the scripts load. The form
 
 ## Layout stylesheet per form
 
-Each form carries a self-contained copy of its layout theme's stylesheet (`<style data-se-theme-css="<id>">`, about 11 kB raw for the default theme), and compression makes the repeated copies cheap on the wire. [Layout themes](/docs/layout/layout-themes#share-a-theme-between-engines) says why; React does the same.
+Each form carries a self-contained copy of its layout theme's stylesheet (`<style data-se-theme-css="<id>">`, about 12 kB raw for the default theme), and compression makes the repeated copies cheap on the wire. [Layout themes](/docs/layout/layout-themes#share-a-theme-between-engines) says why; React does the same.
 
 A host that also wants the rules in its own head can serve the theme's `css`, after the stylesheet that holds its `@layer` order statement; the forms keep their copies, which hold
 the same rules:

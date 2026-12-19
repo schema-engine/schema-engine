@@ -47,9 +47,8 @@ function bindRegistry<TContract extends BaseRegistration, const TBindings>(
 	bindings: TBindings,
 ): BoundRegistry<TContract, TBindings>;
 
-type RegistryBindings<TRegistry extends ReadOnlyRegistry, TBinding extends object = object> = {
-	readonly [K in TRegistry['$type']]: TBinding;
-};
+type RegistryBindings<TRegistry extends ReadOnlyRegistry, TBinding extends object = object> =
+	TRegistry extends ReadOnlyRegistry<infer TContract> ? { readonly [K in TContract['$type']]: TBinding } : never;
 
 type BoundRegistration<TContract extends BaseRegistration, TBindings> = TContract & TBindings[TContract['$type']];
 
@@ -175,12 +174,12 @@ type StandardSchemaSafeParseResult<T> =
 ## standardSchema
 
 ```typescript
-function standardSchema<TOutput>(
+function standardSchema<TOutput, TInput = unknown>(
 	validate: (value: unknown) => StandardSchemaV1.Result<TOutput>,
-): StandardSchemaV1<unknown, TOutput>;
+): StandardSchemaV1<TInput, TOutput>;
 ```
 
-Builds a Standard Schema from a function, for a registration whose check is not a schema library's. `validate` returns `{ value }` for an input that passes and `{ issues }` for one that does not, and it must be synchronous. The schema reports `schema-engine` as its vendor.
+Builds a Standard Schema from a function, for a registration whose check is not a schema library's. `TInput` only types what the schema accepts, so an authoring type can be inferred from it. `validate` returns `{ value }` for an input that passes and `{ issues }` for one that does not, and it must be synchronous. The schema reports `schema-engine` as its vendor.
 
 ## safeParseNode
 

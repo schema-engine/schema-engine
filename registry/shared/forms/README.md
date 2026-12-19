@@ -1,6 +1,6 @@
-# Base UI Form Elements
+# Form elements
 
-Consumer-owned Schema Engine form fields for a [shadcn Base UI](https://ui.shadcn.com) app. Resolve the renderer and hooks through `@schema-engine/forms-react` package exports; mixing source aliases with built package imports creates separate provider contexts.
+Consumer-owned Schema Engine form fields for a [shadcn](https://ui.shadcn.com) app, shared by the Base UI, Radix and React Aria ports. The commands below install the Base UI port; [the registry README](../../README.md) covers the others. Resolve the renderer and hooks through `@schema-engine/forms-react` package exports; mixing source aliases with built package imports creates separate provider contexts.
 
 Install from this GitHub registry:
 

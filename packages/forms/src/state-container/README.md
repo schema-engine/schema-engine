@@ -264,8 +264,8 @@ values` is `true`). No key can reach the prototype, since every path segment tha
 `selectFieldState`, `selectFieldTakesPart`, `selectValue`, `toFieldArrayValue`, `toHydration`, `issueText`, `FORM_ROOT`, `FormPathError` and
 `FormIssueFormatter`; `FormValidationFailure` comes from `@schema-engine/forms`. The conformance suite is not part of it: it has its own entry, `@schema-engine/forms/testing`.
 
-`createFormStateContainer({ config, registry, defaults?, snapshot? })` is the whole option list: the elements, the
-validation timing and the payload come from the normalized form config.
+`createFormStateContainer({ config, registry, defaults?, snapshot?, serverErrors?, bound? })` is the whole option
+list: the elements, the validation timing and the payload come from the normalized form config.
 
 ### Hydration
 

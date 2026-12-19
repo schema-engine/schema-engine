@@ -214,7 +214,7 @@ type CreatedFormRuntime = FormRuntime & Required<Pick<FormRuntime, 'getDerived'>
  * trigger, so whichever caller resets resets everything.
  *
  * One lock covers navigation and submission: a command made while another runs ends `'busy'`. A revoked
- * command checks after every await and ends `'cancelled'`, writing nothing. The submission lifecycle is not
+ * command checks after every await and ends `'cancelled'`, writing nothing more. The submission lifecycle is not
  * cut short by a reset: once validation passed it runs to its end, so a `reset` action on
  * `form_submit_success` does not keep `form_submit_complete` from running. An action already running for
  * `form_mount` or `form_change` is not a command and runs to its end. Step actions cannot block a move:

@@ -2,6 +2,8 @@
 
 React Aria port of the Schema Engine shadcn form registry.
 
+This port currently does not type-check or build against shadcn's current React Aria components (the Base UI and Radix ports do); a fix is planned.
+
 ```sh
 pnpm dlx shadcn@latest add schema-engine/schema-engine/schema-form-aria
 ```

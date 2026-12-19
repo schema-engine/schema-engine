@@ -10,11 +10,7 @@ The forms package separates serializable form data from rendering. `createFormEn
 
 ## Build the engine
 
-The engine has three independent registries:
-
-- **Elements** render fields and static content inside a step.
-- **Recipes** compose the form shell and optional header, progress, and action blocks.
-- **Actions** respond to form and step lifecycle triggers.
+The engine holds one registry for each kind of registration: elements (fields and static content inside a step), recipes (the form shell with its header, progress and actions blocks), actions, derivations and validation rules. [What the engine registers](#what-the-engine-registers) lists them.
 
 An element is a registration with a `$type`, a schema for its config and a `value` declaration: the schema of what the element contributes to the submitted values. `defineInput` checks `render` against the schema. These two elements render nothing, which is enough to check a form config. A renderer package supplies elements that draw: [Forms React](/docs/forms-react/getting-started) writes the first one, and [Forms Radiant](/docs/forms-radiant/getting-started) ships them.
 
@@ -386,6 +382,8 @@ An issue forms finds itself has a stable `forms/` code with the offending data a
 | `forms/duplicate-option-value`       | A choice option's `value`, as text, is an earlier option's (`1` and `'1'` collide); at the later option                               | `{ value }`                                  |
 | `forms/schema-failed`                | A schema failed without reporting an issue                                                                                            | `{}`                                         |
 
+The codes of derivations and bound props are listed in [Derived content](/docs/forms/derived-content#what-the-form-checks).
+
 A `slot` is the breakpoint an issue is about. The `reason` of `forms/mask-pattern` is `line-break`, `trailing-escape`, `reserved-character` (with the `character`) or `no-slot`; of `forms/mask-definition`, `not-one-character`, `astral`, `reserved` or `not-regex` (a source that does not compile as a Unicode-mode regular expression).
 
 | `code`                         | What is wrong                                           | `params`                         |
@@ -531,7 +529,7 @@ A native post cannot carry what `formDataEntries` cannot write. A cleared list o
 
 ## The catalog
 
-The engine records a metadata entry for every element, recipe, action and axis it builds. An entry is `{ id, title, description, componentType, category }`, and its `id` is `<componentType>:<$type>`. `engine.getSchemaCatalog()` returns these entries: they are the metadata the JSON Schema export and the authoring catalog read, so an editor completes a registration you added. They are not the registrations. To list what the engine has registered, use `engine.elements.all()`, `engine.recipes.all()` and `engine.actions.all()`, and `engine.validations` for the rules.
+The engine records a metadata entry for every element, recipe, action, derivation and axis it builds. An entry is `{ id, title, description, componentType, category }`, and its `id` is `<componentType>:<$type>`. `engine.getSchemaCatalog()` returns these entries: they are the metadata the JSON Schema export and the authoring catalog read, so an editor completes a registration you added. They are not the registrations. To list what the engine has registered, use `engine.elements.all()`, `engine.recipes.all()`, `engine.actions.all()` and `engine.derivations.all()`, and `engine.validations` for the rules.
 
 ```ts
 import { engine } from './engine';
@@ -545,23 +543,6 @@ export const jsonSchema = engine.generateFormConfigSchema({ io: 'input' }); // l
 ```
 
 The registration's `metadata.name` is the title, and `metadata.description` and `metadata.category` follow. Validation rules are held in their own registry (`engine.validations`) and are not catalog entries.
-
-## Migrating from 0.7
-
-`validateForm` refuses some configs 0.7 accepted, each with a `forms/` code:
-
-| 0.7                                                         | 0.8                                                                                                                 |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| A key the element does not declare was dropped              | `forms/unknown-element-key` at the key                                                                              |
-| `readonly`                                                  | `readOnly`, as in the DOM                                                                                           |
-| `pattern: 'numeric'` on `input-otp`                         | `allowedCharacters: 'numeric'`                                                                                      |
-| `checked` and `form` on `checkbox`, `size` on `switch`      | Removed: no renderer read them. Start a checkbox with `defaultValue`; size a switch with the `size` appearance axis |
-| Two elements, or two rules of one element, with one `id`    | `forms/duplicate-element-id` or `forms/duplicate-rule-id`: rename one                                               |
-| A name with an all-digit segment (`line.0`)                 | `forms/digit-segment`: rename the field                                                                             |
-| A choice option with the value `''`, or two with one value  | `forms/empty-option-value` or `forms/duplicate-option-value`                                                        |
-| A fraction or a negative count (`rows: 2.5`, `maxFiles: 0`) | Refused at the key                                                                                                  |
-
-One check is gone: a single-step recipe on a form of several steps, and a wizard recipe on a form of one, now validate ([View recipes and steps](#view-recipes-and-steps)).
 
 ## Where to go next
 
