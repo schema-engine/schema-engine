@@ -263,7 +263,8 @@ export interface FormRuntime {
 	 * `getDerived(id)` given to React's `useSyncExternalStore`, reads the settled result then: the object is the same until it
 	 * changes, and `getSnapshot` is not what changes. Before the runtime is mounted such a derivation is `idle`, so server
 	 * markup and the first client render agree and nothing is requested; mounting starts it. It is aborted when its inputs change
-	 * or stop being usable, when the form resets and when the runtime unmounts.
+	 * or stop being usable, when the form resets and when the runtime unmounts, and a call starts none while the bound
+	 * elements that read it take part nowhere (see {@link DerivedResult}).
 	 */
 	getDerived?: (id: string) => DerivedResult | undefined;
 	getSnapshot: () => FormRuntimeSnapshot;

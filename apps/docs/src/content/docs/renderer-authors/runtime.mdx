@@ -45,16 +45,18 @@ The runtime exposes `container`, `config`, `submissionSchema` (the schema every 
 
 `next()`, `back()`, `goTo(id)` and `submit()` each return one string, and why a submission failed is read from `snapshot.submission.failures`, never from the return value.
 
-| Outcome     | Meaning                                                                                                                                                                                                            |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `moved`     | The current step changed.                                                                                                                                                                                          |
-| `submitted` | A submission ran, and its actions and `onSubmit` succeeded.                                                                                                                                                        |
-| `failed`    | A submission ran and failed, or a step check could not run.                                                                                                                                                        |
-| `invalid`   | Validation found errors. They are shown and focused.                                                                                                                                                               |
-| `overtaken` | An edit or a row move outran the check, so there is no verdict: nothing is shown, focused or counted.                                                                                                              |
-| `refused`   | There was nowhere to go: the last step, an unknown or skipped step, the current step, or a step `goTo` cannot reach.                                                                                               |
-| `busy`      | Another command was running.                                                                                                                                                                                       |
-| `cancelled` | A reset, an unmount or a cancelled agent call revoked the command. What it had already done stays done: a step change may be published, and a submission cut by an unmount may have run its actions or `onSubmit`. |
+| Outcome     | Meaning                                                                                                                                                                                                                |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `moved`     | The current step changed.                                                                                                                                                                                              |
+| `submitted` | A submission ran, and its actions and `onSubmit` succeeded.                                                                                                                                                            |
+| `failed`    | A submission ran and failed, or a step check could not run.                                                                                                                                                            |
+| `invalid`   | Validation found errors. They are shown and focused.                                                                                                                                                                   |
+| `overtaken` | An edit or a row move outran the check, so there is no verdict: nothing is shown, focused or counted.                                                                                                                  |
+| `refused`   | There was nowhere to go: the last step, an unknown or skipped step, the current step, or a step `goTo` cannot reach.                                                                                                   |
+| `busy`      | Another command was running.                                                                                                                                                                                           |
+| `cancelled` | A reset, an unmount or the `signal` of a `submit` revoked the command. What it had already done stays done: a step change may be published, and a submission cut by an unmount may have run its actions or `onSubmit`. |
+
+`submit({ signal })` gives up the command that call started when the signal aborts, without waiting for a derived default or bound options, and ends `cancelled`; a submission whose actions started runs to its end, and a signal aborted already starts nothing.
 
 One lock covers navigation and submission, so Next and submit cannot interleave: a command made while another runs is `busy`. `back()`, `next()` and `goTo()` end in the subset `NavigationOutcome`; `submit()` ends in `SubmitOutcome`, which adds `submitted`.
 
