@@ -61,6 +61,7 @@ export class FormStepElement extends RadiantElement {
 
 export function FormStep({
 	stepId,
+	title,
 	hidden = false,
 	class: className,
 	style,
@@ -68,6 +69,8 @@ export function FormStep({
 	children,
 }: {
 	stepId: string;
+	/** The step's name for a screen reader when focus moves to it: its title, or the untitled label when the title is empty. */
+	title?: string;
 	/** The server-rendered visibility: true for every step but the first unless the form is on one page. */
 	hidden?: boolean;
 	/** The step's authored `className`. */
@@ -85,6 +88,7 @@ export function FormStep({
 			classes={['se-form-step', className]}
 			style={style}
 			data-se-step={stepId}
+			data-se-step-title={title}
 			{...getAppearanceAttributes(appearance)}
 		>
 			{children}

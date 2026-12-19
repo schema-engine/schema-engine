@@ -72,6 +72,7 @@ export function RecipeRenderer({
 					<FormStep
 						key={step.id}
 						stepId={step.id}
+						title={step.title || `Step ${index + 1}`}
 						hidden={participation.skippedSteps.includes(step.id) || (!onePage && index !== 0)}
 						class={step.className}
 						style={step.style}

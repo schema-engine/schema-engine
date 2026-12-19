@@ -144,12 +144,13 @@ export function wizardConfig(extra: Record<string, unknown> = {}, emailRules: un
 
 export interface Host {
 	focus: Mock<(paths: readonly string[]) => void>;
+	focusStep: Mock<(id: string) => void>;
 	sync: Mock<() => void>;
 	submitNatively: Mock<() => void>;
 }
 
 export function createHost(): Host {
-	return { focus: vi.fn(), sync: vi.fn(), submitNatively: vi.fn() };
+	return { focus: vi.fn(), focusStep: vi.fn(), sync: vi.fn(), submitNatively: vi.fn() };
 }
 
 export function setup(

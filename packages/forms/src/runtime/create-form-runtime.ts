@@ -764,8 +764,13 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		if (mounted) reportValues();
 	}
 
-	/** Moves to `to`, marking `completed` steps complete: `step_leave`, then the new state, then `step_change` and `step_enter`. */
-	async function move(op: Operation, to: string, completed: readonly string[] = []): Promise<boolean> {
+	/**
+	 * Moves to `to`, marking `completed` steps complete: `step_leave`, then the new state, then `step_change` and `step_enter`.
+	 *
+	 * @param focus - Whether the host is asked to focus the step as soon as it is current, before `step_change` and `step_enter` run, so a slow action cannot make focus jump after the user has moved on.
+	 * @remarks Only `next`, `back`, `goTo` and a submit that acts as `next` pass it, so a step left because it became skipped, or one entered to show its errors (which focus a field), never take focus from where the user is.
+	 */
+	async function move(op: Operation, to: string, completed: readonly string[] = [], focus = false): Promise<boolean> {
 		if (progress.current === to) {
 			setProgress(moveProgress(progress, to, completed));
 			return live(op);
@@ -774,6 +779,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		await dispatchTrigger('step_leave');
 		if (!live(op)) return false;
 		setProgress(moveProgress(progress, to, completed));
+		if (focus) host.focusStep?.(to);
 		await dispatchTrigger('step_change');
 		if (!live(op)) return false;
 		await dispatchTrigger('step_enter');
@@ -830,7 +836,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			setProgress(moveProgress(progress, from, [from]));
 			return 'refused';
 		}
-		return (await move(op, target, [from])) ? 'moved' : 'cancelled';
+		return (await move(op, target, [from], true)) ? 'moved' : 'cancelled';
 	}
 
 	/**
@@ -872,7 +878,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		runNavigation(async (op) => {
 			const target = stepBefore(currentStates(), progress.current);
 			if (target === undefined) return 'refused';
-			return (await move(op, target)) ? 'moved' : 'cancelled';
+			return (await move(op, target, [], true)) ? 'moved' : 'cancelled';
 		});
 
 	const goTo = (id: string): Promise<NavigationOutcome> =>
@@ -883,7 +889,8 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			const order = activeStepIds(states);
 			const at = order.indexOf(progress.current);
 			const to = order.indexOf(id);
-			if ((at !== -1 && to < at) || mode === 'free') return (await move(op, id)) ? 'moved' : 'cancelled';
+			if ((at !== -1 && to < at) || mode === 'free')
+				return (await move(op, id, [], true)) ? 'moved' : 'cancelled';
 			host.sync?.();
 			const passed: string[] = [];
 			for (const step of [progress.current, ...order.slice(at + 1, to)]) {
@@ -901,7 +908,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 				}
 				passed.push(step);
 			}
-			return (await move(op, id, passed)) ? 'moved' : 'cancelled';
+			return (await move(op, id, passed, true)) ? 'moved' : 'cancelled';
 		});
 
 	/**

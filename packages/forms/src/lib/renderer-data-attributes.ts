@@ -9,6 +9,7 @@
  */
 export const RENDERER_DATA_ATTRIBUTES = [
 	'step',
+	'step-title',
 	'theme',
 	'theme-css',
 	'constraint-field',
