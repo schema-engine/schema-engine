@@ -30,6 +30,8 @@ export interface FormMessages {
 	decrement?: string;
 	/** What a combobox shows when its query matches no option. */
 	noResults?: string;
+	/** The hidden text that says a group, such as a checkbox group, is required; a `FormField`'s own `requiredText` wins over it. */
+	required?: string;
 	/** The title of a drop zone that takes one file. */
 	dropZoneTitle?: string;
 	/** The title of a drop zone that takes several files. */

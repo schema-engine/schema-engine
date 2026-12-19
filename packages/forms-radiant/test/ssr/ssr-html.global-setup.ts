@@ -25,6 +25,7 @@ import { renderStartValuesSsrHtml, renderTextareaBreaksHtml, typedStartValues } 
 import { renderControlValuesSsrHtml } from './render-control-values-ssr-html';
 import { germanMessages } from './messages-fixture';
 import { renderMessagesSsrHtml } from './render-messages-ssr-html';
+import { renderRequiredTextSsrHtml } from './render-required-text-ssr-html';
 import { renderControlFieldSsrHtml } from './render-control-field-ssr-html';
 import { renderAppCheckboxSsrHtml } from './render-app-checkbox-ssr-html';
 import { renderStagedSsrHtml } from './render-staged-ssr-html';
@@ -72,6 +73,7 @@ declare module 'vitest' {
 		ssrSliderHtml: string;
 		ssrControlValuesHtml: string;
 		ssrMessagesHtml: string;
+		ssrRequiredTextHtml: string;
 		ssrEditableChoicesHtml: string;
 		ssrReadOnlyChoicesHtml: string;
 		ssrEarlyChangesHtml: string;
@@ -160,6 +162,7 @@ export default function setup(project: TestProject): void {
 	project.provide('ssrSliderHtml', renderSliderSsrHtml());
 	project.provide('ssrControlValuesHtml', renderControlValuesSsrHtml());
 	project.provide('ssrMessagesHtml', renderMessagesSsrHtml(germanMessages));
+	project.provide('ssrRequiredTextHtml', renderRequiredTextSsrHtml(germanMessages));
 	project.provide('ssrEarlyChangesHtml', renderEarlyChangesSsrHtml());
 	project.provide('ssrEditableChoicesHtml', renderEarlyChoicesSsrHtml(false));
 	project.provide('ssrReadOnlyChoicesHtml', renderEarlyChoicesSsrHtml(true));
