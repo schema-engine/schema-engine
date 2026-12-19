@@ -146,21 +146,21 @@ A browser hides where a redirect leads, so there any redirect is refused, as `or
 
 `validateForm` checks each entry as a node of the derivation registry and then the whole of them together. Every issue is at the path of the key that is wrong, and all of them are reported at once.
 
-| Code                              | When                                                                                                                     |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `forms/derivation-cycle`          | Inputs lead back to a derivation, directly, through another one, through a field's `defaultValue` or through constraints |
-| `forms/unknown-derivation`        | A `$from` names no derivation of the form, in an input or in a bound prop of an element                                  |
-| `forms/derivation-inputs`         | `inputs` misses a name the derivation declares, or names one it does not. Read from the JSON Schema of `input`           |
-| `forms/derivation-input-kind`     | The field an input reads holds a kind of value the input cannot take, such as text for a number                          |
-| `forms/derivation-path`           | The `path` of a `$from` names no member of the answer of that derivation, in an input or in a bound prop                 |
-| `forms/bound-without-key`         | An element binds a prop and has no `id`, by which a renderer finds it again                                              |
-| `forms/unbindable-key`            | An element binds a listed key its schema lacks or requires, or a `defaultValue` where no field holds one                 |
-| `forms/malformed-reference`       | A `defaultValue` is an object with a `$` key that is not `{ $from, path? }`                                              |
-| `forms/unread-derivation`         | Under `strict` only: a derivation no other derivation and no bound element reads                                         |
-| `forms/derivation-row`            | An input reads a field inside an array row, which has no single value                                                    |
-| `forms/derivation-empty-source`   | An input is written as `$.`, which names no field: an empty path would read the whole form                               |
-| `registry/duplicate-identity`     | Two derivations of the form have the same `id`                                                                           |
-| `forms/unknown-derivation-source` | With `strict: true`, an input reads a field the form does not declare. Without it, a warning logged once                 |
+| Code                              | When                                                                                                                      |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `forms/derivation-cycle`          | Inputs lead back to a derivation, directly, through another one, through a field's `defaultValue` or through constraints  |
+| `forms/unknown-derivation`        | A `$from` names no derivation of the form, in an input or in a bound prop of an element, or an engine has none registered |
+| `forms/derivation-inputs`         | `inputs` misses a name the derivation declares, or names one it does not. Read from the JSON Schema of `input`            |
+| `forms/derivation-input-kind`     | The field an input reads holds a kind of value the input cannot take, such as text for a number                           |
+| `forms/derivation-path`           | The `path` of a `$from` names no member of the answer of that derivation, in an input or in a bound prop                  |
+| `forms/bound-without-key`         | An element binds a prop and has no `id`, by which a renderer finds it again                                               |
+| `forms/unbindable-key`            | An element binds a listed key its schema lacks or requires, or a `defaultValue` where no field holds one                  |
+| `forms/malformed-reference`       | A `defaultValue` is an object with a `$` key that is not `{ $from, path? }`                                               |
+| `forms/unread-derivation`         | Under `strict` only: a derivation no other derivation and no bound element reads                                          |
+| `forms/derivation-row`            | An input reads a field inside an array row, which has no single value                                                     |
+| `forms/derivation-empty-source`   | An input is written as `$.`, which names no field: an empty path would read the whole form                                |
+| `registry/duplicate-identity`     | Two derivations of the form have the same `id`                                                                            |
+| `forms/unknown-derivation-source` | With `strict: true`, an input reads a field the form does not declare. Without it, a warning logged once                  |
 
 A check that needs the keys of `input` reads its JSON Schema, and is skipped for a schema that has none. A derivation that no other derivation and no bound element reads is not an issue, since `getDerived`, an action and the debugger read a result too, but it is logged once as a warning (`forms/unread-derivation`), which catches a derivation whose binding was misspelled. Under `strict` the same finding is an issue with that code, at the `id` of the derivation, with the derivation in its `params`.
 
@@ -461,7 +461,7 @@ What the field holds:
 
 Before the form is mounted, and on a server, a field holds the answer of a synchronous derivation and nothing for an asynchronous one, which is not called. A widget that shows that a suggestion is on its way reads `derived.defaultValue`, the held result as the field took it, from the props `resolveBoundProps` gives its `render`; the value itself is the field's.
 
-Only a field takes a bound default. A static element, a fieldset, an array and a field inside an array row refuse it (`forms/unbindable-key`). An engine with no derivation registered knows no references, and takes the object as a literal default.
+Only a field takes a bound default. A static element, a fieldset, an array and a field inside an array row refuse it (`forms/unbindable-key`). An engine with no derivation registered knows no references, and refuses the object as `forms/unknown-derivation` at its `$from`, since it would otherwise be a literal default that no field takes and the engine drops.
 
 ## Read a result
 

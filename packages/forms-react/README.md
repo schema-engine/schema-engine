@@ -8,7 +8,7 @@ The React renderer for [`@schema-engine/forms`](https://www.npmjs.com/package/@s
 pnpm add @schema-engine/forms @schema-engine/forms-react @schema-engine/layout @schema-engine/actions @schema-engine/registry react react-dom zod
 ```
 
-It needs React 19. Set `"jsx": "react-jsx"` in `tsconfig.json`.
+`@schema-engine/actions` and `@schema-engine/registry` are peers of `@schema-engine/forms`, not of `@schema-engine/forms-react`, which imports neither; the app installs them for the engine. It needs React 19. Set `"jsx": "react-jsx"` in `tsconfig.json`.
 
 ## Example
 
