@@ -1,14 +1,19 @@
 import { isPlainObject } from './is-plain-object.js';
 import type { ShapeElement, SubmissionShape } from './submission-shape.js';
 
-/** Whether the config marks the element as a secret: `sensitive: true`, or an `input` of `inputType: 'password'`. */
+/**
+ * Whether the config marks the element as a secret: `sensitive: true`, or `inputType: 'password'`.
+ *
+ * @remarks `inputType` is read from any element that declares it, so an `input` extended under a new `$type` keeps it.
+ */
 export const isSensitiveElement = (element: ShapeElement | undefined): boolean =>
-	element?.sensitive === true || (element?.$type === 'input' && element.inputType === 'password');
+	element?.sensitive === true || element?.inputType === 'password';
 
-/** Whether the node and everything below it is a secret: a marked element, or a list whose scalar rows are secrets. */
+/** Whether the node, or an element that held its path earlier, is a secret: a marked element, or a list of secret scalar rows. */
 function isSecretNode(shape: SubmissionShape): boolean {
 	if (isSensitiveElement(shape.element)) return true;
-	return shape.kind === 'array' && shape.row.kind === 'field' && isSecretNode(shape.row);
+	if (shape.kind === 'array' && shape.row.kind === 'field' && isSecretNode(shape.row)) return true;
+	return shape.shadowed?.some(isSecretNode) ?? false;
 }
 
 /**
@@ -17,7 +22,8 @@ function isSecretNode(shape: SubmissionShape): boolean {
  * @remarks
  * It walks the submission shape, so a secret is found by what the element is and never by its name: a dotted name, a
  * group and every row of a list are covered, and a key no field declares is kept. A marked group or list is dropped
- * whole. A value that is not the shape's kind is returned as it is.
+ * whole. A path that two elements hold (two steps, two groups of one name) is a secret when any of them is, and a
+ * secret inside any of them is dropped. A value that is not the shape's kind is returned as it is.
  */
 export function omitSensitive(shape: SubmissionShape, value: unknown): unknown {
 	if (shape.kind === 'field') return value;
@@ -27,7 +33,8 @@ export function omitSensitive(shape: SubmissionShape, value: unknown): unknown {
 		Object.entries(value).flatMap(([key, entry]) => {
 			const child = Object.hasOwn(shape.fields, key) ? shape.fields[key] : undefined;
 			if (!child) return [[key, entry]];
-			return isSecretNode(child) ? [] : [[key, omitSensitive(child, entry)]];
+			if (isSecretNode(child)) return [];
+			return [[key, [child, ...(child.shadowed ?? [])].reduce((kept, one) => omitSensitive(one, kept), entry)]];
 		}),
 	);
 }

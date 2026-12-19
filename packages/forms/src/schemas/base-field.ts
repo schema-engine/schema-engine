@@ -167,7 +167,7 @@ export const BaseFieldSchema = z.strictObject({
 		.optional(z.boolean())
 		.check(
 			z.describe(
-				'Whether the value is a secret: auto_save never stores it and gtm_event never sends it. A password input counts as one without this key',
+				'Whether the value is a secret: auto_save does not store it (unless includeSensitive is set) and gtm_event never sends it. A password input counts as one without this key',
 			),
 		),
 	/**

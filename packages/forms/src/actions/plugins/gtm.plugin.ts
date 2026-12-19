@@ -76,10 +76,10 @@ export function gtmPlugin(
 					...context.metadata,
 				};
 
-				const formData = context.omitSensitive(context.formData);
 				if (action.includeFormData === true) {
-					eventData.form_data = formData;
+					eventData.form_data = context.omitSensitive(context.formData);
 				} else if (Array.isArray(action.includeFormData)) {
+					const formData = context.omitSensitive(context.formData);
 					const selectedData: Record<string, unknown> = {};
 					for (const fieldName of action.includeFormData) {
 						const value = getValueAtPath(formData, fieldName);

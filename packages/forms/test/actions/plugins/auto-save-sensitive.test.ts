@@ -3,7 +3,8 @@ import { autoSavePlugin, loadDraft, type AutoSaveStorage } from '@/actions/plugi
 import { gtmPlugin } from '@/actions/plugins/gtm.plugin';
 import { createFormEngine } from '@/engine/create-form-engine';
 import { createFormRuntime } from '@/runtime';
-import { ArrayElementContract, FieldSetContract, InputElementContract } from '@/default-elements';
+import { ArrayElementContract, FieldSetContract, InputElementContract, InputFieldSchema } from '@/default-elements';
+import * as z from 'zod/mini';
 
 const memory = new Map<string, unknown>();
 const storage: AutoSaveStorage = {
@@ -18,23 +19,35 @@ const engine = createFormEngine({
 		{ ...InputElementContract, render: () => null },
 		{ ...FieldSetContract, render: () => null },
 		{ ...ArrayElementContract, render: () => null },
+		{
+			...InputElementContract,
+			$type: 'pin-input',
+			schema: z.extend(InputFieldSchema, { $type: z.literal('pin-input') }),
+			render: () => null,
+		},
 	],
 	actions: [autoSavePlugin({ storage }), gtmPlugin({ tracker: { push: (_name, data) => void pushed.push(data) } })],
 });
 
-function setup(elements: readonly Record<string, unknown>[], defaults: Record<string, unknown>, action = {}) {
+function setup(
+	elements: readonly Record<string, unknown>[],
+	defaults: Record<string, unknown>,
+	action = {},
+	steps: readonly Record<string, unknown>[] = [{ id: 'main', title: 'Main', elements }],
+	trackedFields: boolean | string[] = true,
+) {
 	const runtime = createFormRuntime({
 		engine,
 		config: engine.validateForm({
 			id: 'account',
-			steps: [{ id: 'main', title: 'Main', elements }],
+			steps,
 			actions: [
 				{ $type: 'auto_save', id: 'draft', triggers: ['form_change'], ...action },
 				{
 					$type: 'gtm_event',
 					id: 'track',
 					eventName: 'sent',
-					includeFormData: true,
+					includeFormData: trackedFields,
 					triggers: ['form_submit'],
 				},
 			],
@@ -176,6 +189,101 @@ describe('auto_save and gtm_event leave out what the config marks as secret', ()
 				{ $type: 'input', name: 'pin', inputType: 'password' },
 			],
 			{ email: 'a@example.com', pin: '1234' },
+		);
+		await runtime.submit();
+		expect(pushed[0]?.form_data).toEqual({ email: 'a@example.com' });
+	});
+
+	test('an input extended under another $type that keeps inputType is a secret too', async () => {
+		const runtime = setup(
+			[
+				{ $type: 'pin-input', name: 'pin', inputType: 'password' },
+				{ $type: 'input', name: 'city' },
+			],
+			{ pin: '', city: '' },
+		);
+		expect(await draftAfter(runtime, 'pin', '1234')).toEqual({ city: '' });
+	});
+
+	test('a path two steps hold is a secret when any of them marks it', async () => {
+		const runtime = setup([], { pin: '', city: '' }, {}, [
+			{ id: 'one', title: 'One', elements: [{ $type: 'input', name: 'pin', inputType: 'password' }] },
+			{
+				id: 'two',
+				title: 'Two',
+				elements: [
+					{ $type: 'input', name: 'pin' },
+					{ $type: 'input', name: 'city' },
+				],
+			},
+		]);
+		expect(await draftAfter(runtime, 'pin', '1234')).toEqual({ city: '' });
+	});
+
+	test('two groups of one name are secret when either marks it, or holds a secret', async () => {
+		const marked = setup(
+			[
+				{ $type: 'fieldSet', name: 'account', sensitive: true, elements: [{ $type: 'input', name: 'a' }] },
+				{ $type: 'fieldSet', name: 'account', elements: [{ $type: 'input', name: 'b' }] },
+				{ $type: 'input', name: 'city' },
+			],
+			{ account: { a: '', b: '' }, city: '' },
+		);
+		expect(await draftAfter(marked, 'city', 'Rome')).toEqual({ city: 'Rome' });
+
+		memory.clear();
+		const holding = setup(
+			[
+				{
+					$type: 'fieldSet',
+					name: 'account',
+					elements: [{ $type: 'input', name: 'pin', inputType: 'password' }],
+				},
+				{ $type: 'fieldSet', name: 'account', elements: [{ $type: 'input', name: 'b' }] },
+			],
+			{ account: { pin: '', b: '' } },
+		);
+		expect(await draftAfter(holding, 'account.pin', '1234')).toEqual({ account: { b: '' } });
+	});
+
+	test('a group marked sensitive is dropped whole, and so is a list', async () => {
+		const runtime = setup(
+			[
+				{ $type: 'fieldSet', name: 'bank', sensitive: true, elements: [{ $type: 'input', name: 'iban' }] },
+				{
+					$type: 'arrayElements',
+					name: 'cards',
+					sensitive: true,
+					elements: [{ $type: 'input', name: 'number' }],
+				},
+				{ $type: 'input', name: 'city' },
+			],
+			{ bank: { iban: '' }, cards: [{ number: '1' }], city: '' },
+		);
+		expect(await draftAfter(runtime, 'city', 'Rome')).toEqual({ city: 'Rome' });
+	});
+
+	test('one element with a dotted name is a secret at its path', async () => {
+		const runtime = setup(
+			[
+				{ $type: 'input', name: 'account.password', inputType: 'password' },
+				{ $type: 'input', name: 'account.email' },
+			],
+			{ account: { password: '', email: '' } },
+		);
+		expect(await draftAfter(runtime, 'account.password', 'hunter2')).toEqual({ account: { email: '' } });
+	});
+
+	test('gtm_event with a list of names sends the named fields that are not secret', async () => {
+		const runtime = setup(
+			[
+				{ $type: 'input', name: 'email' },
+				{ $type: 'input', name: 'pin', inputType: 'password' },
+			],
+			{ email: 'a@example.com', pin: '1234' },
+			{},
+			undefined,
+			['email', 'pin'],
 		);
 		await runtime.submit();
 		expect(pushed[0]?.form_data).toEqual({ email: 'a@example.com' });

@@ -29,6 +29,7 @@ export interface FieldShape {
 	readonly element: ShapeElement;
 	/** Whether the element, a container around it or its step can leave its key out: see {@link buildSubmissionShape}. */
 	readonly conditional: boolean;
+	readonly shadowed?: readonly SubmissionShape[];
 }
 
 /** A named container whose value is an object of its children. */
@@ -38,6 +39,7 @@ export interface ObjectShape {
 	readonly element?: ShapeElement;
 	readonly fields: Readonly<Record<string, SubmissionShape>>;
 	readonly conditional: boolean;
+	readonly shadowed?: readonly SubmissionShape[];
 }
 
 /** A container of rows: a list of values when its rows are scalar, a list of objects otherwise. */
@@ -46,9 +48,20 @@ export interface ArrayShape {
 	readonly element: ShapeElement;
 	readonly row: SubmissionShape;
 	readonly conditional: boolean;
+	readonly shadowed?: readonly SubmissionShape[];
 }
 
 export type SubmissionShape = FieldShape | ObjectShape | ArrayShape;
+
+/**
+ * What an earlier element at the same path declared, on the node of the last one (`shadowed` of each shape kind).
+ *
+ * @remarks
+ * The last element at a path decides the shape, so a path two steps hold, or two groups of one name, is the later one's.
+ * The earlier shapes stay here for a reader that must not forget them, such as `omitSensitive`: a secret in any of them is a secret.
+ */
+const shadowing = (next: SubmissionShape, previous: SubmissionShape | undefined): SubmissionShape =>
+	previous ? { ...next, shadowed: [...(previous.shadowed ?? []), previous] } : next;
 
 /** Whether the element's own constraints or `disabled` may leave it out of a submission. */
 const isConditional = (element: ShapeElement): boolean =>
@@ -111,11 +124,11 @@ function place(parent: MutableObject, element: ShapeElement, ancestorsConditiona
 			continue;
 		}
 		const created = newObject(undefined, ancestorsConditional);
-		target.fields[segment] = created;
+		target.fields[segment] = shadowing(created, existing);
 		target = created;
 	}
 	const last = segments[segments.length - 1] ?? name;
-	target.fields[last] = shape;
+	target.fields[last] = shadowing(shape, target.fields[last]);
 }
 
 /** The shape of an element, or `undefined` when it holds no value: see {@link buildSubmissionShape}. */

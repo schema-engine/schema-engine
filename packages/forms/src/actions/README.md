@@ -204,7 +204,7 @@ storage. The draft never holds a value the form's config marks as secret: an
 depth (a group, a dotted name, every row of a list), unless the entry sets
 `includeSensitive: true`. The config decides, never the name of a field, so a
 password named `pin` is left out and a field named `tokenCount` is saved. The
-action reads the answer from `context.omitSensitive(values)`.
+action reads the answer from `context.omitSensitive(values)`. A path two elements hold is secret when either is; a field filled by a derivation from a secret is stored unless it is marked too.
 
 ### `gtmPlugin`
 
