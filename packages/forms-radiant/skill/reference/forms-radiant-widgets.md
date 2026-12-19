@@ -124,6 +124,30 @@ export const starsFieldRegistration = defineInput({
 });
 ```
 
+## Your own markup around a built-in control
+
+To restyle or rebuild what surrounds `select`, `combobox`, `radio`, `checkbox-group` or `slider`, write no host: `defineControlField(tag, { control, render })` defines the custom element `tag` around the Radiant UI control of `control` and returns the `render` of the element. The tag holds the declared value (a number stays a number, a single choice is one value), the field gives it label, error, `disabled` and `readOnly`, and `render` receives `name`, `disabled` and what the control holds: `value: string[]`, `options`, `selectionMode` and `placeholder` for `select` and `combobox` (which also gets `selectedLabel`, for the input a server prints); `value: string` and `options` for `radio`; `value: string[]`, `options` and `orientation` for `checkbox-group`; `value: number[]`, `min`, `max`, `step`, `orientation` and `readOnly` for `slider`. Forward `disabled` to the control (a `radio` takes it from its `options`, which already carry it). Call it once for a tag, at module scope, in a module the server and client both import; a defined tag throws.
+
+```tsx title="radiant/acme-radio.tsx"
+import { RuiRadioGroup } from '@ecopages/radiant-ui/radio-group';
+import { defineControlField } from '@schema-engine/forms-radiant/primitives';
+import { RadioElementContract } from '@schema-engine/forms/default-elements';
+
+export const acmeRadioRegistration = {
+	...RadioElementContract,
+	render: defineControlField('acme-radio', {
+		control: 'radio',
+		render: ({ name, options, value }) => (
+			<div class="acme-radio">
+				<RuiRadioGroup name={name} options={options} value={value} />
+			</div>
+		),
+	}),
+};
+```
+
+Pass it to the engine after the packaged registrations: the last one of a `$type` wins.
+
 ## Read-only
 
 `FormField` takes `readOnly` (`FieldGroup` passes the config's), and the field then keeps the value from the user while every control stays focusable, submitted and validated. It cancels a press on a checkbox, radio or file input (a label press and a Space reach it as a click), the arrow keys of a radio group and every text edit (`beforeinput`), and when the control announces a change another way, as a custom host does with `input` and `change`, it stops the event before the form hears it and writes the form's value back through the host's `write`. It marks `aria-readonly` on the host's declared ARIA target when its role takes it and on every checkbox inside, once it runs in the browser. Code still writes the value. A native text control should also carry `readonly`, as the built-in ones do. A built-in select or combobox still opens its list, and a pick changes nothing.

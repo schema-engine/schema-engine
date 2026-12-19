@@ -26,7 +26,7 @@ describe('the pages show the guide sources they run', () => {
 		'forms-react/getting-started': ['react-quick-start.react.tsx'],
 		'forms-react/other-react-state': ['settings-panel.react.tsx'],
 		'forms-radiant/getting-started': ['radiant-quick-start.tsx'],
-		'forms-radiant/form-controls': ['radiant-summary.tsx', 'radiant-control.tsx'],
+		'forms-radiant/form-controls': ['radiant-summary.tsx', 'radiant-control-field.tsx', 'radiant-control.tsx'],
 		'forms-radiant/phone-input': ['radiant-phone-input.tsx', 'radiant-phone-number.ts', 'radiant-phone-input.css'],
 	};
 

@@ -1,0 +1,70 @@
+import {
+	RuiEmbeddedTagGroup,
+	RuiListbox,
+	RuiSelect,
+	RuiSelectControl,
+	RuiSelectListbox,
+	RuiSelectToggle,
+	RuiSelectTrigger,
+	RuiSelectValue,
+} from '@ecopages/radiant-ui/select';
+import { RuiSlider } from '@ecopages/radiant-ui/slider';
+import { SelectElementContract, SliderElementContract } from '@schema-engine/forms/default-elements';
+import { createRadiantFormEngine, schemaFormRegistrations } from '@schema-engine/forms-radiant';
+import { defineControlField } from '@schema-engine/forms-radiant/primitives';
+
+/** The `select` of the design system: its own markup around `rui-select`, holding the value each option declares. */
+export const AcmeSelectRegistration = {
+	...SelectElementContract,
+	render: defineControlField('acme-select', {
+		control: 'select',
+		render: ({ value, options, selectionMode, placeholder, disabled }) => (
+			<div class="acme-select">
+				<RuiSelect placeholder={placeholder} disabled={disabled} selectionMode={selectionMode} value={value}>
+					<RuiSelectControl>
+						<RuiSelectTrigger disabled={disabled}>
+							<RuiSelectValue>
+								{selectionMode === 'multiple' ? (
+									<RuiEmbeddedTagGroup
+										tags={options.filter((option) => value.includes(option.value))}
+									/>
+								) : null}
+							</RuiSelectValue>
+						</RuiSelectTrigger>
+						<RuiSelectToggle disabled={disabled} />
+					</RuiSelectControl>
+					<RuiSelectListbox>
+						<RuiListbox embedded selectionMode={selectionMode} options={options} />
+					</RuiSelectListbox>
+				</RuiSelect>
+			</div>
+		),
+	}),
+};
+
+/** The `slider` of the design system, which prints the number beside the track. */
+export const AcmeSliderRegistration = {
+	...SliderElementContract,
+	render: defineControlField('acme-slider', {
+		control: 'slider',
+		render: ({ name, value, min, max, step, orientation, disabled, readOnly }) => (
+			<div class="acme-slider">
+				<RuiSlider
+					name={name}
+					min={min}
+					max={max}
+					step={step}
+					orientation={orientation}
+					disabled={disabled}
+					prop:readOnly={readOnly}
+					value={value}
+				/>
+				<output>{value[0]}</output>
+			</div>
+		),
+	}),
+};
+
+export const engine = createRadiantFormEngine({
+	elements: [...schemaFormRegistrations, AcmeSelectRegistration, AcmeSliderRegistration],
+});

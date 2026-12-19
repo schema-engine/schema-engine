@@ -1,0 +1,50 @@
+/** One option of a tag's Radiant UI control, keyed by the text of the value the option declares. */
+export interface ControlOption {
+	value: string;
+	label: string;
+	disabled?: boolean;
+}
+
+interface NamedControlProps {
+	/** The name the field registers the control under. */
+	name: string;
+	/** Whether the element, a container around it or a constraint disables the field. */
+	disabled: boolean;
+}
+
+interface ListControlProps extends NamedControlProps {
+	/** The text of each chosen value, a list even for a single choice. */
+	value: string[];
+	options: ControlOption[];
+	selectionMode: 'single' | 'multiple';
+	placeholder: string;
+}
+
+/** What the render of a `defineControlField` tag receives, by its `control`: each value as the Radiant UI control holds it. */
+export interface ControlFieldProps {
+	select: ListControlProps;
+	combobox: ListControlProps & {
+		/** The label of a single choice, for the input a server renders before the control writes it. */
+		selectedLabel?: string;
+	};
+	radio: NamedControlProps & {
+		/** The text of the chosen value, `''` when nothing is chosen. */
+		value: string;
+		/** Every option is `disabled` while the field is: `rui-radio-group` takes it from its options. */
+		options: ControlOption[];
+	};
+	'checkbox-group': NamedControlProps & {
+		value: string[];
+		options: ControlOption[];
+		orientation: 'horizontal' | 'vertical';
+	};
+	slider: NamedControlProps & {
+		/** The one thumb's number, or no thumb value while the form holds none. */
+		value: number[];
+		min: number;
+		max: number;
+		step: number;
+		orientation: 'horizontal' | 'vertical';
+		readOnly: boolean;
+	};
+}

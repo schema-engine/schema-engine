@@ -25,6 +25,7 @@ import { renderStartValuesSsrHtml, renderTextareaBreaksHtml, typedStartValues } 
 import { renderControlValuesSsrHtml } from './render-control-values-ssr-html';
 import { germanMessages } from './messages-fixture';
 import { renderMessagesSsrHtml } from './render-messages-ssr-html';
+import { renderControlFieldSsrHtml } from './render-control-field-ssr-html';
 
 declare module 'vitest' {
 	interface ProvidedContext {
@@ -67,6 +68,7 @@ declare module 'vitest' {
 		ssrEditableChoicesHtml: string;
 		ssrReadOnlyChoicesHtml: string;
 		ssrEarlyChangesHtml: string;
+		ssrControlFieldHtml: string;
 	}
 }
 
@@ -140,4 +142,5 @@ export default function setup(project: TestProject): void {
 	project.provide('ssrEarlyChangesHtml', renderEarlyChangesSsrHtml());
 	project.provide('ssrEditableChoicesHtml', renderEarlyChoicesSsrHtml(false));
 	project.provide('ssrReadOnlyChoicesHtml', renderEarlyChoicesSsrHtml(true));
+	project.provide('ssrControlFieldHtml', renderControlFieldSsrHtml());
 }

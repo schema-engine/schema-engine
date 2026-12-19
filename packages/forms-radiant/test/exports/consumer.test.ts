@@ -56,6 +56,9 @@ const BUILT_IN_RECIPE_TAGS = [
 	'se-split-screen-side',
 ];
 
+/** The built module of the host one control's field renders in. */
+const CONTROL_HOST_MODULE = /\/form-[a-z-]+\.host\.js$/;
+
 /** The hosts every server-rendered form needs on the client, whatever elements its engine registers. */
 const FORM_HOST_TAGS = ['se-form-renderer', 'se-form-instance', 'se-form-step', 'se-constraint', 'se-field'];
 
@@ -124,6 +127,28 @@ describe('a bundle of the published package', () => {
 		for (const tag of [...BUILT_IN_RECIPE_TAGS, 'se-form-debugger', 'se-masked-input']) {
 			expect(bundle.code, tag).not.toContain(tag);
 		}
+	});
+
+	test('/primitives without defineControlField holds no control host', async () => {
+		const bundle = await bundlePublishedEntry(
+			packageDir,
+			`import { FieldGroup, defineRecipe } from '@schema-engine/forms-radiant/primitives'; console.log(FieldGroup, defineRecipe);`,
+		);
+		expect(bundle.inputs.filter((file) => CONTROL_HOST_MODULE.test(file))).toEqual([]);
+		expect(bundle.code).not.toContain('defineControlField');
+	});
+
+	test('defineControlField holds the hosts and no Radiant UI control or built-in element', async () => {
+		const bundle = await bundlePublishedEntry(
+			packageDir,
+			`import { defineControlField } from '@schema-engine/forms-radiant/primitives'; console.log(defineControlField);`,
+		);
+		expect(bundle.inputs.filter((file) => CONTROL_HOST_MODULE.test(file))).toHaveLength(5);
+		expect(
+			bundle.inputs.filter(
+				(file) => /dist\/elements\/inputs\/form-[a-z-]+\.js$/.test(file) && !/\.(host|view)\.js$/.test(file),
+			),
+		).toEqual([]);
 	});
 
 	test('the built-in recipes do hold their blocks, so the check above can fail', async () => {
