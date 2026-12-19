@@ -105,18 +105,32 @@ export class SeBoundElement extends ConstraintElement {
 	/**
 	 * The element as the form's config wrote it.
 	 *
-	 * @remarks A field with a bound default and no `id` is found by its path. Two fields at one path without ids cannot
-	 * be told apart, so neither is found, and each keeps what the render printed.
+	 * @remarks A field with a bound default and no `id` is found by its path among the elements of the step around the
+	 * host. Several at one path there are told apart by their order, which their hosts print in.
 	 */
 	private findAuthored(runtime: FormRuntime, engine: CoreFormEngine): Readonly<Record<string, unknown>> | undefined {
 		const { elementId, fieldPath } = this;
-		const elements = runtime.config.steps.flatMap((step) => step.elements);
-		if (elementId) return findElements(elements, (element) => element.id === elementId)[0];
+		const { steps } = runtime.config;
+		if (elementId) {
+			return findElements(
+				steps.flatMap((step) => step.elements),
+				(element) => element.id === elementId,
+			)[0];
+		}
+		const around = this.closest('[data-se-step]');
 		const found = findElements(
-			elements,
-			(element, path) => path === fieldPath && resolveBoundProps(engine, element, noDerived) !== element,
+			steps
+				.filter((step) => !around || step.id === around.getAttribute('data-se-step'))
+				.flatMap((step) => step.elements),
+			(element, path) =>
+				!element.id && path === fieldPath && resolveBoundProps(engine, element, noDerived) !== element,
 		);
-		return found.length === 1 ? found[0] : undefined;
+		if (found.length === 1) return found[0];
+		const hosts = [...(around?.querySelectorAll(BOUND_ELEMENT_TAG) ?? [])].filter(
+			(host) =>
+				host.getAttribute('data-se-constraint-field') === fieldPath && !host.getAttribute('data-se-bound-id'),
+		);
+		return hosts.length === found.length ? found[hosts.indexOf(this)] : undefined;
 	}
 
 	override render(): JsxRenderable {

@@ -88,7 +88,8 @@ function addFieldInitialValue(
  * renders it again with each result: the server's results are those of {@link peekOwningDerivedReader}, and a render
  * without them prints the element before any result is there. The host is told only what it cannot read from the
  * runtime: which element it is, where it is, and what this render added to its props. A host finds its element again by
- * `id`, or a field with a bound default, which needs none, by its path; a validated form has no other element without one.
+ * `id`, or a field with a bound default, which needs none, by its path in its step; a validated form has no other element
+ * without one.
  * Which keys hold a reference is what the form engine says (`derived` has an entry for each), and a bindable key a
  * document wrote as a literal keeps what the render added to it. A bound default is no bound key: the form holds it as
  * the field's value, so the `defaultValue` the render gave the field is kept.

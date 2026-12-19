@@ -81,7 +81,7 @@ const engine = createRadiantFormEngine({
 
 let formNumber = 0;
 
-async function renderForm(elements: unknown[], defaults?: Record<string, unknown>) {
+async function renderForm(elements: unknown[], defaults?: Record<string, unknown>, more: unknown[] = []) {
 	formNumber += 1;
 	releases.length = 0;
 	const host = document.createElement('div');
@@ -93,7 +93,7 @@ async function renderForm(elements: unknown[], defaults?: Record<string, unknown
 			{ $type: 'nickname', id: 'nick', inputs: { name: 'name' } },
 			{ $type: 'slow-years', id: 'slow', inputs: { age: 'age' } },
 		],
-		steps: [{ id: 'main', title: 'Main', elements }],
+		steps: [{ id: 'main', title: 'Main', elements }, ...more],
 	});
 	const submitted: unknown[] = [];
 	createRoot(host).render(
@@ -198,13 +198,46 @@ describe('a field whose default a derivation answers', () => {
 		},
 	);
 
-	test('does not overwrite a number the user is typing when the answer arrives', async () => {
-		const { control, type, dirty, release } = await renderForm([
-			age,
-			{ ...years, defaultValue: { $from: 'slow' } },
+	const suggestedNick = (label: string) => ({
+		$type: 'suggested',
+		name: 'nick',
+		label,
+		defaultValue: { $from: 'nick' },
+	});
+
+	test.each([
+		{ layout: 'in two steps', first: [suggestedNick('First')], second: [suggestedNick('Second')] },
+		{
+			layout: 'in one step and one in another',
+			first: [suggestedNick('First'), suggestedNick('Again')],
+			second: [suggestedNick('Second')],
+		},
+	])('tells each widget at one path without ids its status, $layout', async ({ first, second }) => {
+		const { host, type, release } = await renderForm([name, ...first], undefined, [
+			{ id: 'two', title: 'Two', elements: second },
 		]);
-		await type('age', '40');
+		const statuses = () => [...host.querySelectorAll('[data-testid="status-nick"]')].map((one) => one.textContent);
+		const all = (status: string) => [...first, ...second].map(() => status);
+		await type('name', 'Augusta');
+		await expect.poll(statuses).toEqual(all('pending'));
+		await expect
+			.poll(() => {
+				release();
+				return statuses();
+			})
+			.toEqual(all('ready'));
+		expect(
+			[...host.querySelectorAll('label[for="nick"]')].map((label) => label.textContent?.replace('*', '').trim()),
+		).toEqual([...first, ...second].map((widget) => widget.label));
+	});
+
+	test('does not overwrite a number the user is typing when the answer arrives', async () => {
+		const { form, control, type, dirty, release } = await renderForm(
+			[age, { ...years, defaultValue: { $from: 'slow' } }],
+			{ age: 40 },
+		);
 		const field = await control('years');
+		await expect.poll(() => releases.length).toBeGreaterThan(0);
 		await userEvent.type(field, '7');
 		release();
 		await new Promise((resolve) => setTimeout(resolve, 100));
@@ -212,6 +245,10 @@ describe('a field whose default a derivation answers', () => {
 		await userEvent.tab();
 		expect((await control('years')).value).toBe('7');
 		expect(dirty().years).toBe(true);
+		form.container!.reset();
+		await expect.poll(async () => (await control('years')).value).toBe('25');
+		await type('age', '50');
+		await expect.poll(() => releases.length).toBeGreaterThan(0);
 	});
 
 	test('keeps a read-only field on the latest answer, whatever the user types into it', async () => {
