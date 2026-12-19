@@ -35,6 +35,11 @@ derivations) and holds the answer. See the [guide](https://schema-engine.com/doc
   or an unmount, and a runtime not mounted gives up a check of a list a derivation has yet to run for. The store also has
   a touched field, or one already showing an error, checked again when its resolved props changed; the container leaves a
   field a check is running for to that check, which has it checked again if the list it used was replaced.
+- `bound-defaults.ts` binds a field's `defaultValue`. Normalization moves the reference out of the element into a mark
+  (`lib/bound-default.ts`), so every reader of values sees no default, and the runtime gives the container the hooks
+  (`ContainerInternals.bind`) that follow the derivations: after each commit, each field's default, and its value while
+  it is not dirty, move to what its derivation answers. An explicit check waits for the derivations that write what it
+  checks, and a value the application gave for a bound path is pinned until the derivation's inputs change.
 - The document checks (references, input names, sources, kinds, paths, cycles) live in
   [`lib/validate-form`](../engine/README.md#form-configuration-validation).
 

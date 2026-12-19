@@ -183,7 +183,7 @@ WebMCP is behind an Origin Trial in Chrome, so most browsers have no `document.m
 
 ## What the tool takes
 
-The input schema is the JSON Schema of `engine.submissionSchema(config)`, so it has the keys, types, enums and required keys the form submits, and each parameter is described by its field's `label` and `description` (its help text). A value schema with no JSON Schema makes the registration throw, naming the field.
+The input schema is the JSON Schema of `engine.submissionSchema(config)`, so it has the keys, types, enums and required keys the form submits, and each parameter is described by its field's `label` and `description` (its help text). A value schema with no JSON Schema makes the registration throw, naming the field. The schema marks a `readOnly` field `readOnly`, and the tool does not write it, in a list row either: the user cannot change it, so neither can an agent, and a field [bound to a derivation](/docs/forms/derived-content#take-a-fields-default-from-a-derivation) keeps following it.
 
 When the agent calls the tool:
 

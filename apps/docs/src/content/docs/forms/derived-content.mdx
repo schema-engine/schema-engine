@@ -154,7 +154,8 @@ A browser hides where a redirect leads, so there any redirect is refused, as `or
 | `forms/derivation-input-kind`     | The field an input reads holds a kind of value the input cannot take, such as text for a number                          |
 | `forms/derivation-path`           | The `path` of a `$from` names no member of the answer of that derivation, in an input or in a bound prop                 |
 | `forms/bound-without-key`         | An element binds a prop and has no `id`, by which a renderer finds it again                                              |
-| `forms/unbindable-key`            | An element binds a listed key its schema lacks or requires                                                               |
+| `forms/unbindable-key`            | An element binds a listed key its schema lacks or requires, or a `defaultValue` where no field holds one                 |
+| `forms/malformed-reference`       | A `defaultValue` is an object with a `$` key that is not `{ $from, path? }`                                              |
 | `forms/unread-derivation`         | Under `strict` only: a derivation no other derivation and no bound element reads                                         |
 | `forms/derivation-row`            | An input reads a field inside an array row, which has no single value                                                    |
 | `forms/derivation-empty-source`   | An input is written as `$.`, which names no field: an empty path would read the whole form                               |
@@ -165,7 +166,7 @@ A check that needs the keys of `input` reads its JSON Schema, and is skipped for
 
 ## Bind a prop to a result
 
-An element shows a result by binding one of its props to it. The element's registration lists the keys a document may bind in `bindable`, on `defineStatic`, `defineInput`, `defineStaticContract` and `defineInputContract`. A key is bindable only when it is optional or has a default, since until the derivation has an answer the prop is what its schema makes of an absent value. A listed key the schema requires or does not declare is not bindable: the registration still builds, `render` gets no `derived` entry for the key, and a document that binds it is `forms/unbindable-key`, with the reason. So a contract spread with a schema of your own keeps working when that schema requires `options`, say. The engine reads which keys a Zod object schema (or one piped from it) declares and requires; the types say it for a schema of another library. Building an engine throws a `RegistryError` with code `invalid-bindable` for a key the engine owns (`$type`, `appearance`, `elements`, `derived`), in any registration, written by hand or not. An element that binds a prop needs a non-empty `id`, which both renderers use to find it again; a `name` does not stand in for it.
+An element shows a result by binding one of its props to it. The element's registration lists the keys a document may bind in `bindable`, on `defineStatic`, `defineInput`, `defineStaticContract` and `defineInputContract`. A key is bindable only when it is optional or has a default, since until the derivation has an answer the prop is what its schema makes of an absent value. A listed key the schema requires or does not declare is not bindable: the registration still builds, `render` gets no `derived` entry for the key, and a document that binds it is `forms/unbindable-key`, with the reason. So a contract spread with a schema of your own keeps working when that schema requires `options`, say. The engine reads which keys a Zod object schema (or one piped from it) declares and requires; the types say it for a schema of another library. Building an engine throws a `RegistryError` with code `invalid-bindable` for a key the engine owns (`$type`, `appearance`, `elements`, `derived`, `defaultValue`), in any registration, written by hand or not; a field's `defaultValue` is [bound without being listed](#take-a-fields-default-from-a-derivation). An element that binds a prop needs a non-empty `id`, which both renderers use to find it again; a `name` does not stand in for it.
 
 ```tsx title="capital-chart.tsx"
 import * as z from 'zod/mini';
@@ -344,7 +345,7 @@ This is how to show an option only when another value allows it: write the optio
 What the form does with the list:
 
 - **While the list is not known.** The control shows the last list it accepted while the next is `pending`, and after an `error` or an answer that is not a list of options. Before any list, and while the derivation is `idle`, it offers nothing. The form judges the field by the same list, so an `idle` derivation, or one that failed before it had a list, refuses every selected value; an empty optional field still passes. While the first answer is on its way the control offers nothing, and a check waits for it.
-- **A kept selection.** The engine never writes a value the visitor did not. A choice the new list does not hold stays what the form holds, the control shows it as chosen by nothing, and the field is refused with `valueMismatch`, as a value of a disabled option is. The visitor chooses again, or the list holds it again. A control finds the option of a value by its text, as a native select does, so `1` shows an option of `'1'` as chosen; the form still refuses it, since the type differs, and a pick among several choices writes the value the option declares. In a control that holds several choices (a checkbox group, and a `multiple` select or combobox), a pick made while the result of the list is `ready` writes only what can be chosen from it: a value the list lacks, or whose option is `disabled`, is left out, since the visitor cannot unchoose it. While the result is `pending`, `idle` or an `error`, a pick keeps those values, as the list that follows may offer them. A list written in the document is always ready. A restored or default value is kept the same way while its list is on its way.
+- **A kept selection.** A new list never changes what the form holds. A choice the new list does not hold stays what the form holds, the control shows it as chosen by nothing, and the field is refused with `valueMismatch`, as a value of a disabled option is. The visitor chooses again, or the list holds it again. A control finds the option of a value by its text, as a native select does, so `1` shows an option of `'1'` as chosen; the form still refuses it, since the type differs, and a pick among several choices writes the value the option declares. In a control that holds several choices (a checkbox group, and a `multiple` select or combobox), a pick made while the result of the list is `ready` writes only what can be chosen from it: a value the list lacks, or whose option is `disabled`, is left out, since the visitor cannot unchoose it. While the result is `pending`, `idle` or an `error`, a pick keeps those values, as the list that follows may offer them. A list written in the document is always ready. A restored or default value is kept the same way while its list is on its way.
 - **When it is judged.** A submit and the checks of a step wait for the lists that are on their way, for as long as the derivation takes, so a `derive` that fetches sets a timeout of its own (`AbortSignal.timeout`). A check whose list is replaced before it ends runs again, and one that a reset or an unmount ends is `overtaken`. Each choice is judged against its list: a single value must be an option of it, and a value of a `multiple` select or a checkbox group is refused whole when one of its values is not. A field that is touched, or already shows an error, is judged again when its list changes. A field that was never touched and never failed is not: it is judged at the next check, such as the submit.
 - **Where no list can be known.** The value schema of the field in the static views is `string` or `number`, with no `enum`: the submission schema of a server, the check of a native `FormData` post, and the agent tool accept any text or number for a bound choice, and the server that must hold the line asks the same source and checks membership itself. A native post still reads the values as the derivation declares them (a number option arrives as a number) through the `output` schema of the derivation.
 - **A custom choice element** declares `options` with `choiceOptions` as the default elements do, lists it in `bindable`, and builds its `value` declaration from the options with `optionValue` and `optionList`, which take `undefined` for a list that cannot be known and then check only the type: declare `options` `| undefined` in the declaration's parameter.
@@ -394,6 +395,72 @@ export const derivations = [
 A value the lists do not write gives no option. `key` takes a number as well as a text, since the value of an option may be either.
 
 A control of a renderer takes the resolved list like a literal one, and the renderers add no ARIA of their own to React Aria or Radiant UI controls: the control keeps the roles and states it already has.
+
+## Take a field's default from a derivation
+
+A field's `defaultValue` takes `{ $from, path? }` where it takes a literal, without `bindable` and without an `id`. The field holds the answer as its value and follows the derivation until the visitor changes it. From then on the visitor's value stays and only the default moves on underneath, so `reset` gives the field the latest answer back.
+
+Prefill a field with a suggestion:
+
+```ts title="plan.ts"
+import { createFormEngine, createFormRuntime } from '@schema-engine/forms';
+import { NumberElementContract } from '@schema-engine/forms/default-elements';
+import { yearsLeft } from './derivations';
+
+export const engine = createFormEngine({
+	elements: [{ ...NumberElementContract, render: () => null }],
+	derivations: [yearsLeft],
+});
+
+export const plan = engine.validateForm({
+	id: 'plan',
+	steps: [
+		{
+			id: 'you',
+			title: 'About you',
+			elements: [
+				{ $type: 'number', name: 'age', label: 'Age' },
+				{ $type: 'number', name: 'years', label: 'Years to work', defaultValue: { $from: 'years-left' } },
+			],
+		},
+	],
+	derivations: [{ $type: 'years-left', id: 'years-left', retirementAge: 65, inputs: { age: 'age' } }],
+});
+
+const runtime = createFormRuntime({ engine, config: plan, host: { focus: () => {} } });
+runtime.container.setValue('age', 45); // `years` is 20
+runtime.container.setValue('years', 10); // the visitor's own
+runtime.container.setValue('age', 50); // `years` stays 10
+runtime.container.reset(); // `years` follows the derivation again
+```
+
+There is no record of who wrote last: a field is edited while its value differs from its default, which is the `dirty` of the form. So a visitor who types back exactly the current suggestion has an unedited field again, and it follows the derivation once more.
+
+**Show a computed value.** Add `readOnly: true` and the visitor cannot edit the field, so it always follows. It is validated by its rules and submitted like any field (`disabled` would leave it out). The engine does not enforce `readOnly`: the renderer sets the control to read-only, and the agent tool does not write the field. To show a value that is not submitted, bind a [static element](#bind-a-prop-to-a-result) instead.
+
+```ts title="insured.ts"
+export const insured = {
+	$type: 'number',
+	name: 'insured',
+	label: 'Insured sum',
+	readOnly: true,
+	defaultValue: { $from: 'insured-sum' },
+};
+```
+
+What the field holds:
+
+- **An answer the field takes.** The answer goes through the field's `value` declaration, its options included. One it refuses is dropped, with one warning in the log that names the path and the code, never the value, so the visitor is never shown an error they cannot fix.
+- **No answer yet.** While the result is `pending`, or after it failed, the field keeps what it holds. While it is `idle` (an input is empty or invalid), or once an answer was refused, the field has what the form gives it without the binding, usually nothing.
+- **A value you give.** `defaultValues` of the runtime, or `reset(values)`, that names a bound field wins until the values the derivation reads change.
+- **A hidden field** is left as it is and its derivation is not read for it.
+- **A new config** keeps what the visitor edited and replaces a value they did not.
+
+**Checks wait.** A submit, a step change and `validate` or `checkValidity(paths)` wait for the derivations that write a field they check and that the visitor has not edited, their `debounce` included; `field_commit` waits only for those of the fields it checks. A check that a reset or an unmount overtakes ends `overtaken`. It waits for as long as the derivation takes, so a `derive` that fetches sets a timeout of its own (`AbortSignal.timeout`). The checks a form runs by itself while the visitor types do not wait.
+
+Before the form is mounted, and on a server, a field holds the answer of a synchronous derivation and nothing for an asynchronous one, which is not called. A widget that shows that a suggestion is on its way reads `derived.defaultValue`, the held result as the field took it, from the props `resolveBoundProps` gives its `render`; the value itself is the field's.
+
+Only a field takes a bound default. A static element, a fieldset, an array and a field inside an array row refuse it (`forms/unbindable-key`). An engine with no derivation registered knows no references, and takes the object as a literal default.
 
 ## Read a result
 
@@ -478,4 +545,4 @@ To test a form, give the engine a fake `fetch` and use fake timers: a `debounce`
 
 ## Where a result is read
 
-A result is read with `getDerived`, in an action, in a bound prop of an element, or in the debugger, whose **Derived** section lists each derivation with its status and reason and the type and path of its issues, never a value, and follows a result that settles. The debugger reads every derivation, so in development a derivation nothing else reads is run (an asynchronous one makes its request) because the debugger lists it, and a form in production without the debugger does not.
+A result is read with `getDerived`, in an action, by a bound prop or a bound default of an element, or in the debugger, whose **Derived** section lists each derivation with its status and reason and the type and path of its issues, never a value, and follows a result that settles. The debugger reads every derivation, so in development a derivation nothing else reads is run (an asynchronous one makes its request) because the debugger lists it, and a form in production without the debugger does not.

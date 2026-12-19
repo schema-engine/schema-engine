@@ -173,6 +173,15 @@ The config's steps carry their `id` and `constraints` for this.
   check failed, or a recorded check decided it) and otherwise waits for its normal timing.
 - The rule is the engine's, not the container's: `validateFormValues` applies it too.
 
+## Bound defaults
+
+A runtime whose form binds a `defaultValue` to a derivation gives the container hooks through `containerInternals`
+(`../derivations/bound-defaults.ts`); the container itself knows no derivation. A commit that changes the values, the
+defaults or what takes part calls them, and what they write is part of the same notification: the default of a path, and
+its value while the path is not dirty. Such a write is no edit, so it marks nothing touched or dirty. `reset` tells them
+the values it was given before it commits. `validate`, `checkValidity` and `submit` first wait for what they ask to be
+settled, and end `overtaken` when that is given up.
+
 ## Reset generation
 
 `reset` is the only way back to the defaults, and any caller may use it, so what lives around the container
