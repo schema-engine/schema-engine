@@ -259,6 +259,14 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 					validate: (paths) => recheckFields(container, paths),
 				})
 			: undefined;
+	/**
+	 * The store's own reader, which the checks of the state container read bound props by too.
+	 *
+	 * @remarks
+	 * `resolveBoundProps` keeps what an element last accepted for each reader it is given, so a renderer that reads by
+	 * another function could show a list the checks do not judge by.
+	 */
+	const getDerived = derivedResults?.get ?? (() => undefined);
 	const container = createFormStateContainer({
 		config,
 		registry: engine.validations,
@@ -498,7 +506,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		reset: () => container.reset(),
 		setValue: (name, value) => container.setValue(name, value),
 		getValue: (name) => container.getValue(name),
-		getDerived: (id) => derivedResults?.get(id),
+		getDerived,
 		validate: () => {
 			host.sync?.();
 			return container.validate();
@@ -1153,7 +1161,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 				publish();
 			};
 		},
-		getDerived: (id) => derivedResults?.get(id),
+		getDerived,
 		getSnapshot,
 		getServerSnapshot: () => serverSnapshot,
 		subscribe(listener) {

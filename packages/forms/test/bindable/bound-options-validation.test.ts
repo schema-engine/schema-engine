@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import * as z from 'zod/mini';
+import { defineDerivation } from '@/derivations/define-derivation';
 import { createFormEngine } from '@/engine/create-form-engine';
+import { resolveBoundProps } from '@/lib/bound-props';
 import { createFormRuntime } from '@/runtime';
 import { flush, spyOnWarnings } from '../derivations/async-fixtures';
 import { animal, BREEDS, breedsOf, choiceElements, controlledBreeds } from './options';
@@ -290,6 +293,36 @@ describe('a field whose list arrives or changes', () => {
 		calls[1]!.resolve();
 		await flush();
 		expect(errorAt(runtime as never, 'breed')).toEqual(['valueMismatch']);
+	});
+});
+
+describe('the list a renderer shows and a check judges by', () => {
+	/** A list for a dog, and for a cat an answer that is no list, which only the key's schema refuses. */
+	const loose = defineDerivation({
+		$type: 'loose-breeds',
+		metadata: { name: 'Breeds, or not' },
+		schema: z.strictObject({}),
+		input: z.strictObject({ animal: z.enum(['dog', 'cat']) }),
+		output: z.unknown(),
+		derive: ({ inputs }) => (inputs.animal === 'dog' ? [...BREEDS.dog] : 'no list'),
+	});
+
+	test('are the same when a later answer is refused before the element was first rendered', async () => {
+		const engine = createFormEngine({ elements: choiceElements, derivations: [loose] });
+		const config = engine.validateForm({
+			id: 'breeds-loose',
+			derivations: [{ $type: 'loose-breeds', id: 'breeds', inputs: { animal: 'animal' } }],
+			steps: [{ id: 'pet', title: 'Pet', elements: [animal, breed()] }],
+		});
+		const host = { focus: vi.fn(), sync: vi.fn() };
+		const runtime = createFormRuntime({ engine, config, defaults: { animal: 'dog', breed: 'lab' }, host });
+		runtime.mount();
+		await expect(runtime.container.validate(['breed'])).resolves.toEqual({ outcome: 'passed' });
+		runtime.container.setValue('animal', 'cat');
+		await flush();
+		await expect(runtime.container.validate(['breed'])).resolves.toEqual({ outcome: 'passed' });
+		const element = config.steps[0]!.elements[1] as unknown as Record<string, unknown>;
+		expect(resolveBoundProps(engine, element, runtime.getDerived).options).toEqual(BREEDS.dog);
 	});
 });
 
