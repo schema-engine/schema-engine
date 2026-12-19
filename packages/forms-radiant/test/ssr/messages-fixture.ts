@@ -11,6 +11,7 @@ export const germanMessages = {
 	increment: 'Erhöhen',
 	decrement: 'Verringern',
 	noResults: 'Keine Treffer.',
+	required: 'Erforderlich',
 	dropZoneTitle: 'Datei hochladen',
 	dropZoneTitleMultiple: 'Dateien hochladen',
 	dropZoneUpload: 'Ziehen oder klicken, um hochzuladen',
