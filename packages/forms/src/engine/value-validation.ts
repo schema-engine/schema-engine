@@ -7,9 +7,9 @@ import {
 } from '../lib/path-values.js';
 import { getElementName, listTemplatePaths, walkNamedElements } from '../lib/field-scope.js';
 import { frozenCopy } from '../lib/frozen-copy.js';
-import { countsFalseAsUnanswered, elementValueSchema } from '../lib/normalized-form-config.js';
+import { countsFalseAsUnanswered, elementValueSchema, getElementContainerKind } from '../lib/normalized-form-config.js';
 import { isPlainObject } from '../lib/is-plain-object.js';
-import { isUnset } from './submission-schema.js';
+import { MAX_LIST_ISSUES, boundsOf, isUnset } from './submission-schema.js';
 import type { BoundValueSchemas } from '../state-container/types.js';
 import type { ReadonlyConstraint } from '../schemas/base-field.js';
 import {
@@ -642,8 +642,15 @@ export async function runValidationPlan(
 		signalFor?: (fieldPath: string) => CheckSignal | undefined;
 	},
 ): Promise<FormValidationOutcome> {
+	const lists = plannedLists(plan);
+	const oversized = [...lists].filter(([listPath, element]) =>
+		exceedsBound(plan.values, listPath, element, registry),
+	);
+	const fields = plan.fields.filter(
+		({ fieldPath }) => !oversized.some(([listPath]) => fieldPath.startsWith(`${listPath}.`)),
+	);
 	const results = await Promise.all(
-		plan.fields.map(async ({ element, fieldPath, inheritedRequired, requiredByConstraint }) => ({
+		fields.map(async ({ element, fieldPath, inheritedRequired, requiredByConstraint }) => ({
 			fieldPath,
 			result: await validateFieldValue({
 				element,
@@ -663,12 +670,75 @@ export async function runValidationPlan(
 	const issues: Record<string, readonly ValidationIssue[]> = {};
 	const failures: Record<string, readonly FormValidationFailure[]> = {};
 	const superseded: string[] = [];
+	const reported = new Map<string, Set<string>>();
+	const left = new Map<string, Set<string>>();
 	for (const { fieldPath, result } of results) {
-		if (result.issues.length > 0) issues[fieldPath] = result.issues;
 		if (result.failures.length > 0) failures[fieldPath] = result.failures;
 		if (result.superseded) superseded.push(fieldPath);
+		if (result.issues.length === 0) continue;
+		const row = rowOf(fieldPath, lists);
+		if (row !== undefined) {
+			const seen = reported.get(row.listPath) ?? new Set<string>();
+			reported.set(row.listPath, seen);
+			if (!seen.has(row.index) && seen.size >= MAX_LIST_ISSUES) {
+				left.set(row.listPath, (left.get(row.listPath) ?? new Set<string>()).add(row.index));
+				continue;
+			}
+			seen.add(row.index);
+		}
+		issues[fieldPath] = result.issues;
+	}
+	for (const [listPath, rows] of left) {
+		issues[listPath] = [
+			...(issues[listPath] ?? []),
+			{ type: ROWS_NOT_REPORTED, params: { count: rows.size }, severity: 'error' },
+		];
 	}
 	return { issues, failures, superseded };
+}
+
+/** The `type` of the issue at a list that has more failing rows than {@link MAX_LIST_ISSUES}; `params.count` is how many it leaves out. */
+const ROWS_NOT_REPORTED = 'rowsNotReported';
+
+/** The list containers a plan covers, by their rendered path. */
+function plannedLists(plan: ValidationPlan): ReadonlyMap<string, ValidationElement> {
+	return new Map(
+		plan.fields.flatMap(({ element, fieldPath, hasChildren }) =>
+			hasChildren && getElementContainerKind(element) === 'array' ? [[fieldPath, element] as const] : [],
+		),
+	);
+}
+
+/**
+ * Whether the list at `listPath` holds more rows than it allows, so that no row is read.
+ *
+ * @remarks The bound is the one the submission schema holds the list to ({@link boundsOf}), and the list's own rules
+ * still run, so the issue at the list says so once.
+ */
+function exceedsBound(
+	values: Record<string, unknown>,
+	listPath: string,
+	element: ValidationElement,
+	registry: ValidationRegistry,
+): boolean {
+	const rows = getValueAtPath<unknown>(values, listPath);
+	const { maxItems } = boundsOf(element, registry);
+	return Array.isArray(rows) && maxItems !== undefined && rows.length > maxItems;
+}
+
+/** The innermost list of `lists` that `fieldPath` is a row of, and the index of that row. */
+function rowOf(
+	fieldPath: string,
+	lists: ReadonlyMap<string, ValidationElement>,
+): { readonly listPath: string; readonly index: string } | undefined {
+	let found: { listPath: string; index: string } | undefined;
+	for (const listPath of lists.keys()) {
+		const [index] = fieldPath.startsWith(`${listPath}.`) ? fieldPath.slice(listPath.length + 1).split('.') : [];
+		if (index !== undefined && /^\d+$/.test(index) && (!found || listPath.length > found.listPath.length)) {
+			found = { listPath, index };
+		}
+	}
+	return found;
 }
 
 /**
