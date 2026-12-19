@@ -196,6 +196,7 @@ async function answered<TAnswer, TRead>(
 	if (cached !== undefined) return request.read(cached as TAnswer);
 
 	const ask = async (fetch: FormFetch, signal: AbortSignal | undefined): Promise<TAnswer> => {
+		if (signal?.aborted) throw new ValidationSuperseded();
 		try {
 			return await request.ask(fetch, signal);
 		} catch (error) {

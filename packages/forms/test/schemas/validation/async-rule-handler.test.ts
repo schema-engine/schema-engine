@@ -202,6 +202,18 @@ describe('createAsyncRuleHandler', () => {
 			await expect(parsing).rejects.toBeInstanceOf(ValidationSuperseded);
 		});
 
+		test('a check that is already overtaken does not run', async () => {
+			const controller = new AbortController();
+			controller.abort();
+			const check = vi.fn(async () => true);
+
+			await expect(parse(check, {}, { signal: controller.signal })('ada')).rejects.toBeInstanceOf(
+				ValidationSuperseded,
+			);
+
+			expect(check).not.toHaveBeenCalled();
+		});
+
 		test('the fetch of the check is ended by the signal, without code of its own', async () => {
 			const controller = new AbortController();
 			const run = parse(

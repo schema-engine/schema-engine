@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { FormFetch } from '@/lib/form-fetch';
 import { createFetchProbe } from '../lib/fetch-probe';
 import { createFormRuntime } from '@/runtime';
+import { createRuntimeContainer } from '@/state-container/create-form-state-container';
 import { ValidationSuperseded } from '@/schemas/validation/errors';
 import { createValidationContext } from '@/schemas/validation/utils';
 import { createDefaultValidationRegistry } from '@/schemas/validation/validation-registry';
@@ -124,6 +125,67 @@ const parseWith = (
 			createValidationContext({ fieldPath: 'handle', debounceScope, signal: controller.signal }),
 		)
 		.safeParseAsync(value);
+
+describe('a check that records nothing', () => {
+	test('keeps its request across a reset and answers for the state it started from', async () => {
+		const { probe, runtime, stop } = setup();
+		runtime.container.setValue('handle', 'first');
+		const checking = runtime.container.checkValidity(['handle']);
+		await expect.poll(() => probe.calls.length).toBe(1);
+
+		runtime.container.reset();
+
+		expect(probe.calls[0].signal?.aborted).toBe(false);
+		probe.calls[0].answer({ valid: true });
+		await expect(checking).resolves.toBe(true);
+		stop();
+	});
+
+	test('ends its request when the runtime unmounts', async () => {
+		const { probe, runtime, stop } = setup();
+		runtime.container.setValue('handle', 'first');
+		const checking = runtime.container.checkValidity(['handle']);
+		await expect.poll(() => probe.calls.length).toBe(1);
+
+		stop();
+
+		expect(probe.calls[0].signal?.aborted).toBe(true);
+		await expect(checking).resolves.toBe(false);
+	});
+});
+
+describe('a check that waits for derived defaults when the runtime unmounts', () => {
+	test('makes no request and is overtaken', async () => {
+		const probe = createFetchProbe();
+		const engine = asyncRuleEngine({ fetch: probe.fetch });
+		const { container, internals } = createRuntimeContainer({
+			config: engine.validateForm(asyncRuleForm([{ url: '/check', disableCache: true }])),
+			registry: engine.validations,
+		});
+		let release: () => void = () => {};
+		let waiting: Promise<void> | undefined = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		internals.bind({
+			follow: () => {},
+			reset: () => {},
+			settle: () => {
+				const pending = waiting;
+				waiting = undefined;
+				return pending;
+			},
+			written: () => undefined,
+		});
+		container.setValue('handle', 'first');
+		const checking = container.validate(['handle']);
+
+		internals.abortChecks();
+		release();
+
+		await expect(checking).resolves.toMatchObject({ outcome: 'overtaken' });
+		expect(probe.calls).toHaveLength(0);
+	});
+});
 
 describe('a debounced request that checks share', () => {
 	beforeEach(() => {

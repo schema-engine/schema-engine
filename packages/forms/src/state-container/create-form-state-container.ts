@@ -520,8 +520,10 @@ export function createRuntimeContainer(
 	const elements = config.steps.flatMap((step) => step.elements);
 	const tracker = createRunTracker();
 	const debounceScope = createDebounceScope();
-	/** The signal of the checks in flight: a reset or an unmount aborts it, and the checks that start after get a new one. */
+	/** The signal of the recorded checks in flight: a reset or an unmount aborts it, and the checks that start after get a new one. */
 	let checks = new AbortController();
+	/** The same for a check that records nothing, which a reset leaves alone: only an unmount aborts it. */
+	let silentChecks = new AbortController();
 	/** What ends the latest recorded check of each field, so that a newer check of it overtakes the older one. */
 	const fieldChecks = new Map<string, AbortController>();
 	function abortChecks(reason?: typeof UNMOUNTED): void {
@@ -529,6 +531,11 @@ export function createRuntimeContainer(
 		checks = new AbortController();
 		fieldChecks.clear();
 		ending.abort(reason);
+		if (reason === UNMOUNTED) {
+			const silent = silentChecks;
+			silentChecks = new AbortController();
+			silent.abort(reason);
+		}
 	}
 	const listeners = new Set<() => void>();
 	const fieldListeners = new Set<(event: FormFieldEvent) => void>();
@@ -893,7 +900,7 @@ export function createRuntimeContainer(
 	 * path reads changed, or a check that started later asked for the path. A reset drops the whole result,
 	 * nothing is run again, and the call is `'overtaken'`. When the scope was overtaken otherwise, an
 	 * explicit check runs once more over the same rows, wherever they are by then, and is `'overtaken'` when
-	 * that one is overtaken too or a row it was asked about is gone. A silent check is never overtaken: it
+	 * that one is overtaken too or a row it was asked about is gone. A silent check is never overtaken by a reset: it
 	 * answers for the state it started from.
 	 *
 	 * A check that waits for derived defaults waits until no derivation it needs is running, since what it waited for may
@@ -902,11 +909,12 @@ export function createRuntimeContainer(
 	 * rules answer afterwards, and is not run again.
 	 *
 	 * The rules of a field are given a signal that aborts when the check is overtaken (a recorded check of the same field
-	 * started later), when the form is reset, when the runtime unmounts and when `mode.signal` aborts, so a request a
-	 * rule made through its `fetch` ends with it. An unmount ends the check like an abort of `mode.signal`; a reset leaves it to the tracker, which drops the result.
+	 * started later), when the form is reset (not for a silent check), when the runtime unmounts and when `mode.signal` aborts, so a request a
+	 * rule made through its `fetch` ends with it. An unmount ends the check like an abort of `mode.signal`; a reset leaves a recorded check to the tracker, which drops the result.
 	 */
 	async function runValidation(names: readonly string[] | undefined, mode: ValidationMode): Promise<Outcome> {
 		if (names?.length === 0) return 'passed';
+		const root = mode.record ? checks.signal : silentChecks.signal;
 		if (mode.settle) {
 			const { generation } = state;
 			const waiting = () => defaultHooks?.settle(names, mode.exact === true, mode.signal);
@@ -917,6 +925,7 @@ export function createRuntimeContainer(
 				);
 				if (!settled || state.generation !== generation) return 'overtaken';
 			}
+			if (root.reason === UNMOUNTED) return 'overtaken';
 		}
 		const start = {
 			values: state.values,
@@ -946,7 +955,7 @@ export function createRuntimeContainer(
 			participation: start.participation,
 		});
 		const planned = [...new Set(plan.fields.map(({ fieldPath }) => fieldPath))];
-		const checkSignal = mode.signal ? AbortSignal.any([checks.signal, mode.signal]) : checks.signal;
+		const checkSignal = mode.signal ? AbortSignal.any([root, mode.signal]) : root;
 		const signals = new Map<string, AbortSignal>();
 		if (mode.record) {
 			for (const path of planned) {
