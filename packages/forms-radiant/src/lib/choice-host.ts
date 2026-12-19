@@ -47,8 +47,7 @@ export abstract class ChoiceHost<THeld extends string | string[]> extends Contro
 	 *
 	 * @remarks
 	 * A server render prints them, so the choices show before the scripts load, and the control hides them once it
-	 * paints its own. They are also what keeps the painted chips, and the focus on them, through a re-render: without
-	 * them Radiant UI 0.8.11's wrapper renders an empty child slot, whose update removes what the control appended.
+	 * paints its own.
 	 *
 	 * They follow the value's order, as the painted chips do, so nothing swaps places on hydration. Their remove
 	 * buttons are disabled while the host is, since a printed button is in the tab order until the control hides it.

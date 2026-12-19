@@ -16,6 +16,7 @@ import { onContextUpdate } from '@ecopages/radiant/context';
 import { selectFieldState, selectValue, type FormStateContainer } from '@schema-engine/forms/state-container';
 import { formInstanceContext, type FormInstanceContextValue } from '../contexts/form-instance-context.js';
 import { peekOwningFieldError } from '../contexts/form-engine-owner.js';
+import { formEngineContext } from '../components/provider.js';
 
 /** The roles `aria-readonly` applies to, of the parts a read-only field marks. */
 const READ_ONLY_ROLES = new Set(['checkbox', 'combobox', 'listbox', 'radiogroup', 'slider', 'spinbutton', 'switch']);
@@ -57,6 +58,9 @@ export class FormFieldElement extends RuiFieldElement {
 	private readonly paintedReadOnly = new WeakSet<Element>();
 
 	private sawControl = false;
+
+	/** The `requiredText` the renderer's `messages.required` gave the field. Any other one is its author's. */
+	private messageRequiredText?: string;
 
 	/**
 	 * Whether the config authors the field required. `required` follows it and the constraints around the field,
@@ -102,7 +106,6 @@ export class FormFieldElement extends RuiFieldElement {
 	}
 
 	protected override onConnected(): void {
-		this.hydrateDefaultValue();
 		this.showRequired(this.authoredRequired);
 		super.onConnected();
 		this.applyConstraint();
@@ -209,6 +212,24 @@ export class FormFieldElement extends RuiFieldElement {
 		this.invalid = false;
 	}
 
+	/**
+	 * Words the hidden text of a required group with the renderer's `messages.required`.
+	 *
+	 * @remarks
+	 * A `requiredText` passed to the field wins: RuiField leaves it unset unless its author sets it. A server render
+	 * prints the message as the field's `required-text`, so one that reads as the message does is the message's too.
+	 */
+	@onContextUpdate({
+		context: formEngineContext,
+		select: (context) => context?.messages?.required,
+		requestUpdate: false,
+	})
+	onRequiredMessage(required: string | undefined): void {
+		if (this.requiredText !== this.messageRequiredText && this.requiredText !== required) return;
+		this.messageRequiredText = required;
+		this.requiredText = required;
+	}
+
 	/** Follows a rename: the form publishes when RuiField moves the registration to the control's new name. */
 	@onContextUpdate({ context: formContext, requestUpdate: false })
 	onFormPublished(): void {
@@ -273,28 +294,6 @@ export class FormFieldElement extends RuiFieldElement {
 	private showRequired(required: boolean): void {
 		this.requiredShown = required;
 		this.required = required;
-	}
-
-	/**
-	 * @remarks
-	 * RuiField prefers its object prop over the JSON attribute. Radiant exposes an
-	 * absent object prop as `null` during hydration, so decode the attribute first
-	 * to prevent null from erasing a server-rendered field default.
-	 */
-	private hydrateDefaultValue(): void {
-		if (this.defaultValue !== null) return;
-
-		const raw = this.defaultValueData ?? this.getAttribute('data-default-value');
-		if (!raw) {
-			this.defaultValue = undefined;
-			return;
-		}
-
-		try {
-			this.defaultValue = JSON.parse(raw) as unknown;
-		} catch {
-			this.defaultValue = undefined;
-		}
 	}
 }
 

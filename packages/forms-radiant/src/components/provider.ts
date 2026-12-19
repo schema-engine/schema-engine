@@ -8,8 +8,16 @@ import type { FormEngineRuntime as CoreFormEngine } from '@schema-engine/forms';
  * @remarks Each key is optional, and a part keeps its default, in English, for a key that is absent.
  */
 export interface FormMessages {
+	/** The hidden text that says a required checkbox group is required. */
+	required?: string;
 	/** Names the chip list of a multiple select or combobox. */
 	selectedOptions?: string;
+	/** The button that removes a chip of a multiple select or combobox: `{label}` is the chip's label. */
+	removeOption?: string;
+	/** Names the list of options of a select. */
+	options?: string;
+	/** Names the list of suggestions of a combobox. */
+	suggestions?: string;
 	/** The button that clears a select or combobox. */
 	clearSelection?: string;
 	/** The button that opens a select. */

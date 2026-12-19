@@ -31,6 +31,9 @@ function expectGermanNames(app: HTMLElement) {
 	expect(labelOf(app, 'se-combobox [data-combobox-clear]')).toBe(germanMessages.clearSelection);
 	expect(labelOf(app, 'se-combobox [data-combobox-trigger]')).toBe(germanMessages.showSuggestions);
 	expect(labelOf(app, 'se-input-otp input')).toBe('Zeichen 1 von 4');
+	expect(labelOf(app, 'se-select [role="listbox"]')).toBe(germanMessages.options);
+	expect(labelOf(app, 'se-combobox [role="listbox"]')).toBe(germanMessages.suggestions);
+	expect(removeNames(app)).toEqual(['Sales entfernen', 'News entfernen']);
 	expect(stepperNames(app, 'increment')).toEqual([germanMessages.increment, germanMessages.increment]);
 	expect(stepperNames(app, 'decrement')).toEqual([germanMessages.decrement, germanMessages.decrement]);
 	expect(app.querySelector('se-combobox')!.textContent).toContain(germanMessages.noResults);
@@ -40,6 +43,14 @@ function expectGermanNames(app: HTMLElement) {
 		expect.stringContaining('mindestens 1,50 kB.'),
 	]);
 }
+
+/** The names of the remove buttons of the chips the controls painted. */
+const removeNames = (app: HTMLElement) =>
+	[...app.querySelectorAll('[data-rui-managed-list] [data-tag-remove]')].map((button) =>
+		button.getAttribute('aria-label'),
+	);
+
+const channelsText = (app: HTMLElement) => app.querySelector('se-checkbox-group')!.closest('se-field')!.textContent;
 
 const stepperNames = (app: HTMLElement, action: 'increment' | 'decrement') =>
 	[...app.querySelectorAll(`[data-number-field-action="${action}"]`)].map((button) =>
@@ -61,7 +72,23 @@ test('server markup hydrates with its messages when the app assigns only the eng
 		.poll(() => chipListNames(app))
 		.toEqual([germanMessages.selectedOptions, germanMessages.selectedOptions]);
 	expectGermanNames(app);
+	await expect.poll(() => channelsText(app)).toContain(germanMessages.required);
 	expect(renderer.messages).toEqual(germanMessages);
+});
+
+test('messages changed after hydration replace those the server rendered', async () => {
+	const { app, renderer } = mountServerMarkup();
+	renderer.engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+	const form = new FormController(app.querySelector('rui-form')!);
+	await expect.poll(() => form.container).toBeTruthy();
+	await expect.poll(() => channelsText(app)).toContain(germanMessages.required);
+
+	renderer.messages = { required: 'Obligatoire', removeOption: 'Retirer {label}', options: 'Choix' };
+
+	await expect.poll(() => channelsText(app)).toContain('Obligatoire');
+	await expect.poll(() => removeNames(app)).toEqual(['Retirer Sales', 'Retirer News']);
+	expect(labelOf(app, 'se-select [role="listbox"]')).toBe('Choix');
+	expect(labelOf(app, 'se-combobox [role="listbox"]')).toBe('Suggestions');
 });
 
 test('the number input the server printed is the one the hydrated host keeps', async () => {

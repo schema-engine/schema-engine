@@ -63,6 +63,7 @@ export class SeSelect extends ChoiceHost<string[]> {
 			<RuiSelect
 				placeholder={this.placeholder}
 				disabled={this.disabled}
+				label={this.messages?.options}
 				selectionMode={selectionMode}
 				value={this.toControl(this.value)}
 			>
@@ -70,7 +71,11 @@ export class SeSelect extends ChoiceHost<string[]> {
 					<RuiSelectTrigger disabled={this.disabled}>
 						<RuiSelectValue>
 							{this.multiple ? (
-								<RuiEmbeddedTagGroup tags={this.chosenChips()} label={this.messages?.selectedOptions} />
+								<RuiEmbeddedTagGroup
+									tags={this.chosenChips()}
+									label={this.messages?.selectedOptions}
+									removeLabel={this.messages?.removeOption}
+								/>
 							) : null}
 						</RuiSelectValue>
 					</RuiSelectTrigger>

@@ -19,7 +19,7 @@ import { contactConfig } from '@/lib/guide-sources/radiant-quick-start';
 pnpm add @schema-engine/forms @schema-engine/forms-radiant @schema-engine/layout @schema-engine/actions @schema-engine/registry @ecopages/radiant-ui @ecopages/radiant @ecopages/jsx @ecopages/signals zod
 ```
 
-The peers need `@ecopages/radiant`, `@ecopages/jsx` and `@ecopages/signals` 0.15.3 or later and `@ecopages/radiant-ui` 0.8.11 or later. See [Packages](/docs/schema-engine/packages) for every peer range.
+The peers need `@ecopages/radiant`, `@ecopages/jsx` and `@ecopages/signals` 0.15.4 or later and `@ecopages/radiant-ui` 0.8.12 or later. See [Packages](/docs/schema-engine/packages) for every peer range.
 
 ## 2. Set up JSX
 
@@ -176,7 +176,11 @@ Labels, placeholders and errors come from your config and `formatIssue`. Some te
 
 | Key                     | Text                                                       | Default                             |
 | ----------------------- | ---------------------------------------------------------- | ----------------------------------- |
+| `required`              | The hidden text of a required checkbox group               | `Required`                          |
 | `selectedOptions`       | The chip list of a multiple select or combobox             | `Tags`                              |
+| `removeOption`          | The button that removes a chip, with `{label}`             | `Remove {label}`                    |
+| `options`               | The list of options of a select                            | `Options`                           |
+| `suggestions`           | The list of suggestions of a combobox                      | `Suggestions`                       |
 | `clearSelection`        | The button that clears a select or combobox                | `Clear selection`                   |
 | `showOptions`           | The button that opens a select                             | `Show options`                      |
 | `showSuggestions`       | The button that opens a combobox                           | `Show suggestions`                  |
@@ -201,7 +205,11 @@ import { FormRenderer, type FormMessages } from '@schema-engine/forms-radiant';
 import { engine } from './radiant-quick-start';
 
 export const germanMessages: FormMessages = {
+	required: 'Pflichtfeld',
 	selectedOptions: 'Ausgewählte Optionen',
+	removeOption: '{label} entfernen',
+	options: 'Optionen',
+	suggestions: 'Vorschläge',
 	clearSelection: 'Auswahl löschen',
 	showOptions: 'Optionen anzeigen',
 	showSuggestions: 'Vorschläge anzeigen',
@@ -228,9 +236,9 @@ export function GermanForm({ config }: { config: FormConfig }) {
 
 Every key is optional, and an absent key keeps its default. The setting belongs to one renderer, so pass the same object to each `FormRenderer` to translate an application. On a server, the renderer writes the messages into its markup and hydrates with them, so the client assigns nothing but the engine. A custom element or recipe reads them from `formEngineContext`. An element rendered outside a renderer keeps the defaults.
 
-The keys name the parts of the shipped elements only. A drop zone writes file sizes with `Intl.NumberFormat` in `locale`; it takes the language from this key, not from the page's `lang`, which a server render cannot read.
+A `requiredText` you pass to `FormField` in your own element wins over `messages.required`, and the other keys name the parts of the shipped elements only. A drop zone writes file sizes with `Intl.NumberFormat` in `locale`; it takes the language from this key, not from the page's `lang`, which a server render cannot read.
 
-Some English text has no setting yet: the `Remove` buttons of chips, and the hidden `Required` of a required checkbox group, which you can change with `requiredText` on a `FormField` of your own. The labels of wizard steps and buttons are set in the [recipe's blocks](/docs/forms-radiant/layouts), and the texts of the array rows and the submission alert in their element config.
+Until the scripts load, a server-rendered chip's remove button is named `Remove` alone unless `removeOption` is set. The labels of wizard steps and buttons are set in the [recipe's blocks](/docs/forms-radiant/layouts), and the texts of the array rows and the submission alert in their element config.
 
 ## Submit and state
 

@@ -18,6 +18,14 @@ describe('messages in the server markup', () => {
 		expect(html).toContain('aria-label="Vorschläge anzeigen"');
 	});
 
+	it('names the lists of options and the remove buttons of the printed chips', () => {
+		expect(html).toMatch(/role="listbox"[^>]*aria-label="Optionen"|aria-label="Optionen"[^>]*role="listbox"/);
+		expect(html).toMatch(/role="listbox"[^>]*aria-label="Vorschläge"|aria-label="Vorschläge"[^>]*role="listbox"/);
+		expect(html).toContain('aria-label="Sales entfernen"');
+		expect(html).toContain('aria-label="News entfernen"');
+		expect(html.match(/data-remove-label="\{label\} entfernen"/g)).toHaveLength(2);
+	});
+
 	it('names each slot of a one-time code', () => {
 		expect(html).toContain('aria-label="Zeichen 1 von 4"');
 		expect(html).toContain('aria-label="Zeichen 4 von 4"');
@@ -56,6 +64,7 @@ describe('messages in the server markup', () => {
 		expect(plain).not.toContain('data-label="Ausgewählte Optionen"');
 		expect(plain.match(/aria-label="Clear selection"/g)).toHaveLength(2);
 		expect(plain).toContain('aria-label="Show options"');
+		expect(plain).not.toContain('data-remove-label=');
 		expect(plain).toContain('aria-label="Show suggestions"');
 		expect(plain).toContain('aria-label="Character 1 of 4"');
 		expect(plain.match(/\saria-label="Increment"/g)).toHaveLength(2);

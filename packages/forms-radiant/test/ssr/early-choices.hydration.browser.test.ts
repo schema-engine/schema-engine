@@ -227,6 +227,15 @@ test('a file dropped on a read-only field is taken off before any engine arrives
 	expect(fileNames(app)).toEqual([]);
 });
 
+test('the default a server printed on a field reaches its control before any engine arrives', async () => {
+	const app = document.createElement('div');
+	app.innerHTML = inject('ssrEditableChoicesHtml');
+	document.body.append(app);
+	onTestFinished(() => app.remove());
+
+	await expect.poll(() => inputs(app, 'own-text')[0]!.value).toBe('ada');
+});
+
 test('a value code wrote into a read-only field stays when the form is moved', async () => {
 	const { app, container } = await mountServed(inject('ssrReadOnlyChoicesHtml'));
 	container.setValue('checkbox', false);

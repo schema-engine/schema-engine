@@ -82,13 +82,18 @@ export class SeCombobox extends ChoiceHost<string[]> {
 			<RuiCombobox
 				placeholder={this.placeholder}
 				disabled={this.disabled}
+				label={this.messages?.suggestions}
 				selectionMode={selectionMode}
 				value={this.toControl(this.value)}
 			>
 				<RuiComboboxControl>
 					{this.multiple ? (
 						<RuiComboboxValue>
-							<RuiEmbeddedTagGroup tags={this.chosenChips()} label={this.messages?.selectedOptions} />
+							<RuiEmbeddedTagGroup
+								tags={this.chosenChips()}
+								label={this.messages?.selectedOptions}
+								removeLabel={this.messages?.removeOption}
+							/>
 						</RuiComboboxValue>
 					) : null}
 					<RuiComboboxInput

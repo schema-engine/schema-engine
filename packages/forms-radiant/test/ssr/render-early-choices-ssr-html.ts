@@ -2,6 +2,7 @@ import { jsx } from '@ecopages/jsx';
 import { renderToString } from '@ecopages/jsx/server';
 import { RuiCheckbox } from '@ecopages/radiant-ui/checkbox';
 import { RuiCheckboxGroup } from '@ecopages/radiant-ui/checkbox-group';
+import { RuiInput } from '@ecopages/radiant-ui/input';
 import { RuiRadioGroup } from '@ecopages/radiant-ui/radio-group';
 import { withRadiantServerCustomElementRenderBridge } from '@ecopages/radiant/server/radiant-element-ssr';
 import { FormRenderer } from '@/components/internals/form-renderer';
@@ -39,6 +40,7 @@ const ownFields = (readOnly: boolean) => [
 	jsx(FormField, { readOnly, children: jsx(RuiRadioGroup, { name: 'own-radio', options, value: 'a' }) }),
 	jsx(FormField, { readOnly, children: jsx(RuiCheckboxGroup, { name: 'own-group', options, value: ['a'] }) }),
 	jsx(FormField, { readOnly, children: jsx(RuiCheckbox, { name: 'own-checkbox', checked: true }) }),
+	jsx(FormField, { readOnly, defaultValue: 'ada', children: jsx(RuiInput, { name: 'own-text' }) }),
 ];
 
 /** A form whose every control a browser lets a visitor change before the scripts load, editable or each read-only. */
