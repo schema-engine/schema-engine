@@ -84,7 +84,7 @@ export function createBoundStore(
 }
 
 /**
- * Renders an element that binds a prop to a derivation, and renders again when a result it reads changes.
+ * Renders an element that binds a prop or its default to a derivation, and renders again when a result it reads changes.
  *
  * @remarks
  * A change of the form's values re-reads the results, and so does an answer that settles, which changes no snapshot of
@@ -147,9 +147,10 @@ export function FormElement({ config, name, scopePath, id, instanceId, className
 	const Component = elementRegistration.render as React.ComponentType<Record<string, unknown>>;
 
 	const overlay = { name, id, instanceId };
-	const enhancedConfig = elementRegistration.bindable?.length
-		? undefined
-		: applyFieldOverlay({ ...config, disabled }, overlay);
+	const enhancedConfig =
+		resolveBoundProps(engine, config, noResults) === config
+			? applyFieldOverlay({ ...config, disabled }, overlay)
+			: undefined;
 
 	return (
 		<FieldHostContext.Provider
