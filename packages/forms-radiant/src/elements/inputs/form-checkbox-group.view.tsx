@@ -1,5 +1,4 @@
 import { hasSettledOptions } from '@schema-engine/forms';
-import { serializeChoiceValue } from '../../lib/choice-value.js';
 import { FieldGroup } from '../field-group.js';
 import type { CheckboxGroupFieldProps } from './form-checkbox-group.types.js';
 
@@ -10,7 +9,7 @@ const Host = CHECKBOX_GROUP_TAG;
 
 export function FormCheckboxGroup(config: CheckboxGroupFieldProps) {
 	return (
-		<FieldGroup config={config} labelFor={false} defaultValue={serializeChoiceValue(config.defaultValue)}>
+		<FieldGroup config={config} labelFor={false}>
 			<Host
 				name={config.name}
 				disabled={config.disabled}

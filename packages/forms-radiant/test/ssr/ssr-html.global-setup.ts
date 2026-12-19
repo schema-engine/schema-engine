@@ -1,3 +1,5 @@
+import { renderEarlyChoicesSsrHtml } from './render-early-choices-ssr-html';
+import { renderEarlyChangesSsrHtml } from './render-early-changes-ssr-html';
 import { renderHydrationHtml } from './render-hydration-html';
 import { refusedErrors, renderServerErrorsHtml } from './render-server-errors-ssr-html';
 import { AUTHORED_ERROR } from './server-errors-engine';
@@ -21,6 +23,8 @@ import { renderChoiceSsrHtml, renderOrphanSsrHtml, renderSliderSsrHtml } from '.
 import { renderMultipleChoiceSsrHtml } from './render-multiple-choice-ssr-html';
 import { renderStartValuesSsrHtml, renderTextareaBreaksHtml, typedStartValues } from './render-start-values-ssr-html';
 import { renderControlValuesSsrHtml } from './render-control-values-ssr-html';
+import { germanMessages } from './messages-fixture';
+import { renderMessagesSsrHtml } from './render-messages-ssr-html';
 
 declare module 'vitest' {
 	interface ProvidedContext {
@@ -59,6 +63,10 @@ declare module 'vitest' {
 		ssrTextareaBreaksHtml: string;
 		ssrSliderHtml: string;
 		ssrControlValuesHtml: string;
+		ssrMessagesHtml: string;
+		ssrEditableChoicesHtml: string;
+		ssrReadOnlyChoicesHtml: string;
+		ssrEarlyChangesHtml: string;
 	}
 }
 
@@ -128,4 +136,8 @@ export default function setup(project: TestProject): void {
 	project.provide('ssrTextareaBreaksHtml', renderTextareaBreaksHtml());
 	project.provide('ssrSliderHtml', renderSliderSsrHtml());
 	project.provide('ssrControlValuesHtml', renderControlValuesSsrHtml());
+	project.provide('ssrMessagesHtml', renderMessagesSsrHtml(germanMessages));
+	project.provide('ssrEarlyChangesHtml', renderEarlyChangesSsrHtml());
+	project.provide('ssrEditableChoicesHtml', renderEarlyChoicesSsrHtml(false));
+	project.provide('ssrReadOnlyChoicesHtml', renderEarlyChoicesSsrHtml(true));
 }

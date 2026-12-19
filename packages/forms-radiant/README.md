@@ -8,7 +8,7 @@ The Radiant renderer for [`@schema-engine/forms`](https://www.npmjs.com/package/
 pnpm add @schema-engine/forms @schema-engine/forms-radiant @schema-engine/layout @schema-engine/actions @schema-engine/registry @ecopages/radiant-ui @ecopages/radiant @ecopages/jsx @ecopages/signals zod
 ```
 
-Use `@ecopages/radiant`, `@ecopages/jsx` and `@ecopages/signals` 0.15.3 or later and `@ecopages/radiant-ui` 0.8.10 or later, the first release that renders the `description` of a choice option.
+Use `@ecopages/radiant`, `@ecopages/jsx` and `@ecopages/signals` 0.15.4 or later and `@ecopages/radiant-ui` 0.8.12 or later.
 
 Set `"jsx": "react-jsx"` and `"jsxImportSource": "@ecopages/jsx"` in `tsconfig.json`, and load the stylesheets once:
 
@@ -54,6 +54,10 @@ export function ContactForm({ onSubmit }: { onSubmit: (values: FormValues) => vo
 }
 ```
 
+## Translations
+
+`FormRenderer`'s `messages` translates the text that no config holds: `selectedOptions`, `removeOption` (with `{label}`), `options`, `suggestions`, `clearSelection`, `showOptions`, `showSuggestions`, `noResults`, `increment`, `decrement`, `otpCharacter` (with `{index}` and `{count}`), `dropZoneTitle`, `dropZoneTitleMultiple`, `dropZoneUpload`, `dropZoneReplace`, `dropZoneMoreFiles`, `dropZoneAccepts`, `dropZoneSizeBetween`, `dropZoneSizeMin`, `dropZoneSizeMax`, and `locale` for a drop zone's lists and file sizes. An absent key keeps its default, and a server render writes the messages into the markup, so they hydrate alone. See [Translate the built-in text](https://schema-engine.com/docs/forms-radiant/getting-started#translate-the-built-in-text).
+
 ## Field focus
 
 `rui-form` reports one focus and one blur per visit to a field, so a field's blur validation and the `field_focus` and `field_commit` actions follow what the user does. Moving between the controls of a field, into a popup it owns, a press of a label whose control takes focus back and a window focus loss are no leave (a label bound to no focusable control is one; the select's label focuses its trigger), and the focus the form moves itself (the first error after a failed submit) is `source: 'program'`. The label of the one-time code binds its first slot and names the group of slots, and the label of the drop zone binds its file input.
@@ -65,7 +69,7 @@ export function ContactForm({ onSubmit }: { onSubmit: (values: FormValues) => vo
 | `@schema-engine/forms-radiant`                    | `createRadiantFormEngine`, `FormRenderer`, `schemaFormRegistrations`, the recipes and the controllers                                                                                                                                                  |
 | `@schema-engine/forms-radiant/primitives`         | What you build elements and recipes from: `FormElement`, `FormElements`, `FormField`, `FormFieldElement`, `FieldGroup`, `RequiredMarker`, `fieldRequired`, `ChildGrid`, `defineRecipe`, the shell and recipe types, the contexts and the field helpers |
 | `@schema-engine/forms-radiant/registrations`      | Each element registration by name, each loadable alone                                                                                                                                                                                                 |
-| `@schema-engine/forms-radiant/registrations/lazy` | `lazySchemaFormRegistrations`: the same registrations with the eight widgets that have a host of their own loading on first use, as one chunk, and `loadLazyElements`                                                                                  |
+| `@schema-engine/forms-radiant/registrations/lazy` | `lazySchemaFormRegistrations`: the same registrations with the nine widgets that have a host of their own loading on first use, as one chunk, and `loadLazyElements`                                                                                   |
 | `@schema-engine/forms-radiant/index.css`          | The renderer's stylesheet                                                                                                                                                                                                                              |
 | `@schema-engine/forms-radiant/debugger`           | `FormDebugger` and `FormDebuggerElement`, a development panel                                                                                                                                                                                          |
 | `@schema-engine/forms-radiant/debugger.css`       | The debugger's styles, loaded only where you render it                                                                                                                                                                                                 |

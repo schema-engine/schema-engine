@@ -15,19 +15,21 @@ test.each(['se-select', 'se-combobox'])(
 		renderer.engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
 		const served = app.querySelector(`${host} [data-tag-group]`);
 		expect(served).not.toBeNull();
+		const servedChips = [...served!.querySelectorAll('[data-tag]')].map((chip) => chip.getAttribute('data-value'));
 		document.body.append(app);
 		onTestFinished(() => app.remove());
 
 		await expect.poll(() => new FormController(app.querySelector('rui-form')!).container).toBeTruthy();
 
 		const chips = () =>
-			[...app.querySelectorAll(`${host} [data-tag-group] [data-tag]`)].map((chip) =>
+			[...app.querySelectorAll(`${host} [data-tag-group] [data-rui-managed-list] [data-tag]`)].map((chip) =>
 				chip.getAttribute('data-value'),
 			);
-		await expect.poll(chips).toEqual(['news', 'support']);
+		await expect.poll(chips).toEqual(['support', 'news']);
+		expect(chips()).toEqual(servedChips);
 		expect(app.querySelector(`${host} [data-tag-group]`)).toBe(served);
 		expect(
 			containerOf(app.querySelector('rui-form')!).getValue(host === 'se-select' ? 'select' : 'combobox'),
-		).toEqual(['news', 'support']);
+		).toEqual(['support', 'news']);
 	},
 );

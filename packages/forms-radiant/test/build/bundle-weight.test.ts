@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { measureBundle, type BundleFixture } from '@schema-engine/scripts/bundle-weight';
 import { describe, expect, test } from 'vitest';
@@ -20,6 +21,17 @@ console.log(createRadiantFormEngine({ elements: ${elements} }), FormRenderer);`,
 const bundled = (modules: Record<string, number>, name: string): boolean =>
 	Object.keys(modules).some((module) => module.includes(name));
 
+/**
+ * The bundled modules that define `<rui-tag-group>`.
+ *
+ * @remarks Radiant UI's build splits into chunks with hashed names, so the entry path alone cannot say whether the
+ * element is in a bundle.
+ */
+const definingTagGroup = (modules: Record<string, number>): string[] =>
+	Object.keys(modules).filter(
+		(module) => module.endsWith('.js') && /\("rui-tag-group",/.test(readFileSync(path.resolve(module), 'utf8')),
+	);
+
 /** Needs `dist`, which `build:lib` writes before the tests run. */
 describe('what a Radiant app bundles from dist', () => {
 	test('an app that registers the input and the select holds neither the widgets of the other elements nor the debugger', async () => {
@@ -32,6 +44,7 @@ describe('what a Radiant app bundles from dist', () => {
 
 		for (const widget of [
 			'form-combobox',
+			'form-number',
 			'form-slider',
 			'form-drop-zone',
 			'form-masked-input',
@@ -56,6 +69,13 @@ describe('what a Radiant app bundles from dist', () => {
 		expect(report.reached.filter((module) => module.includes('radiant-ui/dist/components/ui/tag-group/'))).toEqual(
 			[],
 		);
+		expect(definingTagGroup(report.modules)).toEqual([]);
+		const control = await measureBundle({
+			label: 'control (the tag group element)',
+			contents: "import '@ecopages/radiant-ui/tag-group';",
+			resolveDir: dist,
+		});
+		expect(definingTagGroup(control.modules)).not.toEqual([]);
 	});
 
 	test('the app of every registration with its widgets lazy has a smaller first load than the eager one, and the same code once every widget is used', async () => {

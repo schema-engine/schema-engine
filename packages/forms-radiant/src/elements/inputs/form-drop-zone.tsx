@@ -1,24 +1,40 @@
 import './form-drop-zone.css';
-import { customElement, onUpdated, prop, RadiantElement, state, ref } from '@ecopages/radiant';
+import { customElement, onUpdated, prop, state, ref } from '@ecopages/radiant';
 import { announceControlConnect } from '@ecopages/radiant-ui/form';
 import { contextSelector } from '@ecopages/radiant/context';
 import { fieldAria, fieldContext, type FieldContextValue } from '@ecopages/radiant-ui/field';
 import { registerHostControl } from '../../lib/control-host.js';
+import { ServerPrintedHost } from '../../lib/server-printed-host.js';
 import type { JSX_PROPS, JsxRenderable } from '@ecopages/jsx';
 import { emitControlChange } from '../../lib/field-control.js';
+import { fillMessage } from '../../lib/fill-message.js';
 import { DROP_ZONE_TAG } from './form-drop-zone.view.js';
+import { formEngineContext, type FormMessages } from '../../components/provider.js';
 
 type AcceptMap = Record<string, string[]>;
 
-function formatBytes(bytes: number) {
-	const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+/** The units a file size is written in, smallest first, each 1024 of the one before. */
+const SIZE_UNITS = ['byte', 'kilobyte', 'megabyte', 'gigabyte', 'terabyte'] as const;
+
+function formatBytes(bytes: number, messages: FormMessages | undefined): string {
 	let size = bytes;
-	let unitIndex = 0;
-	while (size >= 1024 && unitIndex < units.length - 1) {
+	let unit = 0;
+	while (size >= 1024 && unit < SIZE_UNITS.length - 1) {
 		size /= 1024;
-		unitIndex += 1;
+		unit += 1;
 	}
-	return `${size.toFixed(2)}${units[unitIndex]}`;
+	return new Intl.NumberFormat(messages?.locale ?? 'en', {
+		style: 'unit',
+		unit: SIZE_UNITS[unit],
+		unitDisplay: 'narrow',
+		minimumFractionDigits: 2,
+		maximumFractionDigits: 2,
+		useGrouping: false,
+	}).format(size);
+}
+
+function formatList(items: readonly string[], messages: FormMessages | undefined): string {
+	return new Intl.ListFormat(messages?.locale ?? 'en').format(items);
 }
 
 function acceptAttribute(accept?: AcceptMap) {
@@ -54,12 +70,17 @@ function fileMatchesAccept(file: File, accept?: AcceptMap) {
 	return false;
 }
 
-function formatFileNames(files: File[]) {
+function formatFileNames(files: File[], messages: FormMessages | undefined): string {
 	const maxLabelItems = 3;
-	if (files.length > maxLabelItems) {
-		return `${new Intl.ListFormat('en').format(files.slice(0, maxLabelItems).map((file) => file.name))} and ${files.length - maxLabelItems} more`;
-	}
-	return new Intl.ListFormat('en').format(files.map((file) => file.name));
+	const names = formatList(
+		files.slice(0, maxLabelItems).map((file) => file.name),
+		messages,
+	);
+	if (files.length <= maxLabelItems) return names;
+	return fillMessage(messages?.dropZoneMoreFiles ?? '{files} and {count} more', {
+		files: names,
+		count: files.length - maxLabelItems,
+	});
 }
 
 /**
@@ -70,7 +91,7 @@ function formatFileNames(files: File[]) {
 @customElement(DROP_ZONE_TAG, {
 	hostAttributes: { 'data-rui-control': '', 'data-rui-aria-target': '[data-ref="input"]' },
 })
-export class SeDropZone extends RadiantElement {
+export class SeDropZone extends ServerPrintedHost {
 	declare readonly [JSX_PROPS]?: Partial<
 		Pick<SeDropZone, 'name' | 'maxFiles' | 'maxSize' | 'minSize' | 'disabled' | 'accept'>
 	>;
@@ -80,6 +101,11 @@ export class SeDropZone extends RadiantElement {
 	@contextSelector({ context: fieldContext })
 	@state
 	protected field?: FieldContextValue = undefined;
+
+	protected override takeEarlierChange(): (() => void) | undefined {
+		const files = Array.from(this.querySelector<HTMLInputElement>('input[type="file"]')?.files ?? []);
+		return files.length > 0 ? () => this.applyFiles(files) : undefined;
+	}
 
 	protected override onConnected(): void {
 		super.onConnected();
@@ -91,6 +117,11 @@ export class SeDropZone extends RadiantElement {
 	@prop({ type: Number, defaultValue: 0 }) minSize = 0;
 	@prop({ type: Boolean, defaultValue: false }) disabled = false;
 	@prop({ type: Object }) accept?: AcceptMap;
+
+	/** The renderer's `messages`, for the text of the surface. */
+	@contextSelector({ context: formEngineContext, select: (context) => context?.messages })
+	@state
+	protected messages?: FormMessages = undefined;
 
 	@state protected dragging = false;
 	@state protected files: File[] = [];
@@ -170,17 +201,22 @@ export class SeDropZone extends RadiantElement {
 		this.fileInput.files = transfer.files;
 	}
 
-	private caption() {
+	/** The accepted types and sizes, worded. */
+	private caption(): string {
+		const { accept, messages, minSize, maxSize } = this;
 		const parts: string[] = [];
-		if (this.accept) {
-			parts.push(`Accepts ${new Intl.ListFormat('en').format(Object.keys(this.accept))}`);
+		if (accept) {
+			const types = formatList(Object.keys(accept), messages);
+			parts.push(fillMessage(messages?.dropZoneAccepts ?? 'Accepts {types}', { types }));
 		}
-		if (this.minSize > 0 && this.maxSize > 0) {
-			parts.push(`between ${formatBytes(this.minSize)} and ${formatBytes(this.maxSize)}`);
-		} else if (this.minSize > 0) {
-			parts.push(`at least ${formatBytes(this.minSize)}`);
-		} else if (this.maxSize > 0) {
-			parts.push(`less than ${formatBytes(this.maxSize)}`);
+		const min = formatBytes(minSize, messages);
+		const max = formatBytes(maxSize, messages);
+		if (minSize > 0 && maxSize > 0) {
+			parts.push(fillMessage(messages?.dropZoneSizeBetween ?? 'between {min} and {max}', { min, max }));
+		} else if (minSize > 0) {
+			parts.push(fillMessage(messages?.dropZoneSizeMin ?? 'at least {min}', { min }));
+		} else if (maxSize > 0) {
+			parts.push(fillMessage(messages?.dropZoneSizeMax ?? 'less than {max}', { max }));
 		}
 		return parts.join(' ');
 	}
@@ -188,6 +224,14 @@ export class SeDropZone extends RadiantElement {
 	override render(): JsxRenderable {
 		const hasFiles = this.files.length > 0;
 		const caption = this.caption();
+		const { messages } = this;
+		const title =
+			this.maxFiles === 1
+				? (messages?.dropZoneTitle ?? 'Upload a file')
+				: (messages?.dropZoneTitleMultiple ?? 'Upload files');
+		const prompt = hasFiles
+			? (messages?.dropZoneReplace ?? 'Drag and drop or click to replace')
+			: (messages?.dropZoneUpload ?? 'Drag and drop or click to upload');
 
 		return (
 			<div
@@ -210,12 +254,8 @@ export class SeDropZone extends RadiantElement {
 					accept={acceptAttribute(this.accept)}
 					disabled={this.disabled}
 				/>
-				<p class="se-dropzone__title">
-					{hasFiles ? formatFileNames(this.files) : `Upload ${this.maxFiles === 1 ? 'a file' : 'files'}`}
-				</p>
-				<p class="se-dropzone__caption">
-					{hasFiles ? 'Drag and drop or click to replace' : 'Drag and drop or click to upload'}
-				</p>
+				<p class="se-dropzone__title">{hasFiles ? formatFileNames(this.files, messages) : title}</p>
+				<p class="se-dropzone__caption">{prompt}</p>
 				{caption ? <p class="se-dropzone__caption">{caption}.</p> : null}
 			</div>
 		);

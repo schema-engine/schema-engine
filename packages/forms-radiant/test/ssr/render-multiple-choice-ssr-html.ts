@@ -12,8 +12,11 @@ const options = [
 	{ value: 'support', label: 'Support' },
 ];
 
-/** A form with a multiple select and a multiple combobox, each with two options chosen. */
-export const multipleChoiceSsrConfig = {
+/**
+ * A form with a multiple select and a multiple combobox, each with two options chosen in the reverse of the order
+ * the options list them, so a test can tell value order from option order.
+ */
+const multipleChoiceSsrConfig = (disabled: boolean) => ({
 	id: 'multiple-choice-ssr',
 	steps: [
 		{
@@ -26,16 +29,17 @@ export const multipleChoiceSsrConfig = {
 				label: $type,
 				multiple: true,
 				options,
-				defaultValue: ['news', 'support'],
+				defaultValue: ['support', 'news'],
+				disabled,
 			})),
 		},
 	],
-};
+});
 
 /** The multiple choice fixture as a server renders it. */
-export function renderMultipleChoiceSsrHtml(): string {
+export function renderMultipleChoiceSsrHtml({ disabled = false } = {}): string {
 	const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
-	const config = engine.validateForm(multipleChoiceSsrConfig);
+	const config = engine.validateForm(multipleChoiceSsrConfig(disabled));
 	return withRadiantServerCustomElementRenderBridge(() =>
 		renderToString(FormRenderer({ config, engine }), { mode: 'hydrate' }),
 	);

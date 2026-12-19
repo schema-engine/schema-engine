@@ -5,12 +5,13 @@ import {
 	findFieldControl,
 	formContext,
 	readControlName,
+	readControlValue,
 	RUI_CONTROL_CONNECT_EVENT,
 	writeControlValue,
 } from '@ecopages/radiant-ui/form';
 import type { JsxCustomElementAttributes } from '@ecopages/jsx';
 import { mergeFieldGridHost } from '../hooks/grid-styles.js';
-import { bindTo, customElement, onEvent, onUpdated, prop, state } from '@ecopages/radiant';
+import { bindTo, customElement, onEvent, onUpdated, prop, RadiantElement, state } from '@ecopages/radiant';
 import { onContextUpdate } from '@ecopages/radiant/context';
 import { selectFieldState, selectValue, type FormStateContainer } from '@schema-engine/forms/state-container';
 import { formInstanceContext, type FormInstanceContextValue } from '../contexts/form-instance-context.js';
@@ -94,8 +95,13 @@ export class FormFieldElement extends RuiFieldElement {
 		});
 	}
 
+	/** A parent connects before its children, so what a server printed is put back before they read it. */
+	override connectedCallback(): void {
+		if (this.hasAttribute('data-radiant-ssr')) this.restorePrintedChoices();
+		super.connectedCallback();
+	}
+
 	protected override onConnected(): void {
-		this.hydrateDefaultValue();
 		this.showRequired(this.authoredRequired);
 		super.onConnected();
 		this.applyConstraint();
@@ -138,6 +144,35 @@ export class FormFieldElement extends RuiFieldElement {
 		event.stopImmediatePropagation();
 		const name = readControlName(control);
 		if (this.container && name) writeControlValue(control, selectValue(this.container.getSnapshot(), name));
+	}
+
+	/**
+	 * Puts the checkboxes, radios and file inputs of a server-rendered read-only field back to what the server printed.
+	 *
+	 * @remarks
+	 * HTML has no `readonly` for a checkbox, a radio or a file input, so until the scripts load a press or a drop changes one, and Radiant UI
+	 * takes an input that differs from its printed state as the visitor's change. The markup cannot refuse the press
+	 * without a worse cost: a disabled input is left out of a native post, and `inert` hides the value from assistive
+	 * technology. So the field undoes the press, from `connectedCallback`, before it registers its control and, where
+	 * the field upgrades first, before the control reads its inputs. A control that upgraded before the field, as
+	 * Radiant UI's do in an application, has taken the press as its value already: it is given the printed one with
+	 * `writeControlValue`, which the form does not read as an edit, once its own update is through, as the reflection
+	 * that update queued would otherwise put the press back.
+	 */
+	private restorePrintedChoices(): void {
+		if (!this.hasAttribute('data-se-read-only')) return;
+		for (const input of this.querySelectorAll<HTMLInputElement>('input[type="file"]')) input.value = '';
+		const inputs = [...this.querySelectorAll<HTMLInputElement>('input[type="checkbox"], input[type="radio"]')];
+		if (inputs.every((input) => input.checked === input.defaultChecked)) return;
+		const printed = inputs.filter((input) => input.defaultChecked).map((input) => input.value);
+		for (const input of inputs) input.checked = input.defaultChecked;
+		const control = findFieldControl(this);
+		if (!(control instanceof RadiantElement)) return;
+		const held = readControlValue(control);
+		let value: unknown = printed[0] ?? '';
+		if (typeof held === 'boolean') value = printed.length > 0;
+		else if (Array.isArray(held)) value = printed;
+		void control.updateComplete.then(() => writeControlValue(control, value));
 	}
 
 	@onContextUpdate({
@@ -237,28 +272,6 @@ export class FormFieldElement extends RuiFieldElement {
 	private showRequired(required: boolean): void {
 		this.requiredShown = required;
 		this.required = required;
-	}
-
-	/**
-	 * @remarks
-	 * RuiField prefers its object prop over the JSON attribute. Radiant exposes an
-	 * absent object prop as `null` during hydration, so decode the attribute first
-	 * to prevent null from erasing a server-rendered field default.
-	 */
-	private hydrateDefaultValue(): void {
-		if (this.defaultValue !== null) return;
-
-		const raw = this.defaultValueData ?? this.getAttribute('data-default-value');
-		if (!raw) {
-			this.defaultValue = undefined;
-			return;
-		}
-
-		try {
-			this.defaultValue = JSON.parse(raw) as unknown;
-		} catch {
-			this.defaultValue = undefined;
-		}
 	}
 }
 

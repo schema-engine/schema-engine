@@ -26,6 +26,7 @@
 	se-radio-group,
 	se-checkbox-group,
 	se-slider,
+	se-number,
 	se-input-otp,
 	se-masked-input,
 	se-submission-alert,
@@ -44,6 +45,7 @@
 	 * does not jump. A host a server rendered holds its markup and is left alone.
 	 */
 	se-combobox:not(:defined):empty,
+	se-number:not(:defined):empty,
 	se-slider:not(:defined):empty,
 	se-checkbox-group:not(:defined):empty,
 	se-radio-group:not(:defined):empty,

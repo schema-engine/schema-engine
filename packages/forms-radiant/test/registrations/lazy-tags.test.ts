@@ -12,8 +12,8 @@ import { lazySchemaFormRegistrations } from '@/registrations/lazy';
  */
 const lazyRegistrations = lazySchemaFormRegistrations.filter((registration) => lazyHostTag(registration) !== undefined);
 
-test('eight registrations of the list are lazy', () => {
-	expect(lazyRegistrations).toHaveLength(8);
+test('nine registrations of the list are lazy', () => {
+	expect(lazyRegistrations).toHaveLength(9);
 });
 
 test('the list loads the module that defines the tag each view prints, all with one load', async () => {

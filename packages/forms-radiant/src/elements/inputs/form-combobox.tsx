@@ -11,10 +11,10 @@ import {
 	RuiComboboxListbox,
 	RuiComboboxTrigger,
 	RuiComboboxValue,
+	RuiEmbeddedTagGroup,
 	RuiListbox,
 } from '@ecopages/radiant-ui/combobox';
 import { ChoiceHost, type ChoiceValue } from '../../lib/choice-host.js';
-import { ChipContainer } from './chip-container.js';
 import { findChoiceOption } from '@schema-engine/forms';
 import { choiceControlOptions, choiceKeys } from '../../lib/choice-value.js';
 import { registerHostControl } from '../../lib/control-host.js';
@@ -34,7 +34,10 @@ const ARIA_TARGET = '[data-combobox-input]';
 })
 export class SeCombobox extends ChoiceHost<string[]> {
 	declare readonly [JSX_PROPS]?: Partial<
-		Pick<SeCombobox, 'name' | 'disabled' | 'value' | 'options' | 'unsettled' | 'multiple' | 'placeholder'>
+		Pick<
+			SeCombobox,
+			'name' | 'disabled' | 'readOnly' | 'value' | 'options' | 'unsettled' | 'multiple' | 'placeholder'
+		>
 	>;
 
 	/** The field's context, painted onto the `ARIA_TARGET` by `fieldAriaBindings` (see `ControlHost`). */
@@ -45,6 +48,8 @@ export class SeCombobox extends ChoiceHost<string[]> {
 
 	@prop({ type: Boolean, defaultValue: false }) multiple = false;
 	@prop({ type: String }) placeholder = '';
+	/** Printed on the text input, so it takes no typing before the scripts load; `se-field` refuses the picks. */
+	@prop({ type: Boolean, defaultValue: false, attribute: 'readonly' }) readOnly = false;
 
 	protected get controlTag(): string {
 		return 'rui-combobox';
@@ -77,22 +82,28 @@ export class SeCombobox extends ChoiceHost<string[]> {
 			<RuiCombobox
 				placeholder={this.placeholder}
 				disabled={this.disabled}
+				label={this.messages?.suggestions}
 				selectionMode={selectionMode}
 				value={this.toControl(this.value)}
 			>
 				<RuiComboboxControl>
 					{this.multiple ? (
 						<RuiComboboxValue>
-							<ChipContainer />
+							<RuiEmbeddedTagGroup
+								tags={this.chosenChips()}
+								label={this.messages?.selectedOptions}
+								removeLabel={this.messages?.removeOption}
+							/>
 						</RuiComboboxValue>
 					) : null}
 					<RuiComboboxInput
 						placeholder={this.placeholder}
 						disabled={this.disabled}
+						readonly={this.readOnly}
 						value={this.chosenText()}
 					/>
-					<RuiComboboxClear disabled={this.disabled} />
-					<RuiComboboxTrigger disabled={this.disabled} />
+					<RuiComboboxClear disabled={this.disabled} aria={{ label: this.messages?.clearSelection }} />
+					<RuiComboboxTrigger disabled={this.disabled} aria={{ label: this.messages?.showSuggestions }} />
 				</RuiComboboxControl>
 				<RuiComboboxListbox>
 					<RuiAutocomplete>
@@ -102,7 +113,9 @@ export class SeCombobox extends ChoiceHost<string[]> {
 								selectionMode={selectionMode}
 								options={choiceControlOptions(this.options)}
 							/>
-							<RuiAutocompleteEmpty>No results found.</RuiAutocompleteEmpty>
+							<RuiAutocompleteEmpty>
+								{this.messages?.noResults ?? 'No results found.'}
+							</RuiAutocompleteEmpty>
 						</RuiAutocompleteCollection>
 					</RuiAutocomplete>
 				</RuiComboboxListbox>

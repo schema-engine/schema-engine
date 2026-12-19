@@ -1,6 +1,8 @@
-import { prop } from '@ecopages/radiant';
+import { prop, state } from '@ecopages/radiant';
+import { contextSelector } from '@ecopages/radiant/context';
 import { findChoiceOption, pickChoiceValues } from '@schema-engine/forms';
-import { choiceKeys, type ChoiceOption } from './choice-value.js';
+import { formEngineContext, type FormMessages } from '../components/provider.js';
+import { choiceControlOptions, choiceKeys, type ChoiceOption } from './choice-value.js';
 import { ControlHost } from './control-host.js';
 
 /** The value a choice element declares: an option's own value, or a list of them with `multiple`. */
@@ -34,6 +36,29 @@ export abstract class ChoiceHost<THeld extends string | string[]> extends Contro
 	@prop({ type: Object, transform: choiceValueTransform }) value: ChoiceValue = '';
 	/** Whether the options may not be the list the form checks a pick against, so a pick leaves the other choices alone. */
 	@prop({ type: Boolean, defaultValue: false }) unsettled = false;
+
+	/** The renderer's `messages`, for the parts of the control that it names. */
+	@contextSelector({ context: formEngineContext, select: (context) => context?.messages })
+	@state
+	protected messages?: FormMessages = undefined;
+
+	/**
+	 * The chips of the chosen options, as a multiple select or combobox passes them to `RuiEmbeddedTagGroup`.
+	 *
+	 * @remarks
+	 * A server render prints them, so the choices show before the scripts load, and the control hides them once it
+	 * paints its own.
+	 *
+	 * They follow the value's order, as the painted chips do, so nothing swaps places on hydration. Their remove
+	 * buttons are disabled while the host is, since a printed button is in the tab order until the control hides it.
+	 */
+	protected chosenChips() {
+		const options = choiceControlOptions(this.options);
+		return choiceKeys(this.value).flatMap((key) => {
+			const option = findChoiceOption(options, key);
+			return option ? [{ ...option, disabled: this.disabled || option.disabled }] : [];
+		});
+	}
 
 	/**
 	 * The value of each option the control holds the key of: a list when `many`, else the first, or `''` when nothing is chosen.

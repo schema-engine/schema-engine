@@ -1,8 +1,9 @@
-import { onUpdated, prop, RadiantElement } from '@ecopages/radiant';
+import { onUpdated, prop } from '@ecopages/radiant';
 import type { JsxRenderable } from '@ecopages/jsx';
 import { createEventListenerController } from '@ecopages/radiant-ui/controllers';
 import { announceControlConnect, registerFieldControl, type FieldControlAdapter } from '@ecopages/radiant-ui/form';
 import { emitControlChange, emitControlCommit } from './field-control.js';
+import { ServerPrintedHost } from './server-printed-host.js';
 
 type ControlValidity = ReturnType<NonNullable<FieldControlAdapter['validity']>>;
 
@@ -45,7 +46,7 @@ const sameControlValue = (a: unknown, b: unknown): boolean =>
  *
  * Register the tag with {@link registerHostControl}, in `wraps` mode.
  */
-export abstract class ControlHost<TValue, THeld = unknown> extends RadiantElement {
+export abstract class ControlHost<TValue, THeld = unknown> extends ServerPrintedHost {
 	@prop({ type: String }) name = '';
 	@prop({ type: Boolean, defaultValue: false }) disabled = false;
 
@@ -86,6 +87,21 @@ export abstract class ControlHost<TValue, THeld = unknown> extends RadiantElemen
 		});
 	}
 
+	/**
+	 * @remarks
+	 * `defaultChecked` is the `checked` the server serialised. A Radiant UI group that upgraded before the host has
+	 * taken the visitor's pick and leaves it as it was.
+	 */
+	protected override takeEarlierChange(): (() => void) | undefined {
+		const inputs = [...this.querySelectorAll<HTMLInputElement>('input[type="checkbox"], input[type="radio"]')];
+		if (inputs.every((input) => input.checked === input.defaultChecked)) return undefined;
+		const picked = inputs.filter((input) => input.checked).map((input) => input.value);
+		return () => {
+			this.value = this.fromControl(picked);
+			emitControlChange(this, { commit: true });
+		};
+	}
+
 	protected override onConnected(): void {
 		super.onConnected();
 		announceControlConnect(this);
@@ -107,19 +123,24 @@ export abstract class ControlHost<TValue, THeld = unknown> extends RadiantElemen
 		return target === this.control;
 	}
 
+	/** The element whose native validity is the control's: the control itself, unless it leaves that to an input. */
+	protected get validitySource(): Element | null {
+		return this.control;
+	}
+
 	/**
 	 * What the control's native validity says, as the field reads it from a registered host.
 	 *
-	 * @remarks A control that is not form-associated has none, so the host reports nothing for it.
+	 * @remarks A source with no native validity, such as a control that is not form-associated, reports nothing.
 	 */
 	validity(): ControlValidity {
-		const { control } = this;
-		if (!control) return undefined;
-		const validity: unknown = Reflect.get(control, 'validity');
+		const source = this.validitySource;
+		if (!source) return undefined;
+		const validity: unknown = Reflect.get(source, 'validity');
 		if (typeof validity !== 'object' || validity === null) return undefined;
 		const valid = Reflect.get(validity, 'valid');
 		if (typeof valid !== 'boolean') return undefined;
-		const message = Reflect.get(control, 'validationMessage');
+		const message = Reflect.get(source, 'validationMessage');
 		const text = typeof message === 'string' ? message : undefined;
 		if (valid) return { valid, message: text };
 		return {
@@ -152,7 +173,7 @@ export abstract class ControlHost<TValue, THeld = unknown> extends RadiantElemen
  * What a form host presents, which decides how `rui-field` reads, writes and names it.
  *
  * - `wraps`: the host wraps a Radiant UI control ({@link ControlHost}): `select`, `combobox`, `radio`, `checkbox
- *   group` and `slider`. The host is not form-associated, and the field reads its validity from the control inside.
+ *   group`, `slider` and `number`. The host is not form-associated, and the field reads its validity from the control inside.
  * - `owns`: the host renders its own control (`se-input-otp`, `se-masked-input`, `se-drop-zone`). A
  *   form-associated host holds text, which the field writes as text. A host with `held: 'files'` holds a list of
  *   files in `files`.

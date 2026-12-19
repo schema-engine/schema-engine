@@ -38,7 +38,7 @@ pnpm add @schema-engine/forms@canary @schema-engine/registry@canary @schema-engi
 pnpm add @schema-engine/forms@0.7.1-canary-20261204221742-2e6bfd4
 ```
 
-Add every `@schema-engine/*` package you use at `@canary`, so they resolve to one build. The packages depend on each other with `workspace:^`, which pnpm turns into `^<version>` when it publishes, so a canary accepts later canaries of the same version too. `forms-radiant` peers `@ecopages/jsx`, `@ecopages/radiant` and `@ecopages/signals` at `>=0.15.3` and `@ecopages/radiant-ui` at `>=0.8.10`, ranges a canary of those packages does not satisfy; install one with an override or an exact version, and expect a peer warning.
+Add every `@schema-engine/*` package you use at `@canary`, so they resolve to one build. The packages depend on each other with `workspace:^`, which pnpm turns into `^<version>` when it publishes, so a canary accepts later canaries of the same version too. `forms-radiant` peers `@ecopages/jsx`, `@ecopages/radiant` and `@ecopages/signals` at `>=0.15.4` and `@ecopages/radiant-ui` at `>=0.8.12`, ranges a canary of those packages does not satisfy; install one with an override or an exact version, and expect a peer warning.
 
 The canary of the last commit before the Version Packages merge is the release candidate. Dispatch it while that commit is the head of `next`: the merge itself has no changeset, so it cannot get one. Before merging the Version Packages PR into `next`, and then `next` into `main`, verify that canary, not a local build, in the docs app and in an app that installs it; name the commit in the release PR and merge nothing into `next` in between.
 

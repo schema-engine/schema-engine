@@ -3,6 +3,7 @@ import { contextSelector } from '@ecopages/radiant/context';
 import { fieldAriaBindings, fieldContext, type FieldContextValue } from '@ecopages/radiant-ui/field';
 import type { JSX_PROPS, JsxRenderable } from '@ecopages/jsx';
 import {
+	RuiEmbeddedTagGroup,
 	RuiListbox,
 	RuiSelect,
 	RuiSelectClear,
@@ -13,9 +14,8 @@ import {
 	RuiSelectValue,
 } from '@ecopages/radiant-ui/select';
 import { ChoiceHost, type ChoiceValue } from '../../lib/choice-host.js';
-import { ChipContainer } from './chip-container.js';
 import { hasSettledOptions } from '@schema-engine/forms';
-import { choiceControlOptions, choiceKeys, serializeChoiceValue } from '../../lib/choice-value.js';
+import { choiceControlOptions, choiceKeys } from '../../lib/choice-value.js';
 import { registerHostControl } from '../../lib/control-host.js';
 import { FieldGroup } from '../field-group.js';
 import type { SelectFieldProps } from './form-select.types.js';
@@ -63,15 +63,24 @@ export class SeSelect extends ChoiceHost<string[]> {
 			<RuiSelect
 				placeholder={this.placeholder}
 				disabled={this.disabled}
+				label={this.messages?.options}
 				selectionMode={selectionMode}
 				value={this.toControl(this.value)}
 			>
 				<RuiSelectControl>
 					<RuiSelectTrigger disabled={this.disabled}>
-						<RuiSelectValue>{this.multiple ? <ChipContainer /> : null}</RuiSelectValue>
+						<RuiSelectValue>
+							{this.multiple ? (
+								<RuiEmbeddedTagGroup
+									tags={this.chosenChips()}
+									label={this.messages?.selectedOptions}
+									removeLabel={this.messages?.removeOption}
+								/>
+							) : null}
+						</RuiSelectValue>
 					</RuiSelectTrigger>
-					<RuiSelectClear disabled={this.disabled} />
-					<RuiSelectToggle disabled={this.disabled} />
+					<RuiSelectClear disabled={this.disabled} aria={{ label: this.messages?.clearSelection }} />
+					<RuiSelectToggle disabled={this.disabled} aria={{ label: this.messages?.showOptions }} />
 				</RuiSelectControl>
 				<RuiSelectListbox>
 					<RuiListbox embedded selectionMode={selectionMode} options={choiceControlOptions(this.options)} />
@@ -85,7 +94,7 @@ registerHostControl('se-select', { mode: 'wraps' });
 
 export function FormSelect(config: SelectFieldProps) {
 	return (
-		<FieldGroup config={config} labelFor={false} defaultValue={serializeChoiceValue(config.defaultValue)}>
+		<FieldGroup config={config} labelFor={false}>
 			<SeSelect
 				name={config.name}
 				disabled={config.disabled}

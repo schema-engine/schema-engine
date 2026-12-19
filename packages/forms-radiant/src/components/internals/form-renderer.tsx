@@ -62,6 +62,7 @@ export function FormRenderer<TValues extends FormValues = FormValues>({
 			engine={resolvedEngine}
 			defaultValues={props.defaultValues}
 			formatIssue={props.formatIssue}
+			messages={props.messages}
 		>
 			<FormInstance<TValues>
 				config={config}

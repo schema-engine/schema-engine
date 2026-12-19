@@ -1,3 +1,7 @@
+import '@ecopages/radiant-ui/radiant-ui-core.css';
+import '@ecopages/radiant-ui/themes/default';
+import '@ecopages/radiant-ui/styles.css';
+import '@/styles/hosts.css';
 import { afterEach, expect, test } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { containerOf, mountField } from './mount-field';
@@ -11,7 +15,7 @@ const options = [
 ];
 
 test.each(['select', 'combobox'] as const)(
-	'a multiple %s paints a chip for each chosen option and removes it on its remove control, without the tag group element',
+	'a multiple %s paints a chip for each chosen option and removes it on its remove control, keeping focus on the chips, without the tag group element',
 	async ($type) => {
 		const { host, field } = await mountField({
 			$type,
@@ -24,13 +28,21 @@ test.each(['select', 'combobox'] as const)(
 		});
 
 		const chips = () =>
-			[...host.querySelectorAll('[data-tag-group] [data-tag]')].map((chip) => chip.getAttribute('data-value'));
+			[...host.querySelectorAll('[data-tag-group] [data-rui-managed-list] [data-tag]')].map((chip) =>
+				chip.getAttribute('data-value'),
+			);
 		await expect.poll(chips).toEqual(['news', 'support']);
+		expect([...host.querySelectorAll('[data-tag]')].filter((chip) => chip.checkVisibility())).toHaveLength(2);
 		expect(customElements.get('rui-tag-group')).toBeUndefined();
 
-		await userEvent.click(host.querySelector<HTMLElement>('[data-tag][data-value="news"] [data-tag-remove]')!);
+		const remove = (value: string) =>
+			host.querySelector<HTMLElement>(`[data-rui-managed-list] [data-value="${value}"] [data-tag-remove]`);
+		await userEvent.click(remove('news')!);
 
 		await expect.poll(chips).toEqual(['support']);
+		await expect
+			.poll(() => document.activeElement?.closest('[data-tag]')?.getAttribute('data-value'))
+			.toBe('support');
 		expect(containerOf(field).getValue('topics')).toEqual(['support']);
 	},
 );
