@@ -83,9 +83,12 @@ describe('submit with a signal', () => {
 		call.abort();
 
 		expect(await submitting).toBe('cancelled');
+		const { errors, validating } = runtime.container.getSnapshot();
+		expect({ errors, validating }).toEqual({ errors: {}, validating: {} });
 		await releaseGate(gate, false);
 		await new Promise((resolve) => setTimeout(resolve, 0));
-		expect(runtime.container.getSnapshot()).toMatchObject({ errors: {}, validating: {} });
+		const settled = runtime.container.getSnapshot();
+		expect([settled.errors, settled.validating]).toEqual([{}, {}]);
 		runtime.container.setValue(field, 'other');
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		expect(gate.waiting).toHaveLength(0);
@@ -148,6 +151,30 @@ describe('submit with a signal', () => {
 		await releaseGate(gate);
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		expect(runtime.getSnapshot().current).toBe('contact');
+	});
+
+	test('keeps a submission whose actions started, though its status was cleared', async () => {
+		let finish: (() => void) | undefined;
+		const onSubmit = vi.fn(
+			() =>
+				new Promise<void>((resolve) => {
+					finish = resolve;
+				}),
+		);
+		const { runtime } = setup(wizardConfig(), { onSubmit });
+		await toLastStep(runtime);
+		const call = new AbortController();
+		const submitting = runtime.submit({ signal: call.signal });
+		await vi.waitFor(() => expect(onSubmit).toHaveBeenCalled());
+
+		runtime.clearSubmission();
+		call.abort();
+
+		const next = runtime.submit();
+		const running = new Promise((resolve) => setTimeout(resolve, 0, 'running'));
+		expect(await Promise.race([next, running])).toBe('busy');
+		finish!();
+		expect(await submitting).toBe('submitted');
 	});
 
 	test('lets a submission whose actions started run to its end', async () => {

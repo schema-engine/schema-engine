@@ -269,9 +269,10 @@ function writeUndoably(
  * submission it started, without waiting for a derived default or bound options, takes its write back where it still
  * stands, so what was changed since is left alone and nothing is taken back once the form was reset, and goes back to
  * the step the user was on, never forward, since that would check the steps again; so it submits nothing. It does all of
- * that as soon as it is aborted, however long a rule or a step action still takes. A submission or a step change the user started is left
- * alone. Once the actions and `onSubmit` of a submission have started it runs to its end, and nothing is taken back.
- * Errors recorded before the call was aborted stay.
+ * that as soon as it is aborted, however long a rule or a step action still takes. It does not wait for the actions of
+ * the step change back, so the form may still be on its way there when the call ends. A submission or a step change the
+ * user started is left alone. Once the actions and `onSubmit` of a submission have started it runs to its end, and
+ * nothing is taken back. Errors recorded before the call was aborted stay.
  */
 export function registerFormAgentTool(runtime: FormRuntime, options: FormAgentToolOptions): () => void {
 	if (typeof document === 'undefined') return () => {};
@@ -314,7 +315,7 @@ export function registerFormAgentTool(runtime: FormRuntime, options: FormAgentTo
 			undo();
 			const order = runtime.getSnapshot().steps.map(({ id }) => id);
 			if (order.indexOf(startStep) < order.indexOf(runtime.getSnapshot().current)) {
-				await runtime.goTo(startStep);
+				void runtime.goTo(startStep);
 			}
 			return text('The call was cancelled, so the form was put back as the user had it.');
 		}

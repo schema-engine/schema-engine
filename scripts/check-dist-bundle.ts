@@ -33,8 +33,8 @@ interface Budget {
 
 const BUDGETS: ReadonlyMap<string, Budget> = new Map([
 	['@schema-engine/forms { createFormEngine } (no derivations)', { minified: 214_600, gzip: 70_200, brotli: 61_000 }],
-	['@schema-engine/forms { createFormRuntime } (no derivations)', { minified: 95_300, gzip: 33_400, brotli: 30_200 }],
-	['@schema-engine/forms/state-container (all)', { minified: 59_700, gzip: 21_200, brotli: 19_300 }],
+	['@schema-engine/forms { createFormRuntime } (no derivations)', { minified: 95_500, gzip: 33_400, brotli: 30_200 }],
+	['@schema-engine/forms/state-container (all)', { minified: 59_900, gzip: 21_200, brotli: 19_400 }],
 	['@schema-engine/forms/browser (all)', { minified: 29_400, gzip: 9_600, brotli: 8_700 }],
 	[
 		'@schema-engine/forms/default-elements { InputElementContract }',
@@ -42,16 +42,16 @@ const BUDGETS: ReadonlyMap<string, Budget> = new Map([
 	],
 	[
 		'react app: input, select, submit (engine and renderer, no widget code)',
-		{ minified: 319_700, gzip: 107_400, brotli: 92_700 },
+		{ minified: 319_900, gzip: 107_500, brotli: 92_800 },
 	],
-	['react app: FormDebugger behind a production check', { minified: 319_900, gzip: 107_400, brotli: 92_700 }],
+	['react app: FormDebugger behind a production check', { minified: 320_100, gzip: 107_500, brotli: 92_800 }],
 	[
 		'react app: FormDebugger loaded with import()',
 		{
-			minified: 323_900,
-			gzip: 110_800,
+			minified: 324_100,
+			gzip: 110_900,
 			brotli: 96_900,
-			totalMinified: 330_500,
+			totalMinified: 330_700,
 			totalGzip: 112_900,
 			totalBrotli: 98_700,
 		},
@@ -59,34 +59,34 @@ const BUDGETS: ReadonlyMap<string, Budget> = new Map([
 	[
 		'radiant app: input, select, submit',
 		{
-			minified: 597_500,
+			minified: 597_800,
 			gzip: 190_700,
 			brotli: 162_800,
-			totalMinified: 600_900,
-			totalGzip: 192_000,
-			totalBrotli: 163_900,
+			totalMinified: 601_100,
+			totalGzip: 192_100,
+			totalBrotli: 164_000,
 		},
 	],
 	[
 		'radiant app: lazySchemaFormRegistrations',
 		{
-			minified: 669_200,
+			minified: 669_400,
 			gzip: 210_600,
-			brotli: 180_700,
-			totalMinified: 745_600,
-			totalGzip: 230_200,
-			totalBrotli: 197_900,
+			brotli: 180_800,
+			totalMinified: 745_800,
+			totalGzip: 230_300,
+			totalBrotli: 198_100,
 		},
 	],
 	[
 		'radiant app: schemaFormRegistrations',
 		{
-			minified: 734_200,
-			gzip: 221_600,
-			brotli: 184_600,
-			totalMinified: 737_600,
-			totalGzip: 222_900,
-			totalBrotli: 185_700,
+			minified: 734_400,
+			gzip: 221_700,
+			brotli: 184_700,
+			totalMinified: 737_800,
+			totalGzip: 223_000,
+			totalBrotli: 185_900,
 		},
 	],
 ]);

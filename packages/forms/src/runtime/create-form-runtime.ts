@@ -160,6 +160,8 @@ interface Operation {
 	readonly kind: 'navigation' | 'submission';
 	/** Aborted when the command is cancelled or revoked, which gives up what its checks wait for. */
 	readonly controller: AbortController;
+	/** Whether its submission started its actions, after which it cannot be given up. */
+	committed: boolean;
 }
 
 /** Where `previous` was, over `steps`: its current step and the visited and complete steps that still exist, or `undefined` when its current step is gone. */
@@ -419,7 +421,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 
 	function begin(kind: Operation['kind']): Operation | undefined {
 		if (operation) return undefined;
-		const started: Operation = { kind, controller: new AbortController() };
+		const started: Operation = { kind, controller: new AbortController(), committed: false };
 		operation = started;
 		if (kind === 'navigation') navigating = true;
 		publish();
@@ -449,7 +451,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	 * @returns Whether it gave the command up.
 	 */
 	function cancel(own: Operation): boolean {
-		if (operation !== own || submission.status === 'submitting') return false;
+		if (operation !== own || own.committed) return false;
 		revoke();
 		publish();
 		return true;
@@ -1009,6 +1011,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			return 'failed';
 		}
 
+		op.committed = true;
 		setSubmission({ status: 'submitting', failures: NO_FAILURES, submitCount: submission.submitCount });
 		void dispatcher.flush();
 		const { setServerErrors } = result;

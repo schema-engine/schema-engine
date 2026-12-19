@@ -743,6 +743,45 @@ describe('registerFormAgentTool', () => {
 		expect(runtime.getSnapshot().current).toBe('three');
 	});
 
+	test('a cancelled call ends without waiting for the actions its way back starts', async () => {
+		const fetch = vi.fn(() => new Promise<Response>(() => {}));
+		const rules = [{ $type: 'async', url: '/api/check', disableCache: true }];
+		const stuck = {
+			$type: 'stuck',
+			schema: z.object({}),
+			metadata: { name: 'Stuck' },
+			execute: vi.fn(() => new Promise<{ success: boolean }>(() => {})),
+		};
+		const leave = [{ id: 'stuck', $type: 'stuck', triggers: ['step_leave'] }];
+		const { run, runtime } = setup({
+			autoSubmit: true,
+			engine: createFormEngine({ elements: [text], actions: [stuck], fetch }),
+			form: {
+				id: 'leaving',
+				steps: [
+					{ id: 'one', title: 'One', elements: [{ $type: 'text', name: 'name', label: 'Name' }] },
+					{
+						id: 'two',
+						title: 'Two',
+						actions: leave,
+						elements: [{ $type: 'text', name: 'handle', label: 'Handle', rules }],
+					},
+				],
+			},
+		});
+		const abort = new AbortController();
+		const ended = vi.fn();
+		void run({ name: 'Ada', handle: 'ada' }, abort).then(ended);
+		await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+
+		abort.abort();
+
+		await vi.waitFor(() => expect(ended).toHaveBeenCalled());
+		expect(said(ended.mock.calls[0]![0])).toContain('put back');
+		expect(stuck.execute).toHaveBeenCalled();
+		expect(runtime.container.getValue('name')).toBeUndefined();
+	});
+
 	test('a call aborted once onSubmit started puts nothing back, though onSubmit rejects', async () => {
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		const { run, runtime, onSubmit } = setup({ autoSubmit: true });
