@@ -4,4 +4,4 @@
 '@schema-engine/forms-radiant': minor
 ---
 
-Forms can compute content from their fields: `defineDerivation` registers a function of named inputs with `createFormEngine({ derivations })`, a form lists entries in `derivations`, `validateForm` checks their references, input names, kinds and cycles at the path of the key, and `runtime.getDerived(id)` or `context.form.getDerived` in an action reads each result. `runDerivation` in `@schema-engine/forms/testing` runs a registration as the engine does, and both debuggers list each derivation with its status, never its value.
+Forms can compute content from their fields: `defineDerivation` registers a function of named inputs with `createFormEngine({ derivations })`, a form lists entries in `derivations`, and `runtime.getDerived(id)` (`context.form.getDerived` in an action) reads each result. A derivation declared `async: true` may answer with a promise and be debounced, and its `fetch` reaches only the page's origin and the engine's `derivationOrigins`; `validateForm` checks references, `runDerivation` in `@schema-engine/forms/testing` runs one as the engine does, and both debuggers show each status (`showDerived`).

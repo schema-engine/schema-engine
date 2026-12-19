@@ -137,7 +137,7 @@ A lazy registration is a registration, so it overrides and is overridden by `$ty
 
 On a server, render with the eager registrations, or load the lazy ones first: a render on a server never starts a load, so the markup it prints does not depend on an earlier request, and one that finds a widget not loaded warns once in the console. `await loadLazyElements(lazySchemaFormRegistrations)` (from the same entry) once at boot, before the first render, and the server prints the widgets in full. See [Server rendering](/docs/forms-radiant/server-rendering#lazy-widgets).
 
-The other nine registrations stay eager. The input, textarea, select, fieldset and submit button are what most forms use. The number, checkbox and switch render Radiant UI's own elements, the number inside `se-number`, and each of its entries (`@ecopages/radiant-ui/number-field`, `/checkbox`, `/switch`) holds the markup functions and the element in one module, so a view that names them loads the element. A lazy variant would have to copy their markup and follow it as Radiant UI changes it. The array renders its rows itself, from the other registrations.
+The other eight registrations stay eager. The input, textarea, select, fieldset and submit button are what most forms use. The checkbox and switch render Radiant UI's own elements, and each of their entries (`@ecopages/radiant-ui/checkbox`, `/switch`) holds the markup functions and the element in one module, so a view that names them loads the element. A lazy variant would have to copy their markup and follow it as Radiant UI changes it. The array renders its rows itself, from the other registrations.
 
 ## Override a registration
 

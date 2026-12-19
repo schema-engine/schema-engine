@@ -1,6 +1,7 @@
 ---
 '@schema-engine/forms': minor
+'@schema-engine/forms-react': patch
 '@schema-engine/forms-radiant': patch
 ---
 
-`findChoiceOption`, `pickChoiceValues`, `hasSettledOptions` and `isSameChoice` are exported for a choice widget of your own: the rule by which every renderer matches a control's choices to the values its options declare.
+`findChoiceOption`, `pickChoiceValues`, `hasSettledOptions` and `isSameChoice` are exported: the rule every renderer uses to match a choice widget to the values its options declare. A pick in a multiple choice now drops a held value that no enabled option holds, which the form already refused.

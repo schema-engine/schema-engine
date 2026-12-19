@@ -4,4 +4,4 @@
 '@schema-engine/forms-radiant': minor
 ---
 
-The `options` of `select`, `radio`, `checkbox-group` and `combobox` default to an empty list and may be bound to a derivation; a server's submission schema and a `FormData` post check only the type of such a choice. A choice a new list does not hold is kept, shown as chosen by nothing and refused as a `valueMismatch` until the visitor chooses again; a pick among several choices of a list that is ready leaves out the values it lacks or disables and writes the others as their options declare them, and a native choice control of Forms React follows its options and writes the value the picked option declares.
+The `options` of `select`, `radio`, `checkbox-group` and `combobox` are now optional (default `[]`) and may be bound to a derivation. A choice the new list lacks is kept and refused as `valueMismatch` until the user chooses again; the submission schema, `FormData` decoding and agent tool check a bound choice by type only. In the type of a normalized form config, `options` may therefore be absent or `{ $from }`: replace `element.options.map(...)` with a check such as `Array.isArray(element.options)` first.
