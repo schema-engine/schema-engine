@@ -4,7 +4,7 @@ import { customElement, onUpdated, prop, state, refAll } from '@ecopages/radiant
 import { FormAssociatedElement, type FormValue } from '@ecopages/radiant/form-associated-element';
 import type { JSX_PROPS, JsxRenderable } from '@ecopages/jsx';
 import { emitControlChange, emitControlCommit } from '../../lib/field-control.js';
-import { registerHostControl } from '../../lib/control-host.js';
+import { controlHostOptions, registerHostControl } from '../../lib/control-host.js';
 import { contextSelector } from '@ecopages/radiant/context';
 import { fieldAria, fieldContext, type FieldContextValue } from '@ecopages/radiant-ui/field';
 import { INPUT_OTP_TAG } from './form-input-otp.view.js';
@@ -33,9 +33,7 @@ function sanitizeChar(value: string, allowedCharacters: 'numeric' | 'alphanumeri
  * which wins over the label for the slot itself. A group role takes neither `aria-required` nor `aria-invalid`, so
  * each slot carries both.
  */
-@customElement(INPUT_OTP_TAG, {
-	hostAttributes: { 'data-rui-control': '', 'data-rui-aria-target': '[data-ref="group"]' },
-})
+@customElement(INPUT_OTP_TAG, controlHostOptions('[data-ref="group"]'))
 export class SeInputOtp extends FormAssociatedElement {
 	declare readonly [JSX_PROPS]?: Partial<
 		Pick<SeInputOtp, 'name' | 'disabled' | 'readOnly' | 'length' | 'allowedCharacters' | 'defaultValue'>

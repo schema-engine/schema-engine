@@ -27,6 +27,8 @@
 	se-checkbox-group,
 	se-slider,
 	se-number,
+	/* The host of a `defineControlField` tag, whose name no rule here can know. */
+	:where([data-rui-control]:has(> [data-se-control-root])),
 	se-input-otp,
 	se-masked-input,
 	se-submission-alert,

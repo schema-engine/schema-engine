@@ -1,8 +1,9 @@
-import { onUpdated, prop } from '@ecopages/radiant';
+import { onUpdated, prop, RadiantElement } from '@ecopages/radiant';
 import type { JsxRenderable } from '@ecopages/jsx';
 import { createEventListenerController } from '@ecopages/radiant-ui/controllers';
 import { announceControlConnect, registerFieldControl, type FieldControlAdapter } from '@ecopages/radiant-ui/form';
 import { emitControlChange, emitControlCommit } from './field-control.js';
+import { ownInputs, WRAPPED_CONTROL_ATTRIBUTE } from './own-inputs.js';
 import { ServerPrintedHost } from './server-printed-host.js';
 
 type ControlValidity = ReturnType<NonNullable<FieldControlAdapter['validity']>>;
@@ -54,9 +55,6 @@ export abstract class ControlHost<TValue, THeld = unknown> extends ServerPrinted
 	abstract get value(): TValue;
 	abstract set value(value: TValue);
 
-	/** The tag of the Radiant UI control the host wraps. */
-	protected abstract get controlTag(): string;
-
 	/** What the control holds for the declared value. */
 	protected abstract toControl(value: TValue): THeld;
 
@@ -89,17 +87,37 @@ export abstract class ControlHost<TValue, THeld = unknown> extends ServerPrinted
 
 	/**
 	 * @remarks
-	 * `defaultChecked` is the `checked` the server serialised. A Radiant UI group that upgraded before the host has
-	 * taken the visitor's pick and leaves it as it was.
+	 * A visitor changes the control in one of two ways before the host is defined: a press ticks a native checkbox or
+	 * radio, and a Radiant UI control that upgraded already takes a pick or a drag into its own `value`, which no input
+	 * shows. A field the server printed read-only keeps nothing: the first render writes the printed value back. The
+	 * lazy widgets' hold on a field is no such read-only, so a pick made while one loads is kept.
 	 */
 	protected override takeEarlierChange(): (() => void) | undefined {
-		const inputs = [...this.querySelectorAll<HTMLInputElement>('input[type="checkbox"], input[type="radio"]')];
-		if (inputs.every((input) => input.checked === input.defaultChecked)) return undefined;
-		const picked = inputs.filter((input) => input.checked).map((input) => input.value);
+		if (this.closest('se-field')?.hasAttribute('data-se-read-only')) return undefined;
+		const held = this.tickedInputs() ?? this.upgradedValue();
+		if (held === undefined) return undefined;
 		return () => {
-			this.value = this.fromControl(picked);
+			this.value = this.fromControl(held);
 			emitControlChange(this, { commit: true });
 		};
+	}
+
+	/** The values ticked in the control's own checkboxes and radios, when they are not the ones the server printed. */
+	private tickedInputs(): string[] | undefined {
+		const inputs = ownInputs(this).filter((input) => input.type === 'checkbox' || input.type === 'radio');
+		if (inputs.every((input) => input.checked === input.defaultChecked)) return undefined;
+		return inputs.filter((input) => input.checked).map((input) => input.value);
+	}
+
+	/**
+	 * What an upgraded control holds, when it is not what the server printed, which is the host's value as
+	 * {@link toControl} maps it: the server renders the control with it.
+	 */
+	private upgradedValue(): unknown {
+		const control = this.control;
+		if (!(control instanceof RadiantElement)) return undefined;
+		const held: unknown = Reflect.get(control, 'value');
+		return sameControlValue(held, this.toControl(this.value)) ? undefined : held;
 	}
 
 	protected override onConnected(): void {
@@ -109,7 +127,8 @@ export abstract class ControlHost<TValue, THeld = unknown> extends ServerPrinted
 
 	/** The wrapped Radiant UI control, once the host has rendered it. */
 	protected get control(): (HTMLElement & { value?: unknown }) | null {
-		return this.querySelector(this.controlTag);
+		const tag = this.getAttribute(WRAPPED_CONTROL_ATTRIBUTE);
+		return tag ? this.querySelector(tag) : null;
 	}
 
 	/**
@@ -117,7 +136,8 @@ export abstract class ControlHost<TValue, THeld = unknown> extends ServerPrinted
 	 *
 	 * @remarks
 	 * Radiant UI's other inner events, such as a combobox's query text, are not the value and pass through. A
-	 * group (`rui-radio-group`, `rui-checkbox-group`) announces through its native inputs, so it overrides this.
+	 * group (`rui-radio-group`, `rui-checkbox-group`) announces through its own inputs (`isOwnInput`), so it
+	 * overrides this.
 	 */
 	protected isValueEvent(target: Element): boolean {
 		return target === this.control;
@@ -181,6 +201,19 @@ export abstract class ControlHost<TValue, THeld = unknown> extends ServerPrinted
  * Every host carries its own `name`, which the field registers it under.
  */
 export type HostControl = { readonly mode: 'wraps' } | { readonly mode: 'owns'; readonly held?: 'text' | 'files' };
+
+/**
+ * The element options of a form host: it is a control of the field, which paints its ARIA on `ariaTarget` inside it.
+ *
+ * @param wraps - The tag of the Radiant UI control of a {@link ControlHost}; a host that owns its control passes none.
+ */
+export const controlHostOptions = (ariaTarget: string, wraps?: string) => ({
+	hostAttributes: {
+		'data-rui-control': '',
+		'data-rui-aria-target': ariaTarget,
+		...(wraps && { [WRAPPED_CONTROL_ATTRIBUTE]: wraps }),
+	},
+});
 
 /**
  * Coerces a store value to the string a text control holds.

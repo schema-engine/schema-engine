@@ -13,7 +13,7 @@ import {
 } from '@ecopages/radiant-ui/helpers';
 import { RuiInput } from '@ecopages/radiant-ui/input';
 import { emitControlChange, emitControlCommit } from '../../lib/field-control.js';
-import { registerHostControl } from '../../lib/control-host.js';
+import { controlHostOptions, registerHostControl } from '../../lib/control-host.js';
 import { toMaskDefinitions } from '../../lib/mask-options.js';
 import { FormController } from '../../adapters/radiant/controller/index.js';
 import { MASKED_INPUT_TAG } from './form-masked-input.view.js';
@@ -24,9 +24,7 @@ import { MASKED_INPUT_TAG } from './form-masked-input.view.js';
  * owns the visible text and its caret, so a write to `value` from code is formatted into the input and the user's
  * typing is read back from it. The host works from the first keystroke: nothing loads on demand.
  */
-@customElement(MASKED_INPUT_TAG, {
-	hostAttributes: { 'data-rui-control': '', 'data-rui-aria-target': '[data-ref="input"]' },
-})
+@customElement(MASKED_INPUT_TAG, controlHostOptions('[data-ref="input"]'))
 export class SeMaskedInput extends FormAssociatedElement {
 	declare readonly [JSX_PROPS]?: Partial<
 		Pick<

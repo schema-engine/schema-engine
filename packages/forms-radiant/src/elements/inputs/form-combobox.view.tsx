@@ -5,9 +5,13 @@ import type { ComboboxFieldProps } from './form-combobox.types.js';
 /** The tag of the host the field prints and the module of `form-combobox` defines. */
 export const COMBOBOX_TAG = 'se-combobox';
 
-const Host = COMBOBOX_TAG;
-
-export function FormCombobox(config: ComboboxFieldProps) {
+/**
+ * The field of a `combobox`, around a host of `tag`.
+ *
+ * @remarks Every host of one takes the props of the built-in one.
+ */
+export function comboboxField(tag: string, config: ComboboxFieldProps) {
+	const Host = tag as typeof COMBOBOX_TAG;
 	return (
 		<FieldGroup config={config}>
 			<Host
@@ -22,4 +26,8 @@ export function FormCombobox(config: ComboboxFieldProps) {
 			/>
 		</FieldGroup>
 	);
+}
+
+export function FormCombobox(config: ComboboxFieldProps) {
+	return comboboxField(COMBOBOX_TAG, config);
 }

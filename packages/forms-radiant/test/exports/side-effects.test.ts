@@ -23,6 +23,8 @@ function sourceModules(dir: string): string[] {
  *
  * @remarks
  * Stylesheet imports do not count: the build stubs them out of the JS graph and `**\/*.css` covers the stylesheets.
+ * A `customElement` on a class a function declares does not count either: it defines the element when that function
+ * is called, which the module that calls it is then listed for.
  */
 function hasLoadTimeEffect(fileName: string, text: string): boolean {
 	const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true);
@@ -46,8 +48,9 @@ function hasLoadTimeEffect(fileName: string, text: string): boolean {
 				!statement.moduleSpecifier.text.endsWith('.css')),
 	);
 	let found = runsAtTopLevel;
-	const visit = (node: ts.Node): void => {
+	const visit = (node: ts.Node, deferred: boolean): void => {
 		const isCustomElement =
+			!deferred &&
 			ts.isDecorator(node) &&
 			ts.isCallExpression(node.expression) &&
 			ts.isIdentifier(node.expression.expression) &&
@@ -58,9 +61,9 @@ function hasLoadTimeEffect(fileName: string, text: string): boolean {
 			node.expression.name.text === 'define' &&
 			node.expression.expression.getText(source).endsWith('customElements');
 		found ||= isCustomElement || isDefineCall;
-		if (!found) ts.forEachChild(node, visit);
+		if (!found) ts.forEachChild(node, (child) => visit(child, deferred || ts.isFunctionLike(node)));
 	};
-	visit(source);
+	visit(source, false);
 	return found;
 }
 
@@ -118,6 +121,7 @@ test('the derivation counts no effect in a module that only declares values and 
 		"import { customElement } from '@ecopages/radiant';",
 		'export const Probe = defineInput({ $type: "probe" });',
 		'export class Plain { static define() {} }',
+		'export function make(tag: string) { @customElement(tag) class A extends HTMLElement {} return A; }',
 	].join('\n');
 	expect(hasLoadTimeEffect('probe.ts', text)).toBe(false);
 });

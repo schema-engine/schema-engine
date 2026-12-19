@@ -5,9 +5,13 @@ import type { CheckboxGroupFieldProps } from './form-checkbox-group.types.js';
 /** The tag of the host the field prints and the module of `form-checkbox-group` defines. */
 export const CHECKBOX_GROUP_TAG = 'se-checkbox-group';
 
-const Host = CHECKBOX_GROUP_TAG;
-
-export function FormCheckboxGroup(config: CheckboxGroupFieldProps) {
+/**
+ * The field of a `checkbox-group`, around a host of `tag`.
+ *
+ * @remarks Every host of one takes the props of the built-in one.
+ */
+export function checkboxGroupField(tag: string, config: CheckboxGroupFieldProps) {
+	const Host = tag as typeof CHECKBOX_GROUP_TAG;
 	return (
 		<FieldGroup config={config} labelFor={false}>
 			<Host
@@ -20,4 +24,8 @@ export function FormCheckboxGroup(config: CheckboxGroupFieldProps) {
 			/>
 		</FieldGroup>
 	);
+}
+
+export function FormCheckboxGroup(config: CheckboxGroupFieldProps) {
+	return checkboxGroupField(CHECKBOX_GROUP_TAG, config);
 }
