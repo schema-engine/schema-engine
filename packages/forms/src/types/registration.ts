@@ -160,7 +160,8 @@ export type StaticRegistration<
 	 * `schema` stays the resolved shape, which is what `render` receives, so any Standard Schema works. The engine widens the
 	 * authored shape at these keys, exports it as `anyOf` in the JSON Schema, and checks the resolved value against the
 	 * key's own schema for each element that binds it. A key is bindable only when it accepts an absent value (optional or
-	 * defaulted), since a bound prop is what the schema makes of an absent value until the derivation has a result. A key a
+	 * defaulted), since a bound prop is what the schema makes of an absent value until the derivation has a result, or when
+	 * its schema carries a fallback, as the `options` of the built-in choice elements do. A key a
 	 * Zod object schema lacks or requires is not bindable, so a registration that changes the schema of a contract still
 	 * builds, and a document that binds the key is `forms/unbindable-key`. Building an engine throws a `RegistryError`
 	 * with code `invalid-bindable` for `$type`, `elements`, `appearance`, `derived` and `defaultValue`, which the engine

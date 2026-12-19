@@ -24,7 +24,7 @@ export const reportQuote = defineFormAction<ActionConfigBase<'report_quote'>>({
 	schema: z.strictObject({}),
 	metadata: { name: 'Report quote', defaultTriggers: ['form_change'] },
 	execute: ({ form }) => {
-		const result = form.getDerived?.('insured-sum');
+		const result = form.getDerived('insured-sum');
 		const insured = result?.status === 'ready' ? (result.value as number) : undefined;
 		quotes.dispatchEvent(new CustomEvent<Quote>('quote', { detail: { insured } }));
 		return { success: true };

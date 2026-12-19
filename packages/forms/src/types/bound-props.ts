@@ -1,5 +1,6 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { DerivedResult } from '../derivations/types.js';
+import type { BoundFallbackKeys } from './bound-fallback.js';
 
 /** What a document writes at a bindable key instead of a literal: the result of a derivation, or a member of it. */
 export interface DerivedReferenceInput {
@@ -14,11 +15,11 @@ type OptionalKeys<T> = { [K in keyof T & string]-?: {} extends Pick<T, K> ? K : 
 
 /**
  * The keys of a schema that a bound prop can take: the ones its authored shape may leave out, since a bound prop is what
- * the schema makes of an absent value until the derivation has a result. An element binds those of its `bindable` keys
- * that are among them.
+ * the schema makes of an absent value until the derivation has a result, and the ones marked `BoundFallback`, which
+ * read their fallback instead. An element binds those of its `bindable` keys that are among them.
  */
 export type BindableKey<TSchema> = TSchema extends StandardSchemaV1
-	? Exclude<OptionalKeys<StandardSchemaV1.InferInput<TSchema>>, ReservedKey>
+	? Exclude<OptionalKeys<StandardSchemaV1.InferInput<TSchema>> | (BoundFallbackKeys<TSchema> & string), ReservedKey>
 	: string;
 
 /**

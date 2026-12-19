@@ -43,7 +43,7 @@ function DerivedStatus({ ids }: { ids: readonly string[] }) {
 	const text = useSyncExternalStore(runtime.subscribe, () =>
 		ids
 			.map((id) => {
-				const result = runtime.getDerived?.(id);
+				const result = runtime.getDerived(id);
 				const issues = result && 'issues' in result ? result.issues.map(({ type }) => type) : [];
 				return [id, result?.status ?? 'unknown', ...issues].join(' ');
 			})

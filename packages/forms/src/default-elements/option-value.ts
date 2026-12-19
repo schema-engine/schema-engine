@@ -1,6 +1,6 @@
 import * as z from 'zod/mini';
 import { refinementParams } from '../lib/validate-form/issues.js';
-import type { RequiredInAuthoring } from '../types/required-in-authoring.js';
+import { withBoundFallback, type BoundFallback } from '../types/bound-fallback.js';
 
 /**
  * One option of a choice element: `select`, `radio`, `checkbox-group`, `combobox`, and a custom choice element.
@@ -76,15 +76,13 @@ export const choiceOptions = <Option extends z.ZodMiniType<{ readonly value: str
 export const ChoiceOptionsSchema = choiceOptions(ChoiceOptionSchema);
 
 /**
- * The `options` key of a built-in choice element: a document may leave it out, as one that binds it has no list yet, and
- * reads `[]`; the authoring types of an engine still require it.
+ * The `options` key of a built-in choice element: a document writes a list or a reference to a derivation, and a bound
+ * list reads `[]` until its derivation has a result.
  *
  * @param description - What the JSON Schema says of the key
  */
-export const defaultedChoiceOptions = (
-	description: string,
-): RequiredInAuthoring<z.ZodMiniDefault<typeof ChoiceOptionsSchema>> =>
-	z._default(ChoiceOptionsSchema.check(z.describe(description)), []);
+export const choiceOptionsKey = (description: string): BoundFallback<typeof ChoiceOptionsSchema> =>
+	withBoundFallback(ChoiceOptionsSchema.check(z.describe(description)), []);
 
 /** What the value of a choice field reads of an option. */
 interface ValueOption {

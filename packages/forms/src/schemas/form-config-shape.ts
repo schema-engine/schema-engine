@@ -10,12 +10,20 @@ export const TypedConfigEnvelopeSchema = z.looseObject({
 	$type: z.string().check(z.minLength(1)),
 });
 
+/**
+ * The shape of one step.
+ *
+ * @remarks
+ * The object is strict, so a key it does not declare is refused (`forms/unknown-step-key`) and the JSON Schema export
+ * closes it with `additionalProperties: false`. Zod leaves a plain object open in the input mode of the export, which is
+ * the one an author or an agent reads.
+ */
 export function createFormStepSchema<
 	TElements extends z.ZodMiniType,
 	TActions extends z.ZodMiniType,
 	TAppearance extends z.ZodMiniType = typeof AppearanceConfigSchema,
 >(parts: { elements: TElements; actions: TActions; appearance?: TAppearance }) {
-	return z.object({
+	return z.strictObject({
 		id: z.string(),
 		title: z.string(),
 		description: z.optional(z.string()),
@@ -43,7 +51,8 @@ export function createFormStepSchema<
  * callers so envelope validation, authoring schema export, and the public
  * FormConfigSchema stay aligned.
  *
- * @remarks `appearance` is the schema of a pick on the form and its steps. It defaults to an open
+ * @remarks The object is strict, as a step is: a root key it does not declare is `forms/unknown-root-key`, and the
+ * export closes the root. `appearance` is the schema of a pick on the form and its steps. It defaults to an open
  * record of axis names to values; an engine passes the schema of its theme's axes, so the JSON
  * Schema export lists them. The parts keep their own types, so the shape is typed by what each caller injects.
  */
@@ -54,7 +63,7 @@ export function createFormConfigShape<
 	TDerivations extends z.ZodMiniType,
 	TAppearance extends z.ZodMiniType = typeof AppearanceConfigSchema,
 >(parts: { elements: TElements; view: TView; actions: TActions; derivations: TDerivations; appearance?: TAppearance }) {
-	return z.object({
+	return z.strictObject({
 		id: z.string().check(z.describe('Unique identifier for the form')),
 		title: z.optional(z.string()).check(z.describe('Display title of the form')),
 		description: z.optional(z.string()).check(z.describe('Description of the form purpose')),

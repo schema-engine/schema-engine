@@ -451,7 +451,7 @@ describe('an action that reads a derivation', () => {
 						schema: z.object({}),
 						metadata: { name: 'Read derived' },
 						execute: (context: BuilderActionBaseContext) => {
-							seen.push([context.form.getDerived?.('insured'), context.form.getDerived?.('nothing')]);
+							seen.push([context.form.getDerived('insured'), context.form.getDerived('nothing')]);
 							return { success: true };
 						},
 					},

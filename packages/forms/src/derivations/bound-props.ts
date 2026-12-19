@@ -6,6 +6,7 @@ import type { ComposeExport } from '../lib/export-schema.js';
 import { logger } from '../lib/logger.js';
 import type { JSONSchemaObject } from '../lib/standard-json-schema.js';
 import { zodObjectOf } from '../lib/zod-object-shape.js';
+import { boundFallbackOf } from '../types/bound-fallback.js';
 import { schemaIssuePath } from '../lib/validate-form/schema-issues.js';
 import { ELEMENT_CHILDREN_KEY } from '../lib/element-children.js';
 import { isPlainObject } from '../lib/is-plain-object.js';
@@ -46,13 +47,13 @@ interface Bindable {
  *
  * @remarks
  * Only an object Zod schema (or one piped from an object) says which keys it declares and which it requires, so any other
- * schema takes every key.
+ * schema takes every key. A required key is taken when its schema carries a fallback (`withBoundFallback`).
  */
 function unbindableReason(schema: unknown, key: string): 'missing' | 'required' | undefined {
 	const shape = zodObjectOf(schema)?._zod.def.shape;
 	if (!shape) return undefined;
 	if (!Object.hasOwn(shape, key)) return 'missing';
-	return shape[key]?._zod.optin ? undefined : 'required';
+	return shape[key]?._zod.optin || boundFallbackOf(shape[key]) ? undefined : 'required';
 }
 
 /** A registration's own functions that read the element: its `value` declaration and its derived rules. */
@@ -136,7 +137,7 @@ function boundDefault(registration: Bindable, value: unknown): { readonly issues
  *
  * @remarks
  * A key that holds a reference is left out of what the original schema sees, so a literal's own rules never run on it and
- * the schema's own default applies; the reference is put back in its place in the output, which is what the normalized
+ * the schema's own default applies, or the fallback of a required key stands in; the reference is put back in its place in the output, which is what the normalized
  * element carries. Any other key still goes through the schema untouched, so a reference at a key that is not bindable
  * fails the element's schema there. A literal that is itself shaped like a reference (`$from` as its only key) is read as one.
  *
@@ -145,6 +146,7 @@ function boundDefault(registration: Bindable, value: unknown): { readonly issues
  */
 export function widenValidate(registration: Bindable, validate: Validate): Validate {
 	const { $type, schema, bindable = [], [REFUSED]: refused = [] } = registration;
+	const shape = zodObjectOf(schema)?._zod.def.shape;
 	return (value, options) => {
 		if (typeof value !== 'object' || value === null) return validate(value, options);
 		const record = value as Record<string, unknown>;
@@ -160,7 +162,14 @@ export function widenValidate(registration: Bindable, validate: Validate): Valid
 			...untaken,
 			...(fallback?.issues.length ? ['defaultValue'] : []),
 		];
-		const rest = Object.fromEntries(Object.entries(record).filter(([key]) => !left.includes(key)));
+		const stand = bound.flatMap((key): Array<[string, unknown]> => {
+			const fallback = boundFallbackOf(shape?.[key]);
+			return fallback ? [[key, fallback.value]] : [];
+		});
+		const rest = {
+			...Object.fromEntries(Object.entries(record).filter(([key]) => !left.includes(key))),
+			...Object.fromEntries(stand),
+		};
 		const restore = (result: StandardSchemaV1.Result<unknown>): StandardSchemaV1.Result<unknown> => {
 			if (issues.length) {
 				const others = result.issues?.filter((issue) => !left.includes(schemaIssuePath(issue.path)[0]!)) ?? [];
@@ -213,7 +222,11 @@ function widenObject(keys: readonly string[], schema: z.ZodMiniType, holdsDefaul
 	const listed = [...keys, ...(typed ? ['defaultValue'] : [])].filter((key) => Object.hasOwn(shape, key));
 	if (listed.length === 0) return schema;
 	const widened = Object.fromEntries(
-		listed.map((key) => [key, z.optional(z.union([shape[key] as z.ZodMiniType, DerivedReferenceSchema]))]),
+		listed.map((key) => {
+			const own = shape[key] as z.ZodMiniType;
+			const either = z.union([own, DerivedReferenceSchema]);
+			return [key, own._zod.optin ? z.optional(either) : either];
+		}),
 	);
 	return z.clone(object, { ...object._zod.def, shape: { ...shape, ...widened } }, { parent: true });
 }
@@ -302,8 +315,9 @@ function propCheck(registration: Bindable, config: Readonly<Record<string, unkno
 	const shape = zodObjectOf(schema)?._zod.def.shape;
 	const own = shape && Object.hasOwn(shape, key) ? (shape[key] as StandardSchemaV1) : undefined;
 	if (own) {
+		const fallback = boundFallbackOf(own);
 		return (value) => {
-			const parsed = safeParseStandardSchema(own, value);
+			const parsed = safeParseStandardSchema(own, value === undefined && fallback ? fallback.value : value);
 			return parsed.success
 				? { ok: true, value: parsed.data }
 				: { ok: false, paths: parsed.error.issues.map((issue) => pathText(issue.path)) };

@@ -101,7 +101,7 @@ export class SeBoundElement extends ConstraintElement {
 		const overlay: BoundOverlay = this.overlayJson ? JSON.parse(this.overlayJson) : { set: {}, unset: [] };
 		const { rules } = this.authored as { readonly rules?: ReadonlyArray<BaseValidationRule> };
 		this.props = withFormState(
-			applyBoundOverlay(resolveBoundProps(engine, this.authored, runtime.getDerived ?? noDerived), overlay),
+			applyBoundOverlay(resolveBoundProps(engine, this.authored, runtime.getDerived), overlay),
 			constraintsFromParticipation(
 				runtime.container.getSnapshot().participation,
 				this.fieldPath,

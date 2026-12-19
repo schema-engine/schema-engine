@@ -187,9 +187,6 @@ const sameSteps = (a: readonly FormStepState[], b: readonly FormStepState[]): bo
 			step.invalid === b[index].invalid,
 	);
 
-/** What `createFormRuntime` returns: a {@link FormRuntime} that always has `getDerived`, which a runtime written elsewhere may lack. */
-type CreatedFormRuntime = FormRuntime & Required<Pick<FormRuntime, 'getDerived'>>;
-
 /**
  * Creates the lifecycle of one rendered form: its container, its submission, its wizard steps and every action dispatch.
  *
@@ -226,13 +223,13 @@ type CreatedFormRuntime = FormRuntime & Required<Pick<FormRuntime, 'getDerived'>
 export function createFormRuntime<
 	TAction extends FormActionConfig = FormActionConfig,
 	TValues extends FormValues = FormValues,
->(options: CreateFormRuntimeOptions<TAction, TValues>): CreatedFormRuntime;
+>(options: CreateFormRuntimeOptions<TAction, TValues>): FormRuntime;
 export function createFormRuntime<TAction extends FormActionConfig = FormActionConfig>(
 	options: Omit<CreateFormRuntimeOptions<TAction>, 'config'> & { config: FormRuntimeConfig<TAction> },
-): CreatedFormRuntime;
+): FormRuntime;
 export function createFormRuntime<TAction extends FormActionConfig, TValues extends FormValues>(
 	options: Omit<CreateFormRuntimeOptions<TAction, TValues>, 'config'> & { config: FormRuntimeConfig<TAction> },
-): CreatedFormRuntime {
+): FormRuntime {
 	const { engine, config, host, onSubmit, onChange, onAction, onActionResults, navigate = defaultNavigate } = options;
 	const derivedSchema = engine.submissionSchema(config);
 	const appSchema = getNormalizedFormValues(config);

@@ -224,3 +224,34 @@ export function unknownElementKeyIssues(issues: readonly StandardSchemaIssue[], 
 		}));
 	});
 }
+
+/**
+ * One `forms/unknown-root-key` or `forms/unknown-step-key` issue for each key of a Zod `unrecognized_keys` issue on the form
+ * itself or on one of its steps, at the key. Other issues, including an unknown key deeper in a step, are returned as they
+ * are.
+ */
+export function unknownFormKeyIssues(issues: readonly StandardSchemaIssue[]): StandardSchemaIssue[] {
+	return issues.flatMap((issue) => {
+		const details = issue as StandardSchemaIssue & SchemaIssueDetails;
+		const keys = details.code === 'unrecognized_keys' ? issueKeys(details) : [];
+		const at = schemaIssuePath(issue.path);
+		const onStep = at.length === 2 && at[0] === 'steps' && typeof at[1] === 'number';
+		if (keys.length === 0 || (at.length > 0 && !onStep)) return [issue];
+		return keys.map((key): StandardSchemaIssue & FormConfigIssue => {
+			const name = String(key);
+			return onStep
+				? {
+						path: [...at, key],
+						message: `Step ${String(at[1])} has an unknown key '${name}'.`,
+						code: 'forms/unknown-step-key',
+						params: { key: name },
+					}
+				: {
+						path: [key],
+						message: `The form has an unknown key '${name}'.`,
+						code: 'forms/unknown-root-key',
+						params: { key: name },
+					};
+		});
+	});
+}
