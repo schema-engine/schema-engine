@@ -315,7 +315,11 @@ export function registerFormAgentTool(runtime: FormRuntime, options: FormAgentTo
 			undo();
 			const order = runtime.getSnapshot().steps.map(({ id }) => id);
 			if (order.indexOf(startStep) < order.indexOf(runtime.getSnapshot().current)) {
-				void runtime.goTo(startStep);
+				runtime
+					.goTo(startStep)
+					.catch((error: unknown) =>
+						logger.error('Going back after a cancelled call failed', { error: loggableError(error) }),
+					);
 			}
 			return text('The call was cancelled, so the form was put back as the user had it.');
 		}
