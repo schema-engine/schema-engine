@@ -38,6 +38,7 @@ export type {
 export { defineDerivation } from './derivations/define-derivation.js';
 export type { SupportedDerivation } from './derivations/support.js';
 export { resolveBoundProps } from './lib/bound-props.js';
+export type { RequiredInAuthoring } from './types/required-in-authoring.js';
 export type { BoundProps, DerivedReferenceInput, WithBoundElements } from './types/bound-props.js';
 export type { DerivedReference, FormDerivationInput } from './derivations/reference.js';
 export type {

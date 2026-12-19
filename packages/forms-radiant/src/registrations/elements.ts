@@ -22,3 +22,25 @@ export { MaskedInputElementRegistration } from '../elements/inputs/form-masked-i
 export { ArrayElementRegistration } from '../elements/inputs/form-array-elements.registration.js';
 export { SubmitButtonElementRegistration } from '../elements/actions/submit-button.registration.js';
 export { SubmissionAlertElementRegistration } from '../elements/content/form-submission-alert.registration.js';
+
+/**
+ * The components the registrations render with, as types only: an app that publishes declarations of its own names a
+ * registration's `render` by these.
+ */
+export type { SubmitButton } from '../elements/actions/submit-button.js';
+export type { FormSubmissionAlert } from '../elements/content/form-submission-alert.js';
+export type { FormArrayElements } from '../elements/inputs/form-array-elements.js';
+export type { FormCheckboxGroup } from '../elements/inputs/form-checkbox-group.js';
+export type { FormCheckbox } from '../elements/inputs/form-checkbox.js';
+export type { FormCombobox } from '../elements/inputs/form-combobox.js';
+export type { FormDropZone } from '../elements/inputs/form-drop-zone.js';
+export type { FormFieldSet } from '../elements/inputs/form-fieldset.js';
+export type { FormInputOTP } from '../elements/inputs/form-input-otp.js';
+export type { FormInput } from '../elements/inputs/form-input.js';
+export type { FormMaskedInput } from '../elements/inputs/form-masked-input.js';
+export type { FormNumber } from '../elements/inputs/form-number.js';
+export type { FormRadio } from '../elements/inputs/form-radio.js';
+export type { FormSelect } from '../elements/inputs/form-select.js';
+export type { FormSlider } from '../elements/inputs/form-slider.js';
+export type { FormSwitch } from '../elements/inputs/form-switch.js';
+export type { FormTextarea } from '../elements/inputs/form-textarea.js';

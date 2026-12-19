@@ -5,13 +5,12 @@ import {
 	composeParticipationPath,
 	isFieldRequired,
 } from '@schema-engine/forms';
-import type { ElementGridConfig, LayoutTheme } from '@schema-engine/layout';
+import { gridElement } from '@schema-engine/layout';
 import { renderRegisteredElement } from './render-registered-element.js';
 import { resolveFormEngine } from '../../contexts/resolve-form-engine.js';
 import { peekOwningParticipation } from '../../contexts/form-engine-owner.js';
 import { constraintsFromParticipation, standaloneConstraints } from '../../lib/participation-snapshot.js';
 import type { ConstraintEvaluationContext } from './render-registered-element.js';
-import { mergeFieldGridHost } from '../../hooks/grid-styles.js';
 import { ConstraintElement } from './constraint-element.js';
 
 export interface FormElementProps {
@@ -34,20 +33,6 @@ export interface FormElementProps {
 }
 
 export { renderRegisteredElement } from './render-registered-element.js';
-
-/**
- * The classes, theme id and placement of the constraint host around an element, which is the grid item of a
- * constrained element.
- *
- * @remarks
- * It takes no block margin from `grid`: the element inside it puts its `grid` config on its own host, as it does
- * unconstrained, so margins on both would add up.
- */
-function constraintHost(grid: ElementGridConfig | undefined, style: FormElementProps['style'], theme: LayoutTheme) {
-	const host = mergeFieldGridHost(grid, undefined, theme);
-	const placement = Object.entries(host.style).filter(([name]) => !name.startsWith('--se-item-margin-block-'));
-	return { ...host, style: { ...Object.fromEntries(placement), ...style } };
-}
 
 export function FormElement({
 	config,
@@ -97,14 +82,17 @@ export function FormElement({
 		? constraintsFromParticipation(participation, fieldPath, baseRequired)
 		: standaloneConstraints(config, fieldPath, constraintValues, baseRequired);
 	const { shouldShow } = snapshot;
-	const fieldHost = constraintHost('grid' in config ? config.grid : undefined, style, resolvedEngine.getLayout());
+	const item = gridElement(resolvedEngine.getLayout(), 'item', {
+		grid: 'grid' in config ? config.grid : undefined,
+		placementOnly: true,
+	});
 
 	return (
 		<ConstraintElement
-			classes={['se-form-field', fieldHost.className, 'se-form-constraint', className]}
+			classes={['se-form-field', item.className, 'se-form-constraint', className]}
 			data-se-constraint-field={fieldPath}
-			data-se-theme={fieldHost.themeId}
-			style={fieldHost.style}
+			data-se-theme={item.attributes['data-se-theme']}
+			style={{ ...item.style, ...style }}
 			hidden={!shouldShow}
 		>
 			{renderRegisteredElement(

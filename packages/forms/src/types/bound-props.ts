@@ -32,13 +32,18 @@ export type BoundProps<TKey extends string> = [TKey] extends [never]
 	: { readonly derived: { readonly [K in TKey]?: DerivedResult } };
 
 /**
- * The keys a registration lists as `bindable` that its schema can take, or `never` when it lists none or its keys are
- * only known as strings.
+ * The keys of an element of a registration that may hold a reference: those it lists as `bindable` that its schema can
+ * take, or `never` when it lists none.
+ *
+ * @remarks
+ * A registration typed by hand knows its keys only as strings, so each key its schema can take may be one: a type that
+ * left one out would claim a literal where a document writes a reference. `defaultValue` is not among them, as
+ * normalization takes its reference out of the element.
  */
 export type BindableKeysOf<TRegistration> = 'bindable' extends keyof TRegistration
 	? NonNullable<TRegistration['bindable' & keyof TRegistration]> extends readonly (infer TKey extends string)[]
 		? string extends TKey
-			? never
+			? Exclude<BindableKey<TRegistration['schema' & keyof TRegistration]>, 'defaultValue'>
 			: Extract<TKey, BindableKey<TRegistration['schema' & keyof TRegistration]>>
 		: never
 	: never;

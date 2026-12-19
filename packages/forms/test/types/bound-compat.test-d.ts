@@ -52,7 +52,7 @@ const literal = form([
 	{ $type: 'select', name: 'a', label: 'A', options },
 	{ $type: 'radio', name: 'b', label: 'B', options },
 	{ $type: 'checkbox-group', name: 'c', label: 'C', options },
-	{ $type: 'combobox', name: 'd', label: 'D' },
+	{ $type: 'combobox', name: 'd', label: 'D', options },
 ]);
 
 describe('a form of an engine with no derivation', () => {
@@ -178,7 +178,10 @@ describe('an authoring config typed by hand', () => {
 	test('of an engine with no derivation has no reference in it', () => {
 		type Input = Parameters<typeof plain.defineForm>[0];
 		type Element = Input['steps'][number]['elements'][number];
-		expectTypeOf<Extract<Element, { $type: 'select' }>['options']>().toEqualTypeOf<SelectOption[] | undefined>();
+		expectTypeOf<Extract<Element, { $type: 'select' }>['options']>().toEqualTypeOf<SelectOption[]>();
+		expectTypeOf<Extract<Element, { $type: 'radio' }>['options']>().toEqualTypeOf<SelectOption[]>();
+		expectTypeOf<Extract<Element, { $type: 'checkbox-group' }>['options']>().toEqualTypeOf<SelectOption[]>();
+		expectTypeOf<Extract<Element, { $type: 'combobox' }>['options']>().toEqualTypeOf<SelectOption[]>();
 		// @ts-expect-error an engine with no derivation refuses a reference
 		plain.defineForm(form([{ $type: 'select', name: 'a', label: 'A', options: { $from: 'list' } }]));
 	});
@@ -200,5 +203,44 @@ describe('an authoring config typed by hand', () => {
 			}>;
 		}>().toExtend<Input>();
 		expectTypeOf<Input>().toExtend<FormAuthoringInput<any, any, any, any>>();
+	});
+});
+
+/** A registration typed by hand, which says nothing of what its element binds. */
+const annotatedSelect: InputRegistration<'select', typeof SelectFieldConfigSchema> = {
+	...SelectElementContract,
+	render,
+};
+
+describe('a registration typed by hand', () => {
+	const annotated = createFormEngine({ elements: [annotatedSelect] });
+	const annotatedDeriving = createFormEngine({ elements: [annotatedSelect], derivations: [insuredSum] });
+
+	test('is authored with a list on an engine with no derivation', () => {
+		type Element = Parameters<typeof annotated.defineForm>[0]['steps'][number]['elements'][number];
+		expectTypeOf<Element['options']>().toEqualTypeOf<SelectOption[]>();
+		expectTypeOf<OptionsOf<ReturnType<typeof annotated.validateElement>, 'select'>>().toEqualTypeOf<Options>();
+	});
+
+	test('may bind any key its schema can take on an engine with derivations', () => {
+		type Element = Elements<ReturnType<typeof annotatedDeriving.validateForm>>;
+		expectTypeOf<OptionsOf<Element, 'select'>>().toEqualTypeOf<Options | Reference>();
+		const config = annotatedDeriving.defineForm(
+			form([{ $type: 'select', name: 'a', label: 'A', options: { $from: 'list' } }]),
+		);
+		expectTypeOf<OptionsOf<Elements<typeof config>, 'select'>>().toEqualTypeOf<Options | Reference>();
+	});
+});
+
+describe('an element whose type hides its options', () => {
+	const bound = { $type: 'select', id: 'a', name: 'a', label: 'A', options: { $from: 'list' } } as const;
+	const hidden: { readonly $type: 'select'; readonly id: string; readonly name: string; readonly label: string } =
+		bound;
+
+	test('is refused, so no form types a list it does not hold', () => {
+		// @ts-expect-error the element declares no options
+		plain.defineForm(form([hidden]));
+		// @ts-expect-error the element declares no options
+		deriving.defineForm(form([hidden]));
 	});
 });

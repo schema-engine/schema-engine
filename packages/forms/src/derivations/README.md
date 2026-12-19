@@ -29,7 +29,9 @@ derivations) and holds the answer. See the [guide](https://schema-engine.com/doc
   derivation, so an engine with none holds none of it.
 - The types follow the engine (`types/bound-props.ts`, `builder/types.utils.ts`): an element map is the parsed
   configs themselves unless the engine registers a derivation, when each bindable key also takes a reference.
-  `defineForm` narrows that to the keys its literal config writes a reference on.
+  `defineForm` narrows that to the keys its literal config writes a reference on. A registration that names its keys
+  only as strings may bind any key its schema can leave out. The built-in `options` are marked
+  `RequiredInAuthoring` (`types/required-in-authoring.ts`), so an authored element always says what it holds there.
 - `bound-values.ts` is what judges a bound choice: `boundValueSchema` (in `lib/normalized-form-config.ts`) builds the value
   schema of a field from the element's own declaration with its bound props resolved, and the store's `valueSchema` answers
   it to the container (`createFormRuntime` gives it to `createRuntimeContainer`): `now`
