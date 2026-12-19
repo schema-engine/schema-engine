@@ -2,7 +2,7 @@ import { onUpdated, prop } from '@ecopages/radiant';
 import type { JsxRenderable } from '@ecopages/jsx';
 import { createEventListenerController } from '@ecopages/radiant-ui/controllers';
 import { announceControlConnect, registerFieldControl, type FieldControlAdapter } from '@ecopages/radiant-ui/form';
-import { choiceKeys } from './choice-value.js';
+import { isSameChoice } from '@schema-engine/forms';
 import { emitControlChange, emitControlCommit } from './field-control.js';
 import { ServerPrintedHost } from './server-printed-host.js';
 
@@ -96,8 +96,10 @@ export abstract class ControlHost<TValue, THeld = unknown> extends ServerPrinted
 	protected override takeEarlierChange(): (() => void) | undefined {
 		const inputs = [...this.querySelectorAll<HTMLInputElement>('input[type="checkbox"], input[type="radio"]')];
 		if (inputs.length === 0) return undefined;
-		const keys = choiceKeys(this.toControl(this.value));
-		if (inputs.every((input) => input.checked === keys.includes(input.value))) return undefined;
+		const held = [this.value].flat();
+		if (inputs.every((input) => input.checked === held.some((value) => isSameChoice(value, input.value)))) {
+			return undefined;
+		}
 		const picked = inputs.filter((input) => input.checked).map((input) => input.value);
 		return () => {
 			this.value = this.fromControl(picked);

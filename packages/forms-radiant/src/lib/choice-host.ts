@@ -55,7 +55,7 @@ export abstract class ChoiceHost<THeld extends string | string[]> extends Contro
 	protected chosenChips() {
 		const options = choiceControlOptions(this.options);
 		return choiceKeys(this.value).flatMap((key) => {
-			const option = options.find((candidate) => candidate.value === key);
+			const option = findChoiceOption(options, key);
 			return option ? [{ ...option, disabled: this.disabled || option.disabled }] : [];
 		});
 	}
