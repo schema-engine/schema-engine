@@ -2,7 +2,6 @@ import '@ecopages/radiant/client/install-hydrator';
 import '@ecopages/radiant-ui/combobox';
 import type { RadiantElement } from '@ecopages/radiant';
 import { expect, inject, onTestFinished, test } from 'vitest';
-import type { ElementRegistrationConstraint } from '@schema-engine/forms';
 import { ComboboxElementContract } from '@schema-engine/forms/default-elements';
 import { FormController } from '@/adapters/radiant/controller';
 import { FormInstanceElement } from '@/components/form-instance.script';
@@ -12,7 +11,7 @@ import { FormRendererElement } from '@/components/internals/form-renderer.script
 import { FormFieldElement } from '@/elements/form-field';
 import { COMBOBOX_TAG, FormCombobox } from '@/elements/inputs/form-combobox.view';
 import { lazyRender } from '@/lib/lazy-element';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine, type ElementRegistrationConstraint } from '@schema-engine/forms';
 import { lazySchemaFormRegistrations } from '@/registrations/lazy';
 
 /**
@@ -25,7 +24,7 @@ const elements: readonly ElementRegistrationConstraint[] = [
 	...lazySchemaFormRegistrations,
 	{ ...ComboboxElementContract, render: lazyRender(COMBOBOX_TAG, load, FormCombobox) },
 ];
-const engine = createRadiantFormEngine({ elements });
+const engine = createFormEngine({ elements });
 
 const hosts = [FormRendererElement, FormInstanceElement, FormStepElement, ConstraintElement, FormFieldElement];
 

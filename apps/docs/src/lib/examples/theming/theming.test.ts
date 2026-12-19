@@ -1,7 +1,8 @@
+import { createFormEngine } from '@schema-engine/forms';
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { builtInAxes } from '@schema-engine/layout';
-import { createRadiantFormEngine, schemaFormRegistrations } from '@schema-engine/forms-radiant';
+import { schemaFormRegistrations } from '@schema-engine/forms-radiant';
 import { themedForm } from './config';
 import { engine as radiantEngine } from './theming.radiant';
 import { engine as reactEngine } from './theming.react';
@@ -33,7 +34,7 @@ describe('the themed form', () => {
 	});
 
 	test('fails in an engine that is not built on the theme', () => {
-		const plain = createRadiantFormEngine({ elements: schemaFormRegistrations });
+		const plain = createFormEngine({ elements: schemaFormRegistrations });
 		expect(() => plain.validateForm(themedForm)).toThrow(/Unknown axis 'tone'/);
 	});
 

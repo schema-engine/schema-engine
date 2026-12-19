@@ -2,13 +2,13 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { createRoot } from '@ecopages/jsx/client';
 import { FormController } from '@/adapters/radiant/controller';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import { containerOf } from './mount-field';
 
 afterEach(() => document.body.replaceChildren());
 
-const engine = createRadiantFormEngine({
+const engine = createFormEngine({
 	elements: schemaFormRegistrations,
 	csrf: { token: () => 'tok', header: 'x-csrf', field: '_csrf' },
 });

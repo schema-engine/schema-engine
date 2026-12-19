@@ -3,10 +3,10 @@ import { renderToString } from '@ecopages/jsx/server';
 import { jsx } from '@ecopages/jsx/jsx-runtime';
 import { withRadiantServerCustomElementRenderBridge } from '@ecopages/radiant/server/radiant-element-ssr';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 
 test('the renderer does not serialize the live engine into its markup', () => {
-	const engine = createRadiantFormEngine();
+	const engine = createFormEngine();
 	const config = engine.validateForm({ id: 'engine-markup', steps: [{ id: 'main', title: 'Main', elements: [] }] });
 
 	const html = withRadiantServerCustomElementRenderBridge(() =>

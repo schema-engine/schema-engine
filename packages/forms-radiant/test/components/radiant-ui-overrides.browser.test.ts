@@ -3,10 +3,9 @@ import './radiant-ui-layer-order.css';
 import '@/index.css';
 import { afterEach, expect, test } from 'vitest';
 import { createRoot } from '@ecopages/jsx/client';
-import type { FormConfigView } from '@schema-engine/forms';
 import { FormController } from '@/adapters/radiant/controller';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine, type FormConfigView } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 
 /**
@@ -14,7 +13,7 @@ import { schemaFormRegistrations } from '@/registrations';
  * Loads Radiant UI under the order statement the README gives, so its rules sit in `components`, after
  * `schema-engine`: a rule of this package on a Radiant UI component wins only while it stays unlayered.
  */
-const engine = createRadiantFormEngine({ elements: [...schemaFormRegistrations] });
+const engine = createFormEngine({ elements: [...schemaFormRegistrations] });
 let cleanup: (() => void) | undefined;
 afterEach(() => {
 	cleanup?.();

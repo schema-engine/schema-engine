@@ -1,8 +1,8 @@
 import { effect } from '@ecopages/signals';
 import * as z from 'zod/mini';
-import { defineStatic } from '@schema-engine/forms';
+import { defineStatic, createFormEngine } from '@schema-engine/forms';
 import { selectFieldState } from '@schema-engine/forms/state-container';
-import { createRadiantFormEngine, FormController, schemaFormRegistrations } from '@schema-engine/forms-radiant';
+import { FormController, schemaFormRegistrations } from '@schema-engine/forms-radiant';
 
 /**
  * Counts the contacts and says whether the first one is invalid, from the container of the form it sits in.
@@ -38,4 +38,4 @@ const SummaryRegistration = defineStatic({
 	render: () => <contact-summary />,
 });
 
-export const engine = createRadiantFormEngine({ elements: [...schemaFormRegistrations, SummaryRegistration] });
+export const engine = createFormEngine({ elements: [...schemaFormRegistrations, SummaryRegistration] });

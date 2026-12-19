@@ -1,9 +1,10 @@
-import { createRadiantFormEngine, FormRenderer, schemaFormRegistrations } from '@schema-engine/forms-radiant';
+import { createFormEngine } from '@schema-engine/forms';
+import { FormRenderer, schemaFormRegistrations } from '@schema-engine/forms-radiant';
 import { profile, savedProfile } from './config';
 import { languagesOf, professionsOf } from './derivations';
 import { CATALOGUE_ORIGIN, catalogueServer } from './catalogue-server.helper';
 
-export const engine = createRadiantFormEngine({
+export const engine = createFormEngine({
 	elements: schemaFormRegistrations,
 	derivations: [professionsOf, languagesOf],
 	fetch: catalogueServer.fetch,

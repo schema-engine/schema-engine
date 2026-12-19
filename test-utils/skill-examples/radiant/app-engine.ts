@@ -1,3 +1,4 @@
-import { createRadiantFormEngine, schemaFormRegistrations } from '@schema-engine/forms-radiant';
+import { createFormEngine } from '@schema-engine/forms';
+import { schemaFormRegistrations } from '@schema-engine/forms-radiant';
 
-export const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+export const engine = createFormEngine({ elements: schemaFormRegistrations });

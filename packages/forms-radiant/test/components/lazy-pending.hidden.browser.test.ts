@@ -6,10 +6,10 @@ import { SubmitButtonElementRegistration } from '@/elements/actions/submit-butto
 import { COMBOBOX_TAG } from '@/elements/inputs/form-combobox.view';
 import { FieldSetRegistration } from '@/elements/inputs/form-fieldset.registration';
 import { InputElementRegistration } from '@/elements/inputs/form-input.registration';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { flakyCombobox, holdNetwork, network, watchSubmission } from './lazy-failure.support';
 
-const engine = createRadiantFormEngine({
+const engine = createFormEngine({
 	elements: [InputElementRegistration, FieldSetRegistration, flakyCombobox, SubmitButtonElementRegistration],
 });
 

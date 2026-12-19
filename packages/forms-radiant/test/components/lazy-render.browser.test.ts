@@ -2,7 +2,7 @@ import { createRoot } from '@ecopages/jsx/client';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { FormController } from '@/adapters/radiant/controller';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { lazySchemaFormRegistrations } from '@/registrations/lazy';
 
 /**
@@ -23,7 +23,7 @@ vi.mock('@/elements/inputs/form-combobox', async (importOriginal) => {
 	return importOriginal();
 });
 
-const engine = createRadiantFormEngine({ elements: lazySchemaFormRegistrations });
+const engine = createFormEngine({ elements: lazySchemaFormRegistrations });
 
 const config = {
 	id: 'lazy-render',

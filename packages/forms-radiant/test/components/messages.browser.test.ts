@@ -3,7 +3,7 @@ import { afterEach, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import type { FormMessages } from '@/components';
 import { FormRenderer, type FormRendererElement } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import { germanMessages, messagesSsrConfig } from '../ssr/messages-fixture';
 import { requiredGroup } from '../ssr/required-group';
@@ -11,7 +11,7 @@ import { containerOf, fieldOf } from './mount-field';
 
 afterEach(() => document.body.replaceChildren());
 
-const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+const engine = createFormEngine({ elements: schemaFormRegistrations });
 
 async function mountForm(messages?: FormMessages) {
 	const host = document.createElement('div');

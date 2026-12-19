@@ -7,12 +7,12 @@ import { createRoot } from '@ecopages/jsx/client';
 import { describeFieldDescription } from '../../../../test-utils/field-description-acceptance';
 import { FormController } from '@/adapters/radiant/controller';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import '@/styles/appearance.css';
 import '@/styles/hosts.css';
 
-const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+const engine = createFormEngine({ elements: schemaFormRegistrations });
 
 /** Radiant has no date, date range or phone input element. */
 describeFieldDescription(

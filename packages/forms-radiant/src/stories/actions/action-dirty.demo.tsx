@@ -6,11 +6,11 @@ import {
 	type BuilderActionRegistration,
 	type BuilderActionRuntimeContext,
 	type FormConfig,
+	createFormEngine,
 } from '@schema-engine/forms';
 import * as z from 'zod/mini';
 import { FormRenderer } from '@/components/internals/form-renderer.js';
 import { schemaFormRegistrations } from '@/registrations/index.js';
-import { createRadiantFormEngine } from '@/registries/builder-registry.js';
 import { ActionDemoControls } from './action-triggers.demo.js';
 
 const DirtyPathsSchema = z.object({});
@@ -35,7 +35,7 @@ const dirtyPathsAction: BuilderActionRegistration<'dirty_paths', typeof DirtyPat
 	},
 };
 
-const dirtyEngine = createRadiantFormEngine({ elements: schemaFormRegistrations, actions: [dirtyPathsAction] });
+const dirtyEngine = createFormEngine({ elements: schemaFormRegistrations, actions: [dirtyPathsAction] });
 
 const dirtyFormConfig = (formId: string) =>
 	({

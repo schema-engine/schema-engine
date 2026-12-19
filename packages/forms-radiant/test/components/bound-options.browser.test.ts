@@ -8,9 +8,8 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import * as z from 'zod/mini';
 import { createRoot } from '@ecopages/jsx/client';
-import { defineDerivation } from '@schema-engine/forms';
+import { defineDerivation, createFormEngine } from '@schema-engine/forms';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
 import { schemaFormRegistrations } from '@/registrations';
 import { containerOf, fieldOf } from './mount-field';
 
@@ -97,7 +96,7 @@ function slowBreeds() {
 	return { calls, registration };
 }
 
-const engine = createRadiantFormEngine({
+const engine = createFormEngine({
 	elements: schemaFormRegistrations,
 	derivations: [breedsOf, codesOf, stockedOf],
 });
@@ -372,7 +371,7 @@ describe.each([
 	test('keeps a choice the old list lacks or disables while the next one is coming or has failed', async () => {
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		const { calls, registration } = slowBreeds();
-		const from = createRadiantFormEngine({ elements: schemaFormRegistrations, derivations: [registration] });
+		const from = createFormEngine({ elements: schemaFormRegistrations, derivations: [registration] });
 		const { host, container, animal } = await mount($type, ['lab', 'pug'], {
 			source: 'slow-breeds',
 			multiple,
@@ -423,7 +422,7 @@ const oldestOf = defineDerivation({
 });
 
 test('a bound field element of no choice keeps what the visitor set when its result changes', async () => {
-	const from = createRadiantFormEngine({
+	const from = createFormEngine({
 		elements: schemaFormRegistrations.map((registration) =>
 			registration.$type === 'slider' ? { ...registration, bindable: ['max'] as const } : registration,
 		),

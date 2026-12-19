@@ -4,13 +4,13 @@ import { FormController } from '@/adapters/radiant/controller';
 import { FormRenderer } from '@/components/internals/form-renderer';
 import { FormArrayElements } from '@/elements/inputs/form-array-elements';
 import { ArrayElementRegistration } from '@/elements/inputs/form-array-elements.registration';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import { disabledArrayConfig, disabledArrayDefaults } from '../support/disabled-array-form';
 import { containerOf, fieldOf, hasFieldOf, isFieldDisabled } from './mount-field';
 
-const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
-const lockingEngine = createRadiantFormEngine({
+const engine = createFormEngine({ elements: schemaFormRegistrations });
+const lockingEngine = createFormEngine({
 	elements: schemaFormRegistrations.map((registration) =>
 		registration === ArrayElementRegistration
 			? {

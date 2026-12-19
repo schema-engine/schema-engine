@@ -1,5 +1,6 @@
+import { createFormEngine } from '@schema-engine/forms';
 import { createRoot } from '@ecopages/jsx/client';
-import { createRadiantFormEngine, FormRenderer, schemaFormRegistrations } from '@schema-engine/forms-radiant';
+import { FormRenderer, schemaFormRegistrations } from '@schema-engine/forms-radiant';
 import { afterEach, expect, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { acmeRadioRegistration } from '../../../../test-utils/skill-examples/radiant/acme-radio';
@@ -7,7 +8,7 @@ import { acmeRadioRegistration } from '../../../../test-utils/skill-examples/rad
 afterEach(() => document.body.replaceChildren());
 
 test('a radio with its own markup submits the number its option declares', async () => {
-	const engine = createRadiantFormEngine({ elements: [...schemaFormRegistrations, acmeRadioRegistration] });
+	const engine = createFormEngine({ elements: [...schemaFormRegistrations, acmeRadioRegistration] });
 	const config = engine.defineForm({
 		id: 'meals',
 		steps: [

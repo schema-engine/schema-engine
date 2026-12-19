@@ -5,8 +5,8 @@
  * the map dropped is a "module not found" error, which a source alias would hide. The package's own `tsconfig.test-types.json`
  * leaves this folder out. Run via: pnpm check:dist-types, after `build:lib`.
  */
+import { createFormEngine } from '@schema-engine/forms';
 import {
-	createRadiantFormEngine,
 	FormController,
 	FormEngineController,
 	FormRenderer,
@@ -14,7 +14,7 @@ import {
 	radiantRecipes,
 	schemaFormRegistrations,
 } from '@schema-engine/forms-radiant';
-import type { FormAction, FormSubmitContext } from '@schema-engine/forms-radiant';
+import type { FormAction, FormSubmitContext, RadiantRecipePayload } from '@schema-engine/forms-radiant';
 import {
 	ChildGrid,
 	combineHandlers,
@@ -35,7 +35,6 @@ import type {
 	FormShellComponent,
 	FormShellProps,
 	RadiantRecipeAdapterPayload,
-	RadiantRecipePayload,
 	RadiantRecipeSlotFactory,
 } from '@schema-engine/forms-radiant/primitives';
 import { InputElementRegistration } from '@schema-engine/forms-radiant/registrations';
@@ -44,7 +43,7 @@ import { FormDebugger, FormDebuggerElement } from '@schema-engine/forms-radiant/
 import type { FormDebuggerProps } from '@schema-engine/forms-radiant/debugger';
 
 export const values = [
-	createRadiantFormEngine,
+	createFormEngine,
 	FormController,
 	FormEngineController,
 	FormRenderer,

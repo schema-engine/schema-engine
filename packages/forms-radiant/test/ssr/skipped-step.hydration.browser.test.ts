@@ -2,9 +2,10 @@ import '@ecopages/radiant/client/install-hydrator';
 import { expect, inject, onTestFinished, test } from 'vitest';
 import { FormController } from '@/adapters/radiant/controller';
 import { FormRendererElement } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import { containerOf } from '../components/mount-field';
+import { BareControlsRecipe } from '@/recipes';
 
 const disabled = (root: ParentNode) =>
 	[
@@ -16,8 +17,9 @@ const disabled = (root: ParentNode) =>
 test('what a server-rendered skipped step printed disabled is released when the step shows unlocked', async () => {
 	const app = document.createElement('div');
 	app.innerHTML = inject('ssrSkippedStepHtml').replaceAll('<\\/script>', '</script>');
-	app.querySelector<FormRendererElement>('se-form-renderer')!.engine = createRadiantFormEngine({
+	app.querySelector<FormRendererElement>('se-form-renderer')!.engine = createFormEngine({
 		elements: schemaFormRegistrations,
+		recipes: [BareControlsRecipe],
 	});
 	onTestFinished(() => app.remove());
 	document.body.append(app);

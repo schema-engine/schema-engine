@@ -1,7 +1,7 @@
-import type { FormConfig, FormValues } from '@schema-engine/forms';
-import { createRadiantFormEngine, FormRenderer, schemaFormRegistrations } from '@schema-engine/forms-radiant';
+import { createFormEngine, type FormConfig, type FormValues } from '@schema-engine/forms';
+import { FormRenderer, schemaFormRegistrations } from '@schema-engine/forms-radiant';
 
-export const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+export const engine = createFormEngine({ elements: schemaFormRegistrations });
 
 export const contactConfig: FormConfig = {
 	id: 'contact',

@@ -2,10 +2,11 @@ import { createRoot } from '@ecopages/jsx/client';
 import { expect, onTestFinished, test } from 'vitest';
 import { FormController } from '@/adapters/radiant/controller';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import { skippedStepConfig, skippedStepDefaults } from '../support/skipped-step-form';
 import { containerOf } from './mount-field';
+import { BareControlsRecipe } from '@/recipes';
 
 const disabled = (root: ParentNode) =>
 	[
@@ -15,7 +16,7 @@ const disabled = (root: ParentNode) =>
 	].map((control) => control.disabled);
 
 test('what a skipped step disabled at first render is released when the step shows unlocked', async () => {
-	const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+	const engine = createFormEngine({ elements: schemaFormRegistrations, recipes: [BareControlsRecipe] });
 	const host = document.createElement('div');
 	document.body.append(host);
 	const root = createRoot(host);

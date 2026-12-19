@@ -1,6 +1,6 @@
 import { defaultElementContracts } from '@schema-engine/forms/default-elements';
 import { describe, expect, test } from 'vitest';
-import { createRadiantFormEngine } from '@/registries';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 
 /** The value declaration of a registration or a contract; a container or a static element has none. */
@@ -37,7 +37,7 @@ describe('the Radiant elements', () => {
 	});
 
 	test('reject a form with a phone input until the app registers the copy', () => {
-		const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+		const engine = createFormEngine({ elements: schemaFormRegistrations });
 		const formWith = ($type: string) => ({
 			id: 'contact',
 			steps: [{ id: 'main', title: 'Main', elements: [{ $type, id: 'phone', name: 'phone', label: 'Phone' }] }],

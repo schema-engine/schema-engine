@@ -11,7 +11,7 @@ import { FormRadio, RADIO_GROUP_TAG } from '@/elements/inputs/form-radio.view';
 import { SelectElementRegistration } from '@/elements/inputs/form-select.registration';
 import { InputElementRegistration } from '@/elements/inputs/form-input.registration';
 import { lazyRender } from '@/lib/lazy-element';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { fieldOf, hosts } from './lazy-failure.support';
 
 /**
@@ -40,7 +40,7 @@ const elements = [
 	},
 ];
 
-const engine = createRadiantFormEngine({ elements });
+const engine = createFormEngine({ elements });
 
 test('a pick in a server-rendered combobox or radio group does not reach the form while its host is pending', async () => {
 	expect(hosts.every((host) => customElements.getName(host) !== null)).toBe(true);

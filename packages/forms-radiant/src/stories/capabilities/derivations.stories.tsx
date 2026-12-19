@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@ecopages/storybook-radiant-vite';
-import { createRadiantFormEngine } from '@/registries/builder-registry.js';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations/index.js';
 import { FormRenderer } from '@/components/internals/form-renderer.js';
 import { FormRendererElement } from '@/components/internals/form-renderer.script.js';
@@ -52,7 +52,7 @@ const countText = ({ count, aborted }: { count: number; aborted: number }) => `R
  */
 function renderPensionQuote({ latency, outcome, debounce, origin, bound }: PensionQuoteStoryProps) {
 	const api = createProjectionApi({ latency, outcome });
-	const engine = createRadiantFormEngine({
+	const engine = createFormEngine({
 		elements: [...schemaFormRegistrations, capitalChart, figure],
 		derivations: [yearsLeft, insuredSum, pensionProjection],
 		fetch: api.fetch,

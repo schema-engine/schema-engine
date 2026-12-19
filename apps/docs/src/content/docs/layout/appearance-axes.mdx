@@ -8,6 +8,18 @@ order: 4
 
 An **appearance axis** is one independent dimension of how something looks, with a small closed set of named values. Each value stands for a set of semantic CSS tokens. Components read the tokens and never read an axis value.
 
+The examples on this page use an engine that registers the two card recipes they name, here with the Radiant ones:
+
+```ts title="engine.ts"
+import { createFormEngine } from '@schema-engine/forms';
+import { CardRecipe, CardWizardRecipe, schemaFormRegistrations } from '@schema-engine/forms-radiant';
+
+export const engine = createFormEngine({
+	elements: schemaFormRegistrations,
+	recipes: [CardRecipe, CardWizardRecipe],
+});
+```
+
 ```ts
 import { engine } from './engine';
 

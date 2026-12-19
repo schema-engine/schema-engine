@@ -2,7 +2,7 @@ import { findSubgridChainBreaks } from '@schema-engine/layout/testing';
 import { afterEach, describe, expect, test } from 'vitest';
 import { createRoot } from '@ecopages/jsx/client';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import { accessibleGroups } from '../../../../test-utils/accessibility-tree';
 import { aligned, boxOf, expectSubgridOf, fieldHost, trackInset } from '../../../../test-utils/ssr-grid-acceptance';
@@ -48,7 +48,7 @@ async function mount(config: object): Promise<HTMLElement> {
 	const host = document.createElement('div');
 	host.style.width = '900px';
 	document.body.append(host);
-	const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+	const engine = createFormEngine({ elements: schemaFormRegistrations });
 	createRoot(host).render(FormRenderer({ config: engine.validateForm(config), engine }));
 	await expect.poll(() => host.querySelector('.se-fieldset .se-grid-item')).toBeTruthy();
 	return host;

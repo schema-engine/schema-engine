@@ -21,10 +21,11 @@ Copy the three files below into your app, side by side, for example into `form-e
 Register `PhoneInputElementRegistration` beside `schemaFormRegistrations`:
 
 ```ts
-import { createRadiantFormEngine, schemaFormRegistrations } from '@schema-engine/forms-radiant';
+import { createFormEngine } from '@schema-engine/forms';
+import { schemaFormRegistrations } from '@schema-engine/forms-radiant';
 import { PhoneInputElementRegistration } from './radiant-phone-input';
 
-export const engine = createRadiantFormEngine({
+export const engine = createFormEngine({
 	elements: [...schemaFormRegistrations, PhoneInputElementRegistration],
 });
 ```

@@ -6,9 +6,9 @@ import { createFormEngine, type ElementRenderProps, type ConstraintLogic } from 
 import { FormInstance } from '@/components/form-instance';
 import { FormElements } from '@/components/internals/form-elements';
 import { RecipeRenderer } from '@/components/internals/recipe-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
 import { schemaFormRegistrations } from '@/registrations';
 import { anyValue } from '../lib/any-value';
+import { BareControlsRecipe } from '@/recipes';
 
 const schema = z.object({
 	$type: z.literal('probe'),
@@ -123,7 +123,7 @@ describe('SSR constraint snapshot', () => {
 		['an authored', { disabled: true }],
 		['a constraint', { constraints: [{ field: 'mode', operator: 'equals', value: 'lock', $type: 'disable' }] }],
 	])('%s disabled fieldset renders its children disabled', (_, fieldSet) => {
-		const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+		const engine = createFormEngine({ elements: schemaFormRegistrations });
 		const config = engine.validateForm({
 			id: 'disabled-fieldset',
 			steps: [
@@ -183,7 +183,7 @@ describe('SSR constraint snapshot', () => {
 			},
 		],
 	])('a field required by %s require constraint shows its marker at render', (_, name, field, fieldSet) => {
-		const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+		const engine = createFormEngine({ elements: schemaFormRegistrations });
 		const config = engine.validateForm({
 			id: 'required-at-render',
 			steps: [
@@ -216,7 +216,7 @@ describe('SSR constraint snapshot', () => {
 
 describe('SSR participation', () => {
 	test('a field whose show condition reads a skipped step is hidden in the server markup, as the client container will say', () => {
-		const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+		const engine = createFormEngine({ elements: schemaFormRegistrations, recipes: [BareControlsRecipe] });
 		const input = (name: string, extra: Record<string, unknown> = {}) => ({
 			$type: 'input',
 			id: name,
@@ -252,7 +252,7 @@ describe('SSR participation', () => {
 describe('standalone element constraints', () => {
 	test('an element rendered outside a form render is hidden by its own hide constraint, through the same participation', async () => {
 		const { FormElement } = await import('@/components/internals/field-renderer');
-		const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+		const engine = createFormEngine({ elements: schemaFormRegistrations });
 		const element = engine.validateElement({
 			$type: 'input',
 			id: 'ref',

@@ -1,18 +1,14 @@
 import { customElement, RadiantElement } from '@ecopages/radiant';
 import { effect } from '@ecopages/signals';
-import {
-	createRadiantFormEngine,
-	FormController,
-	FormRenderer,
-	schemaFormRegistrations,
-} from '@schema-engine/forms-radiant';
+import { createFormEngine } from '@schema-engine/forms';
+import { FormController, FormRenderer, schemaFormRegistrations } from '@schema-engine/forms-radiant';
 import { quote } from './config';
 import { insuredSum, pensionProjection, yearsLeft } from './derivations';
 import { capitalChart, figure } from './bound-elements.radiant';
 import { PROJECTION_ORIGIN, projectionServer } from './projection-server.helper';
 import { quotes, reportQuote, type Quote } from './quote';
 
-export const engine = createRadiantFormEngine({
+export const engine = createFormEngine({
 	elements: [...schemaFormRegistrations, capitalChart, figure],
 	derivations: [yearsLeft, insuredSum, pensionProjection],
 	actions: [reportQuote],

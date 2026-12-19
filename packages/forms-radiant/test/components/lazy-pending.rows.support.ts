@@ -1,5 +1,4 @@
 import { createRoot } from '@ecopages/jsx/client';
-import type { FormRuntime } from '@schema-engine/forms';
 import { expect, onTestFinished, vi } from 'vitest';
 import { FormController } from '@/adapters/radiant/controller';
 import { FormRenderer } from '@/components/internals/form-renderer';
@@ -8,14 +7,14 @@ import { InputElementRegistration } from '@/elements/inputs/form-input.registrat
 import { ArrayElementRegistration } from '@/elements/inputs/form-array-elements.registration';
 import { COMBOBOX_TAG } from '@/elements/inputs/form-combobox.view';
 import { CardRecipe, WizardRecipe } from '@/recipes';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine, type FormRuntime } from '@schema-engine/forms';
 import { flakyCombobox, holdNetwork, network } from './lazy-failure.support';
 
 /**
  * Lazy fields that live in the rows of an array, whose paths move with the rows and which a render adds after the form
  * bound. The chunk never arrives, so every test releases it into a failure.
  */
-export const engine = createRadiantFormEngine({
+export const engine = createFormEngine({
 	elements: [InputElementRegistration, ArrayElementRegistration, flakyCombobox, SubmitButtonElementRegistration],
 	recipes: [CardRecipe, WizardRecipe],
 });

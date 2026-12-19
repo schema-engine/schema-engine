@@ -2,13 +2,13 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { createRoot } from '@ecopages/jsx/client';
 import { FormController } from '@/adapters/radiant/controller';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import { testAction } from '../adapters/test-actions';
 
 afterEach(() => document.body.replaceChildren());
 
-const engine = createRadiantFormEngine({
+const engine = createFormEngine({
 	elements: schemaFormRegistrations,
 	actions: [testAction('go', ['form_submit'], async () => ({ success: true, redirectUrl: '/thanks' }))],
 });

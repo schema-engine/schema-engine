@@ -3,7 +3,7 @@ import { ComboboxElementContract, type ElementBinding } from '@schema-engine/for
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import { FormRenderer } from '@/components/internals/form-renderer.js';
 import { FormRendererElement } from '@/components/internals/form-renderer.script.js';
-import { createRadiantFormEngine } from '@/registries/builder-registry.js';
+import { createFormEngine } from '@schema-engine/forms';
 import { InputElementRegistration } from '@/elements/inputs/form-input.registration.js';
 import { SubmitButtonElementRegistration } from '@/elements/actions/submit-button.registration.js';
 import { COMBOBOX_TAG, FormCombobox } from '@/elements/inputs/form-combobox.view.js';
@@ -50,7 +50,7 @@ function createSlowEngine() {
 			FormCombobox,
 		),
 	} satisfies ElementBinding<typeof ComboboxElementContract>;
-	return createRadiantFormEngine({
+	return createFormEngine({
 		elements: [InputElementRegistration, SlowComboboxRegistration, SubmitButtonElementRegistration],
 	});
 }

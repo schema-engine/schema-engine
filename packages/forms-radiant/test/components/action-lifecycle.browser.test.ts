@@ -4,6 +4,7 @@ import { FormController } from '@/adapters/radiant/controller';
 import { FormInstanceElement } from '@/components/form-instance.script';
 import { FormRendererElement } from '@/components/internals/form-renderer.script';
 import { testAction } from '../adapters/test-actions';
+import { BareControlsRecipe } from '@/recipes';
 
 afterEach(() => document.body.replaceChildren());
 
@@ -169,7 +170,11 @@ test('form_change actions run after mount when the renderer context supplies the
 
 test('step navigation dispatches step triggers once from the instance, with no action element', async () => {
 	const execute = vi.fn(async () => ({ success: true }));
-	const engine = createFormEngine({ elements: [], actions: [testAction('nav', ['step_change'], execute)] });
+	const engine = createFormEngine({
+		elements: [],
+		recipes: [BareControlsRecipe],
+		actions: [testAction('nav', ['step_change'], execute)],
+	});
 	const { instance } = mountInstance(
 		engine,
 		engine.defineForm({

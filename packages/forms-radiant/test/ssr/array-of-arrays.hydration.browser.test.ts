@@ -2,7 +2,7 @@ import '@ecopages/radiant/client/install-hydrator';
 import { expect, inject, onTestFinished, test } from 'vitest';
 import { FormController } from '@/adapters/radiant/controller';
 import { FormRendererElement } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import { containerOf } from '../components/mount-field';
 
@@ -14,7 +14,7 @@ const click = (root: ParentNode, text: string) =>
 test('a hydrated array of arrays appends an array, and its cells are named as the server named them', async () => {
 	const app = document.createElement('div');
 	app.innerHTML = inject('ssrArrayOfArraysHtml').replaceAll('<\\/script>', '</script>');
-	app.querySelector<FormRendererElement>('se-form-renderer')!.engine = createRadiantFormEngine({
+	app.querySelector<FormRendererElement>('se-form-renderer')!.engine = createFormEngine({
 		elements: schemaFormRegistrations,
 	});
 	expect(names(app)).toEqual(['matrix.0.0']);

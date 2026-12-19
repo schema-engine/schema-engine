@@ -2,17 +2,16 @@ import '@ecopages/radiant/client/install-hydrator';
 import './layer-order.css';
 import { afterEach, describe, expect, test } from 'vitest';
 import { createRoot } from '@ecopages/jsx/client';
-import type { FormConfigView } from '@schema-engine/forms';
 import { FormController } from '@/adapters/radiant/controller';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine, type FormConfigView } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import type { ConformanceMount } from '../../../../test-utils/renderer-conformance';
 import { hostCascadeAcceptance } from '../../../../test-utils/host-cascade-acceptance';
 import '@/styles/hosts.css';
 import '@/elements/inputs/form-fieldset.css';
 
-const engine = createRadiantFormEngine({ elements: [...schemaFormRegistrations] });
+const engine = createFormEngine({ elements: [...schemaFormRegistrations] });
 const input = (id: string) => ({ $type: 'input', id, name: id, label: id });
 
 const mountRadiant: ConformanceMount = async ({ config }) => {

@@ -3,7 +3,7 @@ import { expect, inject, onTestFinished, test } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { FormController } from '@/adapters/radiant/controller';
 import type { FormRendererElement } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import { containerOf } from '../components/mount-field';
 
@@ -155,7 +155,7 @@ test.each(controls)(
 		const app = document.createElement('div');
 		app.append(served.content);
 		const renderer = app.querySelector<FormRendererElement>('se-form-renderer')!;
-		renderer.engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+		renderer.engine = createFormEngine({ elements: schemaFormRegistrations });
 		document.body.append(app);
 		onTestFinished(() => app.remove());
 		const form = app.querySelector('rui-form')!;
@@ -255,7 +255,7 @@ function mountServedControls() {
 			onTestFinished(() => app.remove());
 		},
 		assignEngine: async () => {
-			app.querySelector<FormRendererElement>('se-form-renderer')!.engine = createRadiantFormEngine({
+			app.querySelector<FormRendererElement>('se-form-renderer')!.engine = createFormEngine({
 				elements: schemaFormRegistrations,
 			});
 			const form = app.querySelector('rui-form')!;
@@ -346,7 +346,7 @@ test('a one-time code, a dropped file and a value of an array row stay when the 
 	await userEvent.tab();
 	await hydrated();
 
-	app.querySelector<FormRendererElement>('se-form-renderer')!.engine = createRadiantFormEngine({
+	app.querySelector<FormRendererElement>('se-form-renderer')!.engine = createFormEngine({
 		elements: schemaFormRegistrations,
 	});
 	const form = app.querySelector('rui-form')!;

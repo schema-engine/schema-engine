@@ -7,7 +7,7 @@ import '@ecopages/radiant-ui/styles.css';
 import '@/index.css';
 import { StepHeaderElement } from '@/components/blocks/step-header';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import { radiantRecipes } from '@/recipes';
 
@@ -42,7 +42,7 @@ test('the title is visible by default', async () => {
 });
 
 describe('a header that shows only a hidden title leaves no band in the shell', () => {
-	const engine = createRadiantFormEngine({ elements: schemaFormRegistrations, recipes: [...radiantRecipes] });
+	const engine = createFormEngine({ elements: schemaFormRegistrations, recipes: [...radiantRecipes] });
 
 	async function mountForm($type: string, header: Record<string, unknown>) {
 		const host = document.createElement('div');

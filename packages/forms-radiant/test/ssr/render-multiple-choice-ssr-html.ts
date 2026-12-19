@@ -1,7 +1,7 @@
 import { renderToString } from '@ecopages/jsx/server';
 import { withRadiantServerCustomElementRenderBridge } from '@ecopages/radiant/server/radiant-element-ssr';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 
 await import('@/components/form-instance.script');
@@ -38,7 +38,7 @@ const multipleChoiceSsrConfig = (disabled: boolean) => ({
 
 /** The multiple choice fixture as a server renders it. */
 export function renderMultipleChoiceSsrHtml({ disabled = false } = {}): string {
-	const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+	const engine = createFormEngine({ elements: schemaFormRegistrations });
 	const config = engine.validateForm(multipleChoiceSsrConfig(disabled));
 	return withRadiantServerCustomElementRenderBridge(() =>
 		renderToString(FormRenderer({ config, engine }), { mode: 'hydrate' }),

@@ -8,7 +8,7 @@ import type { FormRendererElement } from '@/components/internals/form-renderer.s
 import { SubmitButtonElementRegistration } from '@/elements/actions/submit-button.registration';
 import { FormSlider, SLIDER_TAG } from '@/elements/inputs/form-slider.view';
 import { lazyRender } from '@/lib/lazy-element';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { fieldOf, hosts } from './lazy-failure.support';
 
 /**
@@ -23,7 +23,7 @@ const slider = {
 const gateOpened = new Promise<void>((resolve) => {
 	gate.release = resolve;
 });
-const engine = createRadiantFormEngine({ elements: [slider, SubmitButtonElementRegistration] });
+const engine = createFormEngine({ elements: [slider, SubmitButtonElementRegistration] });
 
 test('a server-rendered slider takes no arrow key while its host is pending, shows the value it had, and submits it once the host is defined', async () => {
 	expect(hosts.every((host) => customElements.getName(host) !== null)).toBe(true);

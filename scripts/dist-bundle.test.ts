@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import {
 	budgetLabelProblems,
@@ -24,7 +25,11 @@ describe('budgetLabelProblems', () => {
 	});
 });
 
-const report = (reached: string[], lazyEntries: string[]) => ({ reached, lazyEntries });
+const report = (reached: string[], lazyEntries: string[], held: string[] = []) => ({
+	reached,
+	lazyEntries,
+	modules: Object.fromEntries(held.map((module) => [module, 1])),
+});
 
 describe('moduleProblems', () => {
 	const expectation = {
@@ -68,6 +73,24 @@ describe('moduleProblems', () => {
 			"prod: '/pkg/src/debugger.css' is reached, so a production build still holds it",
 		]);
 		expect(moduleProblems(production, report([], []))).toEqual([]);
+	});
+
+	test('reads the bytes of a module under the relative path the bundler reports, and names one that must add none', () => {
+		const shell = path.resolve(process.cwd(), 'pkg/dist/shell.js');
+		const relative = path.relative(process.cwd(), shell);
+		const app = { label: 'app', modules: { shakenOut: [shell] } };
+		expect(relative).not.toBe(shell);
+		expect(moduleProblems(app, report([shell], []))).toEqual([]);
+		expect(moduleProblems(app, report([shell], [], [relative]))).toEqual([
+			`app: '${shell}' adds bytes to the bundle, so it was not shaken out`,
+		]);
+	});
+
+	test('names a module that must add bytes and adds none, as when a path names no module of the bundle', () => {
+		const shell = path.resolve(process.cwd(), 'pkg/dist/shell.js');
+		const app = { label: 'app', modules: { contributes: [shell] } };
+		expect(moduleProblems(app, report([shell], [], [path.relative(process.cwd(), shell)]))).toEqual([]);
+		expect(moduleProblems(app, report([shell], []))).toEqual([`app: '${shell}' adds no bytes to the bundle`]);
 	});
 
 	test('has no expectation of a fixture that states none', () => {

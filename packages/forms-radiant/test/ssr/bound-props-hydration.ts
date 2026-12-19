@@ -1,8 +1,7 @@
 import * as z from 'zod/mini';
 import { jsx } from '@ecopages/jsx/jsx-runtime';
-import { BaseStaticSchema, defineStatic } from '@schema-engine/forms';
+import { BaseStaticSchema, defineStatic, createFormEngine } from '@schema-engine/forms';
 import { boundServerShout } from '../../../../test-utils/bound-props-server';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
 import { schemaFormRegistrations } from '@/registrations';
 
 const readout = defineStatic({
@@ -16,7 +15,7 @@ const readout = defineStatic({
 
 /** The engine of the bound element fixture, which the server renders and the client binds again. */
 export const createBoundHydrationEngine = () =>
-	createRadiantFormEngine({
+	createFormEngine({
 		elements: [...schemaFormRegistrations, readout],
 		derivations: [boundServerShout],
 	});

@@ -4,7 +4,7 @@ import { jsx } from '@ecopages/jsx/jsx-runtime';
 import { withRadiantServerCustomElementRenderBridge } from '@ecopages/radiant/server/radiant-element-ssr';
 import { FormField } from '@/elements/form-field';
 import { FormInstance } from '@/components/form-instance';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import { renderRegisteredElement } from '@/components/internals/render-registered-element';
 import { FormElements } from '@/components/internals/form-elements';
@@ -20,7 +20,7 @@ describe('SSR array markup', () => {
 	});
 
 	test('applies an indexed initial value to a rendered child field', () => {
-		const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+		const engine = createFormEngine({ elements: schemaFormRegistrations });
 		const config = engine.validateElement({
 			$type: 'input',
 			id: 'role',
@@ -47,7 +47,7 @@ describe('SSR array markup', () => {
 	});
 
 	test('applies values through the scoped FormElements renderer', () => {
-		const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+		const engine = createFormEngine({ elements: schemaFormRegistrations });
 		const config = engine.validateElement({
 			$type: 'input',
 			id: 'role',
@@ -84,7 +84,7 @@ describe('SSR array markup', () => {
 	});
 
 	test.each([false, true])('renders the rows of an array inside a row, of an array disabled: %s', (disabled) => {
-		const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+		const engine = createFormEngine({ elements: schemaFormRegistrations });
 		const config = engine.validateForm({
 			id: 'nested-rows',
 			steps: [

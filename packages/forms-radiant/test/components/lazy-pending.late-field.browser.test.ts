@@ -5,7 +5,7 @@ import { FormRenderer } from '@/components/internals/form-renderer';
 import { SubmitButtonElementRegistration } from '@/elements/actions/submit-button.registration';
 import { ArrayElementRegistration } from '@/elements/inputs/form-array-elements.registration';
 import { COMBOBOX_TAG } from '@/elements/inputs/form-combobox.view';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { flakyCombobox, holdNetwork, network, watchSubmission } from './lazy-failure.support';
 
 /**
@@ -13,7 +13,7 @@ import { flakyCombobox, holdNetwork, network, watchSubmission } from './lazy-fai
  * submit by activating that button (`click`, which Radiant UI turns into the submission itself and cancels the native
  * `submit` event for), with no pointer press or focus move in between.
  */
-const engine = createRadiantFormEngine({
+const engine = createFormEngine({
 	elements: [ArrayElementRegistration, flakyCombobox, SubmitButtonElementRegistration],
 });
 

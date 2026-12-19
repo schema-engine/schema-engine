@@ -5,10 +5,9 @@ import { createRoot } from '@ecopages/jsx/client';
 import { RuiFieldError } from '@ecopages/radiant-ui/field';
 import { RuiInput } from '@ecopages/radiant-ui/input';
 import { RuiLabel } from '@ecopages/radiant-ui/label';
-import { BaseFieldSchema, defineInput } from '@schema-engine/forms';
+import { BaseFieldSchema, defineInput, createFormEngine } from '@schema-engine/forms';
 import { FormRenderer } from '@/components/internals/form-renderer';
 import { FormField } from '@/elements/form-field';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
 import { schemaFormRegistrations } from '@/registrations';
 
 afterEach(() => document.body.replaceChildren());
@@ -39,7 +38,7 @@ const probe = {
 		return { success: true };
 	},
 };
-const engine = createRadiantFormEngine({ elements: [...schemaFormRegistrations, count], actions: [probe] });
+const engine = createFormEngine({ elements: [...schemaFormRegistrations, count], actions: [probe] });
 
 async function mount(elements: Array<Record<string, unknown>>) {
 	seen.length = 0;

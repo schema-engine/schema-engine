@@ -6,7 +6,7 @@ import type { FormFieldElement } from '@/elements/form-field';
 import { FormController } from '@/adapters/radiant/controller';
 import { containerOf } from './mount-field';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 
 afterEach(() => document.body.replaceChildren());
@@ -21,7 +21,7 @@ test('a split-screen side without meta renders its children and no slot element'
 });
 
 test('fields do not request an update when another field changes', async () => {
-	const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+	const engine = createFormEngine({ elements: schemaFormRegistrations });
 	const host = document.createElement('div');
 	document.body.append(host);
 	const elements = ['a', 'b', 'c'].map((name) => ({ $type: 'input', id: name, name, label: name }));

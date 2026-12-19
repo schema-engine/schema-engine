@@ -1,5 +1,5 @@
-import { SubmitActionRegistration, type FormFetch } from '@schema-engine/forms';
-import { createRadiantFormEngine, schemaFormRegistrations } from '@schema-engine/forms-radiant';
+import { SubmitActionRegistration, type FormFetch, createFormEngine } from '@schema-engine/forms';
+import { BareControlsRecipe, schemaFormRegistrations } from '@schema-engine/forms-radiant';
 import { draftActions } from './draft-actions';
 import { saveFieldAction } from './field-actions';
 import { saveProgressAction } from './step-actions';
@@ -14,8 +14,9 @@ import { saveProgressAction } from './step-actions';
  * with `<FormRenderer engine={engine} config={draftForm} />`, or with its own config in place of `draftForm`.
  */
 export function createLiveSaveEngine(fetch: FormFetch) {
-	return createRadiantFormEngine({
+	return createFormEngine({
 		elements: schemaFormRegistrations,
+		recipes: [BareControlsRecipe],
 		actions: [SubmitActionRegistration, ...draftActions(fetch), saveFieldAction, saveProgressAction],
 		fetch,
 	});

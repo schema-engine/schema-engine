@@ -1,9 +1,13 @@
 import { expect, test, vi } from 'vitest';
-import { createDefaultValidationRegistry, createDebounceScope, validateFormValues } from '@schema-engine/forms';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import {
+	createDefaultValidationRegistry,
+	createDebounceScope,
+	validateFormValues,
+	createFormEngine,
+} from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 
-const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+const engine = createFormEngine({ elements: schemaFormRegistrations });
 const code = { $type: 'input-otp', id: 'code', name: 'code', label: 'Code', length: 6 };
 
 async function errorFor(element: Record<string, unknown>, value = '123') {

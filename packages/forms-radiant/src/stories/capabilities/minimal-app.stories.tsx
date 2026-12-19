@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@ecopages/storybook-radiant-vite';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import { FormRenderer } from '@/components/internals/form-renderer.js';
 import { FormRendererElement } from '@/components/internals/form-renderer.script.js';
-import { createRadiantFormEngine } from '@/registries/builder-registry.js';
+import { createFormEngine } from '@schema-engine/forms';
 import { InputElementRegistration } from '@/elements/inputs/form-input.registration.js';
 import { SelectElementRegistration } from '@/elements/inputs/form-select.registration.js';
 import { SubmitButtonElementRegistration } from '@/elements/actions/submit-button.registration.js';
@@ -13,7 +13,7 @@ import { isStaticSsrPreview } from '@/stories/shared/storybook-ssr.js';
  * The smallest Radiant app: the factory and the renderer from the root, and the three registrations the form uses,
  * each from its own module, so nothing else is imported.
  */
-const engine = createRadiantFormEngine({
+const engine = createFormEngine({
 	elements: [InputElementRegistration, SelectElementRegistration, SubmitButtonElementRegistration],
 });
 

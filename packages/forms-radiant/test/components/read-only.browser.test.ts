@@ -11,7 +11,7 @@ import { jsx } from '@ecopages/jsx';
 import { RuiSelect, RuiSelectListbox } from '@ecopages/radiant-ui/select';
 import { FormField } from '@/elements/form-field';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import { containerOf, mountField } from './mount-field';
 
@@ -33,7 +33,7 @@ test.each([
 	expect(containerOf(field).getValue('f') ?? '').toBe('');
 });
 
-const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+const engine = createFormEngine({ elements: schemaFormRegistrations });
 
 const plans = [
 	{ value: 'basic', label: 'Basic' },

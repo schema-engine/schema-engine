@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'vitest';
-import { createRadiantFormEngine } from '@/registries';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import { generateFormConfigSchema, generateJSONSchemaCollection } from '@schema-engine/forms/json-schema';
 
 describe('JSON Schema export with the Radiant elements', () => {
-	const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+	const engine = createFormEngine({ elements: schemaFormRegistrations });
 
 	test('the form config schema generates by default although input-otp pipes a transform', () => {
 		const schema = generateFormConfigSchema(engine);

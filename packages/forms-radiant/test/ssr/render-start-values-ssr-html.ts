@@ -1,7 +1,7 @@
 import { renderToString } from '@ecopages/jsx/server';
 import { withRadiantServerCustomElementRenderBridge } from '@ecopages/radiant/server/radiant-element-ssr';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 
 await import('@/components/form-instance.script');
@@ -34,7 +34,7 @@ export function renderStartValuesSsrHtml(snapshot?: {
 	values: Record<string, unknown>;
 	rowIds: Record<string, string[]>;
 }): string {
-	const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+	const engine = createFormEngine({ elements: schemaFormRegistrations });
 	const config = engine.validateForm(startValuesSsrConfig);
 	return withRadiantServerCustomElementRenderBridge(() =>
 		renderToString(FormRenderer({ config, engine, snapshot }), { mode: 'hydrate' }),
@@ -46,7 +46,7 @@ export const typedStartValues = { terms: false, alerts: false, notes: 'Typed not
 
 /** Textareas whose defaults open with each kind of line break, rendered by the server. */
 export function renderTextareaBreaksHtml(): string {
-	const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+	const engine = createFormEngine({ elements: schemaFormRegistrations });
 	const config = engine.validateForm({
 		id: 'textarea-breaks',
 		steps: [

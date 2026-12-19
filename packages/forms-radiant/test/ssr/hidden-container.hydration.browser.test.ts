@@ -2,7 +2,7 @@ import '@ecopages/radiant/client/install-hydrator';
 import { expect, inject, onTestFinished, test } from 'vitest';
 import { FormController } from '@/adapters/radiant/controller';
 import { FormRendererElement } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import { containerOf } from '../components/mount-field';
 import { addressControls } from '../support/hidden-container-form';
@@ -32,7 +32,7 @@ test('the server prints the fields of hidden containers, hidden', () => {
 test('hydration keeps the server fields hidden until their containers show', async () => {
 	const app = parse();
 	const server = nestedControls.map((name) => controlOf(app, name));
-	app.querySelector<FormRendererElement>('se-form-renderer')!.engine = createRadiantFormEngine({
+	app.querySelector<FormRendererElement>('se-form-renderer')!.engine = createFormEngine({
 		elements: schemaFormRegistrations,
 	});
 	const seenShown = new Set<string>();

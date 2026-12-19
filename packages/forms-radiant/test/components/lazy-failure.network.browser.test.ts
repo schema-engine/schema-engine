@@ -6,7 +6,7 @@ import { FormRenderer } from '@/components/internals/form-renderer';
 import { COMBOBOX_TAG, FormCombobox } from '@/elements/inputs/form-combobox.view';
 import { ComboboxElementContract } from '@schema-engine/forms/default-elements';
 import { lazyRender } from '@/lib/lazy-element';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { config, fieldOf, press } from './lazy-failure.support';
 
 /**
@@ -21,7 +21,7 @@ const lazyCombobox = {
 	render: lazyRender(COMBOBOX_TAG, () => import('@/elements/inputs/form-combobox'), FormCombobox),
 };
 
-const engine = createRadiantFormEngine({ elements: [lazyCombobox] });
+const engine = createFormEngine({ elements: [lazyCombobox] });
 
 test('a chunk whose request the network drops is fetched again by the next press, and the field recovers', async () => {
 	const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);

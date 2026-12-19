@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { createRoot } from '@ecopages/jsx/client';
 import { FormController } from '@/adapters/radiant/controller';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import type { ConformanceMount } from '../../../../test-utils/renderer-conformance';
 import {
@@ -18,7 +18,7 @@ import {
 	readControlHeights,
 } from '../../../../test-utils/control-height-acceptance';
 
-const engine = createRadiantFormEngine({ elements: [...schemaFormRegistrations] });
+const engine = createFormEngine({ elements: [...schemaFormRegistrations] });
 
 /**
  * The control sizes of an app theme, in the three steps Radiant UI reads.

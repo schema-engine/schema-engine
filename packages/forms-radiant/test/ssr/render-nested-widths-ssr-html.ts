@@ -4,7 +4,7 @@ import {
 	withServerRadiantElementSsrRuntime,
 } from '@ecopages/radiant/server/radiant-element-ssr';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import {
 	SSR_CONTAINER_LAYOUT,
@@ -13,7 +13,7 @@ import {
 	type SsrNestedContainerVariant,
 } from '../../../../test-utils/ssr-grid-fixtures';
 
-const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+const engine = createFormEngine({ elements: schemaFormRegistrations });
 
 const children = (prefix: 'Nest' | 'Row') =>
 	ssrNestedFields(prefix).map(({ id, label, grid }) => ({
@@ -67,7 +67,7 @@ export function renderSsrNestedContainerHtml(variant: SsrNestedContainerVariant)
 	html: string;
 	layout: { id: string; css: string };
 } {
-	const containerEngine = createRadiantFormEngine({
+	const containerEngine = createFormEngine({
 		elements: schemaFormRegistrations,
 		layout: SSR_CONTAINER_LAYOUT,
 	});

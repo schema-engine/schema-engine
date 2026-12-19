@@ -6,7 +6,7 @@ import { FormStepElement } from '@/components/form-step';
 import { ConstraintElement } from '@/components/internals/constraint-element';
 import { FormRendererElement } from '@/components/internals/form-renderer.script';
 import { FormFieldElement } from '@/elements/form-field';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { lazySchemaFormRegistrations } from '@/registrations/lazy';
 
 /**
@@ -37,7 +37,7 @@ test('a combobox the server rendered keeps its markup while the chunk is on its 
 	const app = document.createElement('div');
 	app.innerHTML = inject('ssrChoiceHtml');
 	const renderer = app.querySelector<FormRendererElement>('se-form-renderer')!;
-	renderer.engine = createRadiantFormEngine({ elements: lazySchemaFormRegistrations });
+	renderer.engine = createFormEngine({ elements: lazySchemaFormRegistrations });
 	const serverInput = app.querySelector<HTMLInputElement>('se-combobox [data-combobox-input]')!;
 	document.body.append(app);
 	onTestFinished(() => app.remove());

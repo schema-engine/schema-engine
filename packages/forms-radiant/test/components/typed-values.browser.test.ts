@@ -9,13 +9,13 @@ import { userEvent } from 'vitest/browser';
 import { createRoot } from '@ecopages/jsx/client';
 import type { RuiFormElement } from '@ecopages/radiant-ui/form';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import { containerOf, fieldOf } from './mount-field';
 
 afterEach(() => document.body.replaceChildren());
 
-const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+const engine = createFormEngine({ elements: schemaFormRegistrations });
 /** The options of one element, labelled by it, so the option a user clicks is the one of its control alone in a form of many. */
 const stars = (prefix: string) => [
 	{ value: 1, label: `${prefix}: one star` },

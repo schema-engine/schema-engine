@@ -34,7 +34,6 @@ describe('the renderer entry layout', () => {
 		const root = entryExportNames(packageDir, '.');
 		expect(root).toEqual(
 			[
-				'createRadiantFormEngine',
 				'FormRenderer',
 				'FormRendererElement',
 				'FormController',
@@ -53,6 +52,7 @@ describe('the renderer entry layout', () => {
 				'HeroWizardRecipe',
 				'SplitScreenWizardRecipe',
 				'radiantRecipes',
+				'RadiantRecipePayload',
 			].toSorted(),
 		);
 		for (const name of RENDERER_AUTHOR_CONTRACT) expect(root).not.toContain(name);
@@ -71,7 +71,6 @@ describe('the renderer entry layout', () => {
 				'FormFieldElement',
 				'FormMeta',
 				'RadiantRecipeAdapterPayload',
-				'RadiantRecipePayload',
 				'RadiantRecipeSlotFactory',
 				'formInstanceContext',
 				'FormInstanceContextValue',

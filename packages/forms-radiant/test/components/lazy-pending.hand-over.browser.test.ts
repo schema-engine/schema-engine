@@ -6,7 +6,7 @@ import { FormController } from '@/adapters/radiant/controller';
 import { FormRenderer } from '@/components/internals/form-renderer';
 import { FormNumber, NUMBER_TAG } from '@/elements/inputs/form-number.view';
 import { lazyRender } from '@/lib/lazy-element';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 
 /**
  * A pending field over a real `rui-form` and container, which reports every control it can read as valid, and a widget
@@ -38,7 +38,7 @@ const lazyNumber = {
 	render: lazyRender(NUMBER_TAG, importStandIn, FormNumber),
 } satisfies ElementBinding<typeof NumberElementContract>;
 
-const engine = createRadiantFormEngine({ elements: [lazyNumber] });
+const engine = createFormEngine({ elements: [lazyNumber] });
 
 test('the load fact stands while the form reports its controls and after a reset, and gives way to the verdict of the widget', async () => {
 	const root = document.createElement('div');

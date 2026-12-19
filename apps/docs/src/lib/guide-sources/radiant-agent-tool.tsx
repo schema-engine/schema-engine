@@ -1,7 +1,7 @@
 import * as z from 'zod/mini';
-import { defineStatic } from '@schema-engine/forms';
+import { defineStatic, createFormEngine } from '@schema-engine/forms';
 import { registerFormAgentTool } from '@schema-engine/forms/agent-tool';
-import { createRadiantFormEngine, FormController, schemaFormRegistrations } from '@schema-engine/forms-radiant';
+import { FormController, schemaFormRegistrations } from '@schema-engine/forms-radiant';
 
 /**
  * Offers the form it sits in to a browser agent while it is connected.
@@ -45,7 +45,7 @@ const AgentToolRegistration = defineStatic({
 	render: () => <feedback-agent-tool />,
 });
 
-export const engine = createRadiantFormEngine({ elements: [...schemaFormRegistrations, AgentToolRegistration] });
+export const engine = createFormEngine({ elements: [...schemaFormRegistrations, AgentToolRegistration] });
 
 export const feedback = engine.defineForm({
 	id: 'feedback',

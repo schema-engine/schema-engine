@@ -7,7 +7,7 @@ import { RuiRadioGroup } from '@ecopages/radiant-ui/radio-group';
 import { withRadiantServerCustomElementRenderBridge } from '@ecopages/radiant/server/radiant-element-ssr';
 import { FormRenderer } from '@/components/internals/form-renderer';
 import { FormField } from '@/elements/form-field';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 
 await import('@/components/form-instance.script');
@@ -45,7 +45,7 @@ const ownFields = (readOnly: boolean) => [
 
 /** A form whose every control a browser lets a visitor change before the scripts load, editable or each read-only. */
 export function renderEarlyChoicesSsrHtml(readOnly: boolean): string {
-	const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+	const engine = createFormEngine({ elements: schemaFormRegistrations });
 	const config = engine.validateForm({
 		id: 'early-choices-ssr',
 		steps: [

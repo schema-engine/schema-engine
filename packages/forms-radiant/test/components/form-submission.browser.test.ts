@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { createRoot } from '@ecopages/jsx/client';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import { CardRecipe, WizardRecipe } from '@/recipes';
 import { fromProblemDetails } from '@schema-engine/forms/server-errors';
@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 const order: string[] = [];
-const engine = createRadiantFormEngine({
+const engine = createFormEngine({
 	elements: schemaFormRegistrations,
 	recipes: [CardRecipe, WizardRecipe],
 	actions: [

@@ -2,7 +2,7 @@ import '@ecopages/radiant/client/install-hydrator';
 import { expect, inject, onTestFinished, test } from 'vitest';
 import { FormController } from '@/adapters/radiant/controller';
 import { FormRendererElement } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import { germanMessages } from './messages-fixture';
 
@@ -66,7 +66,7 @@ const hydrated = () => new Promise((resolve) => setTimeout(resolve, 300));
 
 test('server markup hydrates with its messages when the app assigns only the engine', async () => {
 	const { app, renderer } = mountServerMarkup();
-	renderer.engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+	renderer.engine = createFormEngine({ elements: schemaFormRegistrations });
 	const form = new FormController(app.querySelector('rui-form')!);
 	await expect.poll(() => form.container).toBeTruthy();
 
@@ -79,7 +79,7 @@ test('server markup hydrates with its messages when the app assigns only the eng
 
 test('messages changed after hydration replace those the server rendered', async () => {
 	const { app, renderer } = mountServerMarkup();
-	renderer.engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+	renderer.engine = createFormEngine({ elements: schemaFormRegistrations });
 	const form = new FormController(app.querySelector('rui-form')!);
 	await expect.poll(() => form.container).toBeTruthy();
 	await expect.poll(() => removeNames(app)).toEqual(['Sales entfernen', 'News entfernen']);
@@ -109,7 +109,7 @@ test('the required text the server printed is never replaced while the markup hy
 	document.body.append(app);
 
 	await hydrated();
-	app.querySelector<FormRendererElement>('se-form-renderer')!.engine = createRadiantFormEngine({
+	app.querySelector<FormRendererElement>('se-form-renderer')!.engine = createFormEngine({
 		elements: schemaFormRegistrations,
 	});
 	await hydrated();
@@ -119,7 +119,7 @@ test('the required text the server printed is never replaced while the markup hy
 
 test('a requiredText the server printed stays through hydration and new messages', async () => {
 	const { app, renderer } = mountServerMarkup(inject('ssrRequiredTextHtml'));
-	renderer.engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+	renderer.engine = createFormEngine({ elements: schemaFormRegistrations });
 	const form = new FormController(app.querySelector('rui-form')!);
 	await expect.poll(() => form.container).toBeTruthy();
 	await hydrated();
@@ -135,7 +135,7 @@ test('a requiredText the server printed stays through hydration and new messages
 test('the number input the server printed is the one the hydrated host keeps', async () => {
 	const { app, renderer } = mountServerMarkup();
 	const printed = [...app.querySelectorAll('se-number input')];
-	renderer.engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+	renderer.engine = createFormEngine({ elements: schemaFormRegistrations });
 	const form = new FormController(app.querySelector('rui-form')!);
 	await expect.poll(() => form.container).toBeTruthy();
 
@@ -148,7 +148,7 @@ test('a number typed into the server markup before it hydrates is the value of t
 	const app = document.createElement('div');
 	app.innerHTML = inject('ssrMessagesHtml');
 	app.querySelector<HTMLInputElement>('se-number input')!.value = '9';
-	app.querySelector<FormRendererElement>('se-form-renderer')!.engine = createRadiantFormEngine({
+	app.querySelector<FormRendererElement>('se-form-renderer')!.engine = createFormEngine({
 		elements: schemaFormRegistrations,
 	});
 	document.body.append(app);

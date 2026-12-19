@@ -4,6 +4,7 @@
  * @remarks
  * A tag is defined once per runtime, so the server render and the browser tests both import this one module.
  */
+import { createFormEngine, type DerivationRegistrationConstraint } from '@schema-engine/forms';
 import { RuiAutocomplete, RuiAutocompleteCollection } from '@ecopages/radiant-ui/autocomplete';
 import { RuiCheckboxGroup } from '@ecopages/radiant-ui/checkbox-group';
 import {
@@ -26,7 +27,7 @@ import {
 	RuiSelectValue,
 } from '@ecopages/radiant-ui/select';
 import { RuiSlider } from '@ecopages/radiant-ui/slider';
-import { createRadiantFormEngine, schemaFormRegistrations } from '@schema-engine/forms-radiant';
+import { schemaFormRegistrations } from '@schema-engine/forms-radiant';
 import { defineControlField, type ControlFieldProps } from '@schema-engine/forms-radiant/primitives';
 import {
 	CheckboxGroupElementContract,
@@ -35,7 +36,6 @@ import {
 	SelectElementContract,
 	SliderElementContract,
 } from '@schema-engine/forms/default-elements';
-import type { DerivationRegistrationConstraint } from '@schema-engine/forms';
 import type { JsxRenderable } from '@ecopages/jsx';
 
 /** The props each tag's render received last, by the field's name. */
@@ -185,7 +185,7 @@ export const acmeRegistrations = [
 
 /** An engine whose five choice and range elements are the design system's own: the last registration of a `$type` wins. */
 export const createAcmeEngine = (derivations: readonly DerivationRegistrationConstraint[] = []) =>
-	createRadiantFormEngine({ elements: [...schemaFormRegistrations, ...acmeRegistrations], derivations });
+	createFormEngine({ elements: [...schemaFormRegistrations, ...acmeRegistrations], derivations });
 
 const numbers = [
 	{ value: 1, label: 'One' },

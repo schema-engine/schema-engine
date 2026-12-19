@@ -7,7 +7,7 @@ import { SubmitButtonElementRegistration } from '@/elements/actions/submit-butto
 import { FormSubmissionAlert, SUBMISSION_ALERT_TAG } from '@/elements/content/form-submission-alert.view';
 import { InputElementRegistration } from '@/elements/inputs/form-input.registration';
 import { lazyRender } from '@/lib/lazy-element';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { hosts, watchSubmission } from './lazy-failure.support';
 
 /**
@@ -49,7 +49,7 @@ const elements = [
 	},
 ];
 
-const lazyEngine = createRadiantFormEngine({ elements });
+const lazyEngine = createFormEngine({ elements });
 function mount(engine: typeof lazyEngine, defaults: Record<string, unknown>) {
 	expect(hosts.every((host) => customElements.getName(host) !== null)).toBe(true);
 	const root = document.createElement('div');

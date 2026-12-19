@@ -9,7 +9,7 @@ import { FormRendererElement } from '@/components/internals/form-renderer.script
 import { FormFieldElement } from '@/elements/form-field';
 import { FormCombobox, COMBOBOX_TAG } from '@/elements/inputs/form-combobox.view';
 import { lazyRender, loadLazyElements } from '@/lib/lazy-element';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { InputElementRegistration } from '@/elements/inputs/form-input.registration';
 import { SelectElementRegistration } from '@/elements/inputs/form-select.registration';
 import { SubmitButtonElementRegistration } from '@/elements/actions/submit-button.registration';
@@ -61,13 +61,13 @@ const elements = [
 /** The app's words for the issue, as `formatIssue` is where an app words any issue: the package has none of its own. */
 const formatIssue = (issue: { type: string }) => (issue.type === 'loadFailed' ? 'The field could not load' : '');
 
-export const engine = createRadiantFormEngine({
+export const engine = createFormEngine({
 	elements,
 	formatIssue,
 });
 
 /** The same engine of an app that words no issue: the field is failed and says nothing. */
-export const silentEngine = createRadiantFormEngine({ elements });
+export const silentEngine = createFormEngine({ elements });
 
 export const hosts = [FormRendererElement, FormInstanceElement, FormStepElement, ConstraintElement, FormFieldElement];
 

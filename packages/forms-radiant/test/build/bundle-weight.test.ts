@@ -10,9 +10,10 @@ const entry = (file: string): string => JSON.stringify(path.join(dist, file));
 function app(registrations: string, elements: string, from = 'registrations/elements.js'): BundleFixture {
 	return {
 		label: registrations,
-		contents: `import { createRadiantFormEngine, FormRenderer } from ${entry('index.js')};
+		contents: `import { createFormEngine } from '@schema-engine/forms';
+import { FormRenderer } from ${entry('index.js')};
 import { ${registrations} } from ${entry(from)};
-console.log(createRadiantFormEngine({ elements: ${elements} }), FormRenderer);`,
+console.log(createFormEngine({ elements: ${elements} }), FormRenderer);`,
 		resolveDir: dist,
 		splitting: true,
 	};
@@ -91,10 +92,10 @@ describe('what a Radiant app bundles from dist', () => {
 		expect(lazy.totalMinified).toBeLessThan(eager.minified + 20_000);
 	});
 
-	test('an app that imports createRadiantFormEngine and not FormRenderer holds the hosts a server-rendered form needs', async () => {
+	test('an app that imports schemaFormRegistrations and not FormRenderer holds the hosts a server-rendered form needs', async () => {
 		const report = await measureBundle({
 			label: 'engine only',
-			contents: `import { createRadiantFormEngine } from ${entry('index.js')}; console.log(createRadiantFormEngine);`,
+			contents: `import { schemaFormRegistrations } from ${entry('index.js')}; console.log(schemaFormRegistrations);`,
 			resolveDir: dist,
 			splitting: true,
 		});
