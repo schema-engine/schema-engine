@@ -3,6 +3,7 @@ import { createFormRuntime, createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import { FormController } from '@/adapters/radiant/controller';
 import { createTestForm, provideTestRuntime } from './test-form';
+import { BareControlsRecipe } from '@/recipes';
 
 describe('FormController over the form instance container', () => {
 	test('hands over the runtime of the form now, and each runtime the instance replaces it with', () => {
@@ -137,7 +138,7 @@ describe('FormController over the form instance container', () => {
 			{ id: 'b', title: 'B', elements: [] },
 		];
 		const createWizardRuntime = () => {
-			const engine = createFormEngine({ elements: schemaFormRegistrations });
+			const engine = createFormEngine({ elements: schemaFormRegistrations, recipes: [BareControlsRecipe] });
 			const config = engine.validateForm({ id: 'wizard', steps: wizardFields });
 			return createFormRuntime({ engine, config, host: { focus: () => {} } });
 		};

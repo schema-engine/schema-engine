@@ -14,6 +14,7 @@ import { FormController } from '@/adapters/radiant/controller';
 import { FieldGroup } from '@/elements/field-group';
 import { FormRenderer } from '@/components/internals/form-renderer';
 import { schemaFormRegistrations } from '@/registrations';
+import { BareControlsRecipe } from '@/recipes';
 
 afterEach(() => document.body.replaceChildren());
 
@@ -85,6 +86,7 @@ const suggested = defineInput({
 
 const engine = createFormEngine({
 	elements: [...schemaFormRegistrations, suggested],
+	recipes: [BareControlsRecipe],
 	derivations: [yearsLeft, nickname, slowYears],
 });
 

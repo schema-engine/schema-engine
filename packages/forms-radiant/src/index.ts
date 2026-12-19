@@ -9,10 +9,11 @@ import './styles/hosts.css';
  * Registers the form hosts (`se-form-renderer`, `se-form-instance`, `se-form-step`, `se-constraint`, `se-field`, `se-bound`) when the package root loads.
  *
  * @remarks
- * Only `FormRenderer` reaches these modules. A page rendered on the server binds its engine on the client with
- * `createFormEngine` and never names `FormRenderer` there, so without these imports a bundler that drops
- * unused re-exports would leave the server-rendered hosts undefined. `package.json` lists these modules in
- * `sideEffects`.
+ * Only `FormRenderer` reaches these modules. A page rendered on the server binds its engine on the client and never
+ * names `FormRenderer` there, so without these imports a bundler that drops unused re-exports would leave the
+ * server-rendered hosts undefined. The module that builds that engine must import this root at runtime (the
+ * engine comes from `@schema-engine/forms`, and `/registrations` and `/registrations/lazy` load no host).
+ * `package.json` lists these modules in `sideEffects`.
  */
 import './components/internals/form-renderer.script.js';
 import './components/form-instance.script.js';

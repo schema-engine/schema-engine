@@ -4,12 +4,13 @@ import { createRoot } from '@ecopages/jsx/client';
 import { FormController } from '@/adapters/radiant/controller';
 import type { FormInstanceElement } from '@/components/form-instance.script';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
+import { WizardRecipe } from '@/recipes';
 import { schemaFormRegistrations } from '@/registrations';
 
 afterEach(() => document.body.replaceChildren());
 
-const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+const engine = createFormEngine({ elements: schemaFormRegistrations, recipes: [WizardRecipe] });
 
 const config = engine.validateForm({
 	id: 'wizard-focus',

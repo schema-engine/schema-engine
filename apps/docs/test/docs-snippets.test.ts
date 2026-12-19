@@ -144,8 +144,8 @@ const ALLOWED_FENCES: AllowedFence[] = [
 const APP: Record<string, string> = {
 	'registrations.ts': "export { schemaFormRegistrations as elements } from '@schema-engine/forms-radiant';",
 	'engine.ts': `import { createFormEngine } from '@schema-engine/forms';
-import { radiantRecipes, schemaFormRegistrations } from '@schema-engine/forms-radiant';
-export const engine = createFormEngine({ elements: schemaFormRegistrations, recipes: radiantRecipes });`,
+import { schemaFormRegistrations } from '@schema-engine/forms-radiant';
+export const engine = createFormEngine({ elements: schemaFormRegistrations });`,
 	'postal-code.ts': `import * as z from 'zod/mini';
 export const postalCode = {
 	$type: 'postalCode',

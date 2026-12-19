@@ -102,6 +102,7 @@ export function ContactForm({ onSubmit }: { onSubmit: (values: FormValues) => vo
 `schemaFormRegistrations` loads all 17 elements. An app that uses a few imports them by name from `@schema-engine/forms-radiant/registrations`, and only those widgets reach its bundle:
 
 ```tsx
+import '@schema-engine/forms-radiant';
 import { createFormEngine } from '@schema-engine/forms';
 import { InputElementRegistration, SelectElementRegistration } from '@schema-engine/forms-radiant/registrations';
 
@@ -110,13 +111,14 @@ export const engine = createFormEngine({
 });
 ```
 
-A form config that names a `$type` the engine does not register fails validation, so list every element the configs use. This engine leaves out the masked and drop-zone inputs. For a phone input, [copy it in](/docs/forms-radiant/phone-input) and add its registration to the list.
+The first line registers the form hosts: `/registrations` and `/registrations/lazy` do not, so a module that imports only them and no `FormRenderer` needs the root import for its effect, or a server-rendered form never upgrades. A form config that names a `$type` the engine does not register fails validation, so list every element the configs use. This engine leaves out the masked and drop-zone inputs. For a phone input, [copy it in](/docs/forms-radiant/phone-input) and add its registration to the list.
 
 ## Load widgets on demand
 
 The way to ship less is to register only the elements your forms use, as above: a named registration is code the app bundles once, with no second request, and a form that never uses the combobox never has it. Use that whenever you know the set of elements. `@schema-engine/forms-radiant/registrations/lazy` is for an app that registers everything, such as one of several pages or one that builds forms from configs it does not know in advance. It exports `lazySchemaFormRegistrations`, the 17 registrations of `schemaFormRegistrations` in the same order, with the nine that have a host element of their own (the number input, combobox, slider, checkbox group, radio group, drop zone, masked input, one-time code and submission alert) loading on first use. A lazy registration has the `$type`, schema and metadata of the eager one, so a form config validates the same. The nine widgets load with one dynamic `import()` the first time a form renders any of them, as one chunk your bundler puts in a file of its own:
 
 ```tsx
+import '@schema-engine/forms-radiant';
 import { createFormEngine } from '@schema-engine/forms';
 import { lazySchemaFormRegistrations } from '@schema-engine/forms-radiant/registrations/lazy';
 

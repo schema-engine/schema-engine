@@ -5,6 +5,7 @@ import { FormRendererElement } from '@/components/internals/form-renderer';
 import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import { containerOf } from '../components/mount-field';
+import { BareControlsRecipe } from '@/recipes';
 
 const disabled = (root: ParentNode) =>
 	[
@@ -18,6 +19,7 @@ test('what a server-rendered skipped step printed disabled is released when the 
 	app.innerHTML = inject('ssrSkippedStepHtml').replaceAll('<\\/script>', '</script>');
 	app.querySelector<FormRendererElement>('se-form-renderer')!.engine = createFormEngine({
 		elements: schemaFormRegistrations,
+		recipes: [BareControlsRecipe],
 	});
 	onTestFinished(() => app.remove());
 	document.body.append(app);

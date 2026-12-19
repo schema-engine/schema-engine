@@ -8,6 +8,7 @@ import { FormElements } from '@/components/internals/form-elements';
 import { RecipeRenderer } from '@/components/internals/recipe-renderer';
 import { schemaFormRegistrations } from '@/registrations';
 import { anyValue } from '../lib/any-value';
+import { BareControlsRecipe } from '@/recipes';
 
 const schema = z.object({
 	$type: z.literal('probe'),
@@ -215,7 +216,7 @@ describe('SSR constraint snapshot', () => {
 
 describe('SSR participation', () => {
 	test('a field whose show condition reads a skipped step is hidden in the server markup, as the client container will say', () => {
-		const engine = createFormEngine({ elements: schemaFormRegistrations });
+		const engine = createFormEngine({ elements: schemaFormRegistrations, recipes: [BareControlsRecipe] });
 		const input = (name: string, extra: Record<string, unknown> = {}) => ({
 			$type: 'input',
 			id: name,

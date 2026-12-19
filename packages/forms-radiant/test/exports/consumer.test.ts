@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, test } from 'vitest';
+import { codeFences } from '../../../../scripts/code-fences';
 import { entryExportNames } from '../../../../test-utils/entry-exports';
 import {
 	bundlePublishedEntry,
@@ -19,6 +20,21 @@ import {
  */
 const packageDir = path.resolve(import.meta.dirname, '../..');
 const SERVER_BOOT = '@ecopages/radiant/server/install-ssr-runtime';
+
+const docsPages = path.resolve(packageDir, '../../apps/docs/src/content/docs/forms-radiant');
+
+/** The code of the one fence of a docs page that has the title (when given) and holds the text, as a reader copies it. */
+function docsFence(page: string, title: string | undefined, holds: string): string {
+	const fences = codeFences(readFileSync(path.join(docsPages, page), 'utf8')).filter(
+		(fence) => (title === undefined || fence.meta.includes(`title="${title}"`)) && fence.code.includes(holds),
+	);
+	if (fences.length !== 1)
+		throw new Error(`${page} has ${fences.length} fences titled ${title} that hold ${holds}, expected one.`);
+	return fences[0]?.code ?? '';
+}
+
+/** A snippet with the imports of its sibling snippets dropped, for a test that joins the snippets into one module. */
+const withoutLocalImports = (code: string): string => code.replace(/^import .* from '\.\/[^']+';\n/gm, '');
 
 const manifest = JSON.parse(readFileSync(path.join(packageDir, 'package.json'), 'utf8')) as {
 	dependencies: Record<string, string>;
@@ -211,7 +227,20 @@ describe('a bundle of the published package', () => {
 		for (const tag of [...FORM_HOST_TAGS, 'se-select']) {
 			expect(bundle.code, tag).toContain(tag);
 		}
-		for (const tag of ['se-masked-input', 'se-drop-zone']) {
+		for (const tag of ['se-masked-input', 'se-drop-zone', ...BUILT_IN_RECIPE_TAGS]) {
+			expect(bundle.code, tag).not.toContain(tag);
+		}
+	});
+
+	test('passing one recipe loads its blocks and not the blocks of the others', async () => {
+		const bundle = await bundlePublishedEntry(
+			packageDir,
+			`import { createFormEngine } from '@schema-engine/forms'; import { WizardRecipe } from '@schema-engine/forms-radiant'; console.log(createFormEngine({ recipes: [WizardRecipe] }));`,
+		);
+		for (const tag of ['se-step-header', 'se-step-indicators', 'se-wizard-actions']) {
+			expect(bundle.code, tag).toContain(tag);
+		}
+		for (const tag of ['se-minimal-progress', 'se-form-actions']) {
 			expect(bundle.code, tag).not.toContain(tag);
 		}
 	});
@@ -238,6 +267,33 @@ describe('a bundle of the published package', () => {
 
 	test('importing the root for its effect alone still registers the form hosts', async () => {
 		const bundle = await bundlePublishedEntry(packageDir, `import '@schema-engine/forms-radiant';`);
+		for (const tag of FORM_HOST_TAGS) {
+			expect(bundle.code, tag).toContain(tag);
+		}
+	});
+
+	test('the documented server-rendered page binds an engine of the lazy registrations and loads the form hosts', async () => {
+		const engineModule = docsFence('server-rendering.mdx', 'form-engine.ts', 'registrations/lazy');
+		const bind = docsFence('server-rendering.mdx', 'bind-engine.ts', 'formEngine');
+		const bundle = await bundlePublishedEntry(packageDir, `${engineModule}\n${withoutLocalImports(bind)}`);
+
+		for (const tag of FORM_HOST_TAGS) {
+			expect(bundle.code, tag).toContain(tag);
+		}
+	});
+
+	test('the documented engine of a few named registrations loads the form hosts once the page binds it', async () => {
+		const engineModule = docsFence(
+			'getting-started.mdx',
+			undefined,
+			'InputElementRegistration, SelectElementRegistration }',
+		);
+		const bind = docsFence('server-rendering.mdx', 'bind-engine.ts', 'formEngine');
+		const bundle = await bundlePublishedEntry(
+			packageDir,
+			`${engineModule.replace('export const engine', 'export const formEngine')}\n${withoutLocalImports(bind)}`,
+		);
+
 		for (const tag of FORM_HOST_TAGS) {
 			expect(bundle.code, tag).toContain(tag);
 		}

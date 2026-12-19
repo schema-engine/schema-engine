@@ -71,6 +71,8 @@ export interface EntryFixture extends BundleFixture {
 		 * @remarks A module a barrel re-exports is read and then dropped when nothing uses it, so only this tells a module that tree shaking removed from one the bundle holds.
 		 */
 		readonly shakenOut?: readonly string[];
+		/** Each must add bytes to the output: the positive control of {@link shakenOut}, which passes just as well on a wrong path. */
+		readonly contributes?: readonly string[];
 	};
 }
 
@@ -80,6 +82,7 @@ export function moduleProblems(
 	report: Pick<BundleReport, 'reached' | 'lazyEntries' | 'modules'>,
 ): string[] {
 	const { label, modules } = fixture;
+	const held = Object.keys(report.modules).map((module) => path.resolve(process.cwd(), module));
 	return [
 		...(modules?.onDemand ?? [])
 			.filter((suffix) => !report.lazyEntries.includes(suffix))
@@ -91,8 +94,11 @@ export function moduleProblems(
 			.filter((suffix) => report.reached.includes(suffix))
 			.map((suffix) => `${label}: '${suffix}' is reached, so a production build still holds it`),
 		...(modules?.shakenOut ?? [])
-			.filter((suffix) => suffix in report.modules)
+			.filter((suffix) => held.includes(suffix))
 			.map((suffix) => `${label}: '${suffix}' adds bytes to the bundle, so it was not shaken out`),
+		...(modules?.contributes ?? [])
+			.filter((suffix) => !held.includes(suffix))
+			.map((suffix) => `${label}: '${suffix}' adds no bytes to the bundle`),
 	];
 }
 
@@ -464,6 +470,11 @@ console.log(${uses});`,
 			{
 				recipes: 'WizardRecipe',
 				modules: {
+					contributes: recipeModules(
+						'recipes/wizard',
+						'components/blocks/step-header',
+						'components/shells/shells',
+					),
 					shakenOut: recipeModules(
 						'components/blocks/minimal-progress',
 						'components/blocks/form-actions',
