@@ -55,8 +55,9 @@ export { FormValidationError } from './validate-form/validation-error.js';
  *
  * @remarks
  * On an engine with no derivation registered, a `defaultValue` reference (`{ $from }`) is refused here as it is in a
- * form: `forms/unknown-derivation`. Where derivations are registered it is not checked, since the form the element
- * will join is not known here and a reference can only be checked against that form's own `derivations`.
+ * form: `forms/unknown-derivation`. Where derivations are registered, a reference can only be checked against the
+ * derivations of the form the element joins, which this does not know: `scope.derivations` lists their ids, and a
+ * reference to another id is refused as `forms/unknown-derivation`. Without it a reference passes.
  *
  * @throws {FormValidationError} Issue paths are relative to the element, for example `['grid', 'width']`
  * or `['elements', 0, 'rules', 1, '$type']`.
@@ -64,6 +65,7 @@ export { FormValidationError } from './validate-form/validation-error.js';
 export function validateElementConfig(
 	config: unknown,
 	options: Pick<ValidateFormOptions, 'elements' | 'checkRule' | 'axes' | 'derivations'>,
+	scope: { readonly derivations?: readonly string[] } = {},
 ): NormalizedElementConfig {
 	const parsed = parseElementNode(
 		config,
@@ -73,16 +75,20 @@ export function validateElementConfig(
 		{ axes: options.axes ?? getDefaultLayoutTheme().axes, inherited: {} },
 		options.derivations,
 	);
-	const unregistered =
-		parsed.retained && !supportOf(options.derivations)
-			? unregisteredBoundDefaults(
-					indexSourceFields([{ id: '', elements: [parsed.retained] }], options.elements),
-					options,
-				)
-			: [];
-	const issues = [...parsed.issues, ...(parsed.retained ? elementIdIssues([parsed.retained]) : []), ...unregistered];
+	const support = supportOf(options.derivations);
+	const source = parsed.retained
+		? indexSourceFields([{ id: '', elements: [parsed.retained] }], options.elements)
+		: undefined;
+	const references = !source
+		? []
+		: support
+			? scope.derivations
+				? support.unknownReferences(source, new Set(scope.derivations), options.elements)
+				: []
+			: unregisteredBoundDefaults(source, options);
+	const issues = [...parsed.issues, ...(parsed.retained ? elementIdIssues([parsed.retained]) : []), ...references];
 	if (!parsed.item || issues.length > 0) throw new FormValidationError(issues, config);
-	return brandElementTree(parsed.item, options.elements, supportOf(options.derivations));
+	return brandElementTree(parsed.item, options.elements, support);
 }
 
 /**

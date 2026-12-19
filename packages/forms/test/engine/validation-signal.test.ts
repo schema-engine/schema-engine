@@ -6,6 +6,7 @@ import { createRuntimeContainer } from '@/state-container/create-form-state-cont
 import { ValidationSuperseded } from '@/schemas/validation/errors';
 import { createValidationContext } from '@/schemas/validation/utils';
 import { createDefaultValidationRegistry } from '@/schemas/validation/validation-registry';
+import * as z from 'zod/mini';
 import { createDebounceScope } from '@/lib/debounce';
 import { asyncRuleEngine, asyncRuleForm } from '../lib/async-rule-form';
 
@@ -257,5 +258,79 @@ describe('a debounced request that checks share', () => {
 		expect(
 			results.every((result) => result.status === 'rejected' && result.reason instanceof ValidationSuperseded),
 		).toBe(true);
+	});
+});
+
+describe('a form with only synchronous rules', () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	const syncForm = {
+		id: 'sync',
+		steps: [
+			{
+				id: 'one',
+				title: 'One',
+				elements: [
+					{
+						$type: 'input',
+						name: 'handle',
+						rules: [{ $type: 'required' }, { $type: 'minLength', value: 3 }],
+					},
+				],
+			},
+		],
+	};
+
+	test('never joins signals: it validates, submits and resets with AbortSignal.any unavailable', async () => {
+		const any = vi.spyOn(AbortSignal, 'any').mockImplementation(() => {
+			throw new Error('AbortSignal.any is not available');
+		});
+		const engine = asyncRuleEngine();
+		const onSubmit = vi.fn();
+		const runtime = createFormRuntime({
+			engine,
+			config: engine.validateForm(syncForm),
+			host: { focus: () => {} },
+			onSubmit,
+		});
+		const stop = runtime.mount();
+
+		runtime.container.setValue('handle', 'ab');
+		await expect(runtime.container.validate(['handle'])).resolves.toMatchObject({ outcome: 'invalid' });
+		await expect(runtime.container.checkValidity(['handle'])).resolves.toBe(false);
+		runtime.container.setValue('handle', 'ada');
+		await expect(runtime.container.validate(['handle'])).resolves.toMatchObject({ outcome: 'passed' });
+		await expect(runtime.submit()).resolves.toBe('submitted');
+		runtime.container.reset();
+		stop();
+
+		expect(onSubmit).toHaveBeenCalledOnce();
+		expect(any).not.toHaveBeenCalled();
+	});
+
+	test('a rule that reads the signal makes it, once for the field', async () => {
+		const any = vi.spyOn(AbortSignal, 'any');
+		let reads = 0;
+		const registry = createDefaultValidationRegistry([
+			{
+				$type: 'reads-signal',
+				schema: z.looseObject({ $type: z.literal('reads-signal') }),
+				metadata: { name: 'Reads signal' },
+				category: 'generic',
+				handler: (_rule, context) => {
+					if (context.signal) reads += 1;
+					return z.unknown();
+				},
+			},
+		]);
+		const scope = createValidationContext({ signal: () => AbortSignal.any([new AbortController().signal]) });
+
+		registry.createSchema({ $type: 'reads-signal' }, scope);
+		registry.createSchema({ $type: 'reads-signal' }, scope);
+
+		expect(reads).toBe(2);
+		expect(any).toHaveBeenCalledOnce();
 	});
 });

@@ -955,14 +955,16 @@ export function createRuntimeContainer(
 			participation: start.participation,
 		});
 		const planned = [...new Set(plan.fields.map(({ fieldPath }) => fieldPath))];
-		const checkSignal = mode.signal ? AbortSignal.any([root, mode.signal]) : root;
-		const signals = new Map<string, AbortSignal>();
+		/** Joins `root` and `mode.signal` on first use: a check no rule gives a signal to never joins any. */
+		let joined: AbortSignal | undefined;
+		const checkSignal = (): AbortSignal => (joined ??= mode.signal ? AbortSignal.any([root, mode.signal]) : root);
+		const owned = new Map<string, AbortController>();
 		if (mode.record) {
 			for (const path of planned) {
 				fieldChecks.get(path)?.abort();
 				const own = new AbortController();
 				fieldChecks.set(path, own);
-				signals.set(path, AbortSignal.any([checkSignal, own.signal]));
+				owned.set(path, own);
 			}
 		}
 		const run = mode.record
@@ -997,7 +999,10 @@ export function createRuntimeContainer(
 					registry,
 					debounceScope: mode.record ? debounceScope : createDebounceScope(),
 					bound: judged,
-					signalFor: (path) => signals.get(path) ?? checkSignal,
+					signalFor: (path) => {
+						const own = owned.get(path);
+						return own ? () => AbortSignal.any([checkSignal(), own.signal]) : checkSignal;
+					},
 				}),
 				mode.signal,
 			);
@@ -1005,7 +1010,7 @@ export function createRuntimeContainer(
 			finish();
 			throw error;
 		}
-		if (!outcome || mode.signal?.aborted || checkSignal.reason === UNMOUNTED) {
+		if (!outcome || mode.signal?.aborted || root.reason === UNMOUNTED) {
 			finish();
 			return 'overtaken';
 		}

@@ -468,6 +468,13 @@ export interface ValidationContext {
 	readonly fetch: FormFetch;
 }
 
+/**
+ * The signal of a check as a caller gives it: the signal, or a function that makes it when something first reads it.
+ *
+ * @remarks A function keeps a check that never reads its signal, as one with only synchronous rules does not, from paying for joining signals.
+ */
+export type CheckSignal = AbortSignal | (() => AbortSignal | undefined);
+
 /** What a caller of `createSchema` gives: a {@link ValidationContext} without `fetch`, which the registry supplies. */
 export type ValidationScope = Omit<ValidationContext, 'fetch'>;
 

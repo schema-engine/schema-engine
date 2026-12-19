@@ -214,12 +214,13 @@ engine.validateForm(json, { strict: true });
 engine.safeValidateForm(json);
 engine.submissionSchema(config);
 engine.validateElement(field);
+engine.validateElement(field, { derivations: ['years-left'] });
 engine.extend({ actions: [extraAction] });
 engine.getFormConfigStandardSchema();
 engine.describeViewCatalog();
 ```
 
-`engine.derivations` is the read-only registry of the registered derivations, like the others. `describeViewCatalog()` and `getAuthoringInstructions()` list them, with the names of their inputs and the rule on `$from`, once the engine has one.
+`validateElement` cannot know which form a field will join, so a bound prop or a bound `defaultValue` (`{ $from }`) passes on an engine with derivations registered, and is refused as `forms/unknown-derivation` on one with none. Pass the ids of the derivations the field will be used with as `derivations`, and a reference to any other id is refused at its `$from`, relative to the field. `engine.derivations` is the read-only registry of the registered derivations, like the others. `describeViewCatalog()` and `getAuthoringInstructions()` list them, with the names of their inputs and the rule on `$from`, once the engine has one.
 
 `validateForm` throws a `FormValidationError` when the form is invalid.
 

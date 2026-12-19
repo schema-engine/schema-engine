@@ -32,7 +32,7 @@ interface Budget {
 }
 
 const BUDGETS: ReadonlyMap<string, Budget> = new Map([
-	['@schema-engine/forms { createFormEngine } (no derivations)', { minified: 214_600, gzip: 70_200, brotli: 61_000 }],
+	['@schema-engine/forms { createFormEngine } (no derivations)', { minified: 217_100, gzip: 71_100, brotli: 61_700 }],
 	['@schema-engine/forms { createFormRuntime } (no derivations)', { minified: 96_400, gzip: 33_700, brotli: 30_600 }],
 	['@schema-engine/forms/state-container (all)', { minified: 60_600, gzip: 21_500, brotli: 19_700 }],
 	['@schema-engine/forms/browser (all)', { minified: 29_400, gzip: 9_600, brotli: 8_700 }],
@@ -42,17 +42,17 @@ const BUDGETS: ReadonlyMap<string, Budget> = new Map([
 	],
 	[
 		'react app: input, select, submit (engine and renderer, no widget code)',
-		{ minified: 319_800, gzip: 107_500, brotli: 92_900 },
+		{ minified: 323_300, gzip: 108_700, brotli: 93_900 },
 	],
-	['react app: FormDebugger behind a production check', { minified: 320_000, gzip: 107_600, brotli: 92_900 }],
+	['react app: FormDebugger behind a production check', { minified: 323_500, gzip: 108_800, brotli: 94_000 }],
 	[
 		'react app: FormDebugger loaded with import()',
 		{
-			minified: 324_000,
-			gzip: 110_900,
+			minified: 327_400,
+			gzip: 112_000,
 			brotli: 97_200,
 			totalMinified: 330_700,
-			totalGzip: 112_900,
+			totalGzip: 114_100,
 			totalBrotli: 99_000,
 		},
 	],

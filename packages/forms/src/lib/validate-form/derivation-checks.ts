@@ -371,6 +371,30 @@ function rowElements(elements: readonly object[], inRow = false, found = new Set
 	return found;
 }
 
+/** The refusal of a bound prop that reads the result of a derivation the form does not have: `forms/unknown-derivation` at its `$from`. */
+function unknownReference(path: Path, reference: DerivedReference): FormValidationIssue {
+	return codedIssue(
+		[...path, '$from'],
+		`A bound prop reads the result of '${reference.$from}', which is no derivation of the form.`,
+		'forms/unknown-derivation',
+		{ id: reference.$from },
+	);
+}
+
+/**
+ * The refusals of the bound props of a standalone element that read a derivation outside `ids`, the derivations it will be
+ * used with, at paths relative to the element.
+ */
+export function unknownReferenceIssues(
+	source: SourceFields,
+	ids: ReadonlySet<string>,
+	registry: DerivationCheckOptions['elements'],
+): FormValidationIssue[] {
+	return boundReferences(source, registry).flatMap(({ path, reference }) =>
+		ids.has(reference.$from) ? [] : [unknownReference(path, reference)],
+	);
+}
+
 /**
  * The issues of the bound props of a form: an element that binds a key and has no `id` (a `name` does not stand in for it, and an empty `id` is none) is
  * `forms/bound-without-key`, a reference that names no derivation of the form is `forms/unknown-derivation` at
@@ -399,14 +423,7 @@ function boundIssues(form: DerivationForm, options: DerivationCheckOptions): For
 		}
 		const target = byId.get(reference.$from);
 		if (!form.ids.has(reference.$from)) {
-			issues.push(
-				codedIssue(
-					[...path, '$from'],
-					`A bound prop reads the result of '${reference.$from}', which is no derivation of the form.`,
-					'forms/unknown-derivation',
-					{ id: reference.$from },
-				),
-			);
+			issues.push(unknownReference(path, reference));
 		} else if (
 			target &&
 			reference.path !== undefined &&
