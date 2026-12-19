@@ -286,6 +286,40 @@ describe('a list that changes while a check runs', () => {
 		expect(container.getSnapshot().errors.first?.all.map(({ type }) => type)).toEqual(['valueMismatch']);
 	});
 
+	test('settles a submission though the declaration of a checked field throws on the list that replaced its own', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const engine = createFormEngine({ elements: choiceElements });
+		const text = (name: string) => ({ $type: 'input', id: name, name, label: name });
+		const config = engine.validateForm({
+			id: 'throws-while-running',
+			steps: [{ id: 'one', title: 'One', elements: [text('first'), text('second')] }],
+		});
+		const answered = Promise.withResolvers<z.ZodMiniType>();
+		let replaced = false;
+		let second: z.ZodMiniType | undefined;
+		const first = z.literal('a');
+		const container = createFormStateContainer({
+			config,
+			registry: engine.validations,
+			defaults: { first: 'a', second: 'b' },
+			bound: (_, path) => {
+				if (path === 'second') return second ?? answered.promise;
+				if (replaced) throw new Error('secret-detail');
+				return first;
+			},
+		});
+		const submitting = expect(container.submit()).rejects.toBeInstanceOf(FormValidationFailure);
+		await flush();
+		replaced = true;
+		second = z.string();
+		answered.resolve(second);
+		await submitting;
+		expect(Object.keys(container.getSnapshot().validating)).toEqual([]);
+		replaced = false;
+		await expect(container.validate()).resolves.toEqual({ outcome: 'passed' });
+		expect(logged.mock.calls.flat().join(' ')).not.toContain('secret-detail');
+	});
+
 	test('passes a submission of values whose list arrives for a field the user has been in', async () => {
 		const { runtime, container, calls, visit } = start({ defaults: { animal: 'dog', breed: 'lab' } });
 		visit('breed');

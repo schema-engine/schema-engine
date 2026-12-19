@@ -887,12 +887,23 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 						(isStructural(readAt(start.values, above)) && !isStructural(readAt(state.values, current)))
 					);
 				});
+		/**
+		 * Whether the check's list for the field is not the one it has now.
+		 *
+		 * @remarks
+		 * A `bound` that throws for the list the field has now counts as moved: it runs where nothing clears the marks of
+		 * the check, and the check that follows runs it inside its plan, which fails that one as a rule that cannot run.
+		 */
 		const listMoved = (path: string, current: string): boolean => {
 			const before = used.get(path);
 			if (!before) return false;
-			const schema = bound!(before.element, current);
-			if (schema instanceof Promise) schema.catch(() => undefined);
-			return schema !== before.schema;
+			try {
+				const schema = bound!(before.element, current);
+				if (schema instanceof Promise) schema.catch(() => undefined);
+				return schema !== before.schema;
+			} catch {
+				return true;
+			}
 		};
 		const outrun = (path: string, current: string): boolean =>
 			listMoved(path, current) ||
