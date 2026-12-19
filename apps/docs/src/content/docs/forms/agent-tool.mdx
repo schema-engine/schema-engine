@@ -195,7 +195,7 @@ A refused submission returns its issues as text, one line per field, worded by t
 
 A [wizard](/docs/forms/wizard) is filled across the steps the answers make active. With `autoSubmit`, the tool submits again after each step it moves past and the runtime validates the steps in order. Without it, the tool fills what it can and the user moves through the steps. The values of a skipped step are not submitted. If a step refuses, the form stays on it and the agent gets that step's issues.
 
-If the agent cancels the call (its signal aborts) before the tool writes, the form is untouched. If it aborts while the form is being submitted, the values and the step the user had are put back, the read-only ones of the list rows included, unless the form was already submitted. Errors that the check recorded stay.
+If the agent cancels the call (its signal aborts) before the tool writes, the form is untouched. If it aborts while the form is being checked, nothing is submitted, a wait for a derived default ends at once, and the values and the step the user had are put back, the read-only ones of the list rows included. Once the actions and `onSubmit` have started, the submission runs to its end. Errors that the check recorded stay.
 
 ## When to submit
 

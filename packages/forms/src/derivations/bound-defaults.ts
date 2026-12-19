@@ -6,6 +6,7 @@ import { resolveFieldRef } from '../lib/field-ref.js';
 import { walkNamedElements } from '../lib/field-scope.js';
 import { logger } from '../lib/logger.js';
 import { boundValueSchema, elementValueSchema } from '../lib/normalized-form-config.js';
+import type { Restore } from '../state-container/ownership.js';
 import { getValueAtPath } from '../lib/path-values.js';
 import type { ElementRegistry } from '../registries/index.js';
 import type { ContainerInternals } from '../state-container/create-form-state-container.js';
@@ -131,8 +132,6 @@ export interface BoundDefaultsStart {
 	readonly start: Readonly<Record<string, unknown>>;
 	/** The values of the runtime this one replaces. */
 	readonly previous?: Readonly<Record<string, unknown>>;
-	/** The paths the user had taken over in the runtime this one replaces. */
-	readonly owned?: ReadonlySet<string>;
 	/** The default of a path once its derivation has none to give: what the config alone gives it. */
 	readonly fallback: (path: string) => unknown;
 }
@@ -161,12 +160,12 @@ export interface BoundDefaults {
 	/** Moves each default, and the value of a field the user has not taken over, to what its derivation answers now. */
 	readonly follow: () => void;
 	/**
-	 * Takes note of a write from outside the form, before it is committed: a field whose value it changes is the user's,
-	 * unless it writes the current default.
+	 * Takes note of a write from outside the form, before it is committed, and gives the fields taken over once it is in: a
+	 * field whose value it changes is the user's, unless it writes the current default.
 	 */
-	readonly written: (previousValues: NullMap, values: NullMap) => void;
-	/** The paths of the fields the user has taken over. */
-	readonly owned: Set<string>;
+	readonly written: (previousValues: NullMap, values: NullMap) => readonly string[] | undefined;
+	/** See `holdOwnership`. */
+	readonly hold: () => Restore;
 	/**
 	 * The derivations a check of `names` (every field when omitted) has to wait for: those that write a field it checks, and
 	 * those that write a field one of them reads.
@@ -188,8 +187,9 @@ export interface BoundDefaults {
  * A field is the user's once a write from outside changes its value to one that is not its default, and until such a
  * write changes it back to its default, or the form is reset. A derivation never says whose a field is: an answer that
  * is the value the user wrote leaves it theirs, though `dirty`, which compares the value with the default, says no more.
- * A runtime that replaces another takes the fields over with the values it carries, and a form that starts from the
- * snapshot of a server render takes those that are still not at their default after the first answers.
+ * The container holds whose each field is, in the `owned` of its snapshot. A runtime that replaces another, and a form
+ * that starts from the snapshot of a server render, keep the fields it lists, and take those still not at their default
+ * after the first answers.
  *
  * A value given for a bound path (by the application's `defaults` or by `reset(values)`) is pinned: it stays the default
  * until the values the derivation reads, through other derivations too, differ from those of the moment it was given.
@@ -197,7 +197,7 @@ export interface BoundDefaults {
 export function createBoundDefaults(
 	source: BoundDefaultsSource,
 	container: ContainerInternals,
-	{ given, start, previous, owned: taken, fallback }: BoundDefaultsStart,
+	{ given, start, previous, fallback }: BoundDefaultsStart,
 ): BoundDefaults | undefined {
 	const fields = boundDefaultFields(source.steps);
 	if (fields.size === 0) return undefined;
@@ -230,16 +230,29 @@ export function createBoundDefaults(
 	});
 
 	const dirtyNow = (path: string): boolean => nodeAt(container.state().dirty, path) !== undefined;
-	/** The fields taken over in the replaced runtime whose value this one carries. */
-	const carried = new Set(
-		[...(taken ?? [])].filter(
-			(path) =>
-				fields.has(path) &&
-				sameContent(getValueAtPath(previous, path), getValueAtPath(container.state().values, path)),
-		),
+	const owns = (path: string): boolean => container.state().owned?.includes(path) === true;
+
+	/** The fields taken over once `changes` say whose some of them are: the same list while it holds the same. */
+	const ownedWith = (changes: ReadonlyMap<string, boolean>): readonly string[] | undefined => {
+		const current = container.state().owned;
+		const next = [...fields.keys()].filter((path) => changes.get(path) ?? owns(path));
+		if (next.length === 0) return undefined;
+		const same = current?.length === next.length && next.every((path, index) => current[index] === path);
+		return same ? current : Object.freeze(next);
+	};
+
+	/** The fields the hydration lists whose values the form holds. */
+	const carried = [...fields.keys()].filter(
+		(path) =>
+			owns(path) &&
+			(previous === undefined ||
+				sameContent(getValueAtPath(previous, path), getValueAtPath(container.state().values, path))),
 	);
-	const owned = new Set([...fields.keys()].filter((path) => carried.has(path) || dirtyNow(path)));
+	container.commit({
+		owned: ownedWith(new Map([...fields.keys()].map((path) => [path, carried.includes(path) || dirtyNow(path)]))),
+	});
 	let started = false;
+	let restoring = false;
 
 	/** Pins the paths waiting to be, against the values the form holds now, and lets go of those whose inputs moved. */
 	const updatePins = (state: DerivedStoreSource): void => {
@@ -295,7 +308,7 @@ export function createBoundDefaults(
 			if (Object.is(before, next)) continue;
 			const after = setIn(defaults, path, next);
 			moved = true;
-			const previousValues = owned.has(path) ? undefined : container.write(path, next, after);
+			const previousValues = owns(path) ? undefined : container.write(path, next, after);
 			if (previousValues) container.moved(path, previousValues);
 			else container.commit({ defaults: after });
 		}
@@ -320,32 +333,63 @@ export function createBoundDefaults(
 		}
 	};
 
-	return {
-		follow() {
-			if (following) return;
+	/** Lets go of the fields the first answers show to be at their default, which were taken over only for differing. */
+	const settleStart = (): void => {
+		if (started) return;
+		started = true;
+		const released = [...fields.keys()].filter((path) => !carried.includes(path) && !dirtyNow(path));
+		container.commit({ owned: ownedWith(new Map(released.map((path) => [path, false]))) });
+	};
+
+	/**
+	 * Moves the fields to what their derivations answer.
+	 *
+	 * @remarks The guard ends before the change is announced, so a write a subscriber makes on seeing it is followed too.
+	 */
+	const follow = (): void => {
+		if (following || restoring) return;
+		source.sync();
+		container.batch(() => {
 			following = true;
 			try {
-				source.sync();
-				container.batch(moveAll);
-				if (started) return;
-				started = true;
-				for (const path of owned) {
-					if (!carried.has(path) && !dirtyNow(path)) owned.delete(path);
-				}
+				moveAll();
+				settleStart();
 			} finally {
 				following = false;
 			}
-		},
+		});
+	};
+
+	return {
+		follow,
 		written(previousValues, values) {
-			const { defaults } = container.state();
+			const { defaults, owned } = container.state();
+			if (restoring) return owned;
+			const changes = new Map<string, boolean>();
 			for (const path of fields.keys()) {
 				const value = getValueAtPath(values, path);
 				if (Object.is(getValueAtPath(previousValues, path), value)) continue;
-				if (dirtyTree(value, getValueAtPath(defaults, path)) === undefined) owned.delete(path);
-				else owned.add(path);
+				changes.set(path, dirtyTree(value, getValueAtPath(defaults, path)) !== undefined);
 			}
+			return ownedWith(changes);
 		},
-		owned,
+		hold() {
+			const held = container.state().owned ?? [];
+			return (paths, write) =>
+				container.batch(() => {
+					restoring = true;
+					try {
+						write();
+					} finally {
+						restoring = false;
+					}
+					const restored = [...fields.keys()].filter((path) => paths.some((above) => isWithin(path, above)));
+					container.commit({
+						owned: ownedWith(new Map(restored.map((path) => [path, held.includes(path)]))),
+					});
+					follow();
+				});
+		},
 		writers(names, exact) {
 			const state = source.read();
 			updatePins(state);
@@ -370,7 +414,7 @@ export function createBoundDefaults(
 			};
 			/** A field still to be written waits for its default and for the options that judge it. */
 			const waitFor = ({ path, element, reference }: BoundDefaultField): void => {
-				if (pins.has(path) || owned.has(path) || !participates(path)) return;
+				if (pins.has(path) || owns(path) || !participates(path)) return;
 				visit(reference.$from);
 				boundIds(element, source.registry).forEach(visit);
 			};
@@ -384,8 +428,6 @@ export function createBoundDefaults(
 			return [...ids];
 		},
 		reset(values) {
-			owned.clear();
-			carried.clear();
 			if (values) {
 				pinning = [...fields.values()].filter(({ path }) => getValueAtPath(values, path) !== undefined);
 			}

@@ -306,13 +306,13 @@ function carryNode(
 	value: unknown,
 	start: unknown,
 	path: string,
-	keep: (path: string) => boolean,
+	keep: (path: string, value: unknown) => boolean,
 ): unknown {
 	if (before?.kind !== next.kind) return start;
 	if (next.kind !== 'object' && before.element?.$type !== next.element?.$type) return start;
-	if (next.kind === 'field') return value !== undefined && keep(path) ? value : start;
+	if (next.kind === 'field') return keep(path, value) ? value : start;
 	if (next.kind === 'array' && before.kind === 'array') {
-		if (!Array.isArray(value) || !keep(path)) return start;
+		if (!Array.isArray(value) || !keep(path, value)) return start;
 		const rows: readonly unknown[] = Array.isArray(start) ? start : [];
 		const scalar = usesScalarArrayItem(next.element, (getElementChildren(next.element) ?? []) as object[]);
 		return value.map((row: unknown, index) =>
@@ -341,8 +341,8 @@ function carryNode(
  * with, holding what the user changed under the previous config wherever the new config still has that field.
  *
  * @remarks
- * A value is carried when the user changed it (its path is dirty in `previous.snapshot`, or listed in `previous.owned`)
- * and the new config has a field at the same path with the same `$type`. A named group or a dotted name is followed into, so a field keeps its value
+ * A value is carried when the user changed it (its path is dirty in `previous.snapshot`, or listed in its `owned`, where
+ * a field the user emptied stays empty) and the new config has a field at the same path with the same `$type`. A named group or a dotted name is followed into, so a field keeps its value
  * by its path, whatever moved around it. A list whose path and `$type` survive keeps its rows, and inside each row a
  * child keeps its value by the same rule: a child added to the rows starts each kept row from its default, and a
  * removed one is dropped. Everything else starts as on a first mount: a removed field is dropped with its value, a field
@@ -360,12 +360,7 @@ export function carryValues(
 	engine: Pick<FormEngineRuntime, 'submissionSchema'>,
 	config: SubmissionSchemaConfig,
 	start: Readonly<Record<string, unknown>>,
-	previous: {
-		readonly config: SubmissionSchemaConfig;
-		readonly snapshot: FormStateSnapshot;
-		/** The paths carried as the user's whether or not they differ from their defaults. */
-		readonly owned?: ReadonlySet<string>;
-	},
+	previous: { readonly config: SubmissionSchemaConfig; readonly snapshot: FormStateSnapshot },
 ): Record<string, unknown> {
 	const before = buildSubmissionShape(previous.config.steps);
 	const next = buildSubmissionShape(config.steps);
@@ -376,9 +371,10 @@ export function carryValues(
 			previous.snapshot.values,
 			start,
 			'',
-			(path) =>
+			(path, value) =>
 				!refused.has(path) &&
-				(previous.owned?.has(path) === true || selectFieldState(previous.snapshot, path).isDirty),
+				(previous.snapshot.owned?.includes(path) === true ||
+					(value !== undefined && selectFieldState(previous.snapshot, path).isDirty)),
 		) as Record<string, unknown>;
 	const schema = engine.submissionSchema(config);
 	const carried = carry(new Set());

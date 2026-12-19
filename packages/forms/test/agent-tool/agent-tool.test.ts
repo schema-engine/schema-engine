@@ -413,6 +413,50 @@ describe('registerFormAgentTool', () => {
 		expect(onSubmit).not.toHaveBeenCalled();
 	});
 
+	test('a call aborted before the form is submitted submits nothing', async () => {
+		const { run, onSubmit } = setup({ autoSubmit: true });
+		const abort = new AbortController();
+
+		const pending = run({ name: 'Ada', rating: 3 }, abort);
+		abort.abort();
+
+		expect(said(await pending)).toContain('put back');
+		expect(onSubmit).not.toHaveBeenCalled();
+	});
+
+	test('a call aborted as it writes does not start a submission', async () => {
+		const { run, runtime, onSubmit } = setup({ autoSubmit: true });
+		const abort = new AbortController();
+		const stop = runtime.container.subscribe(() => abort.abort());
+
+		expect(said(await run({ name: 'Ada', rating: 3 }, abort))).toContain('put back');
+		stop();
+		expect(onSubmit).not.toHaveBeenCalled();
+		expect(runtime.getSnapshot().submission.submitCount).toBe(0);
+	});
+
+	test('a call aborted once the form is being submitted reports that it was, and leaves the submission to its end', async () => {
+		const { run, runtime, onSubmit } = setup({ autoSubmit: true });
+		const abort = new AbortController();
+		let answer!: () => void;
+		onSubmit.mockImplementation(
+			() =>
+				new Promise<void>((resolve) => {
+					answer = resolve;
+					abort.abort();
+				}),
+		);
+
+		const pending = run({ name: 'Ada', rating: 3 }, abort);
+		await vi.waitFor(() => expect(onSubmit).toHaveBeenCalled());
+		expect(runtime.getSnapshot().submission.status).toBe('submitting');
+		expect(await runtime.submit()).toBe('busy');
+		answer();
+
+		expect(said(await pending)).toBe('The form was submitted.');
+		expect(runtime.container.getValue('name')).toBe('Ada');
+	});
+
 	test('a call aborted while it submits puts back the values the user had', async () => {
 		const { run, runtime, onSubmit } = setup({ autoSubmit: true });
 		runtime.container.setValue('name', 'Grace');

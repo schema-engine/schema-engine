@@ -160,6 +160,24 @@ describe('a check of a field a pending derivation writes', () => {
 		expect(form.calls).toHaveLength(0);
 	});
 
+	test('waits again when an input changes between the answer and the check', async () => {
+		const form = start();
+		let changed = false;
+		form.runtime.container.subscribe(() => {
+			if (changed || form.value('years') !== 25) return;
+			changed = true;
+			queueMicrotask(() => form.set('age', 45));
+		});
+		const submitting = form.runtime.submit();
+		await flush();
+		form.calls[0]!.resolve(25);
+		expect(await settled(submitting)).toBe(false);
+		expect(form.onSubmit).not.toHaveBeenCalled();
+		form.calls[1]!.resolve(20);
+		expect(await submitting).toBe('submitted');
+		expect(form.onSubmit).toHaveBeenCalledWith({ age: 45, years: 20 }, expect.anything());
+	});
+
 	test('does not check the form a reset started in the same turn', async () => {
 		const form = start({}, [age, prefilled({ rules: [{ $type: 'required' }] })]);
 		const validating = form.runtime.container.validate(['years']);
@@ -343,6 +361,34 @@ describe('a field whose derived default arrives', () => {
 		form.calls[1]!.resolve(15);
 		await flush();
 		expect(errorsOf(form)).toBeUndefined();
+	});
+});
+
+describe('a change made while the form reports a derived default', () => {
+	test('asks the derivation again', async () => {
+		const slow = controlled('slow-years-reported');
+		const engine = createFormEngine({ elements: documentElements, derivations: [slow.registration] });
+		const config = engine.validateForm({
+			id: 'reported',
+			derivations: [slow.entry],
+			steps: [{ id: 'one', title: 'One', elements: [age, prefilled()] }],
+		});
+		const runtime = createFormRuntime({
+			engine,
+			config,
+			defaults: { age: 40 },
+			host: { focus: vi.fn() },
+			onChange: (values) => {
+				if (values.age === 40 && values.years === 25) runtime.container.setValue('age', 45);
+			},
+		});
+		runtime.mount();
+		slow.calls[0]!.resolve(25);
+		await flush();
+		expect(slow.calls.map((call) => call.age)).toEqual([40, 45]);
+		slow.calls[1]!.resolve(20);
+		await flush();
+		expect(runtime.container.getValue('years')).toBe(20);
 	});
 });
 

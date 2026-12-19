@@ -31,7 +31,7 @@ import { supportOf } from '../derivations/support.js';
 import { isOnePage } from '../lib/form-view.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { createRuntimeContainer } from '../state-container/create-form-state-container.js';
-import { ownedFields } from '../state-container/ownership.js';
+import { registerCanceller } from './cancellation.js';
 import { changedPaths } from '../state-container/value-tree.js';
 import {
 	FORM_ROOT,
@@ -159,6 +159,8 @@ type TriggerDetail = Pick<BuilderActionBaseContext, 'changed' | 'invalid' | 'fie
 /** A command in flight, which a reset or an unmount revokes by replacing it. */
 interface Operation {
 	readonly kind: 'navigation' | 'submission';
+	/** Ends the wait of the check in progress. */
+	abandon?: () => void;
 }
 
 /** Where `previous` was, over `steps`: its current step and the visited and complete steps that still exist, or `undefined` when its current step is gone. */
@@ -238,7 +240,6 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		config: options.previous.config,
 		snapshot: options.previous.container.getSnapshot(),
 		runtime: options.previous.getSnapshot(),
-		owned: ownedFields(options.previous.container),
 	};
 	const derivationRegistry = engine.derivations;
 	const derivationSupport = config.derivations?.length ? supportOf(derivationRegistry) : undefined;
@@ -275,7 +276,11 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		registry: engine.validations,
 		defaults,
 		snapshot: replaced
-			? carryHydration(carryValues(engine, config, defaults, replaced), replaced.snapshot.rowIds)
+			? carryHydration(
+					carryValues(engine, config, defaults, replaced),
+					replaced.snapshot.rowIds,
+					replaced.snapshot.owned,
+				)
 			: options.snapshot,
 		serverErrors: replaced ? undefined : options.serverErrors,
 		bound: derivedResults?.valueSchema,
@@ -285,7 +290,6 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		given: options.defaults,
 		start: defaults,
 		previous: replaced?.snapshot.values,
-		owned: replaced?.owned,
 		fallback: (path) => getValueAtPath((configOnly ??= checkStartValues(engine, config).values), path),
 	});
 	async function reportResults(
@@ -433,6 +437,24 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		operation = undefined;
 		navigating = false;
 		if (isSubmissionBusy(submission.status)) submission = { ...submission, status: 'idle', failures: NO_FAILURES };
+	}
+
+	/** Starts a check of the operation, whose wait {@link cancel} can end. */
+	const abandonable = <T>(op: Operation, check: () => T): T => {
+		internals.cancelled = new Promise((resolve) => {
+			op.abandon = resolve;
+		});
+		const started = check();
+		internals.cancelled = undefined;
+		return started;
+	};
+
+	/** See `cancelOperation`. */
+	function cancel(): void {
+		if (!operation || submission.status === 'submitting') return;
+		operation.abandon?.();
+		revoke();
+		publish();
 	}
 
 	function setSubmission(next: FormSubmissionState): void {
@@ -774,11 +796,11 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			.finally(() => end(op));
 	}
 
-	async function validateStep(id: string): Promise<Verdict> {
+	async function validateStep(op: Operation, id: string): Promise<Verdict> {
 		const paths = stepPaths(id);
 		if (paths.length === 0) return 'passed';
 		try {
-			return (await container.validate(paths)).outcome;
+			return (await abandonable(op, () => container.validate(paths))).outcome;
 		} catch (error) {
 			logger.error('Step validation could not run', loggableError(error));
 			return 'failed';
@@ -789,7 +811,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	async function advance(op: Operation): Promise<Exclude<NavigationOutcome, 'busy'>> {
 		const from = progress.current;
 		host.sync?.();
-		const verdict = await validateStep(from);
+		const verdict = await validateStep(op, from);
 		if (!live(op)) return 'cancelled';
 		if (verdict === 'invalid') {
 			const invalid = errorPaths(from);
@@ -861,7 +883,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			host.sync?.();
 			const passed: string[] = [];
 			for (const step of [progress.current, ...order.slice(at + 1, to)]) {
-				const verdict = await validateStep(step);
+				const verdict = await validateStep(op, step);
 				if (!live(op)) return 'cancelled';
 				if (verdict === 'failed') void dispatchTrigger('step_invalid', { invalid: [] });
 				if (verdict === 'overtaken' || verdict === 'failed') return verdict;
@@ -940,7 +962,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		setSubmission({ status: 'validating', failures: NO_FAILURES, submitCount: submission.submitCount });
 		let result: FormSubmitResult;
 		try {
-			result = await container.submit();
+			result = await abandonable(op, () => container.submit());
 		} catch (error) {
 			if (!live(op)) return 'cancelled';
 			logger.error('Form validation failed:', loggableError(error));
@@ -1137,6 +1159,8 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		reconcile();
 		reportValues();
 	}
+
+	registerCanceller(container, cancel);
 
 	return {
 		container,

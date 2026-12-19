@@ -47,8 +47,9 @@ how a path segment is spelled.
 Defaults are cloned (the `defaults` option and `reset(values)`): defaults and live values never share objects.
 
 The snapshot shows this as flat maps by exact path: `errors`, `warnings`, `touched`, `dirty` and `validating`,
-with `values`, `rowIds` and `isValid`. That is all of it: the defaults are what `reset` restores, and a rule that
-could not run is logged or rejected, never kept in the snapshot.
+with `values`, `rowIds`, `isValid` and, while a field with a bound default has been taken over, `owned` (the paths
+of those fields). That is all of it: the defaults are what `reset` restores, and a rule that could not run is logged
+or rejected, never kept in the snapshot.
 
 - **Errors are never inherited.** `errors['contacts']` is the array's own error and `errors['contacts.0.email']`
   the row's; both can be present. The error of a field is the entry for exactly its path.
@@ -179,10 +180,11 @@ A runtime whose form binds a `defaultValue` to a derivation gives the container 
 `createRuntimeContainer` (`../derivations/bound-defaults.ts`); the container itself knows no derivation. A commit that
 changes the values, the defaults or what takes part calls them, and what they write is part of the same notification:
 the default of a path, and its value while the user has not taken the field over. Such a write is no edit, so it marks
-nothing touched or dirty. The hooks are told of every write from outside before it commits, which is how they know whose
-a field is; `ownership.ts` lets the runtime carry that over to the runtime that replaces it, and the agent tool put it
-back. `reset` tells them the values it was given before it commits. `validate`, `checkValidity` and `submit` first wait
-for what they ask to be settled, and end `overtaken` when that is given up or the form was reset meanwhile.
+nothing touched or dirty. The hooks are told of every write from outside before it commits, which is how the `owned` of
+the state follows whose each field is; `ownership.ts` lets the agent tool put values and ownership back in one change.
+`reset` tells them the values it was given before it commits. `validate`, `checkValidity` and `submit` first wait until
+nothing they need is still running, asking again after each answer, and end `overtaken` when that is given up or the
+form was reset meanwhile. The runtime can also give a wait up (`ContainerInternals.cancelled`).
 
 ## Reset generation
 
@@ -267,8 +269,8 @@ validation timing and the payload come from the normalized form config.
 ### Hydration
 
 A server builds a container, renders its state, and serializes the part of the snapshot a client needs:
-`toHydration(container.getServerSnapshot())` is `{ values, rowIds }`, both plain and serializable (opaque values
-such as files aside). The client passes it back as `snapshot`, with the same `defaults`:
+`toHydration(container.getServerSnapshot())` is `{ values, rowIds }`, plus `owned` when the snapshot has it, all
+plain and serializable (opaque values such as files aside). The client passes it back as `snapshot`, with the same `defaults`:
 
 ```ts
 const client = createFormStateContainer({ config, registry, defaults, snapshot: hydration });

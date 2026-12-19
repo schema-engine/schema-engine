@@ -762,7 +762,7 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 				follow: followed.follow,
 				reset: followed.reset,
 				written: followed.written,
-				owned: followed.owned,
+				hold: followed.hold,
 				settle(names, exact) {
 					sync();
 					const pending = () => followed.writers(names, exact).some((id) => get(id)?.status === 'pending');

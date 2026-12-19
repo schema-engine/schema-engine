@@ -131,7 +131,68 @@ describe('a field the user wrote a bound default over', () => {
 	});
 });
 
+describe('a field the user emptied over a bound default', () => {
+	test('stays empty in the runtime that replaces this one, whatever the application gave it', () => {
+		const defaults = { age: 40, years: 11 };
+		const form = startBound({ defaults });
+		form.set('years', undefined);
+		const config = form.engine.validateForm({
+			id: form.config.id,
+			derivations: [yearsLeft],
+			steps: [{ id: 'one', title: 'Changed', elements: [age, prefilled()] }],
+		});
+		const runtime = createFormRuntime({
+			engine: form.engine,
+			config,
+			defaults,
+			previous: form.runtime,
+			host: { focus: vi.fn() },
+		});
+		runtime.mount();
+		expect(runtime.container.getValue('years')).toBeUndefined();
+		runtime.container.setValue('age', 50);
+		expect(runtime.container.getValue('years')).toBeUndefined();
+	});
+});
+
 describe('the client that hydrates a server render', () => {
+	const hydrate = (form: ReturnType<typeof startBound>, snapshot: unknown) => {
+		const client = createFormRuntime({
+			engine: form.engine,
+			config: form.config,
+			defaults: { age: 40 },
+			snapshot: snapshot as ReturnType<typeof toHydration>,
+			host: { focus: vi.fn() },
+		});
+		client.mount();
+		return client.container;
+	};
+
+	test('keeps the users field theirs when the render holds it at its default', () => {
+		const server = answeredByTheDerivation();
+		const snapshot = JSON.parse(JSON.stringify(toHydration(server.runtime.container.getSnapshot())));
+		expect(snapshot.owned).toEqual(['years']);
+		const client = hydrate(server, snapshot);
+		client.setValue('age', 50);
+		expect(client.getValue('years')).toBe(20);
+		client.reset();
+		expect(client.getSnapshot().owned).toBeUndefined();
+	});
+
+	test('lists nothing taken over when the render holds the answer of the derivation', () => {
+		const server = startBound({ defaults: { age: 40 }, mounted: false });
+		const client = hydrate(server, toHydration(server.runtime.container.getSnapshot()));
+		expect(client.getSnapshot().values).toMatchObject({ years: 25 });
+		expect(client.getSnapshot()).not.toHaveProperty('owned');
+	});
+
+	test('refuses a list of owned fields that is not one of paths', () => {
+		const server = startBound({ defaults: { age: 40 }, mounted: false });
+		const snapshot = toHydration(server.runtime.container.getSnapshot());
+		expect(snapshot).not.toHaveProperty('owned');
+		expect(() => hydrate(server, { ...snapshot, owned: 'years' })).toThrow('owned');
+	});
+
 	test('takes no field for the users own, and keeps one the render holds beside the answer', async () => {
 		const server = startBound({ defaults: { age: 40 }, mounted: false });
 		const hydrate = () => {

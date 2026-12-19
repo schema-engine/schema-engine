@@ -1,24 +1,18 @@
+/** Makes `write`, which puts back the values at `paths`, and gives the fields there back to whose they were. */
+export type Restore = (paths: readonly string[], write: () => void) => void;
+
+/** A module of its own, so what reads it does not bring the container with it. */
+const holders = new WeakMap<object, () => Restore | undefined>();
+
+/** Lets {@link holdOwnership} hold whose the fields of `container` are, where `hold` says it can. */
+export function registerOwnership(container: object, hold: () => Restore | undefined): void {
+	holders.set(container, hold);
+}
+
 /**
- * The paths of the fields writes from outside the form have taken over, by container, for those that keep bound defaults.
+ * Remembers whose each field of `container` with a bound default is, and gives the function that puts values back as one
+ * change, ownership with them.
  *
- * @remarks A module of its own, so the entries that read it do not bring the container with them.
+ * @remarks Value by value, a restored value that equals the default of that moment would be taken for no edit, and the answer to the next one would replace it.
  */
-const owners = new WeakMap<object, () => Set<string> | undefined>();
-
-/** Lets the readers of this module see what `container` holds, which `read` gives. */
-export function registerOwnership(container: object, read: () => Set<string> | undefined): void {
-	owners.set(container, read);
-}
-
-/** The paths of the fields taken over in `container`, or `undefined` where it keeps no bound default. */
-export const ownedFields = (container: object): ReadonlySet<string> | undefined => owners.get(container)?.();
-
-/** Remembers which fields of `container` are taken over, and gives the function that makes it so again. */
-export function holdOwnership(container: object): () => void {
-	const owned = owners.get(container)?.();
-	const held = [...(owned ?? [])];
-	return () => {
-		owned?.clear();
-		for (const path of held) owned?.add(path);
-	};
-}
+export const holdOwnership = (container: object): Restore => holders.get(container)?.() ?? ((_, write) => write());
