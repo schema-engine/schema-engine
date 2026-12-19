@@ -1907,7 +1907,11 @@ const cases: FormStateContainerCase[] = [
 		name: 'a field is checked against the value schema the bound option answers for it, and a container without it is not',
 		async run(createStore) {
 			const only = z.literal('Ada');
-			const bound = (_element: object, path: string) => (path === 'name' ? only : undefined);
+			const schemaAt = (path: string) => (path === 'name' ? only : undefined);
+			const bound = {
+				now: (_element: object, path: string) => schemaAt(path),
+				settled: async (_element: object, path: string) => schemaAt(path),
+			};
 			const store = createStore(fixture({ bound }).options);
 			store.setValue('name', 'Grace');
 			store.setValue('nickname', 'g');
@@ -1926,12 +1930,16 @@ const cases: FormStateContainerCase[] = [
 		async run(createStore) {
 			let answer: (schema: typeof only) => void = () => undefined;
 			const only = z.literal('Ada');
-			const bound = (_element: object, path: string) =>
-				path === 'name'
-					? new Promise<typeof only>((resolve) => {
-							answer = resolve;
-						})
-					: undefined;
+			let answered: typeof only | undefined;
+			const bound = {
+				now: (_element: object, path: string) => (path === 'name' ? (answered ?? 'pending') : undefined),
+				settled: (_element: object, path: string) =>
+					path === 'name'
+						? new Promise<typeof only>((resolve) => {
+								answer = (schema) => resolve((answered = schema));
+							})
+						: Promise.resolve(undefined),
+			};
 			const store = createStore(fixture({ bound }).options);
 			store.setValue('name', 'Grace');
 			const check = store.checkValidity(['name']);

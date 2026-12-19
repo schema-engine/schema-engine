@@ -398,12 +398,11 @@ export interface ContainerDefaultHooks {
 	follow(): void;
 	/** Called by a reset, before it commits, with the values it was given. */
 	reset(values: Readonly<Record<string, unknown>> | undefined): void;
-	/** What an explicit check of `names` waits for before it reads the values, or `undefined` to read them at once. */
-	settle(
-		names: readonly string[] | undefined,
-		exact: boolean,
-		owner: object | undefined,
-	): Promise<unknown> | undefined;
+	/**
+	 * What an explicit check of `names` waits for before it reads the values, or `undefined` to read them at once. The wait
+	 * is given up when `signal` aborts.
+	 */
+	settle(names: readonly string[] | undefined, exact: boolean, signal?: AbortSignal): Promise<unknown> | undefined;
 	/** The fields taken over once a write from outside the form, told before it is committed, is in. */
 	written(previousValues: NullMap, values: NullMap): readonly string[] | undefined;
 	/** See `holdOwnership`. */
@@ -449,29 +448,15 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 	return createRuntimeContainer(options).container;
 }
 
-/**
- * {@link BoundValueSchemas}, told whose the check that asks is.
- *
- * @remarks `owner` is the submission or step change of the runtime an explicit check that records started in, which is all
- * that can give its waits up. A check the container starts on its own has none. The owner is whatever operation runs
- * when the check starts, so a `validate` the app calls during an agent's submission ends `overtaken` if that call is
- * aborted.
- */
-export type RuntimeBoundValueSchemas = (
-	element: object,
-	fieldPath: string,
-	owner?: object,
-) => ReturnType<BoundValueSchemas>;
+/** The container of a runtime, whose checks give up what they wait for when the signal of the command that asked aborts. */
+export interface RuntimeContainer extends FormStateContainer {
+	validate(paths?: readonly string[], signal?: AbortSignal): Promise<FormValidateResult>;
+	submit(options?: FormSubmitOptions, signal?: AbortSignal): Promise<FormSubmitResult>;
+}
 
 /** {@link createFormStateContainer}, with what the runtime that makes the container reads and writes of it. */
-export function createRuntimeContainer(
-	options: FormStateContainerOptions & {
-		readonly bound?: RuntimeBoundValueSchemas;
-		/** The submission or step change the runtime has in progress. */
-		readonly operation?: () => object | undefined;
-	},
-): {
-	readonly container: FormStateContainer;
+export function createRuntimeContainer(options: FormStateContainerOptions): {
+	readonly container: RuntimeContainer;
 	readonly internals: ContainerInternals;
 } {
 	const { config, registry } = options;
@@ -811,8 +796,8 @@ export function createRuntimeContainer(
 		readonly exact?: boolean;
 		/** Run once more over the same rows when the result was overtaken; a second overtaking is `'overtaken'`. */
 		readonly retry?: boolean;
-		/** Set for the second run of a check, which is whose the first was. */
-		readonly owner?: object | undefined;
+		/** Gives up what the check waits for when it aborts. */
+		readonly signal?: AbortSignal;
 		/** Reject, rather than only record, when a rule could not run. */
 		readonly reject?: boolean;
 		/** The submission this check validates: it keeps the values of the run that decided it, passed or invalid, so a strict submission refuses the keys of the values it validated. */
@@ -847,14 +832,14 @@ export function createRuntimeContainer(
 	 * answers for the state it started from.
 	 *
 	 * A check that waits for derived defaults waits until no derivation it needs is running, since what it waited for may
-	 * have been asked again by the time it resumes, and is `'overtaken'` when a reset or a cancellation came meanwhile.
+	 * have been asked again by the time it resumes, and is `'overtaken'` when a reset came or `mode.signal` aborted
+	 * meanwhile. A check whose signal aborted is not run again.
 	 */
 	async function runValidation(names: readonly string[] | undefined, mode: ValidationMode): Promise<Outcome> {
 		if (names?.length === 0) return 'passed';
-		const owner = 'owner' in mode ? mode.owner : mode.settle && mode.record ? options.operation?.() : undefined;
 		if (mode.settle) {
 			const { generation } = state;
-			const waiting = () => defaultHooks?.settle(names, mode.exact === true, owner);
+			const waiting = () => defaultHooks?.settle(names, mode.exact === true, mode.signal);
 			for (let settling = waiting(); settling; settling = waiting()) {
 				const settled = await settling.then(
 					() => true,
@@ -877,20 +862,13 @@ export function createRuntimeContainer(
 		const startIndex = mode.record ? dependencyIndex() : undefined;
 		const used = new Map<string, { readonly element: object; readonly schema: unknown }>();
 		const { bound } = options;
-		/** Whether a wait for a bound prop was given up, which checking again would only start over. */
-		let givenUp = false;
-		const judged: BoundValueSchemas | undefined =
-			bound &&
-			(async (element, path) => {
-				try {
-					const schema = await bound(element, path, owner);
-					if (schema) used.set(path, { element, schema });
-					return schema;
-				} catch (error) {
-					givenUp = true;
-					throw error;
-				}
-			});
+		const judged: Pick<BoundValueSchemas, 'settled'> | undefined = bound && {
+			async settled(element, path) {
+				const schema = await bound.settled(element, path, mode.signal);
+				if (schema) used.set(path, { element, schema });
+				return schema;
+			},
+		};
 		const startValues = toPlain(start.values) as Record<string, unknown>;
 		const plan = planFormValidation({
 			steps: config.steps,
@@ -1006,16 +984,14 @@ export function createRuntimeContainer(
 		 * Whether the check's list for the field is not the one it has now.
 		 *
 		 * @remarks
-		 * A `bound` that throws for the list the field has now counts as moved: it runs where nothing clears the marks of
+		 * A `bound.now` that throws for the list the field has now counts as moved: it runs where nothing clears the marks of
 		 * the check, and the check that follows runs it inside its plan, which fails that one as a rule that cannot run.
 		 */
 		const listMoved = (path: string, current: string): boolean => {
 			const before = used.get(path);
 			if (!before) return false;
 			try {
-				const schema = bound!(before.element, current);
-				if (schema instanceof Promise) schema.catch(() => undefined);
-				return schema !== before.schema;
+				return bound!.now(before.element, current) !== before.schema;
 			} catch {
 				return true;
 			}
@@ -1061,12 +1037,12 @@ export function createRuntimeContainer(
 			decided.some(
 				({ path, current }) => (current === undefined || !excludedNow(current)) && stale(path, current),
 			);
-		if (mode.retry && overtaken && !givenUp) {
+		if (mode.retry && overtaken && !mode.signal?.aborted) {
 			return batch(() => {
 				const again = names?.map((name) => now(name));
 				finish();
 				if (again?.some((name) => name === undefined)) return Promise.resolve('overtaken');
-				return runValidation(again as string[] | undefined, { ...mode, retry: false, owner });
+				return runValidation(again as string[] | undefined, { ...mode, retry: false });
 			});
 		}
 
@@ -1661,7 +1637,24 @@ export function createRuntimeContainer(
 		epoch: tracker.epoch(),
 	});
 
-	async function submit({ strict = false, values }: FormSubmitOptions = {}): Promise<FormSubmitResult> {
+	const validate = async (
+		paths: readonly string[] | undefined,
+		signal?: AbortSignal,
+	): Promise<FormValidateResult> => ({
+		outcome: await runValidation(paths, {
+			record: true,
+			markFailed: true,
+			retry: true,
+			reject: true,
+			settle: true,
+			signal,
+		}),
+	});
+
+	async function submit(
+		{ strict = false, values }: FormSubmitOptions = {},
+		signal?: AbortSignal,
+	): Promise<FormSubmitResult> {
 		const reserved = values === undefined ? [] : refusedOnWrite('submit', values);
 		let record = captureSubmission();
 		const outcome = await batch(() => {
@@ -1678,6 +1671,7 @@ export function createRuntimeContainer(
 				reject: true,
 				submission: record,
 				settle: true,
+				signal,
 			});
 		});
 		if (latestSubmission !== record || outcome === 'overtaken') return { outcome: 'overtaken' };
@@ -1702,7 +1696,7 @@ export function createRuntimeContainer(
 		serverSnapshot = snapshot;
 	}
 
-	const container: FormStateContainer = {
+	const container: RuntimeContainer = {
 		subscribe(listener) {
 			listeners.add(listener);
 			return () => {
@@ -1749,15 +1743,7 @@ export function createRuntimeContainer(
 				rebaseVisit();
 			});
 		},
-		validate: async (paths) => ({
-			outcome: await runValidation(paths, {
-				record: true,
-				markFailed: true,
-				retry: true,
-				reject: true,
-				settle: true,
-			}),
-		}),
+		validate,
 		checkValidity: async (paths) =>
 			(await runValidation(paths, { record: false, markFailed: false, reject: true, settle: true })) === 'passed',
 		submit,

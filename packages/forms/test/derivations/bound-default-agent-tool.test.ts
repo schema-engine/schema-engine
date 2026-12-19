@@ -173,13 +173,16 @@ test('a cancelled call gives a field that followed its derivation the default of
 	expect(form.dirty('years')).toBe(false);
 });
 
+const validated = (form: AsyncForm) => form.runtime.container.validate(['years']).then(({ outcome }) => outcome);
+
 test.each([
-	['the check of a field it makes for itself', (form: AsyncForm) => form.runtime.container.checkValidity(['years'])],
-	['a check made before it', undefined],
-])('a cancelled call leaves %s waiting', async (_, during) => {
+	['the check of a field', (form: AsyncForm) => form.runtime.container.checkValidity(['years']), undefined, true],
+	['the validate the app makes during it', validated, undefined, 'passed'],
+	['a check made before it', undefined, validated, 'passed'],
+])('a cancelled call leaves %s waiting', async (_, during, earlier, answer) => {
 	const form = startAsyncBound({ elements: [age, prefilled(), note], defaults: { age: 40 } });
 	const { call, abort } = agentTool(form.runtime);
-	const before = during ? undefined : form.runtime.container.validate(['years']).then(({ outcome }) => outcome);
+	const before = earlier?.(form);
 
 	const pending = call({ note: 'x' });
 	const checked = during?.(form);
@@ -189,7 +192,7 @@ test.each([
 	form.calls[0]!.resolve(25);
 	await flush();
 
-	expect(await (checked ?? before)).toBe(during ? true : 'passed');
+	expect(await (checked ?? before)).toBe(answer);
 });
 
 test('a cancelled call goes back to the step the user had, and leaves alone what they start on the way', async () => {

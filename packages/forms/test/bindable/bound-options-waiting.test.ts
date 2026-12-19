@@ -274,7 +274,10 @@ describe('a list that changes while a check runs', () => {
 			config,
 			registry: engine.validations,
 			defaults: { first: 'a', second: 'b' },
-			bound: (_, path) => (path === 'first' ? first : (second ?? answered.promise)),
+			bound: {
+				now: (_, path) => (path === 'first' ? first : (second ?? 'pending')),
+				settled: async (_, path) => (path === 'first' ? first : (second ?? answered.promise)),
+			},
 		});
 		const checked = internals.recheck(['first', 'second']);
 		await flush();
@@ -302,10 +305,17 @@ describe('a list that changes while a check runs', () => {
 			config,
 			registry: engine.validations,
 			defaults: { first: 'a', second: 'b' },
-			bound: (_, path) => {
-				if (path === 'second') return second ?? answered.promise;
-				if (replaced) throw new Error('secret-detail');
-				return first;
+			bound: {
+				now: (_, path) => {
+					if (path === 'second') return second ?? 'pending';
+					if (replaced) throw new Error('secret-detail');
+					return first;
+				},
+				settled: async (_, path) => {
+					if (path === 'second') return second ?? answered.promise;
+					if (replaced) throw new Error('secret-detail');
+					return first;
+				},
 			},
 		});
 		const submitting = expect(container.submit()).rejects.toBeInstanceOf(FormValidationFailure);

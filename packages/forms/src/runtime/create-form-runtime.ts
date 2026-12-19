@@ -159,6 +159,8 @@ type TriggerDetail = Pick<BuilderActionBaseContext, 'changed' | 'invalid' | 'fie
 /** A command in flight, which a reset or an unmount revokes by replacing it. */
 interface Operation extends RunningOperation {
 	readonly kind: 'navigation' | 'submission';
+	/** Aborted when the command is cancelled or revoked, which gives up what its checks wait for. */
+	readonly controller: AbortController;
 }
 
 /** Where `previous` was, over `steps`: its current step and the visited and complete steps that still exist, or `undefined` when its current step is gone. */
@@ -283,7 +285,6 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			: options.snapshot,
 		serverErrors: replaced ? undefined : options.serverErrors,
 		bound: derivedResults?.valueSchema,
-		operation: () => operation,
 	});
 	let configOnly: Readonly<Record<string, unknown>> | undefined;
 	derivedResults?.bindDefaults(internals, {
@@ -417,7 +418,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 
 	function begin(kind: Operation['kind']): Operation | undefined {
 		if (operation) return undefined;
-		const started: Operation = { kind, cancel: () => cancel(started) };
+		const started: Operation = { kind, controller: new AbortController(), cancel: () => cancel(started) };
 		operation = started;
 		if (kind === 'navigation') navigating = true;
 		publish();
@@ -434,6 +435,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	}
 
 	function revoke(): void {
+		operation?.controller.abort();
 		operation = undefined;
 		navigating = false;
 		if (isSubmissionBusy(submission.status)) submission = { ...submission, status: 'idle', failures: NO_FAILURES };
@@ -442,7 +444,6 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	/** See {@link RunningOperation.cancel}. */
 	function cancel(own: Operation): void {
 		if (operation !== own || submission.status === 'submitting') return;
-		derivedResults?.giveUp(own);
 		revoke();
 		publish();
 	}
@@ -786,11 +787,11 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			.finally(() => end(op));
 	}
 
-	async function validateStep(id: string): Promise<Verdict> {
+	async function validateStep(op: Operation, id: string): Promise<Verdict> {
 		const paths = stepPaths(id);
 		if (paths.length === 0) return 'passed';
 		try {
-			return (await container.validate(paths)).outcome;
+			return (await container.validate(paths, op.controller.signal)).outcome;
 		} catch (error) {
 			logger.error('Step validation could not run', loggableError(error));
 			return 'failed';
@@ -801,7 +802,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	async function advance(op: Operation): Promise<Exclude<NavigationOutcome, 'busy'>> {
 		const from = progress.current;
 		host.sync?.();
-		const verdict = await validateStep(from);
+		const verdict = await validateStep(op, from);
 		if (!live(op)) return 'cancelled';
 		if (verdict === 'invalid') {
 			const invalid = errorPaths(from);
@@ -873,7 +874,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			host.sync?.();
 			const passed: string[] = [];
 			for (const step of [progress.current, ...order.slice(at + 1, to)]) {
-				const verdict = await validateStep(step);
+				const verdict = await validateStep(op, step);
 				if (!live(op)) return 'cancelled';
 				if (verdict === 'failed') void dispatchTrigger('step_invalid', { invalid: [] });
 				if (verdict === 'overtaken' || verdict === 'failed') return verdict;
@@ -952,7 +953,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		setSubmission({ status: 'validating', failures: NO_FAILURES, submitCount: submission.submitCount });
 		let result: FormSubmitResult;
 		try {
-			result = await container.submit();
+			result = await container.submit({}, op.controller.signal);
 		} catch (error) {
 			if (!live(op)) return 'cancelled';
 			logger.error('Form validation failed:', loggableError(error));

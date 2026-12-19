@@ -5,7 +5,8 @@ import type { DerivationRegistry, ElementRegistry } from '../registries/index.js
 import { boundIds, boundIdsOf, boundReaderPaths } from './bound-readers.js';
 import { boundFields, boundValueProps } from './bound-values.js';
 import { createBoundDefaults, type BoundDefaults, type BoundDefaultsStart } from './bound-defaults.js';
-import type { ContainerInternals, RuntimeBoundValueSchemas } from '../state-container/create-form-state-container.js';
+import type { ContainerInternals } from '../state-container/create-form-state-container.js';
+import type { BoundValueSchemas } from '../state-container/types.js';
 import type { FormFetch } from '../lib/form-fetch.js';
 import { resolveFieldRef } from '../lib/field-ref.js';
 import { logger, loggableError } from '../lib/logger.js';
@@ -68,8 +69,6 @@ export interface DerivedStore {
 	readonly get: (id: string) => DerivedResult | undefined;
 	/** Forgets what was held and aborts what runs when the form was reset since the store last looked, so a reset needs no reader to take effect. */
 	sync(): void;
-	/** Gives up every wait of the checks `operation` owns, those still to start included; every other one waits on. */
-	giveUp(operation: object): void;
 	/**
 	 * Lets derivations that run over time run, and gives the function that stops them.
 	 *
@@ -95,18 +94,16 @@ export interface DerivedStore {
 	 */
 	invalidate(): void;
 	/**
-	 * The value schema of the field at `fieldPath` with the keys `element` binds to derivations resolved (see {@link boundValueProps}), or `undefined` for an element that binds none.
-	 *
-	 * @returns A promise while a derivation the field reads is `pending`, which settles when none is, so a check never judges a value by a list that is still arriving.
+	 * The value schema of a field with the keys its element binds to derivations resolved (see {@link boundValueProps}).
 	 *
 	 * @remarks
 	 * Only a field that holds a value, takes part and binds a key waits: a chart bound to a result never delays a check. A
-	 * field that is hidden or disabled while it waits stops waiting. The promise rejects with `ValidationSuperseded` when
+	 * field that is hidden or disabled while it waits stops waiting. `settled` also rejects with `ValidationSuperseded` when
 	 * the form is reset or unmounted meanwhile, and so does a read before the store is mounted of a derivation that runs
-	 * over time, whose list is unknown: the check is overtaken rather than judged by an empty list. It rejects with the
-	 * error of a value declaration that throws.
+	 * over time, whose list is unknown: the check is overtaken rather than judged by an empty list. Both reject or throw
+	 * with the error of a value declaration that throws.
 	 */
-	readonly valueSchema: RuntimeBoundValueSchemas;
+	readonly valueSchema: BoundValueSchemas;
 	/**
 	 * Keeps the fields of the form with a bound default at what their derivations answer, and makes the checks of the
 	 * container wait for those a field they judge is still waiting for: see {@link createBoundDefaults}.
@@ -342,29 +339,29 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		pass = undefined;
 	};
 
-	/**
-	 * The checks waiting for a result, each with the operation of the runtime that owns it: each is asked again whenever a
-	 * result may have settled, and told when it is given up.
-	 */
-	const waiting = new Map<(givenUp?: boolean) => void, object | undefined>();
+	/** The checks waiting for a result: each is asked again whenever a result may have settled, and told when it is given up. */
+	const waiting = new Set<(givenUp?: boolean) => void>();
 	const wake = (givenUp?: boolean): void => {
-		for (const check of waiting.keys()) check(givenUp);
+		for (const check of waiting) check(givenUp);
 	};
 
-	/** The operations given up, whose checks wait for nothing from then on. */
-	const cancelled = new WeakSet<object>();
-
-	/** Settles once `pending` says no, and rejects with `ValidationSuperseded` when the wait is given up. */
-	const until = (pending: () => boolean, owner: object | undefined): Promise<void> =>
+	/**
+	 * Settles once `pending` says no, and rejects with `ValidationSuperseded` when the wait is given up: by a reset, an
+	 * unmount or `signal`, at once if it has aborted already.
+	 */
+	const until = (pending: () => boolean, signal?: AbortSignal): Promise<void> =>
 		new Promise<void>((settle, giveUp) => {
+			if (signal?.aborted) return giveUp(new ValidationSuperseded());
+			const abort = (): void => check(true);
 			const check = (givenUp?: boolean): void => {
 				if (!givenUp && pending()) return;
 				waiting.delete(check);
+				signal?.removeEventListener('abort', abort);
 				if (givenUp) giveUp(new ValidationSuperseded());
 				else settle();
 			};
-			waiting.set(check, owner);
-			if (owner && cancelled.has(owner)) check(true);
+			waiting.add(check);
+			signal?.addEventListener('abort', abort);
 		});
 
 	let defaults: BoundDefaults | undefined;
@@ -735,26 +732,35 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		}
 	};
 
-	return {
-		get,
-		giveUp(operation) {
-			cancelled.add(operation);
-			for (const [check, owner] of waiting) {
-				if (owner === operation) check(true);
-			}
-		},
-		valueSchema(element, fieldPath, owner) {
+	/** The derivations a check of the field waits for: those its element binds, none while the field takes no part. */
+	const awaited = (element: object, fieldPath: string): readonly string[] => {
+		const { hidden, disabled } = foldFieldParticipation(options.read().participation.fields, fieldPath);
+		return hidden || disabled ? [] : boundIds(element, options.elements!.registry);
+	};
+	const isPending = (id: string): boolean => get(id)?.status === 'pending';
+
+	const valueSchema: BoundValueSchemas = {
+		now(element, fieldPath) {
 			if (!props(element)) return undefined;
 			sync();
-			const reading = (): readonly string[] => {
-				const { hidden, disabled } = foldFieldParticipation(options.read().participation.fields, fieldPath);
-				return hidden || disabled ? [] : boundIds(element, options.elements!.registry);
-			};
-			if (reading().some(awaitsMount)) return Promise.reject(new ValidationSuperseded());
-			const pending = (): boolean => reading().some((id) => get(id)?.status === 'pending');
-			const schemaNow = () => boundValueSchema(element, props(element)!);
-			return pending() ? until(pending, owner).then(schemaNow) : schemaNow();
+			const ids = awaited(element, fieldPath);
+			return ids.some(awaitsMount) || ids.some(isPending)
+				? 'pending'
+				: boundValueSchema(element, props(element)!);
 		},
+		async settled(element, fieldPath, signal) {
+			if (!props(element)) return undefined;
+			sync();
+			if (awaited(element, fieldPath).some(awaitsMount)) throw new ValidationSuperseded();
+			const pending = (): boolean => awaited(element, fieldPath).some(isPending);
+			if (pending()) await until(pending, signal);
+			return boundValueSchema(element, props(element)!);
+		},
+	};
+
+	return {
+		get,
+		valueSchema,
 		bindDefaults(container, start) {
 			if (!options.elements) return;
 			const followed = createBoundDefaults(
@@ -777,10 +783,10 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 				reset: followed.reset,
 				written: followed.written,
 				hold: followed.hold,
-				settle(names, exact, owner) {
+				settle(names, exact, signal) {
 					sync();
-					const pending = () => followed.writers(names, exact).some((id) => get(id)?.status === 'pending');
-					return pending() ? until(pending, owner) : undefined;
+					const pending = () => followed.writers(names, exact).some(isPending);
+					return pending() ? until(pending, signal) : undefined;
 				},
 			});
 		},

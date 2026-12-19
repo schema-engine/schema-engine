@@ -567,24 +567,33 @@ export interface FormStateHydration {
 }
 
 /**
- * What a container asks of the runtime that owns the derivations elements bind props to, before it checks a field of such an element.
- *
- * @returns The value schema of the field at `fieldPath`, an instance of `element`, with the keys it binds resolved now, which is a promise while a derivation it reads is still on its way, or `undefined` for an element that binds none
+ * What a container asks of the runtime that owns the derivations elements bind props to, to check a field of such an element.
  *
  * @remarks
  * A choice element whose `options` are bound to a derivation is checked against the list the derivation answered, and
  * never against one that is still arriving, so a check waits for the answer or the failure. A key is the list the result
- * holds, the last good one while it failed, and an empty list while there is none.
- *
- * The same schema comes back while no result the element reads has changed: a check that finds another one when it ends
- * was judged by a replaced list, and is overtaken. A promise that rejects with `ValidationSuperseded` gives the check up,
- * as a reset or an unmount of the runtime does, and so does a runtime not mounted for a derivation that runs over time;
- * any other rejection is a value declaration that could not run.
+ * holds, the last good one while it failed, and an empty list while there is none. The same schema comes back while no
+ * result the element reads has changed: a check that finds another one when it ends was judged by a replaced list, and
+ * is overtaken.
  */
-export type BoundValueSchemas = (
-	element: object,
-	fieldPath: string,
-) => StandardSchemaV1 | Promise<StandardSchemaV1 | undefined> | undefined;
+export interface BoundValueSchemas {
+	/**
+	 * The value schema of the field at `fieldPath`, an instance of `element`, with the keys it binds resolved as they are now.
+	 *
+	 * @returns `'pending'` while a derivation the field reads is on its way, or its list is unknown because the runtime is
+	 * not mounted, and `undefined` for an element that binds none.
+	 */
+	now(element: object, fieldPath: string): StandardSchemaV1 | 'pending' | undefined;
+	/**
+	 * The same schema once no derivation the field reads is on its way, or `undefined` for an element that binds none.
+	 *
+	 * @remarks
+	 * A promise that rejects with `ValidationSuperseded` gives the check up: when `signal` aborts, at once if it already
+	 * has, on a reset or an unmount of the runtime, and in a runtime not mounted for a derivation that runs over time.
+	 * Any other rejection is a value declaration that could not run.
+	 */
+	settled(element: object, fieldPath: string, signal?: AbortSignal): Promise<StandardSchemaV1 | undefined>;
+}
 
 /** What {@link FormStateContainerFactory} builds a container from. */
 export interface FormStateContainerOptions {
