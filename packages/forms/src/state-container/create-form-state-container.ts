@@ -468,8 +468,17 @@ export interface RuntimeContainer extends FormStateContainer {
 	submit(options?: FormSubmitOptions, signal?: AbortSignal): Promise<FormSubmitResult>;
 }
 
-/** {@link createFormStateContainer}, with what the runtime that makes the container reads and writes of it. */
-export function createRuntimeContainer(options: FormStateContainerOptions): {
+/**
+ * {@link createFormStateContainer}, with what the runtime that makes the container reads and writes of it.
+ *
+ * @param bound - The derivations the form's elements bind props to, so a field whose options come from one is checked
+ * against the list it holds. Without it an element reads its bound keys as `undefined`, which is what the form's
+ * submission schema does.
+ */
+export function createRuntimeContainer(
+	options: FormStateContainerOptions,
+	bound?: BoundValueSchemas,
+): {
 	readonly container: RuntimeContainer;
 	readonly internals: ContainerInternals;
 } {
@@ -876,7 +885,6 @@ export function createRuntimeContainer(options: FormStateContainerOptions): {
 		};
 		const startIndex = mode.record ? dependencyIndex() : undefined;
 		const used = new Map<string, { readonly element: object; readonly schema: unknown }>();
-		const { bound } = options;
 		const judged: Pick<BoundValueSchemas, 'settled'> | undefined = bound && {
 			async settled(element, path) {
 				const schema = await bound.settled(element, path, mode.signal);

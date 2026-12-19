@@ -8,7 +8,7 @@ the contract is public through the package entries `@schema-engine/forms/state-c
 It is called a container, not a store, because `FormStore` is a class of Radiant UI; the engine's interface
 is `FormStateContainer`, its factory `createFormStateContainer` and its snapshot `FormStateSnapshot`.
 
-A field whose element binds a prop to a derivation, as a `select` binds its `options`, is checked against the value schema `bound` answers for it: the runtime passes it, a container built without it reads the prop as unknown. A check that judged such a field by a list that was replaced before it ended is overtaken.
+A field whose element binds a prop to a derivation, as a `select` binds its `options`, is checked against what the derivation answered only in the container of a form runtime, which gives `createRuntimeContainer` the value schema to use; one built with `createFormStateContainer` reads the prop as unknown. A check that judged such a field by a list that was replaced before it ended is overtaken.
 
 For a refused native post, pass `serverErrors` with `snapshot` to show field errors from the first render. The container ties each error to the restored values. An edit clears the affected error, and submit or reset clears them all.
 
@@ -261,10 +261,10 @@ values` is `true`). No key can reach the prototype, since every path segment tha
 ## Entry point
 
 `@schema-engine/forms/state-container` (`src/state-container/index.ts`) exports the contract types, the factory,
-`selectFieldState`, `selectFieldTakesPart`, `selectValue`, `toFieldArrayValue`, `toHydration`, `issueText`, `FORM_ROOT`, `FormPathError` and
+`selectFieldState`, `selectValue`, `toFieldArrayValue`, `toHydration`, `issueText`, `FORM_ROOT`, `FormPathError` and
 `FormIssueFormatter`; `FormValidationFailure` comes from `@schema-engine/forms`. The conformance suite is not part of it: it has its own entry, `@schema-engine/forms/testing`.
 
-`createFormStateContainer({ config, registry, defaults?, snapshot?, serverErrors?, bound? })` is the whole option
+`createFormStateContainer({ config, registry, defaults?, snapshot?, serverErrors? })` is the whole option
 list: the elements, the validation timing and the payload come from the normalized form config.
 
 ### Hydration
@@ -291,7 +291,7 @@ defaults with new row ids. Without `snapshot` the container starts from `default
 `validate`, `checkValidity`, `submit` and `fieldArray`. No member depends on how it is called.
 
 Reads are pure selectors over the snapshot, memoized per snapshot and path, so they are safe as selectors
-for `useSyncExternalStore` or an external store source: `selectFieldState`, `selectFieldTakesPart` and `selectValue`
+for `useSyncExternalStore` or an external store source: `selectFieldState` and `selectValue`
 in [selectors.ts](./selectors.ts), and `toFieldArrayValue(rowIds, commands)` in
 [field-array.ts](./field-array.ts), which builds the React Hook Form style `FieldArrayValue` both bindings
 hand to their widgets, memoized by the commands and the row ids. `fieldArray(path)` returns the same commands

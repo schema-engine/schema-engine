@@ -124,7 +124,7 @@ A field's `defaultValue` takes `{ $from, path? }` too (no `bindable`, no `id`; f
 
 ## Container
 
-`createFormStateContainer({ config, registry, defaults?, snapshot?, bound? })` builds the state of a form with no framework. `config` is the normalized form and `registry` is `engine.validations`. The runtime and both renderers build theirs for you; build one directly for a server check, a script or a renderer of your own. `bound` (the runtime passes it) answers the value schema of a field whose element binds a prop to a derivation: `now(element, fieldPath)` the schema, or `'pending'` while a result is on its way, and `settled(element, fieldPath, signal)` a promise of it once none is; without it such a prop is read as unknown.
+`createFormStateContainer({ config, registry, defaults?, snapshot? })` builds the state of a form with no framework. `config` is the normalized form and `registry` is `engine.validations`. The runtime and both renderers build theirs for you; build one directly for a server check, a script or a renderer of your own. A choice whose options are bound to a derivation is checked against them only in the container of a form runtime.
 
 ```ts title="forms/container.ts"
 import { createFormStateContainer } from '@schema-engine/forms/state-container';
@@ -157,7 +157,7 @@ export async function submitContact(name: string, email: string) {
 - `reportNative(facts, options?)` takes what a platform control says about its value; renderers call it, not application code. `{ held: true }` reports a fact a host owns, which the control's own `null` does not withdraw.
 - `focus(path, { source })` and `blur(path)` are renderer calls too: a renderer reports one of each per visit to a field, `source` being `'program'` when the form moved focus itself. A `focus` of another path ends the visit before it as `blur` does. A visit that ends with a value that differs from the one at focus is a commit. `getFocusedPath()` is where the open visit is now, or none. `subscribeFieldEvents(listener)` publishes `{ type: 'focus', path, source }` and `{ type: 'commit', path, value, previous, source }`; they are not part of the snapshot, and a `setValue`, `setValues`, reset or row command outside a visit is neither.
 - `reset(values?)` restores the defaults, or replaces them first, and clears every error, mark and fact.
-- `getSnapshot()` is stable until something changes. Read it with `selectValue`, `selectFieldState` (its `error` is the one of exactly that path) and `selectFieldTakesPart` (whether the field is shown and its array rows are still there), which return the same object while what they read is unchanged, so they are safe for `useSyncExternalStore`.
+- `getSnapshot()` is stable until something changes. Read it with `selectValue` and `selectFieldState` (its `error` is the one of exactly that path), which return the same object while what they read is unchanged, so they are safe for `useSyncExternalStore`.
 - `toHydration(container.getServerSnapshot())` is the serializable part a server hands to a client, which passes it as `snapshot` so row ids survive (and `owned`, the fields taken over from a bound default).
 - `serverErrors` (container and runtime option, beside `snapshot`) are the errors a server answered a submission of the starting values with, in the shape `setServerErrors` takes: the container holds them as server errors from the start (in `getServerSnapshot()` too), an edit of the field or a value its rules read clears one, and `submit` or `reset` drops them. A path no field declares is a form error.
 

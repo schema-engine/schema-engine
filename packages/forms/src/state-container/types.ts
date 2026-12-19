@@ -642,12 +642,6 @@ export interface FormStateContainerOptions {
 	 * form, and a path that is not a field path throws, as `setServerErrors` does.
 	 */
 	readonly serverErrors?: FormStateErrorsInput;
-	/**
-	 * The derivations the form's elements bind props to, so a field whose options come from one is checked against the list it holds.
-	 *
-	 * @remarks Without it an element reads its bound keys as `undefined`, which is what the form's submission schema does.
-	 */
-	readonly bound?: BoundValueSchemas;
 }
 
 /** What `formStateContainerConformance` builds the container under test with. */

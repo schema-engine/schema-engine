@@ -271,20 +271,22 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	 */
 	const getDerived = derivedResults?.get ?? (() => undefined);
 	let operation: Operation | undefined;
-	const { container, internals } = createRuntimeContainer({
-		config,
-		registry: engine.validations,
-		defaults,
-		snapshot: replaced
-			? carryHydration(
-					carryValues(engine, config, defaults, replaced),
-					replaced.snapshot.rowIds,
-					derivedResults && replaced.snapshot.owned,
-				)
-			: options.snapshot,
-		serverErrors: replaced ? undefined : options.serverErrors,
-		bound: derivedResults?.valueSchema,
-	});
+	const { container, internals } = createRuntimeContainer(
+		{
+			config,
+			registry: engine.validations,
+			defaults,
+			snapshot: replaced
+				? carryHydration(
+						carryValues(engine, config, defaults, replaced),
+						replaced.snapshot.rowIds,
+						derivedResults && replaced.snapshot.owned,
+					)
+				: options.snapshot,
+			serverErrors: replaced ? undefined : options.serverErrors,
+		},
+		derivedResults?.valueSchema,
+	);
 	let configOnly: Readonly<Record<string, unknown>> | undefined;
 	derivedResults?.bindDefaults(internals, {
 		given: options.defaults,

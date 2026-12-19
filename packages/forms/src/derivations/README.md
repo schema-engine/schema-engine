@@ -29,7 +29,7 @@ derivations) and holds the answer. See the [guide](https://schema-engine.com/doc
   derivation, so an engine with none holds none of it.
 - `bound-values.ts` is what judges a bound choice: `boundValueSchema` (in `lib/normalized-form-config.ts`) builds the value
   schema of a field from the element's own declaration with its bound props resolved, and the store's `valueSchema` answers
-  it to the container (`bound` option of `createFormStateContainer`, wired by `createFormRuntime`): `now`
+  it to the container (`createFormRuntime` gives it to `createRuntimeContainer`): `now`
   answers it at once, or `'pending'` while a result it reads is on its way, and `settled` resolves it once none is, which
   a check awaits. A result that is `pending` or `error` is read as its last good value, and an `idle` one as `[]`. A
   waiting check is given up (`overtaken`) when its signal aborts, or by a reset or an unmount, and a runtime not mounted gives up a check of a list a derivation has yet to run for. The store also has

@@ -67,16 +67,17 @@ export async function fillIn() {
 }
 ```
 
-| Option         | Meaning                                                                                                                                                                                                                                                                                                                                                                                                          |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `config`       | A form from `engine.defineForm` or `engine.validateForm`: its elements, `validationMode`, `reValidateMode` and `payload`.                                                                                                                                                                                                                                                                                        |
-| `registry`     | The engine's validation registry, `engine.validations`.                                                                                                                                                                                                                                                                                                                                                          |
-| `defaults`     | The values the form starts from and `reset()` restores. They are copied, never shared with the live values.                                                                                                                                                                                                                                                                                                      |
-| `snapshot`     | The `values` and `rowIds` of a container that rendered the form on a server. See [Server rendering](#server-rendering).                                                                                                                                                                                                                                                                                          |
-| `serverErrors` | The errors a server answered a submission of the values it starts from with, in the shape `setServerErrors` takes: its server errors from the start, in `getServerSnapshot()` too, cleared as server errors are.                                                                                                                                                                                                 |
-| `bound`        | The value schema of a field whose element binds a prop to a derivation, with the bound props resolved: `now(element, fieldPath)` answers it, `'pending'` while a result is on its way, and `settled(element, fieldPath, signal)` resolves it once none is. A check uses it in place of the element's own value schema. `createFormRuntime` passes it; a container built without it reads such a prop as unknown. |
+| Option         | Meaning                                                                                                                                                                                                          |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `config`       | A form from `engine.defineForm` or `engine.validateForm`: its elements, `validationMode`, `reValidateMode` and `payload`.                                                                                        |
+| `registry`     | The engine's validation registry, `engine.validations`.                                                                                                                                                          |
+| `defaults`     | The values the form starts from and `reset()` restores. They are copied, never shared with the live values.                                                                                                      |
+| `snapshot`     | The `values` and `rowIds` of a container that rendered the form on a server. See [Server rendering](#server-rendering).                                                                                          |
+| `serverErrors` | The errors a server answered a submission of the values it starts from with, in the shape `setServerErrors` takes: its server errors from the start, in `getServerSnapshot()` too, cleared as server errors are. |
 
 `fillIn()` makes the three reads of [Validity](/docs/forms/form-state#validity) differ: after `setValue('password', 'short')` the recorded state is still valid, `checkValidity()` is `false` and leaves it so, and `validate()` resolves `{ outcome: 'invalid' }` and records the `minLength` error.
+
+A field whose element binds a prop to a [derivation](/docs/forms/derived-content), as a `select` binds its `options`, is checked against what the derivation answered only in the container of a form runtime. One built with `createFormStateContainer` reads the prop as unknown.
 
 ## Read state
 
@@ -100,12 +101,11 @@ An error is never inherited: `errors['contacts']` is the array's own error and `
 
 Read one field with the selectors, which are pure functions of the snapshot and memoized per snapshot and path:
 
-| Selector                               | Returns                                                                                                                                               |
-| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `selectFieldState(snapshot, path)`     | `error` (exactly that path's, never one inherited), `warning`, `invalid`, `isTouched`, `isDirty`, `isValidating`, `hidden`, `disabled` and `required` |
-| `selectFieldTakesPart(snapshot, path)` | Whether the field is not hidden and each array row its path runs through is still in the values                                                       |
-| `selectValue(snapshot, path)`          | The value at the path                                                                                                                                 |
-| `toFieldArrayValue(rowIds, commands)`  | `fields` with stable ids and the array operations, as a widget takes them                                                                             |
+| Selector                              | Returns                                                                                                                                               |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `selectFieldState(snapshot, path)`    | `error` (exactly that path's, never one inherited), `warning`, `invalid`, `isTouched`, `isDirty`, `isValidating`, `hidden`, `disabled` and `required` |
+| `selectValue(snapshot, path)`         | The value at the path                                                                                                                                 |
+| `toFieldArrayValue(rowIds, commands)` | `fields` with stable ids and the array operations, as a widget takes them                                                                             |
 
 A field state is the same object in every snapshot while it is unchanged. A binding renders from these selectors: React's `useFormField`, `useWatch`, `useFieldArray` and `useFormContext().formState` read them through `useSyncExternalStore`, and Radiant's `FormController.select(selector)` makes a signal over one.
 
