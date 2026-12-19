@@ -30,6 +30,8 @@ const choiceValueTransform = {
 export abstract class ChoiceHost<THeld extends string | string[]> extends ControlHost<ChoiceValue, THeld> {
 	@prop({ type: Array }) options: readonly ChoiceOption[] = [];
 	@prop({ type: Object, transform: choiceValueTransform }) value: ChoiceValue = '';
+	/** Whether the options may not be the list the form checks a pick against, so a pick leaves the other choices alone. */
+	@prop({ type: Boolean, defaultValue: false }) unsettled = false;
 
 	/**
 	 * The keys of the values the control shows as chosen.
@@ -52,13 +54,20 @@ export abstract class ChoiceHost<THeld extends string | string[]> extends Contro
 	 * The value of each option the control holds the key of: a list when `many`, else the first, or `''` when nothing is chosen.
 	 *
 	 * @remarks
-	 * A list leaves out a key no option has, which a control still holds after its options changed: the user cannot
-	 * unchoose it, so it would be refused for as long as the form is open.
+	 * A list the user picks from holds only what can be chosen from it: a value a new list dropped, or whose option it
+	 * disables, cannot be unchosen, so it would be refused for as long as the form is open. While the options are
+	 * `unsettled`, the list that follows may offer it, so it stays.
 	 */
 	protected chosen(held: unknown, many: boolean): ChoiceValue {
-		const values = choiceKeys(held)
-			.filter((key) => !many || this.options.some((option) => String(option.value) === key))
-			.map((key) => choiceValueOf(this.options, key));
-		return many ? values : (values[0] ?? '');
+		const keys = choiceKeys(held);
+		if (!many) return keys.length > 0 ? choiceValueOf(this.options, keys[0]!) : '';
+		const picked = keys.flatMap(
+			(key) => this.options.find((option) => !option.disabled && String(option.value) === key)?.value ?? [],
+		);
+		if (!this.unsettled || !Array.isArray(this.value)) return picked;
+		const kept = this.value.filter((item) =>
+			this.options.every((option) => option.disabled || String(option.value) !== String(item)),
+		);
+		return [...kept, ...picked];
 	}
 }

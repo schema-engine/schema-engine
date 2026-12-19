@@ -2,6 +2,7 @@ import * as React from 'react';
 import { Check, X } from 'lucide-react';
 import { FieldGroup } from '@/components/ui/schema-engine/components/field';
 import { combineHandlers, useFormField } from '@schema-engine/forms-react/hooks';
+import type { BoundProps } from '@schema-engine/forms';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { SelectFieldProps, SelectOption } from './form-select.types';
 
@@ -31,13 +32,21 @@ export function FormSelect({
 	const selectingRef = React.useRef(false);
 
 	const isOption = (item: unknown) => config.options.some((option) => option.value === item);
-	const held: Array<string | number> = isMultiple && Array.isArray(value) ? value.filter(isOption) : [];
+	const held: Array<string | number> = isMultiple && Array.isArray(value) ? value : [];
 	const selectedOptions = config.options.filter((option) => held.includes(option.value));
 	const selectValue = isOption(value) ? String(value) : '';
 	const selectedLabel = config.options.find((option) => option.value === value)?.label;
 
+	/**
+	 * Whether a pick may hold `item`: once the list is the one the form checks against, only what can be chosen from it,
+	 * since a value it lacks or disables cannot be unchosen. Until then the list that follows may offer it.
+	 */
+	const current = ((config as Partial<BoundProps<'options'>>).derived?.options?.status ?? 'ready') === 'ready';
+	const keeps = (item: unknown) =>
+		!current || config.options.some((option) => option.value === item && !option.disabled);
+
 	const commitMultiple = (next: Array<string | number>) => {
-		combineHandlers(onChange, propsOnChange)(next);
+		combineHandlers(onChange, propsOnChange)(next.filter(keeps));
 	};
 
 	const toggleValue = (key: string) => {

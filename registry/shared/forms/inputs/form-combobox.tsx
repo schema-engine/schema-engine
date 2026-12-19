@@ -1,5 +1,6 @@
 import { FieldGroup } from '@/components/ui/schema-engine/components/field';
 import { combineHandlers, useFormField } from '@schema-engine/forms-react/hooks';
+import type { BoundProps } from '@schema-engine/forms';
 import {
 	Combobox,
 	ComboboxChips,
@@ -39,10 +40,19 @@ export function FormCombobox({
 	const anchor = useComboboxAnchor();
 	const fieldLabelId = `${config.id}-label`;
 
+	/**
+	 * Whether a pick may hold `item`: once the list is the one the form checks against, only what can be chosen from it,
+	 * since a value it lacks or disables cannot be unchosen. Until then the list that follows may offer it.
+	 */
+	const current = ((config as Partial<BoundProps<'options'>>).derived?.options?.status ?? 'ready') === 'ready';
+	const keeps = (item: unknown) =>
+		!current || config.options.some((option) => option.value === item && !option.disabled);
+
 	const handleValueChange = (nextValue: ComboboxOption | ComboboxOption[] | null) => {
 		if (isMultiple) {
 			const items = Array.isArray(nextValue) ? nextValue : nextValue ? [nextValue] : [];
-			combineHandlers(onChange, propsOnChange)(items.map((item) => optionValue(item)));
+			const unlisted = values.filter((item) => !config.options.some((option) => option.value === item));
+			combineHandlers(onChange, propsOnChange)([...unlisted, ...items.map(optionValue)].filter(keeps));
 			return;
 		}
 		combineHandlers(onChange, propsOnChange)(optionValue(Array.isArray(nextValue) ? nextValue[0] : nextValue));

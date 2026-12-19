@@ -14,7 +14,7 @@ import {
 } from '@ecopages/radiant-ui/select';
 import { ChoiceHost, type ChoiceValue } from '../../lib/choice-host.js';
 import { ChipContainer } from './chip-container.js';
-import { choiceControlOptions, serializeChoiceValue } from '../../lib/choice-value.js';
+import { choiceControlOptions, hasUnsettledOptions, serializeChoiceValue } from '../../lib/choice-value.js';
 import { registerHostControl } from '../../lib/control-host.js';
 import { FieldGroup } from '../field-group.js';
 import type { SelectFieldProps } from './form-select.types.js';
@@ -32,7 +32,7 @@ const ARIA_TARGET = '[data-select-trigger]';
 })
 export class SeSelect extends ChoiceHost<string[]> {
 	declare readonly [JSX_PROPS]?: Partial<
-		Pick<SeSelect, 'name' | 'disabled' | 'value' | 'options' | 'multiple' | 'placeholder'>
+		Pick<SeSelect, 'name' | 'disabled' | 'value' | 'options' | 'unsettled' | 'multiple' | 'placeholder'>
 	>;
 
 	/** The field's context, painted onto the `ARIA_TARGET` by `fieldAriaBindings` (see `ControlHost`). */
@@ -89,6 +89,7 @@ export function FormSelect(config: SelectFieldProps) {
 				name={config.name}
 				disabled={config.disabled}
 				options={config.options}
+				unsettled={hasUnsettledOptions(config)}
 				multiple={Boolean(config.multiple)}
 				placeholder={config.placeholder}
 				value={config.defaultValue}

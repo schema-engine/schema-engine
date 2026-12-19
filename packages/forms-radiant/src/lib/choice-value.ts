@@ -1,3 +1,4 @@
+import type { BoundProps } from '@schema-engine/forms';
 export function serializeChoiceValue(value: unknown): string | undefined {
 	if (value == null || value === '') {
 		return undefined;
@@ -66,4 +67,13 @@ export function choiceControlOptions(options: readonly ChoiceOption[]) {
 		disabled: option.disabled,
 		description: option.description,
 	}));
+}
+
+/**
+ * Whether the options of a choice element are not, for now, the list the form checks a pick against: they are bound to a
+ * derivation whose result is not `ready`.
+ */
+export function hasUnsettledOptions(config: object): boolean {
+	const status = (config as Partial<BoundProps<'options'>>).derived?.options?.status;
+	return status !== undefined && status !== 'ready';
 }

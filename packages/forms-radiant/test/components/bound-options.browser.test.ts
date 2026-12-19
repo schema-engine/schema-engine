@@ -53,15 +53,59 @@ const codesOf = defineDerivation({
 		inputs.animal === 'dog' ? [{ value: 1, label: 'One' }] : [{ value: '1', label: 'Uno', description: 'As text' }],
 });
 
-const engine = createRadiantFormEngine({ elements: schemaFormRegistrations, derivations: [breedsOf, codesOf] });
+/** The breeds of a dog, the first of which cannot be chosen for a cat. */
+const stockedOf = defineDerivation({
+	$type: 'stocked-of',
+	metadata: { name: 'Breeds in stock' },
+	schema: z.strictObject({}),
+	input: z.strictObject({ animal: z.enum(['dog', 'cat']) }),
+	output: z.array(z.strictObject({ value: z.string(), label: z.string(), disabled: z.boolean() })),
+	derive: ({ inputs }) =>
+		BREEDS.dog.map((option) => ({ ...option, disabled: inputs.animal === 'cat' && option.value === 'lab' })),
+});
+
+/** The breeds of an animal from a server the test answers. */
+function slowBreeds() {
+	const calls: Array<{ resolve(disabled?: string): void; reject(): void }> = [];
+	const registration = defineDerivation({
+		$type: 'slow-breeds',
+		metadata: { name: 'Breeds from a server' },
+		schema: z.strictObject({}),
+		input: z.strictObject({ animal: z.enum(['dog', 'cat']) }),
+		output: z.array(z.strictObject({ value: z.string(), label: z.string(), disabled: z.optional(z.boolean()) })),
+		async: true,
+		derive: ({ inputs }) =>
+			new Promise<Array<{ value: string; label: string; disabled?: boolean }>>((resolve, reject) => {
+				calls.push({
+					resolve: (disabled) =>
+						resolve([
+							...(disabled ? [{ value: disabled, label: disabled, disabled: true }] : []),
+							...BREEDS[inputs.animal],
+						]),
+					reject: () => reject(new Error('offline')),
+				});
+			}),
+	});
+	return { calls, registration };
+}
+
+const engine = createRadiantFormEngine({
+	elements: schemaFormRegistrations,
+	derivations: [breedsOf, codesOf, stockedOf],
+});
 
 async function mount(
 	$type: string,
 	chosen: unknown,
-	{ source = 'breeds-of', multiple }: { source?: string; multiple?: true } = {},
+	{
+		source = 'breeds-of',
+		multiple,
+		from = engine,
+		animal: first = 'dog',
+	}: { source?: string; multiple?: true; from?: typeof engine; animal?: string } = {},
 	onSubmit = vi.fn(),
 ) {
-	const config = engine.validateForm({
+	const config = from.validateForm({
 		id: `bound-${$type}`,
 		derivations: [{ $type: source, id: 'breeds', inputs: { animal: 'animal' } }],
 		steps: [
@@ -86,7 +130,7 @@ async function mount(
 	const host = document.createElement('div');
 	document.body.append(host);
 	createRoot(host).render(
-		FormRenderer({ config, engine, defaultValues: { animal: 'dog', breed: chosen }, onSubmit }),
+		FormRenderer({ config, engine: from, defaultValues: { animal: first, breed: chosen }, onSubmit }),
 	);
 	await expect.poll(() => host.querySelector('se-field')).toBeTruthy();
 	await expect.poll(() => host.querySelector('input[name="animal"]')).toBeTruthy();
@@ -241,26 +285,6 @@ describe.each([
 		await expect.poll(() => shown[$type]!(host)).toEqual(['siamese', 'persian']);
 		expect(container.getSnapshot().values.breed).toEqual(['lab']);
 
-		let last = '';
-		container.subscribe(() => {
-			const next = JSON.stringify(container.getSnapshot().values.breed);
-			if (next !== last)
-				console.log(
-					'CHANGE',
-					next,
-					new Error()
-						.stack!.split('\n')
-						.slice(2, 14)
-						.map((l) =>
-							l
-								.replace(/\?[^:]*:/, ':')
-								.replace(/^\s+at /, '')
-								.replace(/https?:\/\/[^/]+\//, ''),
-						)
-						.join(' | '),
-				);
-			last = next;
-		});
 		await pick($type, host, 'siamese');
 		await new Promise((resolve) => setTimeout(resolve, 50));
 		expect(container.getSnapshot().values.breed).toEqual(['siamese']);
@@ -292,5 +316,53 @@ describe.each([
 		submit(host);
 		await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
 		expect(onSubmit.mock.calls[0]?.[0]).toEqual({ animal: 'dog', breed: picked });
+	});
+});
+
+describe.each([
+	['select', true],
+	['combobox', true],
+	['checkbox-group', undefined],
+] as const)('%s holding several choices', ($type, multiple) => {
+	test('keeps a choice the old list lacks or disables while the next one is coming or has failed', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const { calls, registration } = slowBreeds();
+		const from = createRadiantFormEngine({ elements: schemaFormRegistrations, derivations: [registration] });
+		const { host, container, animal } = await mount($type, ['lab', 'pug'], {
+			source: 'slow-breeds',
+			multiple,
+			from,
+			animal: 'cat',
+		});
+		await expect.poll(() => calls.length).toBe(1);
+		calls[0]!.resolve('lab');
+		await expect.poll(() => shown[$type]!(host)).toEqual(['lab', 'siamese', 'persian']);
+
+		await animal('dog');
+		await expect.poll(() => calls.length).toBe(2);
+		await pick($type, host, 'siamese');
+
+		await expect.poll(() => container.getSnapshot().values.breed).toEqual(['lab', 'pug', 'siamese']);
+		calls[1]!.reject();
+		await expect.poll(() => fieldOf(host, 'breed').textContent).toContain('Siamese');
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		await pick($type, host, 'persian');
+
+		await expect.poll(() => container.getSnapshot().values.breed).toEqual(['lab', 'pug', 'siamese', 'persian']);
+	});
+
+	test('leaves out a chosen option the new list disables when the visitor picks, so the form can be sent', async () => {
+		const { host, container, animal, onSubmit } = await mount($type, ['lab'], { source: 'stocked-of', multiple });
+		await expect.poll(() => selected(host)).toEqual(['lab']);
+		await animal('cat');
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		expect(container.getSnapshot().values.breed).toEqual(['lab']);
+
+		await pick($type, host, 'pug');
+
+		await expect.poll(() => container.getSnapshot().values.breed).toEqual(['pug']);
+		submit(host);
+		await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
+		expect(onSubmit.mock.calls[0]?.[0]).toEqual({ animal: 'cat', breed: ['pug'] });
 	});
 });

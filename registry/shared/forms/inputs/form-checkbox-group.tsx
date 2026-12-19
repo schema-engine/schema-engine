@@ -7,7 +7,7 @@ import {
 	FieldHint,
 } from '@/components/ui/schema-engine/components/field';
 import { useFormField, combineHandlers } from '@schema-engine/forms-react/hooks';
-import { mergeControlProps } from '@schema-engine/forms';
+import { mergeControlProps, type BoundProps } from '@schema-engine/forms';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import type { CheckboxGroupFieldProps } from './form-checkbox-group.types';
@@ -31,10 +31,16 @@ export function FormCheckboxGroup({
 	/** Spread, not named: Base UI's checkbox takes `readOnly`, Radix's has none and relies on the field ignoring the write. */
 	const readOnlyProps = { readOnly: fieldProps.readOnly, 'aria-readonly': fieldProps['aria-readonly'] };
 
-	/** Writes only what the list holds: a value a new list dropped has no checkbox to clear it with. */
-	/** Writes only what the list holds: a value a new list dropped has no checkbox to clear it with. */
+	/**
+	 * Whether a pick may hold `item`: once the list is the one the form checks against, only what can be chosen from it,
+	 * since a value it lacks or disables cannot be unchosen. Until then the list that follows may offer it.
+	 */
+	const current = ((config as Partial<BoundProps<'options'>>).derived?.options?.status ?? 'ready') === 'ready';
+	const keeps = (item: unknown) =>
+		!current || config.options.some((option) => option.value === item && !option.disabled);
+
 	const handleChange = (itemValue: string | number, checked: boolean) => {
-		const held = selectedValues.filter((v) => config.options.some((option) => option.value === v));
+		const held = selectedValues.filter(keeps);
 		const newValues = checked ? [...held, itemValue] : held.filter((v) => v !== itemValue);
 		combineHandlers(onChange, propsOnChange)(newValues);
 	};
