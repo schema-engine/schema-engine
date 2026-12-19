@@ -12,6 +12,11 @@ import { createValidationRegistry } from '@/schemas/validation/validation-regist
 import { validateFieldValue } from '@/engine/value-validation';
 import { markNormalizedElementConfig } from '@/lib/normalized-form-config';
 import { createValidationContext } from '@/schemas/validation/utils';
+import { createFormEngine } from '@/engine/create-form-engine';
+import { createFormRuntime } from '@/runtime';
+import { issueText } from '@/state-container/issue-text';
+import { defineInput } from '@/types';
+import { anyValue } from '../../lib/any-value';
 import type { ValidationRegistration } from '@/schemas/validation/types';
 
 type UsernameRule = { $type: 'username'; message?: string };
@@ -77,8 +82,6 @@ describe('createAsyncRuleHandler', () => {
 			rule: { $type: 'username' },
 			fetch,
 			signal: undefined,
-			values: {},
-			resolve: expect.any(Function),
 			dependsOn: {},
 		});
 	});
@@ -321,20 +324,18 @@ const validatePostcode = (registry: ReturnType<typeof postcodeRegistry>, values:
 	});
 
 describe('a check that reads another field', () => {
-	test('reads the declared field, by its reference, from dependsOn, resolve and values', async () => {
+	test('reads the declared field by its reference, and is called with an empty one', async () => {
 		const seen = vi.fn();
-		const registry = postcodeRegistry(async (_value, { dependsOn, resolve, values }) => {
-			seen({ dependsOn, resolved: resolve('country'), values });
+		const registry = postcodeRegistry(async (_value, { dependsOn }) => {
+			seen(dependsOn);
 			return true;
 		});
 
 		await validatePostcode(registry, country('DE'));
+		await validatePostcode(registry, { postcode: '10115' });
 
-		expect(seen).toHaveBeenCalledWith({
-			dependsOn: { country: 'DE' },
-			resolved: 'DE',
-			values: country('DE'),
-		});
+		expect(seen).toHaveBeenNthCalledWith(1, { country: 'DE' });
+		expect(seen).toHaveBeenNthCalledWith(2, { country: undefined });
 	});
 
 	test('misses the cache when a declared field changes, and hits it when none does', async () => {
@@ -354,20 +355,10 @@ describe('a check that reads another field', () => {
 		expect(back.issues).toEqual([]);
 	});
 
-	test('does not key the cache by a field the registration does not declare', async () => {
-		const check = vi.fn(async () => true);
-		const registry = postcodeRegistry(check, {}, []);
-
-		await validatePostcode(registry, country('DE'));
-		await validatePostcode(registry, country('FR'));
-
-		expect(check).toHaveBeenCalledOnce();
-	});
-
 	test('resolves a declared sibling inside its own array row', async () => {
 		const seen = vi.fn();
-		const registry = postcodeRegistry(async (_value, { dependsOn, resolve }) => {
-			seen({ dependsOn, resolved: resolve('country') });
+		const registry = postcodeRegistry(async (_value, { dependsOn }) => {
+			seen(dependsOn);
 			return true;
 		});
 
@@ -380,7 +371,7 @@ describe('a check that reads another field', () => {
 			debounceScope: createDebounceScope(),
 		});
 
-		expect(seen).toHaveBeenCalledWith({ dependsOn: { country: 'FR' }, resolved: 'FR' });
+		expect(seen).toHaveBeenCalledWith({ country: 'FR' });
 	});
 });
 
@@ -423,12 +414,172 @@ describe('the params of an answer', () => {
 		expect(check).toHaveBeenCalledOnce();
 		expect(issues).toEqual([{ type: 'postcode', params: { reason: 'badChecksum' }, severity: 'error' }]);
 	});
+});
 
-	test('are absent from an answer that gives none, as before', async () => {
-		const registry = postcodeRegistry(async () => ({ valid: false, message: 'No' }));
+describe('a check whose dependencies are not plain data', () => {
+	const refused = (dependency: unknown) => {
+		const check = vi.fn(async () => false);
+		const registry = postcodeRegistry(check);
+		return { check, run: () => validatePostcode(registry, { country: dependency, postcode: '10115' }) };
+	};
 
-		const { issues } = await validatePostcode(registry, country('DE'));
+	test.each([
+		['a Set', () => new Set(['DE'])],
+		['a File', () => new File(['x'], 'x.txt')],
+		['a NaN', () => Number.NaN],
+		['a Date', () => new Date(0)],
+	])('with %s asks every time, as it cannot tell two of them apart', async (_name, make) => {
+		const { check, run } = refused(make());
 
-		expect(issues).toEqual([{ type: 'postcode', severity: 'error' }]);
+		await run();
+		await run();
+
+		expect(check).toHaveBeenCalledTimes(2);
+	});
+
+	test('with a BigInt does not throw, and asks every time', async () => {
+		const { check, run } = refused(1n);
+
+		await run();
+		await run();
+
+		expect(check).toHaveBeenCalledTimes(2);
+	});
+
+	test('with plain data is answered from the cache', async () => {
+		const { check, run } = refused({ code: 'DE', regions: ['a', null, 1] });
+
+		await run();
+		await run();
+
+		expect(check).toHaveBeenCalledOnce();
+	});
+
+	test('does not wait for a debounce or share its request', async () => {
+		vi.useFakeTimers();
+		try {
+			const check = vi.fn(async () => true);
+			const registry = postcodeRegistry(check, { debounce: 300 });
+
+			const checking = validatePostcode(registry, { country: new Set(['DE']), postcode: '10115' });
+			await vi.advanceTimersByTimeAsync(0);
+
+			expect(check).toHaveBeenCalledOnce();
+			await checking;
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+});
+
+describe('onUnavailable pass with dependencies', () => {
+	test('does not cache the pass for that dependency key: the next check for it asks again', async () => {
+		const check = vi
+			.fn<(value: unknown, context: AsyncCheckContext<PostcodeRule>) => Promise<boolean>>()
+			.mockRejectedValueOnce(new ValidationUnavailable())
+			.mockResolvedValue(false);
+		const registry = postcodeRegistry(check, { onUnavailable: 'pass' });
+
+		const passed = await validatePostcode(registry, country('DE'));
+		const refused = await validatePostcode(registry, country('DE'));
+		const again = await validatePostcode(registry, country('DE'));
+
+		expect(passed.issues).toEqual([]);
+		expect(refused.issues).toHaveLength(1);
+		expect(again.issues).toHaveLength(1);
+		expect(check).toHaveBeenCalledTimes(2);
+	});
+});
+
+const input = defineInput({
+	value: anyValue,
+	$type: 'input',
+	schema: z.looseObject({ $type: z.literal('input'), name: z.string() }),
+	metadata: { name: 'Input', category: 'input' },
+	render: (_props: Record<string, unknown>) => null,
+});
+
+/** A runtime over `country` and `postcode`, the second checked by `check` and its refusal text built by the engine's formatter. */
+const postcodeRuntime = (check: Parameters<typeof postcodeRegistry>[0], options: AsyncRuleOptionsForTest = {}) => {
+	const registration: ValidationRegistration<PostcodeRule> = {
+		$type: 'postcode',
+		schema: z.looseObject({ $type: z.literal('postcode') }),
+		metadata: { name: 'Postcode' },
+		category: 'cross-field',
+		handler: createAsyncRuleHandler<PostcodeRule>(check, options),
+		dependsOn: () => ['country'],
+	};
+	const engine = createFormEngine({
+		elements: [input],
+		validations: [registration],
+		fetch: freshFetch(),
+		formatIssue: (issue) =>
+			issue.type === 'postcode' && issue.params?.reason ? `postcode.${String(issue.params.reason)}` : '',
+	});
+	const runtime = createFormRuntime({
+		engine,
+		config: engine.validateForm({
+			id: 'address',
+			steps: [
+				{
+					id: 'address',
+					title: 'Address',
+					elements: [
+						{ $type: 'input', name: 'country' },
+						{ $type: 'input', name: 'postcode', rules: [{ $type: 'postcode' }] },
+					],
+				},
+			],
+		}),
+		host: { focus: () => {} },
+	});
+	return { engine, runtime, stop: runtime.mount() };
+};
+
+type AsyncRuleOptionsForTest = Parameters<typeof createAsyncRuleHandler>[1];
+
+describe('a postcode field in a runtime', () => {
+	test('a dependency that changes while a debounced check waits: no request is sent for the old one, and nothing is cached for it', async () => {
+		const check = vi.fn(async (_value: unknown, { dependsOn }: AsyncCheckContext<PostcodeRule>) => ({
+			valid: dependsOn.country === 'DE',
+		}));
+		const { runtime, stop } = postcodeRuntime(check, { debounce: 20 });
+		runtime.container.setValue('postcode', '10115');
+		runtime.container.setValue('country', 'DE');
+
+		const older = runtime.container.validate(['postcode']);
+		runtime.container.setValue('country', 'FR');
+		const newer = runtime.container.validate(['postcode']);
+
+		await expect(newer).resolves.toMatchObject({ outcome: 'invalid' });
+		await expect(older).resolves.toMatchObject({ outcome: 'invalid' });
+		expect(check).toHaveBeenCalledOnce();
+		expect(check.mock.calls[0][1].dependsOn).toEqual({ country: 'FR' });
+
+		runtime.container.setValue('country', 'DE');
+
+		await expect(runtime.container.validate(['postcode'])).resolves.toMatchObject({ outcome: 'passed' });
+		expect(check).toHaveBeenCalledTimes(2);
+		stop();
+	});
+
+	test('a cached refusal reaches the formatter with its params, as the first one did', async () => {
+		const check = vi.fn(async () => ({ valid: false, params: { reason: 'unknownRegion' } }));
+		const { engine, runtime, stop } = postcodeRuntime(check);
+		runtime.container.setValue('postcode', '10115');
+		runtime.container.setValue('country', 'DE');
+
+		const textOf = () => {
+			const issue = runtime.container.getSnapshot().errors.postcode;
+			return issue && issueText(issue, 'postcode', engine.getIssueFormatter());
+		};
+		await runtime.container.validate(['postcode']);
+		const first = textOf();
+		await runtime.container.validate(['postcode']);
+
+		expect(first).toBe('postcode.unknownRegion');
+		expect(textOf()).toBe('postcode.unknownRegion');
+		expect(check).toHaveBeenCalledOnce();
+		stop();
 	});
 });
