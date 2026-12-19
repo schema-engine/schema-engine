@@ -27,7 +27,7 @@ runtime.subscribe(listener);
 await runtime.next(); // NavigationOutcome
 await runtime.back();
 await runtime.goTo('payment');
-await runtime.submit(); // SubmitOutcome
+await runtime.submit(); // SubmitOutcome; submit({ signal }) gives up what it started when the signal aborts
 runtime.clearSubmission();
 ```
 
@@ -121,7 +121,7 @@ type SubmitOutcome = Extract<
 | `overtaken` | An edit or a row move outran the check, so there is no verdict: nothing is shown, focused or counted.                                                                                                                                                                                                   |
 | `refused`   | There was nowhere to go: the last active step, an unknown or skipped step, the current step, or a step not reachable in `linear` navigation.                                                                                                                                                            |
 | `busy`      | Another command was running.                                                                                                                                                                                                                                                                            |
-| `cancelled` | A reset, an unmount or a cancelled agent call revoked the command. What it had already done stays done: a step change may be published, and a submission cut by an unmount may have run its actions or `onSubmit`.                                                                                      |
+| `cancelled` | A reset, an unmount or the `signal` of a submit revoked the command. What it had already done stays done: a step change may be published, and a submission cut by an unmount may have run its actions or `onSubmit`.                                                                                    |
 
 ## Snapshot
 
@@ -180,6 +180,9 @@ so they cannot go stale.
   the config's `navigation`: `linear` (default) needs the target to be visited and validates the current step
   and every active step in between, landing on the first that fails; `free` reaches any active step without
   validating.
+- **`submit()`** takes an optional `signal`. Aborting it gives up the command that call started, without waiting for
+  a derived default or bound options, and the call ends `cancelled`; another command runs on, a `busy` call gives up
+  nothing, and a submission whose actions started runs to its end. A signal aborted already starts nothing.
 - **`submit()`** before the last active step acts as `next()`. On the last active step it runs
   `container.submit()` (every active step takes part), then the actions, then `onSubmit`. On `invalid` it moves
   to the first active step with an error, firing the step triggers, and focuses that step's error paths; an

@@ -185,7 +185,7 @@ the state follows whose each field is; `ownership.ts` lets the agent tool put va
 `reset` tells them the values it was given before it commits. `validate`, `checkValidity` and `submit` first wait until
 nothing they need is still running, asking again after each answer, and end `overtaken` when that is given up or the
 form was reset meanwhile. An explicit check that records belongs to the submission or step change of the runtime it started in,
-which can give its waits up (`cancel` of `../runtime/cancellation.ts`).
+whose signal gives its waits up.
 
 ## Reset generation
 

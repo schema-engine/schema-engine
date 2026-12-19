@@ -6,7 +6,6 @@ import { isPlainObject } from '../lib/is-plain-object.js';
 import { sameContent } from '../lib/same-content.js';
 import { buildSubmissionShape, type ArrayShape, type SubmissionShape } from '../lib/submission-shape.js';
 import type { JSONSchemaObject } from '../lib/standard-json-schema.js';
-import { runningOperation, type RunningOperation } from '../runtime/cancellation.js';
 import type { FormRuntime, SubmitOutcome } from '../runtime/index.js';
 import { issueText } from '../state-container/issue-text.js';
 import { holdOwnership } from '../state-container/ownership.js';
@@ -256,20 +255,10 @@ export function registerFormAgentTool(runtime: FormRuntime, options: FormAgentTo
 		}
 
 		let outcome: SubmitOutcome = 'refused';
-		/** What the latest submit of this call started, which is all the call may give up. */
-		let own: RunningOperation | undefined;
-		const cancel = (): void => own?.cancel();
-		signal.addEventListener('abort', cancel);
 		for (let step = 0; step <= runtime.getSnapshot().steps.length && !signal.aborted; step += 1) {
-			const running = runningOperation(container);
-			const submitting = runtime.submit();
-			const now = runningOperation(container);
-			own = now === running ? undefined : now;
-			if (signal.aborted) cancel();
-			outcome = await submitting;
+			outcome = await runtime.submit({ signal });
 			if (outcome !== 'moved') break;
 		}
-		signal.removeEventListener('abort', cancel);
 		if (signal.aborted && outcome !== 'submitted') {
 			restore(
 				before.map(({ path }) => path),

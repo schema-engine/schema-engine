@@ -31,7 +31,6 @@ import { supportOf } from '../derivations/support.js';
 import { isOnePage } from '../lib/form-view.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { createRuntimeContainer } from '../state-container/create-form-state-container.js';
-import { registerOperations, type RunningOperation } from './cancellation.js';
 import { changedPaths } from '../state-container/value-tree.js';
 import {
 	FORM_ROOT,
@@ -157,7 +156,7 @@ function answersValidity(validity: unknown, verdict: CommitVerdict): boolean {
 type TriggerDetail = Pick<BuilderActionBaseContext, 'changed' | 'invalid' | 'field'>;
 
 /** A command in flight, which a reset or an unmount revokes by replacing it. */
-interface Operation extends RunningOperation {
+interface Operation {
 	readonly kind: 'navigation' | 'submission';
 	/** Aborted when the command is cancelled or revoked, which gives up what its checks wait for. */
 	readonly controller: AbortController;
@@ -418,7 +417,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 
 	function begin(kind: Operation['kind']): Operation | undefined {
 		if (operation) return undefined;
-		const started: Operation = { kind, controller: new AbortController(), cancel: () => cancel(started) };
+		const started: Operation = { kind, controller: new AbortController() };
 		operation = started;
 		if (kind === 'navigation') navigating = true;
 		publish();
@@ -441,7 +440,11 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		if (isSubmissionBusy(submission.status)) submission = { ...submission, status: 'idle', failures: NO_FAILURES };
 	}
 
-	/** See {@link RunningOperation.cancel}. */
+	/**
+	 * Gives up `own`, which ends `'cancelled'`, unless it ended or its submission started its actions.
+	 *
+	 * @remarks What it already did stays done, such as a published step change or the errors it recorded.
+	 */
 	function cancel(own: Operation): void {
 		if (operation !== own || submission.status === 'submitting') return;
 		revoke();
@@ -802,6 +805,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	async function advance(op: Operation): Promise<Exclude<NavigationOutcome, 'busy'>> {
 		const from = progress.current;
 		host.sync?.();
+		if (!live(op)) return 'cancelled';
 		const verdict = await validateStep(op, from);
 		if (!live(op)) return 'cancelled';
 		if (verdict === 'invalid') {
@@ -950,7 +954,9 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 
 	async function submitLastStep(op: Operation): Promise<SubmitOutcome> {
 		host.sync?.();
+		if (!live(op)) return 'cancelled';
 		setSubmission({ status: 'validating', failures: NO_FAILURES, submitCount: submission.submitCount });
+		if (!live(op)) return 'cancelled';
 		let result: FormSubmitResult;
 		try {
 			result = await container.submit({}, op.controller.signal);
@@ -1063,14 +1069,20 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		return succeeded ? 'submitted' : 'failed';
 	}
 
-	async function submit(): Promise<SubmitOutcome> {
+	async function submit({ signal }: { readonly signal?: AbortSignal } = {}): Promise<SubmitOutcome> {
+		if (signal?.aborted) return 'cancelled';
 		const before = !onePage && stepAfter(currentStates(), progress.current) !== undefined;
 		const op = begin(before ? 'navigation' : 'submission');
 		if (!op) return 'busy';
+		const abort = (): void => cancel(op);
+		signal?.addEventListener('abort', abort);
+		if (signal?.aborted) abort();
 		try {
+			if (!live(op)) return 'cancelled';
 			if (!before) return await submitLastStep(op);
 			return await advance(op);
 		} finally {
+			signal?.removeEventListener('abort', abort);
 			end(op);
 		}
 	}
@@ -1150,8 +1162,6 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		reconcile();
 		reportValues();
 	}
-
-	registerOperations(container, () => operation);
 
 	return {
 		container,
