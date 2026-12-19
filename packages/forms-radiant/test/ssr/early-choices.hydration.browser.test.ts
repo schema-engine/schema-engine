@@ -125,7 +125,7 @@ async function loadServed(html: string, when: string, order: string, act: (docum
 	const controlsFirst =
 		order === 'the controls first'
 			? `await import(${JSON.stringify(controls)});
-		await new Promise((resolve) => setTimeout(resolve, 200));
+		await customElements.whenDefined('rui-radio-group');
 		window.fieldWaited = !customElements.get('se-field') && !!customElements.get('rui-radio-group');`
 			: '';
 	script.textContent = `(async () => {
