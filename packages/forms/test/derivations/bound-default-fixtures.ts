@@ -1,6 +1,8 @@
 import { vi } from 'vitest';
 import { createFormEngine } from '@/engine/create-form-engine';
 import { createFormRuntime } from '@/runtime';
+import { wizardSpec } from '@/recipes/built-in-specs';
+import { defineFormRecipe } from '@/recipes/define-form-recipe';
 import type { DerivationRegistrationConstraint } from '@/builder/types.utils';
 import type { FormValues } from '@/runtime/types';
 import { documentElements, age, yearsLeft } from './document-engine';
@@ -26,6 +28,8 @@ export interface BoundStartOptions {
 	readonly defaults?: Record<string, unknown>;
 	readonly mounted?: boolean;
 	readonly extra?: Record<string, unknown>;
+	/** Shows one step at a time: without it every step is on one page. */
+	readonly wizard?: boolean;
 }
 
 /** A runtime over `age`, a field bound to the years left, and `years-left` over the age. */
@@ -34,11 +38,13 @@ export function startBound(options: BoundStartOptions = {}) {
 	const engine = createFormEngine({
 		elements: documentElements,
 		derivations: options.registrations ?? [yearsToRetirement, insuredSum, projection],
+		recipes: options.wizard ? [defineFormRecipe(wizardSpec, { slots: {} })] : [],
 	});
 	const config = engine.validateForm({
 		id: `bound-default-${formNumber}`,
 		derivations: options.derivations ?? [yearsLeft],
 		steps: options.steps ?? [{ id: 'one', title: 'One', elements: options.elements ?? [age, prefilled()] }],
+		...(options.wizard && { view: { $type: wizardSpec.$type } }),
 		...options.extra,
 	});
 	const onSubmit = vi.fn((_values: FormValues) => undefined);

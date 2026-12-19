@@ -399,7 +399,11 @@ export interface ContainerDefaultHooks {
 	/** Called by a reset, before it commits, with the values it was given. */
 	reset(values: Readonly<Record<string, unknown>> | undefined): void;
 	/** What an explicit check of `names` waits for before it reads the values, or `undefined` to read them at once. */
-	settle(names: readonly string[] | undefined, exact: boolean): Promise<unknown> | undefined;
+	settle(
+		names: readonly string[] | undefined,
+		exact: boolean,
+		owner: object | undefined,
+	): Promise<unknown> | undefined;
 	/** The fields taken over once a write from outside the form, told before it is committed, is in. */
 	written(previousValues: NullMap, values: NullMap): readonly string[] | undefined;
 	/** See `holdOwnership`. */
@@ -424,8 +428,6 @@ export interface ContainerInternals {
 	moved(path: string, previousValues: NullMap): void;
 	commit(change: { readonly defaults?: NullMap; readonly owned?: readonly string[] | undefined }): void;
 	batch<T>(work: () => T): T;
-	/** While set, a check that starts stops waiting for derived defaults, and ends `overtaken`, once this resolves. */
-	cancelled?: Promise<void>;
 }
 
 /**
@@ -447,8 +449,26 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 	return createRuntimeContainer(options).container;
 }
 
+/**
+ * {@link BoundValueSchemas}, told whose the check that asks is.
+ *
+ * @remarks `owner` is the submission or step change of the runtime an explicit check that records started in, which is all
+ * that can give its waits up. A check the container starts on its own has none.
+ */
+export type RuntimeBoundValueSchemas = (
+	element: object,
+	fieldPath: string,
+	owner?: object,
+) => ReturnType<BoundValueSchemas>;
+
 /** {@link createFormStateContainer}, with what the runtime that makes the container reads and writes of it. */
-export function createRuntimeContainer(options: FormStateContainerOptions): {
+export function createRuntimeContainer(
+	options: FormStateContainerOptions & {
+		readonly bound?: RuntimeBoundValueSchemas;
+		/** The submission or step change the runtime has in progress. */
+		readonly operation?: () => object | undefined;
+	},
+): {
 	readonly container: FormStateContainer;
 	readonly internals: ContainerInternals;
 } {
@@ -789,14 +809,14 @@ export function createRuntimeContainer(options: FormStateContainerOptions): {
 		readonly exact?: boolean;
 		/** Run once more over the same rows when the result was overtaken; a second overtaking is `'overtaken'`. */
 		readonly retry?: boolean;
+		/** Set for the second run of a check, which is whose the first was. */
+		readonly owner?: object | undefined;
 		/** Reject, rather than only record, when a rule could not run. */
 		readonly reject?: boolean;
 		/** The submission this check validates: it keeps the values of the run that decided it, passed or invalid, so a strict submission refuses the keys of the values it validated. */
 		readonly submission?: SubmissionRecord;
 		/** Waits for the derivations that write a checked field before it reads the values. */
 		readonly settle?: boolean;
-		/** Ends that wait, and the check `overtaken`, when it resolves. */
-		readonly cancelled?: Promise<void>;
 	}
 
 	/** Runs a check nobody awaits: an automatic one, which logs a rule that could not run and never rejects for it. */
@@ -829,15 +849,15 @@ export function createRuntimeContainer(options: FormStateContainerOptions): {
 	 */
 	async function runValidation(names: readonly string[] | undefined, mode: ValidationMode): Promise<Outcome> {
 		if (names?.length === 0) return 'passed';
+		const owner = 'owner' in mode ? mode.owner : mode.settle && mode.record ? options.operation?.() : undefined;
 		if (mode.settle) {
 			const { generation } = state;
-			const waiting = () => defaultHooks?.settle(names, mode.exact === true);
+			const waiting = () => defaultHooks?.settle(names, mode.exact === true, owner);
 			for (let settling = waiting(); settling; settling = waiting()) {
-				const answered = settling.then(
+				const settled = await settling.then(
 					() => true,
 					() => false,
 				);
-				const settled = await Promise.race([answered, mode.cancelled ?? answered]);
 				if (!settled || state.generation !== generation) return 'overtaken';
 			}
 		}
@@ -855,12 +875,19 @@ export function createRuntimeContainer(options: FormStateContainerOptions): {
 		const startIndex = mode.record ? dependencyIndex() : undefined;
 		const used = new Map<string, { readonly element: object; readonly schema: unknown }>();
 		const { bound } = options;
+		/** Whether a wait for a bound prop was given up, which checking again would only start over. */
+		let givenUp = false;
 		const judged: BoundValueSchemas | undefined =
 			bound &&
 			(async (element, path) => {
-				const schema = await bound(element, path);
-				if (schema) used.set(path, { element, schema });
-				return schema;
+				try {
+					const schema = await bound(element, path, owner);
+					if (schema) used.set(path, { element, schema });
+					return schema;
+				} catch (error) {
+					givenUp = true;
+					throw error;
+				}
 			});
 		const startValues = toPlain(start.values) as Record<string, unknown>;
 		const plan = planFormValidation({
@@ -1032,12 +1059,12 @@ export function createRuntimeContainer(options: FormStateContainerOptions): {
 			decided.some(
 				({ path, current }) => (current === undefined || !excludedNow(current)) && stale(path, current),
 			);
-		if (mode.retry && overtaken) {
+		if (mode.retry && overtaken && !givenUp) {
 			return batch(() => {
 				const again = names?.map((name) => now(name));
 				finish();
 				if (again?.some((name) => name === undefined)) return Promise.resolve('overtaken');
-				return runValidation(again as string[] | undefined, { ...mode, retry: false });
+				return runValidation(again as string[] | undefined, { ...mode, retry: false, owner });
 			});
 		}
 
@@ -1633,7 +1660,6 @@ export function createRuntimeContainer(options: FormStateContainerOptions): {
 	});
 
 	async function submit({ strict = false, values }: FormSubmitOptions = {}): Promise<FormSubmitResult> {
-		const { cancelled } = internals;
 		const reserved = values === undefined ? [] : refusedOnWrite('submit', values);
 		let record = captureSubmission();
 		const outcome = await batch(() => {
@@ -1650,7 +1676,6 @@ export function createRuntimeContainer(options: FormStateContainerOptions): {
 				reject: true,
 				submission: record,
 				settle: true,
-				cancelled,
 			});
 		});
 		if (latestSubmission !== record || outcome === 'overtaken') return { outcome: 'overtaken' };
@@ -1729,7 +1754,6 @@ export function createRuntimeContainer(options: FormStateContainerOptions): {
 				retry: true,
 				reject: true,
 				settle: true,
-				cancelled: internals.cancelled,
 			}),
 		}),
 		checkValidity: async (paths) =>

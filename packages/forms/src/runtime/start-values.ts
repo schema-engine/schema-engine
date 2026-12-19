@@ -326,10 +326,11 @@ function carryNode(
 			),
 		);
 	}
-	if (next.kind !== 'object' || before.kind !== 'object' || !isPlainObject(value)) return start;
+	if (next.kind !== 'object' || before.kind !== 'object' || !isPlainObject(value ?? start)) return start;
 	const carried: Record<string, unknown> = isPlainObject(start) ? { ...start } : {};
 	for (const [key, shape] of Object.entries(next.fields)) {
-		const kept = carryNode(before.fields[key], shape, value[key], carried[key], join(path, key), keep);
+		const held = (value as Record<string, unknown> | null | undefined)?.[key];
+		const kept = carryNode(before.fields[key], shape, held, carried[key], join(path, key), keep);
 		if (kept === undefined) delete carried[key];
 		else carried[key] = kept;
 	}

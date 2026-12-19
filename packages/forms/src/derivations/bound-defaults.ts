@@ -200,7 +200,10 @@ export function createBoundDefaults(
 	{ given, start, previous, fallback }: BoundDefaultsStart,
 ): BoundDefaults | undefined {
 	const fields = boundDefaultFields(source.steps);
-	if (fields.size === 0) return undefined;
+	if (fields.size === 0) {
+		if (container.state().owned) container.commit({ owned: undefined });
+		return undefined;
+	}
 	/** Each pinned field, with the values its derivation read when it was pinned. */
 	const pins = new Map<string, { readonly field: BoundDefaultField; readonly was: unknown[] }>();
 	const warned = new Set<string>();
@@ -333,6 +336,17 @@ export function createBoundDefaults(
 		}
 	};
 
+	/**
+	 * Gives a field that follows the default it has now.
+	 *
+	 * @remarks A value put back is of the moment it was read, and {@link follow} writes a field only as its default moves.
+	 */
+	const takeDefault = (path: string): void => {
+		const { defaults } = container.state();
+		const previousValues = container.write(path, getValueAtPath(defaults, path), defaults);
+		if (previousValues) container.moved(path, previousValues);
+	};
+
 	/** Lets go of the fields the first answers show to be at their default, which were taken over only for differing. */
 	const settleStart = (): void => {
 		if (started) return;
@@ -388,6 +402,7 @@ export function createBoundDefaults(
 						owned: ownedWith(new Map(restored.map((path) => [path, held.includes(path)]))),
 					});
 					follow();
+					restored.filter((path) => !owns(path)).forEach(takeDefault);
 				});
 		},
 		writers(names, exact) {

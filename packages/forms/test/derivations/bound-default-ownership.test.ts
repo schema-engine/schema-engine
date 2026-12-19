@@ -6,7 +6,7 @@ import { createFormRuntime } from '@/runtime';
 import { BaseFieldSchema } from '@/schemas/base-field';
 import { defineInput } from '@/types';
 import { toHydration } from '@/state-container/hydration';
-import { age, yearsLeft } from './document-engine';
+import { age, documentElements, yearsLeft } from './document-engine';
 import { prefilled, startBound } from './bound-default-fixtures';
 import { flush, spyOnWarnings } from './async-fixtures';
 
@@ -152,6 +152,62 @@ describe('a field the user emptied over a bound default', () => {
 		expect(runtime.container.getValue('years')).toBeUndefined();
 		runtime.container.setValue('age', 50);
 		expect(runtime.container.getValue('years')).toBeUndefined();
+	});
+});
+
+describe('a runtime that replaces this one', () => {
+	const replace = (
+		form: ReturnType<typeof startBound>,
+		previous: ReturnType<typeof startBound>['runtime'],
+		elements: unknown[],
+		defaults?: Record<string, unknown>,
+	) => {
+		const config = form.engine.validateForm({
+			id: form.config.id,
+			derivations: [yearsLeft],
+			steps: [{ id: 'one', title: 'One', elements }],
+		});
+		const runtime = createFormRuntime({
+			engine: form.engine,
+			config,
+			defaults,
+			previous,
+			host: { focus: vi.fn() },
+		});
+		runtime.mount();
+		return runtime;
+	};
+
+	test('keeps a field empty under a group the user cleared', () => {
+		const elements = [age, prefilled({ name: 'quote.years' })];
+		const form = startBound({ elements, defaults: { age: 40, quote: { years: 11 } } });
+		form.set('quote', undefined);
+		const runtime = replace(form, form.runtime, elements, { age: 40, quote: { years: 11 } });
+		expect(runtime.container.getValue('quote.years')).toBeUndefined();
+	});
+
+	test('forgets whose a field was once a config gives it no bound default', () => {
+		const form = startBound({ defaults: { age: 40 } });
+		form.set('years', 20);
+		const literal = replace(form, form.runtime, [age, { $type: 'number', name: 'years', defaultValue: 20 }]);
+		expect(literal.container.getSnapshot()).not.toHaveProperty('owned');
+		const bound = replace(form, literal, [age, prefilled()], { age: 50 });
+		expect(bound.container.getValue('years')).toBe(15);
+	});
+});
+
+describe('a runtime of an engine without derivations', () => {
+	test('forgets whose a field was', () => {
+		const server = startBound({ defaults: { age: 40 } });
+		server.set('years', 20);
+		const engine = createFormEngine({ elements: documentElements });
+		const config = engine.validateForm({
+			id: server.config.id,
+			steps: [{ id: 'one', title: 'One', elements: [{ $type: 'number', name: 'years', defaultValue: 20 }] }],
+		});
+		const runtime = createFormRuntime({ engine, config, previous: server.runtime, host: { focus: vi.fn() } });
+		expect(runtime.container.getSnapshot()).not.toHaveProperty('owned');
+		expect(runtime.container.getServerSnapshot()).not.toHaveProperty('owned');
 	});
 });
 

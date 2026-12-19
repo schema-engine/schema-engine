@@ -33,7 +33,7 @@ interface Budget {
 
 const BUDGETS: ReadonlyMap<string, Budget> = new Map([
 	['@schema-engine/forms { createFormEngine } (no derivations)', { minified: 213_100, gzip: 69_800, brotli: 60_600 }],
-	['@schema-engine/forms { createFormRuntime } (no derivations)', { minified: 93_300, gzip: 32_700, brotli: 29_600 }],
+	['@schema-engine/forms { createFormRuntime } (no derivations)', { minified: 93_200, gzip: 32_700, brotli: 29_600 }],
 	['@schema-engine/forms/state-container (all)', { minified: 58_500, gzip: 20_800, brotli: 19_000 }],
 	['@schema-engine/forms/browser (all)', { minified: 29_400, gzip: 9_600, brotli: 8_700 }],
 	[
@@ -81,10 +81,10 @@ const BUDGETS: ReadonlyMap<string, Budget> = new Map([
 	[
 		'radiant app: schemaFormRegistrations',
 		{
-			minified: 729_200,
+			minified: 729_100,
 			gzip: 219_600,
 			brotli: 182_800,
-			totalMinified: 729_200,
+			totalMinified: 729_100,
 			totalGzip: 221_000,
 			totalBrotli: 184_100,
 		},

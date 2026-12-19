@@ -1,18 +1,24 @@
+/** A submission or a step change a runtime has in progress. */
+export interface RunningOperation {
+	/** Gives it up, so it ends `cancelled` with no further wait, unless its actions and `onSubmit` have started. */
+	readonly cancel: () => void;
+}
+
 /** A module of its own, so what reads it does not bring the runtime with it. */
-const cancellers = new WeakMap<object, () => void>();
+const runtimes = new WeakMap<object, () => RunningOperation | undefined>();
 
 /**
- * Lets {@link cancelOperation} end what the runtime of `container` has in progress.
+ * Lets {@link runningOperation} read what the runtime of `container` has in progress.
  *
  * @remarks Held by the container, which is the same object in a runtime that an application has wrapped.
  */
-export function registerCanceller(container: object, cancel: () => void): void {
-	cancellers.set(container, cancel);
+export function registerOperations(container: object, running: () => RunningOperation | undefined): void {
+	runtimes.set(container, running);
 }
 
 /**
- * Gives up the submission or the step change in progress over `container`, which ends `cancelled` with no wait.
+ * What the runtime of `container` has in progress.
  *
- * @remarks A submission whose actions and `onSubmit` have started is left to run to its end.
+ * @remarks Read before and after a call that may start one, it tells whether the call did, so a caller gives up only what it started.
  */
-export const cancelOperation = (container: object): void => cancellers.get(container)?.();
+export const runningOperation = (container: object): RunningOperation | undefined => runtimes.get(container)?.();

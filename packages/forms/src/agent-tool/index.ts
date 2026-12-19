@@ -6,7 +6,7 @@ import { isPlainObject } from '../lib/is-plain-object.js';
 import { sameContent } from '../lib/same-content.js';
 import { buildSubmissionShape, type ArrayShape, type SubmissionShape } from '../lib/submission-shape.js';
 import type { JSONSchemaObject } from '../lib/standard-json-schema.js';
-import { cancelOperation } from '../runtime/cancellation.js';
+import { runningOperation, type RunningOperation } from '../runtime/cancellation.js';
 import type { FormRuntime, SubmitOutcome } from '../runtime/index.js';
 import { issueText } from '../state-container/issue-text.js';
 import { holdOwnership } from '../state-container/ownership.js';
@@ -214,10 +214,11 @@ function reportOutcome(
  * step it moves past, so the answers fill the steps they make active and a skipped step's values are not submitted.
  * A refused submission returns its issues as text, worded by the form's formatter, so the agent can retry.
  *
- * A call whose signal is aborted before it writes changes nothing. One aborted while the form is checked ends the
- * submission at once, without waiting for a derived default, and puts back the values and the step the user had, so it
- * submits nothing. Once the actions and `onSubmit` of a submission have started it runs to its end. Errors the
- * submission recorded stay.
+ * A call whose signal is aborted before it writes changes nothing. One aborted while the form is checked gives up the
+ * submission it started, without waiting for a derived default or bound options, puts back the values the user had and
+ * goes back to the step they were on, never forward, since that would check the steps again; so it submits nothing. A
+ * submission or a step change the user started is left alone. Once the actions and `onSubmit` of a submission have
+ * started it runs to its end. Errors the submission recorded stay.
  */
 export function registerFormAgentTool(runtime: FormRuntime, options: FormAgentToolOptions): () => void {
 	if (typeof document === 'undefined') return () => {};
@@ -255,10 +256,17 @@ export function registerFormAgentTool(runtime: FormRuntime, options: FormAgentTo
 		}
 
 		let outcome: SubmitOutcome = 'refused';
-		const cancel = (): void => cancelOperation(container);
+		/** What the latest submit of this call started, which is all the call may give up. */
+		let own: RunningOperation | undefined;
+		const cancel = (): void => own?.cancel();
 		signal.addEventListener('abort', cancel);
 		for (let step = 0; step <= runtime.getSnapshot().steps.length && !signal.aborted; step += 1) {
-			outcome = await runtime.submit();
+			const running = runningOperation(container);
+			const submitting = runtime.submit();
+			const now = runningOperation(container);
+			own = now === running ? undefined : now;
+			if (signal.aborted) cancel();
+			outcome = await submitting;
 			if (outcome !== 'moved') break;
 		}
 		signal.removeEventListener('abort', cancel);
@@ -269,7 +277,10 @@ export function registerFormAgentTool(runtime: FormRuntime, options: FormAgentTo
 					for (const write of before.toReversed()) writeTo(container, write);
 				},
 			);
-			await runtime.goTo(startStep);
+			const order = runtime.getSnapshot().steps.map(({ id }) => id);
+			if (order.indexOf(startStep) < order.indexOf(runtime.getSnapshot().current)) {
+				await runtime.goTo(startStep);
+			}
 			return text('The call was cancelled, so the form was put back as the user had it.');
 		}
 		return text(reportOutcome(outcome, runtime, formatIssue));
