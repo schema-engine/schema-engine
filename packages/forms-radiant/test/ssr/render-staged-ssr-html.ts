@@ -18,6 +18,7 @@ const elements = [
 	{ $type: 'radio', id: 'unticked', name: 'unticked', label: 'Unticked', options },
 	{ $type: 'slider', id: 'unset', name: 'unset', label: 'Unset', min: 0, max: 10, step: 1 },
 	{ $type: 'number', id: 'empty', name: 'empty', label: 'Empty' },
+	{ $type: 'slider', id: 'stepped', name: 'stepped', label: 'Stepped', step: 15 },
 ];
 
 export const stagedValues = {

@@ -127,3 +127,22 @@ test.each(cases)(
 		});
 	},
 );
+
+/** Picks in the combobox, then types a new search into it, which opens its list. */
+function search(root: ParentNode): void {
+	part(root, 'team', '[data-combobox-trigger]').click();
+	part(root, 'team', '[role="option"][data-value="1"]').click();
+	const input = part(root, 'team', '[data-combobox-input]') as HTMLInputElement;
+	input.value = 'T';
+	input.dispatchEvent(new InputEvent('input', { bubbles: true, data: 'T', inputType: 'insertText' }));
+}
+
+test.each(cases)(
+	'a list the visitor has open stays open when $application arrive, $place with $order',
+	async ({ editable, tags, ...load }) => {
+		const { root, snapshot } = await loadServed(inject(editable), load, tags, undefined, search);
+
+		expect(snapshot().values).toMatchObject({ team: 1 });
+		expect(part(root, 'team', '[data-combobox-input]').getAttribute('aria-expanded')).toBe('true');
+	},
+);

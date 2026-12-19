@@ -1,5 +1,4 @@
-import { onUpdated, prop } from '@ecopages/radiant';
-import { FormAssociatedElement } from '@ecopages/radiant/form-associated-element';
+import { onUpdated, prop, RadiantElement } from '@ecopages/radiant';
 import type { JsxRenderable } from '@ecopages/jsx';
 import { createEventListenerController } from '@ecopages/radiant-ui/controllers';
 import { announceControlConnect, registerFieldControl, type FieldControlAdapter } from '@ecopages/radiant-ui/form';
@@ -111,19 +110,14 @@ export abstract class ControlHost<TValue, THeld = unknown> extends ServerPrinted
 	}
 
 	/**
-	 * What an upgraded control holds, when the visitor changed it.
-	 *
-	 * @remarks
-	 * A control the server printed no value for shows a default of its own, as a slider does, which the host's value
-	 * does not say. The control's form reset does: it puts back what the control upgraded with.
+	 * What an upgraded control holds, when it is not what the server printed, which is the host's value as
+	 * {@link toControl} maps it: the server renders the control with it.
 	 */
 	private upgradedValue(): unknown {
 		const control = this.control;
-		if (!(control instanceof FormAssociatedElement)) return undefined;
+		if (!(control instanceof RadiantElement)) return undefined;
 		const held: unknown = Reflect.get(control, 'value');
-		if (sameControlValue(held, this.toControl(this.value))) return undefined;
-		control.formResetCallback();
-		return sameControlValue(held, Reflect.get(control, 'value')) ? undefined : held;
+		return sameControlValue(held, this.toControl(this.value)) ? undefined : held;
 	}
 
 	protected override onConnected(): void {

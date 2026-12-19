@@ -47,7 +47,7 @@ export interface ControlFieldProps {
 		orientation: 'horizontal' | 'vertical';
 	};
 	slider: NamedControlProps & {
-		/** The one thumb's number, or no thumb value while the form holds none. */
+		/** The one thumb's number; while the form holds none, the number the thumb shows. */
 		value: number[];
 		min: number;
 		max: number;
