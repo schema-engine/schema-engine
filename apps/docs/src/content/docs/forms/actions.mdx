@@ -596,17 +596,3 @@ export function createSignup(view: ErrorSummaryView) {
 	return { engine, signup };
 }
 ```
-
-## Migrating from 0.7
-
-| 0.7                                                                   | 0.8                                                                                                                                                     |
-| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `submit` sent each object as JSON text (`address={"street":"Main"}`)  | Each value has its own name (`address.street=Main`, `interests=a`, `interests=b`), `true` is `'on'`, and `null`, `false` and an empty list send nothing |
-| `submit` sent the timing as `metadata`                                | It sends `__metadata.stepStartTime`, `__metadata.stepTime` and the rest; a `transformData` reads `data.__metadata`                                      |
-| A reset also fired `form_change`                                      | A reset fires `form_reset` once and no `form_change`: list both triggers to answer both                                                                 |
-| `auto_save` saved on every `form_change`                              | It waits 800 ms for quiet; set `triggers: ['form_change']` on the entry to save on every change                                                         |
-| `auto_save` took `storageKey`                                         | The key is the form's one draft key; a leftover `storageKey` is ignored, and a draft stored under it stays until the app removes it                     |
-| `getStorageKey(context)`                                              | `getStorageKey(formId)`, given to `autoSavePlugin` and `formResetPlugin` alike                                                                          |
-| `reset` took `resetToDefaults`                                        | The option is dropped: the container has one reset, to the defaults                                                                                     |
-| `confirmMessage` on a `reset` with no `confirm` cancelled every reset | It is a config issue at `confirmMessage`                                                                                                                |
-| `GDPRConsent.saveDraft`, `loadDraft` and `clearDraft`                 | An `auto_save` entry, `loadDraft(storage, key)` from `@schema-engine/forms` and a `reset` entry                                                         |
