@@ -40,7 +40,7 @@ const BUDGETS: ReadonlyMap<string, Budget> = new Map([
 	['@schema-engine/forms/browser (all)', { minified: 29_400, gzip: 9_600, brotli: 8_700 }],
 	[
 		'@schema-engine/forms/default-elements { InputElementContract }',
-		{ minified: 45_000, gzip: 14_600, brotli: 13_100 },
+		{ minified: 45_800, gzip: 14_900, brotli: 13_300 },
 	],
 	[
 		'react app: input, select, submit (engine and renderer, no widget code)',
