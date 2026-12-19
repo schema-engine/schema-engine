@@ -17,7 +17,7 @@ import type {
 } from '@schema-engine/forms';
 import type { FormAction, FormSubmitContext } from '../../adapters/types.js';
 import { resolveFormEngine } from '../../contexts/resolve-form-engine.js';
-import { formEngineContext, type FormEngineContextValue } from '../provider.js';
+import { formEngineContext, type FormEngineContextValue, type FormMessages } from '../provider.js';
 
 /**
  * Props of the Radiant `FormRenderer` view.
@@ -84,6 +84,12 @@ export interface FormRendererProps<TValues extends FormValues = FormValues> {
 	 * serves the React renderer.
 	 */
 	formatIssue?: FormIssueFormatter;
+	/**
+	 * The text of the parts that no config holds, such as the button that clears a select, for every form of this renderer.
+	 *
+	 * @remarks Plain data: a server render prints it on `se-form-renderer`, which hydrates with it. Pass the same object to every renderer to translate an application. See {@link FormMessages}.
+	 */
+	messages?: FormMessages;
 	/** Rendered inside the form after its fields, for opt-in tools such as FormDebugger. */
 	children?: JsxRenderable;
 	/**
@@ -113,6 +119,7 @@ export class FormRendererElement extends RadiantElement {
 		engine?: FormEngine;
 		defaultValues?: Record<string, unknown>;
 		formatIssue?: FormIssueFormatter;
+		messages?: FormMessages;
 	};
 
 	/**
@@ -134,6 +141,8 @@ export class FormRendererElement extends RadiantElement {
 	 * @remarks Property-only (`attribute: false`): a function is never serialized into the server markup.
 	 */
 	@prop({ type: Object, attribute: false }) formatIssue?: FormIssueFormatter;
+	/** The text of the parts below this renderer that no config holds. */
+	@prop({ type: Object }) messages?: FormMessages;
 
 	@provideContext<typeof formEngineContext>({
 		context: formEngineContext,
@@ -144,6 +153,7 @@ export class FormRendererElement extends RadiantElement {
 
 	constructor() {
 		super();
+		registerSsrPreparationCallback(this, () => this.publishMessages(), 'beforeAuthoredChildren');
 		registerSsrPreparationCallback(this, () => this.publishContext());
 	}
 
@@ -151,17 +161,32 @@ export class FormRendererElement extends RadiantElement {
 		this.publishContext();
 	}
 
-	@onUpdated(['engine', 'formatIssue'])
+	@onUpdated(['engine', 'formatIssue', 'messages'])
 	onEngineUpdated(): void {
 		this.publishContext();
 	}
 
+	/**
+	 * Publishes `messages` before a server render builds the children, whose parts print them.
+	 *
+	 * @remarks The engine stays out: a host that reads it while it renders on the server would print other markup.
+	 */
+	private publishMessages(): void {
+		if (this.messages) this.provider.setContext({ messages: this.messages });
+	}
+
+	/**
+	 * @remarks
+	 * Publishes with no engine too: server markup hydrates before the app assigns one, and a part that renders then
+	 * needs the messages the server printed it with. An absent engine is left out, so it replaces none.
+	 */
 	private publishContext(): void {
 		const engine = resolveFormEngine(this, this.engine);
-		if (!engine) {
-			return;
-		}
-		this.provider.setContext({ engine, formatIssue: this.formatIssue } satisfies FormEngineContextValue);
+		this.provider.setContext({
+			...(engine && { engine }),
+			formatIssue: this.formatIssue,
+			messages: this.messages,
+		} satisfies FormEngineContextValue);
 	}
 }
 

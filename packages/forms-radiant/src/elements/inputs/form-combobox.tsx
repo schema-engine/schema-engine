@@ -83,7 +83,7 @@ export class SeCombobox extends ChoiceHost<string[]> {
 				<RuiComboboxControl>
 					{this.multiple ? (
 						<RuiComboboxValue>
-							<RuiEmbeddedTagGroup tags={this.chosenChips()} />
+							<RuiEmbeddedTagGroup tags={this.chosenChips()} label={this.messages?.selectedOptions} />
 						</RuiComboboxValue>
 					) : null}
 					<RuiComboboxInput
@@ -91,8 +91,8 @@ export class SeCombobox extends ChoiceHost<string[]> {
 						disabled={this.disabled}
 						value={this.chosenText()}
 					/>
-					<RuiComboboxClear disabled={this.disabled} />
-					<RuiComboboxTrigger disabled={this.disabled} />
+					<RuiComboboxClear disabled={this.disabled} aria={{ label: this.messages?.clearSelection }} />
+					<RuiComboboxTrigger disabled={this.disabled} aria={{ label: this.messages?.showSuggestions }} />
 				</RuiComboboxControl>
 				<RuiComboboxListbox>
 					<RuiAutocomplete>

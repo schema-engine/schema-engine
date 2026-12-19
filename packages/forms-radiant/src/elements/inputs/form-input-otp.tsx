@@ -8,6 +8,7 @@ import { registerHostControl } from '../../lib/control-host.js';
 import { contextSelector } from '@ecopages/radiant/context';
 import { fieldAria, fieldContext, type FieldContextValue } from '@ecopages/radiant-ui/field';
 import { INPUT_OTP_TAG } from './form-input-otp.view.js';
+import { formEngineContext } from '../../components/provider.js';
 
 function sanitizeChar(value: string, allowedCharacters: 'numeric' | 'alphanumeric') {
 	const char = value.slice(-1);
@@ -57,6 +58,11 @@ export class SeInputOtp extends FormAssociatedElement {
 	@contextSelector({ context: fieldContext })
 	@state
 	protected field?: FieldContextValue = undefined;
+
+	/** The name of each slot, with `{index}` and `{count}`: the renderer's `messages.otpCharacter`. */
+	@contextSelector({ context: formEngineContext, select: (context) => context?.messages?.otpCharacter })
+	@state
+	protected slotName?: string = undefined;
 
 	@refAll('slot') slotInputs!: HTMLInputElement[];
 
@@ -181,6 +187,7 @@ export class SeInputOtp extends FormAssociatedElement {
 		const { length } = this;
 		const firstHalf = Math.ceil(length / 2);
 		const { id: controlId, ...groupAria } = fieldAria(this.field, 'group');
+		const slotName = (this.slotName ?? 'Character {index} of {count}').replaceAll('{count}', String(length));
 
 		return (
 			<fieldset class="se-otp" data-ref="group" on:focusout={this.onGroupFocusOut} {...groupAria}>
@@ -194,7 +201,7 @@ export class SeInputOtp extends FormAssociatedElement {
 						id={index === 0 ? controlId : undefined}
 						class="rui-input se-otp__slot"
 						data-ref="slot"
-						aria-label={`Character ${index + 1} of ${length}`}
+						aria-label={slotName.replaceAll('{index}', String(index + 1))}
 						aria-required={this.field?.required ? 'true' : undefined}
 						aria-invalid={this.field?.invalid ? 'true' : undefined}
 						maxlength={1}

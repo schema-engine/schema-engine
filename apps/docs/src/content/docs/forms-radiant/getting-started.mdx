@@ -170,6 +170,42 @@ const myInput = defineInput({
 export const engine = createRadiantFormEngine({ elements: [...schemaFormRegistrations, myInput] });
 ```
 
+## Translate the built-in text
+
+Labels, placeholders and errors come from your config and `formatIssue`. A few names that screen readers announce come from the controls instead, in English. `messages` replaces them:
+
+| Key               | Names                                                      | Default                        |
+| ----------------- | ---------------------------------------------------------- | ------------------------------ |
+| `required`        | The hidden text of a required checkbox group               | `Required`                     |
+| `selectedOptions` | The chip list of a multiple select or combobox             | `Tags`                         |
+| `clearSelection`  | The button that clears a select or combobox                | `Clear selection`              |
+| `showOptions`     | The button that opens a select                             | `Show options`                 |
+| `showSuggestions` | The button that opens a combobox                           | `Show suggestions`             |
+| `otpCharacter`    | Each slot of a one-time code, with `{index}` and `{count}` | `Character {index} of {count}` |
+
+```tsx
+import type { FormConfig } from '@schema-engine/forms';
+import { FormRenderer, type FormMessages } from '@schema-engine/forms-radiant';
+import { engine } from './radiant-quick-start';
+
+export const germanMessages: FormMessages = {
+	required: 'Pflichtfeld',
+	selectedOptions: 'Ausgewählte Optionen',
+	clearSelection: 'Auswahl löschen',
+	showOptions: 'Optionen anzeigen',
+	showSuggestions: 'Vorschläge anzeigen',
+	otpCharacter: 'Zeichen {index} von {count}',
+};
+
+export function GermanForm({ config }: { config: FormConfig }) {
+	return <FormRenderer engine={engine} config={config} messages={germanMessages} />;
+}
+```
+
+Every key is optional, and an absent key keeps its default. The setting belongs to one renderer, so pass the same object to each `FormRenderer` to translate an application. On a server, the renderer writes the messages into its markup and hydrates with them, so the client assigns nothing but the engine. A custom element or recipe reads them from `formEngineContext`. An element rendered outside a renderer keeps the defaults.
+
+Some English text has no setting yet: the `Remove` buttons of chips, the `Increment` and `Decrement` buttons of a number input, the combobox's `No results found.` and the two prompts of the drop zone. The labels of wizard steps and buttons are set in the [recipe's blocks](/docs/forms-radiant/layouts), and the texts of the array rows and the submission alert in their element config.
+
 ## Submit and state
 
 `onSubmit(values, { setServerErrors, fetch })` receives the values that passed validation. Send them with that `fetch`, which applies the engine's [CSRF policy](/docs/forms/csrf), and show a rejection on the fields it names with [`setServerErrors`](/docs/forms/server-errors). A form with `action` or `method` and no `onSubmit` posts natively after validation passes. The typed `FormRenderer` prop is the one way to receive the values: `se-form-instance` has no property to assign for it, and its class is not exported.

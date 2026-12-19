@@ -39,6 +39,7 @@ describe('the renderer entry layout', () => {
 				'FormRendererElement',
 				'FormController',
 				'FormEngineController',
+				'FormMessages',
 				'FormSubmitContext',
 				'FormAction',
 				'schemaFormRegistrations',

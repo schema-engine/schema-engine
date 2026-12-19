@@ -69,11 +69,13 @@ export class SeSelect extends ChoiceHost<string[]> {
 				<RuiSelectControl>
 					<RuiSelectTrigger disabled={this.disabled}>
 						<RuiSelectValue>
-							{this.multiple ? <RuiEmbeddedTagGroup tags={this.chosenChips()} /> : null}
+							{this.multiple ? (
+								<RuiEmbeddedTagGroup tags={this.chosenChips()} label={this.messages?.selectedOptions} />
+							) : null}
 						</RuiSelectValue>
 					</RuiSelectTrigger>
-					<RuiSelectClear disabled={this.disabled} />
-					<RuiSelectToggle disabled={this.disabled} />
+					<RuiSelectClear disabled={this.disabled} aria={{ label: this.messages?.clearSelection }} />
+					<RuiSelectToggle disabled={this.disabled} aria={{ label: this.messages?.showOptions }} />
 				</RuiSelectControl>
 				<RuiSelectListbox>
 					<RuiListbox embedded selectionMode={selectionMode} options={choiceControlOptions(this.options)} />

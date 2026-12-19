@@ -15,6 +15,7 @@ import { onContextUpdate } from '@ecopages/radiant/context';
 import { selectFieldState, selectValue, type FormStateContainer } from '@schema-engine/forms/state-container';
 import { formInstanceContext, type FormInstanceContextValue } from '../contexts/form-instance-context.js';
 import { peekOwningFieldError } from '../contexts/form-engine-owner.js';
+import { formEngineContext } from '../components/provider.js';
 
 /** The roles `aria-readonly` applies to, of the parts a read-only field marks. */
 const READ_ONLY_ROLES = new Set(['checkbox', 'combobox', 'listbox', 'radiogroup', 'slider', 'spinbutton', 'switch']);
@@ -56,6 +57,9 @@ export class FormFieldElement extends RuiFieldElement {
 	private readonly paintedReadOnly = new WeakSet<Element>();
 
 	private sawControl = false;
+
+	/** The `requiredText` the field had before the renderer's `messages.required` replaced it. */
+	private ownRequiredText?: string;
 
 	/**
 	 * Whether the config authors the field required. `required` follows it and the constraints around the field,
@@ -171,6 +175,17 @@ export class FormFieldElement extends RuiFieldElement {
 		this.removeAttribute('data-se-server-error');
 		this.error = '';
 		this.invalid = false;
+	}
+
+	@onContextUpdate({
+		context: formEngineContext,
+		select: (context) => context?.messages?.required,
+		requestUpdate: false,
+	})
+	onRequiredMessage(message: string | undefined): void {
+		if (message === undefined && this.ownRequiredText === undefined) return;
+		this.ownRequiredText ??= this.requiredText;
+		this.requiredText = message ?? this.ownRequiredText;
 	}
 
 	/** Follows a rename: the form publishes when RuiField moves the registration to the control's new name. */

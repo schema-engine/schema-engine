@@ -54,6 +54,10 @@ export function ContactForm({ onSubmit }: { onSubmit: (values: FormValues) => vo
 }
 ```
 
+## Translations
+
+`FormRenderer`'s `messages` translates the names that no config holds: `required`, `selectedOptions`, `clearSelection`, `showOptions`, `showSuggestions` and `otpCharacter` (with `{index}` and `{count}`). An absent key keeps its default, and a server render writes the messages into the markup, so they hydrate alone. See [Translate the built-in text](https://schema-engine.com/docs/forms-radiant/getting-started#translate-the-built-in-text).
+
 ## Field focus
 
 `rui-form` reports one focus and one blur per visit to a field, so a field's blur validation and the `field_focus` and `field_commit` actions follow what the user does. Moving between the controls of a field, into a popup it owns, a press of a label whose control takes focus back and a window focus loss are no leave (a label bound to no focusable control is one; the select's label focuses its trigger), and the focus the form moves itself (the first error after a failed submit) is `source: 'program'`. The label of the one-time code binds its first slot and names the group of slots, and the label of the drop zone binds its file input.

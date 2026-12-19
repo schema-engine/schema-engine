@@ -1,5 +1,7 @@
-import { prop } from '@ecopages/radiant';
+import { prop, state } from '@ecopages/radiant';
+import { contextSelector } from '@ecopages/radiant/context';
 import { findChoiceOption, pickChoiceValues } from '@schema-engine/forms';
+import { formEngineContext, type FormMessages } from '../components/provider.js';
 import { choiceControlOptions, choiceKeys, type ChoiceOption } from './choice-value.js';
 import { ControlHost } from './control-host.js';
 
@@ -34,6 +36,11 @@ export abstract class ChoiceHost<THeld extends string | string[]> extends Contro
 	@prop({ type: Object, transform: choiceValueTransform }) value: ChoiceValue = '';
 	/** Whether the options may not be the list the form checks a pick against, so a pick leaves the other choices alone. */
 	@prop({ type: Boolean, defaultValue: false }) unsettled = false;
+
+	/** The renderer's `messages`, for the parts of the control that it names. */
+	@contextSelector({ context: formEngineContext, select: (context) => context?.messages })
+	@state
+	protected messages?: FormMessages = undefined;
 
 	/**
 	 * The chips of the chosen options, as a multiple select or combobox passes them to `RuiEmbeddedTagGroup`.
