@@ -64,6 +64,31 @@ describe('submit with a signal', () => {
 		expect(runtime.getSnapshot().current).toBe('contact');
 	});
 
+	test.each([
+		['submission', gated, toLastStep, 'card'],
+		[
+			'step change',
+			() => wizardConfig({}, [{ $type: 'gate' }]),
+			async (runtime: ReturnType<typeof setup>['runtime']) => fill(runtime, { email: 'a@b.c' }),
+			'email',
+		],
+	])('records nothing of the %s it gave up, though its rule refuses afterwards', async (_, config, reach, field) => {
+		const { runtime, gate } = setup(config());
+		await reach(runtime);
+		const call = new AbortController();
+		const submitting = runtime.submit({ signal: call.signal });
+		await gateReached(gate);
+
+		call.abort();
+		await releaseGate(gate, false);
+
+		expect(await submitting).toBe('cancelled');
+		expect(runtime.container.getSnapshot()).toMatchObject({ errors: {}, validating: {} });
+		runtime.container.setValue(field, 'other');
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(gate.waiting).toHaveLength(0);
+	});
+
 	test('lets a submission whose actions started run to its end', async () => {
 		const call = new AbortController();
 		const onSubmit = vi.fn(() => call.abort());

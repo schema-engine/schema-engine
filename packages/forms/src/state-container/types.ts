@@ -406,21 +406,22 @@ export interface FormStateContainer {
 	 */
 	setValues(values: Readonly<Record<string, unknown>>): readonly FormValueRefusal[];
 	/**
-	 * Writes several paths as one change, and returns the function that takes it back.
+	 * Writes several paths as one change.
 	 *
 	 * @remarks
 	 * Each entry writes as `setValue` does, in order, except that an array at the path of a list gives it new rows, as
 	 * `fieldArray(path).replace` does, and a later entry may name a row an earlier one made. Subscribers hear of one change.
 	 * It throws the `FormPathError` of `setValue`, and writes nothing, when an entry names a path `setValue` refuses.
 	 *
-	 * The function returned writes back, as one change, what each path held when `write` was called, and gives the fields
-	 * under those paths back to whoever held them then, the form or the user (see `owned`). It leaves every other path as
-	 * it is, and skips a path whose row is gone.
+	 * `owned` says whose a field with a bound default is once the change is in (see the snapshot's `owned`): `true`, the
+	 * user's; `false`, the form's, so it takes what its derivation answers again, at once. Left out, the write decides it,
+	 * as `setValue` does. It means nothing for any other path, so with what a path held before and the `owned` mark it had,
+	 * a later write puts both back.
 	 *
 	 * The containers of `createFormStateContainer` have it. It is optional so that a container written against an earlier
 	 * release still conforms.
 	 */
-	write?(entries: readonly { readonly path: string; readonly value: unknown }[]): () => void;
+	write?(entries: readonly { readonly path: string; readonly value: unknown; readonly owned?: boolean }[]): void;
 	/**
 	 * Says the user is in the field at `path`, so a later `blur` can tell whether the visit changed its value.
 	 *

@@ -276,27 +276,20 @@ describe('the client that hydrates a server render', () => {
 	});
 });
 
-test('the undo of a write gives back whose each field was', () => {
+test('a write that gives a field back to the form lets it follow at once', () => {
 	const form = startBound({ elements: [age, prefilled()], defaults: { age: 40 } });
-	const owned = () => form.runtime.container.getSnapshot().owned;
+	form.set('years', 7);
 
-	const undo = form.runtime.container.write([
-		{ path: 'age', value: 45 },
-		{ path: 'years', value: 7 },
-	]);
-	expect(owned()).toEqual(['years']);
-	undo();
+	form.runtime.container.write([{ path: 'years', value: 7, owned: false }]);
 
-	expect([form.value('age'), form.value('years'), owned()]).toEqual([40, 25, undefined]);
+	expect([form.value('years'), form.runtime.container.getSnapshot().owned]).toEqual([25, undefined]);
 });
 
-test('an undo that only hands a field back lets it follow at once', () => {
+test('a write keeps for the user a field it says is theirs, though it holds its default', () => {
 	const form = startBound({ elements: [age, prefilled()], defaults: { age: 40 } });
-	const undo = form.runtime.container.write([{ path: 'years', value: 7 }]);
+
+	form.runtime.container.write([{ path: 'years', value: 25, owned: true }]);
 	form.set('age', 45);
-	form.set('years', 25);
 
-	undo();
-
-	expect(form.value('years')).toBe(20);
+	expect([form.value('years'), form.runtime.container.getSnapshot().owned]).toEqual([25, ['years']]);
 });

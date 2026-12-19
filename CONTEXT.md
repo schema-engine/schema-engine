@@ -269,7 +269,7 @@ step. When the values changed, `onChange` and one `form_change` report it; `form
 The **agent tool** (`registerFormAgentTool`, `@schema-engine/forms/agent-tool`) is an experimental, opt-in entry that
 offers a rendered form's runtime to a browser agent as a WebMCP tool: its input schema is the form's submission schema,
 and its `execute` writes the values into the container as one change and, with `autoSubmit`, calls `runtime.submit()`
-with the call's signal, taking the change back if the call is cancelled before anything is submitted. No other entry
+with the call's signal; if that submission is given up, it takes back what it wrote and nobody has changed since. No other entry
 imports it, and the form config has no key for it.
 
 ## Submitted values

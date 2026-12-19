@@ -8,10 +8,10 @@ import { logger } from '../lib/logger.js';
 import { boundValueSchema, elementValueSchema } from '../lib/normalized-form-config.js';
 import { getValueAtPath } from '../lib/path-values.js';
 import type { ElementRegistry } from '../registries/index.js';
-import type { ContainerInternals } from '../state-container/create-form-state-container.js';
+import type { ContainerInternals, ContainerDefaultHooks } from '../state-container/create-form-state-container.js';
 import { dirtyTree } from '../state-container/dirty.js';
 import { nodeAt } from '../state-container/state-tree.js';
-import { isWithin, reconcile, setIn, toInternal, type NullMap } from '../state-container/value-tree.js';
+import { isWithin, reconcile, setIn, toInternal } from '../state-container/value-tree.js';
 import { bindProps, destination, type BoundRender, type Destination, type PropCheck } from './bound-props.js';
 import { boundIds, type BoundReaderSteps } from './bound-readers.js';
 import { boundValueProps } from './bound-values.js';
@@ -162,7 +162,7 @@ export interface BoundDefaults {
 	 * Takes note of a write from outside the form, before it is committed, and gives the fields taken over once it is in: a
 	 * field whose value it changes is the user's, unless it writes the current default.
 	 */
-	readonly written: (previousValues: NullMap, values: NullMap) => readonly string[] | undefined;
+	readonly written: ContainerDefaultHooks['written'];
 	/**
 	 * The derivations a check of `names` (every field when omitted) has to wait for: those that write a field it checks, and
 	 * those that write a field one of them reads.
@@ -363,12 +363,12 @@ export function createBoundDefaults(
 
 	return {
 		follow,
-		written(previousValues, values) {
+		written(previousValues, values, said) {
 			const { defaults } = container.state();
-			const changes = new Map<string, boolean>();
+			const changes = new Map(said);
 			for (const path of fields.keys()) {
 				const value = getValueAtPath(values, path);
-				if (Object.is(getValueAtPath(previousValues, path), value)) continue;
+				if (changes.has(path) || Object.is(getValueAtPath(previousValues, path), value)) continue;
 				changes.set(path, dirtyTree(value, getValueAtPath(defaults, path)) !== undefined);
 			}
 			return ownedWith(changes);

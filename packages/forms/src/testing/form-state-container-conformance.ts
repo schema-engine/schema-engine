@@ -435,7 +435,7 @@ const cases: FormStateContainerCase[] = [
 	},
 	{
 		rule: 'paths of writes',
-		name: 'applies a write of several paths as one change and takes it back as one',
+		name: 'applies a write of several paths as one change',
 		async run(createStore) {
 			const defaults = { name: 'Ada', contacts: [{ email: 'a@example.com' }] };
 			const store = createStore(fixture({ defaults }).options);
@@ -446,7 +446,7 @@ const cases: FormStateContainerCase[] = [
 				notified += 1;
 			});
 
-			const undo = store.write([
+			store.write([
 				{ path: 'name', value: 'Grace' },
 				{ path: 'contacts', value: [{ email: 'b@example.com' }] },
 			]);
@@ -455,10 +455,6 @@ const cases: FormStateContainerCase[] = [
 			assertSame(store.getValue('name'), 'Grace');
 			assertEqual(store.getValue('contacts'), [{ email: 'b@example.com' }]);
 			assertSame(store.getSnapshot().rowIds.contacts?.[0] === rowsBefore?.[0], false);
-			undo();
-			assertSame(notified, 2);
-			assertSame(store.getValue('name'), 'Ada');
-			assertEqual(store.getValue('contacts'), [{ email: 'a@example.com' }]);
 		},
 	},
 	{

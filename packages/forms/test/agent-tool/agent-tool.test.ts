@@ -627,6 +627,83 @@ describe('registerFormAgentTool', () => {
 		expect(runtime.container.getValue('name')).toBe('Ada');
 	});
 
+	/**
+	 * A form whose `handle` a rule checks, answering only once the call is cancelled, so the test acts while the call is
+	 * being checked.
+	 */
+	function heldForm() {
+		const answers: Array<() => void> = [];
+		const fetch = vi.fn(
+			() =>
+				new Promise<Response>((resolve) => {
+					answers.push(() => resolve(new Response(JSON.stringify({ valid: true }))));
+				}),
+		);
+		const rules = [{ $type: 'async', url: '/api/check', disableCache: true }];
+		const elements = [
+			{ $type: 'text', name: 'handle', label: 'Handle', rules },
+			{ $type: 'text', name: 'note', label: 'Note' },
+			{ $type: 'rows', name: 'tags', label: 'Tags', elements: [{ $type: 'text', name: 'tag' }] },
+		];
+		const form = setup({
+			autoSubmit: true,
+			engine: createFormEngine({ elements: [text, rows], fetch }),
+			form: { id: 'held', steps: [{ id: 'main', title: 'Main', elements }] },
+		});
+		const cancelled = async (input: unknown, meanwhile: () => void) => {
+			const abort = new AbortController();
+			const pending = form.run(input, abort);
+			await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+			meanwhile();
+			abort.abort();
+			answers.forEach((answer) => answer());
+			return said(await pending);
+		};
+		return { ...form, cancelled };
+	}
+
+	test('a cancelled call leaves what the user changed while it was checked', async () => {
+		const { runtime, cancelled } = heldForm();
+		const { container } = runtime;
+
+		await cancelled({ handle: 'ada', note: 'hi', tags: ['a'] }, () => {
+			container.setValue('note', 'mine');
+			container.fieldArray('tags').append('b');
+		});
+
+		expect([container.getValue('handle'), container.getValue('note'), container.getValue('tags')]).toEqual([
+			undefined,
+			'mine',
+			['a', 'b'],
+		]);
+	});
+
+	test('a cancelled call takes nothing back from a form reset while it was checked', async () => {
+		const { runtime, cancelled } = heldForm();
+		runtime.container.setValue('note', 'typed');
+
+		await cancelled({ handle: 'ada', note: 'hi' }, () => runtime.container.reset());
+
+		expect(runtime.container.getValue('note')).toBeUndefined();
+	});
+
+	test('a call aborted once onSubmit started puts nothing back, though onSubmit rejects', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const { run, runtime, onSubmit } = setup({ autoSubmit: true });
+		const abort = new AbortController();
+		onSubmit.mockImplementation(async (_values, { setServerErrors }) => {
+			abort.abort();
+			setServerErrors({ name: { type: 'taken' } });
+			throw new Error('rejected');
+		});
+
+		const result = said(await run({ name: 'Ada', rating: 3 }, abort));
+
+		expect(result).toContain('name says taken');
+		expect(runtime.container.getValue('name')).toBe('Ada');
+		expect(Object.keys(runtime.container.getSnapshot().errors)).toEqual(['name']);
+	});
+
 	test('a call aborted while it submits puts back the values the user had', async () => {
 		const { run, runtime, onSubmit } = setup({ autoSubmit: true });
 		runtime.container.setValue('name', 'Grace');

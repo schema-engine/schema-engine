@@ -224,6 +224,25 @@ test.each([
 	expect([form.value('years'), form.dirty('years')]).toEqual([20, false]);
 });
 
+test('a cancelled call leaves the user a field they changed while it was checked', async () => {
+	const { checked, answers } = heldCheck();
+	const form = startBound({ elements: [age, prefilled(), checked], defaults: { age: 40 } });
+	const { call, abort } = agentTool(form.runtime);
+
+	const pending = call({ age: 45, years: 7, note: 'x' });
+	await flush();
+	form.set('years', 9);
+	abort.abort();
+	for (const answer of answers) answer();
+	await pending;
+
+	expect([form.value('age'), form.value('years'), form.runtime.container.getSnapshot().owned]).toEqual([
+		40,
+		9,
+		['years'],
+	]);
+});
+
 const validated = (form: AsyncForm) => form.runtime.container.validate(['years']).then(({ outcome }) => outcome);
 
 test.each([

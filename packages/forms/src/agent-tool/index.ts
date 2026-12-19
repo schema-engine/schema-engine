@@ -185,6 +185,32 @@ function reportOutcome(
 }
 
 /**
+ * Writes `entries` as one change and returns the function that takes it back.
+ *
+ * @remarks
+ * Taking it back writes, as one change, what a path held before and whose its field was (the snapshot's `owned`). It does
+ * so only for a path that still holds what was written here: one changed since is left as it is. Once the form was reset
+ * it does nothing. The paths are those of {@link collectWrites}, fields and whole lists, none through a row, so no value
+ * can land in another row; a list it gives back has new rows.
+ */
+function writeUndoably(
+	container: FormRuntime['container'],
+	entries: readonly { readonly path: string; readonly value: unknown }[],
+): () => void {
+	const { generation, owned } = container.getSnapshot();
+	const before = entries.map(({ path }) => ({
+		path,
+		value: container.getValue(path),
+		owned: owned?.includes(path) === true,
+	}));
+	container.write(entries);
+	return () => {
+		if (container.getSnapshot().generation !== generation) return;
+		container.write(before.filter(({ path }, at) => sameContent(container.getValue(path), entries[at]!.value)));
+	};
+}
+
+/**
  * Registers a rendered form as a WebMCP tool, so a browser agent can fill it and, when the page allows, submit it.
  *
  * @param runtime - The form's runtime, which the renderer binding hands over (`useFormRuntime()` in React, `FormController` in Radiant).
@@ -207,10 +233,11 @@ function reportOutcome(
  * A refused submission returns its issues as text, worded by the form's formatter, so the agent can retry.
  *
  * A call whose signal is aborted before it writes changes nothing. One aborted while the form is checked gives up the
- * submission it started, without waiting for a derived default or bound options, puts back the values the user had and
- * goes back to the step they were on, never forward, since that would check the steps again; so it submits nothing. A
- * submission or a step change the user started is left alone. Once the actions and `onSubmit` of a submission have
- * started it runs to its end. Errors the submission recorded stay.
+ * submission it started, without waiting for a derived default or bound options, takes its write back where it still
+ * stands, so what was changed since is left alone and nothing is taken back once the form was reset, and goes back to the step the user was on, never forward, since that would
+ * check the steps again; so it submits nothing. A submission or a step change the user started is left alone. Once the
+ * actions and `onSubmit` of a submission have started it runs to its end, and nothing is taken back. Errors recorded
+ * before the call was aborted stay.
  */
 export function registerFormAgentTool(runtime: FormRuntime, options: FormAgentToolOptions): () => void {
 	if (typeof document === 'undefined') return () => {};
@@ -236,7 +263,8 @@ export function registerFormAgentTool(runtime: FormRuntime, options: FormAgentTo
 		const startStep = runtime.getSnapshot().current;
 		const writes: Write[] = [];
 		collectWrites(shape, checked.value, '', writes);
-		const undo = container.write(
+		const undo = writeUndoably(
+			container,
 			writes.map(({ path, shape: field, value }) => ({
 				path,
 				value: keepReadOnly(field, value, container.getValue(path)),
@@ -247,12 +275,11 @@ export function registerFormAgentTool(runtime: FormRuntime, options: FormAgentTo
 			return text('The form is filled in and waits for the user to review and submit it.');
 		}
 
-		let outcome: SubmitOutcome = 'refused';
-		for (let step = 0; step <= runtime.getSnapshot().steps.length && !signal.aborted; step += 1) {
+		let outcome: SubmitOutcome = 'moved';
+		for (let step = 0; step <= runtime.getSnapshot().steps.length && outcome === 'moved'; step += 1) {
 			outcome = await runtime.submit({ signal });
-			if (outcome !== 'moved') break;
 		}
-		if (signal.aborted && outcome !== 'submitted') {
+		if (signal.aborted && outcome === 'cancelled') {
 			undo();
 			const order = runtime.getSnapshot().steps.map(({ id }) => id);
 			if (order.indexOf(startStep) < order.indexOf(runtime.getSnapshot().current)) {

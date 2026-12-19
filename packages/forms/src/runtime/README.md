@@ -181,7 +181,7 @@ so they cannot go stale.
   and every active step in between, landing on the first that fails; `free` reaches any active step without
   validating.
 - **`submit()`** takes an optional `signal`. Aborting it gives up the command that call started, without waiting for
-  a derived default or bound options, and the call ends `cancelled`; another command runs on, a `busy` call gives up
+  a derived default or bound options, and the call ends `cancelled` with its check recording nothing; another command runs on, a `busy` call gives up
   nothing, and a submission whose actions started runs to its end. A signal aborted already starts nothing.
 - **`submit()`** before the last active step acts as `next()`. On the last active step it runs
   `container.submit()` (every active step takes part), then the actions, then `onSubmit`. On `invalid` it moves

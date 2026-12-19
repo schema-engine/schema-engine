@@ -36,7 +36,6 @@ import { refusedKeys, submittedTree, submittedValues, toFormPath, type Submissio
 import { createRunTracker } from './stale-results.js';
 import { buildSubmissionShape, type SubmissionShape } from '../lib/submission-shape.js';
 import { isPlainObject } from '../lib/is-plain-object.js';
-import { sameContent } from '../lib/same-content.js';
 import { FormPathError } from './path-error.js';
 import {
 	clearAround,
@@ -398,9 +397,6 @@ function dropHostErrors(server: Tree<ServerEntry>, path: string, includeBelow: b
 	return includeBelow ? clearAt(around, path) : clearSelfAt(around, path);
 }
 
-/** What one entry of a write replaces. */
-type WriteEntry = Parameters<NonNullable<FormStateContainer['write']>>[0][number];
-
 /** A path a change wrote, `exact` when it gave a list new rows: its own rules are checked and the rows are left alone. */
 interface ChangedPath {
 	readonly path: string;
@@ -419,7 +415,11 @@ export interface ContainerDefaultHooks {
 	 */
 	settle(names: readonly string[] | undefined, exact: boolean, signal?: AbortSignal): Promise<unknown> | undefined;
 	/** The fields taken over once a write from outside the form, told before it is committed, is in. */
-	written(previousValues: NullMap, values: NullMap): readonly string[] | undefined;
+	written(
+		previousValues: NullMap,
+		values: NullMap,
+		said?: ReadonlyMap<string, boolean>,
+	): readonly string[] | undefined;
 }
 
 /** What the runtime reads and writes of a container it made with {@link createRuntimeContainer}, besides its public commands. */
@@ -848,7 +848,7 @@ export function createRuntimeContainer(options: FormStateContainerOptions): {
 	 *
 	 * A check that waits for derived defaults waits until no derivation it needs is running, since what it waited for may
 	 * have been asked again by the time it resumes, and is `'overtaken'` when a reset came or `mode.signal` aborted
-	 * meanwhile. A check whose signal aborted is not run again.
+	 * meanwhile. A check whose signal aborted records nothing, whatever its rules answer afterwards, and is not run again.
 	 */
 	async function runValidation(names: readonly string[] | undefined, mode: ValidationMode): Promise<Outcome> {
 		if (names?.length === 0) return 'passed';
@@ -927,6 +927,10 @@ export function createRuntimeContainer(options: FormStateContainerOptions): {
 		} catch (error) {
 			finish();
 			throw error;
+		}
+		if (mode.signal?.aborted) {
+			finish();
+			return 'overtaken';
 		}
 		const inScope = (path: string): boolean =>
 			!names || (mode.exact ? names.includes(path) : names.some((name) => isWithin(path, name)));
@@ -1052,7 +1056,7 @@ export function createRuntimeContainer(options: FormStateContainerOptions): {
 			decided.some(
 				({ path, current }) => (current === undefined || !excludedNow(current)) && stale(path, current),
 			);
-		if (mode.retry && overtaken && !mode.signal?.aborted) {
+		if (mode.retry && overtaken) {
 			return batch(() => {
 				const again = names?.map((name) => now(name));
 				finish();
@@ -1300,9 +1304,12 @@ export function createRuntimeContainer(options: FormStateContainerOptions): {
 		};
 	}
 
-	/** Whose the fields are once `values` come from outside the form, in place of `previousValues`. */
-	const takenOver = (previousValues: NullMap, values: NullMap): Partial<State> =>
-		defaultHooks ? { owned: defaultHooks.written(previousValues, values) } : {};
+	/** Whose the fields are once `values` come from outside the form, in place of `previousValues`, `said` naming some. */
+	const takenOver = (
+		previousValues: NullMap,
+		values: NullMap,
+		said?: ReadonlyMap<string, boolean>,
+	): Partial<State> => (defaultHooks ? { owned: defaultHooks.written(previousValues, values, said) } : {});
 
 	/**
 	 * Replaces the branch at a path already checked, `''` being the whole tree, and returns the values it replaced.
@@ -1327,53 +1334,6 @@ export function createRuntimeContainer(options: FormStateContainerOptions): {
 			else return false;
 		}
 		return shape?.kind === 'array';
-	}
-
-	/**
-	 * Applies `items` in order as one change from outside the form, and announces it once.
-	 *
-	 * @param writes - Whether an entry is written over the values the entries before it left. It throws to write nothing.
-	 * @param ownedAfter - Whose the fields are once the change is in.
-	 */
-	function writeAll(
-		items: readonly WriteEntry[],
-		writes: (path: string, values: NullMap) => boolean,
-		ownedAfter: (previousValues: NullMap, values: NullMap) => Partial<State>,
-	): void {
-		const previousValues = state.values;
-		let draft = state;
-		let change: Partial<State> = {};
-		const changed: ChangedPath[] = [];
-		const replaced: { readonly path: string; readonly order: ReadonlyArray<number | undefined> }[] = [];
-		for (const { path, value } of items) {
-			if (!writes(path, draft.values)) continue;
-			const rows = Array.isArray(value) && isList(path) ? value.map(fresh) : undefined;
-			const next = rows ? rowsChange(draft, path, rows) : branchChange(draft, path, value);
-			if (!next) continue;
-			draft = { ...draft, ...next };
-			change = { ...change, ...next };
-			changed.push({ path, exact: rows !== undefined });
-			if (rows) replaced.push({ path, order: rows.map((row) => row.from) });
-		}
-		batch(() => {
-			commit({ ...change, ...ownedAfter(previousValues, draft.values) });
-			dropMissingRows();
-			if (draft.values !== previousValues) afterChange(previousValues, changed);
-			for (const { path, order } of replaced) followVisit(path, order);
-		});
-	}
-
-	/** The `owned` of `values` with the fields under `paths` held as `held` lists them, and every other as it is. */
-	function ownedAsHeld(
-		held: readonly string[],
-		paths: readonly string[],
-		values: NullMap,
-	): readonly string[] | undefined {
-		const under = (field: string): boolean => paths.some((path) => isWithin(field, path));
-		const owned = new Set([...(state.owned ?? []).filter((field) => !under(field)), ...held.filter(under)]);
-		if (owned.size === 0) return undefined;
-		const next = [...declaredPaths(values)].filter((path) => owned.has(path));
-		return sameContent(next, state.owned) ? state.owned : Object.freeze(next);
 	}
 
 	/**
@@ -1807,25 +1767,29 @@ export function createRuntimeContainer(options: FormStateContainerOptions): {
 		setValue,
 		setValues,
 		write(items) {
-			const held = state.owned ?? [];
-			const before = items.map(({ path }) => ({ path, value: readAt(state.values, path) }));
-			writeAll(
-				items,
-				(path, values) => {
-					assertWritable('write', path, values);
-					return true;
-				},
-				takenOver,
-			);
-			return () =>
-				writeAll(
-					before.toReversed(),
-					(path, values) => !missingRow(path, values),
-					(_, values) => {
-						const paths = before.map(({ path }) => path);
-						return { owned: ownedAsHeld(held, paths, values) };
-					},
-				);
+			const previousValues = state.values;
+			let draft = state;
+			let change: Partial<State> = {};
+			const changed: ChangedPath[] = [];
+			const replaced: { readonly path: string; readonly order: ReadonlyArray<number | undefined> }[] = [];
+			const said = new Map<string, boolean>();
+			for (const { path, value, owned } of items) {
+				assertWritable('write', path, draft.values);
+				if (owned !== undefined) said.set(path, owned);
+				const rows = Array.isArray(value) && isList(path) ? value.map(fresh) : undefined;
+				const next = rows ? rowsChange(draft, path, rows) : branchChange(draft, path, value);
+				if (!next) continue;
+				draft = { ...draft, ...next };
+				change = { ...change, ...next };
+				changed.push({ path, exact: rows !== undefined });
+				if (rows) replaced.push({ path, order: rows.map((row) => row.from) });
+			}
+			batch(() => {
+				commit({ ...change, ...takenOver(previousValues, draft.values, said) });
+				dropMissingRows();
+				if (draft.values !== previousValues) afterChange(previousValues, changed);
+				for (const { path, order } of replaced) followVisit(path, order);
+			});
 		},
 		focus,
 		blur,

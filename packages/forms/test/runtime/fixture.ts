@@ -36,7 +36,7 @@ export function createFixture() {
 				: { success: true };
 		},
 	};
-	const gate = { waiting: [] as Array<() => void> };
+	const gate = { waiting: [] as Array<(passes?: boolean) => void> };
 	const engine = createFormEngine({
 		validations: [
 			{
@@ -61,7 +61,7 @@ export function createFixture() {
 						z.refine(
 							() =>
 								new Promise<boolean>((resolve) => {
-									gate.waiting.push(() => resolve(true));
+									gate.waiting.push((passes = true) => resolve(passes));
 								}),
 						),
 					),
@@ -169,10 +169,10 @@ export function setup(
 export const gateReached = (gate: ReturnType<typeof createFixture>['gate']) =>
 	vi.waitFor(() => expect(gate.waiting).not.toHaveLength(0));
 
-/** Waits for a check held by the `gate` rule, then lets every held check pass. */
-export const releaseGate = async (gate: ReturnType<typeof createFixture>['gate']) => {
+/** Waits for a check held by the `gate` rule, then answers every held check, by default that it passes. */
+export const releaseGate = async (gate: ReturnType<typeof createFixture>['gate'], passes = true) => {
 	await gateReached(gate);
-	gate.waiting.splice(0).forEach((resolve) => resolve());
+	gate.waiting.splice(0).forEach((resolve) => resolve(passes));
 };
 
 /** Writes the values of a whole wizard that satisfy every required field. */
