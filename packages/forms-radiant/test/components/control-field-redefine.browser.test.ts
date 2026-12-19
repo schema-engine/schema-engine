@@ -65,6 +65,17 @@ const textOf = (ids: string | null) =>
 		.map((id) => document.getElementById(id)?.textContent ?? '')
 		.join(' ');
 
+/** A tag of one paragraph, to tell which markup its element shows. */
+const defineMoved = (version: string) =>
+	defineControlField('acme-moved', {
+		control: 'slider',
+		render: () => jsx('p', { class: version, children: 'markup' }),
+	});
+
+/** The elements the tag of `defineMoved` holds. */
+const heldElements = () =>
+	[...Reflect.get(customElements.get('acme-moved')!, definitionKey).connected] as HTMLElement[];
+
 describe('a control field defined again with the same control', () => {
 	test('re-renders the fields on the page, which keep their value and go on taking the user input', async () => {
 		const { host, values, onSubmit } = await mount();
@@ -152,25 +163,18 @@ describe('a control field defined again with the same control', () => {
 	});
 
 	test('holds an element only while it is on the page, and re-renders it when it comes back', async () => {
-		const define = (version: string) =>
-			defineControlField('acme-moved', {
-				control: 'slider',
-				render: () => jsx('p', { class: version, children: 'markup' }),
-			});
-		define('first');
-		const held = () =>
-			[...Reflect.get(customElements.get('acme-moved')!, definitionKey).connected] as HTMLElement[];
+		defineMoved('first');
 		const element = document.createElement('acme-moved');
 		document.body.append(element);
 		await expect.poll(() => element.querySelector('p.first')).toBeTruthy();
-		expect(held()).toEqual([element]);
+		expect(heldElements()).toEqual([element]);
 
 		element.remove();
-		expect(held()).toEqual([]);
-		define('second');
+		expect(heldElements()).toEqual([]);
+		defineMoved('second');
 		document.body.append(element);
 
-		expect(held()).toEqual([element]);
+		expect(heldElements()).toEqual([element]);
 		await expect.poll(() => element.querySelector('p.second')).toBeTruthy();
 	});
 
