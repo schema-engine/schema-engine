@@ -25,6 +25,7 @@ import {
 } from '@schema-engine/forms';
 import type {
 	FormIssueFormatter,
+	FormStateContainer,
 	FormStateErrorsInput,
 	FormStateHydration,
 	FormSubmissionIssue,
@@ -32,8 +33,7 @@ import type {
 import { formInstanceContext, type FormInstanceContextValue } from '../contexts/form-instance-context.js';
 import { resolveFormEngine } from '../contexts/resolve-form-engine.js';
 import { formEngineContext } from './provider.js';
-import '@ecopages/radiant-ui/form';
-import type { RuiFormElement, RuiFormSubmitContext } from '@ecopages/radiant-ui/form';
+import { FormStore, type RuiFormElement, type RuiFormSubmitContext } from '@ecopages/radiant-ui/form';
 import { formHooks } from '../lib/form-hooks.js';
 import { createFormMeta, initialSteps, type FormMeta } from '../lib/instance-view.js';
 import { logger } from '../lib/logger.js';
@@ -349,10 +349,27 @@ export class FormInstanceElement extends RadiantElement {
 		const bound: BoundForm = { config, engine, host: ruiForm, defaultValues, runtime, inFlight };
 		this.lastForm = bound;
 		this.bound = bound;
+		if (!last) this.keepEarlierChanges(ruiForm, runtime.container);
 		this.attachForm(bound);
 		this.watchRuntime(bound);
 		formHooks.bind?.(this, runtime.container);
 		this.publish();
+	}
+
+	/**
+	 * Writes into the first container what the user changed while the form had none.
+	 *
+	 * @remarks
+	 * Until the engine arrives `rui-form` holds the values in its own store, and `connect` writes the new store's values
+	 * over the controls, so a change the container is not given is replaced by the config's default. A field the user
+	 * left alone is not dirty there and takes that default.
+	 */
+	private keepEarlierChanges(host: RuiFormElement, container: FormStateContainer): void {
+		const own = host.formProvider.getContext()?.store;
+		if (!(own instanceof FormStore)) return;
+		for (const [name, changed] of Object.entries(own.dirty)) {
+			if (changed) container.setValue(name, own.getValue(name));
+		}
 	}
 
 	/** Starts the runtime of the form, once per connection: `form_mount`, and the watch of the values for `form_change` and `onChange`. */

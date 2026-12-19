@@ -175,3 +175,169 @@ test.each(controls)(
 		expectServedNodes(app);
 	},
 );
+
+const clickWhen = async (app: ParentNode, selector: string, checked: boolean) => {
+	if (input(app, selector).checked !== checked) await userEvent.click(one(app, selector));
+};
+
+/**
+ * What a user makes of each control while the form has no engine, whatever hydration left in it: a change that ends on
+ * a value other than the default.
+ */
+const earlyChanges: readonly { name: string; change: (app: HTMLElement) => Promise<void>; value: unknown }[] = [
+	{ name: 'input', change: (app) => userEvent.fill(one(app, 'input[name="input"]'), 'Typed'), value: 'Typed' },
+	{
+		name: 'textarea',
+		change: (app) => userEvent.fill(one(app, 'textarea[name="textarea"]'), 'Typed'),
+		value: 'Typed',
+	},
+	{
+		name: 'number',
+		change: async (app) => {
+			await userEvent.fill(one(app, 'rui-number-field input[data-number-field-input]'), '7');
+			await userEvent.tab();
+		},
+		value: 7,
+	},
+	{
+		name: 'slider',
+		change: async (app) => {
+			one(app, 'se-slider [role="slider"]').focus();
+			await userEvent.keyboard('{Home}{ArrowRight}');
+		},
+		value: 1,
+	},
+	...['checkbox', 'switch'].map((name) => ({
+		name,
+		change: async (app: HTMLElement) => {
+			const selector = `input[type="checkbox"][name="${name}"]`;
+			await clickWhen(app, selector, true);
+			await clickWhen(app, selector, false);
+		},
+		value: false,
+	})),
+	{
+		name: 'group',
+		change: async (app) => {
+			await clickWhen(app, 'se-checkbox-group input[value="b"]', true);
+			await clickWhen(app, 'se-checkbox-group input[value="a"]', false);
+		},
+		value: ['b'],
+	},
+	{ name: 'radio', change: (app) => userEvent.click(one(app, 'se-radio-group input[value="b"]')), value: 'b' },
+	{
+		name: 'select',
+		change: async (app) => {
+			one(app, 'se-select [data-select-trigger]').focus();
+			await userEvent.keyboard('{Enter}');
+			await hydrated();
+			await userEvent.keyboard('{ArrowDown}{ArrowDown}{Enter}');
+		},
+		value: 'b',
+	},
+	{
+		name: 'combobox',
+		change: async (app) => {
+			await userEvent.fill(one(app, 'se-combobox [data-combobox-input]'), 'Ban');
+			await userEvent.click(option(app, 'se-combobox'));
+		},
+		value: 'b',
+	},
+];
+
+function mountServedControls() {
+	const app = document.createElement('div');
+	app.innerHTML = inject('ssrControlValuesHtml');
+	return {
+		app,
+		connect: () => {
+			document.body.append(app);
+			onTestFinished(() => app.remove());
+		},
+		assignEngine: async () => {
+			app.querySelector<FormRendererElement>('se-form-renderer')!.engine = createRadiantFormEngine({
+				elements: schemaFormRegistrations,
+			});
+			const form = app.querySelector('rui-form')!;
+			await expect.poll(() => new FormController(form).container).toBeTruthy();
+			return containerOf(form);
+		},
+	};
+}
+
+/** Lets the hosts register their controls with the form's own store, which it has until an engine arrives. */
+const hydrated = () => new Promise((resolve) => setTimeout(resolve, 300));
+
+test.each(earlyChanges)(
+	'what the user made of a server-rendered $name field stays when the app assigns the engine',
+	async ({ name, change, value }) => {
+		const { app, connect, assignEngine } = mountServedControls();
+		const control = controls.find((candidate) => candidate.name === name)!;
+		connect();
+		await hydrated();
+		await change(app);
+		await hydrated();
+		const shown = control.shown(app);
+
+		const container = await assignEngine();
+
+		await expect.poll(() => container.getValue(name)).toEqual(value);
+		await hydrated();
+		expect(container.getValue(name)).toEqual(value);
+		expect(control.shown(app)).toEqual(shown);
+	},
+);
+
+test('what the user typed before the hosts upgraded stays when the app assigns the engine later', async () => {
+	const { app, connect, assignEngine } = mountServedControls();
+	input(app, 'input[name="input"]').value = 'Early';
+	input(app, 'input[type="checkbox"][name="checkbox"]').checked = false;
+	connect();
+	await hydrated();
+
+	const container = await assignEngine();
+
+	await expect.poll(() => container.getValue('input')).toBe('Early');
+	expect(container.getValue('checkbox')).toBe(false);
+	expect(input(app, 'input[name="input"]').value).toBe('Early');
+});
+
+test('a field the user left alone takes its default when the app assigns the engine', async () => {
+	const { app, connect, assignEngine } = mountServedControls();
+	connect();
+	await hydrated();
+	await userEvent.fill(one(app, 'input[name="input"]'), 'Typed');
+
+	const container = await assignEngine();
+
+	await expect.poll(() => container.getValue('input')).toBe('Typed');
+	expect(container.getValue('textarea')).toBe('Note');
+	expect(container.getValue('number')).toBe(3);
+	expect(container.getValue('select')).toBe('a');
+});
+
+test('a one-time code, a dropped file and a value of an array row stay when the app assigns the engine', async () => {
+	const app = document.createElement('div');
+	app.innerHTML = inject('ssrMessagesHtml');
+	document.body.append(app);
+	onTestFinished(() => app.remove());
+	await hydrated();
+	const age = () => input(app, '.se-form-array__item input[type="number"]');
+	await userEvent.fill(one(app, 'se-input-otp input'), '1');
+	await userEvent.upload(input(app, 'se-drop-zone input'), new File(['a'], 'photo.png', { type: 'image/png' }));
+	await userEvent.fill(age(), '12');
+	await userEvent.tab();
+	await hydrated();
+
+	app.querySelector<FormRendererElement>('se-form-renderer')!.engine = createRadiantFormEngine({
+		elements: schemaFormRegistrations,
+	});
+	const form = app.querySelector('rui-form')!;
+	await expect.poll(() => new FormController(form).container).toBeTruthy();
+	const container = containerOf(form);
+
+	await expect.poll(() => container.getValue('code')).toBe('1');
+	expect((container.getValue('photo') as File[]).map((file) => file.name)).toEqual(['photo.png']);
+	expect(container.getValue('guests')).toEqual([12]);
+	expect(age().value).toBe('12');
+});
