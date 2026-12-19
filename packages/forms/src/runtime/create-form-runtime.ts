@@ -282,6 +282,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 						derivedResults && replaced.snapshot.owned,
 					)
 				: options.snapshot,
+			owned: replaced ? undefined : derivedResults && options.owned,
 			serverErrors: replaced ? undefined : options.serverErrors,
 		},
 		derivedResults?.valueSchema,

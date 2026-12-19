@@ -41,6 +41,19 @@ export function carryHydration(
 	return { values, rowIds, ...(owned && { owned }) };
 }
 
+/**
+ * The `owned` an application gives a container or a reset, as a frozen list.
+ *
+ * @remarks It throws unless the list is an array of strings, as a hydration does for its own.
+ */
+export function readOwned(owned: unknown): readonly string[] | undefined {
+	if (owned === undefined) return undefined;
+	if (!Array.isArray(owned) || owned.some((path) => typeof path !== 'string')) {
+		throw new Error("`owned` is an array of the paths of the fields with a bound default that stay the user's.");
+	}
+	return Object.freeze([...(owned as string[])]);
+}
+
 /** A hydration as the container holds it: the values, the ids tree they carry, and every id used. */
 export interface ReadHydration {
 	readonly values: NullMap;

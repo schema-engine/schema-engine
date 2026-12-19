@@ -168,8 +168,11 @@ export interface BoundDefaults {
 	 * those that write a field one of them reads.
 	 */
 	readonly writers: (names: readonly string[] | undefined, exact: boolean) => string[];
-	/** A reset to `values`: a bound path they give wins until the inputs of its derivation change. */
-	readonly reset: (values: Readonly<Record<string, unknown>> | undefined) => void;
+	/**
+	 * A reset to `values`: a bound path they give wins until the inputs of its derivation change. Answers the fields of
+	 * `owned` that have a bound default, which stay the user's.
+	 */
+	readonly reset: ContainerDefaultHooks['reset'];
 }
 
 /**
@@ -187,7 +190,8 @@ export interface BoundDefaults {
  * is the value the user wrote leaves it theirs, though `dirty`, which compares the value with the default, says no more.
  * The container holds whose each field is, in the `owned` of its snapshot. A runtime that replaces another, and a form
  * that starts from the snapshot of a server render, keep the fields it lists, and take those still not at their default
- * after the first answers.
+ * after the first answers. A stored record gives the same list through the `owned` of `createFormRuntime` or of `reset`,
+ * which keeps the fields it names, those with a bound default, as the user's.
  *
  * A value given for a bound path (by the application's `defaults` or by `reset(values)`) is pinned: it stays the default
  * until the values the derivation reads, through other derivations too, differ from those of the moment it was given.
@@ -410,10 +414,12 @@ export function createBoundDefaults(
 			}
 			return [...ids];
 		},
-		reset(values) {
+		reset(values, owned) {
 			if (values) {
 				pinning = [...fields.values()].filter(({ path }) => getValueAtPath(values, path) !== undefined);
 			}
+			const kept = owned && [...fields.keys()].filter((path) => owned.includes(path));
+			return kept?.length ? Object.freeze(kept) : undefined;
 		},
 	};
 }

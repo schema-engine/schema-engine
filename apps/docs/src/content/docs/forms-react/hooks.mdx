@@ -48,7 +48,7 @@ that passed or failed validation). Its fields
 subscribe the caller only when read, so a component that reads `submission`
 re-renders when that changes and not while the user types; reading `isValid`
 reports the recorded errors and validates nothing. `useWatch` (no argument, a path
-or a list of paths) and `useFieldArray` cover observation and array editing.
+or a list of paths), `useDerived` (a derivation's result) and `useFieldArray` cover observation and array editing.
 `useFieldArray` provides `fields` plus `append`, `prepend`, `insert`, `swap`, `move`,
 `update`, `replace`, and `remove`.
 
@@ -96,6 +96,22 @@ export function RadioField(config: z.output<typeof RadioSchema>) {
 	);
 }
 ```
+
+### useDerived
+
+`useDerived(id)` reads the result of a [derivation](/docs/forms/derived-content#read-a-result) the form lists, for a component that shows it outside a bound prop, such as a summary beside the form or a chart. It returns a `DerivedResult`, or `undefined` for an id the form does not list, and the component renders again when the result changes, including when an asynchronous one settles (`pending`, then `ready` or `error`).
+
+```tsx title="react/years-summary.tsx"
+import { useDerived } from '@schema-engine/forms-react/hooks';
+
+export function YearsSummary() {
+	const years = useDerived('years-left');
+	if (years?.status !== 'ready') return null;
+	return <p>{String(years.value)} years to go</p>;
+}
+```
+
+It is a hook over `useSyncExternalStore` with `runtime.subscribe` and `runtime.getDerived(id)`, which answers the same object until the result changes, so the snapshot is stable. A selector you write by hand must keep that property: one that builds a new object on each call loops.
 
 ## Engine hooks
 

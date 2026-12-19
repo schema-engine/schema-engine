@@ -1,0 +1,137 @@
+import { useEffect } from 'react';
+import { render, screen } from '@testing-library/react';
+import { userEvent } from 'vitest/browser';
+import { expect, test } from 'vitest';
+import * as z from 'zod/mini';
+import { createFormEngine, defineDerivation } from '@schema-engine/forms';
+import { useDerived, useFormContext } from '@/hooks/form-state';
+import { FormRenderer } from '@/components/internals/form-renderer';
+import { InputElementRegistration } from '@/components/schema-engine/forms/inputs/form-input.registration';
+import { NumberElementRegistration } from '@/components/schema-engine/forms/inputs/form-number.registration';
+
+const releases: Array<() => void> = [];
+
+const yearsLeft = defineDerivation({
+	$type: 'years-left',
+	metadata: { name: 'Years left' },
+	schema: z.strictObject({}),
+	input: z.strictObject({ age: z.number() }),
+	output: z.number(),
+	derive: ({ inputs }) => 65 - inputs.age,
+});
+
+const nickname = defineDerivation({
+	$type: 'nickname',
+	metadata: { name: 'Nickname' },
+	schema: z.strictObject({}),
+	input: z.strictObject({ name: z.string().check(z.minLength(1)) }),
+	output: z.string(),
+	async: true,
+	derive: ({ inputs }) =>
+		new Promise<string>((resolve) => {
+			releases.push(() => resolve(inputs.name.slice(0, 3)));
+		}),
+});
+
+const engine = createFormEngine({
+	elements: [InputElementRegistration, NumberElementRegistration],
+	derivations: [yearsLeft, nickname],
+});
+
+/** What a component outside the fields reads of a derivation. */
+function Summary({ id }: { id: string }) {
+	const result = useDerived(id);
+	return (
+		<output data-testid={id}>
+			{result ? `${result.status} ${'value' in result ? String(result.value) : ''}` : 'none'}
+		</output>
+	);
+}
+
+const renders = { count: 0 };
+
+/** Counts the renders of a component that reads a derivation, to show a read does not render again for nothing. */
+function Counted({ id }: { id: string }) {
+	useDerived(id);
+	useEffect(() => {
+		renders.count += 1;
+	});
+	return null;
+}
+
+function Writer() {
+	const { setValue } = useFormContext();
+	return (
+		<button type="button" onClick={() => setValue('other', 'x')}>
+			Other
+		</button>
+	);
+}
+
+let formNumber = 0;
+
+function renderForm() {
+	formNumber += 1;
+	renders.count = 0;
+	releases.length = 0;
+	const config = engine.validateForm({
+		id: `use-derived-${formNumber}`,
+		derivations: [
+			{ $type: 'years-left', id: 'years', inputs: { age: 'age' } },
+			{ $type: 'nickname', id: 'nick', inputs: { name: 'name' } },
+		],
+		steps: [
+			{
+				id: 'main',
+				title: 'Main',
+				elements: [
+					{ $type: 'number', id: 'age', name: 'age', label: 'Age' },
+					{ $type: 'input', id: 'name', name: 'name', label: 'Name' },
+					{ $type: 'input', id: 'other', name: 'other', label: 'Other' },
+				],
+			},
+		],
+	});
+	render(
+		<FormRenderer config={config} engine={engine}>
+			<Summary id="years" />
+			<Summary id="nick" />
+			<Summary id="missing" />
+			<Counted id="years" />
+			<Writer />
+		</FormRenderer>,
+	);
+}
+
+test('follows a derivation as the values it reads change, and answers undefined for an id the form lacks', async () => {
+	renderForm();
+	await expect.element(screen.getByTestId('missing')).toHaveTextContent('none');
+	await userEvent.type(screen.getByLabelText('Age'), '40');
+	await expect.element(screen.getByTestId('years')).toHaveTextContent('ready 25');
+	await userEvent.clear(screen.getByLabelText('Age'));
+	await userEvent.type(screen.getByLabelText('Age'), '50');
+	await expect.element(screen.getByTestId('years')).toHaveTextContent('ready 15');
+});
+
+test('follows a result that settles later, with no change of the values', async () => {
+	renderForm();
+	await userEvent.type(screen.getByLabelText('Name'), 'Augusta');
+	await expect.element(screen.getByTestId('nick')).toHaveTextContent('pending');
+	await expect
+		.poll(() => {
+			releases.splice(0).forEach((release) => release());
+			return screen.getByTestId('nick').textContent;
+		})
+		.toBe('ready Aug');
+});
+
+test('does not render again for a change the derivation does not read', async () => {
+	renderForm();
+	await userEvent.type(screen.getByLabelText('Age'), '40');
+	await expect.element(screen.getByTestId('years')).toHaveTextContent('ready 25');
+	const before = renders.count;
+	await userEvent.click(screen.getByRole('button', { name: 'Other' }));
+	await userEvent.type(screen.getByLabelText('Name'), 'a');
+	await expect.element(screen.getByLabelText('Name')).toHaveValue('a');
+	expect(renders.count).toBe(before);
+});

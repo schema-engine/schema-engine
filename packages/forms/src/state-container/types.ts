@@ -474,9 +474,15 @@ export interface FormStateContainer {
 	 * Replaces the defaults with `values` when given, then restores the values to the defaults and clears
 	 * every error, native fact, touched and dirty mark and the failed-check state.
 	 *
-	 * @remarks Validation still running when this is called is dropped and not run again, and so are the submissions begun before it; every row gets a new id.
+	 * @remarks
+	 * Validation still running when this is called is dropped and not run again, and so are the submissions begun before it; every row gets a new id.
+	 *
+	 * `owned` is how a stored record keeps the hand edits of its bound defaults: the paths of the fields whose
+	 * `defaultValue` is bound to a derivation that the user had taken over, as a snapshot's `owned` lists them. A reset
+	 * otherwise gives every such field back to its derivation. A path that is not a bound default is ignored, as in a
+	 * hydration; a list that is not an array of strings throws.
 	 */
-	reset(values?: Record<string, unknown>): void;
+	reset(values?: Record<string, unknown>, options?: FormStateResetOptions): void;
 	/**
 	 * Validates `paths` (the whole form when omitted, nothing when empty), records the findings and says how that ended.
 	 *
@@ -561,6 +567,12 @@ export interface FormStateHydration {
 	readonly owned?: readonly string[];
 }
 
+/** What {@link FormStateContainer.reset} takes besides the values. */
+export interface FormStateResetOptions {
+	/** The fields with a bound default that stay the user's: see {@link FormStateContainer.reset}. */
+	readonly owned?: readonly string[];
+}
+
 /**
  * What a container asks of the runtime that owns the derivations elements bind props to, to check a field of such an element.
  *
@@ -608,6 +620,14 @@ export interface FormStateContainerOptions {
 	 * `reset` restores, so pass the same ones the server used: the fields that differ from them are dirty.
 	 */
 	readonly snapshot?: FormStateHydration;
+	/**
+	 * The fields with a bound default that start as the user's, as the `owned` of a snapshot lists them: for a stored
+	 * record whose hand edits must not follow their derivations again.
+	 *
+	 * @remarks A snapshot with its own `owned` wins. A path that is not a bound default is ignored, and a list that is not
+	 * an array of strings throws.
+	 */
+	readonly owned?: readonly string[];
 	/**
 	 * The errors a server answered a submission of the values the container starts from with, in the shape
 	 * `setServerErrors` takes (`fromProblemDetails` produces it): for a form rendered again after

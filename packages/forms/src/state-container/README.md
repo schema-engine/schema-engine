@@ -179,7 +179,7 @@ changes the values, the defaults or what takes part calls them, and what they wr
 the default of a path, and its value while the user has not taken the field over. Such a write is no edit, so it marks
 nothing touched or dirty. The hooks are told of every write from outside before it commits, which is how the `owned` of
 the state follows whose each field is; a `write` entry that says `owned` decides it for its field instead.
-`reset` tells them the values it was given before it commits. `validate`, `checkValidity` and `submit` first wait until
+`reset` tells them the values and the `owned` list it was given before it commits, and commits the list they answer with (the bound-default fields of a stored record that stay the user's; none without one). `validate`, `checkValidity` and `submit` first wait until
 nothing they need is still running, asking again after each answer, and end `overtaken` when that is given up or the
 form was reset meanwhile. An explicit check that records belongs to the submission or step change of the runtime it started in,
 whose signal ends it at once, `overtaken`, with nothing recorded and no field left `validating` for it.

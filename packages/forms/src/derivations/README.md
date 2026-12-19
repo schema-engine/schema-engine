@@ -47,8 +47,8 @@ derivations) and holds the answer. See the [guide](https://schema-engine.com/doc
   has not taken over and that no given value pins holds what its derivation answers, as its default and its value,
   whether or not the answer moved. A field is the user's from a write that changes it
   away from its default until one changes it back, or a reset; `dirty` alone would hand it back as soon as an answer
-  equalled what they wrote. The container's snapshot lists those fields as `owned`, which a hydration and a runtime
-  that replaces this one start from. An explicit check waits for the derivations that write what it checks and for the options
+  equalled what they wrote. The container's snapshot lists those fields as `owned`, which a hydration, a runtime
+  that replaces this one and the `owned` of `createFormRuntime` and of `reset(values, { owned })` start from (a stored record). An explicit check waits for the derivations that write what it checks and for the options
   that judge it, and a value the application gave for a bound path is pinned until the derivation's inputs change.
 - The document checks (references, input names, sources, kinds, paths, cycles) live in
   [`lib/validate-form`](../engine/README.md#form-configuration-validation).

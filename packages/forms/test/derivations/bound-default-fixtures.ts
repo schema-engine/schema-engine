@@ -26,6 +26,7 @@ export interface BoundStartOptions {
 	readonly derivations?: unknown[];
 	readonly registrations?: readonly DerivationRegistrationConstraint[];
 	readonly defaults?: Record<string, unknown>;
+	readonly owned?: readonly string[];
 	readonly mounted?: boolean;
 	readonly extra?: Record<string, unknown>;
 	/** Shows one step at a time: without it every step is on one page. */
@@ -52,6 +53,7 @@ export function startBound(options: BoundStartOptions = {}) {
 		engine,
 		config,
 		defaults: options.defaults,
+		owned: options.owned,
 		host: { focus: vi.fn(), sync: vi.fn() },
 		onSubmit,
 	});

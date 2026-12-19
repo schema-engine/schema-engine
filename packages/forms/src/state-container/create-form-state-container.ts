@@ -20,7 +20,7 @@ import {
 	type DependencyIndex,
 } from '../schemas/validation/dependencies.js';
 import { dirtyTree } from './dirty.js';
-import { readHydration } from './hydration.js';
+import { readHydration, readOwned } from './hydration.js';
 import type { FieldArrayCommands } from './field-array.js';
 import {
 	anchorOf,
@@ -415,8 +415,14 @@ function unlessAborted<T>(work: Promise<T>, signal: AbortSignal | undefined): Pr
 export interface ContainerDefaultHooks {
 	/** Called after each commit that changed the values, the defaults, what takes part or whose a field is. */
 	follow(): void;
-	/** Called by a reset, before it commits, with the values it was given. */
-	reset(values: Readonly<Record<string, unknown>> | undefined): void;
+	/**
+	 * Called by a reset, before it commits, with the values and the fields to keep as the user's it was given; answers the
+	 * `owned` the reset commits.
+	 */
+	reset(
+		values: Readonly<Record<string, unknown>> | undefined,
+		owned: readonly string[] | undefined,
+	): readonly string[] | undefined;
 	/**
 	 * What an explicit check of `names` waits for before it reads the values, or `undefined` to read them at once. The wait
 	 * is given up when `signal` aborts.
@@ -567,7 +573,7 @@ export function createRuntimeContainer(
 		excluded: initialParticipation.excluded,
 		exclusionVersion: 0,
 		generation: 0,
-		owned: hydrated?.owned,
+		owned: hydrated?.owned ?? readOwned(options.owned),
 	};
 
 	const declaredFor = new WeakMap<NullMap, ReadonlySet<string>>();
@@ -1811,11 +1817,12 @@ export function createRuntimeContainer(
 		blur,
 		getFocusedPath: () => visit?.path,
 		reportNative,
-		reset(values) {
+		reset(values, resetOptions) {
 			const defaults = values ? toInternalRecord(values) : state.defaults;
+			const owned = readOwned(resetOptions?.owned);
 			tracker.reset();
 			latestSubmission = undefined;
-			defaultHooks?.reset(values);
+			const kept = defaultHooks?.reset(values, owned);
 			batch(() => {
 				commit({
 					values: defaults,
@@ -1829,7 +1836,7 @@ export function createRuntimeContainer(
 					validating: undefined,
 					ids: syncIds(undefined, defaults, mintId),
 					generation: state.generation + 1,
-					owned: undefined,
+					owned: kept,
 				});
 				dropMissingRows();
 				rebaseVisit();

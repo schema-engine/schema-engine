@@ -10,7 +10,7 @@ import {
 	type DerivedResult,
 	type FormValues,
 } from '@schema-engine/forms';
-import { fieldText, useFormField, useFormRuntime } from '@/hooks';
+import { fieldText, useFormContext, useFormField, useFormRuntime } from '@/hooks';
 import { FormRenderer } from '@/components/internals/form-renderer';
 import { InputElementRegistration } from '@/components/schema-engine/forms/inputs/form-input.registration';
 import { NumberElementRegistration } from '@/components/schema-engine/forms/inputs/form-number.registration';
@@ -87,6 +87,16 @@ function Reset() {
 	);
 }
 
+/** Loads a stored record whose years the user had written by hand. */
+function LoadRecord() {
+	const { reset } = useFormContext();
+	return (
+		<button type="button" onClick={() => reset({ age: 40, years: 7 }, { owned: ['years'] })}>
+			Load
+		</button>
+	);
+}
+
 function renderForm(elements: unknown[], defaults?: Record<string, unknown>) {
 	formNumber += 1;
 	releases.length = 0;
@@ -108,6 +118,7 @@ function renderForm(elements: unknown[], defaults?: Record<string, unknown>) {
 			onSubmit={(values) => void submitted.push(values)}
 		>
 			<Reset />
+			<LoadRecord />
 		</FormRenderer>,
 	);
 	return { ...view, submitted };
@@ -132,6 +143,16 @@ describe('a field whose default a derivation answers', () => {
 		await userEvent.click(screen.getByRole('button', { name: 'Reset' }));
 		await userEvent.type(screen.getByLabelText('Age'), '30');
 		await expect.element(field()).toHaveValue('35');
+	});
+
+	test('keeps the hand-edited field of a stored record loaded with its owned list', async () => {
+		renderForm([age, years, submit]);
+		const field = () => screen.getByLabelText('Years left') as HTMLInputElement;
+		await userEvent.click(screen.getByRole('button', { name: 'Load' }));
+		await expect.element(field()).toHaveValue('7');
+		await userEvent.clear(screen.getByLabelText('Age'));
+		await userEvent.type(screen.getByLabelText('Age'), '50');
+		await expect.element(field()).toHaveValue('7');
 	});
 
 	test('follows a read-only field, and submits it', async () => {

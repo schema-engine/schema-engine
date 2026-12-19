@@ -28,6 +28,7 @@ export type {
 	FormStateErrorInput,
 	FormStateErrorsInput,
 	FormStateHydration,
+	FormStateResetOptions,
 	FormStateIssue,
 	FormStateSnapshot,
 	FormStateSource,
