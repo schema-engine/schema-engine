@@ -1038,6 +1038,7 @@ export function createRuntimeContainer(
 			}
 		}
 		const unchecked = new Set(outcome.superseded);
+		const notRead = new Set(outcome.skipped);
 
 		if (!run || !startIndex) {
 			if (failure && mode.reject) throw failure;
@@ -1148,7 +1149,7 @@ export function createRuntimeContainer(
 		let validation = state.validation;
 		let validated = state.validated;
 		for (const { path, current } of decided) {
-			if (current === undefined || excludedNow(current) || unchecked.has(path)) continue;
+			if (current === undefined || excludedNow(current) || unchecked.has(path) || notRead.has(path)) continue;
 			if (stale(path, current)) continue;
 			const entry = found[path] as PathFindings | undefined;
 			validation = setSelfAt(

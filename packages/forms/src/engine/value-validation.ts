@@ -9,6 +9,7 @@ import { getElementName, listTemplatePaths, walkNamedElements } from '../lib/fie
 import { frozenCopy } from '../lib/frozen-copy.js';
 import { countsFalseAsUnanswered, elementValueSchema, getElementContainerKind } from '../lib/normalized-form-config.js';
 import { isPlainObject } from '../lib/is-plain-object.js';
+import { choiceListCeiling } from '../lib/choice-list-ceiling.js';
 import { MAX_LIST_ISSUES, boundsOf, isUnset } from './submission-schema.js';
 import type { BoundValueSchemas } from '../state-container/types.js';
 import type { ReadonlyConstraint } from '../schemas/base-field.js';
@@ -164,6 +165,11 @@ export interface FormValidationOutcome {
 	readonly failures: Readonly<Record<string, readonly FormValidationFailure[]>>;
 	/** The paths a rule of which was replaced by a later check before it ran: not decided either way. */
 	readonly superseded: readonly string[];
+	/**
+	 * The paths of rows that were not checked, because their list is past its `maxItems` or already reported
+	 * {@link MAX_LIST_ISSUES} rows with an error: a caller leaves what it knew of them as it was.
+	 */
+	readonly skipped: readonly string[];
 }
 
 interface FieldElementPath {
@@ -318,6 +324,10 @@ async function checkValueSchema(
 	try {
 		const schema = (await bound?.settled(element, fieldPath)) ?? elementValueSchema(element);
 		if (schema === undefined) return undefined;
+		const ceiling = choiceListCeiling(schema);
+		if (ceiling !== undefined && Array.isArray(value) && value.length > ceiling) {
+			return Object.freeze({ type: VALUE_MISMATCH, severity: 'error' as const });
+		}
 		const result = await schema['~standard'].validate(value);
 		if (result.issues === undefined) return undefined;
 		const [first] = result.issues;
@@ -643,62 +653,130 @@ export async function runValidationPlan(
 	},
 ): Promise<FormValidationOutcome> {
 	const lists = plannedLists(plan);
-	const oversized = [...lists].filter(([listPath, element]) =>
-		exceedsBound(plan.values, listPath, element, registry),
+	const listPaths = new Set(lists.keys());
+	const oversized = new Set(
+		[...lists]
+			.filter(([path, element]) => exceedsBound(plan.values, path, element, registry))
+			.map(([path]) => path),
 	);
-	const fields = plan.fields.filter(
-		({ fieldPath }) => !oversized.some(([listPath]) => fieldPath.startsWith(`${listPath}.`)),
-	);
-	const results = await Promise.all(
-		fields.map(async ({ element, fieldPath, inheritedRequired, requiredByConstraint }) => ({
-			fieldPath,
-			result: await validateFieldValue({
-				element,
-				value: getValueAtPath(plan.values, fieldPath),
-				values: plan.values,
-				fieldPath,
-				registry,
-				debounceScope,
-				inheritedRequired,
-				requiredByConstraint,
-				bound,
-				signal: signalFor?.(fieldPath),
-			}),
-		})),
-	);
+	const planned = plan.fields
+		.map((field) => ({ field, rows: enclosingRows(field.fieldPath, listPaths) }))
+		.sort((left, right) => compareRows(left.rows, right.rows));
+	const tallies = new Map<string, ListTally>();
+	const tallyOf = (list: string): ListTally => {
+		const found = tallies.get(list) ?? newTally();
+		tallies.set(list, found);
+		return found;
+	};
 
 	const issues: Record<string, readonly ValidationIssue[]> = {};
 	const failures: Record<string, readonly FormValidationFailure[]> = {};
 	const superseded: string[] = [];
-	const reported = new Map<string, Set<string>>();
-	const left = new Map<string, Set<string>>();
-	for (const { fieldPath, result } of results) {
-		if (result.failures.length > 0) failures[fieldPath] = result.failures;
-		if (result.superseded) superseded.push(fieldPath);
-		if (result.issues.length === 0) continue;
-		const row = rowOf(fieldPath, lists);
-		if (row !== undefined) {
-			const seen = reported.get(row.listPath) ?? new Set<string>();
-			reported.set(row.listPath, seen);
-			if (!seen.has(row.index) && seen.size >= MAX_LIST_ISSUES) {
-				left.set(row.listPath, (left.get(row.listPath) ?? new Set<string>()).add(row.index));
+	const skipped: string[] = [];
+	const rowsFirst = planned.findIndex(({ rows }) => rows.length > 0);
+	let end = (rowsFirst < 0 ? planned.length : rowsFirst) + ROW_BATCH;
+	for (let at = 0; at < planned.length; at = end, end = at + ROW_BATCH) {
+		const runnable = planned.slice(at, end).filter(({ field, rows }) => {
+			if (rows.some(({ list }) => oversized.has(list))) {
+				skipped.push(field.fieldPath);
+				return false;
+			}
+			const full = rows.filter(({ list, index }) => tallyOf(list).isFull(index));
+			for (const { list, index } of full) tallyOf(list).left.add(index);
+			if (full.length > 0) skipped.push(field.fieldPath);
+			return full.length === 0;
+		});
+		const results = await Promise.all(
+			runnable.map(async ({ field: { element, fieldPath, inheritedRequired, requiredByConstraint }, rows }) => ({
+				fieldPath,
+				rows,
+				result: await validateFieldValue({
+					element,
+					value: getValueAtPath(plan.values, fieldPath),
+					values: plan.values,
+					fieldPath,
+					registry,
+					debounceScope,
+					inheritedRequired,
+					requiredByConstraint,
+					bound,
+					signal: signalFor?.(fieldPath),
+				}),
+			})),
+		);
+		for (const { fieldPath, rows, result } of results) {
+			if (result.failures.length > 0) failures[fieldPath] = result.failures;
+			if (result.superseded) superseded.push(fieldPath);
+			if (result.issues.length === 0) continue;
+			const blocking = result.issues.some((issue) => issue.severity === 'error');
+			const refused = rows.filter(({ list, index }) => !tallyOf(list).admits(index, blocking));
+			for (const { list, index } of refused) tallyOf(list)[blocking ? 'left' : 'leftWarned'].add(index);
+			if (refused.length > 0) {
+				skipped.push(fieldPath);
 				continue;
 			}
-			seen.add(row.index);
+			for (const { list, index } of rows) tallyOf(list)[blocking ? 'errors' : 'warned'].add(index);
+			issues[fieldPath] = result.issues;
 		}
-		issues[fieldPath] = result.issues;
 	}
-	for (const [listPath, rows] of left) {
-		issues[listPath] = [
-			...(issues[listPath] ?? []),
-			{ type: ROWS_NOT_REPORTED, params: { count: rows.size }, severity: 'error' },
+	for (const [list, { left, leftWarned }] of tallies) {
+		const rows = left.size > 0 ? left : leftWarned;
+		if (rows.size === 0) continue;
+		issues[list] = [
+			...(issues[list] ?? []),
+			{
+				type: ROWS_NOT_REPORTED,
+				params: { count: rows.size },
+				severity: left.size > 0 ? 'error' : 'warning',
+			},
 		];
 	}
-	return { issues, failures, superseded };
+	return { issues, failures, superseded, skipped };
 }
 
 /** The `type` of the issue at a list that has more failing rows than {@link MAX_LIST_ISSUES}; `params.count` is how many it leaves out. */
 const ROWS_NOT_REPORTED = 'rowsNotReported';
+
+/**
+ * How many fields of the rows of lists a validation checks at once.
+ *
+ * @remarks A list's rows are checked in order, this many fields at a time, so a request whose rows all fail stops after the
+ * first batches past {@link MAX_LIST_ISSUES} failing rows and does not check a million more. A form of fewer fields
+ * checks them all at once, as it always did.
+ */
+const ROW_BATCH = 200;
+
+/** The rows of each list that a validation has reported on, by their index in the list. */
+interface ListTally {
+	/** Rows that have an error issue reported. */
+	readonly errors: Set<number>;
+	/** Rows with only warnings reported. */
+	readonly warned: Set<number>;
+	/** Rows left out that have an error, or that were not checked after the list reported {@link MAX_LIST_ISSUES}. */
+	readonly left: Set<number>;
+	/** Rows left out that have only warnings. */
+	readonly leftWarned: Set<number>;
+	/** Whether the list has reported on as many rows with an error as it will, so a row it has not reported on is not checked. */
+	isFull(index: number): boolean;
+	/** Whether an issue of a row, blocking or not, is within what the list reports. */
+	admits(index: number, blocking: boolean): boolean;
+}
+
+function newTally(): ListTally {
+	const errors = new Set<number>();
+	const warned = new Set<number>();
+	return {
+		errors,
+		warned,
+		left: new Set<number>(),
+		leftWarned: new Set<number>(),
+		isFull: (index) => errors.size >= MAX_LIST_ISSUES && !errors.has(index),
+		admits: (index, blocking) =>
+			blocking
+				? errors.has(index) || errors.size < MAX_LIST_ISSUES
+				: errors.has(index) || warned.has(index) || warned.size < MAX_LIST_ISSUES,
+	};
+}
 
 /** The list containers a plan covers, by their rendered path. */
 function plannedLists(plan: ValidationPlan): ReadonlyMap<string, ValidationElement> {
@@ -726,19 +804,30 @@ function exceedsBound(
 	return Array.isArray(rows) && maxItems !== undefined && rows.length > maxItems;
 }
 
-/** The innermost list of `lists` that `fieldPath` is a row of, and the index of that row. */
-function rowOf(
-	fieldPath: string,
-	lists: ReadonlyMap<string, ValidationElement>,
-): { readonly listPath: string; readonly index: string } | undefined {
-	let found: { listPath: string; index: string } | undefined;
-	for (const listPath of lists.keys()) {
-		const [index] = fieldPath.startsWith(`${listPath}.`) ? fieldPath.slice(listPath.length + 1).split('.') : [];
-		if (index !== undefined && /^\d+$/.test(index) && (!found || listPath.length > found.listPath.length)) {
-			found = { listPath, index };
-		}
+/** A row of a list, by the list's rendered path and the row's index. */
+interface ListRow {
+	readonly list: string;
+	readonly index: number;
+}
+
+/** The rows of `lists` that `fieldPath` is inside, outermost first: its own prefixes, as many as it is deep. */
+function enclosingRows(fieldPath: string, lists: ReadonlySet<string>): readonly ListRow[] {
+	const rows: ListRow[] = [];
+	let prefix = '';
+	for (const segment of fieldPath.split('.')) {
+		if (lists.has(prefix) && /^\d+$/.test(segment)) rows.push({ list: prefix, index: Number(segment) });
+		prefix = prefix === '' ? segment : `${prefix}.${segment}`;
 	}
-	return found;
+	return rows;
+}
+
+/** Orders fields row by row: a field outside any row first, then the fields of the first row of a list, and so on. */
+function compareRows(left: readonly ListRow[], right: readonly ListRow[]): number {
+	for (let depth = 0; depth < Math.min(left.length, right.length); depth += 1) {
+		const difference = left[depth]!.index - right[depth]!.index;
+		if (difference !== 0) return difference;
+	}
+	return left.length - right.length;
 }
 
 /**

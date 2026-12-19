@@ -1,4 +1,5 @@
 import * as z from 'zod/mini';
+import { setChoiceListCeiling } from '../lib/choice-list-ceiling.js';
 import { refinementParams } from '../lib/validate-form/issues.js';
 import { withBoundFallback, type BoundFallback } from '../types/bound-fallback.js';
 
@@ -131,8 +132,10 @@ export function optionList(options: readonly ValueOption[]): z.ZodMiniArray<z.Zo
 export function optionList(options: readonly ValueOption[] | undefined): z.ZodMiniArray<z.ZodMiniType<string | number>>;
 export function optionList(options: readonly ValueOption[]): z.ZodMiniArray<z.ZodMiniLiteral<string | number>>;
 export function optionList(options: readonly ValueOption[] | undefined) {
-	return z.array(optionValue(options)).check(
+	const list = z.array(optionValue(options)).check(
 		z.refine((list) => new Set(list).size === list.length, 'An option can be chosen only once'),
 		z.meta({ uniqueItems: true }),
 	);
+	if (options) setChoiceListCeiling(list, options.filter((option) => !option.disabled).length);
+	return list;
 }

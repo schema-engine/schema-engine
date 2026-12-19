@@ -1,4 +1,5 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
+import { choiceListCeiling } from '../lib/choice-list-ceiling.js';
 import { frozenCopy } from '../lib/frozen-copy.js';
 import { isPlainObject } from '../lib/is-plain-object.js';
 import {
@@ -128,14 +129,16 @@ function requiredOf(shape: SubmissionShape, source: SubmissionSchemaSource, insi
 }
 
 /**
- * The most issues one list reports, however long the list or its items' failures are.
+ * The most rows one list reports issues for, however long the list is or however many of its rows fail.
  *
  * @remarks
- * A submission is untrusted input: a list of a million items that all fail would otherwise answer with a million issues,
+ * A submission is untrusted input: a list of a million rows that all fail would otherwise answer with a million issues,
  * held in memory and sent back to the client (Ajv's `allErrors` guidance is the same). A list past its bound reports
- * that bound alone and reads no item. A list within it reports its first {@link MAX_LIST_ISSUES} issues and then one
- * more at the list, which says how much was left out. A realistic form never reaches it, and it is no option: the
- * answer to the limit is the same for every form.
+ * that bound alone and reads no row. A list within it reports the issues of its first {@link MAX_LIST_ISSUES} rows that
+ * have one, then one more at the list that says how many rows were left out, and reads no further. A list of choices
+ * does the same with the issues of its items. A realistic form never reaches it, and it is no option: the answer to the
+ * limit is the same for every form. `partial` is not limited, since it checks the defaults of the form's own config
+ * and the values it saved, and dropping a default is decided by every issue at its path.
  */
 export const MAX_LIST_ISSUES = 50;
 
@@ -257,6 +260,11 @@ function parse(node: Node, value: unknown, path: readonly Key[], partial: boolea
 				issues.push({ message: 'Expected an answer other than false', path });
 				return value;
 			}
+			const ceiling = choiceListCeiling(node.schema);
+			if (ceiling !== undefined && Array.isArray(value) && value.length > ceiling) {
+				issues.push({ message: `Expected at most ${ceiling} choices`, path });
+				return value;
+			}
 			let result: StandardSchemaV1.Result<unknown>;
 			try {
 				result = validateLeaf(node.schema, value);
@@ -267,14 +275,15 @@ function parse(node: Node, value: unknown, path: readonly Key[], partial: boolea
 				return value;
 			}
 			if (result.issues === undefined) return result.value;
-			for (const issue of result.issues.slice(0, MAX_LIST_ISSUES)) {
+			const listed = partial ? result.issues : result.issues.slice(0, MAX_LIST_ISSUES);
+			for (const issue of listed) {
 				const inside = partial
 					? []
 					: (issue.path ?? []).map((segment) => (typeof segment === 'object' ? segment.key : segment));
 				issues.push({ ...issue, path: [...path, ...inside] });
 			}
-			if (result.issues.length > MAX_LIST_ISSUES) {
-				issues.push({ message: `${result.issues.length - MAX_LIST_ISSUES} more issues are not listed`, path });
+			if (listed.length < result.issues.length) {
+				issues.push({ message: `${result.issues.length - listed.length} more issues are not listed`, path });
 			}
 			return value;
 		}
@@ -295,7 +304,7 @@ function parse(node: Node, value: unknown, path: readonly Key[], partial: boolea
 			const first = issues.length;
 			const rows: unknown[] = [];
 			for (const [index, row] of value.entries()) {
-				if (issues.length - first >= MAX_LIST_ISSUES) {
+				if (!partial && issues.length - first >= MAX_LIST_ISSUES) {
 					issues.push({ message: `${value.length - index} more items are not checked`, path });
 					return value;
 				}
