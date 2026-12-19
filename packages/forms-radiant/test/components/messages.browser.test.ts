@@ -1,11 +1,8 @@
-import { jsx, type JsxRenderable } from '@ecopages/jsx';
 import { createRoot } from '@ecopages/jsx/client';
-import { RuiCheckboxGroup } from '@ecopages/radiant-ui/checkbox-group';
 import { afterEach, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import type { FormMessages } from '@/components';
 import { FormRenderer, type FormRendererElement } from '@/components/internals/form-renderer';
-import { FormField } from '@/elements/form-field';
 import { createRadiantFormEngine } from '@/registries/builder-registry';
 import { schemaFormRegistrations } from '@/registrations';
 import { germanMessages, messagesSsrConfig } from '../ssr/messages-fixture';
@@ -15,12 +12,10 @@ afterEach(() => document.body.replaceChildren());
 
 const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
 
-async function mountForm(messages?: FormMessages, children?: JsxRenderable) {
+async function mountForm(messages?: FormMessages) {
 	const host = document.createElement('div');
 	document.body.append(host);
-	createRoot(host).render(
-		FormRenderer({ config: engine.validateForm(messagesSsrConfig), engine, messages, children }),
-	);
+	createRoot(host).render(FormRenderer({ config: engine.validateForm(messagesSsrConfig), engine, messages }));
 	await expect.poll(() => host.querySelector('[data-rui-managed-list]')).toBeTruthy();
 	return {
 		host,
@@ -36,7 +31,6 @@ async function mountForm(messages?: FormMessages, children?: JsxRenderable) {
 			[...host.querySelectorAll('[data-rui-managed-list] [data-tag-remove]')].map((button) =>
 				button.getAttribute('aria-label'),
 			),
-		channelsText: () => fieldOf(host, 'channels').textContent,
 		stepperNames: () =>
 			[...host.querySelectorAll('se-field [data-number-field-action="increment"]')].map((button) =>
 				button.getAttribute('aria-label'),
@@ -49,10 +43,9 @@ const germanListboxes = [germanMessages.options, germanMessages.suggestions];
 const germanRemoveButtons = ['Sales entfernen', 'News entfernen'];
 
 test('a client render names the parts with the messages of its renderer', async () => {
-	const { chipListNames, labelOf, listboxNames, removeNames, channelsText } = await mountForm(germanMessages);
+	const { chipListNames, labelOf, listboxNames, removeNames } = await mountForm(germanMessages);
 	await expect.poll(() => listboxNames()).toEqual(germanListboxes);
 	await expect.poll(() => removeNames()).toEqual(germanRemoveButtons);
-	await expect.poll(() => channelsText()).toContain(germanMessages.required);
 	await expect.element(page.getByRole('combobox', { name: 'Topics' })).toBeInTheDocument();
 	await expect.element(page.getByRole('combobox', { name: 'Teams' })).toBeInTheDocument();
 
@@ -62,12 +55,11 @@ test('a client render names the parts with the messages of its renderer', async 
 });
 
 test('a missing message leaves the default', async () => {
-	const { chipListNames, labelOf, listboxNames, removeNames, channelsText } = await mountForm({
+	const { chipListNames, labelOf, listboxNames, removeNames } = await mountForm({
 		showOptions: germanMessages.showOptions,
 	});
 	await expect.poll(() => listboxNames()).toEqual(['Options', 'Suggestions']);
 	await expect.poll(() => removeNames()).toEqual(['Remove Sales', 'Remove News']);
-	await expect.poll(() => channelsText()).toContain('Required');
 
 	await expect.poll(() => chipListNames()).toEqual(['Tags', 'Tags']);
 	expect(labelOf('se-select [data-select-toggle]')).toBe(germanMessages.showOptions);
@@ -77,14 +69,12 @@ test('a missing message leaves the default', async () => {
 });
 
 test('messages assigned later reach the parts, and removing them restores the defaults', async () => {
-	const { renderer, chipListNames, labelOf, listboxNames, removeNames, channelsText } = await mountForm();
+	const { renderer, chipListNames, labelOf, listboxNames, removeNames } = await mountForm();
 	await expect.poll(() => labelOf('se-input-otp input')).toBe('Character 1 of 4');
-	await expect.poll(() => channelsText()).toContain('Required');
 
 	renderer.messages = germanMessages;
 	await expect.poll(() => listboxNames()).toEqual(germanListboxes);
 	await expect.poll(() => removeNames()).toEqual(germanRemoveButtons);
-	await expect.poll(() => channelsText()).toContain(germanMessages.required);
 
 	await expect.poll(() => chipListNames()).toEqual([germanMessages.selectedOptions, germanMessages.selectedOptions]);
 	await expect.poll(() => labelOf('se-select [data-select-clear]')).toBe(germanMessages.clearSelection);
@@ -94,8 +84,6 @@ test('messages assigned later reach the parts, and removing them restores the de
 
 	await expect.poll(() => listboxNames()).toEqual(['Options', 'Suggestions']);
 	await expect.poll(() => removeNames()).toEqual(['Remove Sales', 'Remove News']);
-	await expect.poll(() => channelsText()).not.toContain(germanMessages.required);
-	expect(channelsText()).toContain('Required');
 	await expect.poll(() => labelOf('se-select [data-select-clear]')).toBe('Clear selection');
 	await expect.poll(() => labelOf('se-input-otp input')).toBe('Character 1 of 4');
 });
@@ -168,25 +156,4 @@ test('a drop zone words the files past those it names', async () => {
 	);
 
 	await expect.poll(() => proofs().textContent).toContain('a$&.png, b$&.png und c$&.png und 1 weitere');
-});
-
-test('a `requiredText` an element of the app passes itself wins over `messages.required`', async () => {
-	const own = [
-		jsx(FormField, {
-			required: true,
-			requiredText: 'Choose at least one',
-			children: jsx(RuiCheckboxGroup, { name: 'extras', options: [{ value: 'a', label: 'A' }] }),
-		}),
-	];
-	const { host, renderer, channelsText } = await mountForm(germanMessages, own);
-	const extrasText = () => fieldOf(host, 'extras').textContent;
-
-	await expect.poll(() => channelsText()).toContain(germanMessages.required);
-	await expect.poll(() => extrasText()).toContain('Choose at least one');
-	expect(extrasText()).not.toContain(germanMessages.required);
-
-	renderer.messages = {};
-	await expect.poll(() => channelsText()).not.toContain(germanMessages.required);
-
-	expect(extrasText()).toContain('Choose at least one');
 });

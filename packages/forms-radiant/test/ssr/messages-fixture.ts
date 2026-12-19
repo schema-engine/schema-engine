@@ -1,6 +1,5 @@
 /** The translations the server renders the fixture with, and the form that shows each string they replace. */
 export const germanMessages = {
-	required: 'Pflichtfeld',
 	selectedOptions: 'Ausgewählte Optionen',
 	removeOption: '{label} entfernen',
 	options: 'Optionen',

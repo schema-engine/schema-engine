@@ -97,11 +97,14 @@ function change(root: ParentNode, set: (input: HTMLInputElement, checked: boolea
 	root.querySelector<HTMLInputElement>('[data-combobox-input]')!.value = 'Ban';
 }
 
+/** The orders an application's modules can define the elements in. */
+const orders = ['the package first', 'the controls first'];
+
 /**
  * The server's markup in a frame, where the scripts load once `act` has run, so the elements upgrade in the order an
  * application's modules define them.
  */
-async function loadServed(html: string, when: string, act: (document: Document) => void) {
+async function loadServed(html: string, when: string, order: string, act: (document: Document) => void) {
 	const frame = document.createElement('iframe');
 	frame.srcdoc = `<!doctype html><html><body>${html}</body></html>`;
 	const loaded = new Promise((resolve) => frame.addEventListener('load', resolve, { once: true }));
@@ -109,7 +112,7 @@ async function loadServed(html: string, when: string, act: (document: Document) 
 	onTestFinished(() => frame.remove());
 	await loaded;
 	const page = frame.contentWindow as Window &
-		typeof globalThis & { snapshot?: () => Snapshot | undefined; failed?: string };
+		typeof globalThis & { snapshot?: () => Snapshot | undefined; failed?: string; fieldWaited?: boolean };
 	const errors: string[] = [];
 	page.addEventListener('error', (event) => errors.push(event.message));
 	act(page.document);
@@ -117,15 +120,25 @@ async function loadServed(html: string, when: string, act: (document: Document) 
 	const script = page.document.createElement('script');
 	script.type = 'module';
 	const url = new URL('./early-choices-page.ts', import.meta.url).href;
+	const controls = new URL('./early-choices-controls.ts', import.meta.url).href;
 	const delay = when === 'later' ? 500 : 0;
-	script.textContent = `import(${JSON.stringify(url)}).then(async ({ assignEngine }) => {
+	const controlsFirst =
+		order === 'the controls first'
+			? `await import(${JSON.stringify(controls)});
+		await new Promise((resolve) => setTimeout(resolve, 200));
+		window.fieldWaited = !customElements.get('se-field') && !!customElements.get('rui-radio-group');`
+			: '';
+	script.textContent = `(async () => {
+		${controlsFirst}
+		const { assignEngine } = await import(${JSON.stringify(url)});
 		await new Promise((resolve) => setTimeout(resolve, ${delay}));
 		window.snapshot = assignEngine();
-	}, (error) => { window.failed = String(error); });`;
+	})().catch((error) => { window.failed = String(error); });`;
 	page.document.body.append(script);
 	await expect.poll(() => page.snapshot?.() ?? page.failed, { timeout: 10_000 }).toBeTruthy();
 	await settled();
 	expect(errors).toEqual([]);
+	expect(page.fieldWaited ?? false).toBe(order === 'the controls first');
 	return { document: page.document, snapshot: page.snapshot!() };
 }
 
@@ -134,10 +147,12 @@ const press = (document: Document) =>
 		if (input.checked !== checked) input.click();
 	});
 
-test.each(['at once', 'later'])(
-	'a choice made before the scripts load is kept, with the engine assigned %s',
-	async (when) => {
-		const { document, snapshot } = await loadServed(inject('ssrEditableChoicesHtml'), when, press);
+const loads = orders.flatMap((order) => ['at once', 'later'].map((when) => ({ order, when })));
+
+test.each(loads)(
+	'a choice made before the scripts load is kept, with $order and the engine assigned $when',
+	async ({ order, when }) => {
+		const { document, snapshot } = await loadServed(inject('ssrEditableChoicesHtml'), when, order, press);
 		const { files, ...values } = snapshot!.values;
 
 		expect(values).toEqual(pickedValues);
@@ -150,7 +165,12 @@ test.each(['at once', 'later'])(
 );
 
 test('a form the visitor left alone holds what the server printed, and nothing of theirs', async () => {
-	const { document, snapshot } = await loadServed(inject('ssrEditableChoicesHtml'), 'at once', () => {});
+	const { document, snapshot } = await loadServed(
+		inject('ssrEditableChoicesHtml'),
+		'at once',
+		'the package first',
+		() => {},
+	);
 	const { files, ...values } = snapshot!.values;
 
 	expect(values).toEqual({ ...printedValues, unpicked: values.unpicked });
@@ -160,10 +180,10 @@ test('a form the visitor left alone holds what the server printed, and nothing o
 	expect(Object.keys(snapshot!.dirty)).toEqual([]);
 });
 
-test.each(['at once', 'later'])(
-	'a read-only control changed before the scripts load keeps what the server printed, with the engine assigned %s',
-	async (when) => {
-		const { document, snapshot } = await loadServed(inject('ssrReadOnlyChoicesHtml'), when, (served) => {
+test.each(loads)(
+	'a read-only control changed before the scripts load keeps what the server printed, with $order and the engine assigned $when',
+	async ({ order, when }) => {
+		const { document, snapshot } = await loadServed(inject('ssrReadOnlyChoicesHtml'), when, order, (served) => {
 			expect(served.querySelector<HTMLInputElement>('[data-combobox-input]')!.readOnly).toBe(true);
 			press(served);
 		});

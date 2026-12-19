@@ -50,8 +50,6 @@ const removeNames = (app: HTMLElement) =>
 		button.getAttribute('aria-label'),
 	);
 
-const channelsText = (app: HTMLElement) => app.querySelector('se-checkbox-group')!.closest('se-field')!.textContent;
-
 const stepperNames = (app: HTMLElement, action: 'increment' | 'decrement') =>
 	[...app.querySelectorAll(`[data-number-field-action="${action}"]`)].map((button) =>
 		button.getAttribute('aria-label'),
@@ -72,7 +70,6 @@ test('server markup hydrates with its messages when the app assigns only the eng
 		.poll(() => chipListNames(app))
 		.toEqual([germanMessages.selectedOptions, germanMessages.selectedOptions]);
 	expectGermanNames(app);
-	await expect.poll(() => channelsText(app)).toContain(germanMessages.required);
 	expect(renderer.messages).toEqual(germanMessages);
 });
 
@@ -81,11 +78,10 @@ test('messages changed after hydration replace those the server rendered', async
 	renderer.engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
 	const form = new FormController(app.querySelector('rui-form')!);
 	await expect.poll(() => form.container).toBeTruthy();
-	await expect.poll(() => channelsText(app)).toContain(germanMessages.required);
+	await expect.poll(() => removeNames(app)).toEqual(['Sales entfernen', 'News entfernen']);
 
-	renderer.messages = { required: 'Obligatoire', removeOption: 'Retirer {label}', options: 'Choix' };
+	renderer.messages = { removeOption: 'Retirer {label}', options: 'Choix' };
 
-	await expect.poll(() => channelsText(app)).toContain('Obligatoire');
 	await expect.poll(() => removeNames(app)).toEqual(['Retirer Sales', 'Retirer News']);
 	expect(labelOf(app, 'se-select [role="listbox"]')).toBe('Choix');
 	expect(labelOf(app, 'se-combobox [role="listbox"]')).toBe('Suggestions');
