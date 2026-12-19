@@ -32,8 +32,9 @@ const partOf =
 const none: OwnInput = () => false;
 
 /**
- * How each Radiant UI control tells its own inputs apart, by its tag. A control that is not listed, such as one of the
- * application's own, is the control as a whole, so every input in it is its own.
+ * How each Radiant UI control tells its own inputs apart, by its tag: by the attributes and input types Radiant UI
+ * itself finds them with, never by a class, which an application's own markup need not carry. A control that is not
+ * listed, such as one of the application's own, is the control as a whole, so every input in it is its own.
  */
 const RADIANT_OWN_INPUTS: ReadonlyMap<string, OwnInput> = new Map([
 	['rui-checkbox', optionOf('input[type="checkbox"]', 'rui-checkbox')],
@@ -42,10 +43,10 @@ const RADIANT_OWN_INPUTS: ReadonlyMap<string, OwnInput> = new Map([
 	['rui-checkbox-group', optionOf('rui-checkbox input[type="checkbox"]', 'rui-checkbox-group')],
 	['rui-combobox', partOf('[data-combobox-input]')],
 	['rui-number-field', partOf('[data-number-field-input]')],
-	['rui-select', partOf('.rui-select__search')],
-	['rui-date-field', none],
-	['rui-date-input', none],
-	['rui-date-range-picker', none],
+	['rui-select', partOf('[data-autocomplete-input]')],
+	['rui-date-field', partOf('[data-date-segment]')],
+	['rui-date-input', partOf('[data-date-segment]')],
+	['rui-date-range-picker', partOf('[data-date-segment]')],
 	['rui-slider', none],
 	['rui-knob', none],
 	['rui-listbox', none],

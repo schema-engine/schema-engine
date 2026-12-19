@@ -8,7 +8,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { createRoot } from '@ecopages/jsx/client';
 import { jsx } from '@ecopages/jsx';
-import { RuiSelect, RuiSelectListbox, RuiSelectSearch } from '@ecopages/radiant-ui/select';
+import { RuiSelect, RuiSelectListbox } from '@ecopages/radiant-ui/select';
 import { FormField } from '@/elements/form-field';
 import { FormRenderer } from '@/components/internals/form-renderer';
 import { createRadiantFormEngine } from '@/registries/builder-registry';
@@ -209,15 +209,28 @@ test('a read-only drop zone opens no file chooser and keeps no file a user drops
 	expect(containerOf(field).getValue('upload') ?? []).toEqual([]);
 });
 
-test('a read-only field takes no typing into the search of a select an app composes', async () => {
+test.each([
+	[
+		'search of a select, marked as Radiant UI finds it and styled by the app',
+		() =>
+			jsx(RuiSelect, {
+				children: jsx(RuiSelectListbox, { children: jsx('input', { 'data-autocomplete-input': true }) }),
+			}),
+		'[data-autocomplete-input]',
+	],
+	[
+		'segment a server printed for a date input whose script has not loaded',
+		() => jsx('rui-date-input', { children: jsx('span', { 'data-date-segment': true, contentEditable: 'true' }) }),
+		'[data-date-segment]',
+	],
+])('a read-only field takes no typing into the %s', async (_part, control, selector) => {
 	const host = document.createElement('div');
 	document.body.append(host);
-	const search = jsx(RuiSelectListbox, { children: jsx(RuiSelectSearch, {}) });
-	createRoot(host).render(jsx(FormField, { readOnly: true, children: jsx(RuiSelect, { children: search }) }));
-	await expect.poll(() => host.querySelector('.rui-select__search')).toBeTruthy();
+	createRoot(host).render(jsx(FormField, { readOnly: true, children: control() }));
+	await expect.poll(() => host.querySelector(selector)).toBeTruthy();
 
 	const typing = new InputEvent('beforeinput', { bubbles: true, cancelable: true, data: '1' });
-	within(host, '.rui-select__search').dispatchEvent(typing);
+	within(host, selector).dispatchEvent(typing);
 
 	expect(typing.defaultPrevented).toBe(true);
 });
