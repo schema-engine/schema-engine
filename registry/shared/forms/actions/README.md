@@ -57,6 +57,8 @@ const formConfig = {
 };
 ```
 
+The submit element takes `grid` and `style` as a field does. Without `grid` the button is a plain child of its grid, so it keeps the full row of a subgrid.
+
 ### Conditional Display
 
 Show submit button based on conditions:
