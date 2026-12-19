@@ -1,6 +1,12 @@
 import { customElement, prop, state } from '@ecopages/radiant';
 import type { JSX_PROPS, JsxRenderable } from '@ecopages/jsx';
-import { getElementChildren, getValueAtPath, resolveBoundProps, type FormRuntime } from '@schema-engine/forms';
+import {
+	getElementChildren,
+	getValueAtPath,
+	resolveBoundProps,
+	type FormEngineRuntime as CoreFormEngine,
+	type FormRuntime,
+} from '@schema-engine/forms';
 import { selectFieldTakesPart } from '@schema-engine/forms/state-container';
 import { resolveFormEngine } from '../../contexts/resolve-form-engine.js';
 import { applyBoundOverlay, BOUND_ELEMENT_TAG, noDerived, type BoundOverlay } from './bound-props.js';
@@ -13,24 +19,31 @@ import {
 } from '../../contexts/form-engine-owner.js';
 import { ConstraintElement } from './constraint-element.js';
 
-/** The element of the form's config that has `id`, among `elements` and the children of each. */
-function findElement(elements: readonly object[], id: string): Readonly<Record<string, unknown>> | undefined {
-	for (const element of elements) {
-		if ('id' in element && element.id === id) return element as Readonly<Record<string, unknown>>;
-		const found = findElement((getElementChildren(element) as readonly object[] | undefined) ?? [], id);
-		if (found) return found;
-	}
-	return undefined;
+/**
+ * The elements among `elements` and the children of each that `matches`, which is given the path of an element that has
+ * a name.
+ */
+function findElements(
+	elements: readonly object[],
+	matches: (element: Readonly<Record<string, unknown>>, path: string | undefined) => boolean,
+	scope = '',
+): ReadonlyArray<Readonly<Record<string, unknown>>> {
+	return (elements as ReadonlyArray<Readonly<Record<string, unknown>>>).flatMap((element) => {
+		const name = typeof element.name === 'string' && element.name ? element.name : undefined;
+		const path = name && (scope ? `${scope}.${name}` : name);
+		const children = (getElementChildren(element) as readonly object[] | undefined) ?? [];
+		return [...(matches(element, path) ? [element] : []), ...findElements(children, matches, path ?? scope)];
+	});
 }
 
 /**
- * Renders an element that binds a prop to a derivation, and renders it again when a result it reads changes.
+ * Renders an element that binds a prop or its default to a derivation, and renders it again when a result it reads changes.
  *
  * @remarks
  * The server prints the element with the props the results it holds give, as children of the host, and the host keeps
  * those nodes until the runtime gives it other props. It recovers the element as the form's config wrote it, from the
- * runtime, by the `id` it carries, since a config can hold what attributes cannot (a function, a class instance, a
- * bigint); the attributes carry only what the renderer added to it. It follows the runtime's container and the
+ * runtime, by the `id` it carries (a field with a bound default and no `id`, by its path), since a config can hold what
+ * attributes cannot (a function, a class instance, a bigint); the attributes carry only what the renderer added to it. It follows the runtime's container and the
  * runtime, since an answer that settles changes no snapshot of the container.
  *
  * Reading a result asks for it, so a host whose element does not take part (hidden, or in a row that was removed)
@@ -76,20 +89,34 @@ export class SeBoundElement extends ConstraintElement {
 	}
 
 	protected override apply(): void {
-		const { runtime, elementId } = this;
+		const { runtime } = this;
 		const engine = resolveFormEngine(this);
-		if (!runtime || !engine || !elementId) return;
+		if (!runtime || !engine) return;
 		if (!selectFieldTakesPart(runtime.container.getSnapshot(), this.fieldPath)) return;
-		this.authored ??= findElement(
-			runtime.config.steps.flatMap((step) => step.elements),
-			elementId,
-		);
+		this.authored ??= this.findAuthored(runtime, engine);
 		if (!this.authored) return;
 		const overlay: BoundOverlay = this.overlayJson ? JSON.parse(this.overlayJson) : { set: {}, unset: [] };
 		this.props = applyBoundOverlay(
 			resolveBoundProps(engine, this.authored, runtime.getDerived ?? noDerived),
 			overlay,
 		);
+	}
+
+	/**
+	 * The element as the form's config wrote it.
+	 *
+	 * @remarks A field with a bound default and no `id` is found by its path. Two fields at one path without ids cannot
+	 * be told apart, so neither is found, and each keeps what the render printed.
+	 */
+	private findAuthored(runtime: FormRuntime, engine: CoreFormEngine): Readonly<Record<string, unknown>> | undefined {
+		const { elementId, fieldPath } = this;
+		const elements = runtime.config.steps.flatMap((step) => step.elements);
+		if (elementId) return findElements(elements, (element) => element.id === elementId)[0];
+		const found = findElements(
+			elements,
+			(element, path) => path === fieldPath && resolveBoundProps(engine, element, noDerived) !== element,
+		);
+		return found.length === 1 ? found[0] : undefined;
 	}
 
 	override render(): JsxRenderable {
