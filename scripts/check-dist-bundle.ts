@@ -84,7 +84,7 @@ const BUDGETS: ReadonlyMap<string, Budget> = new Map([
 			minified: 729_100,
 			gzip: 219_600,
 			brotli: 182_800,
-			totalMinified: 729_600,
+			totalMinified: 729_300,
 			totalGzip: 221_000,
 			totalBrotli: 184_100,
 		},

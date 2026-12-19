@@ -36,7 +36,8 @@ export function findChoiceOption<TOption extends { readonly value: unknown }>(
  * would be refused for as long as the form is open. While the list is not settled, the one that follows may offer it, so
  * it stays, as the form holds it.
  *
- * The values keep the order `held` has them in, whatever order the control reports, and new choices follow.
+ * The chosen values come in the order the control reports them. A held value that stays because it cannot be unchosen
+ * goes back to the place it had in `held`, so picking something else does not move it.
  */
 export function pickChoiceValues(
 	options: readonly Pick<ChoiceOption, 'value' | 'disabled'>[],
@@ -48,14 +49,13 @@ export function pickChoiceValues(
 		const option = findChoiceOption(options, choice);
 		return option?.disabled ? undefined : option;
 	};
-	const kept = settled ? [] : held.filter((value) => !enabledOption(value));
-	const place = (choice: ChoiceOption['value']) => {
-		const index = held.findIndex((value) => isSameChoice(value, choice));
-		return index === -1 ? held.length : index;
-	};
-	return [...kept, ...controlKeys.flatMap((key) => enabledOption(key)?.value ?? [])].toSorted(
-		(left, right) => place(left) - place(right),
-	);
+	const picked = controlKeys.flatMap((key) => enabledOption(key)?.value ?? []);
+	if (!settled) {
+		held.forEach((value, place) => {
+			if (!enabledOption(value)) picked.splice(place, 0, value);
+		});
+	}
+	return picked;
 }
 
 /**

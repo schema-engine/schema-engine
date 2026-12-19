@@ -4,7 +4,7 @@ import { userEvent } from 'vitest/browser';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import * as z from 'zod/mini';
 import { createFormEngine, defineDerivation, defineInput } from '@schema-engine/forms';
-import { SelectElementContract } from '@schema-engine/forms/default-elements';
+import { ComboboxElementContract, SelectElementContract } from '@schema-engine/forms/default-elements';
 import { SubmitButtonElementRegistration } from '@/components/schema-engine/forms/actions/submit-button.registration';
 import { CheckboxGroupElementRegistration } from '@/components/schema-engine/forms/inputs/form-checkbox-group.registration';
 import { ComboboxElementRegistration } from '@/components/schema-engine/forms/inputs/form-combobox.registration';
@@ -14,6 +14,8 @@ import { SelectElementRegistration } from '@/components/schema-engine/forms/inpu
 import { FormRenderer } from '@/components/internals/form-renderer';
 import { FormSelect } from '@/components/schema-engine/forms/inputs/form-select';
 import type { SelectFieldProps } from '@/components/schema-engine/forms/inputs/form-select.types';
+import { FormCombobox } from '@/components/schema-engine/forms/inputs/form-combobox';
+import type { ComboboxFieldProps } from '@/components/schema-engine/forms/inputs/form-combobox.types';
 
 const BREEDS = {
 	dog: [{ value: 'lab', label: 'Labrador' }],
@@ -351,7 +353,11 @@ describe.each([
 		const picked = vi.fn();
 		const from = createFormEngine({
 			elements: [
-				...elements.filter((element) => element.$type !== 'select'),
+				...elements.filter((element) => element.$type !== 'select' && element.$type !== 'combobox'),
+				defineInput({
+					...ComboboxElementContract,
+					render: (props: ComboboxFieldProps) => <FormCombobox {...props} onChange={picked} />,
+				}),
 				defineInput({
 					...SelectElementContract,
 					render: (props: SelectFieldProps) => <FormSelect {...props} onChange={picked} />,
@@ -401,12 +407,18 @@ describe.each([
 		if ($type === 'combobox') {
 			const kept = within(screen.getByText('lab')).getByRole('button');
 			expect(kept).toHaveAttribute('aria-disabled', 'true');
+			const before = picked.mock.calls.length;
 			await userEvent.click(kept, { force: true });
-			await expect.poll(chosenValues).toEqual(['lab', 'persian', 'pug', 'siamese']);
+			act(() => screen.getByText('lab').focus());
+			await userEvent.keyboard('{Delete}{Backspace}');
 			await userEvent.click(within(screen.getByText('Siamese')).getByRole('button'));
-			await expect.poll(chosenValues).toEqual(['lab', 'persian', 'pug']);
+			await userEvent.click(within(screen.getByText('Persian')).getByRole('button'));
+			await expect.poll(chosenValues).toEqual(['lab', 'pug']);
+			await userEvent.click(screen.getByRole('combobox', { name: 'Breed' }));
+			await userEvent.keyboard('{Escape}{Backspace}');
+			expect(chosenValues()).toEqual(['lab', 'pug']);
+			expect(picked).toHaveBeenCalledTimes(before + 2);
 		}
-		vi.restoreAllMocks();
 	});
 
 	test('leaves out a chosen option the new list disables when the visitor picks, so the form can be sent', async () => {
@@ -426,5 +438,29 @@ describe.each([
 
 		await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
 		expect(onSubmit.mock.calls[0]?.[0]).toEqual({ animal: 'cat', breed: ['pug'] });
+	});
+});
+
+describe.each([
+	['select', true],
+	['combobox', true],
+	['checkbox-group', undefined],
+] as const)('the order of the %s holding several choices', ($type, multiple) => {
+	test('is the order picked', async () => {
+		const onSubmit = vi.fn();
+		render(
+			<FormRenderer
+				engine={engine}
+				config={boundForm($type, 'stocked-of', multiple)}
+				defaultValues={{ animal: 'dog', breed: ['pug'] }}
+				onSubmit={onSubmit}
+			/>,
+		);
+
+		await pick($type, 'Labrador');
+		await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+		await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
+		expect(onSubmit.mock.calls[0]?.[0]).toEqual({ animal: 'dog', breed: ['pug', 'lab'] });
 	});
 });

@@ -214,7 +214,7 @@ const choiceCases: Case[] = [
 			await check(host, 'extras', '2');
 			await check(host, 'extras', '1');
 		},
-		submits: { extras: [2, 1] },
+		submits: { extras: [1, 2] },
 		picks: 2,
 		held: { value: [1, 2], text: ['1', '2'] },
 		shows: checkedValues('extras'),

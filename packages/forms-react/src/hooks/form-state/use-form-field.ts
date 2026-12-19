@@ -161,24 +161,38 @@ function useControlledChange(path: string): (next: unknown) => void {
 	);
 }
 
+/** Whether `next` is a list of what `held` already holds, in the same order. */
+function isHeldList(next: unknown, held: unknown): boolean {
+	return (
+		Array.isArray(next) &&
+		Array.isArray(held) &&
+		next.length === held.length &&
+		next.every((item, place) => Object.is(item, held[place]))
+	);
+}
+
 /**
  * The `onChange` of a controlled field: one handler that writes the value and then tells the field's `onChange`
- * option, or does neither while the field is `readOnly` or `disabled`.
+ * option. It does neither while the field is `readOnly` or `disabled`, nor for the list the field already holds.
+ *
+ * @remarks
+ * A control may report a change it did not make, such as a key that removes a chip whose choice cannot be unchosen.
  */
 function useUserChange<TValue>(
 	path: string,
 	config: FormFieldConfig | undefined,
 	onChange: ((value: TValue) => void) | undefined,
 ): (value: TValue) => void {
+	const { container } = useFormStateContext();
 	const write = useControlledChange(path);
 	const locked = config?.readOnly === true || Boolean(config?.disabled);
 	return useCallback(
 		(next: TValue) => {
-			if (locked) return;
+			if (locked || isHeldList(next, selectValue(container.getSnapshot(), path))) return;
 			write(next);
 			onChange?.(next);
 		},
-		[write, locked, onChange],
+		[container, path, write, locked, onChange],
 	);
 }
 
@@ -214,7 +228,8 @@ function useFieldRequired(config: FormFieldConfig | undefined): boolean {
  * A `readOnly` config keeps the value as it is while the field stays focusable, submitted and validated:
  * `fieldProps` carries `readOnly` and `aria-readonly`. A controlled field's `onChange` ignores every write while the
  * config is `readOnly` or `disabled`, so a control with no such state of its own (a select, a checkbox, a slider)
- * keeps showing the value, and a widget checks neither. Code still changes it (`setValue`, a reset).
+ * keeps showing the value, and a widget checks neither. Code still changes it (`setValue`, a reset). It also ignores
+ * a list that holds what the field already holds, in the same order, so the `onChange` option hears only changes.
  *
  * By default the control keeps its own value (`defaultValue`, `fieldProps.onChange`) and the field
  * re-renders only when its error, warning or flags change, never for a keystroke. A component that takes only
