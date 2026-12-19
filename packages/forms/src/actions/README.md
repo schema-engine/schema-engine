@@ -199,8 +199,12 @@ const autoSave = autoSavePlugin({
 
 The auto-save action accepts `includeSensitive` and `triggers` (a leftover `storageKey` is ignored). A form has one draft, at `autosave_<formId>` (`getAutoSaveDraftStorageKey(formId)`, for code that reads the draft itself) or at the key of `getStorageKey(formId)`. Code that restores the draft reads it with `loadDraft(storage, key)`, given the same storage object (`localStorageAutoSaveStorage` from `/browser` when `createBrowserActionRegistrations` got none) and key, which waits for a save or a removal of the key still writing, and holds back a later save until the read is done. It answers `form_change` debounced by 800 ms, and `AutoSaveStorage.save(key, data, { signal })` receives the signal of the run, which aborts when a newer save supersedes it or the form is reset.
 The factory requires an `AutoSaveStorage` port rather than choosing browser
-storage. By default, password, secret, and token fields are excluded from saved
-data.
+storage. The draft never holds a value the form's config marks as secret: an
+`input` with `inputType: 'password'` or any element with `sensitive: true`, at any
+depth (a group, a dotted name, every row of a list), unless the entry sets
+`includeSensitive: true`. The config decides, never the name of a field, so a
+password named `pin` is left out and a field named `tokenCount` is saved. The
+action reads the answer from `context.omitSensitive(values)`. A path two elements hold is secret when either is; a field filled by a derivation from a secret is stored unless it is marked too.
 
 ### `gtmPlugin`
 
@@ -216,7 +220,8 @@ const analytics = gtmPlugin({
 The GTM action accepts `eventName`, `eventData`, `includeFormData`, and
 `triggers`. Set `includeFormData` to `true` to include all fields or to an
 array of field names to select specific values; a dotted name (`address.street`) is a path into the nested values,
-and the value is keyed by the name as written. The factory requires a tracker
+and the value is keyed by the name as written. Either way a value the config marks as secret (a
+password input or `sensitive: true`) is never sent. The factory requires a tracker
 port; the browser data-layer tracker is available from
 `@schema-engine/forms/browser`.
 

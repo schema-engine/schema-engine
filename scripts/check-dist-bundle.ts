@@ -33,7 +33,7 @@ interface Budget {
 
 const BUDGETS: ReadonlyMap<string, Budget> = new Map([
 	['@schema-engine/forms { createFormEngine } (no derivations)', { minified: 217_100, gzip: 71_100, brotli: 61_700 }],
-	['@schema-engine/forms { createFormRuntime } (no derivations)', { minified: 96_400, gzip: 33_700, brotli: 30_600 }],
+	['@schema-engine/forms { createFormRuntime } (no derivations)', { minified: 97_500, gzip: 34_100, brotli: 30_600 }],
 	['@schema-engine/forms/state-container (all)', { minified: 61_300, gzip: 21_800, brotli: 19_700 }],
 	['@schema-engine/forms/browser (all)', { minified: 29_400, gzip: 9_600, brotli: 8_700 }],
 	[
@@ -53,7 +53,7 @@ const BUDGETS: ReadonlyMap<string, Budget> = new Map([
 			brotli: 98_300,
 			totalMinified: 334_000,
 			totalGzip: 114_100,
-			totalBrotli: 99_000,
+			totalBrotli: 100_100,
 		},
 	],
 	[
