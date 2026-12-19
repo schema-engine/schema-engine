@@ -13,6 +13,11 @@ const places = ['in the document', 'in a shadow root'];
 /** Every order the modules can run in, in the document and in a shadow root. */
 export const loads = places.flatMap((place) => orders.map((order) => ({ place, order })));
 
+/** The orders in which a visitor meets Radiant UI's controls before the hosts around them are defined. */
+export const stagedLoads = places.flatMap((place) =>
+	['a visit between the controls and the package', 'the tags last'].map((order) => ({ place, order })),
+);
+
 /** The module that defines an application's tags, from this folder, and the export of it that creates their engine. */
 export interface ServedTags {
 	readonly module: string;
@@ -58,15 +63,18 @@ export async function loadServed(
 
 	const script = page.document.createElement('script');
 	script.type = 'module';
-	const importControls = order === 'the controls first' ? `await import(${url('./early-choices-controls.ts')});` : '';
+	const earlyVisit = order === 'a visit between the controls and the package';
+	const importControls =
+		order === 'the controls first' || earlyVisit ? `await import(${url('./early-choices-controls.ts')});` : '';
 	const visit = `await new Promise((resolve) => setTimeout(resolve, 300));
 		window.between();`;
 	script.textContent = `(async () => {
 		${importControls}
+		${earlyVisit ? visit : ''}
 		const { assignEngine } = await import(${url('./control-field-early-page.ts')});
 		${order === 'the tags last' ? visit : ''}
 		const tags = await import(${url(tags.module)});
-		${order === 'the tags last' ? '' : visit}
+		${order === 'the tags last' || earlyVisit ? '' : visit}
 		window.container = assignEngine(window.app, tags.${tags.engine}());
 	})().catch((error) => { window.failed = String(error); });`;
 	page.document.body.append(script);

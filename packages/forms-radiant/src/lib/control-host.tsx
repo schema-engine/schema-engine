@@ -1,4 +1,5 @@
 import { onUpdated, prop } from '@ecopages/radiant';
+import { FormAssociatedElement } from '@ecopages/radiant/form-associated-element';
 import type { JsxRenderable } from '@ecopages/jsx';
 import { createEventListenerController } from '@ecopages/radiant-ui/controllers';
 import { announceControlConnect, registerFieldControl, type FieldControlAdapter } from '@ecopages/radiant-ui/form';
@@ -87,17 +88,42 @@ export abstract class ControlHost<TValue, THeld = unknown> extends ServerPrinted
 
 	/**
 	 * @remarks
-	 * `defaultChecked` is the `checked` the server serialised. A Radiant UI group that upgraded before the host has
-	 * taken the visitor's pick and leaves it as it was.
+	 * A visitor changes the control in one of two ways before the host is defined: a press ticks a native checkbox or
+	 * radio, and a Radiant UI control that upgraded already takes a pick or a drag into its own `value`, which no input
+	 * shows. A field the server printed read-only keeps nothing: the first render writes the printed value back. The
+	 * lazy widgets' hold on a field is no such read-only, so a pick made while one loads is kept.
 	 */
 	protected override takeEarlierChange(): (() => void) | undefined {
-		const inputs = ownInputs(this).filter((input) => input.type === 'checkbox' || input.type === 'radio');
-		if (inputs.every((input) => input.checked === input.defaultChecked)) return undefined;
-		const picked = inputs.filter((input) => input.checked).map((input) => input.value);
+		if (this.closest('se-field')?.hasAttribute('data-se-read-only')) return undefined;
+		const held = this.tickedInputs() ?? this.upgradedValue();
+		if (held === undefined) return undefined;
 		return () => {
-			this.value = this.fromControl(picked);
+			this.value = this.fromControl(held);
 			emitControlChange(this, { commit: true });
 		};
+	}
+
+	/** The values ticked in the control's own checkboxes and radios, when they are not the ones the server printed. */
+	private tickedInputs(): string[] | undefined {
+		const inputs = ownInputs(this).filter((input) => input.type === 'checkbox' || input.type === 'radio');
+		if (inputs.every((input) => input.checked === input.defaultChecked)) return undefined;
+		return inputs.filter((input) => input.checked).map((input) => input.value);
+	}
+
+	/**
+	 * What an upgraded control holds, when the visitor changed it.
+	 *
+	 * @remarks
+	 * A control the server printed no value for shows a default of its own, as a slider does, which the host's value
+	 * does not say. The control's form reset does: it puts back what the control upgraded with.
+	 */
+	private upgradedValue(): unknown {
+		const control = this.control;
+		if (!(control instanceof FormAssociatedElement)) return undefined;
+		const held: unknown = Reflect.get(control, 'value');
+		if (sameControlValue(held, this.toControl(this.value))) return undefined;
+		control.formResetCallback();
+		return sameControlValue(held, Reflect.get(control, 'value')) ? undefined : held;
 	}
 
 	protected override onConnected(): void {
