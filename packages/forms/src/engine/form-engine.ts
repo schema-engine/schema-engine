@@ -22,8 +22,15 @@ import type {
 	LastWinsMerge,
 	EngineOutputMaps,
 	MergedOutputMap,
+	MergedBindableMap,
 	MergedValueMap,
 	MergedRegistrationMap,
+	BindingsOf,
+	DefinedElements,
+	EngineElementMaps,
+	HasDerivations,
+	MaybeBoundElements,
+	DerivationRegistrationConstraint,
 	MergedActionRegistrationMap,
 	ElementRegistrationConstraint,
 	RecipeRegistrationConstraint,
@@ -319,6 +326,9 @@ export class FormEngine<
 	 *
 	 * The type is derived from the literal, not from this call's result: it is the static twin of
 	 * {@link FormEngine.submissionSchema}, which `createFormRuntime` checks every submission against.
+	 *
+	 * On an engine with derivations, a bindable key is typed as also holding a reference only for a `$type` the
+	 * config writes one on. `validateForm` cannot know what a document writes, so there every bindable key may hold one.
 	 */
 	defineForm<
 		const TConfig extends FormAuthoringInput<TElements, TRecipes, TActions, TAppearance> & {
@@ -332,13 +342,13 @@ export class FormEngine<
 				TAppearance
 			>,
 	): NormalizedFormConfig<
-		TOutputs['elements'],
+		DefinedElements<TOutputs, TConfig>,
 		TOutputs['recipes'],
 		TOutputs['actions'],
 		ValuesOf<TConfig, TOutputs['values']>
 	> {
 		return this.validateForm(config) as NormalizedFormConfig<
-			TOutputs['elements'],
+			DefinedElements<TOutputs, TConfig>,
 			TOutputs['recipes'],
 			TOutputs['actions'],
 			ValuesOf<TConfig, TOutputs['values']>
@@ -506,14 +516,22 @@ export class FormEngine<
 		const TNewElements extends readonly ElementRegistrationConstraint[] = readonly [],
 		const TNewRecipes extends readonly RecipeRegistrationConstraint[] = readonly [],
 		const TNewActions extends readonly ActionRegistrationConstraint[] = readonly [],
+		const TNewDerivations extends readonly DerivationRegistrationConstraint[] = readonly [],
 	>(
-		options?: ExtendFormEngineOptions<TNewElements, TNewRecipes, TNewActions>,
+		options?: ExtendFormEngineOptions<TNewElements, TNewRecipes, TNewActions, TNewDerivations>,
 	): FormEngine<
-		LastWinsMerge<TElements, MergedRegistrationMap<TNewElements>>,
+		MaybeBoundElements<
+			LastWinsMerge<TElements, MergedRegistrationMap<TNewElements>>,
+			LastWinsMerge<BindingsOf<TOutputs>['keys'], MergedBindableMap<TNewElements>>,
+			'derives' extends keyof BindingsOf<TOutputs> ? true : HasDerivations<TNewDerivations>
+		>,
 		LastWinsMerge<TRecipes, MergedRegistrationMap<TNewRecipes>>,
 		LastWinsMerge<TActions, MergedActionRegistrationMap<TNewActions>>,
-		{
-			elements: LastWinsMerge<TOutputs['elements'], MergedOutputMap<TNewElements>>;
+		EngineElementMaps<
+			LastWinsMerge<BindingsOf<TOutputs>['literal'], MergedOutputMap<TNewElements>>,
+			LastWinsMerge<BindingsOf<TOutputs>['keys'], MergedBindableMap<TNewElements>>,
+			'derives' extends keyof BindingsOf<TOutputs> ? true : HasDerivations<TNewDerivations>
+		> & {
 			recipes: LastWinsMerge<TOutputs['recipes'], MergedOutputMap<TNewRecipes>>;
 			actions: LastWinsMerge<TOutputs['actions'], MergedOutputMap<TNewActions>>;
 			values: LastWinsMerge<TOutputs['values'], MergedValueMap<TNewElements>>;
@@ -534,18 +552,7 @@ export class FormEngine<
 			csrf: this.registries.csrf,
 			derivationOrigins: [...this.registries.derivationOrigins, ...(options?.derivationOrigins ?? [])],
 			duplicates: options?.duplicates,
-		}) as unknown as FormEngine<
-			LastWinsMerge<TElements, MergedRegistrationMap<TNewElements>>,
-			LastWinsMerge<TRecipes, MergedRegistrationMap<TNewRecipes>>,
-			LastWinsMerge<TActions, MergedActionRegistrationMap<TNewActions>>,
-			{
-				elements: LastWinsMerge<TOutputs['elements'], MergedOutputMap<TNewElements>>;
-				recipes: LastWinsMerge<TOutputs['recipes'], MergedOutputMap<TNewRecipes>>;
-				actions: LastWinsMerge<TOutputs['actions'], MergedOutputMap<TNewActions>>;
-				values: LastWinsMerge<TOutputs['values'], MergedValueMap<TNewElements>>;
-			},
-			TAppearance
-		>;
+		}) as unknown as ReturnType<typeof this.extend<TNewElements, TNewRecipes, TNewActions, TNewDerivations>>;
 	}
 }
 

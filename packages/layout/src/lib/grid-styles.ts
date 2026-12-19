@@ -964,7 +964,8 @@ function emitItemEntry(
 	variables: CssVariables,
 	slot: CascadeSlot,
 	entry: GridItemEntry | undefined,
-	named: NamedPlacement = {},
+	named: NamedPlacement,
+	placementOnly: boolean,
 ): void {
 	if (!entry) return;
 	if (entry.width !== undefined || entry.offset !== undefined) {
@@ -984,6 +985,7 @@ function emitItemEntry(
 	if (entry.row !== undefined) variables[customProperty('se-item-grid-row', slot)] = formatGridLine(entry.row);
 	if (entry.justifySelf !== undefined) variables[customProperty('se-item-justify-self', slot)] = entry.justifySelf;
 	if (entry.alignSelf !== undefined) variables[customProperty('se-item-align-self', slot)] = entry.alignSelf;
+	if (placementOnly) return;
 	const marginBlockStart = resolveGridGap(entry.marginBlockStart);
 	if (marginBlockStart !== undefined) {
 		variables[customProperty('se-item-margin-block-start', slot)] = marginBlockStart;
@@ -1020,17 +1022,22 @@ function emitItemEntry(
  * instead of two fighting over it.
  */
 export function getGridItemVariables(grid?: ElementGridConfig): CssVariables {
+	return itemVariables(grid, false);
+}
+
+/** {@link getGridItemVariables}, without the block margins when `placementOnly`. */
+export function itemVariables(grid: ElementGridConfig | undefined, placementOnly: boolean): CssVariables {
 	const variables: CssVariables = {};
 	const [alignSelf, justifySelf] = splitPlaceShorthand(grid?.placeSelf);
 
 	if (grid?.subgrid) variables['--se-item-grid-column'] = '1 / -1';
 	const named: NamedPlacement = {};
-	emitItemEntry(variables, 'default', { alignSelf, justifySelf });
-	emitItemEntry(variables, 'default', grid, named);
-	emitItemEntry(variables, 'default', grid?.responsive?.default, named);
+	emitItemEntry(variables, 'default', { alignSelf, justifySelf }, named, placementOnly);
+	emitItemEntry(variables, 'default', grid, named, placementOnly);
+	emitItemEntry(variables, 'default', grid?.responsive?.default, named, placementOnly);
 
 	for (const breakpoint of BREAKPOINT_ORDER) {
-		emitItemEntry(variables, breakpoint, grid?.responsive?.[breakpoint], named);
+		emitItemEntry(variables, breakpoint, grid?.responsive?.[breakpoint], named, placementOnly);
 	}
 	return variables;
 }

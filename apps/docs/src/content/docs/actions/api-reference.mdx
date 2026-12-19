@@ -190,9 +190,12 @@ type TriggerInput<TTrigger = string> = TTrigger | TriggerItem<TTrigger>;
 type Debounce = number | { readonly wait: number; readonly maxWait?: number };
 
 declare const debounceSchema: StandardSchemaV1<unknown, Debounce>;
+
+/** How long a debounced run waits from `now`: `wait`, and no more than what is left of `maxWait` since `firstAt`. */
+declare function debounceDelay(debounce: Debounce, firstAt: number, now: number): number;
 ```
 
-`ActionConfigBase` is what `parseActions` returns: every item of `triggers` is a `TriggerItem`. `ActionConfigInput` is what an author writes, where an item may be a bare name. `debounce` is a delay in milliseconds, or `{ wait, maxWait }` with `maxWait` not below `wait`, each from 0 to 2147483647; `debounceSchema` checks it and returns the value it received, and a domain lets a trigger take it by including it in that trigger's options schema.
+`ActionConfigBase` is what `parseActions` returns: every item of `triggers` is a `TriggerItem`. `ActionConfigInput` is what an author writes, where an item may be a bare name. `debounce` is a delay in milliseconds, or `{ wait, maxWait }` with `maxWait` not below `wait`, each from 0 to 2147483647; `debounceSchema` checks it and returns the value it received, and a domain lets a trigger take it by including it in that trigger's options schema. `debounceDelay` is the delay the dispatcher applies, for code of your own that debounces the same way: `firstAt` and `now` are `Date.now()` readings of the first and the latest change of a burst.
 
 ## ActionExecutionResult
 

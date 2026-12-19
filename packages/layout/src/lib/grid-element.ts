@@ -5,9 +5,9 @@ import {
 	GRID_CONTAINER_CLASS,
 	GRID_ITEM_CLASS,
 	GRID_SUBGRID_CLASS,
-	getGridItemVariables,
 	getGridVariables,
 	gridHideClass,
+	itemVariables,
 	type CssVariables,
 } from './grid-styles.js';
 import { cascadeValues, elementHiddenSlots } from './grid-placement.js';
@@ -52,6 +52,11 @@ export interface SubgridRoleConfig {
 /** What the `item` and `item-container` roles read: the element's own `grid` config. */
 export interface ItemRoleConfig {
 	readonly grid?: ElementGridConfig | undefined;
+	/**
+	 * Leaves out the block margins of `grid`, for a box that only places an element whose own host takes `grid` as
+	 * well: margins on both would add up. Defaults to `false`.
+	 */
+	readonly placementOnly?: boolean | undefined;
 }
 
 /**
@@ -96,14 +101,14 @@ export function gridElement(
 		if (subgrid) return make([GRID_CLASS, GRID_SUBGRID_CLASS]);
 		return make([GRID_CLASS], getGridVariables(grid, theme.grid, elements));
 	}
-	const { grid } = config as ItemRoleConfig;
+	const { grid, placementOnly = false } = config as ItemRoleConfig;
 	const classes = [GRID_ITEM_CLASS];
 	if (role === 'item-container') classes.push(GRID_CONTAINER_CLASS);
 	if (grid?.subgrid === true) classes.push(GRID_SUBGRID_CLASS);
 	for (const { slot, value } of cascadeValues(elementHiddenSlots({ grid }))) {
 		if (value) classes.push(gridHideClass(slot));
 	}
-	return make(classes, getGridItemVariables(grid));
+	return make(classes, itemVariables(grid, placementOnly));
 }
 
 /**
