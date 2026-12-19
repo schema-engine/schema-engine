@@ -39,13 +39,14 @@ export function FormCombobox({
 	const selected = values
 		.map((item) => findChoiceOption(config.options, item))
 		.filter((option): option is ComboboxOption => option !== undefined);
+	const settled = hasSettledOptions(config);
 	const anchor = useComboboxAnchor();
 	const fieldLabelId = `${config.id}-label`;
 
 	const handleValueChange = (nextValue: ComboboxOption | ComboboxOption[] | null) => {
 		if (isMultiple) {
 			const items = Array.isArray(nextValue) ? nextValue : nextValue ? [nextValue] : [];
-			onChange(pickChoiceValues(config.options, values, items.map(optionValue), hasSettledOptions(config)));
+			onChange(pickChoiceValues(config.options, values, items.map(optionValue), settled));
 			return;
 		}
 		onChange(optionValue(Array.isArray(nextValue) ? nextValue[0] : nextValue));
@@ -78,7 +79,11 @@ export function FormCombobox({
 					<div ref={anchor}>
 						<ComboboxChips labelId={fieldLabelId}>
 							{selected.map((item) => (
-								<ComboboxChip key={String(item.value)} value={item}>
+								<ComboboxChip
+									key={String(item.value)}
+									value={item}
+									removeDisabled={item.disabled && !settled}
+								>
 									{item.label}
 								</ComboboxChip>
 							))}

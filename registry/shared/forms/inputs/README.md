@@ -207,7 +207,7 @@ while the form takes only the value an option declares. Options bound to a deriv
 `checkbox-group`, and `select` and `combobox` with `multiple`, a pick writes each choice as its option declares it.
 Made while the list is `ready`, as a list written in the document always is, it also leaves out a value no enabled
 option is spelled like. While the list is `pending`, `idle` or an `error`, a pick keeps those values, and the Remove
-button of a `select` chip whose option is disabled is `aria-disabled`.
+button of a `select` or `combobox` chip whose option is disabled is disabled.
 
 ### Select Field
 

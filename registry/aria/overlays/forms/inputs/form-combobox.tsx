@@ -35,12 +35,13 @@ export function FormCombobox({
 	const values = isMultiple ? (Array.isArray(value) ? value : []) : value == null || value === '' ? [] : [value];
 	/** A value shows the option spelled like it as chosen, as a native select does, whatever type each is. */
 	const selectedKeys = values.filter((item) => findChoiceOption(config.options, item) !== undefined).map(String);
+	const settled = hasSettledOptions(config);
 	const anchor = useComboboxAnchor();
 
 	const handleChange = (next: React.Key | null | React.Key[]) => {
 		const keys = (next == null ? [] : Array.isArray(next) ? next : [next]).map(String);
 		if (isMultiple) {
-			onChange(pickChoiceValues(config.options, values, keys, hasSettledOptions(config)));
+			onChange(pickChoiceValues(config.options, values, keys, settled));
 			return;
 		}
 		onChange(keys[0] === undefined ? '' : (findChoiceOption(config.options, keys[0])?.value ?? keys[0]));
@@ -73,8 +74,12 @@ export function FormCombobox({
 				{isMultiple ? (
 					<div ref={anchor}>
 						<ComboboxChips>
-							<ComboboxChipList<ComboboxOption>>
-								{(item) => <ComboboxChip id={String(item.value)}>{item.label}</ComboboxChip>}
+							<ComboboxChipList<ComboboxOption> dependencies={[settled]}>
+								{(item) => (
+									<ComboboxChip id={String(item.value)} removeDisabled={item.disabled && !settled}>
+										{item.label}
+									</ComboboxChip>
+								)}
 							</ComboboxChipList>
 							<ComboboxChipsInput placeholder={config.placeholder} />
 						</ComboboxChips>

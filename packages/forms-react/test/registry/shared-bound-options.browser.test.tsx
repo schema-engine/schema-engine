@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { userEvent } from 'vitest/browser';
 import { afterEach, describe, expect, test, vi } from 'vitest';
@@ -381,6 +381,14 @@ describe.each([
 			await userEvent.click(kept, { force: true });
 			await expect.poll(chosenValues).toEqual(['lab', 'persian', 'pug', 'siamese']);
 			await userEvent.click(screen.getByRole('button', { name: 'Remove Siamese' }));
+			await expect.poll(chosenValues).toEqual(['lab', 'persian', 'pug']);
+		}
+		if ($type === 'combobox') {
+			const kept = within(screen.getByText('lab')).getByRole('button');
+			expect(kept).toHaveAttribute('aria-disabled', 'true');
+			await userEvent.click(kept, { force: true });
+			await expect.poll(chosenValues).toEqual(['lab', 'persian', 'pug', 'siamese']);
+			await userEvent.click(within(screen.getByText('Siamese')).getByRole('button'));
 			await expect.poll(chosenValues).toEqual(['lab', 'persian', 'pug']);
 		}
 		vi.restoreAllMocks();

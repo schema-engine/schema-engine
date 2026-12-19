@@ -189,15 +189,16 @@ function ComboboxChip({
 	className,
 	children,
 	value: _value,
+	removeDisabled,
 	...props
-}: ComboboxPrimitive.Chip.Props & { value?: unknown }) {
+}: ComboboxPrimitive.Chip.Props & { value?: unknown; removeDisabled?: boolean }) {
 	return (
 		<ComboboxPrimitive.Chip
 			className={cn('bg-muted inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs', className)}
 			{...props}
 		>
 			{children}
-			<ComboboxPrimitive.ChipRemove aria-label="Remove">
+			<ComboboxPrimitive.ChipRemove aria-label="Remove" disabled={removeDisabled}>
 				<X className="size-3" />
 			</ComboboxPrimitive.ChipRemove>
 		</ComboboxPrimitive.Chip>

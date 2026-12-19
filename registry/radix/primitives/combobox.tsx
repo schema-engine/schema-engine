@@ -347,12 +347,14 @@ function ComboboxChip({
 	children,
 	value: chipValue,
 	onRemove,
+	removeDisabled,
 	...props
 }: React.ComponentProps<'span'> & {
 	/** The entry of the combobox's value this chip stands for. */
 	value?: unknown;
 	/** Called when the chip's button has removed its entry. */
 	onRemove?: () => void;
+	removeDisabled?: boolean;
 }) {
 	const { onValueChange, value, multiple, disabled, readOnly, itemToStringValue } = useComboboxContext();
 
@@ -385,7 +387,7 @@ function ComboboxChip({
 				type="button"
 				aria-label="Remove"
 				className="text-muted-foreground hover:text-foreground"
-				disabled={disabled || readOnly}
+				disabled={disabled || readOnly || removeDisabled}
 				onClick={(event) => {
 					event.stopPropagation();
 					remove(event.currentTarget.closest('[data-combobox-chip]'));

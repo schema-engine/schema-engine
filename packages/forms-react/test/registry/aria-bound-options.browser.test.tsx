@@ -511,6 +511,14 @@ describe.each([
 			await userEvent.click(screen.getByRole('button', { name: 'Remove Siamese' }));
 			await expect.poll(chosenValues).toEqual(['lab', 'persian', 'pug']);
 		}
+		if ($type === 'combobox') {
+			const kept = screen.getByRole('button', { name: 'Remove lab' });
+			expect(kept).toBeDisabled();
+			await userEvent.click(kept, { force: true });
+			await expect.poll(chosenValues).toEqual(['lab', 'persian', 'pug', 'siamese']);
+			await userEvent.click(screen.getByRole('button', { name: 'Remove Siamese' }));
+			await expect.poll(chosenValues).toEqual(['lab', 'persian', 'pug']);
+		}
 	});
 
 	test('leaves out a chosen option the new list disables when the visitor picks, so the form can be sent', async () => {
