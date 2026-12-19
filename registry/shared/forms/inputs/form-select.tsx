@@ -50,6 +50,8 @@ export function FormSelect({
 	const settled = hasSettledOptions(config);
 	const commitMultiple = (keys: Array<string | number>) =>
 		onChange(pickChoiceValues(config.options, held, keys, settled));
+	/** A chip stays put in a locked field, and while a list that is not settled disables its option. */
+	const isKept = (option: SelectOption) => locked || (!settled && Boolean(option.disabled));
 
 	const trigger = (
 		<SelectTrigger
@@ -70,7 +72,7 @@ export function FormSelect({
 									role="button"
 									tabIndex={-1}
 									aria-label={`Remove ${option.label}`}
-									aria-disabled={locked || (option.disabled && !settled) || undefined}
+									aria-disabled={isKept(option) || undefined}
 									className="text-muted-foreground hover:text-foreground aria-disabled:opacity-50"
 									onPointerDown={(event) => {
 										event.preventDefault();
@@ -79,6 +81,7 @@ export function FormSelect({
 									onClick={(event) => {
 										event.preventDefault();
 										event.stopPropagation();
+										if (isKept(option)) return;
 										commitMultiple(held.filter((item) => !isSameChoice(item, option.value)));
 									}}
 								>

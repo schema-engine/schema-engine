@@ -41,6 +41,12 @@ describe('pickChoiceValues', () => {
 		expect(pickChoiceValues(options, ['3', 7, 1], ['two'], false)).toEqual(['3', 7, 'two']);
 	});
 
+	test('keeps the order of the held values, whatever order the control reports, and adds new choices at the end', () => {
+		expect(pickChoiceValues(options, [1, 3], ['two', '1'], false)).toEqual([1, 3, 'two']);
+		expect(pickChoiceValues(options, [1, 3], ['1'], false)).toEqual([1, 3]);
+		expect(pickChoiceValues(options, ['two', 1], ['1', 'two'], true)).toEqual(['two', 1]);
+	});
+
 	test('writes no key that no enabled option holds', () => {
 		expect(pickChoiceValues(options, [], ['3', 'gone'], false)).toEqual([]);
 	});

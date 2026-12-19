@@ -1,4 +1,3 @@
-import type { BoundProps } from '@schema-engine/forms';
 import type { CheckboxGroupFieldConfig } from '@schema-engine/forms/default-elements';
 
 export {
@@ -13,9 +12,8 @@ export type {
 	CheckboxGroupFieldConfig,
 } from '@schema-engine/forms/default-elements';
 
-export type CheckboxGroupFieldProps = CheckboxGroupFieldConfig &
-	Partial<BoundProps<'options'>> & {
-		onChange?: (value: (string | number)[]) => void;
-		onBlur?: () => void;
-		onFocus?: () => void;
-	};
+export type CheckboxGroupFieldProps = CheckboxGroupFieldConfig & {
+	onChange?: (value: (string | number)[]) => void;
+	onBlur?: () => void;
+	onFocus?: () => void;
+};

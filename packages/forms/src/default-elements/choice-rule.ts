@@ -35,6 +35,8 @@ export function findChoiceOption<TOption extends { readonly value: unknown }>(
  * list lacks or disables it, cannot be unchosen, whatever the control reports of it. A settled list leaves it out, as it
  * would be refused for as long as the form is open. While the list is not settled, the one that follows may offer it, so
  * it stays, as the form holds it.
+ *
+ * The values keep the order `held` has them in, whatever order the control reports, and new choices follow.
  */
 export function pickChoiceValues(
 	options: readonly Pick<ChoiceOption, 'value' | 'disabled'>[],
@@ -47,16 +49,22 @@ export function pickChoiceValues(
 		return option?.disabled ? undefined : option;
 	};
 	const kept = settled ? [] : held.filter((value) => !enabledOption(value));
-	return [...kept, ...controlKeys.flatMap((key) => enabledOption(key)?.value ?? [])];
+	const place = (choice: ChoiceOption['value']) => {
+		const index = held.findIndex((value) => isSameChoice(value, choice));
+		return index === -1 ? held.length : index;
+	};
+	return [...kept, ...controlKeys.flatMap((key) => enabledOption(key)?.value ?? [])].toSorted(
+		(left, right) => place(left) - place(right),
+	);
 }
 
 /**
  * Whether the options of a choice element are the list the form checks a pick against: written in the config, or bound
  * to a derivation whose result is `ready`.
  *
- * @param config - The config a renderer's element receives, which holds `derived` where its options are bound
+ * @param config - The config of a choice element, which holds `derived` where its options are bound
  */
-export function hasSettledOptions(config: Partial<BoundProps<'options'>>): boolean {
+export function hasSettledOptions(config: Partial<BoundProps<'options'>> & { readonly options?: unknown }): boolean {
 	const status = config.derived?.options?.status;
 	return status === undefined || status === 'ready';
 }

@@ -3,7 +3,8 @@ import { renderToString } from 'react-dom/server';
 import { userEvent } from 'vitest/browser';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import * as z from 'zod/mini';
-import { createFormEngine, defineDerivation } from '@schema-engine/forms';
+import { createFormEngine, defineDerivation, defineInput } from '@schema-engine/forms';
+import { SelectElementContract } from '@schema-engine/forms/default-elements';
 import { SubmitButtonElementRegistration } from '@/components/schema-engine/forms/actions/submit-button.registration';
 import { CheckboxGroupElementRegistration } from '@/components/schema-engine/forms/inputs/form-checkbox-group.registration';
 import { ComboboxElementRegistration } from '@/components/schema-engine/forms/inputs/form-combobox.registration';
@@ -11,6 +12,8 @@ import { InputElementRegistration } from '@/components/schema-engine/forms/input
 import { RadioElementRegistration } from '@/components/schema-engine/forms/inputs/form-radio.registration';
 import { SelectElementRegistration } from '@/components/schema-engine/forms/inputs/form-select.registration';
 import { FormRenderer } from '@/components/internals/form-renderer';
+import { FormSelect } from '@/components/schema-engine/forms/inputs/form-select';
+import type { SelectFieldProps } from '@/components/schema-engine/forms/inputs/form-select.types';
 
 const BREEDS = {
 	dog: [{ value: 'lab', label: 'Labrador' }],
@@ -345,7 +348,17 @@ describe.each([
 	test('keeps a choice the old list lacks or disables while the next one is coming or has failed', async () => {
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		const { calls, registration } = slowBreeds();
-		const from = createFormEngine({ elements, derivations: [registration] });
+		const picked = vi.fn();
+		const from = createFormEngine({
+			elements: [
+				...elements.filter((element) => element.$type !== 'select'),
+				defineInput({
+					...SelectElementContract,
+					render: (props: SelectFieldProps) => <FormSelect {...props} onChange={picked} />,
+				}),
+			],
+			derivations: [registration],
+		});
 		let values: Record<string, unknown> = {};
 		/** The values the form holds, in the order of their text: a control may write them in another. */
 		const chosenValues = () =>
@@ -378,10 +391,12 @@ describe.each([
 		if ($type === 'select') {
 			const kept = screen.getByRole('button', { name: 'Remove lab' });
 			expect(kept).toHaveAttribute('aria-disabled', 'true');
+			const before = picked.mock.calls.length;
 			await userEvent.click(kept, { force: true });
 			await expect.poll(chosenValues).toEqual(['lab', 'persian', 'pug', 'siamese']);
 			await userEvent.click(screen.getByRole('button', { name: 'Remove Siamese' }));
 			await expect.poll(chosenValues).toEqual(['lab', 'persian', 'pug']);
+			expect(picked).toHaveBeenCalledTimes(before + 1);
 		}
 		if ($type === 'combobox') {
 			const kept = within(screen.getByText('lab')).getByRole('button');

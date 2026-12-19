@@ -14,6 +14,7 @@ import {
 import { SubmitButtonElementRegistration } from '@/components/schema-engine/forms/actions/submit-button.registration';
 import { InputElementRegistration } from '@/components/schema-engine/forms/inputs/form-input.registration';
 import { FormRenderer } from '@/components/internals/form-renderer';
+import type { SelectFieldProps } from '@/components/schema-engine/forms/inputs/form-select.types';
 import { FormRadio } from '../../../../registry/aria/overlays/forms/inputs/form-radio';
 import { FormSelect } from '../../../../registry/aria/overlays/forms/inputs/form-select';
 import { FormCombobox } from '../../../../registry/aria/overlays/forms/inputs/form-combobox';
@@ -473,7 +474,17 @@ describe.each([
 	test('keeps a choice the old list lacks or disables while the next one is coming or has failed', async () => {
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		const { calls, registration } = slowBreeds();
-		const from = createFormEngine({ elements, derivations: [registration] });
+		const picked = vi.fn();
+		const from = createFormEngine({
+			elements: [
+				...elements.filter((element) => element.$type !== 'select'),
+				defineInput({
+					...SelectElementContract,
+					render: (props: SelectFieldProps) => <FormSelect {...props} onChange={picked} />,
+				}),
+			],
+			derivations: [registration],
+		});
 		let values: Record<string, unknown> = {};
 		/** The values the form holds, in the order of their text: a control may write them in another. */
 		const chosenValues = () =>
@@ -506,10 +517,12 @@ describe.each([
 		if ($type === 'select') {
 			const kept = screen.getByRole('button', { name: 'Remove lab' });
 			expect(kept).toHaveAttribute('aria-disabled', 'true');
+			const before = picked.mock.calls.length;
 			await userEvent.click(kept, { force: true });
 			await expect.poll(chosenValues).toEqual(['lab', 'persian', 'pug', 'siamese']);
 			await userEvent.click(screen.getByRole('button', { name: 'Remove Siamese' }));
 			await expect.poll(chosenValues).toEqual(['lab', 'persian', 'pug']);
+			expect(picked).toHaveBeenCalledTimes(before + 1);
 		}
 		if ($type === 'combobox') {
 			const kept = screen.getByRole('button', { name: 'Remove lab' });
