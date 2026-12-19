@@ -143,6 +143,7 @@ describe('what carries the token', () => {
 		const engine = createFormEngine({ fetch: request, csrf: policy() });
 		const context = buildFormActionContext({
 			config: { id: 'signup' },
+			omitSensitive: (values) => values,
 			values: {},
 			formState: { isValid: true, errors: {}, touched: {}, submitCount: 0 },
 			step: { id: 'main', position: 0, total: 1, startedAt: 0 },

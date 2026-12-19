@@ -246,7 +246,7 @@ describe('AutoSavePlugin', () => {
 			});
 		});
 
-		test('should filter sensitive data by default', async () => {
+		test('should save what the context leaves after omitSensitive, unless includeSensitive is set', async () => {
 			const plugin = autoSavePlugin({ storage: mockStorage });
 
 			const action: AutoSaveAction = {

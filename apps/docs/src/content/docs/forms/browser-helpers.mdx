@@ -34,8 +34,10 @@ GTMTracker.pushFormEvent('form_submit', undefined, { formId: 'contact' });
 ```
 
 `pushFormEvent` accepts `form_mount`, `form_step_complete`, `form_submit`, and
-`form_abandon`. Applications choose the values they send. The helper filters
-common sensitive field names, but does not replace application data minimization.
+`form_abandon`. Applications choose the values they send. The helper has no form
+config, so it filters by common sensitive field names only and does not replace
+application data minimization. The `gtm_event` action below decides from the config
+instead: it never sends a password input or an element marked `sensitive: true`.
 
 For config-driven analytics, register the `gtm_event` action and place an action
 config in `form.actions`. See [Actions](/docs/forms/actions).

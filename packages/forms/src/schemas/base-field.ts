@@ -163,6 +163,13 @@ export const BaseFieldSchema = z.strictObject({
 
 	disabled: z.optional(z.boolean()).check(z.describe('Whether the field is disabled')),
 	readOnly: z.optional(z.boolean()).check(z.describe('Whether the field is read-only')),
+	sensitive: z
+		.optional(z.boolean())
+		.check(
+			z.describe(
+				'Whether the value is a secret: auto_save never stores it and gtm_event never sends it. A password input counts as one without this key',
+			),
+		),
 	/**
 	 * Field values are element-specific and may be unconstrained in the shared schema.
 	 * @remarks The registered element schema validates configuration; field-value rules validate submitted values.

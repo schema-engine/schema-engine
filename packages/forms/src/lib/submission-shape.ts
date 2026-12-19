@@ -13,6 +13,8 @@ export interface ShapeElement {
 	readonly constraints?: readonly ReadonlyConstraint[];
 	readonly disabled?: boolean;
 	readonly readOnly?: boolean;
+	readonly sensitive?: boolean;
+	readonly inputType?: string;
 }
 
 /** What the shape reads of a step. */

@@ -35,7 +35,7 @@ export const GTMEventActionSchema = z.object({
 	/** Static data to include with the event */
 	eventData: z._default(z.optional(z.record(z.string(), z.unknown())), {}),
 	/**
-	 * Form data inclusion strategy:
+	 * Form data inclusion strategy, which never sends a value the config marks as secret (a password input or `sensitive: true`):
 	 * - false: No form data included
 	 * - true: All form data included
 	 * - string[]: Only the named fields, keyed by the name as written; a dotted name (`address.street`) is a path
@@ -76,12 +76,13 @@ export function gtmPlugin(
 					...context.metadata,
 				};
 
+				const formData = context.omitSensitive(context.formData);
 				if (action.includeFormData === true) {
-					eventData.form_data = context.formData;
+					eventData.form_data = formData;
 				} else if (Array.isArray(action.includeFormData)) {
 					const selectedData: Record<string, unknown> = {};
 					for (const fieldName of action.includeFormData) {
-						const value = getValueAtPath(context.formData, fieldName);
+						const value = getValueAtPath(formData, fieldName);
 						if (value !== undefined) selectedData[fieldName] = value;
 					}
 					eventData.form_data = selectedData;
