@@ -30,11 +30,28 @@ describe.each([
 		const runtime = createFormRuntime({ engine, config, host });
 		runtime.container.setValue('age', '45');
 		expect(runtime.getDerived('years-left')).toEqual({ status: 'ready', value: 20 });
+		expect(runtime.container.getValue('years')).toBe(20);
 		expect(runtime.getDerived('insured-sum')).toEqual({ status: 'idle', reason: 'absent' });
 		runtime.container.setValue('salary', '40000');
 		expect(runtime.getDerived('insured-sum')).toEqual({ status: 'ready', value: 400_000 });
 		runtime.container.setValue('age', '70');
 		expect(runtime.getDerived('insured-sum')).toEqual({ status: 'ready', value: 0 });
+	});
+
+	test('keeps the years the visitor chose, insures those, and gives the suggestion back on a reset', () => {
+		const runtime = createFormRuntime({ engine, config, host });
+		const years = () => [runtime.container.getValue('years'), runtime.container.getSnapshot().dirty.years];
+		runtime.container.setValue('age', '45');
+		runtime.container.setValue('salary', '40000');
+		runtime.container.setValue('years', 10);
+		runtime.container.setValue('age', '50');
+		expect(years()).toEqual([10, true]);
+		expect(runtime.container.getValue('insured')).toBe(200_000);
+		runtime.container.reset();
+		runtime.container.setValue('age', '50');
+		runtime.container.setValue('salary', '40000');
+		expect(years()).toEqual([15, undefined]);
+		expect(runtime.container.getValue('insured')).toBe(300_000);
 	});
 
 	test('is read by the report_quote action through context.form.getDerived', async () => {
@@ -55,16 +72,16 @@ describe.each([
 	['Radiant', radiantEngine],
 ])('the elements bound to a result in the %s engine', (_renderer, engine) => {
 	const config = engine.validateForm(quote);
-	const [, , insured, monthly, chart] = config.steps[0]!.elements as unknown as Array<Record<string, unknown>>;
+	const [, , , , monthly, chart] = config.steps[0]!.elements as unknown as Array<Record<string, unknown>>;
 
 	test('show nothing wrong until the results have an answer', () => {
 		const runtime = createFormRuntime({ engine, config, host });
 		const props = (element: Record<string, unknown>) => resolveBoundProps(engine, element, runtime.getDerived);
-		expect(props(insured!)).toMatchObject({ value: undefined, derived: { value: { status: 'idle' } } });
+		expect(props(monthly!)).toMatchObject({ value: undefined, derived: { value: { status: 'idle' } } });
 		expect(props(chart!)).toMatchObject({ data: undefined, derived: { data: { status: 'idle' } } });
 	});
 
-	test('take the insured sum as soon as it is worked out, and a member of the projection by its path', async () => {
+	test('take a member of the projection by its path once it answers', async () => {
 		vi.useFakeTimers();
 		projectionServer.latency = 200;
 		projectionServer.outcome = 'ok';
@@ -72,7 +89,6 @@ describe.each([
 		const stop = runtime.mount();
 		const props = (element: Record<string, unknown>) => resolveBoundProps(engine, element, runtime.getDerived);
 		fillIn(runtime, '45', '40000');
-		expect(props(insured!)).toMatchObject({ value: 400_000, derived: { value: { status: 'ready' } } });
 		expect(props(monthly!)).toMatchObject({ derived: { value: { status: 'pending' } } });
 		await vi.advanceTimersByTimeAsync(600);
 		const answer = projectionAnswer({ age: 45, salary: 40000 });

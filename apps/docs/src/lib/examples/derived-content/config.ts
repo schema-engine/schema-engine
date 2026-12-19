@@ -2,18 +2,23 @@ import type { FormConfig } from '@schema-engine/forms';
 
 /**
  * A pension quote. The form asks for an age and a salary, and two derivations work out what the visitor would be
- * insured for. Three elements below the fields show the results.
+ * insured for. The years to work and the insured sum are fields that start from those results, and two elements below
+ * the fields show what a server projects.
  *
  * @remarks
  * Each `derivations` entry names a registered derivation by `$type` and gives it an `id`. Its `inputs` map each input
- * name the derivation declares to a field (`'age'`) or to the result of another derivation (`{ $from: 'years-left' }`),
- * so `insured-sum` reads the result of `years-left`. The `report_quote` action reads the result with
- * `context.form.getDerived`. Nothing runs until a result is read, and a result is empty until its inputs are filled in.
+ * name the derivation declares to a field (`'age'`) or to the result of another derivation (`{ $from: 'id' }`). The
+ * `report_quote` action reads a result with `context.form.getDerived`. Nothing runs until a result is read, and a
+ * result is empty until its inputs are filled in.
  * `projection` asks a server, so it waits 300 ms for the visitor to stop typing before it sends a request.
  *
- * A bindable key of an element takes `{ $from, path? }` where it takes a literal: `figure` shows the insured sum, and
- * `capital-chart` and the second `figure` show the `series` and the `monthlyPension` of the projection, whose answer
- * is an object, by `path`. A bound element renders again each time its result changes.
+ * A field's `defaultValue` takes `{ $from }` too: `years` holds the years left until the visitor edits it, and
+ * `insured` is `readOnly`, so it always holds what `insured-sum` works out from the salary and the `years` field. Both
+ * are submitted with the form.
+ *
+ * A bindable key of an element takes `{ $from, path? }` where it takes a literal: `capital-chart` and `figure` show the
+ * `series` and the `monthlyPension` of the projection, whose answer is an object, by `path`. A bound element renders
+ * again each time its result changes, and what it shows is not submitted.
  */
 export const quote: FormConfig = {
 	id: 'pension-quote',
@@ -25,7 +30,21 @@ export const quote: FormConfig = {
 			elements: [
 				{ $type: 'input', id: 'age', name: 'age', label: 'Your age', inputMode: 'numeric' },
 				{ $type: 'input', id: 'salary', name: 'salary', label: 'Yearly salary', inputMode: 'numeric' },
-				{ $type: 'figure', id: 'insured', label: 'Insured sum', value: { $from: 'insured-sum' } },
+				{
+					$type: 'number',
+					id: 'years',
+					name: 'years',
+					label: 'Years to work',
+					defaultValue: { $from: 'years-left' },
+				},
+				{
+					$type: 'number',
+					id: 'insured',
+					name: 'insured',
+					label: 'Insured sum',
+					readOnly: true,
+					defaultValue: { $from: 'insured-sum' },
+				},
 				{
 					$type: 'figure',
 					id: 'monthly',
@@ -47,7 +66,7 @@ export const quote: FormConfig = {
 			$type: 'insured-sum',
 			id: 'insured-sum',
 			share: 0.5,
-			inputs: { salary: 'salary', years: { $from: 'years-left' } },
+			inputs: { salary: 'salary', years: 'years' },
 		},
 		{
 			$type: 'pension-projection',

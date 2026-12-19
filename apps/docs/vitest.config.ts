@@ -30,6 +30,7 @@ const alias = {
  * which reach these through the built packages, and the examples that load a zod locale import `zod/v4/locales` by name.
  */
 const browserOptimizedDeps = [
+	'@base-ui/react/number-field',
 	'@ecopages/jsx/client',
 	'@ecopages/radiant/context',
 	'@ecopages/radiant/form-associated-element',
@@ -56,6 +57,7 @@ const browserOptimizedDeps = [
 	'@ecopages/radiant-ui/switch',
 	'@ecopages/radiant-ui/textarea',
 	'libphonenumber-js',
+	'lucide-react',
 	'react',
 	'react-dom/client',
 	'zod/v4/locales',
