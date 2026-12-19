@@ -4,7 +4,7 @@ import type { AppearanceAxisList, SlotAppearanceAxes } from '@schema-engine/layo
 import type { ContainerKind } from '../types/registration.js';
 import type { ChildPath } from '@schema-engine/registry';
 import type { derivationSupport } from '../derivations/support.js';
-import type { BindableKeysOf, WithBoundKeys } from '../types/bound-props.js';
+import type { BindableKeysOf, ElementsOfConfig, WithBoundElements } from '../types/bound-props.js';
 
 /** Coerce inferred registration maps into the engine generic constraint. */
 export type AsRegistrationMap<T> = T extends Record<string, unknown> ? T : Record<never, never>;
@@ -34,9 +34,9 @@ export type ExtractTypeId<T> = T extends { $type: infer K } ? K : never;
 
 /**
  * What a registration contributes to a map of the engine: its config as authors write it (`input`), its parsed
- * config (`output`), or what its control writes (`value`).
+ * config (`output`), the keys of it a document may bind (`bindable`), or what its control writes (`value`).
  */
-export type RegistrationMapMode = 'input' | 'output' | 'value';
+export type RegistrationMapMode = 'input' | 'output' | 'bindable' | 'value';
 
 /**
  * What a registration says about the value of the elements it types, for the values type of a form.
@@ -72,13 +72,12 @@ type ConfigMapFromRegistration<R, TMode extends RegistrationMapMode = 'input'> =
 			? Record<never, never>
 			: Record<K, ValueEntryOf<R>>
 		: S extends StandardSchemaV1
-			? Record<
-					K,
-					WithBoundKeys<
-						TMode extends 'output' ? Omit<StandardSchemaV1.InferOutput<S>, '$type'> : ExtractSchemaType<S>,
-						BindableKeysOf<R>
+			? TMode extends 'bindable'
+				? Record<K, BindableKeysOf<R>>
+				: Record<
+						K,
+						TMode extends 'output' ? Omit<StandardSchemaV1.InferOutput<S>, '$type'> : ExtractSchemaType<S>
 					>
-				>
 			: Record<never, never>
 	: Record<never, never>;
 
@@ -186,9 +185,78 @@ export type DerivationRegistrationConstraint = {
 
 export type { ValidationRegistrationConstraint };
 
+/** Whether a list of derivation registrations can hold one: an engine with none normalizes no reference. */
+export type HasDerivations<T extends readonly unknown[]> = [T[number]] extends [never] ? false : true;
+
+/**
+ * What an engine knows of bindings: what a form that binds nothing holds, the keys each element `$type` can bind, and,
+ * only when it registers a derivation to bind them to, `derives`.
+ *
+ * @remarks
+ * `derives` is left out rather than `false`, so engine types that differ only in it stay assignable to each other, such
+ * as an engine with no derivation to `ReturnType<typeof createFormEngine>`.
+ */
+export interface EngineBindings {
+	literal: Record<string, unknown>;
+	keys: Record<string, unknown>;
+	derives?: true;
+}
+
+/**
+ * A map of element configs by `$type` as an engine types it: itself, unless the engine registers a derivation, when
+ * each bindable key also takes a reference.
+ */
+export type MaybeBoundElements<
+	TElements extends Record<string, unknown>,
+	TKeys extends Record<string, unknown>,
+	TDerives extends boolean,
+> = [TDerives] extends [false] ? TElements : WithBoundElements<TElements, TKeys>;
+
+/**
+ * The element maps of an engine: what any form of it may hold as `elements`, which is the parsed configs themselves
+ * unless it registers a derivation, and the parts that is made of.
+ */
+export type EngineElementMaps<
+	TLiteral extends Record<string, unknown>,
+	TKeys extends Record<string, unknown>,
+	TDerives extends boolean,
+> = {
+	elements: MaybeBoundElements<TLiteral, TKeys, TDerives>;
+	bindings: { literal: TLiteral; keys: TKeys } & ([TDerives] extends [false] ? unknown : { derives?: true });
+};
+
+/** The bindings of `TOutputs`; maps written without them bind nothing. */
+export type BindingsOf<TOutputs extends EngineOutputMaps> = TOutputs extends {
+	bindings: infer TBindings extends EngineBindings;
+}
+	? TBindings
+	: { literal: TOutputs['elements']; keys: Record<never, never> };
+
+/** Whether a form of the engine can bind anything: it registers a derivation and an element with a bindable key. */
+type CanBind<TBindings extends EngineBindings> = 'derives' extends keyof TBindings
+	? [TBindings['keys'][keyof TBindings['keys']]] extends [never]
+		? false
+		: true
+	: false;
+
+/**
+ * The element map of the form `defineForm` makes of `TConfig`: see {@link ElementsOfConfig}.
+ *
+ * @remarks
+ * For an engine that can bind nothing it does not depend on `TConfig`, so such an engine stays assignable to a wider
+ * engine type, such as `ReturnType<typeof createFormEngine>`.
+ */
+export type DefinedElements<TOutputs extends EngineOutputMaps, TConfig> =
+	CanBind<BindingsOf<TOutputs>> extends true
+		? AsRegistrationMap<ElementsOfConfig<TConfig, BindingsOf<TOutputs>['literal'], BindingsOf<TOutputs>['keys']>>
+		: TOutputs['elements'];
+
 /** Parsed config maps retain defaults and transforms independently of authoring input. */
 export interface EngineOutputMaps {
+	/** What a normalized form of the engine may hold, by element `$type`. */
 	elements: Record<string, unknown>;
+	/** Absent from maps written by hand, whose `elements` then bind nothing. */
+	bindings?: EngineBindings;
 	recipes: Record<string, unknown>;
 	actions: Record<string, unknown>;
 	/** What each element `$type` says about its value, a {@link ValueEntry}; read to type the values of a form. */
@@ -197,6 +265,11 @@ export interface EngineOutputMaps {
 
 export type MergedOutputMap<T extends readonly unknown[]> = AsRegistrationMap<
 	MergeRegistrationMapsLastWins<T, 'output'>
+>;
+
+/** The keys each element `$type` of a registration list can bind, last registration winning. */
+export type MergedBindableMap<T extends readonly unknown[]> = AsRegistrationMap<
+	MergeRegistrationMapsLastWins<T, 'bindable'>
 >;
 
 /** The value entry of each element `$type` of a registration list, last registration winning. */

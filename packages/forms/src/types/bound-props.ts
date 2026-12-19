@@ -43,7 +43,61 @@ export type BindableKeysOf<TRegistration> = 'bindable' extends keyof TRegistrati
 		: never
 	: never;
 
-/** A config with each bindable key also accepting a reference, which is how a document and a normalized element carry it. */
+/**
+ * A config with each bindable key also accepting a reference, which is how a document that binds it carries it.
+ *
+ * @remarks The mapped type keeps the modifiers of each key, so a key the schema always fills stays required.
+ */
 export type WithBoundKeys<TConfig, TKey extends string> = [TKey] extends [never]
 	? TConfig
-	: Omit<TConfig, TKey> & { [K in TKey & keyof TConfig]?: TConfig[K] | DerivedReferenceInput };
+	: { [K in keyof TConfig]: K extends TKey ? TConfig[K] | DerivedReferenceInput : TConfig[K] };
+
+/** `TElements`, a map of element configs by `$type`, with the keys `TKeys` names for each also taking a reference. */
+export type WithBoundElements<TElements, TKeys> = {
+	[T in keyof TElements]: T extends keyof TKeys
+		? WithBoundKeys<TElements[T], Extract<TKeys[T], string>>
+		: TElements[T];
+};
+
+/**
+ * The bindable keys at which the elements of a list, or elements inside them, hold a reference, as `{ type, key }` members.
+ *
+ * @remarks
+ * `TSeen` holds the elements of the open lists already walked: the authoring union of an engine holds itself, so a
+ * config typed by it ends there. A literal config is made of tuples, which are each walked.
+ */
+type BoundIn<TList, TKeys, TSeen = never> =
+	TList extends ReadonlyArray<infer E>
+		? BoundInElement<E, TKeys, TSeen, number extends TList['length'] ? E : never>
+		: never;
+
+type BoundInElement<TElement, TKeys, TSeen, TOpen> = TElement extends TSeen
+	? never
+	: | (TElement extends { readonly $type: infer T extends keyof TKeys & string }
+				? BoundAt<TElement, T, Extract<TKeys[T], keyof TElement>>
+				: never)
+		| (TElement extends { readonly elements?: infer C } ? BoundIn<C, TKeys, TSeen | TOpen> : never);
+
+type BoundAt<TElement, TType, TKey extends keyof TElement> = {
+	[K in TKey]: [Extract<TElement[K], DerivedReferenceInput>] extends [never] ? never : { type: TType; key: K };
+}[TKey];
+
+type BoundInForm<TConfig, TKeys> = TConfig extends { readonly steps: ReadonlyArray<infer S> }
+	? S extends { readonly elements: infer C }
+		? BoundIn<C, TKeys>
+		: never
+	: never;
+
+type WrittenKeys<TBound, TType> = TBound extends { type: TType; key: infer TKey extends string } ? TKey : never;
+
+/**
+ * `TElements` as the form `TConfig` writes it: a key takes a reference only for a `$type` the config binds it on.
+ *
+ * @remarks A config that binds nothing gets `TElements` itself. One that is not a literal may bind any key it types as a reference.
+ */
+export type ElementsOfConfig<TConfig, TElements, TKeys> =
+	BoundInForm<TConfig, TKeys> extends infer TBound
+		? [TBound] extends [never]
+			? TElements
+			: { [T in keyof TElements]: WithBoundKeys<TElements[T], WrittenKeys<TBound, T>> }
+		: never;

@@ -30,13 +30,15 @@ export type {
 	ActionRegistrationConstraint,
 	DerivationRegistrationConstraint,
 	ElementRegistrationConstraint,
+	EngineElementMaps,
 	EngineOutputMaps,
 	RecipeRegistrationConstraint,
 	ValueEntry,
 } from './builder/types.utils.js';
 export { defineDerivation } from './derivations/define-derivation.js';
+export type { SupportedDerivation } from './derivations/support.js';
 export { resolveBoundProps } from './lib/bound-props.js';
-export type { BoundProps } from './types/bound-props.js';
+export type { BoundProps, DerivedReferenceInput, WithBoundElements } from './types/bound-props.js';
 export type { DerivedReference, FormDerivationInput } from './derivations/reference.js';
 export type {
 	DerivationAnswer,

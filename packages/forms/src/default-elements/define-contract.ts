@@ -21,7 +21,7 @@ export type InputContract<
 	TValue extends StandardSchemaV1 = StandardSchemaV1,
 	TKind extends ContainerKind | undefined = ContainerKind | undefined,
 	TChildPaths extends ElementChildPaths | undefined = ElementChildPaths | undefined,
-	TBindable extends string = never,
+	TBindable extends string = string,
 > = Omit<
 	InputRegistration<TType, TSchema, never, TValue, TKind, TChildPaths, TBindable>,
 	'render' | 'validations' | 'value' | 'containerKind' | 'childPaths'
@@ -32,7 +32,7 @@ export type InputContract<
 export type StaticContract<
 	TType extends string = string,
 	TSchema extends StandardSchemaV1 = StandardSchemaV1,
-	TBindable extends string = never,
+	TBindable extends string = string,
 > = Omit<StaticRegistration<TType, TSchema, never, TBindable>, 'render'>;
 
 /**

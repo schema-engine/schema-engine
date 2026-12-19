@@ -5,6 +5,7 @@ import {
 	composeParticipationPath,
 	isFieldRequired,
 } from '@schema-engine/forms';
+import type { ElementGridConfig, LayoutTheme } from '@schema-engine/layout';
 import { renderRegisteredElement } from './render-registered-element.js';
 import { resolveFormEngine } from '../../contexts/resolve-form-engine.js';
 import { peekOwningParticipation } from '../../contexts/form-engine-owner.js';
@@ -33,6 +34,20 @@ export interface FormElementProps {
 }
 
 export { renderRegisteredElement } from './render-registered-element.js';
+
+/**
+ * The classes, theme id and placement of the constraint host around an element, which is the grid item of a
+ * constrained element.
+ *
+ * @remarks
+ * It takes no block margin from `grid`: the element inside it puts its `grid` config on its own host, as it does
+ * unconstrained, so margins on both would add up.
+ */
+function constraintHost(grid: ElementGridConfig | undefined, style: FormElementProps['style'], theme: LayoutTheme) {
+	const host = mergeFieldGridHost(grid, undefined, theme);
+	const placement = Object.entries(host.style).filter(([name]) => !name.startsWith('--se-item-margin-block-'));
+	return { ...host, style: { ...Object.fromEntries(placement), ...style } };
+}
 
 export function FormElement({
 	config,
@@ -82,7 +97,7 @@ export function FormElement({
 		? constraintsFromParticipation(participation, fieldPath, baseRequired)
 		: standaloneConstraints(config, fieldPath, constraintValues, baseRequired);
 	const { shouldShow } = snapshot;
-	const fieldHost = mergeFieldGridHost('grid' in config ? config.grid : undefined, style, resolvedEngine.getLayout());
+	const fieldHost = constraintHost('grid' in config ? config.grid : undefined, style, resolvedEngine.getLayout());
 
 	return (
 		<ConstraintElement

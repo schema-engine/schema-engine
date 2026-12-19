@@ -35,7 +35,7 @@ export type DefineElementRegistration<
 	TType extends string,
 	TSchema extends StandardSchemaV1,
 	TProps,
-	TBindable extends string = never,
+	TBindable extends string = string,
 > = {
 	$type: TType;
 	schema: TSchema;
