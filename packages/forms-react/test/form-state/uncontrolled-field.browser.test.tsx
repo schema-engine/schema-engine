@@ -447,6 +447,115 @@ describe('an uncontrolled field', () => {
 		});
 	});
 
+	describe('a native choice control whose options hold numbers', () => {
+		const sizes = [
+			{ value: 1, label: 'Small' },
+			{ value: 2, label: 'Large' },
+		];
+
+		function Sized({ name, multiple }: { name: string; multiple?: boolean }) {
+			const { defaultValue, fieldProps } = useFormField(config(name, { options: sizes }));
+			return (
+				<select
+					aria-label={name}
+					multiple={multiple}
+					defaultValue={multiple ? (defaultValue as string[]) : fieldText(defaultValue)}
+					{...fieldProps}
+				>
+					{sizes.map((option) => (
+						<option key={option.value} value={option.value}>
+							{option.label}
+						</option>
+					))}
+				</select>
+			);
+		}
+
+		function Ticked({ name, type }: { name: string; type: 'radio' | 'checkbox' }) {
+			const { defaultValue, fieldProps } = useFormField(config(name, { options: sizes }));
+			const chosen = (Array.isArray(defaultValue) ? defaultValue : [defaultValue]).map(String);
+			return sizes.map((option) => (
+				<input
+					key={option.value}
+					{...fieldProps}
+					id={`${name}-${option.value}`}
+					aria-label={`${name} ${option.label}`}
+					type={type}
+					value={option.value}
+					defaultChecked={chosen.includes(String(option.value))}
+				/>
+			));
+		}
+
+		test('writes the value the option declares, and not its text', async () => {
+			const { container } = mount(
+				<>
+					<Sized name="size" />
+					<Sized name="sizes" multiple />
+					<Ticked name="one" type="radio" />
+					<Ticked name="some" type="checkbox" />
+				</>,
+				{ size: 1, sizes: [1], one: 1, some: [1] },
+				{ elements: declared('size', 'sizes', 'one', 'some') },
+			);
+
+			await userEvent.selectOptions(screen.getByLabelText('size'), '2');
+			await userEvent.selectOptions(screen.getByLabelText('sizes'), ['1', '2']);
+			await userEvent.click(screen.getByLabelText('one Large'));
+			await userEvent.click(screen.getByLabelText('some Large'));
+
+			expect(valueOf(container, 'size')).toBe(2);
+			expect(valueOf(container, 'sizes')).toEqual([1, 2]);
+			expect(valueOf(container, 'one')).toBe(2);
+			expect(valueOf(container, 'some')).toEqual([1, 2]);
+		});
+
+		test('takes the value of an option picked before hydration as the option declares it', async () => {
+			const container = createTestContainer({ defaults: { size: 1 }, elements: declared('size') });
+			const tree = (
+				<ContainerHarness container={container}>
+					<Sized name="size" />
+				</ContainerHarness>
+			);
+			const host = document.createElement('div');
+			host.innerHTML = renderToString(tree);
+			document.body.append(host);
+			await userEvent.selectOptions(host.querySelector('select')!, '2');
+
+			await act(async () => {
+				render(tree, { container: host, hydrate: true });
+			});
+
+			expect(valueOf(container, 'size')).toBe(2);
+			host.remove();
+		});
+
+		test('writes a value of the list the field has now', async () => {
+			function Listed({ options }: { options: ReadonlyArray<{ value: number; label: string }> }) {
+				const { defaultValue, fieldProps } = useFormField(config('size', { options }));
+				return (
+					<select aria-label="size" defaultValue={fieldText(defaultValue)} {...fieldProps}>
+						{options.map((option) => (
+							<option key={option.value} value={option.value}>
+								{option.label}
+							</option>
+						))}
+					</select>
+				);
+			}
+			const { container, rerender } = mount(<Listed options={[]} />, {}, { elements: declared('size') });
+
+			rerender(
+				<ContainerHarness container={container}>
+					<Listed options={sizes} />
+				</ContainerHarness>,
+			);
+			await userEvent.selectOptions(screen.getByLabelText('size'), '2');
+
+			expect(valueOf(container, 'size')).toBe(2);
+		});
+	});
+
 	test('text typed before hydration is kept', async () => {
 		const container = createTestContainer({ defaults: { note: 'server' }, elements: declared('note') });
 		const tree = (

@@ -85,19 +85,27 @@ function useDefaultValue(path: string): unknown {
  * Relies on React 19, where a ref callback returns its own cleanup: the registry's disposer runs when the
  * control detaches or the path changes, and the callback is never called with `null`.
  */
-function useFieldRef(path: string, controlled: boolean, rendered: unknown, listener: FieldVisitListener) {
+function useFieldRef(
+	path: string,
+	controlled: boolean,
+	rendered: unknown,
+	options: unknown,
+	listener: FieldVisitListener,
+) {
 	const { fields } = useFormStateContext();
+	/** Frozen as `rendered` is: a list that changes must not register the control again, which would settle it. */
+	const [first] = useState(options);
 	return useCallback(
 		(element: HTMLElement | null) =>
 			element
 				? fields.register(
 						path,
 						element,
-						controlled ? { mode: 'controlled' } : { mode: 'uncontrolled', rendered },
+						controlled ? { mode: 'controlled' } : { mode: 'uncontrolled', rendered, options: first },
 						listener,
 					)
 				: undefined,
-		[fields, path, controlled, rendered, listener],
+		[fields, path, controlled, rendered, first, listener],
 	);
 }
 
@@ -222,10 +230,12 @@ export function useFormField(
 	const defaultValue = useDefaultValue(path);
 	useNativeBinding(path, controlled, config !== undefined);
 
-	const ref = useFieldRef(path, controlled, defaultValue, listener);
+	/** A choice element's list, which a config that is one carries beyond what {@link FormFieldConfig} names. */
+	const choices = (config as { readonly options?: unknown } | undefined)?.options;
+	const ref = useFieldRef(path, controlled, defaultValue, choices, listener);
 	const onNativeChange = useCallback(
-		(event: ChangeEvent<HTMLElement>) => fields.change(path, event.currentTarget),
-		[fields, path],
+		(event: ChangeEvent<HTMLElement>) => fields.change(path, event.currentTarget, choices),
+		[fields, path, choices],
 	);
 	const onValueChange = useControlledChange(path);
 	if (!config) return status;

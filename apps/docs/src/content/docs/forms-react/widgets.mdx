@@ -190,7 +190,7 @@ button, uses `defineStatic` and declares none.
 
 ## What the form does for an uncontrolled field
 
-- **It reads the control.** Text from `.value`, a checkbox from `.checked` (a checkbox with a `value` attribute adds or removes that value in an array), a radio group from the checked radio, a `select multiple` from its selected options, a number input from `valueAsNumber` and a file input from its files.
+- **It reads the control.** Text from `.value`, a checkbox from `.checked` (a checkbox with a `value` attribute adds or removes that value in an array), a radio group from the checked radio, a `select multiple` from its selected options, a number input from `valueAsNumber` and a file input from its files. Where the field's config has `options`, a choice in a select, a radio or a checkbox is the value of the option with that text, so a number stays a number.
 - **It writes changes back.** A reset, `setValue` in code or a row update writes into the control through its `ref`, and only when the control would read differently. A keystroke is never echoed back, the cursor stays, an IME composition is safe and a number input that holds `1e` is left alone. File inputs are only cleared.
 - **Rows keep their elements.** On a row move the `ref` re-registers under the new path and nothing is written.
 - **Text typed before hydration is kept.** If the control differs from what React rendered when its `ref` attaches, the container takes it.
