@@ -416,20 +416,20 @@ describe('the params of an answer', () => {
 	});
 });
 
-describe('a check whose dependencies are not plain data', () => {
-	const refused = (dependency: unknown) => {
-		const check = vi.fn(async () => false);
-		const registry = postcodeRegistry(check);
-		return { check, run: () => validatePostcode(registry, { country: dependency, postcode: '10115' }) };
-	};
+const withDependency = (dependency: unknown) => {
+	const check = vi.fn(async () => false);
+	const registry = postcodeRegistry(check);
+	return { check, run: () => validatePostcode(registry, { country: dependency, postcode: '10115' }) };
+};
 
+describe('a check whose dependencies are not plain data', () => {
 	test.each([
 		['a Set', () => new Set(['DE'])],
 		['a File', () => new File(['x'], 'x.txt')],
 		['a NaN', () => Number.NaN],
 		['a Date', () => new Date(0)],
 	])('with %s asks every time, as it cannot tell two of them apart', async (_name, make) => {
-		const { check, run } = refused(make());
+		const { check, run } = withDependency(make());
 
 		await run();
 		await run();
@@ -438,7 +438,7 @@ describe('a check whose dependencies are not plain data', () => {
 	});
 
 	test('with a BigInt does not throw, and asks every time', async () => {
-		const { check, run } = refused(1n);
+		const { check, run } = withDependency(1n);
 
 		await run();
 		await run();
@@ -447,7 +447,7 @@ describe('a check whose dependencies are not plain data', () => {
 	});
 
 	test('with plain data is answered from the cache', async () => {
-		const { check, run } = refused({ code: 'DE', regions: ['a', null, 1] });
+		const { check, run } = withDependency({ code: 'DE', regions: ['a', null, 1] });
 
 		await run();
 		await run();
@@ -513,8 +513,8 @@ const postcodeRuntime = (check: Parameters<typeof postcodeRegistry>[0], options:
 		elements: [input],
 		validations: [registration],
 		fetch: freshFetch(),
-		formatIssue: (issue) =>
-			issue.type === 'postcode' && issue.params?.reason ? `postcode.${String(issue.params.reason)}` : '',
+		formatIssue: ({ type, params }) =>
+			type === 'postcode' && typeof params?.reason === 'string' ? `postcode.${params.reason}` : '',
 	});
 	const runtime = createFormRuntime({
 		engine,
