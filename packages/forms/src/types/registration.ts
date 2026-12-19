@@ -272,9 +272,7 @@ export type ElementChildPaths = readonly [
  * @remarks Runtime storage erases each registration's schema and render props;
  * factories enforce their relationship before registrations enter this boundary.
  */
-export type AnyElementRegistration =
-	| InputRegistration<string, any, any, StandardSchemaV1, ContainerKind | undefined, ElementChildPaths | undefined>
-	| StaticRegistration<string, any, any>;
+export type AnyElementRegistration = InputRegistration<string, any, any> | StaticRegistration<string, any, any>;
 
 /** @remarks Runtime recipe storage accepts heterogeneous schema types checked by the recipe factory. */
 export type AnyRecipeRegistration = RecipeRegistration<string, any>;
