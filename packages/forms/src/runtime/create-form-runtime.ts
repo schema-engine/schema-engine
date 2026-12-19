@@ -423,7 +423,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		operation = started;
 		if (kind === 'navigation') navigating = true;
 		publish();
-		return operation;
+		return live(started) ? started : undefined;
 	}
 
 	function end(op: Operation): void {

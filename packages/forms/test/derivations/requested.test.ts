@@ -108,6 +108,23 @@ describe('what the runtime asks for', () => {
 		return form;
 	};
 
+	test.each([
+		['having been read while hidden', true],
+		['without a read while hidden', false],
+	])('asks again for a request it let go of while pending, once shown, %s', async (_, readHidden) => {
+		const { read, hide, show, calls } = start([hideable()]);
+		read();
+
+		hide();
+		if (readHidden) expect(read()).toEqual(HIDDEN);
+		calls[0]!.reject(new DOMException('aborted', 'AbortError'));
+		await flush();
+		show();
+
+		expect(read()).toMatchObject({ status: 'pending' });
+		expect(calls.map(({ signal }) => signal.aborted)).toEqual([true, false]);
+	});
+
 	test('keeps a settled answer for the inputs it has while hidden, and asks nothing once shown', async () => {
 		const { read, hide, show, calls } = await answered();
 

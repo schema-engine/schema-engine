@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
+import type { SubmitOutcome } from '@/runtime';
 import { fill, gateReached, releaseGate, setup, wizardConfig } from './fixture';
 
 const toLastStep = async (runtime: ReturnType<typeof setup>['runtime']) => {
@@ -80,13 +81,56 @@ describe('submit with a signal', () => {
 		await gateReached(gate);
 
 		call.abort();
-		await releaseGate(gate, false);
 
 		expect(await submitting).toBe('cancelled');
+		expect(runtime.container.getSnapshot()).toMatchObject({ errors: {}, validating: {} });
+		await releaseGate(gate, false);
+		await new Promise((resolve) => setTimeout(resolve, 0));
 		expect(runtime.container.getSnapshot()).toMatchObject({ errors: {}, validating: {} });
 		runtime.container.setValue(field, 'other');
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		expect(gate.waiting).toHaveLength(0);
+	});
+
+	test('leaves an earlier check to record what it finds once the later submission is given up', async () => {
+		const { runtime, gate } = setup(gated());
+		await toLastStep(runtime);
+		const earlier = runtime.container.validate(['card']);
+		await gateReached(gate);
+		const call = new AbortController();
+		const submitting = runtime.submit({ signal: call.signal });
+		await vi.waitFor(() => expect(gate.waiting).toHaveLength(2));
+
+		call.abort();
+		const [answerEarlier, answerSubmission] = gate.waiting.splice(0);
+		answerSubmission!();
+		await submitting;
+		expect(runtime.container.getSnapshot().validating).toEqual({ card: true });
+		answerEarlier!(false);
+		await earlier;
+
+		expect(Object.keys(runtime.container.getSnapshot().errors)).toEqual(['card']);
+		expect(runtime.container.getSnapshot().validating).toEqual({});
+	});
+
+	test('links its signal to no command but its own, though a subscriber resets and submits again as it starts', async () => {
+		const { runtime, gate } = setup(wizardConfig({}, [{ $type: 'gate' }]));
+		fill(runtime, { email: 'a@b.c' });
+		let second: Promise<SubmitOutcome> | undefined;
+		const stop = runtime.subscribe(() => {
+			stop();
+			runtime.container.reset();
+			fill(runtime, { email: 'd@e.f' });
+			second = runtime.submit();
+		});
+		const call = new AbortController();
+		const first = runtime.submit({ signal: call.signal });
+		await gateReached(gate);
+
+		call.abort();
+		await releaseGate(gate);
+
+		expect([await first, await second]).toEqual(['busy', 'moved']);
 	});
 
 	test('lets a submission whose actions started run to its end', async () => {

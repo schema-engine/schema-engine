@@ -687,6 +687,62 @@ describe('registerFormAgentTool', () => {
 		expect(runtime.container.getValue('note')).toBeUndefined();
 	});
 
+	test('a cancelled call leaves rows the user made anew, though they read as the ones it wrote', async () => {
+		const { runtime, cancelled } = heldForm();
+		const { container } = runtime;
+		container.fieldArray('tags').replace(['mine']);
+
+		await cancelled({ handle: 'ada', tags: ['a'] }, () => {
+			container.fieldArray('tags').remove(0);
+			container.fieldArray('tags').append('a');
+		});
+
+		expect(container.getValue('tags')).toEqual(['a']);
+	});
+
+	test('a cancelled call ends at once, and moves the form nowhere after the user has moved on', async () => {
+		let answer: (() => void) | undefined;
+		const passed = () => new Response(JSON.stringify({ valid: true }));
+		const fetch = vi.fn(() =>
+			answer
+				? Promise.resolve(passed())
+				: new Promise<Response>((resolve) => {
+						answer = () => resolve(passed());
+					}),
+		);
+		const rules = [{ $type: 'async', url: '/api/check', disableCache: true }];
+		const step = (id: string, field: Record<string, unknown>) => ({ id, title: id, elements: [field] });
+		const { run, runtime } = setup({
+			autoSubmit: true,
+			engine: createFormEngine({ elements: [text], fetch }),
+			form: {
+				id: 'three',
+				steps: [
+					step('one', { $type: 'text', name: 'name', label: 'Name' }),
+					step('two', { $type: 'text', name: 'handle', label: 'Handle', rules }),
+					step('three', { $type: 'text', name: 'note', label: 'Note' }),
+				],
+			},
+		});
+		const abort = new AbortController();
+		const ended = vi.fn();
+		void run({ name: 'Ada', handle: 'ada' }, abort).then(ended);
+		await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+
+		abort.abort();
+		await vi.waitFor(() => expect(ended).toHaveBeenCalled());
+		expect(runtime.getSnapshot().current).toBe('one');
+		runtime.container.setValue('name', 'Grace');
+		await runtime.next();
+		runtime.container.setValue('handle', 'mine');
+		await runtime.next();
+		expect(runtime.getSnapshot().current).toBe('three');
+		answer!();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		expect(runtime.getSnapshot().current).toBe('three');
+	});
+
 	test('a call aborted once onSubmit started puts nothing back, though onSubmit rejects', async () => {
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		const { run, runtime, onSubmit } = setup({ autoSubmit: true });

@@ -5,6 +5,11 @@ import { isWithin } from './value-tree.js';
 export interface ValidationRun {
 	readonly seq: number;
 	readonly epoch: number;
+	/** What the run asked for, as anchors; `undefined` is the whole form. */
+	readonly scope: readonly RowAnchor[] | undefined;
+	readonly exact: boolean;
+	/** A run whose signal aborted while it ran records nothing, so from then on it supersedes no other. */
+	readonly signal: AbortSignal | undefined;
 }
 
 /**
@@ -12,13 +17,13 @@ export interface ValidationRun {
  *
  * @remarks
  * A result is superseded for a path when a validation that started later asked for that path, which is
- * "the latest requester wins", or when the form was reset after the run started. What a validation asked
- * for is kept as row anchors, and resolved against the rows as they are when the question is asked, so
- * the answer follows rows that moved. Values, dependencies and rows are the container's to check.
+ * "the latest requester wins", unless that one was given up, or when the form was reset after the run started. A run
+ * that was given up has no result of its own, so a path is superseded for it while any other run still has it to check.
+ * What a validation asked for is kept as row anchors, and resolved against the rows as they are when the question is
+ * asked, so the answer follows rows that moved. Values, dependencies and rows are the container's to check.
  */
 export interface RunTracker {
-	/** `scope` is what the run asked for, as anchors; `undefined` is the whole form. */
-	start(scope: readonly RowAnchor[] | undefined, exact: boolean): ValidationRun;
+	start(scope: ValidationRun['scope'], exact: boolean, signal?: AbortSignal): ValidationRun;
 	reset(): void;
 	/** How many resets there have been: a number a submission keeps to tell whether the form was reset after it began. */
 	epoch(): number;
@@ -29,23 +34,25 @@ export interface RunTracker {
 	superseded(run: ValidationRun, path: string, resolve: (anchor: RowAnchor) => string | undefined): boolean;
 }
 
-interface Request {
-	readonly seq: number;
-	readonly scope: readonly RowAnchor[] | undefined;
-	readonly exact: boolean;
-}
-
 export function createRunTracker(): RunTracker {
 	let seq = 0;
 	let epoch = 0;
 	const pending = new Set<ValidationRun>();
-	let requests: Request[] = [];
+	let requests: ValidationRun[] = [];
+
+	const asks = (run: ValidationRun, path: string, resolve: (anchor: RowAnchor) => string | undefined): boolean =>
+		!run.scope ||
+		run.scope.some((anchor) => {
+			const asked = resolve(anchor);
+			return asked !== undefined && (run.exact ? asked === path : isWithin(path, asked));
+		});
+	const givenUp = (run: ValidationRun): boolean => pending.has(run) && run.signal?.aborted === true;
 
 	return {
-		start(scope, exact) {
-			const run = { seq: ++seq, epoch };
+		start(scope, exact, signal) {
+			const run = { seq: ++seq, epoch, scope, exact, signal };
 			pending.add(run);
-			requests.push({ seq: run.seq, scope, exact });
+			requests.push(run);
 			return run;
 		},
 		reset() {
@@ -54,19 +61,19 @@ export function createRunTracker(): RunTracker {
 		epoch: () => epoch,
 		outdated: (run) => run.epoch !== epoch,
 		finish(run) {
+			if (givenUp(run)) requests = requests.filter((other) => other !== run);
 			pending.delete(run);
 			if (pending.size === 0) requests = [];
 		},
 		superseded(run, path, resolve) {
 			if (run.epoch !== epoch) return true;
-			return requests.some((request) => {
-				if (request.seq <= run.seq) return false;
-				if (!request.scope) return true;
-				return request.scope.some((anchor) => {
-					const asked = resolve(anchor);
-					return asked !== undefined && (request.exact ? asked === path : isWithin(path, asked));
-				});
-			});
+			const lost = givenUp(run);
+			return requests.some(
+				(other) =>
+					!givenUp(other) &&
+					(other.seq > run.seq || (lost && pending.has(other))) &&
+					asks(other, path, resolve),
+			);
 		},
 	};
 }

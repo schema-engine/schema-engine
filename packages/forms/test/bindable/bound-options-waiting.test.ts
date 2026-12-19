@@ -130,6 +130,28 @@ describe('a check that waits for a list', () => {
 		expect(seen.outcome).toBe('passed');
 	});
 
+	test('waits for the list asked anew when the field is hidden and shown before the check resumes', async () => {
+		const { runtime, container, calls } = start({
+			defaults: { animal: 'dog', breed: 'siamese' },
+			elements: [
+				breed({ constraints: [{ $type: 'hide', field: 'note', operator: 'equals', value: 'x' }] }),
+				{ $type: 'input', name: 'note', label: 'Note' },
+			],
+		});
+		runtime.getDerived('breeds');
+		const checked = container.checkValidity(['breed']);
+		await flush();
+
+		container.setValue('note', 'x');
+		container.setValue('note', '');
+		runtime.getDerived('breeds');
+		calls[0]!.reject(new DOMException('aborted', 'AbortError'));
+		await flush();
+		calls[1]!.resolve();
+
+		await expect(checked).resolves.toBe(false);
+	});
+
 	test('is overtaken when the runtime unmounts, and records nothing against the value', async () => {
 		const { runtime, container, stop, errorAt } = start({ defaults: { animal: 'dog', breed: 'lab' } });
 		runtime.getDerived('breeds');

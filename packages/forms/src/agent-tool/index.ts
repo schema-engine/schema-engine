@@ -3,6 +3,7 @@ import { getElementChildren } from '../lib/element-children.js';
 import { createArrayRowDefault, usesScalarArrayItem } from '../lib/field-scope.js';
 import { loggableError, logger } from '../lib/logger.js';
 import { isPlainObject } from '../lib/is-plain-object.js';
+import { isWithin } from '../state-container/value-tree.js';
 import { sameContent } from '../lib/same-content.js';
 import { buildSubmissionShape, type ArrayShape, type SubmissionShape } from '../lib/submission-shape.js';
 import type { JSONSchemaObject } from '../lib/standard-json-schema.js';
@@ -209,13 +210,17 @@ async function submitThrough(
 	}
 }
 
+/** The row ids of the list at `path` and of every list in its rows: none for a field that holds no list. */
+const rowsAt = (container: FormRuntime['container'], path: string): Record<string, unknown> =>
+	Object.fromEntries(Object.entries(container.getSnapshot().rowIds).filter(([list]) => isWithin(list, path)));
+
 /**
  * Writes `entries` as one change and returns the function that takes it back.
  *
  * @remarks
  * Taking it back writes, as one change, what a path held before and whose its field was (the snapshot's `owned`). It does
- * so only for a path that still holds what was written here: one changed since is left as it is. Once the form was reset
- * it does nothing. The paths are those of {@link collectWrites}, fields and whole lists, none through a row, so no value
+ * so only for a path that still holds what was written here, a list in the rows it was given: one changed since is left
+ * as it is, rows made anew that read the same included. Once the form was reset it does nothing. The paths are those of {@link collectWrites}, fields and whole lists, none through a row, so no value
  * can land in another row; a list it gives back has new rows.
  */
 function writeUndoably(
@@ -229,9 +234,12 @@ function writeUndoably(
 		owned: owned?.includes(path) === true,
 	}));
 	container.write(entries);
+	const rows = entries.map(({ path }) => rowsAt(container, path));
 	return () => {
 		if (container.getSnapshot().generation !== generation) return;
-		container.write(before.filter(({ path }, at) => sameContent(container.getValue(path), entries[at]!.value)));
+		const stands = ({ path }: { readonly path: string }, at: number): boolean =>
+			sameContent(container.getValue(path), entries[at]!.value) && sameContent(rowsAt(container, path), rows[at]);
+		container.write(before.filter(stands));
 	};
 }
 
@@ -260,9 +268,10 @@ function writeUndoably(
  * A call whose signal is aborted before it writes changes nothing. One aborted while the form is checked gives up the
  * submission it started, without waiting for a derived default or bound options, takes its write back where it still
  * stands, so what was changed since is left alone and nothing is taken back once the form was reset, and goes back to
- * the step the user was on, never forward, since that would check the steps again; so it submits nothing. A submission
- * or a step change the user started is left alone. Once the actions and `onSubmit` of a submission have started it runs
- * to its end, and nothing is taken back. Errors recorded before the call was aborted stay.
+ * the step the user was on, never forward, since that would check the steps again; so it submits nothing. It does all of
+ * that as soon as it is aborted, however long a rule still takes. A submission or a step change the user started is left
+ * alone. Once the actions and `onSubmit` of a submission have started it runs to its end, and nothing is taken back.
+ * Errors recorded before the call was aborted stay.
  */
 export function registerFormAgentTool(runtime: FormRuntime, options: FormAgentToolOptions): () => void {
 	if (typeof document === 'undefined') return () => {};

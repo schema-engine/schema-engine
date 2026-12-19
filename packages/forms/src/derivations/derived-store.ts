@@ -376,7 +376,7 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 	};
 
 	/**
-	 * Settles once `pending` says no, and rejects with `ValidationSuperseded` when the wait is given up: by a reset, an
+	 * Settles when `pending` says no, which a later change may undo before the waiter resumes, so it asks again; rejects with `ValidationSuperseded` when the wait is given up: by a reset, an
 	 * unmount or `signal`, at once if it has aborted already.
 	 */
 	const until = (pending: () => boolean, signal?: AbortSignal): Promise<void> =>
@@ -791,10 +791,12 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		async settled(element, fieldPath, signal) {
 			if (!props(element)) return undefined;
 			sync();
-			if (awaited(element, fieldPath).some(awaitsMount)) throw new ValidationSuperseded();
 			const pending = (): boolean => awaited(element, fieldPath).some(isPending);
-			if (pending()) await until(pending, signal);
-			return boundValueSchema(element, props(element)!);
+			for (;;) {
+				if (awaited(element, fieldPath).some(awaitsMount)) throw new ValidationSuperseded();
+				if (!pending()) return boundValueSchema(element, props(element)!);
+				await until(pending, signal);
+			}
 		},
 	};
 
