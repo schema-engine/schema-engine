@@ -169,7 +169,7 @@ describe('a check that waits for derived defaults when the runtime unmounts', ()
 		});
 		internals.bind({
 			follow: () => {},
-			reset: () => {},
+			reset: () => undefined,
 			settle: () => {
 				const pending = waiting;
 				waiting = undefined;
