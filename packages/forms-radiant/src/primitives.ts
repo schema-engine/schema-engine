@@ -16,7 +16,6 @@ export type {
 	FormShellComponent,
 	FormShellProps,
 	RadiantRecipeAdapterPayload,
-	RadiantRecipePayload,
 	RadiantRecipeSlotFactory,
 } from './recipes/types.js';
 export type { FormMeta } from './lib/instance-view.js';

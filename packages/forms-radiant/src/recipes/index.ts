@@ -8,3 +8,4 @@ export { CardWizardRecipe } from './card-wizard.js';
 export { HeroWizardRecipe } from './hero-wizard.js';
 export { SplitScreenWizardRecipe } from './split-screen-wizard.js';
 export { radiantRecipes } from './bind-recipes.js';
+export type { RadiantRecipePayload } from './types.js';

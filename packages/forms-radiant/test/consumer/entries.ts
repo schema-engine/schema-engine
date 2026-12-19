@@ -14,7 +14,7 @@ import {
 	radiantRecipes,
 	schemaFormRegistrations,
 } from '@schema-engine/forms-radiant';
-import type { FormAction, FormSubmitContext } from '@schema-engine/forms-radiant';
+import type { FormAction, FormSubmitContext, RadiantRecipePayload } from '@schema-engine/forms-radiant';
 import {
 	ChildGrid,
 	combineHandlers,
@@ -35,7 +35,6 @@ import type {
 	FormShellComponent,
 	FormShellProps,
 	RadiantRecipeAdapterPayload,
-	RadiantRecipePayload,
 	RadiantRecipeSlotFactory,
 } from '@schema-engine/forms-radiant/primitives';
 import { InputElementRegistration } from '@schema-engine/forms-radiant/registrations';
