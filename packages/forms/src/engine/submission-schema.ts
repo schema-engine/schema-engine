@@ -261,7 +261,7 @@ function parse(node: Node, value: unknown, path: readonly Key[], partial: boolea
 				return value;
 			}
 			const ceiling = choiceListCeiling(node.schema);
-			if (ceiling !== undefined && Array.isArray(value) && value.length > ceiling) {
+			if (!partial && ceiling !== undefined && Array.isArray(value) && value.length > ceiling) {
 				issues.push({ message: `Expected at most ${ceiling} choices`, path });
 				return value;
 			}
@@ -301,14 +301,16 @@ function parse(node: Node, value: unknown, path: readonly Key[], partial: boolea
 				}
 				if (value.length < minItems) issues.push({ message: `Expected at least ${minItems} items`, path });
 			}
-			const first = issues.length;
+			let reported = 0;
 			const rows: unknown[] = [];
 			for (const [index, row] of value.entries()) {
-				if (!partial && issues.length - first >= MAX_LIST_ISSUES) {
+				if (!partial && reported >= MAX_LIST_ISSUES) {
 					issues.push({ message: `${value.length - index} more items are not checked`, path });
 					return value;
 				}
+				const before = issues.length;
 				rows.push(parse(node.row, row, joined(path, index), partial, issues));
+				if (issues.length > before) reported += 1;
 			}
 			return rows;
 		}

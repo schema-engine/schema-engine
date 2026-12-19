@@ -999,6 +999,7 @@ export function createRuntimeContainer(
 					registry,
 					debounceScope: mode.record ? debounceScope : createDebounceScope(),
 					bound: judged,
+					signal: checkSignal,
 					signalFor: (path) => {
 						const own = owned.get(path);
 						return own ? () => AbortSignal.any([checkSignal(), own.signal]) : checkSignal;

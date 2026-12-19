@@ -3,7 +3,7 @@ import type { StandardSchemaV1 } from '@standard-schema/spec';
 import * as z from 'zod/mini';
 import { createFormEngine } from '@/engine/create-form-engine';
 import { MAX_LIST_ISSUES, issuePath } from '@/engine/submission-schema';
-import { validateFormValues } from '@/engine/value-validation';
+import { planFormValidation, runValidationPlan, validateFormValues } from '@/engine/value-validation';
 import { ArrayElementContract, CheckboxGroupElementContract, InputElementContract } from '@/default-elements';
 import { withJsonSchema } from '@/json-schema';
 import { createDebounceScope } from '@/lib/debounce';
@@ -27,6 +27,25 @@ const counted = defineInput({
 	render: () => null,
 });
 
+/** Aborted by `tallied` when it checks its first item, for a test of a run that is overtaken. */
+let overtaken: AbortController | undefined;
+
+/** An input whose value schema counts the items it was asked to check and accepts them all. */
+const tallied = defineInput({
+	$type: 'tallied',
+	schema: z.extend(BaseFieldSchema, { $type: z.literal('tallied') }),
+	metadata: { name: 'Tallied', category: 'input' },
+	value: () =>
+		z.string().check(
+			z.refine(() => {
+				checked += 1;
+				overtaken?.abort();
+				return true;
+			}),
+		),
+	render: () => null,
+});
+
 /** A list of numbers with no maximum, which Zod checks item by item. */
 const open = defineInput({
 	$type: 'open',
@@ -37,7 +56,7 @@ const open = defineInput({
 });
 
 const engine = createFormEngine({
-	elements: [ArrayElementContract, CheckboxGroupElementContract, InputElementContract, counted, open].map(
+	elements: [ArrayElementContract, CheckboxGroupElementContract, InputElementContract, counted, tallied, open].map(
 		(contract) => ({ ...contract, render: () => null }),
 	),
 });
@@ -84,6 +103,7 @@ const firstRows = (count: number, at = 'n') => Array.from({ length: count }, (_,
 
 beforeEach(() => {
 	checked = 0;
+	overtaken = undefined;
 });
 
 describe('the submission schema of a list', () => {
@@ -114,6 +134,21 @@ describe('the submission schema of a list', () => {
 		expect(submit(list(), { n: rows(MAX_LIST_ISSUES + 1) })?.at(-1)?.message).toBe('1 more items are not checked');
 	});
 
+	test('a row with two failing fields counts once toward the limit', () => {
+		const pairs = {
+			$type: 'arrayElements',
+			name: 'n',
+			elements: [
+				{ $type: 'counted', name: 'a' },
+				{ $type: 'counted', name: 'b' },
+			],
+		};
+		const issues = submit(pairs, { n: Array.from({ length: 60 }, () => ({ a: 'x', b: 'x' })) }) ?? [];
+
+		expect(issues).toHaveLength(2 * MAX_LIST_ISSUES + 1);
+		expect(issues.at(-1)).toEqual({ message: '10 more items are not checked', path: ['n'] });
+	});
+
 	test('a list with a few failing rows reports every one of them', () => {
 		const issues = submit(list(), { n: rows(3) }) ?? [];
 
@@ -133,6 +168,15 @@ describe('the submission schema of a list', () => {
 
 		expect(issues.map(issuePath)).toEqual(firstRows(200));
 		expect(issues.map(issuePath)).not.toContain('n');
+	});
+
+	test('partial keeps zod text for a list of choices, as it did', () => {
+		const choices = { $type: 'checkbox-group', name: 'n', options: [{ value: 'a', label: 'A' }] };
+
+		expect(submit(choices, { n: ['x', 'y'] }, true)?.map(issuePath)).toEqual(['n', 'n']);
+		expect(
+			submit(choices, { n: ['x', 'y'] }, true)?.every((issue) => issue.message !== 'Expected at most 1 choices'),
+		).toBe(true);
 	});
 
 	test('a list of choices longer than its options is one issue, and its items are not checked', () => {
@@ -243,7 +287,7 @@ describe('the form state container with a list past what a validation reports', 
 		return store;
 	};
 
-	test('a row the submission left out keeps the error it had, and is not marked validated again', async () => {
+	test('a row left out keeps the error it had', async () => {
 		const store = start(60);
 		expect(await store.validate(['n.55'])).toEqual({ outcome: 'invalid' });
 		const before = store.getSnapshot().errors['n.55'];
@@ -263,6 +307,26 @@ describe('the form state container with a list past what a validation reports', 
 		expect(Object.keys(store.getSnapshot().errors)).toHaveLength(MAX_LIST_ISSUES + 1);
 	});
 
+	test('a row that now only advises clears the error it had, though its list has 50 rows that advise', async () => {
+		const required = {
+			$type: 'input',
+			name: 'item',
+			rules: [{ $type: 'required' }, { $type: 'minLength', value: 5, severity: 'warning' }],
+		};
+		const store = createFormStateContainer({
+			config: configOf(list({}, required)),
+			registry: engine.validations,
+			defaults: { n: rows(60).map((value, index) => (index === 55 ? '' : value)) },
+		});
+		await store.validate(['n.55']);
+		expect(store.getSnapshot().errors['n.55']).toBeDefined();
+
+		store.setValue('n.55', 'x');
+
+		expect(await store.submit()).toMatchObject({ outcome: 'passed' });
+		expect(store.getSnapshot().errors['n.55']).toBeUndefined();
+	});
+
 	test('rows that only advise do not block the submission', async () => {
 		const advised = createFormStateContainer({
 			config: configOf(list({}, warns)),
@@ -271,5 +335,24 @@ describe('the form state container with a list past what a validation reports', 
 		});
 
 		expect(await advised.submit()).toMatchObject({ outcome: 'passed' });
+	});
+});
+
+describe('runValidationPlan once its signal aborts', () => {
+	test('starts no later batch of rows', async () => {
+		const controller = new AbortController();
+		overtaken = controller;
+		const values = { n: rows(1000) };
+		const { steps } = configOf(list({}, { $type: 'tallied', name: 'item' }));
+		const plan = planFormValidation({ steps, values });
+		const first = checked;
+
+		await runValidationPlan(plan, {
+			registry: engine.validations,
+			debounceScope: createDebounceScope(),
+			signal: controller.signal,
+		});
+
+		expect(checked - first).toBeLessThanOrEqual(200);
 	});
 });

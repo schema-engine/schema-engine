@@ -166,8 +166,9 @@ export interface FormValidationOutcome {
 	/** The paths a rule of which was replaced by a later check before it ran: not decided either way. */
 	readonly superseded: readonly string[];
 	/**
-	 * The paths of rows that were not checked, because their list is past its `maxItems` or already reported
-	 * {@link MAX_LIST_ISSUES} rows with an error: a caller leaves what it knew of them as it was.
+	 * The paths that took no part in the verdict: those of a list past its `maxItems`, and of rows after the
+	 * {@link MAX_LIST_ISSUES} rows with an error a list reports, which were not read or whose error was left out. A caller
+	 * leaves what it knew of them as it was. A path that was checked and found no error is never here.
 	 */
 	readonly skipped: readonly string[];
 }
@@ -645,7 +646,10 @@ export async function runValidationPlan(
 		debounceScope,
 		bound,
 		signalFor,
+		signal,
 	}: Pick<ValidateFormValuesInput, 'registry' | 'debounceScope'> & {
+		/** Ends the whole run: once it aborts, no further batch of a list's rows is started. */
+		signal?: CheckSignal;
 		/** The derivations the form's elements bind props to, which the fields of an element that binds some are checked against. */
 		bound?: Pick<BoundValueSchemas, 'settled'>;
 		/** The signal that ends the check of the field at a path, when it has one: see {@link ValidateFieldValueInput.signal}. */
@@ -676,6 +680,7 @@ export async function runValidationPlan(
 	const rowsFirst = planned.findIndex(({ rows }) => rows.length > 0);
 	let end = (rowsFirst < 0 ? planned.length : rowsFirst) + ROW_BATCH;
 	for (let at = 0; at < planned.length; at = end, end = at + ROW_BATCH) {
+		if (at > 0 && (typeof signal === 'function' ? signal() : signal)?.aborted) break;
 		const runnable = planned.slice(at, end).filter(({ field, rows }) => {
 			if (rows.some(({ list }) => oversized.has(list))) {
 				skipped.push(field.fieldPath);
@@ -712,7 +717,7 @@ export async function runValidationPlan(
 			const refused = rows.filter(({ list, index }) => !tallyOf(list).admits(index, blocking));
 			for (const { list, index } of refused) tallyOf(list)[blocking ? 'left' : 'leftWarned'].add(index);
 			if (refused.length > 0) {
-				skipped.push(fieldPath);
+				if (blocking) skipped.push(fieldPath);
 				continue;
 			}
 			for (const { list, index } of rows) tallyOf(list)[blocking ? 'errors' : 'warned'].add(index);
