@@ -111,7 +111,7 @@ export function YearsSummary() {
 }
 ```
 
-It is a hook over `useSyncExternalStore` with `runtime.subscribe` and `runtime.getDerived(id)`, which answers the same object until the result changes, so the snapshot is stable. A selector you write by hand must keep that property: one that builds a new object on each call loops.
+It is a hook over `useSyncExternalStore` with `runtime.subscribe` and `runtime.getDerived(id)`, which answers the same object until the result changes, so the snapshot is stable. Use `useDerived` rather than a hand-written `useSyncExternalStore`: a hand-written read is correct only on a mounted runtime (`runtime.subscribe` hears value changes only then) and with a snapshot that is the same object until the result changes, so a selector that builds a new object on each call loops.
 
 ## Engine hooks
 

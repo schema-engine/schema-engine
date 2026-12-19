@@ -7,7 +7,7 @@ import { BaseFieldSchema } from '@/schemas/base-field';
 import { defineInput } from '@/types';
 import { toHydration } from '@/state-container/hydration';
 import { age, documentElements, yearsLeft } from './document-engine';
-import { prefilled, startBound } from './bound-default-fixtures';
+import { prefilled, startAsyncBound, startBound } from './bound-default-fixtures';
 import { flush, spyOnWarnings } from './async-fixtures';
 
 const { warn } = spyOnWarnings();
@@ -363,5 +363,65 @@ describe('a stored record that lists the fields the user had taken over', () => 
 		const reopened = startBound({ defaults: record, owned: stored.owned });
 		reopened.set('age', 55);
 		expect(reopened.value('years')).toBe(20);
+	});
+
+	test('is overruled by the list of a snapshot, which is the one the form had', () => {
+		const server = startBound({ defaults: { age: 40 }, mounted: false });
+		const snapshot = { ...toHydration(server.runtime.container.getSnapshot()), owned: [] };
+		const client = createFormRuntime({
+			engine: server.engine,
+			config: server.config,
+			defaults: { age: 40 },
+			snapshot,
+			owned: ['years'],
+			host: { focus: vi.fn() },
+		});
+		client.mount();
+		client.container.setValue('age', 50);
+		expect(client.container.getValue('years')).toBe(15);
+	});
+
+	test('is ignored by a runtime that replaces another, which keeps what its user wrote', () => {
+		const form = startBound({ defaults: { age: 40 } });
+		const replacing = createFormRuntime({
+			engine: form.engine,
+			config: form.config,
+			defaults: { age: 40 },
+			owned: ['years'],
+			previous: form.runtime,
+			host: { focus: vi.fn() },
+		});
+		replacing.mount();
+		replacing.container.setValue('age', 50);
+		expect(replacing.container.getValue('years')).toBe(15);
+	});
+
+	test('keeps the field while the answer of an asynchronous derivation settles late', async () => {
+		const form = startAsyncBound({ elements: [age, prefilled()], defaults: { age: 40 } });
+		await flush();
+		form.runtime.container.reset({ age: 40, years: 20 }, { owned: ['years'] });
+		await flush();
+		form.calls.splice(0).forEach((call) => call.resolve(25));
+		await flush();
+		expect(form.value('years')).toBe(20);
+		form.set('age', 50);
+		await flush();
+		form.calls.splice(0).forEach((call) => call.resolve(15));
+		await flush();
+		expect(form.value('years')).toBe(20);
+		expect(form.runtime.container.getSnapshot().owned).toEqual(['years']);
+	});
+
+	test('refuses a malformed list even where it would be ignored', () => {
+		const form = startBound({ defaults: { age: 40 } });
+		expect(() =>
+			createFormRuntime({
+				engine: form.engine,
+				config: form.config,
+				owned: 'years' as never,
+				previous: form.runtime,
+				host: { focus: vi.fn() },
+			}),
+		).toThrow('owned');
 	});
 });

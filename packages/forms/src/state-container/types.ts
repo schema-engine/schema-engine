@@ -621,14 +621,6 @@ export interface FormStateContainerOptions {
 	 */
 	readonly snapshot?: FormStateHydration;
 	/**
-	 * The fields with a bound default that start as the user's, as the `owned` of a snapshot lists them: for a stored
-	 * record whose hand edits must not follow their derivations again.
-	 *
-	 * @remarks A snapshot with its own `owned` wins. A path that is not a bound default is ignored, and a list that is not
-	 * an array of strings throws.
-	 */
-	readonly owned?: readonly string[];
-	/**
 	 * The errors a server answered a submission of the values the container starts from with, in the shape
 	 * `setServerErrors` takes (`fromProblemDetails` produces it): for a form rendered again after
 	 * the server refused its post.

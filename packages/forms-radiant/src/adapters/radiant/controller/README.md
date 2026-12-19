@@ -15,7 +15,7 @@ container's row ids.
 
 `FormController` has these members.
 
-- `container` is the engine container itself, `undefined` until the instance has one. Every command and read goes through it: `getSnapshot()`, `getValue(path)`, `setValue(path, value)`, `blur(path)`, `validate(paths?)`, `checkValidity()`, `submit()`, `reset(values?)`, `fieldArray(path)`, `subscribe()`. A new container replaces the old one when the instance's config or engine changes, so read it from the controller on each use rather than keeping it.
+- `container` is the engine container itself, `undefined` until the instance has one. Every command and read goes through it: `getSnapshot()`, `getValue(path)`, `setValue(path, value)`, `blur(path)`, `validate(paths?)`, `checkValidity()`, `submit()`, `reset(values?, { owned }?)`, `fieldArray(path)`, `subscribe()`. A new container replaces the old one when the instance's config or engine changes, so read it from the controller on each use rather than keeping it.
 - `select(selector)` returns a signal over a pure selector of the snapshot, built with `fromExternalStore`:
 
 ```ts

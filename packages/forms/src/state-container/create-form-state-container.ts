@@ -485,6 +485,17 @@ export interface RuntimeContainer extends FormStateContainer {
 	submit(options?: FormSubmitOptions, signal?: AbortSignal): Promise<FormSubmitResult>;
 }
 
+/** What a runtime builds its container from: the public options and the `owned` list of a stored record. */
+export interface RuntimeContainerOptions extends FormStateContainerOptions {
+	/**
+	 * The fields with a bound default that start as the user's, as the `owned` of a snapshot lists them.
+	 *
+	 * @remarks Not an option of {@link createFormStateContainer}, which has no bound defaults to filter it by: the runtime
+	 * checks it and passes it only when its form has them. A snapshot with its own `owned` wins.
+	 */
+	readonly owned?: readonly string[];
+}
+
 /**
  * {@link createFormStateContainer}, with what the runtime that makes the container reads and writes of it.
  *
@@ -493,7 +504,7 @@ export interface RuntimeContainer extends FormStateContainer {
  * submission schema does.
  */
 export function createRuntimeContainer(
-	options: FormStateContainerOptions,
+	options: RuntimeContainerOptions,
 	bound?: BoundValueSchemas,
 ): {
 	readonly container: RuntimeContainer;
@@ -573,7 +584,7 @@ export function createRuntimeContainer(
 		excluded: initialParticipation.excluded,
 		exclusionVersion: 0,
 		generation: 0,
-		owned: hydrated?.owned ?? readOwned(options.owned),
+		owned: hydrated?.owned ?? options.owned,
 	};
 
 	const declaredFor = new WeakMap<NullMap, ReadonlySet<string>>();

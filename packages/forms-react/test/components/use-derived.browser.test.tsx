@@ -1,10 +1,13 @@
 import { useEffect } from 'react';
-import { render, screen } from '@testing-library/react';
+import { hydrateRoot } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
+import { render, screen, within } from '@testing-library/react';
 import { userEvent } from 'vitest/browser';
 import { expect, test } from 'vitest';
 import * as z from 'zod/mini';
 import { createFormEngine, defineDerivation } from '@schema-engine/forms';
 import { useDerived, useFormContext } from '@/hooks/form-state';
+import { FormEngineProvider } from '@/components/form-engine-provider';
 import { FormRenderer } from '@/components/internals/form-renderer';
 import { InputElementRegistration } from '@/components/schema-engine/forms/inputs/form-input.registration';
 import { NumberElementRegistration } from '@/components/schema-engine/forms/inputs/form-number.registration';
@@ -64,6 +67,15 @@ function Writer() {
 	return (
 		<button type="button" onClick={() => setValue('other', 'x')}>
 			Other
+		</button>
+	);
+}
+
+function SetAge() {
+	const { setValue } = useFormContext();
+	return (
+		<button type="button" onClick={() => setValue('age', 50)}>
+			Fifty
 		</button>
 	);
 }
@@ -134,4 +146,33 @@ test('does not render again for a change the derivation does not read', async ()
 	await userEvent.type(screen.getByLabelText('Name'), 'a');
 	await expect.element(screen.getByLabelText('Name')).toHaveValue('a');
 	expect(renders.count).toBe(before);
+});
+
+test('a server render and the client that hydrates it show the same result', async () => {
+	formNumber += 1;
+	const config = engine.validateForm({
+		id: `use-derived-ssr-${formNumber}`,
+		derivations: [{ $type: 'years-left', id: 'years', inputs: { age: 'age' } }],
+		steps: [{ id: 'main', title: 'Main', elements: [{ $type: 'number', id: 'age', name: 'age', label: 'Age' }] }],
+	});
+	const form = (
+		<FormEngineProvider engine={engine}>
+			<FormRenderer config={config} engine={engine} defaultValues={{ age: 40 }}>
+				<Summary id="years" />
+				<SetAge />
+			</FormRenderer>
+		</FormEngineProvider>
+	);
+	const host = document.createElement('div');
+	host.innerHTML = renderToString(form);
+	document.body.append(host);
+	expect(host.querySelector('[data-testid="years"]')?.textContent).toBe('ready 25');
+	const recoverable: unknown[] = [];
+	const root = hydrateRoot(host, form, { onRecoverableError: (error) => recoverable.push(error) });
+	await expect.poll(() => host.querySelector('input[name="age"]')).not.toBeNull();
+	await userEvent.click(within(host).getByRole('button', { name: 'Fifty' }));
+	await expect.poll(() => host.querySelector('[data-testid="years"]')?.textContent).toBe('ready 15');
+	expect(recoverable).toEqual([]);
+	root.unmount();
+	host.remove();
 });

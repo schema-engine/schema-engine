@@ -20,7 +20,7 @@ import { issuePath } from '../engine/submission-schema.js';
 import { matchesFields } from '../lib/field-pattern.js';
 import { carryValues, checkStartValues, collectStartValues } from './start-values.js';
 import { getValueAtPath } from '../lib/path-values.js';
-import { carryHydration } from '../state-container/hydration.js';
+import { carryHydration, readOwned } from '../state-container/hydration.js';
 import {
 	getDerivationConfigs,
 	getNormalizedFormValues,
@@ -234,6 +234,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	const derivedSchema = engine.submissionSchema(config);
 	const appSchema = getNormalizedFormValues(config);
 	const defaults = collectStartValues(engine, config, options.defaults);
+	const owned = readOwned(options.owned);
 	const replaced = options.previous && {
 		config: options.previous.config,
 		snapshot: options.previous.container.getSnapshot(),
@@ -282,7 +283,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 						derivedResults && replaced.snapshot.owned,
 					)
 				: options.snapshot,
-			owned: replaced ? undefined : derivedResults && options.owned,
+			owned: replaced ? undefined : derivedResults && owned,
 			serverErrors: replaced ? undefined : options.serverErrors,
 		},
 		derivedResults?.valueSchema,
