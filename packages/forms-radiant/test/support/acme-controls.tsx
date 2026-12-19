@@ -36,13 +36,16 @@ import {
 	SliderElementContract,
 } from '@schema-engine/forms/default-elements';
 import type { DerivationRegistrationConstraint } from '@schema-engine/forms';
+import type { JsxRenderable } from '@ecopages/jsx';
 
 /** The props each tag's render received last, by the field's name. */
 export const rendered: Partial<Record<string, ControlFieldProps[keyof ControlFieldProps]>> = {};
 
-export const acmeSelect = defineControlField('acme-select', {
-	control: 'select',
-	render: (props) => {
+/** The markup each tag puts around its Radiant UI control. */
+export const acmeRenders: {
+	readonly [K in keyof ControlFieldProps]: (props: ControlFieldProps[K]) => JsxRenderable;
+} = {
+	select: (props) => {
 		rendered[props.name] = props;
 		const { value, options, selectionMode, placeholder, disabled } = props;
 		return (
@@ -74,11 +77,7 @@ export const acmeSelect = defineControlField('acme-select', {
 			</div>
 		);
 	},
-});
-
-export const acmeCombobox = defineControlField('acme-combobox', {
-	control: 'combobox',
-	render: (props) => {
+	combobox: (props) => {
 		rendered[props.name] = props;
 		const { value, options, selectionMode, placeholder, disabled, selectedLabel } = props;
 		return (
@@ -99,11 +98,7 @@ export const acmeCombobox = defineControlField('acme-combobox', {
 			</div>
 		);
 	},
-});
-
-export const acmeRadio = defineControlField('acme-radio', {
-	control: 'radio',
-	render: (props) => {
+	radio: (props) => {
 		rendered[props.name] = props;
 		return (
 			<div class="acme-radio">
@@ -111,11 +106,7 @@ export const acmeRadio = defineControlField('acme-radio', {
 			</div>
 		);
 	},
-});
-
-export const acmeChecks = defineControlField('acme-checks', {
-	control: 'checkbox-group',
-	render: (props) => {
+	'checkbox-group': (props) => {
 		rendered[props.name] = props;
 		return (
 			<div class="acme-checks">
@@ -129,11 +120,7 @@ export const acmeChecks = defineControlField('acme-checks', {
 			</div>
 		);
 	},
-});
-
-export const acmeSlider = defineControlField('acme-slider', {
-	control: 'slider',
-	render: (props) => {
+	slider: (props) => {
 		rendered[props.name] = props;
 		return (
 			<div class="acme-slider">
@@ -150,7 +137,23 @@ export const acmeSlider = defineControlField('acme-slider', {
 			</div>
 		);
 	},
+};
+
+export const acmeSelect = defineControlField('acme-select', { control: 'select', render: acmeRenders['select'] });
+
+export const acmeCombobox = defineControlField('acme-combobox', {
+	control: 'combobox',
+	render: acmeRenders['combobox'],
 });
+
+export const acmeRadio = defineControlField('acme-radio', { control: 'radio', render: acmeRenders['radio'] });
+
+export const acmeChecks = defineControlField('acme-checks', {
+	control: 'checkbox-group',
+	render: acmeRenders['checkbox-group'],
+});
+
+export const acmeSlider = defineControlField('acme-slider', { control: 'slider', render: acmeRenders['slider'] });
 
 export const acmeRegistrations = [
 	{ ...SelectElementContract, render: acmeSelect },

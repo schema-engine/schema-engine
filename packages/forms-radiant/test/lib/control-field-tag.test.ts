@@ -29,6 +29,20 @@ describe('the tag a control field takes, on a server, whose registry accepts any
 		expect(define(tag)).not.toThrow();
 	});
 
+	test('may be taken again for the same control, also by a copy of the package loaded afresh', async () => {
+		define('acme-reloaded')();
+
+		expect(define('acme-reloaded')).not.toThrow();
+
+		vi.resetModules();
+		const again = await import('@schema-engine/forms-radiant/primitives');
+		expect(again.defineControlField).not.toBe(defineControlField);
+		expect(() => again.defineControlField('acme-reloaded', { control: 'radio', render: () => null })).not.toThrow();
+		expect(() => again.defineControlField('acme-reloaded', { control: 'slider', render: () => null })).toThrow(
+			/'acme-reloaded'.*'radio'.*'slider'/,
+		);
+	});
+
 	test('names the tag and the boot import where there is no custom element registry', () => {
 		vi.stubGlobal('customElements', undefined);
 

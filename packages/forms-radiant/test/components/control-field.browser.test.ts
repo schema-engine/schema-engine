@@ -426,7 +426,7 @@ describe('the tag of a control field', () => {
 		expect(findFieldControl(field('acme-plain'))).toBeNull();
 	});
 
-	test.each(['acme-select', 'se-field'] as const)('cannot be taken twice: %s', (tag) => {
+	test.each(['acme-select', 'se-field'] as const)('cannot become a field of another control: %s', (tag) => {
 		expect(() => defineControlField(tag, { control: 'radio', render: () => null })).toThrow(tag);
 	});
 

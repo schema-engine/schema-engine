@@ -1,4 +1,4 @@
-import { customElement } from '@ecopages/radiant';
+import { customElement, type RadiantElement } from '@ecopages/radiant';
 import type { JsxRenderable } from '@ecopages/jsx';
 import type {
 	CheckboxGroupFieldConfig,
@@ -32,10 +32,19 @@ interface FieldConfigByKind {
 
 type ControlKind = keyof FieldConfigByKind;
 
+/** What a tag was defined with. Its host reads `render` on each render, so a later definition replaces the markup. */
+interface ControlFieldDefinition<K extends ControlKind> {
+	readonly control: K;
+	render: (props: ControlFieldProps[K]) => JsxRenderable;
+}
+
+/** Where the class of a tag keeps its definition, so that a second copy of this module finds it too. */
+const DEFINITION = /* @__PURE__ */ Symbol.for('@schema-engine/forms-radiant.controlField');
+
 /** What one control's field is made of: the host a tag of its own is defined with, and the field around it. */
 interface ControlKindDefinition<K extends ControlKind> {
-	/** Defines `tag` as a host that renders `render` with what the control holds, and returns its class. */
-	readonly define: (tag: string, render: (props: ControlFieldProps[K]) => JsxRenderable) => CustomElementConstructor;
+	/** Defines `tag` as a host that renders `definition` with what the control holds, and returns its class. */
+	readonly define: (tag: string, definition: ControlFieldDefinition<K>) => CustomElementConstructor;
 	readonly field: (tag: string, config: FieldConfigByKind[K]) => JsxRenderable;
 }
 
@@ -68,13 +77,13 @@ const HTML_RESERVED_NAMES = new Set([
 const LIBRARY_PREFIX = /^(?:se|rui)-/;
 
 /**
- * Throws, naming `tag`, unless a control field can take it.
+ * Throws, naming `tag`, unless a control field may have it.
  *
  * @remarks
  * Runs before anything is registered: Radiant UI keeps a tag it was given for good, and the registry a server installs
  * takes any name.
  */
-function assertFreeTag(tag: string): void {
+function assertFieldTag(tag: string): void {
 	if (typeof customElements === 'undefined') {
 		throw new Error(
 			`defineControlField: there is no custom element registry to define '${tag}' in. On a server, import '@ecopages/radiant/server/install-ssr-runtime' before the module that defines it.`,
@@ -90,19 +99,45 @@ function assertFreeTag(tag: string): void {
 			`defineControlField: the tag '${tag}' starts with a reserved prefix. 'se-' is Schema Engine's and 'rui-' is Radiant UI's; give the field a prefix of your own.`,
 		);
 	}
-	if (customElements.get(tag)) {
+}
+
+/**
+ * Gives the tag of `defined` the markup of `spec`, and renders the elements of it on the page again.
+ *
+ * @remarks
+ * A saved file runs its `defineControlField` again in development, and the registry keeps the first class of a tag.
+ * Throws for a tag something else defined, and for another `control`, whose class could not hold its value.
+ */
+function replaceRender<K extends ControlKind>(
+	tag: string,
+	defined: CustomElementConstructor,
+	spec: ControlFieldDefinition<K>,
+): void {
+	const definition: ControlFieldDefinition<K> | undefined = Object.hasOwn(defined, DEFINITION)
+		? Reflect.get(defined, DEFINITION)
+		: undefined;
+	if (!definition) {
 		throw new Error(`defineControlField: the tag '${tag}' is already defined. Give the field a tag of its own.`);
+	}
+	if (definition.control !== spec.control) {
+		throw new Error(
+			`defineControlField: the tag '${tag}' is a '${definition.control}' field and cannot become a '${spec.control}' one. Give the field a tag of its own.`,
+		);
+	}
+	definition.render = spec.render;
+	for (const element of document.querySelectorAll(tag)) {
+		if (element instanceof defined) (element as RadiantElement).requestUpdate();
 	}
 }
 
 const CONTROL_KINDS: { readonly [K in ControlKind]: ControlKindDefinition<K> } = {
 	select: {
 		field: selectField,
-		define: (tag, render) => {
+		define: (tag, definition) => {
 			@customElement(tag, controlHostOptions(SELECT_ARIA_TARGET))
 			class SelectControlField extends SelectHost {
 				protected override renderControl(): JsxRenderable {
-					return render({
+					return definition.render({
 						name: this.name,
 						disabled: this.disabled,
 						value: this.toControl(this.value),
@@ -117,11 +152,11 @@ const CONTROL_KINDS: { readonly [K in ControlKind]: ControlKindDefinition<K> } =
 	},
 	combobox: {
 		field: comboboxField,
-		define: (tag, render) => {
+		define: (tag, definition) => {
 			@customElement(tag, controlHostOptions(COMBOBOX_ARIA_TARGET))
 			class ComboboxControlField extends ComboboxHost {
 				protected override renderControl(): JsxRenderable {
-					return render({
+					return definition.render({
 						name: this.name,
 						disabled: this.disabled,
 						value: this.toControl(this.value),
@@ -137,11 +172,11 @@ const CONTROL_KINDS: { readonly [K in ControlKind]: ControlKindDefinition<K> } =
 	},
 	radio: {
 		field: radioField,
-		define: (tag, render) => {
+		define: (tag, definition) => {
 			@customElement(tag, controlHostOptions(RADIO_GROUP_ARIA_TARGET))
 			class RadioControlField extends RadioGroupHost {
 				protected override renderControl(): JsxRenderable {
-					return render({
+					return definition.render({
 						name: this.name,
 						disabled: this.disabled,
 						value: this.toControl(this.value),
@@ -157,11 +192,11 @@ const CONTROL_KINDS: { readonly [K in ControlKind]: ControlKindDefinition<K> } =
 	},
 	'checkbox-group': {
 		field: checkboxGroupField,
-		define: (tag, render) => {
+		define: (tag, definition) => {
 			@customElement(tag, controlHostOptions(CHECKBOX_GROUP_ARIA_TARGET))
 			class CheckboxGroupControlField extends CheckboxGroupHost {
 				protected override renderControl(): JsxRenderable {
-					return render({
+					return definition.render({
 						name: this.name,
 						disabled: this.disabled,
 						value: this.toControl(this.value),
@@ -175,11 +210,11 @@ const CONTROL_KINDS: { readonly [K in ControlKind]: ControlKindDefinition<K> } =
 	},
 	slider: {
 		field: sliderField,
-		define: (tag, render) => {
+		define: (tag, definition) => {
 			@customElement(tag, controlHostOptions(SLIDER_ARIA_TARGET))
 			class SliderControlField extends SliderHost {
 				protected override renderControl(): JsxRenderable {
-					return render({
+					return definition.render({
 						name: this.name,
 						disabled: this.disabled,
 						value: this.toControl(this.value),
@@ -200,24 +235,35 @@ const CONTROL_KINDS: { readonly [K in ControlKind]: ControlKindDefinition<K> } =
  * Defines a custom element of your own that renders a Radiant UI control, and returns the `render` of an element that
  * uses it: `{ ...SelectElementContract, render: defineControlField('acme-select', { control: 'select', render }) }`.
  *
- * @param tag - The custom element's tag: a custom element name without `.`, not defined yet, and not under `se-` or
- * `rui-`. Anything else throws, naming the tag, and registers nothing.
+ * @param tag - The custom element's tag: a custom element name without `.`, not under `se-` or `rui-`, and either free
+ * or a control field of the same `control`. Anything else throws, naming the tag, and registers nothing.
  * @param spec - `control`, one kind and not a union of them, picks the value the tag holds, the Radiant UI control it
  * wraps and the part of it that takes the field's ARIA; `render` returns that control, with its own markup around it
  *
  * @remarks
  * The tag holds the value the element declares, so a number stays a number, and maps it to and from what the control
  * holds. `render` receives the second ({@link ControlFieldProps}) and runs again when it changes, on the server too.
- * The label, description and error are the field's, as around a built-in element. Call it once for a tag, at module
- * scope, in a module both the server and the client import.
+ * The label, description and error are the field's, as around a built-in element. Call it at module scope, in a module
+ * both the server and the client import.
+ *
+ * Calling it again with the same tag and `control` replaces `render`, so a saved file takes effect in development
+ * without a reload. The elements on the page render again and keep their value; what the control alone held, such as
+ * an open list, a typed query or focus, is lost where the new markup differs. An element inside a shadow root renders
+ * the new markup at its next update. Two widgets given one tag and one `control` are not told apart: the last wins.
  */
 export function defineControlField<K extends ControlKind>(
 	tag: `${string}-${string}`,
 	spec: { control: K; render: (props: ControlFieldProps[K]) => JsxRenderable } & OneControl<K>,
 ): (config: FieldConfigByKind[K]) => JsxRenderable {
-	assertFreeTag(tag);
-	registerHostControl(tag, { mode: 'wraps' });
+	assertFieldTag(tag);
 	const { define, field }: ControlKindDefinition<K> = CONTROL_KINDS[spec.control];
-	define(tag, spec.render);
+	const defined = customElements.get(tag);
+	if (defined) {
+		replaceRender(tag, defined, spec);
+	} else {
+		registerHostControl(tag, { mode: 'wraps' });
+		const definition: ControlFieldDefinition<K> = { control: spec.control, render: spec.render };
+		Reflect.set(define(tag, definition), DEFINITION, definition);
+	}
 	return (config) => field(tag, config);
 }
