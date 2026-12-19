@@ -25,6 +25,11 @@ import { renderStartValuesSsrHtml, renderTextareaBreaksHtml, typedStartValues } 
 import { renderControlValuesSsrHtml } from './render-control-values-ssr-html';
 import { germanMessages } from './messages-fixture';
 import { renderMessagesSsrHtml } from './render-messages-ssr-html';
+import { renderHiddenContainerSsrHtml } from './render-hidden-container-ssr-html';
+import { renderDisabledArraySsrHtml } from './render-disabled-array-ssr-html';
+import { renderArrayOfArraysSsrHtml } from './render-array-of-arrays-ssr-html';
+import { renderSkippedStepSsrHtml } from './render-skipped-step-ssr-html';
+import { renderRosterSsrHtml } from './render-roster-ssr-html';
 
 declare module 'vitest' {
 	interface ProvidedContext {
@@ -67,6 +72,11 @@ declare module 'vitest' {
 		ssrEditableChoicesHtml: string;
 		ssrReadOnlyChoicesHtml: string;
 		ssrEarlyChangesHtml: string;
+		ssrHiddenContainerHtml: string;
+		ssrDisabledArrayHtml: string;
+		ssrArrayOfArraysHtml: string;
+		ssrSkippedStepHtml: string;
+		ssrRosterHtml: string;
 	}
 }
 
@@ -140,4 +150,9 @@ export default function setup(project: TestProject): void {
 	project.provide('ssrEarlyChangesHtml', renderEarlyChangesSsrHtml());
 	project.provide('ssrEditableChoicesHtml', renderEarlyChoicesSsrHtml(false));
 	project.provide('ssrReadOnlyChoicesHtml', renderEarlyChoicesSsrHtml(true));
+	project.provide('ssrHiddenContainerHtml', renderHiddenContainerSsrHtml().replaceAll('</script>', '<\\/script>'));
+	project.provide('ssrDisabledArrayHtml', renderDisabledArraySsrHtml().replaceAll('</script>', '<\\/script>'));
+	project.provide('ssrArrayOfArraysHtml', renderArrayOfArraysSsrHtml().replaceAll('</script>', '<\\/script>'));
+	project.provide('ssrSkippedStepHtml', renderSkippedStepSsrHtml().replaceAll('</script>', '<\\/script>'));
+	project.provide('ssrRosterHtml', renderRosterSsrHtml().replaceAll('</script>', '<\\/script>'));
 }

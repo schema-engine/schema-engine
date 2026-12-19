@@ -4,6 +4,7 @@ import type { JSX_PROPS } from '@ecopages/jsx';
 import type { FormRuntime } from '@schema-engine/forms';
 import { selectFieldState } from '@schema-engine/forms/state-container';
 import { formInstanceContext, type FormInstanceContextValue } from '../../contexts/form-instance-context.js';
+import { followWhileConnected } from '../../lib/follow-while-connected.js';
 
 /**
  * Shows or hides one element as the form's constraints say.
@@ -30,7 +31,11 @@ export class ConstraintElement extends RadiantElement {
 	@prop({ type: String, attribute: 'data-se-constraint-field' }) fieldPath = '';
 
 	protected runtime?: FormRuntime;
-	private stopObserving?: () => void;
+	private readonly followRuntime = followWhileConnected<FormRuntime>(this, (runtime) => {
+		const stop = this.observe(runtime);
+		this.apply();
+		return stop;
+	});
 
 	@onContextUpdate({
 		context: formInstanceContext,
@@ -38,24 +43,13 @@ export class ConstraintElement extends RadiantElement {
 		requestUpdate: false,
 	})
 	onRuntime(runtime: FormRuntime | undefined): void {
-		if (runtime === this.runtime) return;
-		this.stopObserving?.();
-		this.stopObserving = undefined;
 		this.runtime = runtime;
-		if (runtime) this.stopObserving = this.observe(runtime);
-		this.apply();
+		this.followRuntime(runtime);
 	}
 
 	/** Calls `apply` whenever the runtime's container changes. */
 	protected observe(runtime: FormRuntime): () => void {
 		return runtime.container.subscribe(() => this.apply());
-	}
-
-	override disconnectedCallback(): void {
-		this.stopObserving?.();
-		this.stopObserving = undefined;
-		this.runtime = undefined;
-		super.disconnectedCallback();
 	}
 
 	@onUpdated(['fieldPath'])
