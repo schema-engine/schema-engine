@@ -43,11 +43,6 @@ Each forms example has React and Radiant tabs and these two install lines, one f
 - React: `pnpm add @schema-engine/forms @schema-engine/forms-react @schema-engine/layout @schema-engine/actions @schema-engine/registry react react-dom zod`, then `pnpm dlx shadcn@latest add schema-engine/schema-engine/schema-form` for the fields the files register
 - Radiant: `pnpm add @schema-engine/forms @schema-engine/forms-radiant @schema-engine/layout @schema-engine/actions @schema-engine/registry @ecopages/radiant-ui @ecopages/radiant @ecopages/jsx @ecopages/signals zod`
 
-A server-driven form also writes issue paths with `formatIssuePath`, so its lines add `@schema-engine/registry`:
-
-- React: `pnpm add @schema-engine/forms @schema-engine/forms-react @schema-engine/layout @schema-engine/registry @schema-engine/actions react react-dom zod`
-- Radiant: `pnpm add @schema-engine/forms @schema-engine/forms-radiant @schema-engine/layout @schema-engine/registry @schema-engine/actions @ecopages/radiant-ui @ecopages/radiant @ecopages/jsx @ecopages/signals zod`
-
 | Example                                                                    | Shows                                                                                                                                                        |
 | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | [Contact form](/docs/examples/contact-form)                                | Rules with messages, a field shown only for a support request, a JSON submit and a 422 on its field                                                          |
