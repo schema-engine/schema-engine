@@ -1,7 +1,6 @@
 import { fieldElementPathsFor } from '../engine/value-validation.js';
 import { boundDefaultOf } from '../lib/bound-default.js';
 import { getElementChildren } from '../lib/element-children.js';
-import { getElementId, getElementName } from '../lib/field-scope.js';
 import { getElementContainerKind } from '../lib/normalized-form-config.js';
 import { getValueAtPath } from '../lib/path-values.js';
 import type { ElementRegistry } from '../registries/index.js';
@@ -66,16 +65,15 @@ export function boundReaderPaths(
 				return Array.isArray(rows) ? rows.map((_, row) => `${path}.${row}`) : [];
 			});
 		};
-		const unplaced = (elements: readonly object[], around: readonly string[], below: boolean): void => {
+		const readUnplaced = (elements: readonly object[], around: readonly string[]): void => {
 			for (const element of elements) {
-				if (below) for (const path of around) reads(element, path);
+				const own = placed.has(element);
+				if (!own) for (const path of around) reads(element, path);
 				const children = getElementChildren(element) as readonly object[] | undefined;
-				if (!children) continue;
-				const named = Boolean(getElementName(element) ?? getElementId(element));
-				unplaced(children, !below && named ? inside(element) : around, below || !named);
+				if (children) readUnplaced(children, own ? inside(element) : around);
 			}
 		};
-		unplaced(step.elements, [''], false);
+		readUnplaced(step.elements, ['']);
 	}
 	return readers;
 }
