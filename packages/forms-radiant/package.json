@@ -79,7 +79,7 @@
 		"@schema-engine/forms": "workspace:^",
 		"@schema-engine/layout": "workspace:^",
 		"@schema-engine/registry": "workspace:^",
-		"zod": "^4.5.0"
+		"zod": "^4.6.6"
 	},
 	"devDependencies": {
 		"@babel/core": "^7.28.0",
@@ -113,7 +113,7 @@
 		"typescript": "catalog:",
 		"vite": "^8.3.7",
 		"vitest": "catalog:",
-		"zod": "^4.5.0"
+		"zod": "^4.6.6"
 	},
 	"dependencies": {
 		"@standard-schema/spec": "^1.1.0"

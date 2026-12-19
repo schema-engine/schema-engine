@@ -38,15 +38,7 @@ function reduced(json: unknown): unknown {
 const record = z.record(z.string(), z.number());
 const tree: z.ZodMiniType = z.object({ value: z.string(), children: z.array(z.lazy(() => tree)) });
 
-/**
- * The schemas the reader is compared with the converter on, under every Zod version the packages support (the CI job
- * `Zod floor` runs them on the lowest, 4.5.0).
- *
- * @remarks
- * A record keyed by a numeric enum is left out: 4.5.0 writes its `required` and `propertyNames.enum` as numbers and
- * 4.6 as strings, and the engine reads neither of a record, so the reader follows the current version and the corpus
- * does not assert what the versions disagree on.
- */
+/** The schemas the reader is compared with the converter on, under every Zod version the packages support (the CI job `Zod floor` runs them on the lowest, 4.6.6). */
 const corpus: Record<string, StandardSchemaV1> = {
 	string: z.string(),
 	'string min': z.string().check(z.minLength(2)),
@@ -79,6 +71,7 @@ const corpus: Record<string, StandardSchemaV1> = {
 	catchall: z.catchall(z.object({ a: z.string() }), z.number()),
 	record,
 	'record with enum keys': z.record(z.enum(['a', 'b']), z.number()),
+	'record with numeric enum keys': z.record(z.enum({ One: 1, Two: 2 }), z.string()),
 	'record with optional values': z.record(z.enum(['a', 'b']), z.optional(z.number())),
 	'partial record': z.partialRecord(z.enum(['a', 'b']), z.number()),
 	'union of types': z.union([z.number(), z.boolean()]),

@@ -71,7 +71,7 @@
 		"@schema-engine/actions": "workspace:^",
 		"@schema-engine/layout": "workspace:^",
 		"@schema-engine/registry": "workspace:^",
-		"zod": "^4.5.0"
+		"zod": "^4.6.6"
 	},
 	"exports": {
 		"./package.json": {

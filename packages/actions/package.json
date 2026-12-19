@@ -63,7 +63,7 @@
 		"esbuild": "^0.27.0",
 		"typescript": "catalog:",
 		"vitest": "catalog:",
-		"zod": "^4.5.0"
+		"zod": "^4.6.6"
 	},
 	"peerDependencies": {
 		"@schema-engine/registry": "workspace:^"
