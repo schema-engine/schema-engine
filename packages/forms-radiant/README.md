@@ -56,7 +56,7 @@ export function ContactForm({ onSubmit }: { onSubmit: (values: FormValues) => vo
 
 ## Translations
 
-`FormRenderer`'s `messages` translates the names that no config holds: `required`, `selectedOptions`, `clearSelection`, `showOptions`, `showSuggestions` and `otpCharacter` (with `{index}` and `{count}`). An absent key keeps its default, and a server render writes the messages into the markup, so they hydrate alone. See [Translate the built-in text](https://schema-engine.com/docs/forms-radiant/getting-started#translate-the-built-in-text).
+`FormRenderer`'s `messages` translates the text that no config holds: `required`, `selectedOptions`, `clearSelection`, `showOptions`, `showSuggestions`, `noResults`, `increment`, `decrement`, `otpCharacter` (with `{index}` and `{count}`), `dropZoneTitle`, `dropZoneTitleMultiple`, `dropZoneUpload`, `dropZoneReplace`, `dropZoneMoreFiles`, `dropZoneAccepts`, `dropZoneSizeBetween`, `dropZoneSizeMin`, `dropZoneSizeMax`, the size units `byteSize` to `terabyteSize`, and `locale` for the lists and numbers. An absent key keeps its default, and a server render writes the messages into the markup, so they hydrate alone. See [Translate the built-in text](https://schema-engine.com/docs/forms-radiant/getting-started#translate-the-built-in-text).
 
 ## Field focus
 

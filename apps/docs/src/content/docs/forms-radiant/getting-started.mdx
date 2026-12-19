@@ -137,7 +137,7 @@ A lazy registration is a registration, so it overrides and is overridden by `$ty
 
 On a server, render with the eager registrations, or load the lazy ones first: a render on a server never starts a load, so the markup it prints does not depend on an earlier request, and one that finds a widget not loaded warns once in the console. `await loadLazyElements(lazySchemaFormRegistrations)` (from the same entry) once at boot, before the first render, and the server prints the widgets in full. See [Server rendering](/docs/forms-radiant/server-rendering#lazy-widgets).
 
-The other nine registrations stay eager. The input, textarea, select, fieldset and submit button are what most forms use. The number, checkbox and switch print Radiant UI's own elements, and each of its entries (`@ecopages/radiant-ui/number-field`, `/checkbox`, `/switch`) holds the markup functions and the element in one module, so a view that names them loads the element. A lazy variant would have to copy their markup and follow it as Radiant UI changes it. The array renders its rows itself, from the other registrations.
+The other nine registrations stay eager. The input, textarea, select, fieldset and submit button are what most forms use. The number, checkbox and switch render Radiant UI's own elements, the number inside `se-number`, and each of its entries (`@ecopages/radiant-ui/number-field`, `/checkbox`, `/switch`) holds the markup functions and the element in one module, so a view that names them loads the element. A lazy variant would have to copy their markup and follow it as Radiant UI changes it. The array renders its rows itself, from the other registrations.
 
 ## Override a registration
 
@@ -172,16 +172,30 @@ export const engine = createRadiantFormEngine({ elements: [...schemaFormRegistra
 
 ## Translate the built-in text
 
-Labels, placeholders and errors come from your config and `formatIssue`. A few names that screen readers announce come from the controls instead, in English. `messages` replaces them:
+Labels, placeholders and errors come from your config and `formatIssue`. Some text comes from the controls instead, in English: names that screen readers announce, and the prompts of a few inputs. `messages` replaces it:
 
-| Key               | Names                                                      | Default                        |
-| ----------------- | ---------------------------------------------------------- | ------------------------------ |
-| `required`        | The hidden text of a required checkbox group               | `Required`                     |
-| `selectedOptions` | The chip list of a multiple select or combobox             | `Tags`                         |
-| `clearSelection`  | The button that clears a select or combobox                | `Clear selection`              |
-| `showOptions`     | The button that opens a select                             | `Show options`                 |
-| `showSuggestions` | The button that opens a combobox                           | `Show suggestions`             |
-| `otpCharacter`    | Each slot of a one-time code, with `{index}` and `{count}` | `Character {index} of {count}` |
+| Key                          | Text                                                        | Default                                                   |
+| ---------------------------- | ----------------------------------------------------------- | --------------------------------------------------------- |
+| `required`                   | The hidden text of a required checkbox group                | `Required`                                                |
+| `selectedOptions`            | The chip list of a multiple select or combobox              | `Tags`                                                    |
+| `clearSelection`             | The button that clears a select or combobox                 | `Clear selection`                                         |
+| `showOptions`                | The button that opens a select                              | `Show options`                                            |
+| `showSuggestions`            | The button that opens a combobox                            | `Show suggestions`                                        |
+| `noResults`                  | A combobox whose query matches no option                    | `No results found.`                                       |
+| `increment`                  | The button that steps a number input up                     | `Increment`                                               |
+| `decrement`                  | The button that steps a number input down                   | `Decrement`                                               |
+| `otpCharacter`               | Each slot of a one-time code, with `{index}` and `{count}`  | `Character {index} of {count}`                            |
+| `dropZoneTitle`              | A drop zone that takes one file                             | `Upload a file`                                           |
+| `dropZoneTitleMultiple`      | A drop zone that takes several files                        | `Upload files`                                            |
+| `dropZoneUpload`             | The prompt of an empty drop zone                            | `Drag and drop or click to upload`                        |
+| `dropZoneReplace`            | The prompt of a drop zone that holds files                  | `Drag and drop or click to replace`                       |
+| `dropZoneMoreFiles`          | The files past the three a drop zone names                  | `{files} and {count} more`                                |
+| `dropZoneAccepts`            | The file types a drop zone accepts                          | `Accepts {types}`                                         |
+| `dropZoneSizeBetween`        | Its smallest and largest file size                          | `between {min} and {max}`                                 |
+| `dropZoneSizeMin`            | Its smallest file size                                      | `at least {min}`                                          |
+| `dropZoneSizeMax`            | Its largest file size                                       | `less than {max}`                                         |
+| `byteSize` to `terabyteSize` | A size, by unit: `byteSize`, `kilobyteSize` and so on       | `{size}B`, `{size}KB`, `{size}MB`, `{size}GB`, `{size}TB` |
+| `locale`                     | The language tag of the lists and numbers in these messages | `en`                                                      |
 
 ```tsx
 import type { FormConfig } from '@schema-engine/forms';
@@ -194,7 +208,25 @@ export const germanMessages: FormMessages = {
 	clearSelection: 'Auswahl löschen',
 	showOptions: 'Optionen anzeigen',
 	showSuggestions: 'Vorschläge anzeigen',
+	noResults: 'Keine Treffer.',
+	increment: 'Erhöhen',
+	decrement: 'Verringern',
 	otpCharacter: 'Zeichen {index} von {count}',
+	dropZoneTitle: 'Datei hochladen',
+	dropZoneTitleMultiple: 'Dateien hochladen',
+	dropZoneUpload: 'Ziehen oder klicken, um hochzuladen',
+	dropZoneReplace: 'Ziehen oder klicken, um zu ersetzen',
+	dropZoneMoreFiles: '{files} und {count} weitere',
+	dropZoneAccepts: 'Akzeptiert {types}',
+	dropZoneSizeBetween: 'zwischen {min} und {max}',
+	dropZoneSizeMin: 'mindestens {min}',
+	dropZoneSizeMax: 'weniger als {max}',
+	byteSize: '{size} B',
+	kilobyteSize: '{size} KB',
+	megabyteSize: '{size} MB',
+	gigabyteSize: '{size} GB',
+	terabyteSize: '{size} TB',
+	locale: 'de',
 };
 
 export function GermanForm({ config }: { config: FormConfig }) {
@@ -204,7 +236,9 @@ export function GermanForm({ config }: { config: FormConfig }) {
 
 Every key is optional, and an absent key keeps its default. The setting belongs to one renderer, so pass the same object to each `FormRenderer` to translate an application. On a server, the renderer writes the messages into its markup and hydrates with them, so the client assigns nothing but the engine. A custom element or recipe reads them from `formEngineContext`. An element rendered outside a renderer keeps the defaults.
 
-Some English text has no setting yet: the `Remove` buttons of chips, the `Increment` and `Decrement` buttons of a number input, the combobox's `No results found.` and the two prompts of the drop zone. The labels of wizard steps and buttons are set in the [recipe's blocks](/docs/forms-radiant/layouts), and the texts of the array rows and the submission alert in their element config.
+A `requiredText` you pass to `FormField` in your own element wins over `messages.required`, and the other keys name the parts of the shipped elements only.
+
+Some English text has no setting yet: the `Remove` buttons of chips. The labels of wizard steps and buttons are set in the [recipe's blocks](/docs/forms-radiant/layouts), and the texts of the array rows and the submission alert in their element config.
 
 ## Submit and state
 

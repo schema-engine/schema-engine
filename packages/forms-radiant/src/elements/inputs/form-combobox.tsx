@@ -102,7 +102,9 @@ export class SeCombobox extends ChoiceHost<string[]> {
 								selectionMode={selectionMode}
 								options={choiceControlOptions(this.options)}
 							/>
-							<RuiAutocompleteEmpty>No results found.</RuiAutocompleteEmpty>
+							<RuiAutocompleteEmpty>
+								{this.messages?.noResults ?? 'No results found.'}
+							</RuiAutocompleteEmpty>
 						</RuiAutocompleteCollection>
 					</RuiAutocomplete>
 				</RuiComboboxListbox>

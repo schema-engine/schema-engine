@@ -44,6 +44,7 @@
 		"./dist/elements/inputs/form-drop-zone.js",
 		"./dist/elements/inputs/form-input-otp.js",
 		"./dist/elements/inputs/form-masked-input.js",
+		"./dist/elements/inputs/form-number.js",
 		"./dist/elements/inputs/form-radio.js",
 		"./dist/elements/inputs/form-select.js",
 		"./dist/elements/inputs/form-slider.js",

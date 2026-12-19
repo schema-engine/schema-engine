@@ -26,9 +26,9 @@ export { loadLazyElements } from '../lib/lazy-element.js';
  * @remarks
  * Each lazy registration keeps the `$type`, schema and metadata of its eager one, so a form config validates the
  * same. The other nine stay eager. The input, textarea, select, fieldset and submit button are what most forms use. The
- * number, checkbox and switch print Radiant UI's own elements, and each Radiant UI entry holds the markup functions
- * and the element in one module, so a view that names them loads the element, and a lazy variant would copy their
- * markup. The array renders its rows itself. Annotated as a tuple for the reason `schemaFormRegistrations` is.
+ * number, checkbox and switch render Radiant UI's own elements, the number inside `se-number`, and each Radiant UI entry
+ * holds the markup functions and the element in one module, so naming them loads the element, and a lazy variant would
+ * copy their markup. The array renders its rows itself. Annotated as a tuple for the reason `schemaFormRegistrations` is.
  *
  * The eight load as one chunk, not each as a chunk of its own: a bundler that splits at each `import()` cuts the shared
  * code of the first load into pieces that compress worse, and eight chunks made the first load larger than the eager

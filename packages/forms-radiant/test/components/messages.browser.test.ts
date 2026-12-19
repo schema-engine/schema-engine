@@ -1,21 +1,26 @@
+import { jsx, type JsxRenderable } from '@ecopages/jsx';
 import { createRoot } from '@ecopages/jsx/client';
+import { RuiCheckboxGroup } from '@ecopages/radiant-ui/checkbox-group';
 import { afterEach, expect, test } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import type { FormMessages } from '@/components';
 import { FormRenderer, type FormRendererElement } from '@/components/internals/form-renderer';
 import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { FormField } from '@/elements/form-field';
 import { schemaFormRegistrations } from '@/registrations';
 import { germanMessages, messagesSsrConfig } from '../ssr/messages-fixture';
-import { fieldOf } from './mount-field';
+import { containerOf, fieldOf } from './mount-field';
 
 afterEach(() => document.body.replaceChildren());
 
 const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
 
-async function mountForm(messages?: FormMessages) {
+async function mountForm(messages?: FormMessages, children?: JsxRenderable) {
 	const host = document.createElement('div');
 	document.body.append(host);
-	createRoot(host).render(FormRenderer({ config: engine.validateForm(messagesSsrConfig), engine, messages }));
+	createRoot(host).render(
+		FormRenderer({ config: engine.validateForm(messagesSsrConfig), engine, messages, children }),
+	);
 	await expect.poll(() => host.querySelector('[data-rui-managed-list]')).toBeTruthy();
 	return {
 		host,
@@ -24,6 +29,11 @@ async function mountForm(messages?: FormMessages) {
 			[...host.querySelectorAll('[data-rui-managed-list]')].map((list) => list.getAttribute('aria-label')),
 		labelOf: (selector: string) => host.querySelector(selector)!.getAttribute('aria-label'),
 		channelsText: () => fieldOf(host, 'channels').textContent,
+		stepperNames: () =>
+			[...host.querySelectorAll('se-field [data-number-field-action="increment"]')].map((button) =>
+				button.getAttribute('aria-label'),
+			),
+		textOf: (selector: string) => host.querySelector(selector)!.textContent,
 	};
 }
 
@@ -64,4 +74,95 @@ test('messages assigned later reach the parts, and removing them restores the de
 	await expect.poll(() => labelOf('se-input-otp input')).toBe('Character 1 of 4');
 	await expect.poll(() => channelsText()).not.toContain(germanMessages.required);
 	expect(channelsText()).toContain('Required');
+});
+
+test('a client render names the steppers and words the combobox and drop zone, in rows added later too', async () => {
+	const { host, stepperNames, textOf } = await mountForm(germanMessages);
+
+	await expect.poll(() => stepperNames()).toEqual([germanMessages.increment, germanMessages.increment]);
+	expect(textOf('se-combobox')).toContain(germanMessages.noResults);
+	expect(textOf('se-drop-zone')).toContain(germanMessages.dropZoneTitle);
+	expect(textOf('se-drop-zone')).toContain(germanMessages.dropZoneUpload);
+
+	await userEvent.click(host.querySelector<HTMLElement>('.se-form-array__add')!);
+
+	await expect.poll(() => stepperNames()).toEqual(Array(3).fill(germanMessages.increment));
+});
+
+test('a drop zone that holds a file words how to replace it', async () => {
+	const { host, textOf } = await mountForm(germanMessages);
+
+	await userEvent.upload(
+		host.querySelector<HTMLInputElement>('se-drop-zone input')!,
+		new File(['a'], 'photo.png', { type: 'image/png' }),
+	);
+
+	await expect.poll(() => textOf('se-drop-zone')).toContain(germanMessages.dropZoneReplace);
+});
+
+test('new messages reach the steppers, the combobox and the drop zone, and removing them restores the defaults', async () => {
+	const { renderer, stepperNames, textOf } = await mountForm();
+	await expect.poll(() => stepperNames()).toEqual(['Increment', 'Increment']);
+
+	renderer.messages = germanMessages;
+
+	await expect.poll(() => stepperNames()).toEqual([germanMessages.increment, germanMessages.increment]);
+	await expect.poll(() => textOf('se-combobox')).toContain(germanMessages.noResults);
+	await expect.poll(() => textOf('se-drop-zone')).toContain(germanMessages.dropZoneTitle);
+
+	renderer.messages = {};
+
+	await expect.poll(() => stepperNames()).toEqual(['Increment', 'Increment']);
+	await expect.poll(() => textOf('se-combobox')).toContain('No results found.');
+	await expect.poll(() => textOf('se-drop-zone')).toContain('Upload a file');
+});
+
+test('a number keeps what the user typed, and what a constraint wrote, when the messages change', async () => {
+	const { host, renderer, stepperNames } = await mountForm();
+	const input = () => fieldOf(host, 'seats').querySelector<HTMLInputElement>('input')!;
+	const typed = input();
+	await userEvent.fill(typed, '7');
+	await expect.poll(() => containerOf(host.querySelector('rui-form')!).getSnapshot().values.seats).toBe(7);
+	containerOf(host.querySelector('rui-form')!).setValue('code', '0000');
+	await expect.poll(() => typed.disabled).toBe(true);
+
+	renderer.messages = germanMessages;
+	await expect.poll(() => stepperNames()[0]).toBe(germanMessages.increment);
+
+	expect(input()).toBe(typed);
+	expect(typed.value).toBe('7');
+	expect(typed.disabled).toBe(true);
+});
+
+test('a drop zone words the files past those it names', async () => {
+	const { host } = await mountForm(germanMessages);
+	const proofs = () => fieldOf(host, 'proofs');
+
+	await userEvent.upload(
+		proofs().querySelector<HTMLInputElement>('input')!,
+		['a', 'b', 'c', 'd'].map((name) => new File(['x'.repeat(2000)], `${name}$&.png`, { type: 'image/png' })),
+	);
+
+	await expect.poll(() => proofs().textContent).toContain('a$&.png, b$&.png und c$&.png und 1 weitere');
+});
+
+test('a `requiredText` an element of the app passes itself wins over `messages.required`', async () => {
+	const own = [
+		jsx(FormField, {
+			required: true,
+			requiredText: 'Choose at least one',
+			children: jsx(RuiCheckboxGroup, { name: 'extras', options: [{ value: 'a', label: 'A' }] }),
+		}),
+	];
+	const { host, renderer, channelsText } = await mountForm(germanMessages, own);
+	const extrasText = () => fieldOf(host, 'extras').textContent;
+
+	await expect.poll(() => channelsText()).toContain(germanMessages.required);
+	await expect.poll(() => extrasText()).toContain('Choose at least one');
+	expect(extrasText()).not.toContain(germanMessages.required);
+
+	renderer.messages = {};
+	await expect.poll(() => channelsText()).not.toContain(germanMessages.required);
+
+	expect(extrasText()).toContain('Choose at least one');
 });

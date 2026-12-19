@@ -107,19 +107,24 @@ export abstract class ControlHost<TValue, THeld = unknown> extends RadiantElemen
 		return target === this.control;
 	}
 
+	/** The element whose native validity is the control's: the control itself, unless it leaves that to an input. */
+	protected get validitySource(): Element | null {
+		return this.control;
+	}
+
 	/**
 	 * What the control's native validity says, as the field reads it from a registered host.
 	 *
-	 * @remarks A control that is not form-associated has none, so the host reports nothing for it.
+	 * @remarks A source with no native validity, such as a control that is not form-associated, reports nothing.
 	 */
 	validity(): ControlValidity {
-		const { control } = this;
-		if (!control) return undefined;
-		const validity: unknown = Reflect.get(control, 'validity');
+		const source = this.validitySource;
+		if (!source) return undefined;
+		const validity: unknown = Reflect.get(source, 'validity');
 		if (typeof validity !== 'object' || validity === null) return undefined;
 		const valid = Reflect.get(validity, 'valid');
 		if (typeof valid !== 'boolean') return undefined;
-		const message = Reflect.get(control, 'validationMessage');
+		const message = Reflect.get(source, 'validationMessage');
 		const text = typeof message === 'string' ? message : undefined;
 		if (valid) return { valid, message: text };
 		return {
@@ -152,7 +157,7 @@ export abstract class ControlHost<TValue, THeld = unknown> extends RadiantElemen
  * What a form host presents, which decides how `rui-field` reads, writes and names it.
  *
  * - `wraps`: the host wraps a Radiant UI control ({@link ControlHost}): `select`, `combobox`, `radio`, `checkbox
- *   group` and `slider`. The host is not form-associated, and the field reads its validity from the control inside.
+ *   group`, `slider` and `number`. The host is not form-associated, and the field reads its validity from the control inside.
  * - `owns`: the host renders its own control (`se-input-otp`, `se-masked-input`, `se-drop-zone`). A
  *   form-associated host holds text, which the field writes as text. A host with `held: 'files'` holds a list of
  *   files in `files`.

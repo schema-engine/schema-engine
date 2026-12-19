@@ -9,6 +9,7 @@ import { contextSelector } from '@ecopages/radiant/context';
 import { fieldAria, fieldContext, type FieldContextValue } from '@ecopages/radiant-ui/field';
 import { INPUT_OTP_TAG } from './form-input-otp.view.js';
 import { formEngineContext } from '../../components/provider.js';
+import { fillMessage } from '../../lib/fill-message.js';
 
 function sanitizeChar(value: string, allowedCharacters: 'numeric' | 'alphanumeric') {
 	const char = value.slice(-1);
@@ -187,7 +188,7 @@ export class SeInputOtp extends FormAssociatedElement {
 		const { length } = this;
 		const firstHalf = Math.ceil(length / 2);
 		const { id: controlId, ...groupAria } = fieldAria(this.field, 'group');
-		const slotName = (this.slotName ?? 'Character {index} of {count}').replaceAll('{count}', String(length));
+		const slotName = this.slotName ?? 'Character {index} of {count}';
 
 		return (
 			<fieldset class="se-otp" data-ref="group" on:focusout={this.onGroupFocusOut} {...groupAria}>
@@ -201,7 +202,7 @@ export class SeInputOtp extends FormAssociatedElement {
 						id={index === 0 ? controlId : undefined}
 						class="rui-input se-otp__slot"
 						data-ref="slot"
-						aria-label={slotName.replaceAll('{index}', String(index + 1))}
+						aria-label={fillMessage(slotName, { index: index + 1, count: length })}
 						aria-required={this.field?.required ? 'true' : undefined}
 						aria-invalid={this.field?.invalid ? 'true' : undefined}
 						maxlength={1}

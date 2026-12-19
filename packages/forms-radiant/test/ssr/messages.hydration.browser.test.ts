@@ -31,7 +31,22 @@ function expectGermanNames(app: HTMLElement) {
 	expect(labelOf(app, 'se-combobox [data-combobox-clear]')).toBe(germanMessages.clearSelection);
 	expect(labelOf(app, 'se-combobox [data-combobox-trigger]')).toBe(germanMessages.showSuggestions);
 	expect(labelOf(app, 'se-input-otp input')).toBe('Zeichen 1 von 4');
+	expect(stepperNames(app, 'increment')).toEqual([germanMessages.increment, germanMessages.increment]);
+	expect(stepperNames(app, 'decrement')).toEqual([germanMessages.decrement, germanMessages.decrement]);
+	expect(app.querySelector('se-combobox')!.textContent).toContain(germanMessages.noResults);
+	expect(dropZoneText(app)).toEqual([
+		expect.stringContaining(`${germanMessages.dropZoneTitle}${germanMessages.dropZoneUpload}`),
+		expect.stringContaining(`${germanMessages.dropZoneTitleMultiple}${germanMessages.dropZoneUpload}`),
+		expect.stringContaining('mindestens 1,50 KB.'),
+	]);
 }
+
+const stepperNames = (app: HTMLElement, action: 'increment' | 'decrement') =>
+	[...app.querySelectorAll(`[data-number-field-action="${action}"]`)].map((button) =>
+		button.getAttribute('aria-label'),
+	);
+
+const dropZoneText = (app: HTMLElement) => [...app.querySelectorAll('se-drop-zone')].map((host) => host.textContent);
 
 const channelsText = (app: HTMLElement) => app.querySelector('se-checkbox-group')!.closest('se-field')!.textContent;
 
@@ -47,6 +62,45 @@ test('server markup hydrates with its messages when the app assigns only the eng
 	expectGermanNames(app);
 	expect(renderer.messages).toEqual(germanMessages);
 	await expect.poll(() => channelsText(app)).toContain(germanMessages.required);
+});
+
+test('the number input the server printed is the one the hydrated host keeps', async () => {
+	const { app, renderer } = mountServerMarkup();
+	const printed = [...app.querySelectorAll('se-number input')];
+	renderer.engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+	const form = new FormController(app.querySelector('rui-form')!);
+	await expect.poll(() => form.container).toBeTruthy();
+
+	await expect.poll(() => customElements.get('se-number')).toBeDefined();
+	expect([...app.querySelectorAll('se-number input')]).toEqual(printed);
+	expect(printed).toHaveLength(2);
+});
+
+test('a number typed into the server markup before it hydrates is the value of the form', async () => {
+	const app = document.createElement('div');
+	app.innerHTML = inject('ssrMessagesHtml');
+	app.querySelector<HTMLInputElement>('se-number input')!.value = '9';
+	app.querySelector<FormRendererElement>('se-form-renderer')!.engine = createRadiantFormEngine({
+		elements: schemaFormRegistrations,
+	});
+	document.body.append(app);
+	onTestFinished(() => app.remove());
+	const form = new FormController(app.querySelector('rui-form')!);
+	await expect.poll(() => form.container).toBeTruthy();
+
+	await expect.poll(() => form.container!.getSnapshot().values.seats).toBe(9);
+	expect(app.querySelector<HTMLInputElement>('se-number input')!.value).toBe('9');
+});
+
+test('a number typed before the hosts upgrade is kept while the app has not assigned the engine', async () => {
+	const app = document.createElement('div');
+	app.innerHTML = inject('ssrMessagesHtml');
+	app.querySelector<HTMLInputElement>('se-number input')!.value = '9';
+	document.body.append(app);
+	onTestFinished(() => app.remove());
+
+	await expect.poll(() => channelsText(app)).toContain(germanMessages.required);
+	expect(app.querySelector<HTMLInputElement>('se-number input')!.value).toBe('9');
 });
 
 test('server markup keeps its names while the app has not assigned the engine', async () => {

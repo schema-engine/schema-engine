@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { germanMessages } from './messages-fixture';
 import { renderMessagesSsrHtml } from './render-messages-ssr-html';
 
+/** The markup without the comments that mark where a hydrated text starts and ends. */
+const textOf = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '');
+
 describe('messages in the server markup', () => {
 	const html = renderMessagesSsrHtml(germanMessages);
 
@@ -20,6 +23,29 @@ describe('messages in the server markup', () => {
 		expect(html).toContain('aria-label="Zeichen 4 von 4"');
 	});
 
+	it('renders each number input in its own host and names its steppers, in an array row too', () => {
+		expect(html.match(/<se-number[\s>]/g)).toHaveLength(2);
+		expect(html.match(/\saria-label="Erhöhen"/g)).toHaveLength(2);
+		expect(html.match(/\saria-label="Verringern"/g)).toHaveLength(2);
+		expect(html.match(/increment-aria-label="Erhöhen"/g)).toHaveLength(2);
+		expect(html.match(/decrement-aria-label="Verringern"/g)).toHaveLength(2);
+	});
+
+	it('words the empty result of a combobox and the prompts of a drop zone', () => {
+		expect(html).toContain('>Keine Treffer.<');
+		expect(html).toContain('>Datei hochladen<');
+		expect(html).toContain('>Dateien hochladen<');
+		expect(html.match(/>Ziehen oder klicken, um hochzuladen</g)).toHaveLength(3);
+	});
+
+	it('words what a drop zone accepts, with the sizes and lists of the locale', () => {
+		const text = textOf(html);
+
+		expect(text).toContain('>weniger als 512,00 B.<');
+		expect(text).toContain('>Akzeptiert image/png und application/pdf zwischen 1,00 KB und 2,00 MB.<');
+		expect(text).toContain('>mindestens 1,50 KB.<');
+	});
+
 	it('writes them on the renderer, so the client hydrates with them alone', () => {
 		expect(html).toMatch(/<se-form-renderer[^>]*\smessages="/);
 	});
@@ -32,6 +58,16 @@ describe('messages in the server markup', () => {
 		expect(plain).toContain('aria-label="Show options"');
 		expect(plain).toContain('aria-label="Show suggestions"');
 		expect(plain).toContain('aria-label="Character 1 of 4"');
+		expect(plain.match(/\saria-label="Increment"/g)).toHaveLength(2);
+		expect(plain.match(/\saria-label="Decrement"/g)).toHaveLength(2);
+		expect(plain).not.toContain('increment-aria-label="E');
+		expect(plain).toContain('>No results found.<');
+		expect(plain).toContain('>Upload a file<');
+		expect(plain).toContain('>Upload files<');
+		expect(plain).toContain('>Drag and drop or click to upload<');
+		expect(textOf(plain)).toContain('>less than 512.00B.<');
+		expect(textOf(plain)).toContain('>Accepts image/png and application/pdf between 1.00KB and 2.00MB.<');
+		expect(textOf(plain)).toContain('>at least 1.50KB.<');
 		expect(plain).not.toMatch(/<se-form-renderer[^>]*\smessages=/);
 	});
 });
