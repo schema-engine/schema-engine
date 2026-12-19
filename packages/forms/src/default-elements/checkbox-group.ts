@@ -1,13 +1,13 @@
 import * as z from 'zod/mini';
 import { BaseFieldSchema } from '../schemas/base-field.js';
 import { defineInputContract } from './define-contract.js';
-import { ChoiceOptionSchema, ChoiceOptionsSchema, optionList } from './option-value.js';
+import { ChoiceOptionSchema, defaultedChoiceOptions, optionList } from './option-value.js';
 
 /** The option of a `checkbox-group`: {@link ChoiceOptionSchema}. */
 export const CheckboxGroupOptionSchema = ChoiceOptionSchema;
 
 export const CheckboxGroupFieldExtensionSchema = z.object({
-	options: z._default(ChoiceOptionsSchema.check(z.describe('Available options for the checkbox group')), []),
+	options: defaultedChoiceOptions('Available options for the checkbox group'),
 	autoFocus: z.optional(z.boolean()),
 	orientation: z.optional(z._default(z.enum(['horizontal', 'vertical']), 'vertical')),
 });

@@ -8,7 +8,7 @@ The Radiant renderer for [`@schema-engine/forms`](https://www.npmjs.com/package/
 pnpm add @schema-engine/forms @schema-engine/forms-radiant @schema-engine/layout @schema-engine/actions @schema-engine/registry @ecopages/radiant-ui @ecopages/radiant @ecopages/jsx @ecopages/signals zod
 ```
 
-Use `@ecopages/radiant`, `@ecopages/jsx` and `@ecopages/signals` 0.15.4 or later and `@ecopages/radiant-ui` 0.8.12 or later.
+Use `@ecopages/radiant`, `@ecopages/jsx` and `@ecopages/signals` 0.15.4 or later and `@ecopages/radiant-ui` 0.8.13 or later.
 
 Set `"jsx": "react-jsx"` and `"jsxImportSource": "@ecopages/jsx"` in `tsconfig.json`, and load the stylesheets once:
 
@@ -56,7 +56,7 @@ export function ContactForm({ onSubmit }: { onSubmit: (values: FormValues) => vo
 
 ## Translations
 
-`FormRenderer`'s `messages` translates the text that no config holds: `selectedOptions`, `removeOption` (with `{label}`), `options`, `suggestions`, `clearSelection`, `showOptions`, `showSuggestions`, `noResults`, `increment`, `decrement`, `otpCharacter` (with `{index}` and `{count}`), `dropZoneTitle`, `dropZoneTitleMultiple`, `dropZoneUpload`, `dropZoneReplace`, `dropZoneMoreFiles`, `dropZoneAccepts`, `dropZoneSizeBetween`, `dropZoneSizeMin`, `dropZoneSizeMax`, and `locale` for a drop zone's lists and file sizes. An absent key keeps its default, and a server render writes the messages into the markup, so they hydrate alone. See [Translate the built-in text](https://schema-engine.com/docs/forms-radiant/getting-started#translate-the-built-in-text).
+`FormRenderer`'s `messages` translates the text that no config holds: `selectedOptions`, `removeOption` (with `{label}`), `options`, `suggestions`, `clearSelection`, `showOptions`, `showSuggestions`, `noResults`, `increment`, `decrement`, `otpCharacter` (with `{index}` and `{count}`), `required` (the hidden text of a required checkbox group), `dropZoneTitle`, `dropZoneTitleMultiple`, `dropZoneUpload`, `dropZoneReplace`, `dropZoneMoreFiles`, `dropZoneAccepts`, `dropZoneSizeBetween`, `dropZoneSizeMin`, `dropZoneSizeMax`, and `locale` for a drop zone's lists and file sizes. An absent key keeps its default, and a server render writes the messages into the markup, so they hydrate alone. See [Translate the built-in text](https://schema-engine.com/docs/forms-radiant/getting-started#translate-the-built-in-text).
 
 ## Field focus
 

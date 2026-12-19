@@ -35,7 +35,7 @@ export type InputRegistration<
 	TValue extends StandardSchemaV1 = StandardSchemaV1,
 	TKind extends ContainerKind | undefined = ContainerKind | undefined,
 	TChildPaths extends ElementChildPaths | undefined = ElementChildPaths | undefined,
-	TBindable extends string = never,
+	TBindable extends string = string,
 > = {
 	$type: TType;
 	/** Set by `defineInput`: an input holds a value, or is a container whose value is its children's. See {@link ElementKind}. */
@@ -138,7 +138,7 @@ export type StaticRegistration<
 	TType extends string = string,
 	TSchema extends StandardSchemaV1 = StandardSchemaV1,
 	TProps = TSchema extends StandardSchemaV1 ? StandardSchemaV1.InferOutput<TSchema> : unknown,
-	TBindable extends string = never,
+	TBindable extends string = string,
 > = {
 	$type: TType;
 	/** Set by `defineStatic`: a static element holds no value. See {@link ElementKind}. */
@@ -272,17 +272,7 @@ export type ElementChildPaths = readonly [
  * @remarks Runtime storage erases each registration's schema and render props;
  * factories enforce their relationship before registrations enter this boundary.
  */
-export type AnyElementRegistration =
-	| InputRegistration<
-			string,
-			any,
-			any,
-			StandardSchemaV1,
-			ContainerKind | undefined,
-			ElementChildPaths | undefined,
-			string
-	  >
-	| StaticRegistration<string, any, any, string>;
+export type AnyElementRegistration = InputRegistration<string, any, any> | StaticRegistration<string, any, any>;
 
 /** @remarks Runtime recipe storage accepts heterogeneous schema types checked by the recipe factory. */
 export type AnyRecipeRegistration = RecipeRegistration<string, any>;

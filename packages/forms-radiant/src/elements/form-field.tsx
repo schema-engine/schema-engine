@@ -9,13 +9,14 @@ import {
 	RUI_CONTROL_CONNECT_EVENT,
 	writeControlValue,
 } from '@ecopages/radiant-ui/form';
-import type { JsxCustomElementAttributes } from '@ecopages/jsx';
+import type { JSX_PROPS, JsxCustomElementAttributes } from '@ecopages/jsx';
 import { mergeFieldGridHost } from '../hooks/grid-styles.js';
 import { bindTo, customElement, onEvent, onUpdated, prop, RadiantElement, state } from '@ecopages/radiant';
 import { onContextUpdate } from '@ecopages/radiant/context';
 import { selectFieldState, selectValue, type FormStateContainer } from '@schema-engine/forms/state-container';
 import { formInstanceContext, type FormInstanceContextValue } from '../contexts/form-instance-context.js';
 import { peekOwningFieldError } from '../contexts/form-engine-owner.js';
+import { formEngineContext } from '../components/provider.js';
 import { isOwnInput, ownInputs } from '../lib/own-inputs.js';
 import { followWhileConnected } from '../lib/follow-while-connected.js';
 
@@ -47,6 +48,8 @@ function readOnlyTargets(control: HTMLElement): HTMLElement[] {
 /** RuiField's registration and presentation, restoring the required state and defaults. */
 @customElement('se-field')
 export class FormFieldElement extends RuiFieldElement {
+	declare readonly [JSX_PROPS]?: RuiFieldProps & { authoredRequiredText?: string };
+
 	private container?: FormStateContainer;
 
 	private readonly followContainer = followWhileConnected<FormStateContainer>(this, (container) => {
@@ -69,6 +72,18 @@ export class FormFieldElement extends RuiFieldElement {
 	 * so this keeps what the config said.
 	 */
 	@prop({ type: Boolean, attribute: 'data-se-required' }) authoredRequired = false;
+
+	/**
+	 * The `requiredText` given to {@link FormField}. `requiredText` follows it and the renderer's `messages.required`,
+	 * so this keeps what the author said.
+	 *
+	 * @remarks Its attribute is outside the `data-se-*` names, which appearance axes write, so it reserves no axis name.
+	 */
+	@prop({ type: String, attribute: 'data-authored-required-text', defaultValue: undefined })
+	authoredRequiredText?: string;
+
+	/** The `required` of the renderer's `messages`. */
+	private requiredMessage?: string;
 
 	/**
 	 * Whether the user cannot change the field's value: the config's `readOnly`.
@@ -116,6 +131,25 @@ export class FormFieldElement extends RuiFieldElement {
 	@onUpdated(['authoredRequired', 'readOnly'])
 	onAuthoredRequired(): void {
 		this.applyConstraint();
+	}
+
+	@onContextUpdate({
+		context: formEngineContext,
+		select: (context) => context?.messages?.required,
+		requestUpdate: false,
+	})
+	onRequiredMessage(message: string | undefined): void {
+		this.requiredMessage = message;
+		this.applyRequiredText();
+	}
+
+	/**
+	 * Sets the hidden text that says a required group is required: the author's, else the renderer's, else none, which
+	 * leaves RuiField's own.
+	 */
+	@onUpdated('authoredRequiredText')
+	applyRequiredText(): void {
+		this.requiredText = this.authoredRequiredText ?? this.requiredMessage;
 	}
 
 	/**
@@ -284,10 +318,13 @@ export class FormFieldElement extends RuiFieldElement {
  * own `error` and `invalid`, which print the message in the error region and mark the control invalid before any script
  * runs, and marks it `data-se-server-error` so the field hands it to the form's container once it has one. A field
  * that supplies its own `error` or `invalid` keeps its own presentation.
+ *
+ * Give `requiredText` through `FormField`: set directly on the element it is replaced, as `required` is.
  */
 export function FormField({
 	children,
 	required,
+	requiredText,
 	readOnly,
 	defaultValue,
 	defaultValueData,
@@ -316,6 +353,7 @@ export function FormField({
 			{...getAppearanceAttributes(appearance)}
 			required={required}
 			data-se-required={required ? '' : undefined}
+			authoredRequiredText={requiredText}
 			data-se-read-only={readOnly ? '' : undefined}
 			defaultValue={defaultValue}
 			data={{

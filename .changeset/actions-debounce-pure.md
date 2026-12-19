@@ -2,4 +2,4 @@
 '@schema-engine/actions': patch
 ---
 
-`debounceSchema` is marked pure and the package is built without minifying, so an app that does not import the schema does not bundle it.
+An app that does not import `debounceSchema` no longer bundles it. The package is now published unminified, which your bundler minifies with the rest.

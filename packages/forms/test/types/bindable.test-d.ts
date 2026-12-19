@@ -13,8 +13,12 @@ import { defineInput, defineStatic, type StaticRegistration } from '@/types';
 import type { DerivedResult } from '@/derivations/types';
 import { chart, figure } from '../bindable/elements';
 import { documentElements } from '../derivations/document-engine';
+import { insuredSum, projection } from '../derivations/fixtures';
 
-const engine = createFormEngine({ elements: [...documentElements, chart, figure] });
+const engine = createFormEngine({
+	elements: [...documentElements, chart, figure],
+	derivations: [insuredSum, projection],
+});
 const form = <T>(elements: T) => ({ id: 'f', steps: [{ id: 's', title: 'S', elements }] });
 
 describe('the authored shape of a form with bound elements', () => {
@@ -29,7 +33,7 @@ describe('the authored shape of a form with bound elements', () => {
 		);
 		type Element = (typeof config)['steps'][number]['elements'][number];
 		expectTypeOf<Extract<Element, { $type: 'figure' }>['value']>().toEqualTypeOf<
-			number | { readonly $from: string; readonly path?: string } | undefined
+			number | { readonly $from: string; readonly path?: string }
 		>();
 	});
 

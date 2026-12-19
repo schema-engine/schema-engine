@@ -96,3 +96,48 @@ describe('the submit button takes its place on the form grid', () => {
 		expect(button(host).getBoundingClientRect().top).toBeGreaterThanOrEqual(street.getBoundingClientRect().bottom);
 	});
 });
+
+/** The block margins of an element and of every box around it, up to the form grid it is placed on. */
+function marginsOnGrid(element: Element) {
+	let start = 0;
+	let end = 0;
+	for (let node: Element | null = element; node && !node.matches('.se-form-grid'); node = node.parentElement) {
+		const computed = getComputedStyle(node);
+		start += Number.parseFloat(computed.marginTop);
+		end += Number.parseFloat(computed.marginBottom);
+	}
+	return { start, end };
+}
+
+describe('a constrained element takes the block margins of its grid config once', () => {
+	const constraints = [{ $type: 'hide', field: 'city', operator: 'equals', value: 'never' }];
+	const grid = {
+		marginBlockStart: '32px',
+		marginBlockEnd: '16px',
+		responsive: { md: { marginBlockStart: '48px' } },
+	};
+
+	test.each([
+		['the submit button', submit({ constraints, grid }), 'button[type="submit"]'],
+		['a field', { $type: 'input', name: 'street', label: 'Street', constraints, grid }, 'input[name="street"]'],
+		[
+			'a container',
+			{
+				$type: 'fieldSet',
+				name: 'address',
+				constraints,
+				grid,
+				elements: [{ $type: 'input', name: 'street', label: 'Street' }],
+			},
+			'.se-fieldset',
+		],
+	])('%s', async (_case, element, selector) => {
+		await page.viewport(1280, 720);
+		const host = await mount([element]);
+		await expect.poll(() => host.querySelector(selector)).toBeTruthy();
+		const target = host.querySelector(selector)!;
+		const item = selector.startsWith('input') ? target.closest('.se-form-field')! : target;
+
+		expect(marginsOnGrid(item)).toEqual({ start: 48, end: 16 });
+	});
+});

@@ -6,6 +6,7 @@ import { FormRenderer, type FormRendererElement } from '@/components/internals/f
 import { createRadiantFormEngine } from '@/registries/builder-registry';
 import { schemaFormRegistrations } from '@/registrations';
 import { germanMessages, messagesSsrConfig } from '../ssr/messages-fixture';
+import { requiredGroup } from '../ssr/required-group';
 import { containerOf, fieldOf } from './mount-field';
 
 afterEach(() => document.body.replaceChildren());
@@ -156,4 +157,51 @@ test('a drop zone words the files past those it names', async () => {
 	);
 
 	await expect.poll(() => proofs().textContent).toContain('a$&.png, b$&.png und c$&.png und 1 weitere');
+});
+
+const channels = () => page.getByRole('group', { name: 'Channels *' });
+const terms = () => page.getByRole('group').last();
+
+test('a required group is described in the words of its renderer, which messages assigned later replace', async () => {
+	const { renderer } = await mountForm(germanMessages);
+	await expect.element(channels()).toHaveAccessibleDescription(germanMessages.required);
+
+	renderer.messages = { required: 'Obligatoire' };
+	await expect.element(channels()).toHaveAccessibleDescription('Obligatoire');
+
+	renderer.messages = {};
+	await expect.element(channels()).toHaveAccessibleDescription('Required');
+
+	renderer.messages = germanMessages;
+	await expect.element(channels()).toHaveAccessibleDescription(germanMessages.required);
+});
+
+test('a requiredText passed to FormField wins over the messages, which apply again without it', async () => {
+	const host = document.createElement('div');
+	document.body.append(host);
+	const config = engine.validateForm({ id: 'own-text', steps: [{ id: 'main', title: 'Main', elements: [] }] });
+	const root = createRoot(host);
+	const render = (requiredText?: string) =>
+		root.render(FormRenderer({ config, engine, messages: germanMessages, children: requiredGroup(requiredText) }));
+	render('Pflicht');
+	await expect.element(terms()).toHaveAccessibleDescription('Pflicht');
+	const renderer = host.querySelector<FormRendererElement>('se-form-renderer')!;
+
+	renderer.messages = { required: 'Obligatoire' };
+	await renderer.updateComplete;
+	await expect.element(terms()).toHaveAccessibleDescription('Pflicht');
+
+	render();
+	await expect.element(terms()).toHaveAccessibleDescription(germanMessages.required);
+});
+
+test.each([
+	['Pflicht', 'Pflicht'],
+	[undefined, 'Required'],
+])('outside a renderer a field with requiredText %s is described as %s', async (requiredText, said) => {
+	const host = document.createElement('div');
+	document.body.append(host);
+	createRoot(host).render(requiredGroup(requiredText));
+
+	await expect.element(terms()).toHaveAccessibleDescription(said);
 });

@@ -4,6 +4,7 @@ import {
 	type ElementRegistrationConstraint,
 	type RecipeRegistrationConstraint,
 	type ActionRegistrationConstraint,
+	type DerivationRegistrationConstraint,
 } from '@schema-engine/forms';
 import type { LayoutInput } from '@schema-engine/layout';
 import { radiantRecipes } from '../recipes/bind-recipes.js';
@@ -20,7 +21,8 @@ export function createRadiantFormEngine<
 	const TRecipes extends readonly RecipeRegistrationConstraint[] = readonly [],
 	const TActions extends readonly ActionRegistrationConstraint[] = readonly [],
 	const TLayout extends LayoutInput = Record<never, never>,
->(options?: CreateFormEngineOptions<TElements, TRecipes, TActions, TLayout>) {
+	const TDerivations extends readonly DerivationRegistrationConstraint[] = readonly [],
+>(options?: CreateFormEngineOptions<TElements, TRecipes, TActions, TLayout, TDerivations>) {
 	return createFormEngine({
 		...options,
 		recipes: [...radiantRecipes, ...(options?.recipes ?? [])] as const,

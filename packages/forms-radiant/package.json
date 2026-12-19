@@ -75,7 +75,7 @@
 	"peerDependencies": {
 		"@ecopages/jsx": ">=0.15.4",
 		"@ecopages/radiant": ">=0.15.4",
-		"@ecopages/radiant-ui": ">=0.8.12",
+		"@ecopages/radiant-ui": ">=0.8.13",
 		"@ecopages/signals": ">=0.15.4",
 		"@schema-engine/forms": "workspace:^",
 		"@schema-engine/layout": "workspace:^",
@@ -89,7 +89,7 @@
 		"@babel/plugin-transform-class-properties": "^7.28.0",
 		"@ecopages/jsx": "0.15.4",
 		"@ecopages/radiant": "0.15.4",
-		"@ecopages/radiant-ui": "0.8.12",
+		"@ecopages/radiant-ui": "0.8.13",
 		"@ecopages/signals": "0.15.4",
 		"@ecopages/storybook-radiant-vite": "0.2.6",
 		"@ecopages/vite-plugin-radiant": "0.2.6",
