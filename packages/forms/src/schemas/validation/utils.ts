@@ -198,6 +198,8 @@ export interface ValidationContextInput {
 	debounceScope?: DebounceScope;
 	/** Whether the field's element counts `false` as no answer: see {@link ValidationContext.falseIsUnanswered}. */
 	falseIsUnanswered?: boolean;
+	/** Ends the check's requests when it aborts: see {@link ValidationContext.signal}. */
+	signal?: AbortSignal;
 }
 
 /**
@@ -214,6 +216,7 @@ export function createValidationContext({
 	fieldPath = '',
 	debounceScope,
 	falseIsUnanswered,
+	signal,
 }: ValidationContextInput = {}): ValidationScope {
 	return {
 		values,
@@ -221,6 +224,7 @@ export function createValidationContext({
 		resolve: (fieldRef) => getValueAtPath(values, resolveFieldRef(fieldRef, fieldPath)),
 		debounceScope: debounceScope ?? createDebounceScope(),
 		...(falseIsUnanswered ? { falseIsUnanswered } : {}),
+		...(signal ? { signal } : {}),
 	};
 }
 

@@ -53,6 +53,11 @@ export { FormValidationError } from './validate-form/validation-error.js';
  * Use this before rendering a field that is not already part of a {@link NormalizedFormConfig}.
  * The normalized marker is applied only after this element and its children succeed.
  *
+ * @remarks
+ * On an engine with no derivation registered, a `defaultValue` reference (`{ $from }`) is refused here as it is in a
+ * form: `forms/unknown-derivation`. Where derivations are registered it is not checked, since the form the element
+ * will join is not known here and a reference can only be checked against that form's own `derivations`.
+ *
  * @throws {FormValidationError} Issue paths are relative to the element, for example `['grid', 'width']`
  * or `['elements', 0, 'rules', 1, '$type']`.
  */
@@ -68,7 +73,14 @@ export function validateElementConfig(
 		{ axes: options.axes ?? getDefaultLayoutTheme().axes, inherited: {} },
 		options.derivations,
 	);
-	const issues = [...parsed.issues, ...(parsed.retained ? elementIdIssues([parsed.retained]) : [])];
+	const unregistered =
+		parsed.retained && !supportOf(options.derivations)
+			? unregisteredBoundDefaults(
+					indexSourceFields([{ id: '', elements: [parsed.retained] }], options.elements),
+					options,
+				)
+			: [];
+	const issues = [...parsed.issues, ...(parsed.retained ? elementIdIssues([parsed.retained]) : []), ...unregistered];
 	if (!parsed.item || issues.length > 0) throw new FormValidationError(issues, config);
 	return brandElementTree(parsed.item, options.elements, supportOf(options.derivations));
 }

@@ -19,7 +19,7 @@ import type {
 import { defaultValidations } from './defaults.js';
 import { BaseValidationRuleSchema } from './types.js';
 import { ValidationRuleError } from './errors.js';
-import { globalFetch, type FormFetch } from '../../lib/form-fetch.js';
+import { fetchUntil, globalFetch, type FormFetch } from '../../lib/form-fetch.js';
 import type { FormConfigIssue, FormValidationIssue } from '../../lib/validate-form/issues.js';
 import { fromSchemaIssues } from '../../lib/validate-form/schema-issues.js';
 import { createValidationContext } from './utils.js';
@@ -67,7 +67,7 @@ export interface ValidationRegistry extends ReadOnlyRegistry<AnyValidationRegist
 	/**
 	 * The request function of the rules that make requests: the engine's `fetch`, or the global one for a standalone registry.
 	 *
-	 * @remarks `createSchema` hands it to every handler as `context.fetch`, whatever context the caller built.
+	 * @remarks `createSchema` hands it to every handler as `context.fetch`, whatever context the caller built, ended with the context's `signal` when it has one.
 	 */
 	readonly fetch: FormFetch;
 
@@ -249,7 +249,10 @@ export function createValidationRegistry(
 			}
 
 			try {
-				return registration.handler(rule, { ...context, fetch });
+				return registration.handler(rule, {
+					...context,
+					fetch: context.signal ? fetchUntil(fetch, context.signal) : fetch,
+				});
 			} catch (cause) {
 				throw new ValidationRuleError(rule.$type, `Validation rule '${rule.$type}' could not be built.`, {
 					cause,

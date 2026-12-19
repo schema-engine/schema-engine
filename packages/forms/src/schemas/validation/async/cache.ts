@@ -1,4 +1,4 @@
-import type { FormFetch } from '../../../lib/form-fetch.js';
+import { unbound, type FormFetch } from '../../../lib/form-fetch.js';
 
 /** What makes two `async` rule requests the same request. */
 export interface AsyncValidationRequest {
@@ -26,7 +26,7 @@ export const asyncRequestKey = ({ method, url, headers, payload }: AsyncValidati
 	JSON.stringify([method, url, sortedKeys(headers), sortedKeys(payload)]);
 
 /**
- * In-memory cache of the answers an `async` rule's endpoint gave, by request.
+ * In-memory cache of the answers an `async` rule's endpoint gave, by request key.
  *
  * @remarks
  * It holds the answer, not a verdict: each rule reads it by its own `expectedResponse`, `message` and `cacheTTL`,
@@ -39,12 +39,11 @@ class AsyncValidationCache {
 	private readonly maxSize = 1000;
 
 	/**
-	 * The answer to `request` if it is younger than both `ttl` and the entry's own TTL, else `undefined`.
+	 * The answer under `key` (for a request, {@link asyncRequestKey}) if it is younger than both `ttl` and the entry's own TTL, else `undefined`.
 	 *
 	 * @remarks An answer is fresh while its age is below the TTL, so a TTL of `0` reads nothing.
 	 */
-	get(request: AsyncValidationRequest, ttl?: number): unknown {
-		const key = asyncRequestKey(request);
+	get(key: string, ttl?: number): unknown {
 		const entry = this.cache.get(key);
 		if (!entry) return undefined;
 		const age = Date.now() - entry.timestamp;
@@ -55,12 +54,11 @@ class AsyncValidationCache {
 		return age >= (ttl ?? this.defaultTTL) ? undefined : entry.answer;
 	}
 
-	set(request: AsyncValidationRequest, answer: unknown, ttl?: number): void {
+	set(key: string, answer: unknown, ttl?: number): void {
 		const now = Date.now();
 		for (const [key, entry] of this.cache) {
 			if (now - entry.timestamp >= entry.ttl) this.cache.delete(key);
 		}
-		const key = asyncRequestKey(request);
 		this.cache.delete(key);
 		this.cache.set(key, { answer, timestamp: now, ttl: ttl ?? this.defaultTTL });
 		if (this.cache.size > this.maxSize) {
@@ -83,10 +81,11 @@ const cachesByFetch = new WeakMap<FormFetch, AsyncValidationCache>();
  * such engine has its own.
  */
 export function asyncValidationCacheFor(fetch: FormFetch): AsyncValidationCache {
-	let cache = cachesByFetch.get(fetch);
+	const base = unbound(fetch);
+	let cache = cachesByFetch.get(base);
 	if (!cache) {
 		cache = new AsyncValidationCache();
-		cachesByFetch.set(fetch, cache);
+		cachesByFetch.set(base, cache);
 	}
 	return cache;
 }

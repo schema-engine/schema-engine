@@ -1,6 +1,7 @@
 import * as z from 'zod/mini';
 import type { FormFetch } from '../../../lib/form-fetch.js';
 import { formDataEntries } from '../../../lib/form-data-entries.js';
+import { fetchUntil, unbound } from '../../../lib/form-fetch.js';
 import { asyncRequestKey, asyncValidationCacheFor, type AsyncValidationRequest } from './cache.js';
 import { isOwnAsyncPayloadKey, type AsyncRule, type ValidationContext } from '../types.js';
 import { isEmpty } from '../empty.js';
@@ -153,13 +154,82 @@ async function fetchAnswer(fetch: FormFetch, { method, url, headers, payload }: 
 }
 
 /**
- * Creates a Zod Mini async validation handler for server-side validation.
+ * What an asynchronous check needs to make its answer shared: where it is cached, what makes two checks the same
+ * pending work, how to ask and how to read the answer.
+ */
+interface AnswerRequest<TAnswer, TRead> {
+	/** The cache key of the answer; `disableCache` or a `cacheTTL` of 0 reads none. */
+	readonly cacheKey: string;
+	readonly cacheTTL?: number;
+	readonly disableCache?: boolean;
+	/** Milliseconds a check waits for a newer one of the same `debounceKey` and `debounceInput`; no wait when 0 or absent. */
+	readonly debounce?: number;
+	readonly debounceKey: string;
+	readonly debounceInput: string;
+	/** Asks for the answer through `fetch`, which `signal` ends. */
+	ask(fetch: FormFetch, signal: AbortSignal | undefined): Promise<TAnswer>;
+	/** What the rule makes of the answer; it throws `ValidationUnavailable` for an answer that says nothing about the value. */
+	read(answer: TAnswer): TRead;
+}
+
+/**
+ * The rule's reading of the answer to a check, from the cache or from a new request: the code the built-in `async` rule
+ * and {@link createAsyncRuleHandler} share.
  *
  * @remarks
  * A debounced request replaced by one of the same value shares that request's answer, which each rule reads by
  * its own options, as it does a cached one. An answer is cached only once the rule that requested it could read
  * it, so an outage or no answer for that rule is never cached; a rule that cannot read another rule's cached
  * answer reports it unavailable until that answer expires.
+ *
+ * `fetch` and `signal` go to `ask` for the check that makes the request. A debounced request is not ended by the
+ * check that started it alone: it is ended when every check waiting for it has been overtaken, so a replaced check
+ * of the same value never cancels the request a later one still waits for. A request ended that way throws
+ * `ValidationSuperseded`, whatever `ask` threw.
+ */
+async function answered<TAnswer, TRead>(
+	context: ValidationContext,
+	request: AnswerRequest<TAnswer, TRead>,
+): Promise<TRead> {
+	const cache = request.disableCache ? undefined : asyncValidationCacheFor(context.fetch);
+	const cached = cache?.get(request.cacheKey, request.cacheTTL);
+	if (cached !== undefined) return request.read(cached as TAnswer);
+
+	const ask = async (fetch: FormFetch, signal: AbortSignal | undefined): Promise<TAnswer> => {
+		try {
+			return await request.ask(fetch, signal);
+		} catch (error) {
+			if (signal?.aborted) throw new ValidationSuperseded();
+			throw error;
+		}
+	};
+	let answer: TAnswer;
+	if (!request.debounce || request.debounce <= 0) {
+		answer = await ask(context.fetch, context.signal);
+	} else {
+		const outcome = await context.debounceScope.debounce(
+			(shared) => {
+				const base = unbound(context.fetch);
+				return ask(shared ? fetchUntil(base, shared) : base, shared);
+			},
+			request.debounce,
+			request.debounceKey,
+			request.debounceInput,
+			context.signal,
+		);
+		if (outcome.status !== 'completed') throw new ValidationSuperseded();
+		answer = outcome.value;
+	}
+	const read = request.read(answer);
+	cache?.set(request.cacheKey, answer, request.cacheTTL);
+	return read;
+}
+
+/**
+ * Creates a Zod Mini async validation handler for server-side validation.
+ *
+ * @remarks
+ * Its requests, debounce and cache are those of {@link answered}.
  */
 export function createAsyncValidationHandler(rule: AsyncRule, context: ValidationContext) {
 	return z.unknown().check(
@@ -192,26 +262,92 @@ export function createAsyncValidationHandler(rule: AsyncRule, context: Validatio
 				headers: rule.headers,
 				payload,
 			};
-			const cache = rule.disableCache ? undefined : asyncValidationCacheFor(context.fetch);
+			const stablePayload = createValidationPayload(undefined, dependsOn, rule.extraPayload);
 
-			const requestAnswer = async (): Promise<unknown> => {
-				if (!rule.debounce || rule.debounce <= 0) return fetchAnswer(context.fetch, request);
-				const stablePayload = createValidationPayload(undefined, dependsOn, rule.extraPayload);
-				const outcome = await context.debounceScope.debounce(
-					() => fetchAnswer(context.fetch, request),
-					rule.debounce,
-					`async-validation:${context.fieldPath}:${asyncRequestKey({ ...request, payload: stablePayload })}`,
-					JSON.stringify(value),
-				);
-				if (outcome.status !== 'completed') throw new ValidationSuperseded();
-				return outcome.value;
-			};
-
-			const cached = cache?.get(request, rule.cacheTTL);
-			const answer = cached === undefined ? await requestAnswer() : cached;
-			const valid = isValidationSuccessful(answer, rule.expectedResponse);
-			if (cached === undefined) cache?.set(request, answer, rule.cacheTTL);
-			if (!valid) handleValidationFailure(ctx, getErrorMessage(answer, rule.message));
+			const answer = await answered(context, {
+				cacheKey: asyncRequestKey(request),
+				cacheTTL: rule.cacheTTL,
+				disableCache: rule.disableCache,
+				debounce: rule.debounce,
+				debounceKey: `async-validation:${context.fieldPath}:${asyncRequestKey({ ...request, payload: stablePayload })}`,
+				debounceInput: JSON.stringify(value),
+				ask: (fetch) => fetchAnswer(fetch, request),
+				read: (data: unknown) => ({ data, valid: isValidationSuccessful(data, rule.expectedResponse) }),
+			});
+			if (!answer.valid) handleValidationFailure(ctx, getErrorMessage(answer.data, rule.message));
 		}),
 	);
+}
+
+/** What a check of {@link createAsyncRuleHandler} answers: whether the value is valid, and the text to report when it is not. */
+export type AsyncCheckAnswer = boolean | { readonly valid: boolean; readonly message?: string };
+
+/** What a check of {@link createAsyncRuleHandler} receives besides the value. */
+export interface AsyncCheckContext<TRule extends { $type: string }> {
+	/** The rule being checked, as the registration's schema parsed it. */
+	readonly rule: TRule;
+	/** The engine's `fetch`, ended with `signal`: a check that makes its requests through it needs no abort code. */
+	readonly fetch: FormFetch;
+	/** Aborts when the check is overtaken. Pass it on to anything that waits other than `fetch`. */
+	readonly signal?: AbortSignal;
+}
+
+/** How {@link createAsyncRuleHandler} runs a check. */
+export interface AsyncRuleOptions {
+	/** Milliseconds to wait for a newer check of the same field and rule before asking; no wait when absent or 0. */
+	readonly debounce?: number;
+	/** How long an answer stays fresh, in ms; 0 reads none. Five minutes when absent. */
+	readonly cacheTTL?: number;
+	/** Turns the answer cache off. */
+	readonly disableCache?: boolean;
+	/**
+	 * What a check that throws `ValidationUnavailable` does: `'block'` (the default) reports that the rule could not run, so
+	 * a submit fails; `'pass'` lets the value through, for a live check that only advises because the server checks again on
+	 * submit. A pass is never cached, so the next check asks again.
+	 */
+	readonly onUnavailable?: 'block' | 'pass';
+}
+
+let handlerCount = 0;
+
+/**
+ * Builds the `handler` of a custom async rule from a function that checks one value.
+ *
+ * @remarks
+ * The rule shares the built-in `async` rule's debounce, overtaken handling and answer cache. An empty value passes, as
+ * `required` is what rejects it. `check` answers `true`, `false` or `{ valid, message }`, and throws
+ * `ValidationUnavailable` when the service cannot answer; any other throw is a failure to run.
+ *
+ * The cache key is the rule and the value, so `check` must be a function of those and of the network: one that reads
+ * another field would be answered from a stale entry. Each handler has its own entries.
+ */
+export function createAsyncRuleHandler<TRule extends { $type: string }>(
+	check: (value: unknown, context: AsyncCheckContext<TRule>) => Promise<AsyncCheckAnswer> | AsyncCheckAnswer,
+	{ debounce, cacheTTL, disableCache, onUnavailable = 'block' }: AsyncRuleOptions = {},
+): (rule: TRule, context: ValidationContext) => z.ZodMiniType {
+	const id = ++handlerCount;
+	return (rule, context) =>
+		z.unknown().check(
+			z.superRefine(async (value: unknown, ctx) => {
+				if (isEmpty(value)) return;
+				const ruleKey = `async-rule:${id}:${JSON.stringify(rule)}`;
+				let verdict: { readonly valid: boolean; readonly message?: string };
+				try {
+					verdict = await answered(context, {
+						cacheKey: `${ruleKey}:${JSON.stringify(value)}`,
+						cacheTTL,
+						disableCache,
+						debounce,
+						debounceKey: `${ruleKey}:${context.fieldPath}`,
+						debounceInput: JSON.stringify(value),
+						ask: async (fetch, signal) => check(value, { rule, fetch, signal }),
+						read: (answer: AsyncCheckAnswer) => (typeof answer === 'boolean' ? { valid: answer } : answer),
+					});
+				} catch (error) {
+					if (onUnavailable === 'pass' && error instanceof ValidationUnavailable) return;
+					throw error;
+				}
+				if (!verdict.valid) handleValidationFailure(ctx, verdict.message);
+			}),
+		);
 }

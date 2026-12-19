@@ -8,8 +8,18 @@ export interface DebounceScope {
 	 * A replaced call whose `input` equals the replacing call's settles with that
 	 * call's outcome, since the same work is still running. Any other replaced call
 	 * resolves `skipped` at once.
+	 *
+	 * `signal` is the caller's. `fn` receives a signal that aborts only when the signal of every call
+	 * waiting for its work has aborted, so a call that was overtaken never ends work another still wants;
+	 * it is `undefined` when a waiting call gave none, as nothing then ends the work.
 	 */
-	debounce<T>(fn: () => Promise<T> | T, delay: number, key: string, input: string): Promise<DebounceOutcome<T>>;
+	debounce<T>(
+		fn: (signal?: AbortSignal) => Promise<T> | T,
+		delay: number,
+		key: string,
+		input: string,
+		signal?: AbortSignal,
+	): Promise<DebounceOutcome<T>>;
 }
 
 /**
@@ -21,7 +31,30 @@ export interface DebounceScope {
 interface PendingDebounce {
 	timeout: ReturnType<typeof setTimeout>;
 	input: string;
+	/** The signals of the calls waiting for the work: this one's and those it replaced with the same input. */
+	signals: readonly (AbortSignal | undefined)[];
 	settle: (outcome: DebounceOutcome<unknown> | Promise<DebounceOutcome<unknown>>) => void;
+}
+
+/**
+ * A signal that aborts once every one of `signals` has, and the function that stops listening; `undefined` when
+ * one of them is absent, since that caller never gives the work up.
+ */
+function whenAllAbort(signals: readonly (AbortSignal | undefined)[]): { signal?: AbortSignal; release(): void } {
+	const all = signals.filter((signal): signal is AbortSignal => signal !== undefined);
+	if (all.length < signals.length) return { release() {} };
+	const controller = new AbortController();
+	const check = (): void => {
+		if (all.every((signal) => signal.aborted)) controller.abort(all[0].reason);
+	};
+	for (const signal of all) signal.addEventListener('abort', check);
+	check();
+	return {
+		signal: controller.signal,
+		release() {
+			for (const signal of all) signal.removeEventListener('abort', check);
+		},
+	};
 }
 
 /** Creates keyed debounce state private to its owner. */
@@ -29,21 +62,32 @@ export function createDebounceScope(): DebounceScope {
 	const pending = new Map<string, PendingDebounce>();
 
 	return {
-		debounce<T>(fn: () => Promise<T> | T, delay: number, key: string, input: string): Promise<DebounceOutcome<T>> {
+		debounce<T>(
+			fn: (signal?: AbortSignal) => Promise<T> | T,
+			delay: number,
+			key: string,
+			input: string,
+			signal?: AbortSignal,
+		): Promise<DebounceOutcome<T>> {
 			const existing = pending.get(key);
+			const signals = existing?.input === input ? [...existing.signals, signal] : [signal];
 			const outcome = new Promise<DebounceOutcome<T>>((resolve, reject) => {
 				const timeout = setTimeout(async () => {
 					pending.delete(key);
+					const waiting = whenAllAbort(signals);
 					try {
-						resolve({ status: 'completed', value: await fn() });
+						resolve({ status: 'completed', value: await fn(waiting.signal) });
 					} catch (error) {
 						reject(error);
+					} finally {
+						waiting.release();
 					}
 				}, delay);
 
 				pending.set(key, {
 					timeout,
 					input,
+					signals,
 					settle: (next) => resolve(next as DebounceOutcome<T> | Promise<DebounceOutcome<T>>),
 				});
 			});

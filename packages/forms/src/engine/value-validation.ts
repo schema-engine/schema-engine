@@ -69,6 +69,12 @@ export interface ValidateFieldValueInput extends EffectiveRulesInput {
 	 * @remarks Required: a fresh scope per call delays debounced rules without coalescing them.
 	 */
 	debounceScope: DebounceScope;
+	/**
+	 * Ends the check's requests when it aborts: see {@link ValidationContext.signal}.
+	 *
+	 * @remarks A rule that fails because the signal aborted is reported `superseded`, not as a failure to run.
+	 */
+	signal?: AbortSignal;
 }
 
 export interface ValidateFormValuesInput {
@@ -345,6 +351,7 @@ export async function validateFieldValue({
 	inheritedRequired,
 	requiredByConstraint,
 	bound,
+	signal,
 }: ValidateFieldValueInput): Promise<FieldValidationResult> {
 	const rules = effectiveRulesFor({
 		element,
@@ -359,6 +366,7 @@ export async function validateFieldValue({
 		fieldPath,
 		debounceScope,
 		falseIsUnanswered: countsFalseAsUnanswered(element),
+		signal,
 	});
 	const required = isFieldRequired(rules);
 	const results = await Promise.all(
@@ -381,7 +389,7 @@ export async function validateFieldValue({
 					severity: rule.severity ?? 'error',
 				});
 			} catch (cause) {
-				if (cause instanceof ValidationSuperseded) return SUPERSEDED;
+				if (cause instanceof ValidationSuperseded || signal?.aborted) return SUPERSEDED;
 				return new FormValidationFailure(fieldPath, rule, cause);
 			}
 		}),
@@ -614,9 +622,12 @@ export async function runValidationPlan(
 		registry,
 		debounceScope,
 		bound,
+		signalFor,
 	}: Pick<ValidateFormValuesInput, 'registry' | 'debounceScope'> & {
 		/** The derivations the form's elements bind props to, which the fields of an element that binds some are checked against. */
 		bound?: Pick<BoundValueSchemas, 'settled'>;
+		/** The signal that ends the check of the field at a path, when it has one: see {@link ValidateFieldValueInput.signal}. */
+		signalFor?: (fieldPath: string) => AbortSignal | undefined;
 	},
 ): Promise<FormValidationOutcome> {
 	const results = await Promise.all(
@@ -632,6 +643,7 @@ export async function runValidationPlan(
 				inheritedRequired,
 				requiredByConstraint,
 				bound,
+				signal: signalFor?.(fieldPath),
 			}),
 		})),
 	);
