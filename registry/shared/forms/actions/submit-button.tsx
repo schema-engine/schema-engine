@@ -24,7 +24,7 @@ export function SubmitButton({
 	const itemHost = grid ? host : { className: '', style };
 	const hostClasses = itemHost.className.split(' ').filter(Boolean);
 	/** Inside `FormElement` the host already has the config's class; otherwise the prop gives it. */
-	const ownClasses = className?.split(' ').filter((name) => !hostClasses.includes(name)) ?? [];
+	const ownClasses = className?.split(' ').filter((own) => !hostClasses.includes(own)) ?? [];
 
 	return (
 		<Button
