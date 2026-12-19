@@ -61,6 +61,8 @@ interface Base {
 	elementDependencies?: Record<string, string[]>;
 	/** The registry deps of an element whose override in this base imports others than the element's own, by element stem. */
 	elementRegistryDependencies?: Record<string, string[]>;
+	/** Shared primitive files this base does not install, by file name, because nothing of its own imports them. */
+	omitPrimitiveFiles?: string[];
 }
 
 /** Same-repo item stems. Resolved to `owner/repo/<stem><suffix>` per base. */
@@ -206,6 +208,11 @@ const BASES: Base[] = [
 					'libphonenumber-js',
 				],
 			},
+			'date-picker': {
+				dependencies: ['@internationalized/date', 'date-fns', 'lucide-react', 'react-aria-components'],
+				description:
+					'React Aria calendar popover primitives for single dates and date ranges used by FormDate and FormDateRange.',
+			},
 			'drop-zone': {
 				dependencies: ['react-aria-components', 'lucide-react'],
 				description: 'Schema Engine dropzone primitive built on React Aria DropZone.',
@@ -218,6 +225,7 @@ const BASES: Base[] = [
 		elementRegistryDependencies: {
 			'inputs/form-select': ['select', PRIMITIVE_ITEM.field],
 		},
+		omitPrimitiveFiles: ['popover-button.tsx'],
 	},
 ];
 
@@ -392,14 +400,14 @@ const ELEMENTS: ElementSpec[] = [
 		title: 'Date',
 		ident: 'DateElementRegistration',
 		registryDependencies: [PRIMITIVE_ITEM['date-picker'], PRIMITIVE_ITEM.field],
-		dependencies: ['date-fns', 'react-day-picker'],
+		dependencies: ['date-fns'],
 	},
 	{
 		stem: 'inputs/form-date-range',
 		title: 'Date range',
 		ident: 'DateRangeElementRegistration',
 		registryDependencies: [PRIMITIVE_ITEM['date-picker'], PRIMITIVE_ITEM.field],
-		dependencies: ['date-fns', 'react-day-picker'],
+		dependencies: ['date-fns'],
 	},
 ];
 
@@ -470,35 +478,20 @@ function primitiveFiles(base: Base, name: PrimitiveName): CatalogFile[] {
 		});
 	}
 	if (name === 'date-picker') {
+		const shared = (rel: string, type: ItemType = 'registry:ui'): CatalogFile => ({
+			path: preferOverride(`registry/${base.id}/primitives/${rel}`, `${SHARED_PRIMITIVES_ROOT}/${rel}`),
+			type,
+			target: `@ui/schema-engine/components/${rel}`,
+		});
 		files.push(
-			{
-				path: `${SHARED_PRIMITIVES_ROOT}/date-input.tsx`,
-				type: 'registry:ui',
-				target: '@ui/schema-engine/components/date-input.tsx',
-			},
-			{
-				path: `${SHARED_PRIMITIVES_ROOT}/date-picker.tsx`,
-				type: 'registry:ui',
-				target: '@ui/schema-engine/components/date-picker.tsx',
-			},
-			{
-				path: `${SHARED_PRIMITIVES_ROOT}/date-range-picker.tsx`,
-				type: 'registry:ui',
-				target: '@ui/schema-engine/components/date-range-picker.tsx',
-			},
-			{
-				path: `${SHARED_PRIMITIVES_ROOT}/date-range-presets.ts`,
-				type: 'registry:lib',
-				target: '@ui/schema-engine/components/date-range-presets.ts',
-			},
-			{
-				path: `${SHARED_PRIMITIVES_ROOT}/date-utils.ts`,
-				type: 'registry:lib',
-				target: '@ui/schema-engine/components/date-utils.ts',
-			},
+			shared('date-input.tsx'),
+			shared('date-picker.tsx'),
+			shared('date-range-picker.tsx'),
+			shared('date-range-presets.ts', 'registry:lib'),
+			shared('date-utils.ts', 'registry:lib'),
 		);
 	}
-	return files;
+	return files.filter((file) => !base.omitPrimitiveFiles?.some((rel) => file.target.endsWith(`/${rel}`)));
 }
 
 /** `inputs/form-drop-zone` -> `drop-zone` */
@@ -575,9 +568,12 @@ function recipeFileType(rel: string): ItemType {
 	return rel.endsWith('.tsx') ? 'registry:component' : 'registry:lib';
 }
 
-function recipeFile(rel: string): CatalogFile {
+function recipeFile(base: Base, rel: string): CatalogFile {
 	return {
-		path: `${SHARED_FORMS_ROOT}/recipes/${rel}`,
+		path: preferOverride(
+			`registry/${base.id}/overlays/forms/recipes/${rel}`,
+			`${SHARED_FORMS_ROOT}/recipes/${rel}`,
+		),
 		type: recipeFileType(rel),
 		target: `@components/schema-engine/forms/recipes/${rel}`,
 	};
@@ -597,7 +593,7 @@ function buildDefaultRecipeItem(base: Base): CatalogItem {
 		docs: 'Import schemaFormRecipeRegistrations from @/components/schema-engine/forms/recipes/registrations and pass them to createFormEngine({ recipes: [...] }). Import the recipe styles once in your global stylesheet: @import "./components/schema-engine/forms/recipes/recipes.css" layer(components); (the path is relative to that stylesheet: ../components/... from a Next.js app/globals.css).',
 		registryDependencies: DEFAULT_RECIPE_REGISTRY_DEPENDENCIES.map((dep) => resolveDep(base, dep)),
 		dependencies: DEFAULT_RECIPE_RUNTIME_DEPENDENCIES,
-		files: defaultRecipeFiles().map(recipeFile),
+		files: defaultRecipeFiles().map((rel) => recipeFile(base, rel)),
 	};
 }
 
@@ -680,6 +676,7 @@ const TRACKED_NPM_DEPENDENCIES = [
 	'cmdk',
 	'radix-ui',
 	'react-aria-components',
+	'@internationalized/date',
 	'react-phone-number-input',
 	'react-dropzone',
 ];

@@ -79,6 +79,7 @@ export function FormSelect({
 				onOpenChange={setOpen}
 				isDisabled={fieldProps.disabled}
 				isInvalid={fieldProps['aria-invalid']}
+				placeholder={config.placeholder}
 			>
 				<SelectTrigger
 					data-se-control={isMultiple ? undefined : ''}
@@ -122,7 +123,7 @@ export function FormSelect({
 							<span className="text-muted-foreground">{config.placeholder || 'Select options'}</span>
 						)
 					) : (
-						<SelectValue placeholder={config.placeholder}>
+						<SelectValue>
 							{({ isPlaceholder, defaultChildren }) => (isPlaceholder ? defaultChildren : selectedLabel)}
 						</SelectValue>
 					)}

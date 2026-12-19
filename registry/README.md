@@ -21,7 +21,7 @@ pnpm dlx shadcn@latest add schema-engine/schema-engine/schema-form-radix
 
 ## React Aria
 
-This port currently does not type-check or build against shadcn's current React Aria components (the Base UI and Radix ports do); a fix is planned.
+This port is written against shadcn's React Aria components: `isDisabled` and `onPress` on a button, a `PopoverTrigger` (a `DialogTrigger`) around the trigger and the `Popover`, and a calendar and range calendar of `@internationalized/date` values. It adds `@internationalized/date` and `react-aria-components` to your dependencies. shadcn's own `label` item imports `React` without using it, which fails a project that sets `noUnusedLocals` (the Vite template does) until you remove that import.
 
 ```sh
 pnpm dlx shadcn@latest add schema-engine/schema-engine/schema-form-aria
@@ -68,11 +68,11 @@ used. Wrappers and primitives each have their own pair of directories.
 | Wrappers   | `registry/shared/forms`      | `registry/<base>/overlays/forms` |
 | Primitives | `registry/shared/primitives` | `registry/<base>/primitives`     |
 
-| Base       | Overrides                                                        | Aggregate item      |
-| ---------- | ---------------------------------------------------------------- | ------------------- |
-| Base UI    | combobox, multiple select, number field                          | `schema-form`       |
-| Radix UI   | combobox, multiple select, number field, popover button + slider | `schema-form-radix` |
-| React Aria | combobox, number field, phone input, drop zone + 7 RAC overlays  | `schema-form-aria`  |
+| Base       | Overrides                                                                                                                   | Aggregate item      |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| Base UI    | combobox, multiple select, number field                                                                                     | `schema-form`       |
+| Radix UI   | combobox, multiple select, number field, popover button + slider                                                            | `schema-form-radix` |
+| React Aria | combobox, number field, phone input, drop zone, date and date range pickers, array elements, wizard blocks + 7 RAC overlays | `schema-form-aria`  |
 
 An override must genuinely differ from the shared file it shadows. `pnpm run registry:check` fails on any override that
 is byte-identical to its shared original, so a base cannot accumulate copies that silently drift.
@@ -80,11 +80,16 @@ is byte-identical to its shared original, so a base cannot accumulate copies tha
 All four trees typecheck here. The shadcn primitives these sources import (`@/components/ui/*`, `@/lib/utils`) belong to
 the consumer's install, so `registry/ui-stubs` stands in for them — see its README. A base can override a stub in
 `registry/<base>/ui-stubs` when its wrappers expect a different prop shape, which is why React Aria and Radix have their
-own. `registry/<base>/type-tests` holds callers written against an earlier primitive, which have to keep typechecking.
+own. Those two are not stubs but shadcn's own components, copied as `shadcn add` installs them, so a prop the real
+component lacks fails the type check here instead of in a consumer's app. The React Aria tree resolves `@/components/ui/*`
+to its copies alone, and it type-checks every shared and override file the aggregate installs (the shared files an
+override shadows are excluded in `registry/aria/tsconfig.json`). `registry/<base>/type-tests` holds callers written against
+an earlier primitive, which have to keep typechecking.
 
 Run `pnpm --filter @schema-engine/registry-files check-types` to check all four
 registry source configurations; Turbo includes this workspace in `check-types`.
 
-`packages/forms-react/test/registry/aria-choice-values.browser.test.tsx` renders the React Aria overlays, so the aria
-configuration typechecks it and forms-react's test configuration leaves it out: its `@/components/ui/*` imports only
-match the overlays' props through `registry/aria/ui-stubs`.
+Three tests of `packages/forms-react/test/registry/` (`aria-choice-values`, `aria-drop-zone-label` and `aria-popovers`) render
+React Aria files, so the aria configuration typechecks them and forms-react's test configuration leaves them out: their
+`@/components/ui/*` imports only match the files' props through the React Aria copies in `registry/aria/ui-stubs`.
+`aria-popovers` also runs the date, date range and phone popups on those copies in the browser.

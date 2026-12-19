@@ -845,7 +845,6 @@
       ],
       "dependencies": [
         "date-fns",
-        "react-day-picker",
         "@schema-engine/forms-react",
         "@schema-engine/forms",
         "@schema-engine/layout",
@@ -880,7 +879,6 @@
       ],
       "dependencies": [
         "date-fns",
-        "react-day-picker",
         "@schema-engine/forms-react",
         "@schema-engine/forms",
         "@schema-engine/layout",
@@ -1998,7 +1996,6 @@
       ],
       "dependencies": [
         "date-fns",
-        "react-day-picker",
         "@schema-engine/forms-react",
         "@schema-engine/forms",
         "@schema-engine/layout",
@@ -2033,7 +2030,6 @@
       ],
       "dependencies": [
         "date-fns",
-        "react-day-picker",
         "@schema-engine/forms-react",
         "@schema-engine/forms",
         "@schema-engine/layout",
@@ -2461,27 +2457,23 @@
       "name": "schema-engine-form-date-picker-primitive-aria",
       "type": "registry:ui",
       "title": "Schema Engine date picker",
-      "description": "Calendar popover primitives for single dates and date ranges used by FormDate and FormDateRange.",
+      "description": "React Aria calendar popover primitives for single dates and date ranges used by FormDate and FormDateRange.",
       "registryDependencies": [
         "button",
         "calendar",
         "popover"
       ],
       "dependencies": [
+        "@internationalized/date",
         "date-fns",
         "lucide-react",
-        "react-day-picker"
+        "react-aria-components"
       ],
       "files": [
         {
-          "path": "registry/shared/primitives/date-picker.tsx",
+          "path": "registry/aria/primitives/date-picker.tsx",
           "type": "registry:ui",
           "target": "@ui/schema-engine/components/date-picker.tsx"
-        },
-        {
-          "path": "registry/shared/primitives/popover-button.tsx",
-          "type": "registry:ui",
-          "target": "@ui/schema-engine/components/popover-button.tsx"
         },
         {
           "path": "registry/shared/primitives/date-input.tsx",
@@ -2489,12 +2481,12 @@
           "target": "@ui/schema-engine/components/date-input.tsx"
         },
         {
-          "path": "registry/shared/primitives/date-picker.tsx",
+          "path": "registry/aria/primitives/date-picker.tsx",
           "type": "registry:ui",
           "target": "@ui/schema-engine/components/date-picker.tsx"
         },
         {
-          "path": "registry/shared/primitives/date-range-picker.tsx",
+          "path": "registry/aria/primitives/date-range-picker.tsx",
           "type": "registry:ui",
           "target": "@ui/schema-engine/components/date-range-picker.tsx"
         },
@@ -2627,7 +2619,7 @@
       ],
       "files": [
         {
-          "path": "registry/shared/forms/inputs/form-array-elements.tsx",
+          "path": "registry/aria/overlays/forms/inputs/form-array-elements.tsx",
           "type": "registry:component",
           "target": "@components/schema-engine/forms/inputs/form-array-elements.tsx"
         },
@@ -3128,7 +3120,6 @@
       ],
       "dependencies": [
         "date-fns",
-        "react-day-picker",
         "@schema-engine/forms-react",
         "@schema-engine/forms",
         "@schema-engine/layout",
@@ -3163,7 +3154,6 @@
       ],
       "dependencies": [
         "date-fns",
-        "react-day-picker",
         "@schema-engine/forms-react",
         "@schema-engine/forms",
         "@schema-engine/layout",
@@ -3314,7 +3304,7 @@
           "target": "@components/schema-engine/forms/recipes/blocks/step-indicators.css"
         },
         {
-          "path": "registry/shared/forms/recipes/blocks/step-indicators.tsx",
+          "path": "registry/aria/overlays/forms/recipes/blocks/step-indicators.tsx",
           "type": "registry:component",
           "target": "@components/schema-engine/forms/recipes/blocks/step-indicators.tsx"
         },
@@ -3324,7 +3314,7 @@
           "target": "@components/schema-engine/forms/recipes/blocks/wizard-actions.css"
         },
         {
-          "path": "registry/shared/forms/recipes/blocks/wizard-actions.tsx",
+          "path": "registry/aria/overlays/forms/recipes/blocks/wizard-actions.tsx",
           "type": "registry:component",
           "target": "@components/schema-engine/forms/recipes/blocks/wizard-actions.tsx"
         },

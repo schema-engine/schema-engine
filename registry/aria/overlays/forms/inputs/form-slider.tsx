@@ -43,7 +43,6 @@ export function FormSlider({
 					onChange={onChange}
 					isDisabled={fieldProps.disabled}
 					orientation={config.orientation}
-					autoFocus={config.autoFocus}
 					className="flex-1"
 				/>
 				<span className="text-sm font-medium text-gray-700 min-w-12">{sliderValue}</span>

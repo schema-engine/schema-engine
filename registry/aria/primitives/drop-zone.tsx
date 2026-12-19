@@ -131,8 +131,7 @@ export const Dropzone = ({
 				'group-data-[drop-target]:outline-none group-data-[drop-target]:ring-1 group-data-[drop-target]:ring-ring',
 				className,
 			)}
-			disabled={disabled}
-			type="button"
+			isDisabled={disabled}
 			variant="link"
 		>
 			<span id={contentId} className="contents">

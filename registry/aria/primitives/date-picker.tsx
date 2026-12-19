@@ -1,0 +1,102 @@
+'use client';
+
+import { CalendarDate, type DateValue } from '@internationalized/date';
+import { format } from 'date-fns';
+import { CalendarIcon } from 'lucide-react';
+import { useState, type ComponentProps } from 'react';
+
+import { Button } from '@/components/ui/button';
+import { Calendar } from '@/components/ui/calendar';
+import { Popover, PopoverTrigger } from '@/components/ui/popover';
+import { cn } from '@/lib/utils';
+import { parseISODate, toISODate } from '@/components/ui/schema-engine/components/date-utils';
+
+type DatePickerProps = Omit<ComponentProps<typeof Button>, 'onChange' | 'value' | 'isDisabled'> & {
+	value?: string;
+	onChange?: (value: string) => void;
+	placeholder?: string;
+	dateFormat?: string;
+	min?: string;
+	max?: string;
+	disabled?: boolean;
+	'aria-readonly'?: ComponentProps<'button'>['aria-readonly'];
+	/**
+	 * Keeps the calendar closed, while the trigger stays focusable.
+	 *
+	 * @remarks The `aria-readonly` a field passes is dropped: the trigger is a `button`, a role it does not apply to.
+	 */
+	readOnly?: boolean;
+};
+
+/** The calendar date of a local `Date`. */
+function toCalendarDate(date: Date): CalendarDate {
+	return new CalendarDate(date.getFullYear(), date.getMonth() + 1, date.getDate());
+}
+
+/** The calendar date of a `yyyy-MM-dd` string, or `undefined` when it holds none. */
+function isoToCalendarDate(value: string | undefined): CalendarDate | undefined {
+	const date = parseISODate(value);
+	return date ? toCalendarDate(date) : undefined;
+}
+
+/** The local `Date` of a calendar date the picker reports. */
+function fromCalendarDate(value: DateValue): Date {
+	return new Date(value.year, value.month - 1, value.day);
+}
+
+/**
+ * A button that opens a calendar in a popover.
+ *
+ * @remarks
+ * Written against the shadcn React Aria `popover` (a `DialogTrigger` around the trigger and the popover) and its
+ * `calendar`, which takes calendar dates. React Aria names the popover by its trigger, so by the field's label, which the
+ * config already holds in the app's language.
+ */
+function DatePicker({
+	className,
+	value,
+	onChange,
+	placeholder = 'Pick a date',
+	dateFormat = 'PPP',
+	disabled,
+	min,
+	max,
+	readOnly,
+	'aria-readonly': _ariaReadOnly,
+	...props
+}: DatePickerProps) {
+	const [open, setOpen] = useState(false);
+	const selected = parseISODate(value);
+
+	return (
+		<PopoverTrigger isOpen={open} onOpenChange={(next: boolean) => setOpen(next && !readOnly)}>
+			<Button
+				data-se-control
+				{...props}
+				variant="outline"
+				isDisabled={disabled}
+				data-empty={!selected}
+				className={cn(
+					'w-full justify-start gap-2 px-2.5 text-left font-normal data-[empty=true]:text-muted-foreground',
+					className,
+				)}
+			>
+				<CalendarIcon />
+				{selected ? format(selected, dateFormat) : <span>{placeholder}</span>}
+			</Button>
+			<Popover className="w-auto p-0" placement="bottom start">
+				<Calendar
+					value={isoToCalendarDate(value) ?? null}
+					minValue={isoToCalendarDate(min)}
+					maxValue={isoToCalendarDate(max)}
+					onChange={(date: DateValue | null) => {
+						onChange?.(date ? toISODate(fromCalendarDate(date)) : '');
+						setOpen(false);
+					}}
+				/>
+			</Popover>
+		</PopoverTrigger>
+	);
+}
+
+export { DatePicker, fromCalendarDate, isoToCalendarDate, toCalendarDate };

@@ -1,6 +1,7 @@
 {
 	"compilerOptions": {
 		"jsx": "react-jsx",
+		"target": "ES2022",
 		"lib": ["ES2022", "DOM"],
 		"module": "ESNext",
 		"moduleResolution": "bundler",
@@ -13,14 +14,8 @@
 			"@schema-engine/forms-react/primitives": ["../../packages/forms-react/src/primitives.ts"],
 			"@/*": ["../../packages/forms-react/src/*"],
 			"@/components/ui/schema-engine/components/*": ["./primitives/*", "../shared/primitives/*"],
-			"@/components/schema-engine/forms/*": ["../shared/forms/*"],
-			"@/components/ui/checkbox": ["./ui-stubs/checkbox.tsx"],
-			"@/components/ui/switch": ["./ui-stubs/switch.tsx"],
-			"@/components/ui/slider": ["./ui-stubs/slider.tsx"],
-			"@/components/ui/select": ["./ui-stubs/select.tsx"],
-			"@/components/ui/radio-group": ["./ui-stubs/radio-group.tsx"],
-			"@/components/ui/label": ["./ui-stubs/label.tsx"],
-			"@/components/ui/*": ["./ui-stubs/*", "../ui-stubs/*"],
+			"@/components/schema-engine/forms/*": ["./overlays/forms/*", "../shared/forms/*"],
+			"@/components/ui/*": ["./ui-stubs/*"],
 			"@/lib/utils": ["../ui-stubs/lib/utils.ts"]
 		}
 	},
@@ -28,6 +23,34 @@
 		"./overlays/**/*.ts",
 		"./overlays/**/*.tsx",
 		"./primitives/**/*.tsx",
-		"../../packages/forms-react/test/registry/aria-choice-values.browser.test.tsx"
+		"../shared/forms/**/*.ts",
+		"../shared/forms/**/*.tsx",
+		"../shared/primitives/**/*.ts",
+		"../shared/primitives/**/*.tsx",
+		"../../packages/forms-react/test/registry/aria-choice-values.browser.test.tsx",
+		"../../packages/forms-react/test/registry/aria-drop-zone-label.browser.test.tsx",
+		"../../packages/forms-react/test/registry/aria-popovers.browser.test.tsx"
+	],
+	"exclude": [
+		"../shared/forms/inputs/form-array-elements.tsx",
+		"../shared/forms/inputs/form-checkbox.tsx",
+		"../shared/forms/inputs/form-checkbox-group.tsx",
+		"../shared/forms/inputs/form-combobox.tsx",
+		"../shared/forms/inputs/form-radio.tsx",
+		"../shared/forms/inputs/form-select.tsx",
+		"../shared/forms/inputs/form-slider.tsx",
+		"../shared/forms/inputs/form-switch.tsx",
+		"../shared/forms/registrations.ts",
+		"../shared/forms/**/index.ts",
+		"../shared/forms/**/*.registration.ts",
+		"../shared/forms/recipes/registrations.ts",
+		"../shared/forms/recipes/registrations/**",
+		"../shared/forms/recipes/blocks/step-indicators.tsx",
+		"../shared/forms/recipes/blocks/wizard-actions.tsx",
+		"../shared/primitives/date-picker.tsx",
+		"../shared/primitives/date-range-picker.tsx",
+		"../shared/primitives/drop-zone.tsx",
+		"../shared/primitives/phone-input.tsx",
+		"../shared/primitives/popover-button.tsx"
 	]
 }
