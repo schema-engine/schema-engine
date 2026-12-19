@@ -2,7 +2,11 @@ import { prepareElement, widenExport, widenJson, widenValidate } from './bound-p
 import { bindElement, moveBoundDefault } from './bound-defaults.js';
 import { createDerivedStore } from './derived-store.js';
 import { normalizeOrigins } from './origin-fetch.js';
-import { derivationIssues, derivationSourceIssues } from '../lib/validate-form/derivation-checks.js';
+import {
+	derivationIssues,
+	derivationSourceIssues,
+	standaloneBoundIssues,
+} from '../lib/validate-form/derivation-checks.js';
 import { declaredInputs } from '../lib/validate-form/derivation-schema.js';
 import { parseDerivations } from '../lib/validate-form/parse-derivations.js';
 import { exportedDerivationSchema } from '../lib/exported-derivation-envelope.js';
@@ -16,6 +20,7 @@ const DERIVED_CONTENT_RULE =
 export const engineSupport: DerivationSupport = {
 	parse: parseDerivations,
 	check: derivationIssues,
+	standaloneBoundIssues,
 	strictIssues: ({ id, derivations, source }, options) => {
 		const entries = derivations.flatMap((authored, index) => {
 			const item = authored as FormDerivationInput;

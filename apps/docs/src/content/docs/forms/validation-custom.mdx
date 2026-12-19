@@ -106,7 +106,7 @@ export const engine = createFormEngine({ validations: [iban] });
 
 ## Rules that read other fields
 
-Every handler receives a `ValidationContext` as its second argument. Read other fields through `context.resolve`, which resolves a reference relative to the field being validated: a bare name is a sibling, a dotted name is absolute from the form root, and a name that starts with `$.` is anchored at the root. `context.values` holds the whole form as a nested tree when a rule needs more than one reference. `context.falseIsUnanswered` says whether the field's element counts `false` as no answer, as a checkbox does: a `required` of your own that replaces the built-in reads it to keep a required checkbox from passing unticked.
+Every handler receives a `ValidationContext` as its second argument. Read other fields through `context.resolve`, which resolves a reference relative to the field being validated: a bare name is a sibling, a dotted name is absolute from the form root, and a name that starts with `$.` is anchored at the root. `context.values` holds the whole form as a nested tree when a rule needs more than one reference. `context.falseIsUnanswered` says whether the field's element counts `false` as no answer, as a checkbox does: a `required` of your own that replaces the built-in reads it to keep a required checkbox from passing unticked. `context.signal`, when there is one, aborts when the check is overtaken; `context.fetch` is already bound to it (see [A custom async rule](#a-custom-async-rule)).
 
 ```typescript
 import * as z from 'zod/mini';
@@ -165,7 +165,7 @@ export const usernameRule = {
 
 The request goes through the engine's `fetch`. A server that validates form configs it did not write should not let the author choose the address: see [Server use](/docs/forms/engine#server-use).
 
-With `debounce`, a newer validation of the same field and request (method, URL, headers, `extraPayload` and dependency values) replaces a pending one and only the latest request is sent. A replaced validation of the same value shares that request's answer and reads it by its own options. One of a different value has no result, neither a pass nor an issue, so a submit-time check superseded by a later edit never passes. Nothing is shown for it while the user types: each renderer shows the result for the latest value. Debouncing replaces pending timers; it does not cancel a request that has already started.
+With `debounce`, a newer validation of the same field and request (method, URL, headers, `extraPayload` and dependency values) replaces a pending one and only the latest request is sent. A replaced validation of the same value shares that request's answer and reads it by its own options. One of a different value has no result, neither a pass nor an issue, so a submit-time check superseded by a later edit never passes. Nothing is shown for it while the user types: each renderer shows the result for the latest value. Debouncing replaces pending timers. A request that has started ends when its check is overtaken: a newer check of the field replaces it, the form resets or the runtime unmounts. A check of the same value that is still waiting for it keeps it.
 
 ### Dependencies
 
@@ -194,11 +194,16 @@ For example, a rule with `url: '/api/check-username?lang=en'`, `dependencies: ['
 
 ## A custom async rule
 
-Use a registration when the check is not a request and a response the built-in rule can describe. Answer "taken" only when the server says so. A request that fails is not an answer, so throw `ValidationUnavailable`, as the built-in rule does, and the form reports that the check could not run:
+Use `createAsyncRuleHandler` when the check is not a request and a response the built-in rule can describe. It builds the registration's `handler` from a function that checks one value, and shares the built-in rule's debounce, handling of overtaken checks and answer cache. The function answers `true`, `false` or `{ valid, message }`. Answer "taken" only when the server says so. A request that fails is not an answer, so throw `ValidationUnavailable`, as the built-in rule does:
 
 ```ts title="unique-username.ts"
 import * as z from 'zod/mini';
-import { createFormEngine, ValidationUnavailable, type ValidationRegistration } from '@schema-engine/forms';
+import {
+	createAsyncRuleHandler,
+	createFormEngine,
+	ValidationUnavailable,
+	type ValidationRegistration,
+} from '@schema-engine/forms';
 
 type UniqueUsernameRule = { $type: 'uniqueUsername'; message?: string };
 
@@ -207,30 +212,42 @@ const uniqueUsername: ValidationRegistration<UniqueUsernameRule> = {
 	schema: z.looseObject({ $type: z.literal('uniqueUsername') }),
 	metadata: { name: 'Unique username' },
 	category: 'generic',
-	handler: (rule, { fetch }) =>
-		z.string().check(
-			z.refine(async (username) => {
-				let response: Response;
-				try {
-					response = await fetch('/api/check-username', {
-						method: 'POST',
-						headers: { 'Content-Type': 'application/json' },
-						body: JSON.stringify({ username }),
-					});
-				} catch (cause) {
-					throw new ValidationUnavailable({ cause });
-				}
-				if (!response.ok) throw new ValidationUnavailable();
-				const { available } = (await response.json()) as { available: boolean };
-				return available;
-			}),
-		),
+	handler: createAsyncRuleHandler<UniqueUsernameRule>(
+		async (username, { fetch, signal }) => {
+			let response: Response;
+			try {
+				response = await fetch('/api/check-username', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({ username }),
+					signal,
+				});
+			} catch (cause) {
+				throw new ValidationUnavailable({ cause });
+			}
+			if (!response.ok) throw new ValidationUnavailable();
+			const { available } = (await response.json()) as { available: boolean };
+			return available;
+		},
+		{ debounce: 300 },
+	),
 };
 
 export const engine = createFormEngine({ validations: [uniqueUsername] });
 ```
 
-The handler's second argument is the validation context. Its `fetch` is the engine's, so a CSRF policy and a test double apply to this request too.
+The check's second argument holds the `rule`, the `fetch` and the `signal`. `fetch` is the engine's, so a CSRF policy and a test double apply to this request too, and it is already bound to `signal`: it ends the request when the check is overtaken, so the `signal` in the example is only there to show it. Pass `signal` on to anything else the check waits for. The signal aborts when a newer check of the same field replaces this one, when the form resets and when the runtime unmounts. With `debounce`, a replaced check of the same value shares the request, which ends only once every check waiting for it is overtaken. A scope built by hand, such as `createValidationContext()` in a test, has no `signal`. The signal is made only when a rule reads it (an `async` rule or a custom rule that uses `signal` or `fetch`), so a form with only built-in synchronous rules never needs `AbortSignal.any`. Where one is made, it needs Chrome 116, Firefox 124 or Safari 17.4, or Node 20.3 or later; derivations need it too.
+
+| Option          | Description                                                                                                                                                                                     |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `debounce`      | Delay in ms before the check asks, replaced by a newer check of the same field and rule                                                                                                         |
+| `cacheTTL`      | How long an answer stays fresh, in ms; 0 reads none (default: 5 min)                                                                                                                            |
+| `disableCache`  | Turn the cache off                                                                                                                                                                              |
+| `onUnavailable` | What a check that throws `ValidationUnavailable` does: `'block'` (default) reports that the rule could not run, so a submit fails; `'pass'` lets the value through and does not cache that pass |
+
+Pass `onUnavailable: 'pass'` for a live check that only advises because the server checks the value again on submit. The cache key is the rule and the value, so the check must not depend on another field: a rule that does needs its own handler. An empty value passes without a call, as `required` is what rejects it.
+
+A handler written without the helper reads the same `signal` and `fetch` from its context, and its `fetch` is bound to the signal too, so a request it makes ends with the check, with no code of its own.
 
 ## Test a rule
 

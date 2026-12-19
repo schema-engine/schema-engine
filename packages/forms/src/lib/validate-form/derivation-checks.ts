@@ -326,7 +326,7 @@ export function derivationIssues(form: DerivationForm, options: DerivationCheckO
 		}
 	}
 
-	issues.push(...cycleIssues(form, fields), ...boundIssues(form, options));
+	issues.push(...cycleIssues(form, fields), ...boundIssues(form, options), ...unreadIssues(form, options));
 
 	return { issues, unchecked };
 }
@@ -371,6 +371,32 @@ function rowElements(elements: readonly object[], inRow = false, found = new Set
 	return found;
 }
 
+/** The refusal of a bound prop that reads the result of a derivation the form does not have: `forms/unknown-derivation` at its `$from`. */
+function unknownReference(path: Path, reference: DerivedReference): FormValidationIssue {
+	return codedIssue(
+		[...path, '$from'],
+		`A bound prop reads the result of '${reference.$from}', which is no derivation of the form.`,
+		'forms/unknown-derivation',
+		{ id: reference.$from },
+	);
+}
+
+/**
+ * The bound-prop issues of a standalone element used with the derivations `ids`, at paths relative to the element: a
+ * reference to another id is `forms/unknown-derivation`, an element that binds a key with no `id` is
+ * `forms/bound-without-key`, and a bound `defaultValue` inside the rows of a list is `forms/unbindable-key`.
+ *
+ * @remarks
+ * `forms/derivation-path` is not checked: it reads the answer of the derivation, which only the form that lists it knows.
+ */
+export function standaloneBoundIssues(
+	source: SourceFields,
+	ids: ReadonlySet<string>,
+	registry: DerivationCheckOptions['elements'],
+): FormValidationIssue[] {
+	return boundIssues({ id: '', entries: [], ids, source }, { elements: registry });
+}
+
 /**
  * The issues of the bound props of a form: an element that binds a key and has no `id` (a `name` does not stand in for it, and an empty `id` is none) is
  * `forms/bound-without-key`, a reference that names no derivation of the form is `forms/unknown-derivation` at
@@ -378,7 +404,7 @@ function rowElements(elements: readonly object[], inRow = false, found = new Set
  * A bound `defaultValue` needs no `id`, since no renderer looks its element up by the binding, and is
  * `forms/unbindable-key` inside the rows of a list, where one reference would have a value for no row in particular.
  */
-function boundIssues(form: DerivationForm, options: DerivationCheckOptions): FormValidationIssue[] {
+function boundIssues(form: DerivationForm, options: Pick<DerivationCheckOptions, 'elements'>): FormValidationIssue[] {
 	const byId = new Map(form.entries.map((entry) => [entry.item.id, entry]));
 	const issues: FormValidationIssue[] = [];
 	const bound = boundReferences(form.source, options.elements);
@@ -399,14 +425,7 @@ function boundIssues(form: DerivationForm, options: DerivationCheckOptions): For
 		}
 		const target = byId.get(reference.$from);
 		if (!form.ids.has(reference.$from)) {
-			issues.push(
-				codedIssue(
-					[...path, '$from'],
-					`A bound prop reads the result of '${reference.$from}', which is no derivation of the form.`,
-					'forms/unknown-derivation',
-					{ id: reference.$from },
-				),
-			);
+			issues.push(unknownReference(path, reference));
 		} else if (
 			target &&
 			reference.path !== undefined &&
@@ -422,7 +441,5 @@ function boundIssues(form: DerivationForm, options: DerivationCheckOptions): For
 			);
 		}
 	}
-	issues.push(...unreadIssues(form, options));
-
 	return issues;
 }

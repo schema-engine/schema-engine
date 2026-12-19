@@ -1,4 +1,4 @@
-import { isSameOrigin, pageBaseUrl, type FormFetch } from '../lib/form-fetch.js';
+import { isSameOrigin, pageBaseUrl, untilAborted, type FormFetch } from '../lib/form-fetch.js';
 
 /**
  * Why a request of a derivation failed: `origin` (the URL, or a redirect's target, is outside the allowed origins, or is
@@ -71,32 +71,6 @@ export function normalizeOrigins(origins: readonly string[]): readonly string[] 
 			}),
 		),
 	];
-}
-
-/**
- * What `start` gives, or a rejection with the reason of `signal` as soon as it aborts, whether or not the work heeds it.
- *
- * @remarks
- * The listener is installed before `start` runs, so a request function that aborts the signal as it starts is heard. The work
- * checks the signal before it asks for anything, which is how a signal that is already aborted starts nothing. The work's
- * own rejection is always observed, also when the abort won.
- */
-function untilAborted<T>(signal: AbortSignal, start: () => Promise<T>): Promise<T> {
-	return new Promise<T>((resolve, reject) => {
-		const abort = (): void => reject(signal.reason);
-		signal.addEventListener('abort', abort, { once: true });
-		const done = (): void => signal.removeEventListener('abort', abort);
-		start().then(
-			(value) => {
-				done();
-				resolve(value);
-			},
-			(error: unknown) => {
-				done();
-				reject(error);
-			},
-		);
-	});
 }
 
 /** Whether a URL is a plain web address: http or https, with no username or password in it. */

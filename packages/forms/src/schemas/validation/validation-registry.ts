@@ -12,6 +12,7 @@ import {
 import type {
 	AnyValidationRegistration,
 	BaseValidationRule,
+	ValidationContext,
 	ValidationScope,
 	ValidationRegistration,
 	ValidationRegistrationConstraint,
@@ -19,10 +20,26 @@ import type {
 import { defaultValidations } from './defaults.js';
 import { BaseValidationRuleSchema } from './types.js';
 import { ValidationRuleError } from './errors.js';
-import { globalFetch, type FormFetch } from '../../lib/form-fetch.js';
+import { fetchUntil, globalFetch, type FormFetch } from '../../lib/form-fetch.js';
 import type { FormConfigIssue, FormValidationIssue } from '../../lib/validate-form/issues.js';
 import { fromSchemaIssues } from '../../lib/validate-form/schema-issues.js';
 import { createValidationContext } from './utils.js';
+
+/**
+ * `context` with `fetch`, ended with the context's `signal` when it has one.
+ *
+ * @remarks
+ * The context's own properties are copied as they are defined, so a `signal` that is made when first read stays
+ * unmade, and `fetch` is bound only when a handler reads it: a rule that reads neither never joins any signals.
+ */
+function withBoundFetch(context: ValidationScope, fetch: FormFetch): ValidationContext {
+	let bound: FormFetch | undefined;
+	return Object.defineProperty(Object.defineProperties({}, Object.getOwnPropertyDescriptors(context)), 'fetch', {
+		enumerable: true,
+		configurable: true,
+		get: () => (bound ??= context.signal ? fetchUntil(fetch, context.signal) : fetch),
+	}) as ValidationContext;
+}
 
 /** @remarks Rule-specific handlers are checked where a registration is defined, then stored together by rule type. */
 type StoredValidationRegistration = ValidationRegistration<any>;
@@ -67,7 +84,7 @@ export interface ValidationRegistry extends ReadOnlyRegistry<AnyValidationRegist
 	/**
 	 * The request function of the rules that make requests: the engine's `fetch`, or the global one for a standalone registry.
 	 *
-	 * @remarks `createSchema` hands it to every handler as `context.fetch`, whatever context the caller built.
+	 * @remarks `createSchema` hands it to every handler as `context.fetch`, whatever context the caller built, ended with the context's `signal` when it has one.
 	 */
 	readonly fetch: FormFetch;
 
@@ -249,7 +266,7 @@ export function createValidationRegistry(
 			}
 
 			try {
-				return registration.handler(rule, { ...context, fetch });
+				return registration.handler(rule, withBoundFetch(context, fetch));
 			} catch (cause) {
 				throw new ValidationRuleError(rule.$type, `Validation rule '${rule.$type}' could not be built.`, {
 					cause,

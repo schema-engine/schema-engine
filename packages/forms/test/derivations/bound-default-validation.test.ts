@@ -247,3 +247,64 @@ describe('a bound default the document gets wrong', () => {
 		expect(elementOf(exportOf([yearsToRetirement]))).toEqual(elementOf(exportOf([])));
 	});
 });
+
+describe('a standalone element with a bound default, on an engine with derivations', () => {
+	const issuesOfElement = (config: unknown, derivations?: readonly string[]) => {
+		try {
+			engine.validateElement(config, derivations ? { derivations } : undefined);
+			return [];
+		} catch (error) {
+			return (error as { issues: ReturnType<typeof issuesOf> }).issues;
+		}
+	};
+
+	test('passes when it is not told which derivations it is used with', () => {
+		expect(issuesOfElement(prefilled({ defaultValue: { $from: 'anything' } }))).toEqual([]);
+	});
+
+	test('passes a reference to a derivation it is told about', () => {
+		expect(issuesOfElement(prefilled(), ['years-left'])).toEqual([]);
+	});
+
+	test('refuses a reference to another derivation, at its $from relative to the element', () => {
+		expect(codesAt(issuesOfElement(prefilled({ defaultValue: { $from: 'none' } }), ['years-left']))).toEqual([
+			{ code: 'forms/unknown-derivation', path: 'defaultValue.$from' },
+		]);
+	});
+
+	test('refuses every reference when it is told of none', () => {
+		expect(codesAt(issuesOfElement(prefilled(), []))).toEqual([
+			{ code: 'forms/unknown-derivation', path: 'defaultValue.$from' },
+		]);
+	});
+
+	test('refuses a reference inside a container at the path of the nested element', () => {
+		expect(
+			codesAt(
+				issuesOfElement(
+					{ $type: 'fieldSet', name: 'group', elements: [prefilled({ defaultValue: { $from: 'none' } })] },
+					['years-left'],
+				),
+			),
+		).toEqual([{ code: 'forms/unknown-derivation', path: 'elements.0.defaultValue.$from' }]);
+	});
+});
+
+describe('the other bound-prop checks of a standalone element told its derivations', () => {
+	const codesOf = (config: unknown) => {
+		try {
+			engine.validateElement(config, { derivations: ['years-left'] });
+			return [];
+		} catch (error) {
+			return (error as { issues: { code?: string; path: (string | number)[] }[] }).issues.map(
+				({ code, path }) => ({ code, path: path.join('.') }),
+			);
+		}
+	};
+
+	test('refuses a bound default inside the rows of a list', () => {
+		expect(codesOf({ $type: 'arrayElements', name: 'rows', elements: [prefilled()] })).toEqual([
+			{ code: 'forms/unbindable-key', path: 'elements.0.defaultValue' },
+		]);
+	});
+});

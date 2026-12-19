@@ -379,14 +379,29 @@ export class FormEngine<
 	 * Validate a single element against this engine's registrations, including nested children.
 	 * Use for standalone or dynamically created fields that are not already inside a normalized form.
 	 * The normalized marker is applied only after this element and its children succeed.
+	 *
+	 * @remarks
+	 * `scope.derivations` lists the ids of the derivations the element will be used with, so a bound prop or a bound
+	 * `defaultValue` that reads another id is refused as `forms/unknown-derivation`, and the checks of a form that need no
+	 * derivation run too (`forms/bound-without-key`, `forms/unbindable-key`); `forms/derivation-path` does not, as it needs
+	 * the form that lists the derivation. Without it, a reference passes on an engine with derivations registered, as the
+	 * form the element joins is not known. On an engine with none, a `defaultValue` reference is refused as
+	 * `forms/unknown-derivation`, and a reference at another bindable key fails the element's own schema.
 	 */
-	validateElement(config: unknown): NormalizedElementConfig<TOutputs['elements']> {
-		return validateElementConfig(config, {
-			elements: this.elements,
-			checkRule: (rule) => this.validations.check(rule),
-			axes: this.layout.axes,
-			derivations: this.derivations,
-		}) as unknown as NormalizedElementConfig<TOutputs['elements']>;
+	validateElement(
+		config: unknown,
+		scope: { readonly derivations?: readonly string[] } = {},
+	): NormalizedElementConfig<TOutputs['elements']> {
+		return validateElementConfig(
+			config,
+			{
+				elements: this.elements,
+				checkRule: (rule) => this.validations.check(rule),
+				axes: this.layout.axes,
+				derivations: this.derivations,
+			},
+			scope,
+		) as unknown as NormalizedElementConfig<TOutputs['elements']>;
 	}
 
 	describeRecipe($type: string): RecipeDescriptor {

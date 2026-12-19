@@ -41,3 +41,41 @@ describe('a defaultValue reference on an engine with no derivation registered', 
 		expect(engine.safeValidateForm(form({ $type: 'number', name: 'years', defaultValue: 4 })).success).toBe(true);
 	});
 });
+
+describe('a defaultValue reference on a standalone element of an engine with no derivation registered', () => {
+	const engine = createFormEngine({ elements: documentElements });
+
+	test('is refused as in a form, at its $from relative to the element', () => {
+		expect(() =>
+			engine.validateElement({ $type: 'number', name: 'years', defaultValue: { $from: 'years-left' } }),
+		).toThrowError(
+			expect.objectContaining({
+				issues: [
+					expect.objectContaining({
+						path: ['defaultValue', '$from'],
+						code: 'forms/unknown-derivation',
+						params: { id: 'years-left' },
+					}),
+				],
+			}),
+		);
+	});
+
+	test('is refused inside a group, at the path of the nested element', () => {
+		expect(() =>
+			engine.validateElement({
+				$type: 'fieldSet',
+				name: 'group',
+				elements: [{ $type: 'number', name: 'years', defaultValue: { $from: 'years-left' } }],
+			}),
+		).toThrowError(
+			expect.objectContaining({
+				issues: [expect.objectContaining({ path: ['elements', 0, 'defaultValue', '$from'] })],
+			}),
+		);
+	});
+
+	test('leaves a literal default alone', () => {
+		expect(() => engine.validateElement({ $type: 'number', name: 'years', defaultValue: 4 })).not.toThrow();
+	});
+});

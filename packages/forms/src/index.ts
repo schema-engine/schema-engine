@@ -241,10 +241,13 @@ export type {
 	ValidationRegistrationConstraint,
 	ValidationRule,
 	ValidationScope,
+	CheckSignal,
 } from './schemas/validation/types.js';
 export { createValidationContext, getValidationRulesForElement, isFieldRequired } from './schemas/validation/utils.js';
 export type { DerivedRule } from './schemas/validation/utils.js';
 export type { ValidationContextInput } from './schemas/validation/utils.js';
+export { createAsyncRuleHandler } from './schemas/validation/async/handler.js';
+export type { AsyncCheckAnswer, AsyncCheckContext, AsyncRuleOptions } from './schemas/validation/async/handler.js';
 export { createDefaultValidationRegistry, createValidationRegistry } from './schemas/validation/validation-registry.js';
 export type {
 	RuleCheck,

@@ -53,12 +53,21 @@ export { FormValidationError } from './validate-form/validation-error.js';
  * Use this before rendering a field that is not already part of a {@link NormalizedFormConfig}.
  * The normalized marker is applied only after this element and its children succeed.
  *
+ * @remarks
+ * On an engine with no derivation registered, a `defaultValue` reference (`{ $from }`) is refused here as it is in a
+ * form: `forms/unknown-derivation` (a reference at another bindable key fails the element's own schema). Where derivations are registered, a reference can only be checked against the
+ * derivations of the form the element joins, which this does not know: `scope.derivations` lists their ids, and a
+ * reference to another id is refused as `forms/unknown-derivation`. Without it a reference passes. With it the other
+ * form-level checks of a bound prop run too (`forms/bound-without-key`, `forms/unbindable-key` inside a list's rows), except
+ * `forms/derivation-path`, which needs the derivation's answer and so the form that lists it.
+ *
  * @throws {FormValidationError} Issue paths are relative to the element, for example `['grid', 'width']`
  * or `['elements', 0, 'rules', 1, '$type']`.
  */
 export function validateElementConfig(
 	config: unknown,
 	options: Pick<ValidateFormOptions, 'elements' | 'checkRule' | 'axes' | 'derivations'>,
+	scope: { readonly derivations?: readonly string[] } = {},
 ): NormalizedElementConfig {
 	const parsed = parseElementNode(
 		config,
@@ -68,9 +77,20 @@ export function validateElementConfig(
 		{ axes: options.axes ?? getDefaultLayoutTheme().axes, inherited: {} },
 		options.derivations,
 	);
-	const issues = [...parsed.issues, ...(parsed.retained ? elementIdIssues([parsed.retained]) : [])];
+	const support = supportOf(options.derivations);
+	const source = parsed.retained
+		? indexSourceFields([{ id: '', elements: [parsed.retained] }], options.elements)
+		: undefined;
+	const references = !source
+		? []
+		: support
+			? scope.derivations
+				? support.standaloneBoundIssues(source, new Set(scope.derivations), options.elements)
+				: []
+			: unregisteredBoundDefaults(source, options);
+	const issues = [...parsed.issues, ...(parsed.retained ? elementIdIssues([parsed.retained]) : []), ...references];
 	if (!parsed.item || issues.length > 0) throw new FormValidationError(issues, config);
-	return brandElementTree(parsed.item, options.elements, supportOf(options.derivations));
+	return brandElementTree(parsed.item, options.elements, support);
 }
 
 /**

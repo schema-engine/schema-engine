@@ -24,7 +24,7 @@ submissions, saved drafts or analytics event data. See "Logging" in [CONTEXT.md]
 | `empty.ts`               | `isEmpty` and `isBlank`, the one definition of empty that rules, `relate` and constraints read  |
 | `date-bounds.ts`         | `minDate` and `maxDate`                                                                         |
 | `relations.ts`           | `relate`                                                                                        |
-| `async/`                 | The request, answer and cache of `async`                                                        |
+| `async/`                 | The request, answer and cache of `async`, and `createAsyncRuleHandler` for a custom rule        |
 | `dependencies.ts`        | Which fields to re-validate when another changes                                                |
 | `presets.ts`             | `ValidationPresets`                                                                             |
 | `errors.ts`              | `ValidationRuleError`, `ValidationUnavailable`, `ValidationSuperseded` and the failure of a run |
@@ -58,3 +58,8 @@ A debounce is owned by the caller: `createDebounceScope()` makes the state, one 
 `createValidationContext({ debounceScope })` hands it to the `async` rule. A pending call is replaced by a later one of
 the same scope, field path and request, whatever the value. The replaced call shares the new call's outcome when the
 value is the same, and resolves `skipped` when it differs.
+
+A check also has a signal, `context.signal`, which aborts when a newer recorded check of the same field replaces it, when
+the form resets and when the runtime unmounts; `createValidationContext({ signal })` sets it, and `createSchema` binds
+`context.fetch` to it. A debounced call is given a signal of its own that aborts only when every call waiting for its
+work has aborted, so a replaced check never ends a request that another check of the same value still waits for.

@@ -39,6 +39,12 @@ export interface ExportedElement {
 export interface DerivationSupport {
 	readonly parse: (items: unknown, options: Pick<ValidateFormOptions, 'derivations'>) => ParsedDerivations;
 	readonly check: (form: DerivationForm, options: DerivationCheckOptions) => DerivationChecks;
+	/** The bound-prop issues of a standalone element used with the derivations `ids`: see {@link standaloneBoundIssues}. */
+	readonly standaloneBoundIssues: (
+		source: SourceFields,
+		ids: ReadonlySet<string>,
+		registry: DerivationCheckOptions['elements'],
+	) => FormValidationIssue[];
 	readonly strictIssues: (
 		form: { readonly id: string; readonly derivations: readonly unknown[]; readonly source: SourceFields },
 		options: DerivationCheckOptions,

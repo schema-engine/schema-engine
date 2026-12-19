@@ -18,7 +18,7 @@ import {
 	getValidationRulesForElement,
 	isFieldRequired,
 } from '../schemas/validation/utils.js';
-import type { BaseValidationRule, RequiredRule } from '../schemas/validation/types.js';
+import type { BaseValidationRule, CheckSignal, RequiredRule } from '../schemas/validation/types.js';
 import type { ValidationRegistry } from '../schemas/validation/validation-registry.js';
 import type { DebounceScope } from '../lib/debounce.js';
 import { REPORTED_TEXT, ValidationSuperseded, ValidationUnavailable } from '../schemas/validation/errors.js';
@@ -69,6 +69,13 @@ export interface ValidateFieldValueInput extends EffectiveRulesInput {
 	 * @remarks Required: a fresh scope per call delays debounced rules without coalescing them.
 	 */
 	debounceScope: DebounceScope;
+	/**
+	 * Ends the check's requests when it aborts: see {@link ValidationContext.signal}.
+	 *
+	 * @remarks A rule that fails because the signal aborted is reported `superseded`, not as a failure to run. A function
+	 * makes the signal when a rule first reads it, so a field with only synchronous rules never makes one.
+	 */
+	signal?: CheckSignal;
 }
 
 export interface ValidateFormValuesInput {
@@ -345,6 +352,7 @@ export async function validateFieldValue({
 	inheritedRequired,
 	requiredByConstraint,
 	bound,
+	signal,
 }: ValidateFieldValueInput): Promise<FieldValidationResult> {
 	const rules = effectiveRulesFor({
 		element,
@@ -354,12 +362,15 @@ export async function validateFieldValue({
 		inheritedRequired,
 		requiredByConstraint,
 	}) as AuthoredRule[];
+	let made: AbortSignal | undefined;
 	const context = createValidationContext({
 		values,
 		fieldPath,
 		debounceScope,
 		falseIsUnanswered: countsFalseAsUnanswered(element),
+		signal: typeof signal === 'function' ? () => (made ??= signal()) : signal,
 	});
+	const overtaken = (): boolean => (typeof signal === 'function' ? made : signal)?.aborted === true;
 	const required = isFieldRequired(rules);
 	const results = await Promise.all(
 		rules.map(async (rule): Promise<ValidationIssue | FormValidationFailure | typeof SUPERSEDED | undefined> => {
@@ -381,7 +392,7 @@ export async function validateFieldValue({
 					severity: rule.severity ?? 'error',
 				});
 			} catch (cause) {
-				if (cause instanceof ValidationSuperseded) return SUPERSEDED;
+				if (cause instanceof ValidationSuperseded || overtaken()) return SUPERSEDED;
 				return new FormValidationFailure(fieldPath, rule, cause);
 			}
 		}),
@@ -614,9 +625,12 @@ export async function runValidationPlan(
 		registry,
 		debounceScope,
 		bound,
+		signalFor,
 	}: Pick<ValidateFormValuesInput, 'registry' | 'debounceScope'> & {
 		/** The derivations the form's elements bind props to, which the fields of an element that binds some are checked against. */
 		bound?: Pick<BoundValueSchemas, 'settled'>;
+		/** The signal that ends the check of the field at a path, when it has one: see {@link ValidateFieldValueInput.signal}. */
+		signalFor?: (fieldPath: string) => CheckSignal | undefined;
 	},
 ): Promise<FormValidationOutcome> {
 	const results = await Promise.all(
@@ -632,6 +646,7 @@ export async function runValidationPlan(
 				inheritedRequired,
 				requiredByConstraint,
 				bound,
+				signal: signalFor?.(fieldPath),
 			}),
 		})),
 	);

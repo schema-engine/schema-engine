@@ -64,3 +64,52 @@ export function withCsrf(base: FormFetch, policy: CsrfPolicy): FormFetch {
 		return base(input, { ...init, headers });
 	};
 }
+
+/**
+ * What `start` gives, or a rejection with the reason of `signal` as soon as it aborts, whether or not the work heeds it.
+ *
+ * @remarks
+ * The listener is installed before `start` runs, so a request function that aborts the signal as it starts is heard. The work
+ * checks the signal before it asks for anything, which is how a signal that is already aborted starts nothing. The work's
+ * own rejection is always observed, also when the abort won.
+ */
+export function untilAborted<T>(signal: AbortSignal, start: () => Promise<T>): Promise<T> {
+	return new Promise<T>((resolve, reject) => {
+		const abort = (): void => reject(signal.reason);
+		signal.addEventListener('abort', abort, { once: true });
+		const done = (): void => signal.removeEventListener('abort', abort);
+		start().then(
+			(value) => {
+				done();
+				resolve(value);
+			},
+			(error: unknown) => {
+				done();
+				reject(error);
+			},
+		);
+	});
+}
+
+const unboundOf = new WeakMap<FormFetch, FormFetch>();
+
+/**
+ * `base`, ended with `signal`: a request passes `signal` to `base` (joined with the one the caller gave) and rejects
+ * with its reason as soon as it aborts, whether or not `base` heeds it.
+ *
+ * @remarks {@link unbound} gives `base` back, for what must not depend on one check, such as an answer cache.
+ */
+export function fetchUntil(base: FormFetch, signal: AbortSignal): FormFetch {
+	const bound: FormFetch = (input, init) => {
+		const until = init?.signal ? AbortSignal.any([init.signal, signal]) : signal;
+		if (until.aborted) return Promise.reject(until.reason);
+		return untilAborted(until, () => base(input, { ...init, signal: until }));
+	};
+	unboundOf.set(bound, unbound(base));
+	return bound;
+}
+
+/** The request function a {@link fetchUntil} was made from, or `fetch` itself when it was not made by one. */
+export function unbound(fetch: FormFetch): FormFetch {
+	return unboundOf.get(fetch) ?? fetch;
+}
