@@ -415,6 +415,36 @@ describe('useFormField with a config', () => {
 		},
 	);
 
+	test.each([
+		['a list of equal records, in new objects', [{ tag: 'a' }], [{ tag: 'a' }], 0],
+		['a list the field does not hold', [{ tag: 'a' }], [{ tag: 'b' }], 1],
+		['the single value the field already holds', 'a', 'a', 1],
+	])('for %s, tells the onChange option as often as it should', (_, held, written, times) => {
+		const container = createTestContainer({ defaults: { tags: held } });
+		const heard = vi.fn();
+		function ControlledWidget() {
+			const { onChange } = useFormField(
+				{ $type: 'input', name: 'tags', id: 'tags-id' },
+				{ controlled: true, onChange: heard },
+			);
+			return (
+				<button type="button" onClick={() => onChange(written)}>
+					Pick
+				</button>
+			);
+		}
+		render(
+			<ContainerHarness container={container}>
+				<ControlledWidget />
+			</ContainerHarness>,
+		);
+
+		fireEvent.click(screen.getByRole('button'));
+
+		expect(container.getSnapshot().values.tags).toEqual(written);
+		expect(heard).toHaveBeenCalledTimes(times);
+	});
+
 	test('throws for a config with no name', () => {
 		const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 		function Nameless() {

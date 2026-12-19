@@ -140,7 +140,8 @@ function useNativeBinding(path: string, controlled: boolean, bound: boolean): vo
 }
 
 /**
- * The write of a controlled field: puts the value in the container, and reads the control's native validity when the value stayed the same.
+ * The write of a controlled field: puts the value in the container, reads the control's native validity when the value
+ * stayed the same, and answers whether the container's value changed.
  *
  * @remarks
  * A change of value renders the field, and the read after that render ({@link useNativeBinding}) sees the control
@@ -149,50 +150,42 @@ function useNativeBinding(path: string, controlled: boolean, bound: boolean): vo
  * value, such as the text of a date that is not complete yet, renders nothing, so it is read here, as the native
  * path reads every change; the control already says what it thinks of the text the user typed.
  */
-function useControlledChange(path: string): (next: unknown) => void {
+function useControlledChange(path: string): (next: unknown) => boolean {
 	const { container, fields } = useFormStateContext();
 	return useCallback(
 		(next: unknown) => {
 			const before = selectValue(container.getSnapshot(), path);
 			container.setValue(path, next);
-			if (Object.is(selectValue(container.getSnapshot(), path), before)) fields.reportNative(path);
+			const changed = !Object.is(selectValue(container.getSnapshot(), path), before);
+			if (!changed) fields.reportNative(path);
+			return changed;
 		},
 		[container, fields, path],
 	);
 }
 
-/** Whether `next` is a list of what `held` already holds, in the same order. */
-function isHeldList(next: unknown, held: unknown): boolean {
-	return (
-		Array.isArray(next) &&
-		Array.isArray(held) &&
-		next.length === held.length &&
-		next.every((item, place) => Object.is(item, held[place]))
-	);
-}
-
 /**
  * The `onChange` of a controlled field: one handler that writes the value and then tells the field's `onChange`
- * option. It does neither while the field is `readOnly` or `disabled`, nor for the list the field already holds.
+ * option. It does neither while the field is `readOnly` or `disabled`.
  *
  * @remarks
- * A control may report a change it did not make, such as a key that removes a chip whose choice cannot be unchosen.
+ * A list the container keeps as it was is not told to the option: a control may report a change it did not make, such as
+ * a key that removes a chip whose choice cannot be unchosen.
  */
 function useUserChange<TValue>(
 	path: string,
 	config: FormFieldConfig | undefined,
 	onChange: ((value: TValue) => void) | undefined,
 ): (value: TValue) => void {
-	const { container } = useFormStateContext();
 	const write = useControlledChange(path);
 	const locked = config?.readOnly === true || Boolean(config?.disabled);
 	return useCallback(
 		(next: TValue) => {
-			if (locked || isHeldList(next, selectValue(container.getSnapshot(), path))) return;
-			write(next);
-			onChange?.(next);
+			if (locked) return;
+			const changed = write(next);
+			if (changed || !Array.isArray(next)) onChange?.(next);
 		},
-		[container, path, write, locked, onChange],
+		[write, locked, onChange],
 	);
 }
 
@@ -228,8 +221,8 @@ function useFieldRequired(config: FormFieldConfig | undefined): boolean {
  * A `readOnly` config keeps the value as it is while the field stays focusable, submitted and validated:
  * `fieldProps` carries `readOnly` and `aria-readonly`. A controlled field's `onChange` ignores every write while the
  * config is `readOnly` or `disabled`, so a control with no such state of its own (a select, a checkbox, a slider)
- * keeps showing the value, and a widget checks neither. Code still changes it (`setValue`, a reset). It also ignores
- * a list that holds what the field already holds, in the same order, so the `onChange` option hears only changes.
+ * keeps showing the value, and a widget checks neither. Code still changes it (`setValue`, a reset). The `onChange`
+ * option is not called for a list the field already holds, though it is for a single value the field already holds.
  *
  * By default the control keeps its own value (`defaultValue`, `fieldProps.onChange`) and the field
  * re-renders only when its error, warning or flags change, never for a keystroke. A component that takes only
