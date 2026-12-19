@@ -6,7 +6,7 @@ import {
 	FieldContent,
 	FieldHint,
 } from '@/components/ui/schema-engine/components/field';
-import { useFormField, combineHandlers } from '@schema-engine/forms-react/hooks';
+import { useFormField } from '@schema-engine/forms-react/hooks';
 import type { SwitchFieldProps } from './form-switch.types';
 
 export function FormSwitch({
@@ -18,6 +18,7 @@ export function FormSwitch({
 	const { focusProps, value, error, errorProps, descriptionProps, onChange, fieldProps, containerStyles } =
 		useFormField(config, {
 			controlled: true,
+			onChange: propsOnChange,
 			onFocus: propsOnFocus,
 			onBlur: propsOnBlur,
 		});
@@ -30,9 +31,7 @@ export function FormSwitch({
 						{...fieldProps}
 						id={config.id}
 						checked={Boolean(value)}
-						onCheckedChange={(checked: boolean) => {
-							if (!fieldProps.readOnly) combineHandlers(onChange, propsOnChange)(checked);
-						}}
+						onCheckedChange={onChange}
 						autoFocus={config.autoFocus}
 					/>
 					{config.label && (

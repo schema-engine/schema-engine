@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Check, X } from 'lucide-react';
 import { FieldGroup } from '@/components/ui/schema-engine/components/field';
-import { combineHandlers, useFormField } from '@schema-engine/forms-react/hooks';
-import type { BoundProps } from '@schema-engine/forms';
+import { useFormField } from '@schema-engine/forms-react/hooks';
+import { findChoiceOption, hasSettledOptions, isSameChoice, pickChoiceValues } from '@schema-engine/forms';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
 	MultipleSelect,
@@ -15,11 +15,6 @@ function optionKey(option: SelectOption) {
 	return String(option.value);
 }
 
-/** The value of the option a key stands for, as the option declares it: a number stays a number. */
-function optionValueOf(options: readonly SelectOption[], key: string) {
-	return options.find((option) => optionKey(option) === key)?.value ?? key;
-}
-
 export function FormSelect({
 	onChange: propsOnChange,
 	onBlur: propsOnBlur,
@@ -29,11 +24,12 @@ export function FormSelect({
 	const { focusProps, value, error, errorProps, descriptionProps, onChange, fieldProps, required, containerStyles } =
 		useFormField(config, {
 			controlled: true,
+			onChange: propsOnChange,
 			onFocus: propsOnFocus,
 			onBlur: propsOnBlur,
 		});
 	const isMultiple = Boolean(config.multiple);
-	/** Disabled or read-only: the list closes, and a pick or a chip's remove calls nothing. */
+	/** Disabled or read-only: the list closes and a chip's Remove button says it is disabled. */
 	const locked = Boolean(fieldProps.disabled || fieldProps.readOnly);
 	const [open, setOpen] = useState(false);
 	const [wasLocked, setWasLocked] = useState(locked);
@@ -41,33 +37,21 @@ export function FormSelect({
 		setWasLocked(locked);
 		if (locked) setOpen(false);
 	}
-	/** A value shows the option spelled like it as chosen, as a native select does, whatever type each is. */
-	const isOption = (item: unknown) => config.options.some((option) => optionKey(option) === String(item));
 	const held: Array<string | number> = isMultiple && Array.isArray(value) ? value : [];
-	const isHeld = (key: string) => held.some((item) => String(item) === key);
-	const selectedOptions = config.options.filter((option) => isHeld(optionKey(option)));
-	const selectValue = isOption(value) ? String(value) : '';
-	const selectedLabel = config.options.find((option) => optionKey(option) === selectValue)?.label;
+	const isHeld = (option: SelectOption) => held.some((item) => isSameChoice(item, option.value));
+	const selectedOptions = config.options.filter(isHeld);
+	/** A value shows the option spelled like it as chosen, as a native select does, whatever type each is. */
+	const selected = findChoiceOption(config.options, value);
+	const selectValue = selected ? String(value) : '';
+	const selectedLabel = selected?.label;
 	const fieldLabelId = `${config.id}-label`;
 	const Item = isMultiple ? MultipleSelectItem : SelectItem;
 
-	/**
-	 * What a pick writes for the choices it holds: the value each one's option declares. Once the list is the one the
-	 * form checks against, a choice no enabled option is spelled like is left out, since it cannot be unchosen; until
-	 * then the list that follows may offer it.
-	 */
-	const current = ((config as Partial<BoundProps<'options'>>).derived?.options?.status ?? 'ready') === 'ready';
-	const written = (items: Array<string | number>) =>
-		items.flatMap((item) => {
-			const picked = config.options.find((option) => !option.disabled && String(option.value) === String(item));
-			return picked ? [picked.value] : current ? [] : [item];
-		});
-
-	/** Writes a choice and tells the element's own `onChange`, or does neither while the field is locked. */
-	const commit = (next: string | number | Array<string | number>) => {
-		if (!locked) combineHandlers(onChange, propsOnChange)(next);
-	};
-	const commitMultiple = (next: Array<string | number>) => commit(written(next));
+	const settled = hasSettledOptions(config);
+	const commitMultiple = (keys: Array<string | number>) =>
+		onChange(pickChoiceValues(config.options, held, keys, settled));
+	/** A chip stays put in a locked field, and while a list that is not settled disables its option. */
+	const isKept = (option: SelectOption) => locked || (!settled && Boolean(option.disabled));
 
 	const trigger = (
 		<SelectTrigger
@@ -88,7 +72,7 @@ export function FormSelect({
 									role="button"
 									tabIndex={-1}
 									aria-label={`Remove ${option.label}`}
-									aria-disabled={locked || undefined}
+									aria-disabled={isKept(option) || undefined}
 									className="text-muted-foreground hover:text-foreground aria-disabled:opacity-50"
 									onPointerDown={(event) => {
 										event.preventDefault();
@@ -97,7 +81,8 @@ export function FormSelect({
 									onClick={(event) => {
 										event.preventDefault();
 										event.stopPropagation();
-										commitMultiple(held.filter((item) => String(item) !== optionKey(option)));
+										if (isKept(option)) return;
+										commitMultiple(held.filter((item) => !isSameChoice(item, option.value)));
 									}}
 								>
 									<X className="size-3" />
@@ -115,7 +100,7 @@ export function FormSelect({
 	);
 	const items = config.options.map((option, index) => {
 		const key = optionKey(option);
-		const isSelected = isHeld(key);
+		const isSelected = isHeld(option);
 		const labelId = option.description ? `${config.id}-option-${index}-label` : undefined;
 		const descriptionId = option.description ? `${config.id}-option-${index}-description` : undefined;
 		const text = (
@@ -173,9 +158,7 @@ export function FormSelect({
 			{isMultiple ? (
 				<MultipleSelect
 					value={held.map(String)}
-					onValueChange={(keys) =>
-						commitMultiple(keys.map((key) => held.find((item) => String(item) === key) ?? key))
-					}
+					onValueChange={commitMultiple}
 					open={open}
 					onOpenChange={setOpen}
 					disabled={fieldProps.disabled}
@@ -186,7 +169,9 @@ export function FormSelect({
 			) : (
 				<Select
 					value={selectValue}
-					onValueChange={(nextValue) => commit(optionValueOf(config.options, String(nextValue)))}
+					onValueChange={(nextValue) =>
+						onChange(findChoiceOption(config.options, nextValue)?.value ?? String(nextValue))
+					}
 					open={open}
 					onOpenChange={setOpen}
 					disabled={fieldProps.disabled}

@@ -1,12 +1,13 @@
 import { Dropzone, DropzoneContent, DropzoneEmptyState } from '@/components/ui/schema-engine/components/drop-zone';
 import { FieldGroup } from '@/components/ui/schema-engine/components/field';
-import { useFormField, combineHandlers } from '@schema-engine/forms-react/hooks';
+import { useFormField } from '@schema-engine/forms-react/hooks';
 import type { DropZoneFieldProps } from './form-drop-zone.types';
 
 export function FormDropZone({ onChange: propsOnChange, onDropChange, ...config }: DropZoneFieldProps) {
 	const { focusProps, value, error, errorProps, descriptionProps, onChange, fieldProps, required, containerStyles } =
 		useFormField(config, {
 			controlled: true,
+			onChange: propsOnChange,
 		});
 
 	const { accept, maxSize, minSize, maxFiles, disabled } = config;
@@ -14,7 +15,7 @@ export function FormDropZone({ onChange: propsOnChange, onDropChange, ...config 
 	const normalizedValue = Array.isArray(value) ? value : undefined;
 
 	const handleDrop = (acceptedFiles: File[]) => {
-		combineHandlers(onChange, propsOnChange)?.(acceptedFiles);
+		onChange(acceptedFiles);
 		onDropChange?.(acceptedFiles);
 	};
 

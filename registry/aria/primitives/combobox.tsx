@@ -252,9 +252,11 @@ function ComboboxChip({
 	className,
 	children,
 	showRemove = true,
+	removeDisabled,
 	...props
 }: Omit<TagProps, 'children'> & {
 	showRemove?: boolean;
+	removeDisabled?: boolean;
 	children?: React.ReactNode;
 }) {
 	const { disabled, readOnly } = useComboboxLock();
@@ -268,7 +270,7 @@ function ComboboxChip({
 			{showRemove ? (
 				<ButtonPrimitive
 					slot="remove"
-					isDisabled={disabled || readOnly || undefined}
+					isDisabled={disabled || readOnly || removeDisabled || undefined}
 					className="text-muted-foreground hover:text-foreground"
 				>
 					<X className="size-3" />

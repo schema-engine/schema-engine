@@ -1,7 +1,8 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import { userEvent } from 'vitest/browser';
 import { describe, expect, test, vi } from 'vitest';
-import { createFormEngine, defineInput } from '@schema-engine/forms';
+import * as z from 'zod/mini';
+import { createFormEngine, defineDerivation, defineInput } from '@schema-engine/forms';
 import { ComboboxElementContract } from '@schema-engine/forms/default-elements';
 import {
 	Combobox,
@@ -146,6 +147,54 @@ describe('the Radix combobox', () => {
 
 		await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
 		expect(onSubmit.mock.calls[0]?.[0]).toEqual({ flavour: [1] });
+	});
+
+	test('disables the chip button of a disabled choice only while its list is not ready', async () => {
+		const answers: Array<() => void> = [];
+		const flavours = defineDerivation({
+			$type: 'flavours',
+			metadata: { name: 'Flavours from a server' },
+			schema: z.strictObject({}),
+			input: z.strictObject({ shop: z.string() }),
+			output: z.array(z.strictObject({ value: z.string(), label: z.string(), disabled: z.boolean() })),
+			async: true,
+			derive: () =>
+				new Promise<Array<{ value: string; label: string; disabled: boolean }>>((resolve) => {
+					answers.push(() => resolve([{ value: 'mint', label: 'Mint', disabled: true }]));
+				}),
+		});
+		const from = createFormEngine({ elements: schemaFormRegistrations, derivations: [flavours] });
+		const config = from.validateForm({
+			id: 'bound',
+			derivations: [{ $type: 'flavours', id: 'list', inputs: { shop: 'shop' } }],
+			steps: [
+				{
+					id: 'main',
+					title: 'Main',
+					elements: [
+						{ $type: 'input', id: 'shop', name: 'shop', label: 'Shop' },
+						{
+							$type: 'combobox',
+							id: 'flavour',
+							name: 'flavour',
+							label: 'Flavour',
+							multiple: true,
+							options: { $from: 'list' },
+						},
+					],
+				},
+			],
+		});
+		render(<FormRenderer engine={from} config={config} defaultValues={{ shop: 'north', flavour: ['mint'] }} />);
+		await expect.poll(() => answers.length).toBe(1);
+		await act(async () => answers[0]!());
+		const remove = () => within(screen.getByText('Mint')).getByRole('button', { name: 'Remove' });
+		expect(remove()).toBeEnabled();
+
+		await userEvent.fill(screen.getByRole('textbox', { name: 'Shop' }), 'south');
+
+		await expect.poll(() => answers.length).toBe(2);
+		expect(remove()).toBeDisabled();
 	});
 
 	test('the chips of a disabled combobox remove nothing', async () => {

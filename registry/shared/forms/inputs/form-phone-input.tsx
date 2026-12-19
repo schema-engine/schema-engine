@@ -1,6 +1,6 @@
 import { PhoneInput } from '@/components/ui/schema-engine/components/phone-input';
 import { FieldGroup } from '@/components/ui/schema-engine/components/field';
-import { useFormField, combineHandlers, fieldText } from '@schema-engine/forms-react/hooks';
+import { useFormField, fieldText } from '@schema-engine/forms-react/hooks';
 import type { PhoneInputFieldProps } from './form-phone-input.types';
 import type { Country } from 'react-phone-number-input';
 
@@ -13,6 +13,7 @@ export function FormPhoneInput({
 	const { focusProps, value, error, errorProps, descriptionProps, onChange, fieldProps, required, containerStyles } =
 		useFormField(config, {
 			controlled: true,
+			onChange: propsOnChange,
 			onFocus: propsOnFocus,
 			onBlur: propsOnBlur,
 		});
@@ -38,7 +39,7 @@ export function FormPhoneInput({
 				value={fieldText(value)}
 				defaultCountry={defaultCountry as Country | undefined}
 				international={international}
-				onChange={combineHandlers(onChange, propsOnChange)}
+				onChange={onChange}
 				placeholder={placeholder}
 			/>
 		</FieldGroup>

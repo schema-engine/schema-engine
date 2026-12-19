@@ -9,7 +9,14 @@ import { logger } from '../../lib/logger.js';
 import { useContainerSelector, useFormStateContext } from './context.js';
 import type { FieldVisitListener } from './field-registry.js';
 import { useFieldFocus, useFieldVisitListener } from './use-field-focus.js';
-import type { ControlledFormField, FormField, FormFieldConfig, FormFieldOptions, FormFieldStatus } from './types.js';
+import type {
+	ControlledFormField,
+	ControlledFormFieldOptions,
+	FormField,
+	FormFieldConfig,
+	FormFieldOptions,
+	FormFieldStatus,
+} from './types.js';
 
 let fallbackValidationRegistry: ValidationRegistry | undefined;
 
@@ -56,9 +63,6 @@ function useControlledValue(path: string, controlled: boolean): unknown {
 }
 
 const subscribeNever = () => () => undefined;
-
-/** The `onChange` of a read-only controlled field: the user cannot change its value, so the write is dropped. */
-const ignoreChange = (_value: unknown) => undefined;
 
 /**
  * The value an uncontrolled control starts with, frozen when the field mounts.
@@ -136,7 +140,8 @@ function useNativeBinding(path: string, controlled: boolean, bound: boolean): vo
 }
 
 /**
- * The `onChange` of a controlled field: writes the value, and reads the control's native validity when the value stayed the same.
+ * The write of a controlled field: puts the value in the container, reads the control's native validity when the value
+ * stayed the same, and answers whether the container's value changed.
  *
  * @remarks
  * A change of value renders the field, and the read after that render ({@link useNativeBinding}) sees the control
@@ -145,15 +150,42 @@ function useNativeBinding(path: string, controlled: boolean, bound: boolean): vo
  * value, such as the text of a date that is not complete yet, renders nothing, so it is read here, as the native
  * path reads every change; the control already says what it thinks of the text the user typed.
  */
-function useControlledChange(path: string): (next: unknown) => void {
+function useControlledChange(path: string): (next: unknown) => boolean {
 	const { container, fields } = useFormStateContext();
 	return useCallback(
 		(next: unknown) => {
 			const before = selectValue(container.getSnapshot(), path);
 			container.setValue(path, next);
-			if (Object.is(selectValue(container.getSnapshot(), path), before)) fields.reportNative(path);
+			const changed = !Object.is(selectValue(container.getSnapshot(), path), before);
+			if (!changed) fields.reportNative(path);
+			return changed;
 		},
 		[container, fields, path],
+	);
+}
+
+/**
+ * The `onChange` of a controlled field: one handler that writes the value and then tells the field's `onChange`
+ * option. It does neither while the field is `readOnly` or `disabled`.
+ *
+ * @remarks
+ * A list the container keeps as it was is not told to the option: a control may report a change it did not make, such as
+ * a key that removes a chip whose choice cannot be unchosen.
+ */
+function useUserChange<TValue>(
+	path: string,
+	config: FormFieldConfig | undefined,
+	onChange: ((value: TValue) => void) | undefined,
+): (value: TValue) => void {
+	const write = useControlledChange(path);
+	const locked = config?.readOnly === true || Boolean(config?.disabled);
+	return useCallback(
+		(next: TValue) => {
+			if (locked) return;
+			const changed = write(next);
+			if (changed || !Array.isArray(next)) onChange?.(next);
+		},
+		[write, locked, onChange],
 	);
 }
 
@@ -187,9 +219,10 @@ function useFieldRequired(config: FormFieldConfig | undefined): boolean {
  * of that path alone; `useWatch` reads values.
  *
  * A `readOnly` config keeps the value as it is while the field stays focusable, submitted and validated:
- * `fieldProps` carries `readOnly` and `aria-readonly`, and a controlled field's `onChange` ignores every write, so
- * a control with no read-only state of its own (a select, a checkbox, a slider) keeps showing the value. Code still
- * changes it (`setValue`, a reset).
+ * `fieldProps` carries `readOnly` and `aria-readonly`. A controlled field's `onChange` ignores every write while the
+ * config is `readOnly` or `disabled`, so a control with no such state of its own (a select, a checkbox, a slider)
+ * keeps showing the value, and a widget checks neither. Code still changes it (`setValue`, a reset). The `onChange`
+ * option is not called for a list the field already holds, though it is for a single value the field already holds.
  *
  * By default the control keeps its own value (`defaultValue`, `fieldProps.onChange`) and the field
  * re-renders only when its error, warning or flags change, never for a keystroke. A component that takes only
@@ -202,15 +235,15 @@ function useFieldRequired(config: FormFieldConfig | undefined): boolean {
  * popup it renders, is neither, and a field validates on blur when the user leaves it.
  */
 export function useFormField(path: string): FormFieldStatus;
-export function useFormField(
+export function useFormField<TValue = unknown>(
 	config: FormFieldConfig,
-	options: FormFieldOptions & { controlled: true },
-): ControlledFormField;
+	options: ControlledFormFieldOptions<TValue>,
+): ControlledFormField<TValue>;
 export function useFormField(config: FormFieldConfig, options?: FormFieldOptions & { controlled?: false }): FormField;
-export function useFormField(
+export function useFormField<TValue>(
 	target: string | FormFieldConfig,
-	options?: FormFieldOptions,
-): FormFieldStatus | FormField | ControlledFormField {
+	options?: FormFieldOptions & { onChange?: (value: TValue) => void },
+): FormFieldStatus | FormField | ControlledFormField<TValue> {
 	const config = typeof target === 'string' ? undefined : target;
 	const path = typeof target === 'string' ? target : target.name;
 	if (path === undefined || (config && !path)) {
@@ -231,13 +264,13 @@ export function useFormField(
 	useNativeBinding(path, controlled, config !== undefined);
 
 	/** A choice element's list, which a config that is one carries beyond what {@link FormFieldConfig} names. */
-	const choices = (config as { readonly options?: unknown } | undefined)?.options;
+	const choices = config && 'options' in config ? config.options : undefined;
 	const ref = useFieldRef(path, controlled, defaultValue, choices, listener);
 	const onNativeChange = useCallback(
 		(event: ChangeEvent<HTMLElement>) => fields.change(path, event.currentTarget, choices),
 		[fields, path, choices],
 	);
-	const onValueChange = useControlledChange(path);
+	const onUserChange = useUserChange(path, config, options?.onChange);
 	if (!config) return status;
 
 	const disabled = Boolean(config.disabled);
@@ -270,7 +303,7 @@ export function useFormField(
 		containerStyles: { ...getGridItemVariables(config.grid), ...config.style } satisfies CSSProperties,
 	};
 	if (controlled) {
-		return { ...element, value, onChange: readOnly ? ignoreChange : onValueChange, fieldProps: control };
+		return { ...element, value, onChange: onUserChange, fieldProps: control };
 	}
 	return { ...element, defaultValue, fieldProps: { ...control, onChange: onNativeChange } };
 }

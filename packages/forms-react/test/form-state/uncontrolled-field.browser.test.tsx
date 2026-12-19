@@ -1,7 +1,7 @@
 import { StrictMode, useEffect, useState, type ReactNode, type RefCallback } from 'react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { userEvent } from 'vitest/browser';
 import { Input as AriaInput, TextField as AriaTextField } from 'react-aria-components';
 import type { ElementConfig } from '@schema-engine/forms';
@@ -681,6 +681,33 @@ describe('native facts', () => {
 
 		await userEvent.clear(input);
 		expect(selectFieldState(container.getSnapshot(), 'when').error).toBeUndefined();
+	});
+
+	test('a controlled field reads at once the custom validity its component sets while it emits the list the form holds', async () => {
+		function TagInput() {
+			const {
+				onChange,
+				value,
+				fieldProps: { ref },
+			} = useFormField(config('tags'), { controlled: true });
+			return (
+				<input
+					aria-label="tags"
+					ref={ref}
+					onChange={(event) => {
+						event.target.setCustomValidity('Unfinished tag');
+						onChange(Array.isArray(value) ? [...value] : []);
+					}}
+				/>
+			);
+		}
+		const { container } = mount(<TagInput />, { tags: ['a'] }, { elements: declared('tags') });
+		const reported = vi.spyOn(container, 'reportNative');
+
+		// Fired, not typed: a later render of the field would report the verdict too.
+		fireEvent.change(screen.getByRole('textbox', { name: 'tags' }), { target: { value: 'b' } });
+
+		expect(reported).toHaveBeenCalledWith({ tags: expect.objectContaining({ message: 'Unfinished tag' }) });
 	});
 
 	test('a controlled React Aria field with native validation reports what its validate says as the value changes', async () => {

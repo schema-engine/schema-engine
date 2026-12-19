@@ -184,10 +184,14 @@ export interface FormField extends FormFieldElement {
  * and `focusProps` marks the field blurred when the user leaves it. `fieldProps` has no change handler, and its
  * `ref` still serves focus and, when it lands on a native control, the facts the browser reports.
  */
-export interface ControlledFormField extends FormFieldElement {
+export interface ControlledFormField<TValue = unknown> extends FormFieldElement {
 	value: unknown;
-	/** Writes the value the user chose; it ignores every write when the config is `readOnly`. */
-	onChange: (value: unknown) => void;
+	/**
+	 * Writes the value the user chose and then calls the `onChange` option with it.
+	 *
+	 * @remarks It does neither while the config is `readOnly` or `disabled`.
+	 */
+	onChange: (value: TValue) => void;
 	fieldProps: FormControlProps;
 }
 
@@ -210,6 +214,16 @@ export interface FormFieldOptions {
 	 * For a widget whose root takes no focus, such as a date picker's group of segments or a slider whose thumb is the focusable part: `fieldProps.ref` goes on the root, which places the field in document order, and `focus` hands focus to the part that takes it, found from `element` or held in a ref. It must move focus before it returns, or the form reports that focus as the user's. The field's `ref` is still needed: without it the field is not registered and `focus` is never called.
 	 */
 	focus?: (element: HTMLElement) => void;
+}
+
+/** How a component that takes `value` and `onChange` is bound. */
+export interface ControlledFormFieldOptions<TValue = unknown> extends FormFieldOptions {
+	controlled: true;
+	/**
+	 * Called with each value the field's `onChange` writes, after the form has it: how an application listens to the
+	 * widget's changes. A write that `readOnly` or `disabled` ignores does not call it.
+	 */
+	onChange?: (value: TValue) => void;
 }
 
 /**

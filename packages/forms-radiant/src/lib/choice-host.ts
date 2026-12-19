@@ -1,5 +1,6 @@
 import { prop } from '@ecopages/radiant';
-import { choiceKeys, choiceValueOf, type ChoiceOption } from './choice-value.js';
+import { findChoiceOption, pickChoiceValues } from '@schema-engine/forms';
+import { choiceKeys, type ChoiceOption } from './choice-value.js';
 import { ControlHost } from './control-host.js';
 
 /** The value a choice element declares: an option's own value, or a list of them with `multiple`. */
@@ -37,21 +38,11 @@ export abstract class ChoiceHost<THeld extends string | string[]> extends Contro
 	/**
 	 * The value of each option the control holds the key of: a list when `many`, else the first, or `''` when nothing is chosen.
 	 *
-	 * @remarks
-	 * A list the user picks from holds only what can be chosen from it: a value a new list dropped, or whose option it
-	 * disables, cannot be unchosen, so it would be refused for as long as the form is open. While the options are
-	 * `unsettled`, the list that follows may offer it, so it stays.
+	 * @remarks A list is what {@link pickChoiceValues} writes of the keys the control holds.
 	 */
 	protected chosen(held: unknown, many: boolean): ChoiceValue {
 		const keys = choiceKeys(held);
-		if (!many) return keys.length > 0 ? choiceValueOf(this.options, keys[0]!) : '';
-		const picked = keys.flatMap(
-			(key) => this.options.find((option) => !option.disabled && String(option.value) === key)?.value ?? [],
-		);
-		if (!this.unsettled || !Array.isArray(this.value)) return picked;
-		const kept = this.value.filter((item) =>
-			this.options.every((option) => option.disabled || String(option.value) !== String(item)),
-		);
-		return [...kept, ...picked];
+		if (!many) return keys.length > 0 ? (findChoiceOption(this.options, keys[0])?.value ?? keys[0]!) : '';
+		return pickChoiceValues(this.options, Array.isArray(this.value) ? this.value : [], keys, !this.unsettled);
 	}
 }

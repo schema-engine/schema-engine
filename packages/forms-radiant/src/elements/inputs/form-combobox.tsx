@@ -15,6 +15,7 @@ import {
 } from '@ecopages/radiant-ui/combobox';
 import { ChoiceHost, type ChoiceValue } from '../../lib/choice-host.js';
 import { ChipContainer } from './chip-container.js';
+import { findChoiceOption } from '@schema-engine/forms';
 import { choiceControlOptions, choiceKeys } from '../../lib/choice-value.js';
 import { registerHostControl } from '../../lib/control-host.js';
 import { COMBOBOX_TAG } from './form-combobox.view.js';
@@ -67,7 +68,7 @@ export class SeCombobox extends ChoiceHost<string[]> {
 	private chosenText(): string | undefined {
 		if (this.multiple) return undefined;
 		const [key] = this.toControl(this.value);
-		return key === undefined ? undefined : this.options.find((option) => String(option.value) === key)?.label;
+		return key === undefined ? undefined : findChoiceOption(this.options, key)?.label;
 	}
 
 	protected override renderControl(): JsxRenderable {

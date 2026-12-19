@@ -1,6 +1,6 @@
 import { MaskedInput } from '@/components/ui/schema-engine/components/masked-input';
 import { FieldGroup } from '@/components/ui/schema-engine/components/field';
-import { useFormField, combineHandlers, fieldText } from '@schema-engine/forms-react/hooks';
+import { useFormField, fieldText } from '@schema-engine/forms-react/hooks';
 import type { MaskedInputFieldProps } from './form-masked-input.types';
 
 export function FormMaskedInput({
@@ -12,6 +12,7 @@ export function FormMaskedInput({
 	const { focusProps, value, error, errorProps, descriptionProps, onChange, fieldProps, required, containerStyles } =
 		useFormField(config, {
 			controlled: true,
+			onChange: propsOnChange,
 			onFocus: propsOnFocus,
 			onBlur: propsOnBlur,
 		});
@@ -39,7 +40,7 @@ export function FormMaskedInput({
 				autoFocus={config.autoFocus}
 				inputMode={config.inputMode}
 				value={fieldText(value)}
-				onAccept={combineHandlers(onChange, propsOnChange)}
+				onAccept={onChange}
 			/>
 		</FieldGroup>
 	);

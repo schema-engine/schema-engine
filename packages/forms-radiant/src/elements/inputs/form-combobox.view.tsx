@@ -1,4 +1,5 @@
-import { hasUnsettledOptions, serializeChoiceValue } from '../../lib/choice-value.js';
+import { hasSettledOptions } from '@schema-engine/forms';
+import { serializeChoiceValue } from '../../lib/choice-value.js';
 import { FieldGroup } from '../field-group.js';
 import type { ComboboxFieldProps } from './form-combobox.types.js';
 
@@ -14,7 +15,7 @@ export function FormCombobox(config: ComboboxFieldProps) {
 				name={config.name}
 				disabled={config.disabled}
 				options={config.options}
-				unsettled={hasUnsettledOptions(config)}
+				unsettled={!hasSettledOptions(config)}
 				multiple={Boolean(config.multiple)}
 				placeholder={config.placeholder}
 				value={config.defaultValue}

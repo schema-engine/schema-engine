@@ -49,7 +49,7 @@ A multiple `select` and a multiple `combobox` say which options are chosen. The 
 
 ## Read-only fields
 
-`readOnly: true` keeps the value from the user while the field stays focusable, in the tab order, submitted and validated; it never sets `disabled`. `useFormField` puts `readOnly` and `aria-readonly` in `fieldProps` and makes a controlled field's `onChange` ignore every write, so every controlled field here keeps its value whatever its `ui` component does with the props. A field the user cannot change does not call the element's own `onChange` either, and a select or combobox that turns disabled or read-only while its list is open closes it. On top of that:
+`readOnly: true` keeps the value from the user while the field stays focusable, in the tab order, submitted and validated; it never sets `disabled`. `useFormField` puts `readOnly` and `aria-readonly` in `fieldProps`, and a controlled field's `onChange` ignores every write while the field is read-only or disabled, so every controlled field here keeps its value whatever its `ui` component does with the props. Each passes the element's own `onChange` to `useFormField`, so a field the user cannot change does not call it either. A select or combobox that turns disabled or read-only while its list is open closes it. On top of that:
 
 - `Input`, `Textarea`, `MaskedInput`, `InputOTP`, `NumberField` and the phone number take the DOM's `readOnly` (the number field passes it to Base UI's `readOnly` or React Aria's `isReadOnly`, so its steppers do nothing).
 - `Select` (single and multiple), `Radio`, `Checkbox`, `Switch` and `Slider` spread `fieldProps`, so `aria-readonly` lands where the `ui` component puts its props: the select trigger, the radio group, the checkbox and the switch, and for a slider its root (a Base UI slider does not hand it to the thumb), or in the Radix port its thumb. `CheckboxGroup` puts `readOnly` and `aria-readonly` on each checkbox. A read-only select still opens its list and a pick changes nothing; a chip's remove button is `aria-disabled`.
@@ -206,7 +206,8 @@ A control shows as chosen the option spelled like the value, `1` beside an optio
 while the form takes only the value an option declares. Options bound to a derivation change under a value. In
 `checkbox-group`, and `select` and `combobox` with `multiple`, a pick writes each choice as its option declares it.
 Made while the list is `ready`, as a list written in the document always is, it also leaves out a value no enabled
-option is spelled like. While the list is `pending`, `idle` or an `error`, a pick keeps those values.
+option is spelled like. While the list is `pending`, `idle` or an `error`, a pick keeps those values, and the Remove
+button of a `select` or `combobox` chip whose option is disabled is disabled.
 
 ### Select Field
 

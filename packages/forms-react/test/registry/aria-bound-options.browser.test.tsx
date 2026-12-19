@@ -14,6 +14,8 @@ import {
 import { SubmitButtonElementRegistration } from '@/components/schema-engine/forms/actions/submit-button.registration';
 import { InputElementRegistration } from '@/components/schema-engine/forms/inputs/form-input.registration';
 import { FormRenderer } from '@/components/internals/form-renderer';
+import type { SelectFieldProps } from '@/components/schema-engine/forms/inputs/form-select.types';
+import type { ComboboxFieldProps } from '@/components/schema-engine/forms/inputs/form-combobox.types';
 import { FormRadio } from '../../../../registry/aria/overlays/forms/inputs/form-radio';
 import { FormSelect } from '../../../../registry/aria/overlays/forms/inputs/form-select';
 import { FormCombobox } from '../../../../registry/aria/overlays/forms/inputs/form-combobox';
@@ -473,7 +475,21 @@ describe.each([
 	test('keeps a choice the old list lacks or disables while the next one is coming or has failed', async () => {
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		const { calls, registration } = slowBreeds();
-		const from = createFormEngine({ elements, derivations: [registration] });
+		const picked = vi.fn();
+		const from = createFormEngine({
+			elements: [
+				...elements.filter((element) => element.$type !== 'select' && element.$type !== 'combobox'),
+				defineInput({
+					...ComboboxElementContract,
+					render: (props: ComboboxFieldProps) => <FormCombobox {...props} onChange={picked} />,
+				}),
+				defineInput({
+					...SelectElementContract,
+					render: (props: SelectFieldProps) => <FormSelect {...props} onChange={picked} />,
+				}),
+			],
+			derivations: [registration],
+		});
 		let values: Record<string, unknown> = {};
 		/** The values the form holds, in the order of their text: a control may write them in another. */
 		const chosenValues = () =>
@@ -504,8 +520,29 @@ describe.each([
 		await expect.poll(chosenValues).toEqual(['lab', 'persian', 'pug', 'siamese']);
 
 		if ($type === 'select') {
+			const kept = screen.getByRole('button', { name: 'Remove lab' });
+			expect(kept).toHaveAttribute('aria-disabled', 'true');
+			const before = picked.mock.calls.length;
+			await userEvent.click(kept, { force: true });
+			await expect.poll(chosenValues).toEqual(['lab', 'persian', 'pug', 'siamese']);
 			await userEvent.click(screen.getByRole('button', { name: 'Remove Siamese' }));
 			await expect.poll(chosenValues).toEqual(['lab', 'persian', 'pug']);
+			expect(picked).toHaveBeenCalledTimes(before + 1);
+		}
+		if ($type === 'combobox') {
+			const kept = screen.getByRole('button', { name: 'Remove lab' });
+			expect(kept).toBeDisabled();
+			const before = picked.mock.calls.length;
+			await userEvent.click(kept, { force: true });
+			act(() => kept.closest<HTMLElement>('[role="row"]')!.focus());
+			await userEvent.keyboard('{Delete}{Backspace}');
+			await userEvent.click(screen.getByRole('button', { name: 'Remove Siamese' }));
+			await userEvent.click(screen.getByRole('button', { name: 'Remove Persian' }));
+			await expect.poll(chosenValues).toEqual(['lab', 'pug']);
+			await userEvent.click(screen.getByRole('combobox', { name: 'Breed' }));
+			await userEvent.keyboard('{Escape}{Backspace}');
+			expect(chosenValues()).toEqual(['lab', 'pug']);
+			expect(picked).toHaveBeenCalledTimes(before + 2);
 		}
 	});
 
@@ -526,5 +563,29 @@ describe.each([
 
 		await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
 		expect(onSubmit.mock.calls[0]?.[0]).toEqual({ animal: 'cat', breed: ['pug'] });
+	});
+});
+
+describe.each([
+	['select', true],
+	['combobox', true],
+	['checkbox-group', undefined],
+] as const)('the order of the %s holding several choices', ($type, multiple) => {
+	test('is the order picked', async () => {
+		const onSubmit = vi.fn();
+		render(
+			<FormRenderer
+				engine={engine}
+				config={boundForm($type, 'stocked-of', multiple)}
+				defaultValues={{ animal: 'dog', breed: ['pug'] }}
+				onSubmit={onSubmit}
+			/>,
+		);
+
+		await pick($type, 'Labrador');
+		await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+		await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
+		expect(onSubmit.mock.calls[0]?.[0]).toEqual({ animal: 'dog', breed: ['pug', 'lab'] });
 	});
 });

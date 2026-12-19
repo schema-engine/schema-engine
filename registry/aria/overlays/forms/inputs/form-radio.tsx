@@ -7,14 +7,10 @@ import {
 	FieldDescription,
 	FieldHint,
 } from '@/components/ui/schema-engine/components/field';
-import { useFormField, combineHandlers } from '@schema-engine/forms-react/hooks';
+import { useFormField } from '@schema-engine/forms-react/hooks';
+import { findChoiceOption } from '@schema-engine/forms';
 import type { RadioFieldProps } from '@/components/schema-engine/forms/inputs/form-radio.types';
 import { Label } from '@/components/ui/label';
-
-/** The value of the option a key stands for, as the option declares it: a number stays a number. */
-function optionValueOf(options: readonly { value: string | number }[], key: string) {
-	return options.find((option) => String(option.value) === key)?.value ?? key;
-}
 
 export function FormRadio({
 	onChange: propsOnChange,
@@ -25,6 +21,7 @@ export function FormRadio({
 	const { focusProps, value, error, errorProps, descriptionProps, onChange, fieldProps, required, containerStyles } =
 		useFormField(config, {
 			controlled: true,
+			onChange: propsOnChange,
 			onFocus: propsOnFocus,
 			onBlur: propsOnBlur,
 		});
@@ -42,14 +39,10 @@ export function FormRadio({
 				<RadioGroup
 					{...fieldProps}
 					aria-labelledby={labelId}
-					value={
-						config.options.some((option) => String(option.value) === String(value)) ? String(value) : null
-					}
+					value={findChoiceOption(config.options, value) ? String(value) : null}
 					isReadOnly={fieldProps.readOnly}
 					isInvalid={fieldProps['aria-invalid']}
-					onChange={(key: string) =>
-						combineHandlers(onChange, propsOnChange)(optionValueOf(config.options, key))
-					}
+					onChange={(key: string) => onChange(findChoiceOption(config.options, key)?.value ?? key)}
 					className={config.orientation === 'horizontal' ? 'flex space-x-4' : 'space-y-2'}
 					autoFocus={config.autoFocus}
 				>

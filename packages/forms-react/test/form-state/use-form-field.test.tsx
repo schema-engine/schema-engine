@@ -371,6 +371,80 @@ describe('useFormField with a config', () => {
 		expect(screen.getByTestId('control')).toHaveAttribute('readonly');
 	});
 
+	/** A controlled widget whose button writes `'B2'`, with what the element's own `onChange` hears. */
+	function renderControlled(lock: { readonly readOnly?: true; readonly disabled?: true }) {
+		const container = createTestContainer({ defaults: { code: 'A1' } });
+		const heard = vi.fn((value: string) => expect(container.getSnapshot().values.code).toBe(value));
+		function ControlledWidget() {
+			const { onChange, value } = useFormField(
+				{ $type: 'input', name: 'code', id: 'code-id', ...lock },
+				{ controlled: true, onChange: heard },
+			);
+			return (
+				<button type="button" onClick={() => onChange('B2')}>
+					{String(value)}
+				</button>
+			);
+		}
+		render(
+			<ContainerHarness container={container}>
+				<ControlledWidget />
+			</ContainerHarness>,
+		);
+		return { container, heard };
+	}
+
+	test('writes a controlled value and then tells the onChange option', () => {
+		const { container, heard } = renderControlled({});
+
+		fireEvent.click(screen.getByRole('button'));
+
+		expect(container.getSnapshot().values.code).toBe('B2');
+		expect(heard).toHaveBeenCalledExactlyOnceWith('B2');
+	});
+
+	test.each([{ readOnly: true as const }, { disabled: true as const }])(
+		'neither writes nor tells the onChange option while %o',
+		(lock) => {
+			const { container, heard } = renderControlled(lock);
+
+			fireEvent.click(screen.getByRole('button'));
+
+			expect(container.getSnapshot().values.code).toBe('A1');
+			expect(heard).not.toHaveBeenCalled();
+		},
+	);
+
+	test.each([
+		['a list of equal records, in new objects', [{ tag: 'a' }], [{ tag: 'a' }], 0],
+		['a list the field does not hold', [{ tag: 'a' }], [{ tag: 'b' }], 1],
+		['the single value the field already holds', 'a', 'a', 1],
+	])('for %s, tells the onChange option as often as it should', (_, held, written, times) => {
+		const container = createTestContainer({ defaults: { tags: held } });
+		const heard = vi.fn();
+		function ControlledWidget() {
+			const { onChange } = useFormField(
+				{ $type: 'input', name: 'tags', id: 'tags-id' },
+				{ controlled: true, onChange: heard },
+			);
+			return (
+				<button type="button" onClick={() => onChange(written)}>
+					Pick
+				</button>
+			);
+		}
+		render(
+			<ContainerHarness container={container}>
+				<ControlledWidget />
+			</ContainerHarness>,
+		);
+
+		fireEvent.click(screen.getByRole('button'));
+
+		expect(container.getSnapshot().values.tags).toEqual(written);
+		expect(heard).toHaveBeenCalledTimes(times);
+	});
+
 	test('throws for a config with no name', () => {
 		const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 		function Nameless() {

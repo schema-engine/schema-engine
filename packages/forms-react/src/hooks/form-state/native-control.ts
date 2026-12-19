@@ -1,3 +1,4 @@
+import { findChoiceOption } from '@schema-engine/forms';
 import type { NativeValidity } from '@schema-engine/forms/state-container';
 import { fieldText } from '../field-text.js';
 
@@ -43,7 +44,7 @@ const isEmptyFiles = (value: unknown): boolean => value === undefined || value =
  */
 export function readControl(control: NativeControl, current: unknown, options?: unknown): unknown {
 	const declared = (text: string): unknown =>
-		(Array.isArray(options) ? options.find((option) => String(option?.value) === text)?.value : undefined) ?? text;
+		(Array.isArray(options) ? findChoiceOption(options, text)?.value : undefined) ?? text;
 	if (isInput(control, 'checkbox')) {
 		if (!hasValueAttribute(control)) return control.checked;
 		const others = asList(current).filter((item) => item !== control.value);
