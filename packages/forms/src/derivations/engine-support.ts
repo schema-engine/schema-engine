@@ -5,7 +5,7 @@ import { normalizeOrigins } from './origin-fetch.js';
 import {
 	derivationIssues,
 	derivationSourceIssues,
-	unknownReferenceIssues,
+	standaloneBoundIssues,
 } from '../lib/validate-form/derivation-checks.js';
 import { declaredInputs } from '../lib/validate-form/derivation-schema.js';
 import { parseDerivations } from '../lib/validate-form/parse-derivations.js';
@@ -20,7 +20,7 @@ const DERIVED_CONTENT_RULE =
 export const engineSupport: DerivationSupport = {
 	parse: parseDerivations,
 	check: derivationIssues,
-	unknownReferences: unknownReferenceIssues,
+	standaloneBoundIssues,
 	strictIssues: ({ id, derivations, source }, options) => {
 		const entries = derivations.flatMap((authored, index) => {
 			const item = authored as FormDerivationInput;

@@ -36,6 +36,7 @@ function withBoundFetch(context: ValidationScope, fetch: FormFetch): ValidationC
 	let bound: FormFetch | undefined;
 	return Object.defineProperty(Object.defineProperties({}, Object.getOwnPropertyDescriptors(context)), 'fetch', {
 		enumerable: true,
+		configurable: true,
 		get: () => (bound ??= context.signal ? fetchUntil(fetch, context.signal) : fetch),
 	}) as ValidationContext;
 }

@@ -55,9 +55,11 @@ export { FormValidationError } from './validate-form/validation-error.js';
  *
  * @remarks
  * On an engine with no derivation registered, a `defaultValue` reference (`{ $from }`) is refused here as it is in a
- * form: `forms/unknown-derivation`. Where derivations are registered, a reference can only be checked against the
+ * form: `forms/unknown-derivation` (a reference at another bindable key fails the element's own schema). Where derivations are registered, a reference can only be checked against the
  * derivations of the form the element joins, which this does not know: `scope.derivations` lists their ids, and a
- * reference to another id is refused as `forms/unknown-derivation`. Without it a reference passes.
+ * reference to another id is refused as `forms/unknown-derivation`. Without it a reference passes. With it the other
+ * form-level checks of a bound prop run too (`forms/bound-without-key`, `forms/unbindable-key` inside a list's rows), except
+ * `forms/derivation-path`, which needs the derivation's answer and so the form that lists it.
  *
  * @throws {FormValidationError} Issue paths are relative to the element, for example `['grid', 'width']`
  * or `['elements', 0, 'rules', 1, '$type']`.
@@ -83,7 +85,7 @@ export function validateElementConfig(
 		? []
 		: support
 			? scope.derivations
-				? support.unknownReferences(source, new Set(scope.derivations), options.elements)
+				? support.standaloneBoundIssues(source, new Set(scope.derivations), options.elements)
 				: []
 			: unregisteredBoundDefaults(source, options);
 	const issues = [...parsed.issues, ...(parsed.retained ? elementIdIssues([parsed.retained]) : []), ...references];

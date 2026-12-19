@@ -326,7 +326,7 @@ export function derivationIssues(form: DerivationForm, options: DerivationCheckO
 		}
 	}
 
-	issues.push(...cycleIssues(form, fields), ...boundIssues(form, options));
+	issues.push(...cycleIssues(form, fields), ...boundIssues(form, options), ...unreadIssues(form, options));
 
 	return { issues, unchecked };
 }
@@ -382,17 +382,19 @@ function unknownReference(path: Path, reference: DerivedReference): FormValidati
 }
 
 /**
- * The refusals of the bound props of a standalone element that read a derivation outside `ids`, the derivations it will be
- * used with, at paths relative to the element.
+ * The bound-prop issues of a standalone element used with the derivations `ids`, at paths relative to the element: a
+ * reference to another id is `forms/unknown-derivation`, an element that binds a key with no `id` is
+ * `forms/bound-without-key`, and a bound `defaultValue` inside the rows of a list is `forms/unbindable-key`.
+ *
+ * @remarks
+ * `forms/derivation-path` is not checked: it reads the answer of the derivation, which only the form that lists it knows.
  */
-export function unknownReferenceIssues(
+export function standaloneBoundIssues(
 	source: SourceFields,
 	ids: ReadonlySet<string>,
 	registry: DerivationCheckOptions['elements'],
 ): FormValidationIssue[] {
-	return boundReferences(source, registry).flatMap(({ path, reference }) =>
-		ids.has(reference.$from) ? [] : [unknownReference(path, reference)],
-	);
+	return boundIssues({ id: '', entries: [], ids, source }, { elements: registry });
 }
 
 /**
@@ -402,7 +404,7 @@ export function unknownReferenceIssues(
  * A bound `defaultValue` needs no `id`, since no renderer looks its element up by the binding, and is
  * `forms/unbindable-key` inside the rows of a list, where one reference would have a value for no row in particular.
  */
-function boundIssues(form: DerivationForm, options: DerivationCheckOptions): FormValidationIssue[] {
+function boundIssues(form: DerivationForm, options: Pick<DerivationCheckOptions, 'elements'>): FormValidationIssue[] {
 	const byId = new Map(form.entries.map((entry) => [entry.item.id, entry]));
 	const issues: FormValidationIssue[] = [];
 	const bound = boundReferences(form.source, options.elements);
@@ -439,7 +441,5 @@ function boundIssues(form: DerivationForm, options: DerivationCheckOptions): For
 			);
 		}
 	}
-	issues.push(...unreadIssues(form, options));
-
 	return issues;
 }

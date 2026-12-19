@@ -289,3 +289,22 @@ describe('a standalone element with a bound default, on an engine with derivatio
 		).toEqual([{ code: 'forms/unknown-derivation', path: 'elements.0.defaultValue.$from' }]);
 	});
 });
+
+describe('the other bound-prop checks of a standalone element told its derivations', () => {
+	const codesOf = (config: unknown) => {
+		try {
+			engine.validateElement(config, { derivations: ['years-left'] });
+			return [];
+		} catch (error) {
+			return (error as { issues: { code?: string; path: (string | number)[] }[] }).issues.map(
+				({ code, path }) => ({ code, path: path.join('.') }),
+			);
+		}
+	};
+
+	test('refuses a bound default inside the rows of a list', () => {
+		expect(codesOf({ $type: 'arrayElements', name: 'rows', elements: [prefilled()] })).toEqual([
+			{ code: 'forms/unbindable-key', path: 'elements.0.defaultValue' },
+		]);
+	});
+});

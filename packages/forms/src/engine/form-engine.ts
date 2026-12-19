@@ -382,8 +382,11 @@ export class FormEngine<
 	 *
 	 * @remarks
 	 * `scope.derivations` lists the ids of the derivations the element will be used with, so a bound prop or a bound
-	 * `defaultValue` that reads another id is refused as `forms/unknown-derivation`. Without it, a reference passes on an
-	 * engine with derivations registered, as the form the element joins is not known; on an engine with none it is always refused.
+	 * `defaultValue` that reads another id is refused as `forms/unknown-derivation`, and the checks of a form that need no
+	 * derivation run too (`forms/bound-without-key`, `forms/unbindable-key`); `forms/derivation-path` does not, as it needs
+	 * the form that lists the derivation. Without it, a reference passes on an engine with derivations registered, as the
+	 * form the element joins is not known. On an engine with none, a `defaultValue` reference is refused as
+	 * `forms/unknown-derivation`, and a reference at another bindable key fails the element's own schema.
 	 */
 	validateElement(
 		config: unknown,

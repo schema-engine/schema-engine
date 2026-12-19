@@ -334,3 +334,30 @@ describe('a form with only synchronous rules', () => {
 		expect(any).toHaveBeenCalledOnce();
 	});
 });
+
+describe('a handler that builds the schema of another rule', () => {
+	test('passes on the context it was given, signal and fetch included', async () => {
+		const probe = createFetchProbe();
+		const controller = new AbortController();
+		const registry = createDefaultValidationRegistry(
+			[
+				{
+					$type: 'composite',
+					schema: z.looseObject({ $type: z.literal('composite') }),
+					metadata: { name: 'Composite' },
+					category: 'generic',
+					handler: (_rule, context) => registry.createSchema({ $type: 'async', url: '/check' }, context),
+				},
+			],
+			{ fetch: probe.fetch },
+		);
+		const lazy = createValidationContext({ signal: () => controller.signal });
+
+		const parsing = registry.createSchema({ $type: 'composite' }, lazy).safeParseAsync('ada');
+		await expect.poll(() => probe.calls.length).toBe(1);
+		controller.abort();
+
+		await expect(parsing).rejects.toBeInstanceOf(ValidationSuperseded);
+		expect(probe.calls[0].signal?.aborted).toBe(true);
+	});
+});

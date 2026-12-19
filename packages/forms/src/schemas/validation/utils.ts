@@ -230,6 +230,7 @@ export function createValidationContext({
 	let made: AbortSignal | undefined;
 	return Object.defineProperty(scope, 'signal', {
 		enumerable: true,
+		configurable: true,
 		get: () => (made ??= signal()),
 	});
 }
