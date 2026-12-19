@@ -83,7 +83,6 @@ describe('submit with a signal', () => {
 		call.abort();
 
 		expect(await submitting).toBe('cancelled');
-		expect(runtime.container.getSnapshot()).toMatchObject({ errors: {}, validating: {} });
 		await releaseGate(gate, false);
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		expect(runtime.container.getSnapshot()).toMatchObject({ errors: {}, validating: {} });
@@ -103,8 +102,9 @@ describe('submit with a signal', () => {
 
 		call.abort();
 		const [answerEarlier, answerSubmission] = gate.waiting.splice(0);
-		answerSubmission!();
 		await submitting;
+		answerSubmission!();
+		await new Promise((resolve) => setTimeout(resolve, 0));
 		expect(runtime.container.getSnapshot().validating).toEqual({ card: true });
 		answerEarlier!(false);
 		await earlier;
@@ -131,6 +131,23 @@ describe('submit with a signal', () => {
 		await releaseGate(gate);
 
 		expect([await first, await second]).toEqual(['busy', 'moved']);
+	});
+
+	test('ends at once when its abort finds a step action running', async () => {
+		const { runtime, held, gate } = setup(wizardConfig());
+		held.add('step_leave');
+		fill(runtime, { email: 'a@b.c' });
+		const call = new AbortController();
+		const submitting = runtime.submit({ signal: call.signal });
+		await gateReached(gate);
+
+		call.abort();
+		const running = new Promise((resolve) => setTimeout(resolve, 0, 'still running'));
+
+		expect(await Promise.race([submitting, running])).toBe('cancelled');
+		await releaseGate(gate);
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(runtime.getSnapshot().current).toBe('contact');
 	});
 
 	test('lets a submission whose actions started run to its end', async () => {

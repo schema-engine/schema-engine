@@ -269,7 +269,7 @@ function writeUndoably(
  * submission it started, without waiting for a derived default or bound options, takes its write back where it still
  * stands, so what was changed since is left alone and nothing is taken back once the form was reset, and goes back to
  * the step the user was on, never forward, since that would check the steps again; so it submits nothing. It does all of
- * that as soon as it is aborted, however long a rule still takes. A submission or a step change the user started is left
+ * that as soon as it is aborted, however long a rule or a step action still takes. A submission or a step change the user started is left
  * alone. Once the actions and `onSubmit` of a submission have started it runs to its end, and nothing is taken back.
  * Errors recorded before the call was aborted stay.
  */

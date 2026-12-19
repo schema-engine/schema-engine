@@ -180,7 +180,7 @@ so they cannot go stale.
   the config's `navigation`: `linear` (default) needs the target to be visited and validates the current step
   and every active step in between, landing on the first that fails; `free` reaches any active step without
   validating.
-- **`submit()`** takes an optional `signal`. Aborting it gives up the command that call started, and the call ends `cancelled` at once, without waiting for its rules, a derived default or bound options, with its check recording nothing; another command runs on, a `busy` call gives up
+- **`submit()`** takes an optional `signal`. Aborting it gives up the command that call started, and the call ends `cancelled` at once, without waiting for its rules, step actions, a derived default or bound options, with its check recording nothing; another command runs on, a `busy` call gives up
   nothing, and a submission whose actions started runs to its end. A signal aborted already starts nothing.
 - **`submit()`** before the last active step acts as `next()`. On the last active step it runs
   `container.submit()` (every active step takes part), then the actions, then `onSubmit`. On `invalid` it moves

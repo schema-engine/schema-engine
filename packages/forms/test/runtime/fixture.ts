@@ -19,6 +19,8 @@ export function createFixture() {
 	const seen: Seen[] = [];
 	const failing = new Set<string>();
 	const slow = new Set<string>();
+	/** The triggers whose probe waits on the `gate`. */
+	const held = new Set<string>();
 	const probe = {
 		$type: 'probe',
 		schema: z.object({}),
@@ -31,6 +33,7 @@ export function createFixture() {
 				totalSteps: context.totalSteps,
 			});
 			if (slow.has(context.trigger)) await new Promise((resolve) => setTimeout(resolve, 40));
+			if (held.has(context.trigger)) await new Promise<void>((resolve) => gate.waiting.push(() => resolve()));
 			return failing.has(context.trigger)
 				? { success: false, error: 'probe failed', shouldContinue: false }
 				: { success: true };
@@ -90,7 +93,7 @@ export function createFixture() {
 		],
 		actions: [probe],
 	});
-	return { engine, seen, failing, slow, gate };
+	return { engine, seen, failing, slow, held, gate };
 }
 
 const required = [{ $type: 'required' }];

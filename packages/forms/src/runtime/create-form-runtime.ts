@@ -446,11 +446,13 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	 * Gives up `own`, which ends `'cancelled'`, unless it ended or its submission started its actions.
 	 *
 	 * @remarks What it already did stays done, such as a published step change or the errors it recorded.
+	 * @returns Whether it gave the command up.
 	 */
-	function cancel(own: Operation): void {
-		if (operation !== own || submission.status === 'submitting') return;
+	function cancel(own: Operation): boolean {
+		if (operation !== own || submission.status === 'submitting') return false;
 		revoke();
 		publish();
+		return true;
 	}
 
 	function setSubmission(next: FormSubmissionState): void {
@@ -1071,18 +1073,26 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		return succeeded ? 'submitted' : 'failed';
 	}
 
+	/**
+	 * @remarks A call whose signal gives its command up ends at once, whatever that command still waits for; the command
+	 * then stops at its next check of {@link live}.
+	 */
 	async function submit({ signal }: { readonly signal?: AbortSignal } = {}): Promise<SubmitOutcome> {
 		if (signal?.aborted) return 'cancelled';
 		const before = !onePage && stepAfter(currentStates(), progress.current) !== undefined;
 		const op = begin(before ? 'navigation' : 'submission');
 		if (!op) return 'busy';
-		const abort = (): void => cancel(op);
+		let abort = (): void => {};
+		const givenUp = new Promise<'cancelled'>((resolve) => {
+			abort = () => {
+				if (cancel(op)) resolve('cancelled');
+			};
+		});
 		signal?.addEventListener('abort', abort);
 		if (signal?.aborted) abort();
 		try {
 			if (!live(op)) return 'cancelled';
-			if (!before) return await submitLastStep(op);
-			return await advance(op);
+			return await Promise.race([givenUp, before ? advance(op) : submitLastStep(op)]);
 		} finally {
 			signal?.removeEventListener('abort', abort);
 			end(op);

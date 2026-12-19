@@ -403,17 +403,6 @@ interface ChangedPath {
 	readonly exact?: boolean;
 }
 
-/** `work`, or `undefined` as soon as `signal` aborts, whatever `work` answers or throws afterwards. */
-function unlessAborted<T>(work: Promise<T>, signal: AbortSignal | undefined): Promise<T | undefined> {
-	if (!signal) return work;
-	return new Promise((resolve, reject) => {
-		const abort = (): void => resolve(undefined);
-		signal.addEventListener('abort', abort);
-		if (signal.aborted) abort();
-		work.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort));
-	});
-}
-
 /** What keeps the bound defaults of a form, which the derivations of its runtime give a container with {@link ContainerInternals.bind}. */
 export interface ContainerDefaultHooks {
 	/** Called after each commit that changed the values, the defaults, what takes part or whose a field is. */
@@ -871,8 +860,7 @@ export function createRuntimeContainer(
 	 *
 	 * A check that waits for derived defaults waits until no derivation it needs is running, since what it waited for may
 	 * have been asked again by the time it resumes, and is `'overtaken'` when a reset came or `mode.signal` aborted
-	 * meanwhile. A check whose signal aborts ends at once, records nothing, whatever its rules answer afterwards, and is
-	 * not run again.
+	 * meanwhile. A check whose signal aborted records nothing, whatever its rules answer afterwards, and is not run again.
 	 */
 	async function runValidation(names: readonly string[] | undefined, mode: ValidationMode): Promise<Outcome> {
 		if (names?.length === 0) return 'passed';
@@ -941,21 +929,18 @@ export function createRuntimeContainer(
 			tracker.finish(run);
 			commit({ ...extra, validating });
 		};
-		let outcome: Awaited<ReturnType<typeof runValidationPlan>> | undefined;
+		let outcome: Awaited<ReturnType<typeof runValidationPlan>>;
 		try {
-			outcome = await unlessAborted(
-				runValidationPlan(plan, {
-					registry,
-					debounceScope: mode.record ? debounceScope : createDebounceScope(),
-					bound: judged,
-				}),
-				mode.signal,
-			);
+			outcome = await runValidationPlan(plan, {
+				registry,
+				debounceScope: mode.record ? debounceScope : createDebounceScope(),
+				bound: judged,
+			});
 		} catch (error) {
 			finish();
 			throw error;
 		}
-		if (!outcome || mode.signal?.aborted) {
+		if (mode.signal?.aborted) {
 			finish();
 			return 'overtaken';
 		}

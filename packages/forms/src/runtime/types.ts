@@ -284,9 +284,10 @@ export interface FormRuntime {
 	 * trigger runs the form's actions and those of every active step (the action context still names the current step,
 	 * the first), and an invalid submission focuses the fields in error on every step without moving.
 	 *
-	 * Aborting `signal` gives up the command this call started, without waiting for its rules, a derived default or bound options,
-	 * and it ends `'cancelled'`: nothing else is given up, a `'busy'` call gives up nothing, and a submission whose
-	 * actions started runs to its end. Errors the command recorded stay. A signal that is aborted already starts nothing.
+	 * Aborting `signal` gives up the command this call started, at once, without waiting for its rules, step actions, a
+	 * derived default or bound options (an action already started still finishes), and it ends `'cancelled'`: nothing else
+	 * is given up, a `'busy'` call gives up nothing, and a submission whose actions started runs to its end. Errors the
+	 * command recorded stay. A signal that is aborted already starts nothing.
 	 */
 	submit: (options?: { readonly signal?: AbortSignal }) => Promise<SubmitOutcome>;
 	/** Hides the outcome of the last submission: the status goes back to `idle` and the failures are dropped. */
