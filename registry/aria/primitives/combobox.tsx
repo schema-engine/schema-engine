@@ -66,6 +66,7 @@ function ComboboxTrigger({
 	);
 }
 
+/** Clears the value. It has no name of its own: the caller gives it one in the app's language, as `aria-label`. */
 function ComboboxClear({ className, ...props }: React.ComponentProps<'button'>) {
 	const state = React.useContext(ComboBoxStateContext);
 	const { disabled, readOnly } = useComboboxLock();
@@ -227,7 +228,7 @@ function ComboboxChip({
 	showRemove?: boolean;
 	children?: React.ReactNode;
 }) {
-	const { disabled } = useComboboxLock();
+	const { disabled, readOnly } = useComboboxLock();
 
 	return (
 		<TagPrimitive
@@ -238,7 +239,7 @@ function ComboboxChip({
 			{showRemove ? (
 				<ButtonPrimitive
 					slot="remove"
-					isDisabled={disabled || undefined}
+					isDisabled={disabled || readOnly || undefined}
 					className="text-muted-foreground hover:text-foreground"
 				>
 					<X className="size-3" />

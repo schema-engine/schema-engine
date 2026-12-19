@@ -19,6 +19,7 @@
 	},
 	"include": [
 		"./overlays/**/*.tsx",
+		"./type-tests/**/*.tsx",
 		"./primitives/**/*.tsx",
 		"../shared/forms/**/*.ts",
 		"../shared/forms/**/*.tsx",

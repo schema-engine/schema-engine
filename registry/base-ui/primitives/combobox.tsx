@@ -5,7 +5,28 @@ import { Combobox as ComboboxPrimitive } from '@base-ui/react';
 import { Check, ChevronDown, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-const Combobox = ComboboxPrimitive.Root;
+/**
+ * Base UI's combobox root, which does not open while read-only.
+ *
+ * @remarks Base UI's `readOnly` keeps the value, but a press on the chips or the input still opens the list.
+ */
+function Combobox<Value, Multiple extends boolean | undefined = false>({
+	onOpenChange,
+	...props
+}: ComboboxPrimitive.Root.Props<Value, Multiple>) {
+	return (
+		<ComboboxPrimitive.Root
+			{...props}
+			onOpenChange={(open, details) => {
+				if (open && props.readOnly) {
+					details.cancel();
+					return;
+				}
+				onOpenChange?.(open, details);
+			}}
+		/>
+	);
+}
 
 /** What a part that renders the button of the list takes to name it. */
 type TriggerLabelProps = {
@@ -40,6 +61,7 @@ function ComboboxTrigger({ className, ...props }: ComboboxPrimitive.Trigger.Prop
 	);
 }
 
+/** Clears the value. It has no name of its own: the caller gives it one in the app's language, as `aria-label`. */
 function ComboboxClear({ className, ...props }: ComboboxPrimitive.Clear.Props) {
 	return (
 		<ComboboxPrimitive.Clear

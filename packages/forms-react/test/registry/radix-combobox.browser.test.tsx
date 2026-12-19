@@ -2,7 +2,13 @@ import { render, screen } from '@testing-library/react';
 import { userEvent } from 'vitest/browser';
 import { describe, expect, test, vi } from 'vitest';
 import { createFormEngine } from '@schema-engine/forms';
-import { Combobox, ComboboxChip, ComboboxChips } from '../../../../registry/radix/primitives/combobox';
+import {
+	Combobox,
+	ComboboxChip,
+	ComboboxChips,
+	ComboboxClear,
+	ComboboxInput,
+} from '../../../../registry/radix/primitives/combobox';
 import { schemaFormRegistrations } from '@/components/schema-engine/forms/registrations';
 import { FormRenderer } from '@/components/internals/form-renderer';
 
@@ -115,6 +121,48 @@ describe('the Radix combobox', () => {
 		expect(screen.getByRole('button', { name: 'Remove' })).toBeDisabled();
 	});
 
+	test.each([
+		['disabled', { disabled: true }],
+		['read-only', { readOnly: true }],
+	])('%s, a press on the box of its chips opens no list and its chip cannot be removed', async (_, state) => {
+		renderCombobox(vi.fn(), { multiple: true, ...state }, { flavour: [1] });
+
+		await userEvent.click(screen.getByText('One star'));
+
+		expect(screen.queryByRole('dialog')).toBeNull();
+		expect(screen.queryByRole('option')).toBeNull();
+		expect(screen.getByRole('button', { name: 'Remove' })).toBeDisabled();
+	});
+
+	test('the single combobox is named by the labelId it takes', () => {
+		render(
+			<>
+				<span id="flavour-label">Sorte</span>
+				<Combobox>
+					<ComboboxInput labelId="flavour-label" />
+				</Combobox>
+			</>,
+		);
+
+		expect(screen.getByRole('combobox')).toHaveAccessibleName('Sorte');
+	});
+
+	test.each([
+		['disabled', { disabled: true }],
+		['read-only', { readOnly: true }],
+	])('%s, a clear button writes nothing', async (_, state) => {
+		const onValueChange = vi.fn();
+		render(
+			<Combobox {...state} multiple value={[1]} onValueChange={onValueChange}>
+				<ComboboxClear aria-label="Reset" />
+			</Combobox>,
+		);
+
+		await userEvent.click(screen.getByRole('button', { name: 'Reset' }), { force: true });
+
+		expect(onValueChange).not.toHaveBeenCalled();
+	});
+
 	test('filters the options by the label typed in its search', async () => {
 		renderCombobox();
 
@@ -197,7 +245,7 @@ describe("the Radix combobox's chips", () => {
 		expect(onValueChange).toHaveBeenCalledExactlyOnceWith([items[0]]);
 	});
 
-	test('calls onRemove, and removes whatever data-slot the caller adds', async () => {
+	test("keeps the caller's data-slot on its parts, calls onRemove and still removes", async () => {
 		const onRemove = vi.fn();
 		const onValueChange = renderChips(
 			<ComboboxChip data-slot="mine" onRemove={onRemove}>
@@ -207,6 +255,7 @@ describe("the Radix combobox's chips", () => {
 			{ 'data-slot': 'mine' },
 		);
 
+		expect(document.querySelectorAll('[data-slot="mine"]')).toHaveLength(2);
 		await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
 
 		expect(onValueChange).toHaveBeenCalledExactlyOnceWith([items[1]]);

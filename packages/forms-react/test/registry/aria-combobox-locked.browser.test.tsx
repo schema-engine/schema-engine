@@ -53,9 +53,24 @@ describe('the React Aria combobox that takes no change', () => {
 		expect(chip()).toBeInTheDocument();
 	});
 
-	test('read-only, its chip removes nothing', async () => {
+	test.each([
+		['disabled', { isDisabled: true }],
+		['read-only', { isReadOnly: true }],
+	])('%s, neither a press on its chips nor the arrow keys open the list', async (_, state) => {
+		const onChange = renderCombobox(state);
+
+		await userEvent.click(screen.getByText('Two stars'), { force: true });
+		screen.getByRole('combobox').focus();
+		await userEvent.keyboard('{ArrowDown}{Enter}');
+
+		expect(screen.queryByRole('listbox')).toBeNull();
+		expect(onChange).not.toHaveBeenCalled();
+	});
+
+	test('read-only, its chip removes nothing and its button says so', async () => {
 		const onChange = renderCombobox({ isReadOnly: true });
 
+		expect(remove()).toBeDisabled();
 		await userEvent.click(remove(), { force: true });
 
 		expect(onChange).not.toHaveBeenCalled();

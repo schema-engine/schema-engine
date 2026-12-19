@@ -14,5 +14,7 @@ props to its thumbs, which is where Radix takes a thumb's name from. Style it in
 
 `registry/radix/ui-stubs/` holds shadcn's own Radix `popover`, `button` and `checkbox`: the port is type-checked
 against them, with the shared files it ships, and tested with them.
+`registry/radix/type-tests/` holds callers written against an earlier release of a primitive, which have to keep
+type-checking.
 
 Use this aggregate when your project is initialized with `pnpm dlx shadcn@latest init -b radix`.
