@@ -11,6 +11,19 @@ import { Popover, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 import { parseISODate, toISODate } from '@/components/ui/schema-engine/components/date-utils';
 
+/**
+ * The destructive border and ring a trigger takes while its field is invalid.
+ *
+ * @remarks React Aria's `Button` drops `aria-invalid` (it keeps `id`, `data-*` and the labelling attributes), so the pickers read it themselves and set `data-invalid`, which these classes match, as the `aria-invalid:` ones of the Base UI and Radix buttons do.
+ */
+const INVALID_CLASSES =
+	'data-invalid:border-destructive data-invalid:ring-3 data-invalid:ring-destructive/20 dark:data-invalid:border-destructive/50 dark:data-invalid:ring-destructive/40';
+
+/** Whether an `aria-invalid` value says the control is invalid. */
+function isInvalid(ariaInvalid: ComponentProps<'button'>['aria-invalid']): boolean {
+	return Boolean(ariaInvalid) && ariaInvalid !== 'false';
+}
+
 type DatePickerProps = Omit<ComponentProps<typeof Button>, 'onChange' | 'value' | 'isDisabled'> & {
 	value?: string;
 	onChange?: (value: string) => void;
@@ -19,7 +32,10 @@ type DatePickerProps = Omit<ComponentProps<typeof Button>, 'onChange' | 'value' 
 	min?: string;
 	max?: string;
 	disabled?: boolean;
+	/** Whether the field is required: an optional one offers Clear in its popover. */
+	required?: boolean;
 	'aria-readonly'?: ComponentProps<'button'>['aria-readonly'];
+	'aria-invalid'?: ComponentProps<'button'>['aria-invalid'];
 	/**
 	 * Keeps the calendar closed, while the trigger stays focusable.
 	 *
@@ -59,6 +75,8 @@ function DatePicker({
 	placeholder = 'Pick a date',
 	dateFormat = 'PPP',
 	disabled,
+	required,
+	'aria-invalid': ariaInvalid,
 	min,
 	max,
 	readOnly,
@@ -76,8 +94,10 @@ function DatePicker({
 				variant="outline"
 				isDisabled={disabled}
 				data-empty={!selected}
+				data-invalid={isInvalid(ariaInvalid) ? '' : undefined}
 				className={cn(
 					'w-full justify-start gap-2 px-2.5 text-left font-normal data-[empty=true]:text-muted-foreground',
+					INVALID_CLASSES,
 					className,
 				)}
 			>
@@ -94,9 +114,22 @@ function DatePicker({
 						setOpen(false);
 					}}
 				/>
+				{!required && selected ? (
+					<div className="flex justify-end border-t border-border p-2">
+						<Button
+							variant="ghost"
+							onPress={() => {
+								onChange?.('');
+								setOpen(false);
+							}}
+						>
+							Clear
+						</Button>
+					</div>
+				) : null}
 			</Popover>
 		</PopoverTrigger>
 	);
 }
 
-export { DatePicker, fromCalendarDate, isoToCalendarDate, toCalendarDate };
+export { DatePicker, fromCalendarDate, INVALID_CLASSES, isInvalid, isoToCalendarDate, toCalendarDate };

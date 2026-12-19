@@ -13,6 +13,8 @@ import { cn } from '@/lib/utils';
 import { DateInput } from '@/components/ui/schema-engine/components/date-input';
 import {
 	fromCalendarDate,
+	INVALID_CLASSES,
+	isInvalid,
 	isoToCalendarDate,
 	toCalendarDate,
 } from '@/components/ui/schema-engine/components/date-picker';
@@ -34,7 +36,10 @@ type DraftRange = {
 
 type DateRangePickerProps = Omit<ComponentProps<typeof Button>, 'onChange' | 'value' | 'isDisabled'> & {
 	disabled?: boolean;
+	/** Whether the field is required: an optional one offers Clear in its popover. */
+	required?: boolean;
 	'aria-readonly'?: ComponentProps<'button'>['aria-readonly'];
+	'aria-invalid'?: ComponentProps<'button'>['aria-invalid'];
 	value?: DateRangeValue;
 	onChange?: (value: DateRangeValue) => void;
 	placeholder?: string;
@@ -125,6 +130,8 @@ function DateRangePicker({
 	placeholder = 'Pick a date range',
 	dateFormat = 'LLL dd, y',
 	disabled,
+	required,
+	'aria-invalid': ariaInvalid,
 	min,
 	max,
 	numberOfMonths = 2,
@@ -180,6 +187,11 @@ function DateRangePicker({
 		setOpen(false);
 	};
 
+	const clearRange = () => {
+		onChange?.({});
+		setOpen(false);
+	};
+
 	const setPreset = (presetName: string) => {
 		const next = getDateRangePreset(presetName);
 		setDraft({ from: next.from, to: next.to });
@@ -193,8 +205,10 @@ function DateRangePicker({
 				variant="outline"
 				isDisabled={disabled}
 				data-empty={!label}
+				data-invalid={isInvalid(ariaInvalid) ? '' : undefined}
 				className={cn(
 					'w-full justify-start gap-2 px-2.5 text-left font-normal data-[empty=true]:text-muted-foreground',
+					INVALID_CLASSES,
 					className,
 				)}
 			>
@@ -299,6 +313,11 @@ function DateRangePicker({
 					</div>
 
 					<div className="flex justify-end gap-2 border-t border-border pt-3">
+						{!required && label ? (
+							<Button variant="ghost" className="mr-auto" onPress={clearRange}>
+								Clear
+							</Button>
+						) : null}
 						<Button variant="ghost" onPress={() => openPopover(false)}>
 							Cancel
 						</Button>

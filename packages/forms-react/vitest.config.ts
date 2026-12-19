@@ -30,7 +30,7 @@ const baseUiPrimitives = ['combobox', 'multiple-select', 'number-field'].map((na
  * @remarks
  * The aliases above resolve every import to the Base UI port. `vi.mock` cannot stand in for an override, because a
  * browser-mode mock keeps the export names of the module it replaces, and the React Aria combobox exports more. The
- * date and phone popups and the shadcn components copied into `registry/aria/ui-stubs` resolve their `@/components/ui`
+ * date, phone and drop zone primitives, the array and wizard overlays and the shadcn components copied into `registry/aria/ui-stubs` resolve their `@/components/ui`
  * imports to those copies, so a popup renders on React Aria's own `popover`, `button` and `calendar`; the other aria
  * files keep the shared stubs and the mocks of their tests.
  */
@@ -44,7 +44,9 @@ const ariaOverlayPrimitives: Plugin = {
 		const ui = /[\\/](?:registry[\\/]ui-stubs|\.storybook[\\/]ui)[\\/]([a-z-]+)(?:\.tsx)?$/.exec(id);
 		if (
 			ui &&
-			/\/registry\/aria\/(ui-stubs\/|primitives\/(date-picker|date-range-picker|phone-input)\.)/.test(importer)
+			/\/registry\/aria\/(ui-stubs\/|primitives\/(date-picker|date-range-picker|phone-input|drop-zone)\.|overlays\/forms\/(inputs\/form-array-elements|recipes\/))/.test(
+				importer,
+			)
 		) {
 			return path.resolve(dirname, `../../registry/aria/ui-stubs/${ui[1]}.tsx`);
 		}

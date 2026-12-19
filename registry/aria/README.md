@@ -20,5 +20,5 @@ Use this aggregate when your project is initialized with `pnpm dlx shadcn@latest
 `registry/aria/ui-stubs/` holds shadcn's own React Aria components (alert, badge, button, calendar, checkbox, input, input-group,
 input-otp, label, popover, radio-group, select, separator, slider, switch, textarea), copied from a project made with
 `shadcn init --base aria` (CLI 4.24.1) with `from "cn"` changed to `@/lib/utils`. `tsconfig.json` resolves `@/components/ui/*` to
-them alone and checks every override and every shared file the aggregate installs, so a prop the real component lacks fails
+them alone and checks every override and every shared file the aggregate installs (not the shared files an override shadows, nor the barrels, which import their siblings relatively and would pull the shadowed file in), so a prop the real component lacks fails
 `pnpm --filter @schema-engine/registry-files check-types` here. When shadcn changes a component, copy it again the same way.

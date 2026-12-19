@@ -3,6 +3,9 @@ import { useFormField } from '@schema-engine/forms-react/hooks';
 import { Slider } from '@/components/ui/slider';
 import type { SliderFieldProps } from '@/components/schema-engine/forms/inputs/form-slider.types';
 
+/**
+ * @remarks `autoFocus` has no effect: shadcn's `Slider` renders its thumbs itself and React Aria's `Slider` takes no `autoFocus`.
+ */
 export function FormSlider({
 	onChange: propsOnChange,
 	onBlur: propsOnBlur,

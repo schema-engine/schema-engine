@@ -26,7 +26,7 @@ import { FormSelect } from '../../../../registry/aria/overlays/forms/inputs/form
 import { FormSlider } from '../../../../registry/aria/overlays/forms/inputs/form-slider';
 import { FormSwitch } from '../../../../registry/aria/overlays/forms/inputs/form-switch';
 import { FormNumber } from '@/components/schema-engine/forms/inputs/form-number';
-import { FormArrayElements } from '@/components/schema-engine/forms/inputs/form-array-elements';
+import { FormArrayElements } from '../../../../registry/aria/overlays/forms/inputs/form-array-elements';
 import { FormInput } from '@/components/schema-engine/forms/inputs/form-input';
 
 /**

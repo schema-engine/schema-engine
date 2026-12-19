@@ -43,7 +43,7 @@ describe('React Aria drop zone state', () => {
 		const zone = view.container.querySelector<HTMLElement>('[data-slot="dropzone"]');
 
 		expect(registered, 'the ref holds the zone').toBe(zone);
-		expect(zone).toHaveAttribute('aria-invalid', 'true');
+		expect(zone, 'React Aria drops aria-invalid, so the zone marks itself').toHaveAttribute('data-invalid');
 		expect(
 			zone?.getAttribute('aria-describedby')?.split(' '),
 			"the zone lists the field's description reference",
