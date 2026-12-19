@@ -3,6 +3,7 @@ import type { SchemaObject } from 'ajv';
 import { createFormEngine } from '@/engine/create-form-engine';
 import { CheckboxElementContract, InputElementContract, SelectElementContract } from '@/default-elements';
 import { compileCollectionEntry, compileDocument } from '../lib/compile-json-schema';
+import { generateFormConfigSchema, generateJSONSchemaCollection, getFormConfigStandardSchema } from '@/json-schema';
 
 const engine = createFormEngine({
 	elements: [InputElementContract, SelectElementContract, CheckboxElementContract].map((contract) => ({
@@ -152,9 +153,9 @@ const documents: Record<string, unknown> = {
 
 describe('the form config JSON Schema defines the subschemas its elements share once', () => {
 	test.each(TARGETS)('under its definitions, as often for three elements as for one, for %s', (target) => {
-		const document = engine.generateFormConfigSchema({ io: 'input', target }) as Node;
+		const document = generateFormConfigSchema(engine, { io: 'input', target }) as Node;
 		const text = JSON.stringify(document);
-		const single = JSON.stringify(oneElement.generateFormConfigSchema({ io: 'input', target }));
+		const single = JSON.stringify(generateFormConfigSchema(oneElement, { io: 'input', target }));
 
 		expect(Object.keys(definitionsOf(document))).toEqual(expect.arrayContaining(SHARED));
 		for (const phrase of [
@@ -167,13 +168,13 @@ describe('the form config JSON Schema defines the subschemas its elements share 
 	});
 
 	test('at less than half the size of the document that writes them in every element', () => {
-		const document = engine.generateFormConfigSchema({ io: 'input' }) as Node;
+		const document = generateFormConfigSchema(engine, { io: 'input' }) as Node;
 
 		expect(JSON.stringify(document).length * 2).toBeLessThan(JSON.stringify(inlineDefinitions(document)).length);
 	});
 
 	test.each(TARGETS)('and accepts exactly the documents the inlined schema accepts, for %s', (target) => {
-		const document = engine.generateFormConfigSchema({ io: 'input', target }) as Node;
+		const document = generateFormConfigSchema(engine, { io: 'input', target }) as Node;
 		const inlined = inlineDefinitions(document);
 		const hoisted = compileDocument(document as SchemaObject, target);
 		const written = compileDocument(inlined as SchemaObject, target);
@@ -187,7 +188,7 @@ describe('the form config JSON Schema defines the subschemas its elements share 
 
 	test.each(TARGETS)('and the collection entry of an element resolves them, for %s', (target) => {
 		const uri = (id: string) => `https://example.test/schemas/${id}.json`;
-		const collection = engine.generateJSONSchemaCollection({ io: 'input', target, uri }) as unknown as {
+		const collection = generateJSONSchemaCollection(engine, { io: 'input', target, uri }) as unknown as {
 			schemas: Record<string, SchemaObject>;
 		};
 		const accepts = compileCollectionEntry(collection, uri('element:input'), target);
@@ -204,8 +205,8 @@ describe('the form config JSON Schema defines the subschemas its elements share 
 
 describe('the form config JSON Schema defines nothing else by default', () => {
 	test.each(TARGETS)('so it has no definition named by its content, for %s', (target) => {
-		const document = engine.generateFormConfigSchema({ io: 'input', target }) as Node;
-		const standard = engine.getFormConfigStandardSchema()['~standard'].jsonSchema.input({ target }) as Node;
+		const document = generateFormConfigSchema(engine, { io: 'input', target }) as Node;
+		const standard = getFormConfigStandardSchema(engine)['~standard'].jsonSchema.input({ target }) as Node;
 
 		expect(Object.keys(definitionsOf(document)).filter((name) => HOISTED_NAME.test(name))).toEqual([]);
 		expect(standard).toEqual(document);
@@ -213,11 +214,12 @@ describe('the form config JSON Schema defines nothing else by default', () => {
 
 	test('and refuses a hoist it does not know', () => {
 		// @ts-expect-error -- 'all' is not a hoist
-		expect(() => engine.generateFormConfigSchema({ hoist: 'all' })).toThrow(/hoist "all"/);
+		expect(() => generateFormConfigSchema(engine, { hoist: 'all' })).toThrow(/hoist "all"/);
 		expect(() =>
-			engine
-				.getFormConfigStandardSchema()
-				['~standard'].jsonSchema.input({ target: 'draft-2020-12', libraryOptions: { hoist: true } }),
+			getFormConfigStandardSchema(engine)['~standard'].jsonSchema.input({
+				target: 'draft-2020-12',
+				libraryOptions: { hoist: true },
+			}),
 		).toThrow(/hoist true/);
 	});
 });
@@ -231,7 +233,7 @@ describe("with hoist: 'repeated', the form config JSON Schema defines every subs
 	});
 
 	test.each(TARGETS)('so no subschema worth a reference is written twice, for %s', (target) => {
-		const document = engine.generateFormConfigSchema({ io: 'input', target, hoist: 'repeated' }) as Node;
+		const document = generateFormConfigSchema(engine, { io: 'input', target, hoist: 'repeated' }) as Node;
 		const repeated = [...subschemaCounts(document)].filter(([text, count]) => count > 1 && text.length > 120);
 
 		expect(Object.keys(definitionsOf(document)).filter((name) => HOISTED_NAME.test(name))).not.toEqual([]);
@@ -239,10 +241,11 @@ describe("with hoist: 'repeated', the form config JSON Schema defines every subs
 	});
 
 	test.each(TARGETS)('as the Standard JSON Schema writes it with the same library option, for %s', (target) => {
-		const document = engine.generateFormConfigSchema({ io: 'output', target, hoist: 'repeated' }) as Node;
-		const standard = engine
-			.getFormConfigStandardSchema()
-			['~standard'].jsonSchema.output({ target, libraryOptions: { hoist: 'repeated' } }) as Node;
+		const document = generateFormConfigSchema(engine, { io: 'output', target, hoist: 'repeated' }) as Node;
+		const standard = getFormConfigStandardSchema(engine)['~standard'].jsonSchema.output({
+			target,
+			libraryOptions: { hoist: 'repeated' },
+		}) as Node;
 
 		expect(standard).toEqual(document);
 	});
@@ -250,8 +253,8 @@ describe("with hoist: 'repeated', the form config JSON Schema defines every subs
 	test.each(TARGETS)(
 		'losslessly: written out again, it is the default document with nothing defined once, for %s',
 		(target) => {
-			const plain = engine.generateFormConfigSchema({ io: 'input', target }) as Node;
-			const hoisted = engine.generateFormConfigSchema({ io: 'input', target, hoist: 'repeated' }) as Node;
+			const plain = generateFormConfigSchema(engine, { io: 'input', target }) as Node;
+			const hoisted = generateFormConfigSchema(engine, { io: 'input', target, hoist: 'repeated' }) as Node;
 
 			expect(canonical(inlineDefinitions(hoisted))).toBe(canonical(inlineDefinitions(plain)));
 			expect(JSON.stringify(hoisted).length).toBeLessThan(JSON.stringify(plain).length);
@@ -259,9 +262,12 @@ describe("with hoist: 'repeated', the form config JSON Schema defines every subs
 	);
 
 	test.each(TARGETS)('and accepts exactly the documents the default document accepts, for %s', (target) => {
-		const plain = compileDocument(engine.generateFormConfigSchema({ io: 'input', target }) as SchemaObject, target);
+		const plain = compileDocument(
+			generateFormConfigSchema(engine, { io: 'input', target }) as SchemaObject,
+			target,
+		);
 		const hoisted = compileDocument(
-			engine.generateFormConfigSchema({ io: 'input', target, hoist: 'repeated' }) as SchemaObject,
+			generateFormConfigSchema(engine, { io: 'input', target, hoist: 'repeated' }) as SchemaObject,
 			target,
 		);
 
@@ -273,8 +279,8 @@ describe("with hoist: 'repeated', the form config JSON Schema defines every subs
 	test.each(TARGETS)(
 		'under names of their content, whatever order the elements were registered in, for %s',
 		(target) => {
-			const one = engine.generateFormConfigSchema({ io: 'input', target, hoist: 'repeated' }) as Node;
-			const other = reversed.generateFormConfigSchema({ io: 'input', target, hoist: 'repeated' }) as Node;
+			const one = generateFormConfigSchema(engine, { io: 'input', target, hoist: 'repeated' }) as Node;
+			const other = generateFormConfigSchema(reversed, { io: 'input', target, hoist: 'repeated' }) as Node;
 
 			expect(Object.keys(definitionsOf(other)).toSorted()).toEqual(Object.keys(definitionsOf(one)).toSorted());
 			for (const [name, definition] of Object.entries(definitionsOf(one))) {

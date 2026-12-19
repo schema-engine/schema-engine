@@ -7,7 +7,7 @@
  * @remarks
  * The root lists what the bindings, the registry widgets and an application need, by name. Anything else a module
  * of the package holds is internal, so a symbol has one import path: here, or the entry that owns it
- * (`/state-container`, `/recipes`, `/csrf`, `/server-errors`, `/browser`, `/testing`, `/agent-tool`).
+ * (`/state-container`, `/recipes`, `/csrf`, `/server-errors`, `/browser`, `/testing`, `/agent-tool`, `/json-schema`).
  */
 
 export { autoSavePlugin, getAutoSaveDraftStorageKey, loadDraft } from './actions/plugins/auto-save.plugin.js';
@@ -59,7 +59,6 @@ export type {
 export type { FormActionContextFormState } from './engine/form-action-context.js';
 export type { FormEngine } from './engine/form-engine.js';
 export type { FormEngineRuntime } from './engine/form-engine.js';
-export type { FormConfigSchemaHoist } from './engine/schema-artifacts.js';
 export type { ValidateFormStrictOption, ValidateFormValuesOption } from './engine/form-engine.js';
 export type { FormStepState, StepNavigationMode } from './engine/step-machine.js';
 export type { SubmissionSchema, SubmissionSchemaConfig } from './engine/submission-schema.js';

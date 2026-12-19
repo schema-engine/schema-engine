@@ -81,7 +81,7 @@ export interface BundleReport {
  * A bundle that has bytes from any of them has derivation code.
  */
 const DERIVATION_MODULES =
-	/[\\/]packages[\\/]forms[\\/](src[\\/](?:derivations[\\/](?:bound-defaults|bound-props|bound-readers|define-derivation|derivation-cache|derived-store|engine-support|evaluate|origin-fetch)|lib[\\/](?:validate-form[\\/](?:derivation-checks|derivation-graph|derivation-schema|parse-derivations)|exported-derivation-envelope))\.ts)$/;
+	/[\\/]packages[\\/]forms[\\/](src[\\/](?:derivations[\\/](?:bound-defaults|bound-props|bound-readers|define-derivation|derivation-cache|derived-store|engine-support|evaluate|export-support|origin-fetch)|lib[\\/](?:validate-form[\\/](?:derivation-checks|derivation-graph|derivation-schema|parse-derivations)|exported-derivation-envelope))\.ts)$/;
 
 /**
  * Text that only the code a `defineDerivation` result carries holds, one string for each module of it, for a bundle that

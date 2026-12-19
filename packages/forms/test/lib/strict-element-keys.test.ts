@@ -5,6 +5,7 @@ import { defaultElementContracts } from '@/default-elements';
 import { BaseFieldSchema } from '@/schemas/base-field';
 import { defineInput } from '@/types';
 import { anyValue } from './any-value';
+import { generateFormConfigSchema } from '@/json-schema';
 
 const custom = ($type: string, schema: z.ZodMiniType) =>
 	defineInput({ value: anyValue, $type, schema, metadata: { name: $type, category: 'input' }, render: () => null });
@@ -172,7 +173,7 @@ describe('an element config', () => {
 	});
 
 	test('is closed in the exported JSON Schema', () => {
-		const schema = engine.generateFormConfigSchema({ io: 'input' }) as { $defs: Record<string, object> };
+		const schema = generateFormConfigSchema(engine, { io: 'input' }) as { $defs: Record<string, object> };
 
 		expect(schema.$defs['element:textarea']).toMatchObject({ additionalProperties: false });
 		expect(schema.$defs['element:textarea']).toHaveProperty('properties.readOnly');

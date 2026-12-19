@@ -1,15 +1,8 @@
 import type { CsrfPolicy, FormFetch } from '../lib/form-fetch.js';
 import type { FormIssueFormatter } from '../state-container/types.js';
-import type { AnyRecipeRegistration } from '../types/registration.js';
 import type { ActionRegistry, DerivationRegistry, ElementRegistry, RecipeRegistry } from '../registries/index.js';
-import { supportOf } from '../derivations/support.js';
-import { ComponentType } from './component-type.js';
-import { logger } from '../lib/logger.js';
-import type { StandardJSONSchemaV1 } from '../lib/standard-json-schema.js';
+import type { SchemaMetadataCatalog } from './schema-metadata-catalog.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
-import type { JSONSchemaTarget } from '@schema-engine/registry';
-import * as z from 'zod/mini';
-import type { FormConfigSchemaHoist, FormEngineSchemaArtifacts } from './schema-artifacts.js';
 import {
 	safeValidateFormConfig,
 	validateElementConfig,
@@ -40,19 +33,22 @@ import type { ExtendFormEngineOptions } from './create-form-engine.js';
 import type { ValuesOf } from '../builder/form-values.js';
 import type { FormValues } from '../runtime/types.js';
 import { buildFormEngine } from './build-form-engine.js';
-import { SchemaMetadataCatalog } from './schema-metadata-catalog.js';
 import type { LayoutTheme, ResolvedAppearanceAxes } from '@schema-engine/layout';
 import type { ValidationRegistry } from '../schemas/validation/validation-registry.js';
 import type { ValidationRegistrationConstraint } from '../schemas/validation/types.js';
-import {
-	describeRecipeFromRegistration,
-	describeViewCatalogFromRecipes,
-	getAuthoringInstructionsFromCatalog,
-} from '../lib/authoring-catalog.js';
-import type { RecipeDescriptor, ViewCatalog } from '../recipes/types.js';
-import { generateZodJSONSchemaDocument } from '../lib/zod-json-schema.js';
 import { createSubmissionSchema, type SubmissionSchema, type SubmissionSchemaConfig } from './submission-schema.js';
 export * from './component-type.js';
+
+const catalogSeeds = new WeakMap<object, SchemaMetadataCatalog | undefined>();
+
+/**
+ * The extra schema metadata entries an engine was created with, `undefined` for one created with none.
+ *
+ * @remarks Only the `@schema-engine/forms/json-schema` entry reads it, so the engine itself holds no export code.
+ */
+export function catalogSeedOf(engine: object): SchemaMetadataCatalog | undefined {
+	return catalogSeeds.get(engine);
+}
 
 /**
  * Engine registries - internal storage for all registered components.
@@ -62,7 +58,11 @@ export interface EngineRegistries {
 	recipes: RecipeRegistry;
 	actions: ActionRegistry;
 	derivations: DerivationRegistry;
-	schemaArtifacts: FormEngineSchemaArtifacts;
+	/**
+	 * The extra schema metadata entries `createFormEngine({ catalog })` was given, copied, which the JSON Schema export
+	 * (`@schema-engine/forms/json-schema`) writes every registration over.
+	 */
+	catalog?: SchemaMetadataCatalog;
 	layout: LayoutTheme;
 	validationRegistry: ValidationRegistry;
 	/** The validations passed to `createFormEngine`, kept so {@link FormEngine.extend} can rebuild the registry. */
@@ -107,7 +107,6 @@ export class FormEngine<
 	TAppearance extends Record<string, string> = ResolvedAppearanceAxes,
 > {
 	private readonly registries: EngineRegistries;
-	private readonly schemaArtifacts: FormEngineSchemaArtifacts;
 	private readonly layout: LayoutTheme;
 	private readonly submissionSchemas = new WeakMap<object, SubmissionSchema>();
 
@@ -158,7 +157,7 @@ export class FormEngine<
 			recipes: registries.recipes,
 			actions: registries.actions,
 			derivations: registries.derivations,
-			schemaArtifacts: registries.schemaArtifacts,
+			catalog: registries.catalog,
 			layout: registries.layout,
 			validationRegistry: registries.validationRegistry,
 			validations: registries.validations,
@@ -170,7 +169,7 @@ export class FormEngine<
 			derivationOrigins: registries.derivationOrigins,
 		};
 		this.fetch = registries.fetch;
-		this.schemaArtifacts = registries.schemaArtifacts;
+		catalogSeeds.set(this, registries.catalog);
 		this.layout = registries.layout;
 		this.elements = registries.elements;
 		this.recipes = registries.recipes;
@@ -404,119 +403,6 @@ export class FormEngine<
 		) as unknown as NormalizedElementConfig<TOutputs['elements']>;
 	}
 
-	describeRecipe($type: string): RecipeDescriptor {
-		const recipe = this.recipes.get($type);
-		if (!recipe) {
-			throw new Error(`Unknown recipe '${$type}'. Register it with createFormEngine({ recipes: [...] }).`);
-		}
-		return describeRecipeFromRegistration(recipe, (r) => this.generateRecipeViewSchema(r));
-	}
-
-	describeViewCatalog(): ViewCatalog {
-		const catalog = describeViewCatalogFromRecipes(this.recipes.all(), (r) => this.generateRecipeViewSchema(r));
-		return supportOf(this.derivations)?.extendCatalog(catalog, this.derivations.all()) ?? catalog;
-	}
-
-	getAuthoringInstructions(): string {
-		const catalog = this.describeViewCatalog();
-		return getAuthoringInstructionsFromCatalog(catalog, supportOf(this.derivations)?.instructions(catalog));
-	}
-
-	/**
-	 * @remarks
-	 * Generated as input: authors may omit prefaulted slots and defaulted keys, so only `$type` is required.
-	 *
-	 * Uses the schema the export lists the recipe by, which lists each slot's declared appearance axes,
-	 * so a view document gets the same autocomplete as the form config.
-	 */
-	private generateRecipeViewSchema(recipe: AnyRecipeRegistration): Record<string, unknown> {
-		const id = SchemaMetadataCatalog.entryId(ComponentType.Recipe, recipe.$type);
-		try {
-			return generateZodJSONSchemaDocument(
-				(this.schemaArtifacts.exportSchemas.get(id) ?? recipe.schema) as z.ZodMiniType,
-				this.schemaArtifacts.metadataRegistry,
-				{
-					target: 'draft-2020-12',
-					io: 'input',
-					schemaId: id,
-				},
-			) as Record<string, unknown>;
-		} catch (error) {
-			logger.warn('Could not generate recipe view schema', {
-				recipe: recipe.$type,
-				error: error instanceof Error ? error.message : 'A non-Error value was thrown',
-			});
-			return {};
-		}
-	}
-
-	/**
-	 * @remarks
-	 * Its converters write what {@link FormEngine.generateFormConfigSchema} writes for the same target, and take
-	 * `libraryOptions: { hoist: 'repeated' }` for its `hoist` option.
-	 */
-	getFormConfigStandardSchema(): StandardJSONSchemaV1 {
-		return this.schemaArtifacts.jsonSchema.formConfigStandardSchema;
-	}
-
-	getActionConfigStandardSchema(actionType: string): StandardJSONSchemaV1 | undefined {
-		return this.schemaArtifacts.jsonSchema.actionConfigStandardSchemas[actionType];
-	}
-
-	getSchemaCatalog() {
-		return this.schemaArtifacts.metadataCatalog;
-	}
-
-	/**
-	 * The JSON Schema of every registration, one entry each, for a tool that takes a collection of schemas.
-	 *
-	 * @remarks
-	 * `target` is a Standard JSON Schema name (`'draft-2020-12'`, the default, `'draft-07'`, `'draft-04'` or
-	 * `'openapi-3.0'`). Any other value throws before a schema is converted, as it does for
-	 * {@link FormEngine.generateFormConfigSchema} and {@link FormEngine.generateActionConfigSchema}.
-	 */
-	generateJSONSchemaCollection(options?: {
-		target?: JSONSchemaTarget;
-		uri?: (id: string) => string;
-		io?: 'input' | 'output';
-	}) {
-		return this.schemaArtifacts.jsonSchema.generateCollection(options);
-	}
-
-	/**
-	 * JSON Schema of the form config authors write, for editor autocomplete.
-	 *
-	 * @remarks
-	 * `io` defaults to `'input'`, as it does for {@link FormEngine.generateJSONSchemaCollection} and
-	 * {@link FormEngine.generateActionConfigSchema}: the export describes what authors write, and an element
-	 * schema that pipes a transform has no JSON Schema for its output side, so `io: 'output'` throws for an
-	 * engine that registers one.
-	 *
-	 * `target` is a Standard JSON Schema name: `'draft-2020-12'` (the default), `'draft-07'`, `'draft-04'` or
-	 * `'openapi-3.0'`. Any other value throws before a schema is converted.
-	 *
-	 * The document defines each registration (`element:<type>`), the `validation-rule` union and the shared
-	 * subschemas (`grid-item`, `grid-item-breakpoint`, `grid-layout`, `grid-layout-breakpoint`, `constraint`) once. `hoist: 'repeated'` also defines every other subschema it would
-	 * write more than once, under a name of its content; see {@link FormConfigSchemaHoist}. Any other value throws.
-	 */
-	generateFormConfigSchema(options?: {
-		target?: JSONSchemaTarget;
-		io?: 'input' | 'output';
-		hoist?: FormConfigSchemaHoist;
-	}) {
-		return this.schemaArtifacts.jsonSchema.generateFormConfig(options);
-	}
-
-	generateActionConfigSchema(
-		actionType: string,
-		options?: {
-			target?: JSONSchemaTarget;
-			io?: 'input' | 'output';
-		},
-	) {
-		return this.schemaArtifacts.jsonSchema.generateActionConfig(actionType, options);
-	}
-
 	/**
 	 * Return a new engine with additional registrations merged in.
 	 * Duplicate `$type` values follow last-wins semantics, unless this call passes `duplicates: 'error'`, which throws
@@ -559,7 +445,7 @@ export class FormEngine<
 			actions: [...this.actions.all(), ...(options?.actions ?? [])],
 			derivations: [...this.derivations.all(), ...(options?.derivations ?? [])],
 			validations: [...this.registries.validations, ...(options?.validations ?? [])],
-			catalog: options?.catalog ?? this.schemaArtifacts.metadataCatalog,
+			catalog: options?.catalog ?? this.registries.catalog,
 			layout: this.layout,
 			defaultWizardRecipe: this.registries.defaultWizardRecipe,
 			formatIssue: this.registries.formatIssue,

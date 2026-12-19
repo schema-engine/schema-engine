@@ -1,4 +1,5 @@
 import { issuePath } from '../engine/submission-schema.js';
+import { withJsonSchema } from '../json-schema/submission-json-schema.js';
 import { getElementChildren } from '../lib/element-children.js';
 import { createArrayRowDefault, usesScalarArrayItem } from '../lib/field-scope.js';
 import { loggableError, logger } from '../lib/logger.js';
@@ -283,7 +284,7 @@ export function registerFormAgentTool(runtime: FormRuntime, options: FormAgentTo
 	const formatIssue = options.formatIssue ?? runtime.formatIssue;
 	const submission = runtime.submissionSchema;
 	const shape = buildSubmissionShape(runtime.config.steps);
-	const inputSchema = { ...submission['~standard'].jsonSchema.input({ target: 'draft-2020-12' }) };
+	const inputSchema = { ...withJsonSchema(submission)['~standard'].jsonSchema.input({ target: 'draft-2020-12' }) };
 
 	const execute = async (input: unknown, { signal }: AgentToolExecuteOptions): Promise<FormAgentToolResult> => {
 		if (signal.aborted) return text('The call was cancelled before the form was changed.');

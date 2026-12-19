@@ -9,6 +9,7 @@ import { elementChildrenSchema } from '@/schemas/element-children';
 import { defineFormRecipe } from '@/recipes';
 import * as builtInSpecs from '@/recipes/built-in-specs';
 import { anyValue } from '../lib/any-value';
+import { generateFormConfigSchema } from '@/json-schema';
 
 const tone = defineAxis({
 	$type: 'tone',
@@ -89,7 +90,7 @@ const engine = createFormEngine({
 });
 
 const jsonSchemaValidator = z.fromJSONSchema(
-	engine.generateFormConfigSchema({ io: 'input' }) as z.core.JSONSchema.JSONSchema,
+	generateFormConfigSchema(engine, { io: 'input' }) as z.core.JSONSchema.JSONSchema,
 );
 const axes = engine.getLayout().axes;
 

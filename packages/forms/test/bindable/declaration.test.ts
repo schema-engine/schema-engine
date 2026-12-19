@@ -13,6 +13,7 @@ import { compileDocument } from '../lib/compile-json-schema';
 import { chart, figure, uid } from './elements';
 import { documentElements } from '../derivations/document-engine';
 import { projection, yearsToRetirement } from '../derivations/fixtures';
+import { generateFormConfigSchema } from '@/json-schema';
 
 const schema = z.extend(BaseStaticSchema, {
 	$type: z.literal('note'),
@@ -127,7 +128,7 @@ describe.each([
 	});
 
 	test('exports no reference at the key', () => {
-		const json = build().generateFormConfigSchema({ target: 'draft-2020-12' });
+		const json = generateFormConfigSchema(build(), { target: 'draft-2020-12' });
 		const accepts = compileDocument(json as unknown as SchemaObject, 'draft-2020-12');
 		expect(accepts(chosen(literal))).toBe(true);
 		expect(accepts(chosen(bound))).toBe(false);
@@ -200,7 +201,7 @@ describe('the authored shape of a bindable key', () => {
 });
 
 describe('the JSON Schema of a bindable key', () => {
-	const json = engine.generateFormConfigSchema({ target: 'draft-2020-12' });
+	const json = generateFormConfigSchema(engine, { target: 'draft-2020-12' });
 	const accepts = compileDocument(json as unknown as SchemaObject, 'draft-2020-12');
 
 	test('lists the literal and the reference as anyOf at the key', () => {
@@ -266,7 +267,7 @@ describe('the JSON Schema of a bindable key of a schema from another library', (
 		derivations: [projection],
 	});
 	const accepts = compileDocument(
-		exported.generateFormConfigSchema({ target: 'draft-2020-12' }) as unknown as SchemaObject,
+		generateFormConfigSchema(exported, { target: 'draft-2020-12' }) as unknown as SchemaObject,
 		'draft-2020-12',
 	);
 
@@ -298,7 +299,7 @@ describe('the JSON Schema of a bindable key of a schema from another library', (
 		});
 		const own = createFormEngine({ elements: [...documentElements, piped], derivations: [projection] });
 		const check = compileDocument(
-			own.generateFormConfigSchema({ target: 'draft-2020-12' }) as unknown as SchemaObject,
+			generateFormConfigSchema(own, { target: 'draft-2020-12' }) as unknown as SchemaObject,
 			'draft-2020-12',
 		);
 		expect(check(document([{ $type: 'gauge-pipe', id: uid(), data: { $from: 'projection' } }]))).toBe(true);
@@ -315,7 +316,7 @@ describe('the JSON Schema of a bindable key of a schema from another library', (
 		});
 		const valibot = createFormEngine({ elements: [...documentElements, gauge], derivations: [projection] });
 		const check = compileDocument(
-			valibot.generateFormConfigSchema({ target: 'draft-2020-12' }) as unknown as SchemaObject,
+			generateFormConfigSchema(valibot, { target: 'draft-2020-12' }) as unknown as SchemaObject,
 			'draft-2020-12',
 		);
 		expect(check(document([{ $type: 'gauge-valibot', id: uid(), data: { $from: 'projection' } }]))).toBe(true);
@@ -345,8 +346,8 @@ describe('the JSON Schema of a bindable key that the library does not list', () 
 	test('is warned of once for the element, by its $type, however often the schema is exported', () => {
 		const warn = vi.spyOn(logger, 'warn').mockImplementation(() => logger);
 		const own = createFormEngine({ elements: [...documentElements, unlisted as never], derivations: [projection] });
-		own.generateFormConfigSchema({ target: 'draft-2020-12' });
-		own.generateFormConfigSchema({ target: 'draft-2020-12' });
+		generateFormConfigSchema(own, { target: 'draft-2020-12' });
+		generateFormConfigSchema(own, { target: 'draft-2020-12' });
 		const about = warn.mock.calls
 			.map(([message]) => message)
 			.filter((message) => message.includes('gauge-unlisted'));

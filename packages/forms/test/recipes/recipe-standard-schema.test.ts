@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 import * as z from 'zod/mini';
 import { createFormEngine } from '@/engine/create-form-engine';
 import { defineFormRecipe, defineRecipeSpec } from '@/recipes';
+import { describeRecipe, describeViewCatalog, generateJSONSchemaCollection } from '@/json-schema';
 
 const ShellSchema = v.strictObject({
 	accent: v.optional(v.pipe(v.string(), v.regex(/^#[0-9a-f]{3,6}$/i)), '#000000'),
@@ -70,7 +71,7 @@ describe('a recipe whose slot schemas come from different libraries', () => {
 });
 
 describe('the JSON Schema export of a recipe with a slot that is not Zod', () => {
-	const { $defs } = engine.describeRecipe('brand').viewSchema as {
+	const { $defs } = describeRecipe(engine, 'brand').viewSchema as {
 		$defs: Record<
 			string,
 			{ type: string; required: string[]; properties: Record<string, Record<string, unknown>> }
@@ -102,7 +103,7 @@ describe('the JSON Schema export of a recipe with a slot that is not Zod', () =>
 	});
 
 	test('lists the recipe in the view catalog and the collection', () => {
-		expect(engine.describeViewCatalog().recipes.map((recipe) => recipe.$type)).toEqual(['brand']);
-		expect(Object.keys(engine.generateJSONSchemaCollection().schemas ?? {})).toContain('recipe:brand');
+		expect(describeViewCatalog(engine).recipes.map((recipe) => recipe.$type)).toEqual(['brand']);
+		expect(Object.keys(generateJSONSchemaCollection(engine).schemas ?? {})).toContain('recipe:brand');
 	});
 });

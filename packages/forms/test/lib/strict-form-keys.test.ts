@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { createFormEngine } from '@/engine/create-form-engine';
 import { defaultElementContracts } from '@/default-elements';
+import { generateFormConfigSchema } from '@/json-schema';
 
 const engine = createFormEngine({
 	elements: defaultElementContracts.all().map((contract) => ({ ...contract, render: () => null })),
@@ -44,7 +45,7 @@ describe('the form and its steps', () => {
 	});
 
 	test.each(['input', 'output'] as const)('are closed in the JSON Schema of the %s mode', (io) => {
-		const schema = engine.generateFormConfigSchema({ io }) as {
+		const schema = generateFormConfigSchema(engine, { io }) as {
 			additionalProperties?: unknown;
 			properties: { steps: { items: { additionalProperties?: unknown } } };
 		};

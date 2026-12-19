@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'vitest';
 import { createFormEngine } from '@/index';
 import { engine } from './document-engine';
+import { describeViewCatalog, getAuthoringInstructions } from '@/json-schema';
 
 describe('the view catalog and the authoring instructions of an engine with derivations', () => {
 	test('list each derivation by $type, what it computes and the names of its inputs, and the rule on $from', () => {
-		const catalog = engine.describeViewCatalog();
+		const catalog = describeViewCatalog(engine);
 		expect(catalog.derivations).toContainEqual({
 			$type: 'insured-sum',
 			description: 'Insured sum',
@@ -17,7 +18,7 @@ describe('the view catalog and the authoring instructions of an engine with deri
 		});
 		expect(catalog.rules.derivedContent).toContain('$from');
 
-		const instructions = engine.getAuthoringInstructions();
+		const instructions = getAuthoringInstructions(engine);
 		expect(instructions).toContain('## Registered derivations');
 		expect(instructions).toContain('### years-to-retirement');
 		expect(instructions).toContain('- Inputs: age');
@@ -26,8 +27,8 @@ describe('the view catalog and the authoring instructions of an engine with deri
 
 	test('stay as they were for an engine with none', () => {
 		const bare = createFormEngine({});
-		expect(bare.describeViewCatalog()).not.toHaveProperty('derivations');
-		expect(bare.describeViewCatalog().rules).not.toHaveProperty('derivedContent');
-		expect(bare.getAuthoringInstructions()).not.toContain('derivations');
+		expect(describeViewCatalog(bare)).not.toHaveProperty('derivations');
+		expect(describeViewCatalog(bare).rules).not.toHaveProperty('derivedContent');
+		expect(getAuthoringInstructions(bare)).not.toContain('derivations');
 	});
 });

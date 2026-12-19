@@ -10,6 +10,7 @@ import {
 	createValidationContext,
 	createZodSchemaFromRules,
 } from '@/schemas/validation';
+import { generateJSONSchemaCollection } from '@/json-schema';
 
 const registry = createDefaultValidationRegistry();
 
@@ -268,7 +269,7 @@ describe('the issue', () => {
 });
 
 test('the JSON Schema export lists both rules with their options', () => {
-	const { schemas } = createFormEngine().generateJSONSchemaCollection() as unknown as {
+	const { schemas } = generateJSONSchemaCollection(createFormEngine()) as unknown as {
 		schemas: Record<string, { anyOf: Array<{ properties: Record<string, { const?: string; enum?: string[] }> }> }>;
 	};
 	const ruleOf = ($type: string) =>

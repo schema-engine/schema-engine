@@ -5,6 +5,7 @@
  */
 import { createFormEngine, defineDerivation } from '@schema-engine/forms';
 import { FieldSetContract, InputElementContract, SelectElementContract } from '@schema-engine/forms/default-elements';
+import { generateFormConfigSchema, getSchemaCatalog, withJsonSchema } from '@schema-engine/forms/json-schema';
 import * as z from 'zod/mini';
 
 const elements = [
@@ -45,3 +46,12 @@ export const derivingElement = deriving.validateElement({});
 export function wrapped<const TDerivations extends readonly (typeof listed)[]>(derivations: TDerivations) {
 	return createFormEngine({ elements, derivations });
 }
+
+export const exportedSchema = generateFormConfigSchema(deriving);
+export const exportedCatalog = getSchemaCatalog(plain);
+export const submission = withJsonSchema(plain.submissionSchema(plainForm));
+
+// @ts-expect-error the JSON Schema export is a function of `@schema-engine/forms/json-schema`, not a method of the engine
+export const methodExport = plain.generateFormConfigSchema();
+// @ts-expect-error `withJsonSchema` adds `~standard.jsonSchema` to a submission schema; it has none of its own
+export const bareSubmission = plain.submissionSchema(plainForm)['~standard'].jsonSchema;

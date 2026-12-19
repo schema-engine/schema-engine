@@ -100,6 +100,11 @@ const ALLOWED_FENCES: AllowedFence[] = [
 		'ActionHandler',
 		'defineAction',
 	]),
+	{
+		page: 'forms/api-reference',
+		heading: 'The JSON Schema entry',
+		reason: 'Calls the functions on the engine the page built above, which is not a module.',
+	},
 	...declarations('forms/api-reference', [
 		'createFormEngine',
 		'defineInput / defineStatic',

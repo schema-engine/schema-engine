@@ -13,6 +13,7 @@ import { logger } from '@/lib/logger';
 import { anyValue } from '../lib/any-value';
 import { FieldSetContract, InputElementContract } from '@/default-elements';
 import { collectStartValues, createFormRuntime } from '@/runtime';
+import { describeRecipe } from '@/json-schema';
 
 const cardRecipe = defineFormRecipe(
 	defineRecipeSpec({
@@ -486,7 +487,7 @@ describe('validateFormConfig', () => {
 
 	test('describeRecipe emits viewSchema from the recipe schema', () => {
 		const engine = createEngine();
-		const descriptor = engine.describeRecipe('card');
+		const descriptor = describeRecipe(engine, 'card');
 
 		expect(descriptor.$type).toBe('card');
 		expect(descriptor.kind).toBe('single-step');

@@ -4,6 +4,7 @@ import { createFormEngine } from '@/engine/create-form-engine';
 import { BaseFieldSchema, ConstraintLogicSchema, StepConstraintSchema } from '@/schemas/base-field';
 import { defineInput } from '@/types';
 import { anyValue } from '../lib/any-value';
+import { generateFormConfigSchema } from '@/json-schema';
 
 const plan = { field: 'plan', operator: 'equals', value: 'team' } as const;
 
@@ -56,7 +57,7 @@ describe('the JSON Schema export of a constraint', () => {
 	};
 
 	const branches = () => {
-		const { $defs } = createFormEngine({ elements: [field] }).generateFormConfigSchema() as unknown as {
+		const { $defs } = generateFormConfigSchema(createFormEngine({ elements: [field] })) as unknown as {
 			$defs: {
 				'element:field': { properties: { constraints: { items: unknown } } };
 				constraint: { oneOf: JsonSchema[] };

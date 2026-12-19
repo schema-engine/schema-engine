@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { createFormEngine } from '@/engine/create-form-engine';
 import { FormActionTriggerOptions, FormActionTriggerSchema } from '@/actions/triggers';
 import { SubmitActionRegistration } from '@/actions/plugins/form-submit.registration';
+import { generateActionConfigSchema } from '@/json-schema';
 
 const engine = createFormEngine({ actions: [SubmitActionRegistration] });
 
@@ -170,7 +171,7 @@ describe('the keys every action entry carries', () => {
 	});
 
 	test('lists them in the JSON Schema of the action, beside its own arguments', () => {
-		const document = engine.generateActionConfigSchema('submit') as unknown as {
+		const document = generateActionConfigSchema(engine, 'submit') as unknown as {
 			$defs: Record<string, { properties: Record<string, { const?: string; description?: string }> }>;
 		};
 		const { properties } = document.$defs['action:submit'];
@@ -194,7 +195,7 @@ describe('the JSON Schema of the trigger items', () => {
 	};
 
 	function items(): Items {
-		const document = engine.generateActionConfigSchema('submit') as unknown as {
+		const document = generateActionConfigSchema(engine, 'submit') as unknown as {
 			$defs: Record<string, { properties: { triggers: { items: Items } } }>;
 		};
 		return document.$defs['action:submit'].properties.triggers.items;

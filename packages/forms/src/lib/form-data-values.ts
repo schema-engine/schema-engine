@@ -3,7 +3,7 @@ import type { DerivationRegistry, ElementRegistry } from '../registries/index.js
 import type { FormValues } from '../runtime/types.js';
 import { buildSubmissionShape, type ObjectShape, type SubmissionShape } from './submission-shape.js';
 import type { JSONSchemaObject } from './standard-json-schema.js';
-import { valueJsonSchema, valueSchemaOf } from './value-json-schema.js';
+import { valueSchemaOf, valueShapeOf } from './value-shape.js';
 import { isDerivedReference } from '../derivations/reference.js';
 import { isSameChoice } from '../default-elements/choice-rule.js';
 
@@ -149,7 +149,7 @@ function boundOptionWire(
 	if (!output) return undefined;
 	let found: JSONSchemaObject[];
 	try {
-		found = branches(valueJsonSchema(output, 'output', { target: 'draft-2020-12' }));
+		found = branches(valueShapeOf(output, 'output'));
 	} catch {
 		return undefined;
 	}
@@ -173,7 +173,7 @@ function wireOfElement(element: object, source: FormDataValuesSource, config: Fo
 	const schema = valueSchemaOf(element, source.elements);
 	if (schema === undefined) return undefined;
 	try {
-		const wire = wireOf(valueJsonSchema(schema, 'input', { target: 'draft-2020-12' }));
+		const wire = wireOf(valueShapeOf(schema, 'input'));
 		const option =
 			wire.kind === 'text' || wire.kind === 'list' ? boundOptionWire(element, source, config) : undefined;
 		if (option === undefined) return wire;

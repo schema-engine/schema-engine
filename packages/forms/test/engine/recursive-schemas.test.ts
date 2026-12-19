@@ -3,6 +3,7 @@ import * as z from 'zod/mini';
 import { createFormEngine } from '@/engine/create-form-engine';
 import type { StaticRegistration } from '@/types';
 import { anyValue } from '../lib/any-value';
+import { generateFormConfigSchema, generateJSONSchemaCollection } from '@/json-schema';
 
 describe('Recursive Schema Handling', () => {
 	describe('Self-Referential Schemas', () => {
@@ -33,7 +34,7 @@ describe('Recursive Schema Handling', () => {
 
 			const engine = createFormEngine({ elements: [commentReg] });
 
-			const schema = engine.generateJSONSchemaCollection();
+			const schema = generateJSONSchemaCollection(engine);
 			expect(schema.schemas['element:comment']?.type).toBe('object');
 		});
 
@@ -62,7 +63,7 @@ describe('Recursive Schema Handling', () => {
 
 			const engine = createFormEngine({ elements: [treeReg] });
 
-			const schema = engine.generateJSONSchemaCollection();
+			const schema = generateJSONSchemaCollection(engine);
 			expect(schema.schemas['element:tree-node']?.type).toBe('object');
 			expect(schema.schemas['element:tree-node']?.properties?.children).toMatchObject({ type: 'array' });
 		});
@@ -118,7 +119,7 @@ describe('Recursive Schema Handling', () => {
 
 			const engine = createFormEngine({ elements: [userReg, postReg] });
 
-			const schema = engine.generateJSONSchemaCollection();
+			const schema = generateJSONSchemaCollection(engine);
 			expect(schema.schemas['element:user']?.type).toBe('object');
 			expect(schema.schemas['element:post']?.type).toBe('object');
 		});
@@ -172,7 +173,7 @@ describe('Recursive Schema Handling', () => {
 
 			const engine = createFormEngine({ elements: [userReg, postReg] });
 
-			const schema = engine.generateJSONSchemaCollection();
+			const schema = generateJSONSchemaCollection(engine);
 
 			expect(schema.schemas['element:user']?.type).toBe('object');
 			expect(schema.schemas['element:post']?.type).toBe('object');
@@ -303,7 +304,7 @@ describe('Recursive Schema Handling', () => {
 			});
 
 			const start = performance.now();
-			const schema = engine.generateJSONSchemaCollection();
+			const schema = generateJSONSchemaCollection(engine);
 			const duration = performance.now() - start;
 
 			expect(duration).toBeLessThan(1000);
@@ -343,7 +344,7 @@ describe('Recursive Schema Handling', () => {
 				],
 			});
 
-			const configSchema = engine.generateFormConfigSchema();
+			const configSchema = generateFormConfigSchema(engine);
 
 			expect(configSchema.$id).toBe('form-config-schema');
 			expect(configSchema.$defs['element:comment']?.type).toBe('object');
@@ -380,7 +381,7 @@ describe('Recursive Schema Handling', () => {
 				],
 			});
 
-			const schema = engine.generateJSONSchemaCollection();
+			const schema = generateJSONSchemaCollection(engine);
 
 			expect(schema.schemas['element:node']?.type).toBe('object');
 			expect(schema.schemas['element:node']?.properties?.children).toMatchObject({ type: 'array' });
@@ -414,7 +415,7 @@ describe('Recursive Schema Handling', () => {
 				],
 			});
 
-			const schema = engine.generateJSONSchemaCollection();
+			const schema = generateJSONSchemaCollection(engine);
 
 			expect(schema.schemas['element:linked-node']?.type).toBe('object');
 			expect(schema.schemas['element:linked-node']?.properties?.next).toMatchObject({

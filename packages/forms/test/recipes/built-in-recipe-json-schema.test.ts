@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { createFormEngine } from '@/engine/create-form-engine';
 import { defineFormRecipe } from '@/recipes/define-form-recipe';
 import { builtInRecipeSpecs } from '@/recipes/built-in-specs';
+import { describeViewCatalog, generateJSONSchemaCollection } from '@/json-schema';
 
 const fixtureUrl = new URL('./fixtures/built-in-recipes.json', import.meta.url);
 
@@ -22,8 +23,8 @@ function describeBuiltInRecipes(): unknown {
 	});
 	return JSON.parse(
 		JSON.stringify({
-			jsonSchemaCollection: engine.generateJSONSchemaCollection(),
-			viewCatalog: engine.describeViewCatalog(),
+			jsonSchemaCollection: generateJSONSchemaCollection(engine),
+			viewCatalog: describeViewCatalog(engine),
 		}),
 	);
 }

@@ -1,6 +1,6 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { containerKindOf } from '../container-kind-of.js';
-import { valueJsonSchema, valueSchemaOf } from '../value-json-schema.js';
+import { valueSchemaOf, valueShapeOf } from '../value-shape.js';
 import { getElementChildren, withElementChildren } from '../element-children.js';
 import { listTemplatePaths, usesScalarArrayItem, walkNamedElements } from '../field-scope.js';
 import { markNormalizedElementConfig } from '../normalized-form-config.js';
@@ -26,7 +26,7 @@ export function jsonSchemaOf(
 	io: 'input' | 'output',
 ): Record<string, unknown> | undefined {
 	try {
-		return schema && valueJsonSchema(schema, io, { target: 'draft-2020-12' });
+		return schema && valueShapeOf(schema, io);
 	} catch {
 		return undefined;
 	}

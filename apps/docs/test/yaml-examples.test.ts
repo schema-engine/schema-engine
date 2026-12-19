@@ -7,6 +7,7 @@ import { createFormEngine, defineInput } from '@schema-engine/forms';
 import { ElementGridConfigSchema } from '@schema-engine/layout';
 import * as registryYaml from '@schema-engine/registry/yaml';
 import { anyValue } from './any-value';
+import { generateFormConfigSchema } from '@schema-engine/forms/json-schema';
 
 const page = readFileSync(new URL('../src/content/docs/forms/yaml.mdx', import.meta.url), 'utf8');
 
@@ -100,9 +101,9 @@ test('the documented merge-key example is a valid form that shares the first fie
 
 test('the documented schema generator input exists on the engine', () => {
 	expect(codeAfter('## Editor autocomplete', 'typescript')).toContain(
-		"engine.generateFormConfigSchema({ io: 'input', target: 'draft-07' })",
+		"generateFormConfigSchema(engine, { io: 'input', target: 'draft-07' })",
 	);
-	expect(engine.generateFormConfigSchema({ io: 'input', target: 'draft-07' })).toMatchObject({
+	expect(generateFormConfigSchema(engine, { io: 'input', target: 'draft-07' })).toMatchObject({
 		$schema: 'http://json-schema.org/draft-07/schema#',
 		type: 'object',
 	});

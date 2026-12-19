@@ -1,5 +1,12 @@
 import { describe, expect, test } from 'vitest';
-import { budgetLabelProblems, debuggerRecipe, moduleProblems, recipeProblems } from './dist-bundle.ts';
+import {
+	budgetLabelProblems,
+	debuggerRecipe,
+	jsonSchemaControlProblems,
+	jsonSchemaModuleProblems,
+	moduleProblems,
+	recipeProblems,
+} from './dist-bundle.ts';
 
 describe('budgetLabelProblems', () => {
 	test('accepts budgets that each name exactly one report', () => {
@@ -65,6 +72,33 @@ describe('moduleProblems', () => {
 
 	test('has no expectation of a fixture that states none', () => {
 		expect(moduleProblems({ label: 'app' }, report(['x'], ['x']))).toEqual([]);
+	});
+});
+
+describe('jsonSchemaModuleProblems', () => {
+	test('names the converter of zod when an app has bytes of it', () => {
+		expect(
+			jsonSchemaModuleProblems('app', {
+				modules: { '/n/zod/v4/core/to-json-schema.js': 10, '/p/forms/dist/index.js': 10 },
+			}),
+		).toEqual([
+			"app: '/zod/v4/core/to-json-schema.js' has bytes in it, though nothing in it imports @schema-engine/forms/json-schema",
+		]);
+	});
+
+	test('accepts an app that has neither module', () => {
+		expect(jsonSchemaModuleProblems('app', { modules: { '/p/forms/dist/index.js': 1 } })).toEqual([]);
+	});
+
+	test('a control that has both modules is accepted, and one that misses one is named', () => {
+		const both = {
+			'/n/zod/v4/core/to-json-schema.js': 1,
+			'/n/zod/v4/core/json-schema-processors.js': 1,
+		};
+		expect(jsonSchemaControlProblems('entry', { modules: both })).toEqual([]);
+		expect(jsonSchemaControlProblems('entry', { modules: { '/n/zod/v4/core/to-json-schema.js': 1 } })).toHaveLength(
+			1,
+		);
 	});
 });
 
