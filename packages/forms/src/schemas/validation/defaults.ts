@@ -102,7 +102,7 @@ const createIpv6Schema = (message?: string): z.ZodMiniType => {
 			const address = zoneSeparator === -1 ? value : value.slice(0, zoneSeparator);
 			const zone = zoneSeparator === -1 ? undefined : value.slice(zoneSeparator + 1);
 
-			return z.safeParse(addressSchema, address).success && (zone === undefined || ipv6ZonePattern.test(zone));
+			return z.validate(addressSchema, address) && (zone === undefined || ipv6ZonePattern.test(zone));
 		}, message),
 	);
 };
