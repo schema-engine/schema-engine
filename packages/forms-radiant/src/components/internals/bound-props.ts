@@ -1,9 +1,15 @@
+import { isRenderedRequired } from '../../lib/field-rules.js';
+import type { RenderedConstraints } from '../../lib/participation-snapshot.js';
+
+/** What the form's state says of a field, as a render composes it. */
+type FormState = Pick<RenderedConstraints, 'shouldDisable' | 'isRequired'>;
+
 /** The tag of the host that renders an element with a prop bound to a derivation. */
 export const BOUND_ELEMENT_TAG = 'se-bound';
 
 /**
  * What a renderer adds to an element's authored props when it renders it: a rendered name, id and row identity, the
- * state a constraint or a container gave it, and the start value of its field.
+ * state a container gave it, and the start value of its field.
  *
  * @remarks `unset` names the keys the renderer removed, which JSON cannot carry as `undefined`.
  */
@@ -54,3 +60,30 @@ export function applyBoundOverlay<T extends Readonly<Record<string, unknown>>>(p
 
 /** The reader of a render that has no runtime to ask: every derivation has no result. */
 export const noDerived = (): undefined => undefined;
+
+/**
+ * The overlay without the disabled and required state the form holds for the element, which is what a host of a bound
+ * element keeps of its first render.
+ *
+ * @remarks
+ * Kept in the overlay, the state of the first render would disable the element again after the constraint that disabled
+ * it cleared, or keep it required. The host composes the state of each render instead ({@link withFormState}).
+ */
+export function withoutFormState({ set, unset }: BoundOverlay, { shouldDisable, isRequired }: FormState): BoundOverlay {
+	const kept = { ...set };
+	if (shouldDisable) delete kept.disabled;
+	if (isRequired) delete kept.required;
+	return { set: kept, unset };
+}
+
+/** The props of a bound element with the disabled and required state the form gives it on top of their own. */
+export function withFormState<T extends Readonly<Record<string, unknown>>>(
+	props: T,
+	{ shouldDisable, isRequired }: FormState,
+): T {
+	return {
+		...props,
+		disabled: props.disabled === true || shouldDisable,
+		required: isRenderedRequired(props) || isRequired,
+	};
+}

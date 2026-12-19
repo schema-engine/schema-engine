@@ -5,6 +5,9 @@ import { assertWritablePathKey, isReservedPathKey } from './reserved-path-keys.j
  * Field *names* are composed in {@link ./field-scope.ts}; this module reads and writes values.
  */
 
+/** An all-digit path segment is a row index: no field name has one. */
+const isRowIndex = (segment: string | undefined): boolean => segment !== undefined && /^\d+$/.test(segment);
+
 function createValueObject(): Record<string, unknown> {
 	return Object.create(null) as Record<string, unknown>;
 }
@@ -47,7 +50,7 @@ export function setValueAtPath(target: Record<string, unknown>, path: string, va
 		}
 
 		const nextSegment = segments[index + 1];
-		const nextIsIndex = /^\d+$/.test(nextSegment);
+		const nextIsIndex = isRowIndex(nextSegment);
 		const existing = current[segment];
 
 		if (Array.isArray(existing)) {
@@ -106,6 +109,7 @@ export function mergeDefaults(
  * Resolve a field path through live array rows while keeping an array at the field itself intact.
  *
  * @remarks
+ * A row index in the template addresses that row only, so a rendered path expands to itself.
  * An empty parent array produces no child paths; a field whose value is an empty array still returns its own path.
  * A path whose value is missing is returned as written, so a field of an absent group is still validated, except
  * below one of `lists`, the template paths of the list containers (`listTemplatePaths`): a list whose value is not
@@ -167,7 +171,7 @@ function expandTemplatePaths(
 			return;
 		}
 
-		if (Array.isArray(nextValue)) {
+		if (Array.isArray(nextValue) && !isRowIndex(rest[0])) {
 			if (rest.length === 0 && !expandTerminalArrays) {
 				paths.push([...currentParts, nextPart].join('.'));
 				return;
@@ -180,7 +184,7 @@ function expandTemplatePaths(
 			return;
 		}
 
-		if (isListAt(at)) throughRows = true;
+		if (isListAt(at) && !Array.isArray(nextValue)) throughRows = true;
 		else traverse(nextValue, [...currentParts, nextPart], rest);
 	}
 
@@ -243,6 +247,6 @@ function deepMerge(base: unknown, override: unknown): unknown {
 export function templatePath(path: string): string {
 	return path
 		.split('.')
-		.filter((segment) => !/^\d+$/.test(segment))
+		.filter((segment) => !isRowIndex(segment))
 		.join('.');
 }

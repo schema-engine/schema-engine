@@ -3,12 +3,15 @@ import type { JSX_PROPS, JsxRenderable } from '@ecopages/jsx';
 import {
 	getElementChildren,
 	getValueAtPath,
+	isFieldRequired,
 	resolveBoundProps,
+	type BaseValidationRule,
 	type FormEngineRuntime as CoreFormEngine,
 	type FormRuntime,
 } from '@schema-engine/forms';
 import { resolveFormEngine } from '../../contexts/resolve-form-engine.js';
-import { applyBoundOverlay, BOUND_ELEMENT_TAG, noDerived, type BoundOverlay } from './bound-props.js';
+import { applyBoundOverlay, BOUND_ELEMENT_TAG, noDerived, withFormState, type BoundOverlay } from './bound-props.js';
+import { constraintsFromParticipation } from '../../lib/participation-snapshot.js';
 import {
 	renderWithConstraintValues,
 	renderWithInitialValues,
@@ -53,6 +56,9 @@ function findElements(
  * renders the children it holds as it did. It extends `se-constraint`, which every form holds, to follow the runtime
  * with it, but never hides itself: the host of the constraint around it does.
  *
+ * The element is rendered disabled and required as the form's state says at that render, on top of what the config wrote
+ * and a container passed down, so it says so also while a constraint disables or requires it.
+ *
  * A field is rendered again with the value the container holds as its `defaultValue`, not the start value the first
  * render had: a control takes the value of each render, so the start value would replace what the user chose since, and
  * a submission would read it back into the form.
@@ -93,9 +99,14 @@ export class SeBoundElement extends ConstraintElement {
 		this.authored ??= this.findAuthored(runtime, engine);
 		if (!this.authored) return;
 		const overlay: BoundOverlay = this.overlayJson ? JSON.parse(this.overlayJson) : { set: {}, unset: [] };
-		this.props = applyBoundOverlay(
-			resolveBoundProps(engine, this.authored, runtime.getDerived ?? noDerived),
-			overlay,
+		const { rules } = this.authored as { readonly rules?: ReadonlyArray<BaseValidationRule> };
+		this.props = withFormState(
+			applyBoundOverlay(resolveBoundProps(engine, this.authored, runtime.getDerived ?? noDerived), overlay),
+			constraintsFromParticipation(
+				runtime.container.getSnapshot().participation,
+				this.fieldPath,
+				isFieldRequired(rules),
+			),
 		);
 	}
 

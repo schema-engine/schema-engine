@@ -170,3 +170,30 @@ export function renderWithDerivedReader<T>(
 		owningDerivedReader = previous;
 	}
 }
+
+/** What a container passes down to the elements it renders as its children. */
+export interface ContainerState {
+	readonly disabled: boolean;
+	readonly required: boolean;
+}
+
+let owningContainerState: ContainerState | undefined;
+
+export function peekOwningContainerState(): ContainerState | undefined {
+	return owningContainerState;
+}
+
+/**
+ * @remarks
+ * Unlike the other scopes, `undefined` is not inherited: the state reaches the children a container renders and no
+ * further, since a child that is a container itself decides what it passes on.
+ */
+export function renderWithContainerState<T>(state: ContainerState | undefined, render: () => T): T {
+	const previous = owningContainerState;
+	owningContainerState = state;
+	try {
+		return render();
+	} finally {
+		owningContainerState = previous;
+	}
+}
