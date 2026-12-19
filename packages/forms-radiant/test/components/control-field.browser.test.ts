@@ -51,10 +51,20 @@ const part = (host: HTMLElement, name: string, selector: string) =>
 const inputPart = (host: HTMLElement, name: string, selector: string) =>
 	fieldOf(host, name).querySelector<HTMLInputElement>(selector)!;
 
+/**
+ * Picks the option in a select or combobox and leaves its popup closed and off screen.
+ *
+ * @remarks
+ * A closing popup stays on screen for its exit transition, and `userEvent` names the element it is given by role and
+ * position among those on screen. Another field's option of the same name, located meanwhile, is then looked for as the
+ * second of two, which it no longer is once this popup is gone: the click waits until the test times out.
+ */
 async function choose(host: HTMLElement, name: string, value: number) {
+	const option = `[role="option"][data-value="${value}"]`;
 	await userEvent.click(part(host, name, '[data-select-trigger], [data-combobox-trigger]'));
-	await userEvent.click(part(host, name, `[role="option"][data-value="${value}"]`));
+	await userEvent.click(part(host, name, option));
 	if (fieldOf(host, name).querySelector('[aria-expanded="true"]')) await userEvent.keyboard('{Escape}');
+	await expect.poll(() => part(host, name, option)?.checkVisibility()).toBeFalsy();
 }
 
 const check = (host: HTMLElement, name: string, value: number) =>
