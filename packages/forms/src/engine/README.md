@@ -1,4 +1,4 @@
-# Form engine validation utilities
+# Form engine
 
 Import `validateFormValues`, `resolveParticipation`, `foldFieldParticipation`, `ValidationStep`
 and `ValidationElement` from `@schema-engine/forms`. A `ValidationStep` holds elements and can
@@ -55,76 +55,9 @@ returns the list, and `extend({ derivationOrigins })` adds to the parent's.
 
 ## Server use
 
-The `async` rule requests the `url` the form author wrote, with the submitted values. A server whose engine uses the
-global `fetch` and validates a config it did not write lets the author make it request any address. Build that
-server's engine one of two ways:
-
-- **A `fetch` that allowlists or refuses.** `createFormEngine({ fetch })` takes the `async` rule's request and
-  `context.fetch` of actions, so the `submit` action's endpoint too, unless `formSubmitPlugin` was given its own
-  `request`.
-- **An `async` registration of your own.** An entry of `validations` with the `$type` `async` replaces the built-in
-  rule (`createDefaultValidationRegistry` puts the extra registrations after the built-in ones). It covers the rule
-  only, not actions.
-
-```ts
-import * as z from 'zod/mini';
-import {
-	AsyncRuleSchema,
-	createFormEngine,
-	ValidationUnavailable,
-	type AsyncRule,
-	type ValidationRegistration,
-} from '@schema-engine/forms';
-
-const allowed = new Set(['https://api.example.com']);
-
-export const engine = createFormEngine({
-	elements,
-	fetch: async (input, init) => {
-		const url = new URL(input);
-		if (!allowed.has(url.origin)) throw new Error(`Refused a request to ${url.origin}`);
-		return fetch(url, { ...init, redirect: 'error' });
-	},
-});
-
-const refuseAsync: ValidationRegistration<AsyncRule> = {
-	$type: 'async',
-	schema: AsyncRuleSchema,
-	metadata: { name: 'Async' },
-	category: 'cross-field',
-	handler: () =>
-		z.unknown().check(
-			z.refine((value) => {
-				if (
-					value === undefined ||
-					value === null ||
-					value === '' ||
-					(Array.isArray(value) && value.length === 0)
-				)
-					return true;
-				throw new ValidationUnavailable();
-			}),
-		),
-};
-
-export const noRequestsEngine = createFormEngine({ elements, validations: [refuseAsync] });
-```
-
-`redirect: 'error'` keeps an allowed host from redirecting the request elsewhere. A `fetch` that refuses every request
-is `async () => { throw new Error('Refused'); }`. The override leaves an empty field alone, as the built-in rule does,
-which never requests anything for an empty value.
-
-A refused request means the rule could not run, so the field gets no error and the submission does not pass.
-`container.submit()` rejects with a `FormValidationFailure` whose `ruleType` is `'async'` and whose `reason` is
-`'unavailable'`. The built-in rule turns whatever its `fetch` throws into a `ValidationUnavailable`; an override that
-throws anything else reports `'error'`. On the last step, `runtime.submit()` returns `'failed'` with the submission
-`status: 'error'` and one `validationFailed` failure; `submitCount` does not move, and neither the submit actions nor
-`onSubmit` run. Before the last step, a `submit()`, `next()` or forward `goTo()` in `linear` navigation whose step check reaches the field
-returns `'failed'` and records no failure (see [Outcomes](../runtime/README.md#outcomes)).
-
-A registry built by `createValidationRegistry` or `createDefaultValidationRegistry` without its own `fetch` uses the
-global one, so pass `validateFormValues` the engine's registry:
-`validateFormValues({ registry: engine.validations, ... })`.
+A server that validates a config it did not write must keep the `async` rule from requesting the author's `url`: give
+the engine a `fetch` that allowlists or refuses, or an `async` registration of your own. The
+[Server use](https://schema-engine.com/docs/forms/engine#server-use) docs have both, and what a refused request does.
 
 ## Submission schema
 
@@ -145,8 +78,8 @@ result. `ValuesOf` types a list as an array of any length. Its `~standard.jsonSc
 
 ## Action context form state
 
-`FormActionContextFormState` no longer accepts `touchedFields` or `isSubmitted`. It has `isValid`, `errors`,
-`touched` and `submitCount`, all required, and `dirty`, which is optional: absent means no field is dirty. `errors`,
+`FormActionContextFormState` has `isValid`, `errors`, `touched` and `submitCount`, all required, and `dirty`, which is
+optional: absent means no field is dirty. `errors`,
 `touched` and `dirty` are keyed by dotted path (`{ 'address.street': … }`), and the container's snapshot already has
 them flat. `buildFormActionContext` takes the engine's `fetch` as an option beside the form state, not inside it.
 `touched` feeds only `metadata.userInteractions` and is not on the context an action receives; `dirty` is, as
@@ -216,20 +149,20 @@ custom array widgets receive the same path and default behavior as built-ins.
 
 ## Registration storage
 
-`buildFormEngine` stores elements, recipes, and actions in three read-only
+`buildFormEngine` stores elements, recipes, actions and derivations in four read-only
 registries from `@schema-engine/registry`, built with `createRegistry`, and validation rules in a
-fourth, built with `createRegistry('Validation', ...)` (see `createValidationRegistry`). Each
+fifth, built with `createRegistry('Validation', ...)` (see `createValidationRegistry`). Each
 registry checks the winning registration's Standard Schema once, at build, and throws naming
 the offending kind and `$type` (for example `Element 'note' schema must implement
 Standard Schema`). Later duplicates replace earlier registrations without a
 warning, unless `duplicates: 'error'` is passed: `createFormEngine({ duplicates })` and `extend({ duplicates })`
-hand it to the element, recipe and action registries (`createFormRecipeRegistry` forwards it), which throw
+hand it to the element, recipe, action and derivation registries (`createFormRecipeRegistry` forwards it), which throw
 `'duplicate-type'`. The option applies to its call only: the engine does not store it and `extend` does not inherit it,
 so under `'error'` `extend` checks the base registrations followed by the new ones. Validation rules are not checked. A registration overridden later in the list is skipped by every build
 check (schema, recipe slots, declared axes). The registries and the copies they
 store are frozen and the registration objects you pass stay untouched, so
 `FormEngine` shares its registries with engines built by `extend` without copying. It exposes them as the
-readonly properties `elements`, `recipes`, `actions` and `validations`, which serve renderers and action
+readonly properties `elements`, `recipes`, `actions`, `derivations` and `validations`, which serve renderers and action
 dispatch (`new ActionDispatcher(engine.actions)`). Their `all()` and `keys()` return frozen arrays.
 
 The validation registry is built from the built-in rules, then the `validations` of each winning

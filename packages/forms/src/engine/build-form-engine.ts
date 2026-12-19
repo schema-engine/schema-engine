@@ -50,15 +50,14 @@ import { createDefaultValidationRegistry, type ValidationRegistry } from '../sch
 
 /**
  * Rejects an element registration that states no `kind`, a container that breaks the child path rule, an input that
- * declares neither `childPaths` nor `value`, and a `bindable` key that cannot be bound, which types forbid but a hand-written
+ * declares neither `childPaths` nor `value`, and a `bindable` key the engine owns, which types forbid but a hand-written
  * object does not.
  *
  * @throws {RegistryError} Code `'invalid-child-paths'` for `childPaths` forms does not read (on a static element, more
  * than one path, a key other than `elements`, no `list: true`) and for `containerKind` without `childPaths`, and code
  * `'invalid-declaration'` for a registration that states no `kind`, an input that declares neither `value` nor
  * `childPaths`, a container that declares a `value`, and a container or static element that sets `falseIsUnanswered`, and
- * code `'invalid-bindable'` for a `bindable` key that the engine owns, that an object Zod schema does not declare, or
- * that it requires (see `assertBindable`)
+ * code `'invalid-bindable'` for a `bindable` key that the engine owns (see `assertBindable`)
  *
  * @remarks
  * `defineInput` and `defineStatic` set `kind`, which is what says whether an element holds a value: its metadata is for display and is never read here.

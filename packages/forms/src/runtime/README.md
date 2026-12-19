@@ -77,8 +77,8 @@ A form whose config (or engine) changes while it is in use, as in a live editor 
 - The current step is kept when the new config has a step with its id, with the visited and complete steps that survive (a kept step that is now skipped is left on mount, as always); otherwise the form starts on its first step.
 - When the values differ from the previous runtime's, `onChange` reports them on mount and one `form_change` names the changed paths once `form_mount` settled; a change that touched no value reports nothing. `form_mount` runs as for any new runtime, and `snapshot` and `serverErrors` are ignored.
 
-`createFormRuntime<TAction,
-TValues>` types the callbacks by `TValues`, the values type of the config, which a renderer passes.
+`createFormRuntime<TAction, TValues>` types the callbacks by `TValues`, the values type of the config, which a renderer
+passes.
 There is no `runtime.reset()` and no `dispose()`: `container.reset()` is the only reset, and the cleanup of
 `mount()` is the only teardown.
 

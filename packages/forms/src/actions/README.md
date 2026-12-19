@@ -32,7 +32,7 @@ const engine = createFormEngine({
 });
 ```
 
-Declare action instances in the form configuration:
+Declare action instances in the `actions` of the form configuration, or of a step:
 
 ```typescript
 const actions = [
@@ -50,8 +50,6 @@ const actions = [
 		triggers: ['form_submit_success'],
 	},
 ];
-
-const formConfig = { id: 'contact', steps: [], actions };
 ```
 
 An action runs when one of its `triggers` names the current event: an item is a trigger name or an object

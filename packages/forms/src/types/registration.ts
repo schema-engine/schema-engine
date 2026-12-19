@@ -163,8 +163,8 @@ export type StaticRegistration<
 	 * defaulted), since a bound prop is what the schema makes of an absent value until the derivation has a result. A key a
 	 * Zod object schema lacks or requires is not bindable, so a registration that changes the schema of a contract still
 	 * builds, and a document that binds the key is `forms/unbindable-key`. Building an engine throws a `RegistryError`
-	 * with code `invalid-bindable` for `$type`, `elements`, `appearance` and `derived`, which the engine owns. `render`
-	 * also receives `derived`, the held result of each bound key.
+	 * with code `invalid-bindable` for `$type`, `elements`, `appearance`, `derived` and `defaultValue`, which the engine
+	 * owns. `render` also receives `derived`, the held result of each bound key.
 	 */
 	bindable?: readonly TBindable[];
 	render: (props: TProps & BoundProps<Extract<TBindable, BindableKey<TSchema>>>) => unknown;
