@@ -318,6 +318,8 @@ export class FormFieldElement extends RuiFieldElement {
  * own `error` and `invalid`, which print the message in the error region and mark the control invalid before any script
  * runs, and marks it `data-se-server-error` so the field hands it to the form's container once it has one. A field
  * that supplies its own `error` or `invalid` keeps its own presentation.
+ *
+ * Give `requiredText` through `FormField`: set directly on the element it is replaced, as `required` is.
  */
 export function FormField({
 	children,
